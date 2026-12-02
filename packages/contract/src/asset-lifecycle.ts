@@ -14,6 +14,13 @@ export function canSetLifecycleControl(current: string, target: string): boolean
     || current === "retired" || current === "pre-launch";
 }
 
+/** A removed asset is an archived one that no settings name: its entry in
+ * `config/integrations.json` `/assets`, the list of assets the settings know,
+ * is gone. Its row and what it recorded stay; no list of assets includes it. */
+export function isRemovedAsset(storedStatus: string, hasSettingsEntry: boolean): boolean {
+  return storedStatus === "retired" && !hasSettingsEntry;
+}
+
 /** Active control values only mean monitoring is enabled, never a stage. */
 export function lifecycleControlValue(target: string): AssetStatus {
   return target === "retired" || target === "pre-launch" ? target : "onboarding";

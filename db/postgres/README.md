@@ -184,8 +184,9 @@ currency, and a change entry freezes the prediction it shipped with; see
 4. **A bounded operational store:** see [What stays in Postgres](#what-stays-in-postgres).
 5. **Assets are retired, never deleted.** The application has no `DELETE` on
    `assets`; `retired` is the only exit, matching the immutable history that
-   references an asset. The Tower follows it: Archive is its one way out, with
-   no Delete card.
+   references an asset. The Tower follows it: Archive and Remove both set
+   `retired`, Remove also deletes the asset's entries in the settings
+   documents, and neither deletes a row.
 6. **The table is `assets`.** *Asset* is the word a person reads; *asset*
    stays in code, URLs, tables and APIs so that nothing stored or linked
    changes. The APIs (`/api/assets`), task labels (`asset:`), config documents

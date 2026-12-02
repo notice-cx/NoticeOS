@@ -67,8 +67,8 @@ before anything is sent. An asset with no entry shows an empty list with
 makes the same validated store write; the file in the installation folder is
 its export.
 
-**The asset page's Delete removes the whole entry**: an asset's own GA4
-declarations are part of what the asset is.
+**Remove on the asset's Settings tab deletes the whole entry**, with the
+asset's other settings entries; Undo puts it back.
 
 **The add-asset wizard deliberately does not ask.** Registration happens in
 GA4 admin on an asset that already exists, and this file records it

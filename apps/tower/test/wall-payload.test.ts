@@ -959,6 +959,24 @@ describe("buildWallPayload — populated store", () => {
     });
   });
 
+  it("leaves a removed asset off the asset list and keeps its money in the portfolio total", async () => {
+    await insertAsset(ctx, "old.example", "Old Thing", "retired", 1, 0);
+    await insertLedger(ctx, { id: 9001, kind: "revenue", asset: "old.example", period: "2026-07", family: "ads", amount: 7, booking_state: "estimated", recorded_at: "2026-07-04T00:00:00.000Z" });
+    // Archived and still named by the settings, then archived and named by none.
+    const named = { ...INTEGRATIONS, assets: { ...INTEGRATIONS.assets, "old.example": {} } };
+
+    const archived = await buildWallPayload(ctx.call, { ...OPTIONS, integrations: named });
+    const removed = await buildWallPayload(ctx.call, OPTIONS);
+
+    expect(archived.assets.find((asset) => asset.id === "old.example")?.status).toBe("retired");
+    expect(removed.assets.some((asset) => asset.id === "old.example")).toBe(false);
+    // Every other asset's card is the same card.
+    expect(removed.assets).toEqual(archived.assets.filter((asset) => asset.id !== "old.example"));
+    // Its estimate left its card and is still in the total, outside the cards.
+    expect(removed.portfolio.forecast).toEqual(archived.portfolio.forecast);
+    expect(removed.portfolio.residue.forecast.revenue! - archived.portfolio.residue.forecast.revenue!).toBeCloseTo(7);
+  });
+
   it("SYSTEM: pre-launch and retired assets sit outside the expected set", async () => {
 
     await seedReportsAndAlerts(ctx);

@@ -118,6 +118,28 @@ export function AssetSettingsPanel({
 }) {
   const { wiring, rules, asset } = data;
   const runtime = useBrowserRuntime();
+  const archive = (
+    <ArchiveCard
+      asset={asset}
+      timeline={data.annotations}
+      removal={data.removal}
+      settingsRestore={data.settingsRestore}
+      trackedTerms={data.panelConfig.trackedQueries?.length ?? 0}
+    />
+  );
+  // A removed asset has no settings entry for the cards below to edit: what
+  // is left is who it is and the way back.
+  if (asset.removed === true) {
+    return (
+      <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-4">
+        <SavesPaused />
+        <Hero>
+          <IdentityCard asset={asset} nowMs={nowMs} />
+        </Hero>
+        {archive}
+      </div>
+    );
+  }
   return (
     // One column of panels at the width /settings draws its own, so the two
     // settings pages read as one: a form is easier to scan narrow.
@@ -146,7 +168,7 @@ export function AssetSettingsPanel({
         portfolio={data.portfolio}
         integrations={data.integrations}
       />
-      <ArchiveCard asset={asset} timeline={data.annotations} />
+      {archive}
     </div>
   );
 }

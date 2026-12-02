@@ -126,7 +126,9 @@ changeset at a time, each with Undo. This file is off `ALLOWED_FILES`, so no
 - **The spend is stated where it is decided**: the tab prints the panel's
   weekly bill and its size against the ceiling above the Add control, and
   names the one guard that exists, `monthly_caps.data_usd` on `/settings`.
-- **The asset page's Delete removes the entry with the asset.**
+- **Remove on the asset's Settings tab deletes the entry**, with the asset's
+  other settings entries. The confirmation lists how many terms stop and their
+  weekly cost.
 
 ## Seeds
 

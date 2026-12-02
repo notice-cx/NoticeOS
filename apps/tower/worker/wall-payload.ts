@@ -6,6 +6,7 @@ import { loadIntegrationEvidence, serpPanelAssets } from './integration-evidence
 
 import { actorIdentity, actorKey, modelIdentity } from "@noticeos/contract/actor-names";
 import { assetDisplayName } from "@noticeos/contract/asset-name";
+import { isRemovedAsset } from "@noticeos/contract/asset-lifecycle";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSites } from "./asset-registry";
 import { openFlagsSql, snoozedFlagsSql } from "./flag-scope";
@@ -451,7 +452,11 @@ export async function buildWallPayload(
   }));
 
   const osAsset = assetRows.find((a) => a.isOs === 1) ?? null;
-  const cardAssets = assetRows.filter((a) => a.isOs !== 1);
+  // A removed asset is on no list the Tower or an agent reads; its money
+  // stays in the headline, through the remainder below.
+  const cardAssets = assetRows.filter(
+    (a) => a.isOs !== 1 && !isRemovedAsset(a.status, Object.hasOwn(integrations.assets, a.id)),
+  );
 
   const wallLedger = await loadWallLedger(store, currentPeriod, osTimeZone);
   const { ledgerRows, stripeShift, portfolio: ledgerPortfolio } = wallLedger;

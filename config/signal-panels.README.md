@@ -89,7 +89,9 @@ empty or disabled roster refreshes nothing. A whole-document rewrite is not on
 - **The add-asset wizard writes a row on Create**, because membership is an
   invariant, not an opt-in: always `enabled: false, reason: "no-lane-yet"`,
   since no lane can be live at creation.
-- **The asset page's Delete removes it**, listed by name in the confirmation.
+- **Remove on the asset's Settings tab deletes it**, in the same changeset as
+  the asset's entry in `config/integrations.json`; restoring a removed asset
+  writes the row a new asset starts with.
 - **The asset's Growth tab changes it**: a **Panel refresh** row under the
   tracked-panel board, one changeset per field with Undo. It never offers
   Remove (a row leaves only with its asset) and offers Add only when the asset

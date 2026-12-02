@@ -77,6 +77,9 @@ export interface TowerConfig extends TowerConfigFallbacks {
   noNightlyReport: string[] | null;
   /** Always answered once resolved: the saved schedules, or null for none. */
   schedules: ScheduleOverrides | null;
+  /** Each document the store holds, as saved, by repo path. A write guarded
+   * by a whole entry reads it here: the settings above add derived values. */
+  saved: ReadonlyMap<string, unknown>;
   /** Where each file's value came from on this request, by repo path. */
   sources: Record<string, "store" | "file">;
   /** The store's version per file, for a writer's `expectVersion`. */
@@ -143,6 +146,9 @@ export function resolveMatrixSettings(stored: ReadonlyMap<string, unknown>, fall
       return [asset, cells];
     }));
     for (const { asset, account } of stripeProductTargets(stripeProducts)) {
+      // `/assets` is the list of assets the settings know. A product mapped to
+      // an asset outside it adds no entry.
+      if (integrationsAssets[asset] === undefined) continue;
       integrationsAssets[asset] = {
         ...integrationsAssets[asset],
         // This is a derived source card. Only the integration writes the mapping.
@@ -318,6 +324,7 @@ export async function resolveTowerConfig(
     recurringCosts,
     entities,
     beads,
+    saved: stored,
     sources,
     versions,
     storeAvailable,

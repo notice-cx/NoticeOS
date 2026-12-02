@@ -244,6 +244,7 @@ export async function handleStoredRead(request: Request, {
         osTimeZone: cfg.osTimeZone,
         noNightlyReport: cfg.noNightlyReport,
         schedules: cfg.schedules,
+        savedDocuments: cfg.saved,
       };
       const payload = view === null
         ? await buildAssetDetailPayload(store, id, deps)

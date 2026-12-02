@@ -106,8 +106,7 @@ const counters = checkedDefault<{
 
 const dashboard = parseDashboardConfig(dashboardJson);
 
-// Each asset's entry crosses verbatim: the asset page's Delete deep-compares
-// it against the file as the `expect` of its `file-json-delete` op.
+// Each asset's entry crosses verbatim.
 const serpPanel = { assets: (serpPanelJson as { assets?: Record<string, unknown> }).assets ?? {} };
 // The `/refresh` block crosses because /settings edits two of its numbers;
 // the refresh cadence itself is the runner's schedule, not this file.

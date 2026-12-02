@@ -891,10 +891,11 @@ Three things about it are deliberate design decisions:
   asset's whole entry, and removing the last term removes the entry rather
   than leaving an empty list — which the collector rejects and which a person
   cannot read as either "buys a panel" or "does not".
-- **The roster row may be changed but not removed.** Membership there is an
-  invariant — every asset has a row, including the ones that are off — so the row
-  is never removed: an asset is archived, never deleted (see **No Delete** below),
-  and the only Add this section offers is the one that restores a missing row.
+- **The roster row may be changed but not removed here.** Membership there is an
+  invariant — every asset the settings name has a row, including the ones that
+  are off — so this section never removes the row: it leaves only with the
+  asset's other settings, through **Remove** (below), and the only Add this
+  section offers is the one that restores a missing row.
 
 ### The setup checklist
 
@@ -978,6 +979,28 @@ config write path with an Undo, and a stale write rejected with a visible messag
   glyph rows (data collection, alerts, its card on Home and the TV dashboard)
   *before* it sets `assets.status` to `retired`. A retired asset shows
   **Restore** in its place, resuming monitoring. An explicit pre-launch hold is preserved.
+- **Remove** — for an asset the operator no longer wants, monitored or already
+  archived. **Remove asset…** opens an inline confirmation that lists what
+  it does as glyph rows (stops data collection and alerts; stops the tracked
+  search terms, with their count and weekly cost, when the asset still buys
+  any; clears its settings; takes it off every list) and the chip
+  *Everything it recorded is kept*. **Remove asset** then makes two writes in
+  this order: `assets.status` to `retired`, unless it is already, and one
+  changeset that deletes every settings entry the asset has
+  (`config/integrations.json`, `config/signal-panels.json`,
+  `config/serp-panel.json`, `config/counters.json`,
+  `config/value-events.json`, `config/ga4-custom-dimensions.json`, its rows
+  in `config/pull.json`, its entry in `config/tower.json` `sites`, its id on
+  an entity's list and in `no_nightly_report`). A refused changeset leaves an
+  archived asset with its settings. The page moves to Portfolio and the toast
+  carries **Undo**, which puts the entries back and then the stage. Cost rows,
+  a provider's product and account mappings, the task project and
+  credentials saved for the asset are not settings entries and stay. A
+  removed asset is an archived asset with no entry in
+  `config/integrations.json` `/assets`: it is on no list in the Tower and
+  not in `list_properties`; its page still opens by address and shows
+  **Restore**, which writes the two entries a new asset starts with and then
+  resumes monitoring. The System has no Remove.
 - **Lifecycle is derived from collected data.** Before collection has recorded
   data the asset is **Onboarding**; afterwards it is **Live**. The calculation
   reads stored collection history rather than a recent chart window. A source
@@ -988,12 +1011,13 @@ config write path with an Undo, and a stale write rejected with a visible messag
   Restore reads the most recent archive to preserve a pre-launch hold;
   otherwise the active stage is computed again from collection history.
   Historical stage annotations remain on Activity.
-- **No Delete** — an asset is never deleted, a mistaken add included: the store
+- **No Delete** — no asset row is deleted, a mistaken add included: the store
   is history, and the Postgres model gives the application no DELETE on an asset
-  ([`db/postgres/README.md`](../db/postgres/README.md)). Archive is the only
-  way to take an asset out of use. Adding the domain again shows *Already added* and opens the asset
+  ([`db/postgres/README.md`](../db/postgres/README.md)). Archive takes an asset
+  out of use and Remove also clears its settings and takes it off every list;
+  both keep what it recorded. Adding the domain again shows *Already added* and opens the asset
   that has that domain — by the id stored for it, which for an imported asset can
-  be a different id — at its Restore card (`#restore`) when it is archived.
+  be a different id — at its Restore card (`#restore`) when it is archived or removed.
 
 The tabs give an executive view of the asset, ordered by the
 operator's questions rather than by how the system is built:
