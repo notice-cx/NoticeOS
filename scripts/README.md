@@ -1455,12 +1455,13 @@ button, so this lane starts with a human downloading a file:
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
 ```
 
-The format is decided by the header row against three pinned shapes
+The format is decided by the header row against five pinned shapes
 (`workers/ingest/src/bing-ai-exports.ts`); the asset and export date are
 read off Bing's own filename, and a renamed file is refused with the two flags
 that fix it. The bytes go through `POST /api/bing-ai-export` into the house
 archive (integration `bing-webmaster`, report `ai-overview` / `ai-queries` /
-`ai-pages`), carrying the original file byte-identical beside the parse;
+`ai-pages` / `ai-topics` / `ai-opportunity-queries`), carrying the original
+file byte-identical beside the parse;
 re-importing the same export answers `unchanged`.
 
 # `reclamation-import.mjs` — load an outreach campaign into the store

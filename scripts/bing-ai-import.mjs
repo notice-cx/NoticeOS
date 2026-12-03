@@ -27,8 +27,8 @@ import {
 export { DEFAULT_DOOR };
 
 /**
- * How Bing names the download: `<site>_<ExportName>_<M>_<D>_<YYYY>.csv`. Two
- * of the three exports carry no date column, so the filename is the only
+ * How Bing names the download: `<site>_<ExportName>_<M>_<D>_<YYYY>.csv`. Four
+ * of the five exports carry no date column, so the filename is the only
  * place their date lives.
  */
 export const EXPORT_FILE_RE =

@@ -1,7 +1,12 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BING_AI_REPORTS } from '@noticeos/contract/signal-families';
-import { BING_AI_EXPORT_MAX_BYTES, BING_AI_FORMATS } from '../src/bing-ai-exports.js';
+import {
+  BING_AI_EXPORT_MAX_BYTES,
+  BING_AI_FORMATS,
+  BingAiExportError,
+  bingAiRange,
+} from '../src/bing-ai-exports.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, call, pgAll, pgCount, pgFirst, reset } from './helpers.js';
 
@@ -32,6 +37,23 @@ const PAGES = exportFile([
   '"Page","Citations"',
   '"https://meadow.example/protein-calculator","294996"',
 ]);
+
+// The topic export quotes its header cells; the opportunity export writes its
+// header bare and carries no BOM. Both are copied from real downloads.
+const TOPICS = exportFile([
+  '"Topic","Volume Range","Queries Range","Sites Range"',
+  '"Garden Planning & Layout","50M-100M","100K-500K","10K-50K"',
+  '"Seeds, Bulbs & Starts","500K-1M","1K-5K","500-1K"',
+]);
+
+const OPPORTUNITIES = new TextEncoder().encode(
+  [
+    'Query,Topic,Citation Range',
+    '"raised bed soil mix","Garden Planning & Layout","1K-5K"',
+    '"when to plant garlic","Seeds, Bulbs & Starts","0-10"',
+    '',
+  ].join('\r\n'),
+);
 
 function base64(bytes: Uint8Array): string {
   let binary = '';
@@ -94,6 +116,25 @@ describe('the Bing AI export formats', () => {
   });
 });
 
+describe('a Bing AI range', () => {
+  it.each([
+    ['0-10', 0, 10],
+    ['101-500', 101, 500],
+    ['500-1K', 500, 1_000],
+    ['500K-1M', 500_000, 1_000_000],
+    ['500M-1B', 500_000_000, 1_000_000_000],
+  ])('reads %s as its text and the numbers it spans', (text, low, high) => {
+    expect(bingAiRange(text, 'Citation Range')).toEqual({ text, low, high });
+  });
+
+  it.each(['1,000-5,000', '1.5K-2K', '1K+', '10K - 50K', '1k-5k', '5K-1K', '010-50', ''])(
+    'refuses %j rather than reading a number out of it',
+    (text) => {
+      expect(() => bingAiRange(text, 'Citation Range')).toThrow(BingAiExportError);
+    },
+  );
+});
+
 describe('POST /api/bing-ai-export — the door', () => {
   it('rejects an unauthenticated import (401) and stores nothing', async () => {
     const { status, body } = await importExport({}, null);
@@ -144,7 +185,7 @@ describe('POST /api/bing-ai-export — the door', () => {
 
 // A parser that maps columns by position is how a silent corruption starts.
 describe('POST /api/bing-ai-export — what it refuses to guess', () => {
-  it('refuses an unrecognized header and names the three it knows (422)', async () => {
+  it('refuses an unrecognized header and names the five it knows (422)', async () => {
     const { status, body } = await importExport({
       contentBase64: base64(
         exportFile(['"Query","Clicks","Impressions"', '"protein","4","90"']),
@@ -155,6 +196,8 @@ describe('POST /api/bing-ai-export — what it refuses to guess', () => {
     expect(body.detail).toMatch(/AIPerformanceOverviewStats/);
     expect(body.detail).toMatch(/AISearchQueriesReport/);
     expect(body.detail).toMatch(/AIPageStatsReport/);
+    expect(body.detail).toMatch(/AITopicsOverallPortfolio/);
+    expect(body.detail).toMatch(/AITopicsTopOpportunityQueries/);
     expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS}`)).toBe(0);
   });
 
@@ -223,6 +266,34 @@ describe('POST /api/bing-ai-export — what it refuses to guess', () => {
     });
     expect(status).toBe(422);
     expect(body.error).toBe('bing_ai_export_filename_mismatch');
+  });
+
+  it('refuses a range spelling outside the pinned shape and names the column', async () => {
+    const { status, body } = await importExport({
+      file: 'meadow.example_AITopicsTopOpportunityQueries_8_4_2026.csv',
+      contentBase64: base64(
+        new TextEncoder().encode(
+          'Query,Topic,Citation Range\r\n"raised bed soil mix","Garden Planning & Layout","1K+"\r\n',
+        ),
+      ),
+    });
+    expect(status).toBe(422);
+    expect(body.error).toBe('bing_ai_export_bad_range');
+    expect(body.detail).toContain('Citation Range');
+    expect(body.detail).toContain('"1K+"');
+    expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS}`)).toBe(0);
+  });
+
+  // Both new exports' names start with AITopics; a topics file renamed to the
+  // opportunity export would be dated as the wrong report.
+  it('refuses a topics file named as the opportunity export', async () => {
+    const { status, body } = await importExport({
+      file: 'meadow.example_AITopicsTopOpportunityQueries_8_4_2026.csv',
+      contentBase64: base64(TOPICS),
+    });
+    expect(status).toBe(422);
+    expect(body.error).toBe('bing_ai_export_filename_mismatch');
+    expect(body.detail).toContain('AITopicsOverallPortfolio');
   });
 
   it('refuses bytes that are not UTF-8', async () => {
@@ -318,6 +389,64 @@ describe('POST /api/bing-ai-export — what it stores', () => {
     expect(pagesArchive.pages[0].response.rows).toEqual([
       { page: 'https://meadow.example/protein-calculator', citations: 294996 },
     ]);
+  });
+
+  it('archives the topic and opportunity exports with each range and its bounds', async () => {
+    const topics = await importExport({
+      file: 'meadow.example_AITopicsOverallPortfolio_8_4_2026.csv',
+      contentBase64: base64(TOPICS),
+    });
+    expect(topics.status).toBe(201);
+    expect(topics.body).toMatchObject({ report: 'ai-topics', rows: 2, status: 'success' });
+    const topicsArchive = await archiveJson(topics.body.objectKey!);
+    expect(topicsArchive.pages[0].response.csvBase64).toBe(base64(TOPICS));
+    expect(topicsArchive.pages[0].response.rows[1]).toEqual({
+      topic: 'Seeds, Bulbs & Starts',
+      volumeRange: '500K-1M',
+      volumeLow: 500_000,
+      volumeHigh: 1_000_000,
+      queriesRange: '1K-5K',
+      queriesLow: 1_000,
+      queriesHigh: 5_000,
+      sitesRange: '500-1K',
+      sitesLow: 500,
+      sitesHigh: 1_000,
+    });
+
+    const opportunities = await importExport({
+      file: 'meadow.example_AITopicsTopOpportunityQueries_8_4_2026.csv',
+      contentBase64: base64(OPPORTUNITIES),
+    });
+    expect(opportunities.status).toBe(201);
+    expect(opportunities.body).toMatchObject({ report: 'ai-opportunity-queries', rows: 2 });
+    const opportunitiesArchive = await archiveJson(opportunities.body.objectKey!);
+    expect(opportunitiesArchive.pages[0].response.csvBase64).toBe(base64(OPPORTUNITIES));
+    expect(opportunitiesArchive.pages[0].response.rows).toEqual([
+      {
+        query: 'raised bed soil mix',
+        topic: 'Garden Planning & Layout',
+        citationRange: '1K-5K',
+        citationsLow: 1_000,
+        citationsHigh: 5_000,
+      },
+      {
+        query: 'when to plant garlic',
+        topic: 'Seeds, Bulbs & Starts',
+        citationRange: '0-10',
+        citationsLow: 0,
+        citationsHigh: 10,
+      },
+    ]);
+
+    for (const [file, bytes] of [
+      ['meadow.example_AITopicsOverallPortfolio_8_4_2026.csv', TOPICS],
+      ['meadow.example_AITopicsTopOpportunityQueries_8_4_2026.csv', OPPORTUNITIES],
+    ] as const) {
+      const again = await importExport({ file, contentBase64: base64(bytes) });
+      expect(again.status).toBe(200);
+      expect(again.body.status).toBe('unchanged');
+    }
+    expect((await env.RAW_SIGNALS.list()).objects).toHaveLength(2);
   });
 
   // "Did that land?" must be answerable by running it again.

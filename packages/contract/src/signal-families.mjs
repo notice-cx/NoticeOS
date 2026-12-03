@@ -25,6 +25,12 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
 /** These rows are Bing Webmaster Tools (same account, same verified site), so
  * they share the integration and are told apart by report family. */
 export const BING_AI_INTEGRATION = 'bing-webmaster';
-/** The three exports of Bing's AI Performance report: no cron produces them,
+/** The five exports of Bing's AI Performance report: no cron produces them,
  * an operator drops each file by hand. */
-export const BING_AI_REPORTS = ['ai-overview', 'ai-queries', 'ai-pages'];
+export const BING_AI_REPORTS = [
+    'ai-overview',
+    'ai-queries',
+    'ai-pages',
+    'ai-topics',
+    'ai-opportunity-queries',
+];

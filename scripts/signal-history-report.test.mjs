@@ -3,6 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { panelTableName } from './panel-store.mjs';
 import { storedSearchMarket } from './signal-history-analyze.mjs';
 import { analyzeArchiveFixture } from './test-fixtures/signal-report.mjs';
 
@@ -1197,6 +1198,70 @@ test('flattens the operator-dropped Bing AI Performance families', async () => {
     assert.ok(
       caveats.some((line) => /nobody has dropped that export yet/.test(line)),
       'an absent AI family must not read as "Bing cited nothing"',
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('flattens the Bing AI topic and opportunity exports into panel tables with range bounds', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'noticeos-bing-ai-topics-'));
+  const input = path.join(root, 'input');
+  const output = path.join(root, 'output');
+  await fs.mkdir(input, { recursive: true });
+  try {
+    await fs.writeFile(
+      path.join(input, 'topics.json'),
+      bingAiArchive({
+        report: 'ai-topics',
+        exportDate: '2026-08-04',
+        rows: [
+          {
+            topic: 'Garden Planning & Layout',
+            volumeRange: '50M-100M', volumeLow: 50_000_000, volumeHigh: 100_000_000,
+            queriesRange: '100K-500K', queriesLow: 100_000, queriesHigh: 500_000,
+            sitesRange: '500-1K', sitesLow: 500, sitesHigh: 1_000,
+          },
+        ],
+      }),
+    );
+    await fs.writeFile(
+      path.join(input, 'opportunities.json'),
+      bingAiArchive({
+        report: 'ai-opportunity-queries',
+        exportDate: '2026-08-04',
+        rows: [
+          { query: 'raised bed soil mix', topic: 'Garden Planning & Layout', citationRange: '1K-5K', citationsLow: 1_000, citationsHigh: 5_000 },
+          { query: 'when to plant garlic', topic: '', citationRange: '0-10', citationsLow: 0, citationsHigh: 10 },
+        ],
+      }),
+    );
+
+    const summary = await analyzeArchiveFixture({ readValueEvents: fixtureValueEvents, asset: 'meadow.example', input, output });
+    assert.deepEqual(
+      summary.datasets.map(({ name, rows }) => [panelTableName(`${name}.csv`), rows]),
+      [['bing_webmaster_ai_opportunity_queries', 2], ['bing_webmaster_ai_topics', 1]],
+    );
+
+    const rowsOf = async (family) => {
+      const [header, ...lines] = (await fs.readFile(path.join(output, `${family}.csv`), 'utf8')).trim().split('\n');
+      const names = header.split(',');
+      return lines.map((line) => Object.fromEntries(line.split(',').map((cell, index) => [names[index], cell])));
+    };
+    const [topic] = await rowsOf('bing-webmaster-ai-topics');
+    assert.deepEqual(
+      [topic.report_date, topic.row_grain, topic.topic, topic.volume_range, topic.volume_low, topic.volume_high,
+        topic.queries_range, topic.queries_low, topic.queries_high, topic.sites_range, topic.sites_low, topic.sites_high],
+      ['2026-08-04', 'ai-topic', 'Garden Planning & Layout', '50M-100M', '50000000', '100000000',
+        '100K-500K', '100000', '500000', '500-1K', '500', '1000'],
+    );
+    const opportunities = await rowsOf('bing-webmaster-ai-opportunity-queries');
+    assert.deepEqual(
+      opportunities.map((row) => [row.row_grain, row.query, row.topic, row.citation_range, row.citations_low, row.citations_high]),
+      [
+        ['opportunity-query', 'raised bed soil mix', 'Garden Planning & Layout', '1K-5K', '1000', '5000'],
+        ['opportunity-query', 'when to plant garlic', '', '0-10', '0', '10'],
+      ],
     );
   } finally {
     await fs.rm(root, { recursive: true, force: true });
