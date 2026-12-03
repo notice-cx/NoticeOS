@@ -123,6 +123,7 @@ const { writeWatchWindow } = await ingest("routes/watch-windows.ts");
 const { runWatchWindows } = await ingest("watch-windows.ts");
 // The nightly report fetch, whose failures keep their own records.
 const { runPullAdapter } = await ingest("pull.ts");
+const { handleBingAiExports } = await ingest("routes/bing-ai-export.ts");
 const postgres = await journeyPostgres();
 // What a failure's words may never carry: this run's database password.
 const secrets = [decodeURIComponent(new URL(postgres.appUrl).password)];
@@ -131,7 +132,7 @@ const harness = createJourneyHarness({ readPortfolioBrief, forgetConfigCache, cr
   discoverSites, runCollectNow, runUptimeChecks, mediavineStatus, syncMediavine, disconnectMediavine, probeCredential,
   beginGoogleOAuth, completeGoogleOAuth, discoverGoogleProperties, GOOGLE_OAUTH_REVOKED_MESSAGE,
   runNotifier, runHygieneChecks, recordGa4Quota, recordTimeZoneChange, recordSignalSuccess, writeWatchWindow, runWatchWindows,
-  runPullAdapter },
+  runPullAdapter, handleBingAiExports },
   postgres, installationRoot);
 await harness.ready();
 

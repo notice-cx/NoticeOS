@@ -11,7 +11,7 @@ import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
 import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
 import { ingestOperation } from './workspace-operations.mjs';
-import { isCloudflareD1Request } from './workspace-operations.mjs';
+import { isBingAiExportRequest, isCloudflareD1Request } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
@@ -279,7 +279,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
     if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
         && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
         && !providerCollectionRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
-        && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof)
+        && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
         && !personPreferenceRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
         || selected.kind !== 'workspace' || selected.action === null)
         refuse();
@@ -295,7 +295,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
         refuse();
     if (!agent && (proof.method === 'PUT' || googleStart || storedResearch || assetMutationRequest(proof)
         || (reportGrant && reportGrant.method !== 'GET')
-        || (isCloudflareD1Request(proof) && proof.method === 'POST')))
+        || ((isCloudflareD1Request(proof) || isBingAiExportRequest(proof)) && proof.method === 'POST')))
         browser.assertEffect(proof);
     if (googleStart)
         await googleOAuthRequest(proof, origin, 'start');

@@ -11,7 +11,7 @@ import { createBrowserRequestPolicy } from '../../../scripts/browser-request-pol
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { googleRedirectVerdict, integrationProvider } from '@noticeos/contract';
 import { ingestOperation, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
+import { bingAiExportRequest, cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
 import { handleD1Request } from './cloudflare-d1.js';
 
 /** The selected store must own every requested portfolio target before
@@ -121,7 +121,7 @@ import {
   CONFIG_DOCUMENTS_PREFIX,
   handleConfigDocuments,
 } from './routes/config-documents.js';
-import { handleBingAiExport } from './routes/bing-ai-export.js';
+import { handleBingAiExport, handleBingAiExports } from './routes/bing-ai-export.js';
 import { handleInsightSnapshot } from './routes/insight-snapshot.js';
 import { handleJobRuns, handleManualJobRuns } from './routes/job-runs.js';
 import {
@@ -641,6 +641,18 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
         store => handleD1Request({ ...this.env, STORE: store }, selected, original.signal)));
     }
     return withCallStore(this.env, this.ctx, env => handleD1Request(env, selected, original.signal));
+  }
+
+  /** Fixed Request-only receiver for the Tower's Bing AI export drop; hosted
+   * authority is resolved again here, so the file lands in the admitted workspace. */
+  async bingAiExports(original: Request): Promise<Response> {
+    const selected = await bingAiExportRequest(original);
+    await ingestOperation('bingAiExports', original);
+    if (workspaceProfile(this.env) !== 'standalone') {
+      return withWorkspaceEntry(this.env, original, call => call.withStore(this.ctx,
+        store => handleBingAiExports({ ...this.env, STORE: store }, selected)));
+    }
+    return withCallStore(this.env, this.ctx, env => handleBingAiExports(env, selected));
   }
 
   /** Fixed standalone backup transport. The bootstrap bearer authorizes only

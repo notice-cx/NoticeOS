@@ -2,6 +2,7 @@
 import type { WorkspaceAction } from './workspace-admission.mjs';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
 import { type D1Request } from '../packages/contract/src/cloudflare-d1.mjs';
+import { type BingAiExportRequest } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { type ReportReturn } from '../packages/contract/src/report-return.mjs';
 export { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mjs';
 export interface WorkspaceOperation {
@@ -183,6 +184,10 @@ export type StoredResearchRead = {
 /** Only the existing stored tools and candidate-rule replay. No provider call,
  * arbitrary RPC, threshold write or request-selected authority is inferred. */
 export declare function storedResearchReadRequest(request: Request): Promise<StoredResearchRead | null>;
+export declare function isBingAiExportRequest(request: Request): boolean;
+/** One file's name and bytes, or the read of what is held. The size limit and
+ * every refusal of the file itself stay with the import route. */
+export declare function bingAiExportRequest(request: Request): Promise<BingAiExportRequest>;
 /** Classify an actual Tower request; no request field selects an entry profile. */
 export declare function towerOperation(request: Request): Promise<WorkspaceOperation>;
 /** Receiver code supplies its fixed method. This never consumes a forwarded

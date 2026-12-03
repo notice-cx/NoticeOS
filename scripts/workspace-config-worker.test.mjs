@@ -280,6 +280,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         async writeAssetColumn(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.writeAssetColumn(input, proof); }
         async moveAsset(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.moveAsset(input, proof); }
         async createAnnotation(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/mutation'); return this.env.INGEST.createAnnotation(input, proof); }
+        bingAiExports(original) { return this.env.INGEST.bingAiExports(original); }
 
 
       }`;
@@ -1359,6 +1360,23 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       await admin.query("INSERT INTO noticeos.flags(workspace_id,flag_number,asset_id,fired_at,severity,kind,metric,message,rule_id,rule_inputs) VALUES($1,900,'example.test',now(),'warn','anomaly','pageviews','Generated action flag','fixture-action','{}')", [workspace]);
       await admin.query("INSERT INTO noticeos.flags(workspace_id,flag_number,asset_id,fired_at,severity,kind,metric,message,rule_id,rule_inputs) VALUES($1,901,'example.test',now(),'warn','anomaly','pageviews','Generated acknowledgement flag','fixture-ack','{}')", [workspace]);
     }
+    await t.test('Bing AI export drop lands only in the selected workspace and refuses signed-out and non-member requests', async () => {
+      const path = '/api/integrations/bing-webmaster/ai-exports', file = 'example.test_AIPageStatsReport_8_4_2026.csv';
+      const csv = '\uFEFF"Page","Citations"\r\n"https://example.test/a","12"\r\n';
+      const body = JSON.stringify({ file, contentBase64: Buffer.from(csv).toString('base64') });
+      const post = evidence => towerFetch.fetch(origin + path, { method: 'POST', headers: { ...evidence, 'content-type': 'application/json' }, body });
+      const runs = async workspace => (await admin.query("SELECT count(*)::int n FROM noticeos.archive_runs WHERE workspace_id=$1 AND integration='bing-webmaster' AND report='ai-pages'", [workspace])).rows[0].n;
+      const signedOut = { ...headers(a) }; delete signedOut.cookie; delete signedOut[WORKSPACE_SESSION_HEADER];
+      assert.equal((await post(signedOut)).status, 403);
+      assert.equal((await post(headers(demo))).status, 403, 'the person is a member of tenants a and b only');
+      const imported = await post(headers(a));
+      assert.equal(imported.status, 201, await imported.clone().text());
+      assert.deepEqual(await imported.json(), { file, outcome: 'imported', asset: 'example.test', report: 'ai-pages', exportDate: '2026-08-04', rows: 1 });
+      assert.deepEqual([await runs(a), await runs(b), await runs(demo)], [1, 0, 0]);
+      const held = await towerFetch.fetch(origin + path, { headers: headers(b) });
+      assert.equal(held.status, 200);
+      assert.equal((await held.json()).reports.find(row => row.report === 'ai-pages').newest, null);
+    });
     await t.test('hosted asset create and column saves affect only the selected colliding asset and record its maintained actor', async () => {
       for (const [workspace, label] of [[a, 'Tenant A created'], [b, 'Tenant B created']]) {
         const create = await mutate(workspace, '/api/assets', 'POST', { id: 'mutation.test', displayName: label, status: 'pre-launch' });

@@ -17,6 +17,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { describeBingAiExportFile } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { isCalendarDate } from './config-registers.mjs';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import {
@@ -25,14 +26,6 @@ import {
 } from './signal-panels-refresh.mjs';
 
 export { DEFAULT_DOOR };
-
-/**
- * How Bing names the download: `<site>_<ExportName>_<M>_<D>_<YYYY>.csv`. Four
- * of the five exports carry no date column, so the filename is the only
- * place their date lives.
- */
-export const EXPORT_FILE_RE =
-  /^(?<asset>[a-z0-9][a-z0-9.-]*)_(?<exportName>[A-Za-z0-9]+)_(?<month>\d{1,2})_(?<day>\d{1,2})_(?<year>\d{4})\.csv$/;
 
 function usage() {
   console.log(`Usage:
@@ -100,15 +93,9 @@ export function parseArgs(argv) {
   return options;
 }
 
-/** What Bing's filename says this file is, or null when it says nothing. */
-export function describeExportFile(basename) {
-  const match = EXPORT_FILE_RE.exec(basename);
-  if (!match) return null;
-  const { asset, exportName, month, day, year } = match.groups;
-  const exportDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  if (!isCalendarDate(exportDate)) return null;
-  return { asset, exportName, exportDate };
-}
+/** What Bing's filename says this file is, or null when it says nothing; the
+ * Tower's file drop reads the same rule. */
+export const describeExportFile = describeBingAiExportFile;
 
 /**
  * The property and export date this import will use: from the flags, from

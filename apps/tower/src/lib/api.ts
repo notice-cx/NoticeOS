@@ -4,6 +4,7 @@ import type { PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import type { AlertDailyPayload } from "@shared/alert-daily";
 import { demoFetch } from './demo-visit';
 import { CLOUDFLARE_D1_PATH, D1_FAILURE_LABELS, type D1Selection, type D1Status, type D1Receipt } from '@noticeos/contract/cloudflare-d1';
+import { BING_AI_EXPORTS_PATH, bingAiExportTooLarge, type BingAiExportResult, type BingAiExportsHeld } from '@noticeos/contract/bing-ai-export-files';
 import type { TaskCard } from '@noticeos/contract/task-card';
 import type { TaskChangeClass } from '@noticeos/contract/task-change-class';
 import { responseJson } from './response-value';
@@ -1722,6 +1723,20 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
       }
       return await response.json() as D1Receipt;
     }),
+    fetchBingAiExportsHeld: bind(async (fetch: ApiTransport, signal?: AbortSignal): Promise<BingAiExportsHeld> => {
+      const response = await fetch(BING_AI_EXPORTS_PATH, { headers: { accept: 'application/json' }, signal });
+      if (!response.ok) throw new ApiError('Could not read Bing AI exports.', response.status);
+      return await response.json() as BingAiExportsHeld;
+    }),
+    importBingAiExport: bind(async (fetch: ApiTransport, file: string, bytes: Uint8Array): Promise<BingAiExportResult> => {
+      const response = await fetch(BING_AI_EXPORTS_PATH, { method: 'POST', headers: JSON_WRITE_HEADERS, body: JSON.stringify({ file, contentBase64: base64Bytes(bytes) }) });
+      if (response.status === 413) return { file, outcome: 'refused', error: 'too_large', detail: bingAiExportTooLarge(file, bytes.byteLength) };
+      // Imported, unchanged and refused all answer one file's result; anything
+      // else (signed out, unavailable) is not the import's answer.
+      const answer = await response.json().catch(() => null) as BingAiExportResult | null;
+      if (answer && typeof answer === 'object' && 'outcome' in answer) return answer;
+      throw new ApiError('Not imported · try again', response.status);
+    }),
     fetchDemoPresentation: bind(fetchDemoPresentationRequest),
     fetchPersonalProfile: bind((fetch: ApiTransport, signal?: AbortSignal) => personalProfileRequest(fetch, signal)),
     savePersonalDisplayName: bind((fetch: ApiTransport, displayName: string) => personalProfileRequest(fetch, undefined, displayName)),
@@ -1814,6 +1829,8 @@ export const {
   fetchD1Status,
   saveD1Selection,
   exportD1Database,
+  fetchBingAiExportsHeld,
+  importBingAiExport,
   fetchDemoPresentation,
   fetchMembers,
   fetchPersonalProfile,
@@ -1895,3 +1912,13 @@ export const {
   fetchEnvImportAvailability,
   importEnvCredentials,
 } = createApi(demoFetch);
+
+/** Chunked: spreading a large array into String.fromCharCode exceeds the
+ * argument limit. */
+function base64Bytes(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}

@@ -14,6 +14,7 @@ import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.j
 import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
 import { VIEW_PREFERENCE_PATH } from '../packages/contract/src/views.mjs';
 import { CLOUDFLARE_D1_PATH, cloudflareAccountId, d1DatabaseId, d1Selection, type D1Request } from '../packages/contract/src/cloudflare-d1.mjs';
+import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX, BING_AI_EXPORT_FILE_NAME_MAX, type BingAiExportRequest } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { REPORT_RETURN_PARAMETERS, reportReturnFromParams, type ReportReturn } from '../packages/contract/src/report-return.mjs';
 export { watchQueryHistoryRange } from '../packages/contract/src/watch-series.mjs';
 
@@ -451,11 +452,11 @@ function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): v
 /** Read only a capped clone. Original bodies remain available to real handlers.
  * Byte and whole-read deadlines bound allocation and slow/incomplete streams.
  */
-async function jsonBody(request: Request): Promise<Record<string, unknown>> {
+async function jsonBody(request: Request, limit = bodyLimit): Promise<Record<string, unknown>> {
   if (request.signal.aborted) refuse();
   if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) refuse();
   const declared = request.headers.get('content-length');
-  if (declared !== null && (!/^\d+$/u.test(declared) || Number(declared) > bodyLimit)) refuse();
+  if (declared !== null && (!/^\d+$/u.test(declared) || Number(declared) > limit)) refuse();
   let reader: ReadableStreamDefaultReader<Uint8Array>;
   try { const body = request.clone().body; if (!body) refuse(); reader = body.getReader(); } catch { refuse(); }
   let size = 0, emptyChunks = 0;
@@ -478,7 +479,7 @@ async function jsonBody(request: Request): Promise<Record<string, unknown>> {
         continue;
       }
       size += chunk.value.byteLength;
-      if (size > bodyLimit) refuse();
+      if (size > limit) refuse();
       chunks.push(chunk.value);
     }
     if (request.signal.aborted || Date.now() >= deadline) refuse();
@@ -622,6 +623,24 @@ export async function storedResearchReadRequest(request: Request): Promise<Store
     || (args.windowDays !== undefined && (typeof args.windowDays !== 'number' || !Number.isFinite(args.windowDays) || args.windowDays <= 0)))) refuse();
   return Object.freeze({ method: 'mcp', body, tool: params.name as string });
 }
+export function isBingAiExportRequest(request: Request): boolean {
+  return request instanceof Request && new URL(request.url).pathname === BING_AI_EXPORTS_PATH;
+}
+/** One file's name and bytes, or the read of what is held. The size limit and
+ * every refusal of the file itself stay with the import route. */
+export async function bingAiExportRequest(request: Request): Promise<BingAiExportRequest> {
+  if (!isBingAiExportRequest(request) || request.url.length > 2048) refuse();
+  const url = new URL(request.url);
+  if (url.hash || url.username || url.password || url.search) refuse();
+  if (request.method === 'GET' && request.body === null) return { kind: 'held' };
+  if (request.method !== 'POST') refuse();
+  const body = await jsonBody(request, BING_AI_EXPORT_BODY_MAX);
+  onlyKeys(body, ['file', 'contentBase64']);
+  const { file, contentBase64 } = body;
+  if (typeof file !== 'string' || file.length === 0 || file.length > BING_AI_EXPORT_FILE_NAME_MAX || /[\u0000-\u001f\u007f/\\]/u.test(file)) refuse();
+  if (typeof contentBase64 !== 'string') refuse();
+  return { kind: 'import', file, contentBase64 };
+}
 async function mcp(request: Request): Promise<WorkspaceOperation> {
   const read = await storedResearchReadRequest(request);
   if (read?.method !== 'mcp') refuse();
@@ -640,6 +659,10 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     const selected = await cloudflareD1Request(request);
     return operation(selected.kind === 'status' ? 'integrations.summary.read' : selected.kind === 'databases' ? 'provider.read'
       : selected.kind === 'select' ? 'integrations.write' : 'workflows.run', ['cloudflareD1']);
+  }
+  if (pathname === BING_AI_EXPORTS_PATH) {
+    const selected = await bingAiExportRequest(request);
+    return operation(selected.kind === 'held' ? 'integrations.summary.read' : 'integrations.write', ['bingAiExports']);
   }
   if (method === 'GET' && pathname === '/api/health') return publicRead;
   if (pathname === '/api/runner/scheduled' && method === 'GET') return operation(null, ['runScheduled'], 'standalone-only');

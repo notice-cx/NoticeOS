@@ -26,6 +26,10 @@
       "types": "./src/agent-stats.d.mts",
       "default": "./src/agent-stats.mjs"
     },
+    "./bing-ai-export-files": {
+      "types": "./src/bing-ai-export-files.d.mts",
+      "default": "./src/bing-ai-export-files.mjs"
+    },
     "./cloudflare-d1": {
       "types": "./src/cloudflare-d1.d.mts",
       "default": "./src/cloudflare-d1.mjs"
