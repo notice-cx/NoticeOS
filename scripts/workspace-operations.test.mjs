@@ -34,6 +34,19 @@ test('D1 fixed Request edges reject caller-selected URLs, authority, duplicates 
   ]) await assert.rejects(towerOperation(original));
 });
 
+test('Bing AI export drop reads only a file name and its bytes, and admits no other selector', async () => {
+  const path = '/api/integrations/bing-webmaster/ai-exports';
+  const file = 'example.com_AIPageStatsReport_8_4_2026.csv', contentBase64 = btoa('"Page","Citations"\n');
+  for (const [original, action] of [[request(path), 'integrations.summary.read'], [request(path, 'POST', { file, contentBase64 }), 'integrations.write']]) {
+    assert.equal((await ingestOperation('bingAiExports', original)).action, action);
+    await assert.rejects(ingestOperation('cloudflareD1', original), OperationRefused);
+  }
+  for (const original of [request(path + '?asset=other.example'), request(path, 'POST', { file, contentBase64, asset: 'other.example' }),
+    request(path, 'POST', { file: '../' + file, contentBase64 }), request(path, 'POST', { file, contentBase64: 7 }),
+    request(path, 'PUT', { file, contentBase64 }),
+  ]) await assert.rejects(towerOperation(original), OperationRefused);
+});
+
 test('stored GET and POST evidence keep semantic action across exact helper edges', async () => {
   assert.equal((await towerOperation(request('/api/wall'))).action, 'evidence.read');
   const original = request('/api/alerts/backtest', 'POST', { asset: 'example.test', ruleId: 'pulse_gap', config: { alpha: 0.05, maxWindowDays: 14 } });

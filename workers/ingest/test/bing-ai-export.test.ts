@@ -1,6 +1,8 @@
-import { env } from 'cloudflare:test';
+import { createExecutionContext, env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { BING_AI_EXPORTS_PATH, type BingAiExportResult, type BingAiExportsHeld } from '@noticeos/contract/bing-ai-export-files';
 import { BING_AI_REPORTS } from '@noticeos/contract/signal-families';
+import IngestWorker from '../src/index.js';
 import {
   BING_AI_EXPORT_MAX_BYTES,
   BING_AI_FORMATS,
@@ -497,5 +499,51 @@ describe('POST /api/bing-ai-export — what it stores', () => {
     });
     expect(status).toBe(201);
     expect(body.rows).toBe(0);
+  });
+});
+
+// The Tower's file drop names only the file: the site and export date come off
+// Bing's filename, and each file answers on its own.
+describe('the Tower file drop', () => {
+  const tower = () => new IngestWorker(createExecutionContext(), env);
+  async function drop(file: string, bytes: Uint8Array): Promise<{ status: number; body: BingAiExportResult }> {
+    const response = await tower().bingAiExports(new Request(`http://localhost${BING_AI_EXPORTS_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ file, contentBase64: base64(bytes) }),
+    }));
+    return { status: response.status, body: (await response.json()) as BingAiExportResult };
+  }
+  async function held(): Promise<Record<string, string | null>> {
+    const response = await tower().bingAiExports(new Request(`http://localhost${BING_AI_EXPORTS_PATH}`));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as BingAiExportsHeld;
+    return Object.fromEntries(body.reports.map(({ report, newest }) => [report, newest]));
+  }
+
+  it('answers each file with its own result, reading the site and date off the filename', async () => {
+    const first = await drop('meadow.example_AISearchQueriesReport_8_4_2026.csv', QUERIES);
+    expect(first).toEqual({ status: 201, body: {
+      file: 'meadow.example_AISearchQueriesReport_8_4_2026.csv', outcome: 'imported',
+      asset: 'meadow.example', report: 'ai-queries', exportDate: '2026-08-04', rows: 2,
+    } });
+    expect((await drop('meadow.example_AISearchQueriesReport_8_4_2026.csv', QUERIES)).body).toMatchObject({ outcome: 'unchanged' });
+
+    const renamed = await drop('meadow.example_AISearchQueriesReport_8_4_2026 (1).csv', QUERIES);
+    expect(renamed.status).toBe(422);
+    expect(renamed.body).toMatchObject({ outcome: 'refused', error: 'bing_ai_export_filename' });
+    const elsewhere = await drop('unknown.example_AIPageStatsReport_8_4_2026.csv', PAGES);
+    expect(elsewhere.body).toMatchObject({ outcome: 'refused', error: 'unknown_asset' });
+    const mismatched = await drop('meadow.example_AIPageStatsReport_8_4_2026.csv', OVERVIEW);
+    expect(mismatched.body).toMatchObject({ outcome: 'refused', error: 'bing_ai_export_filename_mismatch' });
+    expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS}`)).toBe(2);
+  });
+
+  it('lists the newest export held for each report', async () => {
+    expect(Object.values(await held()).every((newest) => newest === null)).toBe(true);
+    await drop('meadow.example_AIPerformanceOverviewStats_8_4_2026.csv', OVERVIEW);
+    await drop('meadow.example_AIPerformanceOverviewStats_9_7_2026.csv', OVERVIEW);
+    await drop('meadow.example_AIPageStatsReport_8_4_2026.csv', PAGES);
+    expect(await held()).toMatchObject({ 'ai-overview': '2026-09-07', 'ai-pages': '2026-08-04', 'ai-queries': null });
   });
 });

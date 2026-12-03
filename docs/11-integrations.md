@@ -1197,17 +1197,36 @@ is a whole number of at most three digits, optionally followed by `K`, `M` or
 `B`. The import keeps the range as Bing wrote it and adds its low and high
 numbers; a range in any other spelling causes a rejection.
 
-The operator runs one command:
+**Importing the files.** On the Tower's **Integrations** page, open Bing
+Webmaster Tools (**Connect** or **Manage**) and drop the downloaded CSVs on
+**Drop Bing AI Performance CSVs**, or select them there; several files go at
+once, and no Bing API key is needed. The Tower reads each file's site and
+export date off Bing's own filename (`<site>_<Report>_<M_D_YYYY>.csv` — the
+only place four of the five exports include a date at all) and sends each file
+on its own to the ingest's import (`/api/integrations/bing-webmaster/ai-exports`),
+so one refused file does not stop the others. Each file's row shows
+**Imported**, **Already imported** or **Refused** with the import's reason, and
+a table under the drop area lists the newest export date held for each report. On a hosted
+installation the request needs a signed-in member of the selected workspace and
+the files land in that workspace; a site of another workspace is refused as
+unknown. The asset's panels show the new rows after their next daily rebuild.
+
+The command imports the same files from a shell and rebuilds the asset's panels
+at once:
 
 ```
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
 ```
 
-`scripts/bing-ai-import.mjs` reads the asset and the export date from Bing's
-own filename (`<site>_<Report>_<M_D_YYYY>.csv` — the only place four of the five
-exports include a date at all), POSTs the bytes to the ingest's loopback endpoint
+`scripts/bing-ai-import.mjs` reads the asset and the export date from the same
+filename, POSTs the bytes to the ingest's loopback endpoint
 (`POST /api/bing-ai-export`, operator-authed) and refreshes the asset's panel
-dir. The archive uses the standard format — gzip JSON in private R2 with an append-only
+dir. That endpoint is on the ingest door, port 8791, which a Compose
+installation never publishes outside its app container, so on a Compose
+installation's host the command stops with "the ingest door did not answer";
+the Tower page reaches the ingest from inside the app and works there. Both
+routes run one import, which holds the size limit and every refusal.
+The archive uses the standard format — gzip JSON in private R2 with an append-only
 `archive_runs` row, integration `bing-webmaster`, reports `ai-overview` /
 `ai-queries` / `ai-pages` / `ai-topics` / `ai-opportunity-queries`,
 `data_state='provider-snapshot'`, `report_date` = the

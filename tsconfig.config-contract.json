@@ -32,6 +32,7 @@
     "packages/contract/src/posthog-families.mts",
     "packages/contract/src/search-market.mts",
     "packages/contract/src/signal-families.mts",
+    "packages/contract/src/bing-ai-export-files.mts",
     "packages/contract/src/task-metadata.mts",
     "packages/contract/src/task-choices.mts",
     "packages/contract/src/task-card.mts",

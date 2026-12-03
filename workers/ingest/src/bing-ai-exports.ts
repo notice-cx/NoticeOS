@@ -22,12 +22,7 @@ export const BING_AI_CREDENTIAL_REF = 'operator-export';
 /** Bumped when the parse below changes shape; stored on every archive. */
 export const BING_AI_PARSER_VERSION = 'bing-ai-export/1';
 
-/**
- * The largest file this lane accepts: three orders of magnitude above the
- * observed exports, so an accidental drop of the wrong file is refused at the
- * door instead of being base64'd into R2.
- */
-export const BING_AI_EXPORT_MAX_BYTES = 4 * 1024 * 1024;
+export { BING_AI_EXPORT_MAX_BYTES } from '@noticeos/contract/bing-ai-export-files';
 
 /** A refusal an operator can act on: the code names the fault, the message says
  * which file, which row and what was expected. */

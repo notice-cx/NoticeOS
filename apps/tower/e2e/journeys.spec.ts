@@ -2054,6 +2054,34 @@ test("the Wall's live feed shows the stored events newest first, and a new one a
   await feed.screenshot({ path: testInfo.outputPath("wall-feed-os-deploy.png") });
 });
 
+test("two Bing AI Performance files dropped on the Bing panel each answer on their own, without an API key", async ({ page }) => {
+  // A live site whose id the first filename names; the second names a site
+  // the store does not hold.
+  expect((await page.request.post("/__journey/archived-site?status=live")).ok()).toBe(true);
+  await page.goto("/integrations");
+  const row = page.locator('[data-integration-tile="bing-webmaster"]');
+  await expect(row).toHaveAttribute("data-integration-status", "not-connected");
+  await keyboardActivate(page, row.getByRole("button", { name: "Connect Bing Webmaster Tools", exact: true }));
+  const panel = page.getByRole("dialog", { name: "Bing Webmaster Tools" });
+  const pages = panel.locator('[data-bing-ai-held] [data-report="ai-pages"]');
+  await expect(pages).toHaveAttribute("data-newest", "");
+  const imported = "archived-site_AIPageStatsReport_9_1_2026.csv";
+  const elsewhere = "unknown.example_AIPerformanceOverviewStats_9_1_2026.csv";
+  const bom = "\uFEFF";
+  await panel.getByLabel("Bing AI Performance CSVs", { exact: true }).setInputFiles([
+    { name: imported, mimeType: "text/csv", buffer: Buffer.from(`${bom}"Page","Citations"\r\n"https://archived.example/a","12"\r\n`) },
+    { name: elsewhere, mimeType: "text/csv", buffer: Buffer.from(`${bom}"Date","Citations","Cited Pages"\r\n"9/1/2026 12:00:00 AM","3","1"\r\n`) },
+  ]);
+  await expect(panel.locator(`[data-import-file="${imported}"]`)).toHaveAttribute("data-import-outcome", "imported");
+  const refused = panel.locator(`[data-import-file="${elsewhere}"]`);
+  await expect(refused).toHaveAttribute("data-import-outcome", "refused");
+  // The reason is the import's own, naming the site it could not find.
+  await expect(refused).toContainText("unknown.example");
+  await expect(pages).toHaveAttribute("data-newest", "2026-09-01");
+  await expect(panel.locator('[data-bing-ai-held] [data-report="ai-overview"]')).toHaveAttribute("data-newest", "");
+  await assertNoPageOverflow(page);
+});
+
 test("empty install → saved asset → fake connection and mapping → real metric reads → exact task and approval", { tag: PR_SMOKE }, async ({ page }, testInfo) => {
   // The longest journey (37–47 s on a free runner), so a loaded one needs room.
   test.setTimeout(120_000);

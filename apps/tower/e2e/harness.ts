@@ -26,6 +26,8 @@ import { MISSING, applyDocumentOps, configDocumentKey, resolveOps, validateSchem
 import { attachTestCluster, type TestClusterHandle } from "../../../scripts/postgres-test-copies.mjs";
 import { openWorkspaceStore, type WorkspaceStore } from "@noticeos/postgres";
 import worker, { type TowerEnv } from "../worker/index";
+import { bingAiExportRequest } from "../../../scripts/workspace-operations.mjs";
+import type { BingAiExportRequest } from "@noticeos/contract/bing-ai-export-files";
 import { compiledConfig } from "../worker/compiled-config";
 import { configWriteStatus } from "../worker/config-route";
 import { towerConfigResolver } from "../worker/config-source";
@@ -127,6 +129,9 @@ export interface JourneyIngest {
     attempt: { id: string; startedAt: string; finishedAt: string; source: "signal_runs"; ok: boolean };
     monitoring: JourneyCollectionMonitoring;
   }): Promise<boolean>;
+  /** workers/ingest/src/routes/bing-ai-export.ts: the `bingAiExports()` RPC's
+   * whole body after the shared request check, run unchanged. */
+  handleBingAiExports(env: JourneyIngestEnv, selected: BingAiExportRequest, nowMs: number): Promise<Response>;
   /** workers/ingest/src/site-discovery.ts: the `discoverSites()` RPC's whole
    * body; only the provider's network answer is the fixture's. */
   discoverSites(env: JourneyIngestEnv, provider: string, options: { fetchImpl: typeof fetch; nowMs: number }): Promise<SiteDiscovery>;
@@ -834,6 +839,9 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     discoverGoogleProperties: () => ingestCode.discoverGoogleProperties(ingestEnv(), { fetchImpl: journeyProviderNetwork, nowMs: Date.parse(JOURNEY_NOW) }),
     discoverModelProvider: refuse,
     ga4Realtime: refuse,
+    // The Bing panel's file drop: the production request check and import
+    // over the fixture store and bucket.
+    bingAiExports: async (original) => ingestCode.handleBingAiExports(ingestEnv(), await bingAiExportRequest(original), Date.parse(JOURNEY_NOW)),
   };
 
   /** The GET /api/config-documents?bodies=1 answer the real door gives

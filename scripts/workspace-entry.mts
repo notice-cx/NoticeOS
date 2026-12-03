@@ -14,7 +14,7 @@ import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProvid
   assetMutationRequest, assetMutationInput, type AssetMutationMethod, personPreferenceRequest,
   watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
 import { ingestOperation } from './workspace-operations.mjs';
-import { isCloudflareD1Request } from './workspace-operations.mjs';
+import { isBingAiExportRequest, isCloudflareD1Request } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import type { ReportReturn } from '../packages/contract/src/report-return.mjs';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
@@ -273,7 +273,7 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
   if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
       && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
       && !providerCollectionRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
-      && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof)
+      && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
       && !personPreferenceRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
     || selected.kind !== 'workspace' || selected.action === null) refuse();
   const origin = binding(env, 'workspaceOrigin');
@@ -286,7 +286,7 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
   if (agent && (bearer === false || kind !== 'hosted' || pathname !== AGENT_RESOURCE_PATH)) refuse();
   if (!agent && (proof.method === 'PUT' || googleStart || storedResearch || assetMutationRequest(proof)
     || (reportGrant && reportGrant.method !== 'GET')
-    || (isCloudflareD1Request(proof) && proof.method === 'POST'))) browser.assertEffect(proof);
+    || ((isCloudflareD1Request(proof) || isBingAiExportRequest(proof)) && proof.method === 'POST'))) browser.assertEffect(proof);
   if (googleStart) await googleOAuthRequest(proof, origin, 'start');
   const requested = proof.headers.get(WORKSPACE_SELECTION_HEADER);
   const workspaceId = kind === 'demo' ? uuid(binding(env, 'demoWorkspace')) : uuid(requested);

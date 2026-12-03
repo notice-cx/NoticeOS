@@ -35,6 +35,7 @@ import { useGoogleOAuthStart } from '@/hooks/useGoogleOAuthStart';
 import type { ReportReturn } from '@noticeos/contract/report-return';
 import { ProviderMappings } from "./ProviderMappings";
 import { CloudflareD1Panel } from './CloudflareD1Panel';
+import { BingAiExportImport } from './BingAiExportImport';
 
 
 /** Which view of the panel a provider opens on: its key form, or its sites. */
@@ -136,9 +137,12 @@ export function ProviderConnectPanel({ status, opened, asset, googleSetup = fals
       } : undefined}
       onClose={onClose}
       // A notification channel says what it carries, and whether it is
-      // sending, before and after it is connected.
+      // sending, before and after it is connected. Bing's AI Performance
+      // exports are files the operator drops, with or without an API key.
       carries={provider.lanes.includes(NOTIFICATION_LANE) ? (
         <WhatLands connected={state !== "not-connected"} />
+      ) : provider.id === "bing-webmaster" ? (
+        <BingAiExportImport canImport={canConnect} />
       ) : undefined}
       // When the collections this connection feeds run.
       schedule={(stripe || provider.id === "google" || provider.id === "posthog" || provider.id === "mediavine" || provider.id === "adsense") && schedule ? (

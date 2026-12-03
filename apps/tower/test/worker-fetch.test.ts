@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { BING_AI_EXPORT_BODY_MAX } from '@noticeos/contract/bing-ai-export-files';
 import { readSite, readSites } from "../worker/asset-registry";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { type TowerEnv } from "../worker/index";
@@ -110,6 +111,7 @@ function refusingIngest(): TowerEnv["INGEST"] {
     discoverModelProvider: refuse("discoverModelProvider"),
     cloudflareD1: refuse('cloudflareD1'),
     backupCloudflareD1: refuse('backupCloudflareD1'),
+    bingAiExports: refuse('bingAiExports'),
     putSiteToken: refuse("putSiteToken"),
     beginGoogleOAuth: refuse("beginGoogleOAuth"),
     completeGoogleOAuth: refuse("completeGoogleOAuth"),
@@ -248,6 +250,18 @@ describe("the Worker's fetch switch", () => {
       expect(await call(crossOrigin(path, method, JSON.stringify(body)))).toEqual({ status: 403, body: { error: 'forbidden' } });
     }
     expect(ingestCalls).toEqual([]);
+  });
+  it('forwards a same-origin Bing AI export to ingest and refuses foreign and oversized ones first', async () => {
+    const path = '/api/integrations/bing-webmaster/ai-exports';
+    const rpc = vi.fn(async (original: Request) => Response.json({ received: (await original.json()).file }, { status: 201 }));
+    env.INGEST.bingAiExports = rpc;
+    const body = JSON.stringify({ file: 'example.com_AIPageStatsReport_8_4_2026.csv', contentBase64: btoa('"Page","Citations"\n') });
+    expect(await call(sameOrigin(path, 'POST', body))).toEqual({ status: 201, body: { received: 'example.com_AIPageStatsReport_8_4_2026.csv' } });
+    expect(await call(crossOrigin(path, 'POST', body))).toEqual({ status: 403, body: { error: 'forbidden' } });
+    const oversized = sameOrigin(path, 'POST', body);
+    oversized.headers.set('content-length', String(BING_AI_EXPORT_BODY_MAX + 1));
+    expect((await call(oversized)).status).toBe(413);
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
   describe("/api/financials", () => {
     it("answers 200 with the payload for a month the ledger holds", async () => {
