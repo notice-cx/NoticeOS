@@ -608,6 +608,22 @@ FLOWS["disconnect"] = {
   },
 };
 
+/** Remove an asset on its own Settings tab: Remove asset…, then one
+ * confirmation listing what it stops, what it clears and what is kept. The
+ * toast carries Undo, and the page moves to Portfolio. */
+FLOWS["remove-asset"] = {
+  title: "Remove an asset (its Settings: one confirmation naming what stops and what is kept)",
+  async setup(page) { await seedAsset(page); await page.goto("/"); },
+  async run(w) {
+    await openAsset(w);
+    await assetTab(w, "Settings");
+    await w.click(w.page.getByRole("button", { name: "Remove asset…", exact: true }), "Remove asset…", { role: "choose" });
+    await w.click(w.page.locator("[data-remove-confirm]").getByRole("button", { name: "Remove asset", exact: true }), "Remove asset", { role: "commit", confirm: true });
+    await w.waitFor("Remove → Portfolio", () => w.page.waitForURL(/\/assets$/, { timeout: 15_000 }));
+    await w.end("removed");
+  },
+};
+
 /** Arrange the Wall: the Edit beside the sidebar's TV dashboard entry
  * (PostHog's dashboard Edit); at a desk, drag one widget onto another's top
  * edge to stack them, then move the strip down with its Move menu; on a

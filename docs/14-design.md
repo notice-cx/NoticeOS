@@ -797,6 +797,8 @@ from its starting point to its result:
   before it is saved.
 - **Disconnect an integration** — Integrations → the connection: one
   confirmation naming what stops.
+- **Remove an asset** — the asset's Settings → Remove asset…: one confirmation
+  listing what stops, what is cleared and what is kept; Undo on the toast.
 - **Arrange the assets** — Portfolio → Arrange: on a desktop, drag the last asset
   to the top by its grip (Move up on a phone); switch one asset off the TV;
   Done.

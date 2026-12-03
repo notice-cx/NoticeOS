@@ -225,6 +225,9 @@ export interface AssetInfo {
    * freshness.pulseReceivedAt)`: never while declared, and otherwise only once
    * one has arrived. Absent on an older payload, which means not declared. */
   noNightlyReport?: boolean;
+  /** Archived, and named by no settings (`isRemovedAsset`). Absent on an older
+   * payload, which means not removed. */
+  removed?: boolean;
   /** Worst severity among OPEN flags. The header renders a dot only for
    * actionable warning/error states; healthy identity is the favicon. */
   worstOpenSeverity: Severity | null;
@@ -1601,6 +1604,16 @@ export interface AssetDetailPayload {
   /** The asset's own rows in the two tracked-panel registers, which its Growth
    * tab edits. */
   panelConfig: AssetPanelConfig;
+  /** What the Settings tab's Remove sends: every settings entry this asset
+   * has, each guarded by its saved value, with the changeset that puts them
+   * back. Absent for the System, for a removed asset and on an older payload.
+   * Absent too when the saved documents cannot give it: the reader passed
+   * none, the asset list in force is the built-in copy, or no saved document
+   * holds the entry the settings list the asset by. */
+  removal?: import("./asset-removal").AssetSettingsChange;
+  /** What Restore sends first for a removed asset: the entries a new asset
+   * starts with. Absent for any other asset. */
+  settingsRestore?: import("./asset-removal").AssetSettingsChange;
   rules: RulesInForce;
   /** Portfolio-wide spend caps + operator rate (config/constants.json), editable. */
   portfolio: PortfolioConfig;

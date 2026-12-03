@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
+  AssetStateRead, AssetStateWriteResult, CreateAnnotationInput, CreateAnnotationResult,
   CollectNowInput, CollectNowResult, ConnectCredentialResult, CreateAssetResult, MoveAssetResult, CredentialProbe, CredentialStoreState,
   GoogleOAuthCompletion, GoogleOAuthStart, GooglePropertyDiscovery,
   CredentialSummary, DeleteCredentialResult, IntegrationHealthPayload, IntegrationProviderId, MediavineResult, MediavineStatus,
@@ -9,7 +10,9 @@ import type {
 import type { ConfigWriteMismatch, JsonValue } from "@noticeos/contract/configuration";
 import { savedOsTimeZone } from "@noticeos/contract/time-zone-setting";
 import { gateTitle } from "@noticeos/contract/task-gate";
+import { defaultAssetEntryOps } from "../shared/asset-wizard";
 import { revenueCalendarDate } from "../shared/daily-revenue";
+import type { LaneScope } from "../shared/integrations";
 import { MEDIAVINE_REPORTING_CLOCK } from "../../../packages/mediavine/src/index";
 import { revenueExpectedThrough, shiftRevenueDate } from "../shared/revenue-projection";
 import { bookLedger } from '../test/money';
@@ -102,6 +105,10 @@ export interface JourneyIngest {
   /** workers/ingest/src/asset-state.ts */
   createAsset(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<CreateAssetResult>;
   moveAsset(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<MoveAssetResult>;
+  readAssetState(env: JourneyIngestEnv, asset: string): Promise<AssetStateRead>;
+  writeAssetColumn(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<AssetStateWriteResult>;
+  /** workers/ingest/src/annotations.ts: the `createAnnotation()` RPC's writer. */
+  writeAnnotation(env: JourneyIngestEnv, input: CreateAnnotationInput, nowMs: number): Promise<CreateAnnotationResult>;
   /** workers/ingest/src/integration-health-read.ts: the `integrationHealth()` RPC's whole body. */
   readIntegrationHealth(env: JourneyIngestEnv, nowMs: number): Promise<IntegrationHealthPayload>;
   /** workers/ingest/src/credential-summaries-read.ts: the `listCredentialSummaries()` RPC's whole body. */
@@ -824,7 +831,11 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
       if (!removed.ok) throw new Error(`The fixture store could not remove the synthetic ${provider} connection`);
       return removed;
     },
-    createAnnotation: refuse, readAssetState: refuse, writeAssetColumn: refuse,
+    // An asset's stage and its timeline entry: the production reader and
+    // writers over the fixture store.
+    readAssetState: (asset) => ingestCode.readAssetState(ingestEnv(), asset),
+    writeAssetColumn: (input) => ingestCode.writeAssetColumn(ingestEnv(), input, Date.now()),
+    createAnnotation: (input) => ingestCode.writeAnnotation(ingestEnv(), input, Date.now()),
     calendarUpcoming: refuse, researchLookup: refuse, readSiteIcons: refuse,
     runScheduled: refuse, fetch: refuse, watchQueryHistory: refuse,
     createWatchWindow: refuse, backtestRule: refuse,
@@ -1517,8 +1528,15 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
       await seedWallFeedChanges(postgres.current().store, JOURNEY_NOW);
       response = Response.json({ seeded: true, now: JOURNEY_NOW });
     } else if (url.pathname === "/__journey/archived-site" && request.method === "POST") {
-      // An archived site whose id is not its domain, in the Postgres copy.
+      // An archived site whose id is not its domain, in the Postgres copy,
+      // with the settings entries Add writes: an archived asset keeps them.
       const { id, domain, displayName } = JOURNEY_ARCHIVED_SITE;
+      const { catalog } = documents["config/integrations.json"] as { catalog: { id: string; scope?: LaneScope }[] };
+      const lanes = catalog.map((lane) => ({ id: lane.id, scope: lane.scope ?? "property" }));
+      for (const op of defaultAssetEntryOps(id, lanes, new Date(JOURNEY_NOW))) {
+        (documents[op.file] as { assets: Record<string, unknown> }).assets[id] = op.value;
+        versions.set(op.file, (versions.get(op.file) ?? 0) + 1);
+      }
       const status = url.searchParams.get('status') === 'live' ? 'live' : 'retired';
       await postgres.current().store.write((tx) =>
         tx.execute(

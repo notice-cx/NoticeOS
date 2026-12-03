@@ -75,18 +75,20 @@ describe('demo operations stay separate from stored reads', () => {
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Record an expiry…' })).toBeEnabled();
   });
-  it('does not open asset creation, endpoint setup or archive/restore actions', async () => {
+  it('does not open asset creation, endpoint setup or archive, remove and restore actions', async () => {
     enableDemo();
-    const fetch = vi.fn(async () => Response.json({ writable: true, reason: null, sources: {} }));
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ writable: true, reason: null, sources: {} }));
     vi.stubGlobal('fetch', fetch);
     const data = everyTabPayload();
     const close = withQueries(<><AddSiteButton /><FetchEndpointEditor asset={data.asset.id} />
-      <ArchiveCard asset={data.asset} timeline={data.annotations} /></>);
-    for (const name of ['Add an asset', 'Fetch from an endpoint', 'Archive asset…']) {
+      <ArchiveCard asset={data.asset} timeline={data.annotations}
+        removal={{ ops: [], undo: [], slug: 'remove-asset-example-com' }} /></>);
+    for (const name of ['Add an asset', 'Fetch from an endpoint', 'Archive asset…', 'Remove asset…']) {
       const button = screen.getByRole('button', { name }); expect(button).toBeDisabled(); fireEvent.click(button);
     }
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole('dialog')).toBeNull(); expect(lifecycle).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.every(([, init]) => (init?.method ?? 'GET') === 'GET')).toBe(true);
     close();
     const restore = withQueries(<ArchiveCard asset={{ ...data.asset, status: 'retired' }} timeline={data.annotations} />);
     expect(screen.getByRole('button', { name: /^Restore/ })).toBeDisabled();

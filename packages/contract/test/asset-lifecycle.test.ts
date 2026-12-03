@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetLifecycleStatus, canSetLifecycleControl, lifecycleControlValue } from "../src/asset-lifecycle";
+import { assetLifecycleStatus, canSetLifecycleControl, isRemovedAsset, lifecycleControlValue } from "../src/asset-lifecycle";
 
 describe("observed asset lifecycle", () => {
   it.each(["onboarding", "baselining", "live", "unknown"])("ignores the old %s assignment", (stored) => {
@@ -15,6 +15,12 @@ describe("observed asset lifecycle", () => {
     expect(lifecycleControlValue("baselining")).toBe("onboarding");
     expect(lifecycleControlValue("pre-launch")).toBe("pre-launch");
     expect(lifecycleControlValue("retired")).toBe("retired");
+  });
+  it("counts an asset as removed only when it is archived and no settings name it", () => {
+    expect(isRemovedAsset("retired", false)).toBe(true);
+    expect(isRemovedAsset("retired", true)).toBe(false);
+    expect(isRemovedAsset("onboarding", false)).toBe(false);
+    expect(isRemovedAsset("pre-launch", false)).toBe(false);
   });
   it("permits decisions and restoration while rejecting assigned progress", () => {
     expect(canSetLifecycleControl("onboarding", "live")).toBe(false);

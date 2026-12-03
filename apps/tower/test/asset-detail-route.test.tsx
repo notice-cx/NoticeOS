@@ -5347,6 +5347,210 @@ describe("AssetDetailRoute — Tasks tab", () => {
   });
 });
 
+describe("AssetDetailRoute — the Settings tab removes an asset", () => {
+  const ENTRY = { ga4: { status: "live", since: "2026-07-01" } };
+  const ROW = { enabled: false, reason: "no-lane-yet", since: "2026-07-01" };
+  /** The plan the server sends: two entries to delete and the way back. */
+  const REMOVAL: NonNullable<AssetDetailPayload["removal"]> = {
+    slug: "remove-asset-meadow-example",
+    ops: [
+      { kind: "file-json-delete", file: "config/signal-panels.json", pointer: "/assets/meadow.example", expect: ROW },
+      { kind: "file-json-delete", file: "config/integrations.json", pointer: "/assets/meadow.example", expect: ENTRY },
+    ],
+    undo: [
+      { kind: "file-json-insert", file: "config/integrations.json", pointer: "/assets/meadow.example", value: ENTRY },
+      { kind: "file-json-insert", file: "config/signal-panels.json", pointer: "/assets/meadow.example", value: ROW },
+    ],
+  };
+  const RESTORE: NonNullable<AssetDetailPayload["settingsRestore"]> = {
+    slug: "restore-asset-meadow-example",
+    ops: REMOVAL.undo,
+    undo: REMOVAL.ops,
+  };
+
+  beforeEach(() => {
+    toasts.success.mockReset();
+    toasts.error.mockReset();
+  });
+
+  /** The detail read, the save-availability read, and every write answered as
+   * the Worker answers it. `refuseSettings` makes the settings save a 409. */
+  function stubRemoval(detail: AssetDetailPayload, { writable = true, refuseSettings = false } = {}) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (url === "/api/config" && method === "GET") {
+        return json({ writable, reason: writable ? null : "Your workspace role is view-only." });
+      }
+      if (url === "/api/config" && method === "PUT") {
+        if (refuseSettings) return json({ error: "expect_mismatch", mismatches: [] }, 409);
+        const sent = JSON.parse(String(init?.body)) as ConfigPut;
+        return json({ applied: sent.ops.length, archive: null, commit: null });
+      }
+      return json(detail);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  /** Every write the page made, in order: `status` for a stage write and
+   * `settings` for a settings save, each with what it sent. */
+  function writes(fetchMock: ReturnType<typeof stubRemoval>) {
+    return fetchMock.mock.calls.flatMap(([input, init]) => {
+      const method = (init as RequestInit | undefined)?.method;
+      const body = () => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>;
+      if (method === "PATCH") return [{ write: "status", url: String(input), ...body() }];
+      if (method === "PUT" && String(input) === "/api/config") return [{ write: "settings", ...body() }];
+      return [];
+    });
+  }
+
+  function withRemoval(asset: Partial<AssetDetailPayload["asset"]> = {}): AssetDetailPayload {
+    const data = payload({ removal: REMOVAL });
+    data.asset = { ...data.asset, ...asset };
+    return data;
+  }
+
+  async function pressUndo(): Promise<void> {
+    const options = toasts.success.mock.calls.at(-1)?.[1] as { action?: { onClick: () => void } } | undefined;
+    if (!options?.action) throw new Error("the toast carried no Undo");
+    options.action.onClick();
+  }
+
+  it("names what removing does, with the weekly cost of its tracked terms, before it writes anything", async () => {
+    const data = withRemoval();
+    data.panelConfig = { ...data.panelConfig, trackedQueries: ["meadow", "meadow calculator", "meadow chart"] };
+    const fetchMock = stubRemoval(data);
+    const { container, findByRole } = renderRoute("meadow.example", "", "settings");
+
+    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
+
+    const confirm = container.querySelector("[data-remove-confirm]")!;
+    expect([...confirm.querySelectorAll("[data-remove-effect]")].map((row) => row.getAttribute("data-remove-effect")))
+      .toEqual(["collection", "terms", "settings", "lists"]);
+    // Three terms on two devices, at the provider's price for one result page.
+    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.02/);
+    expect(confirm.querySelector("[data-remove-keeps]")).not.toBeNull();
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it("names no tracked terms for an asset that buys none, or that is already archived", async () => {
+    stubRemoval(withRemoval());
+    const first = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await first.findByRole("button", { name: "Remove asset…" }));
+    expect(first.container.querySelector('[data-remove-effect="terms"]')).toBeNull();
+    first.unmount();
+
+    const archived = withRemoval({ status: "retired", storedStatus: "retired" });
+    archived.panelConfig = { ...archived.panelConfig, trackedQueries: ["meadow"] };
+    stubRemoval(archived);
+    const second = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await second.findByRole("button", { name: "Remove asset…" }));
+    expect(second.container.querySelector('[data-remove-effect="terms"]')).toBeNull();
+  });
+
+  it("archives the asset, then clears its settings in one save, and leaves for Portfolio", async () => {
+    const fetchMock = stubRemoval(withRemoval({ status: "live", storedStatus: "onboarding" }));
+    const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
+
+    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+
+    await waitFor(() => expect(container.querySelector("[data-assets-index]")).not.toBeNull());
+    expect(writes(fetchMock)).toEqual([
+      { write: "status", url: "/api/assets/meadow.example", column: "status", value: "retired", expect: "onboarding" },
+      { write: "settings", ops: REMOVAL.ops, slug: REMOVAL.slug },
+    ]);
+  });
+
+  it("only clears the settings of an asset that is already archived", async () => {
+    const fetchMock = stubRemoval(withRemoval({ status: "retired", storedStatus: "retired" }));
+    const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
+
+    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+
+    await waitFor(() => expect(container.querySelector("[data-assets-index]")).not.toBeNull());
+    expect(writes(fetchMock)).toEqual([{ write: "settings", ops: REMOVAL.ops, slug: REMOVAL.slug }]);
+  });
+
+  it("puts the settings back, then the stage, when the removal is undone", async () => {
+    const fetchMock = stubRemoval(withRemoval({ status: "live", storedStatus: "onboarding" }));
+    const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+    await waitFor(() => expect(container.querySelector("[data-assets-index]")).not.toBeNull());
+    fetchMock.mockClear();
+
+    await pressUndo();
+
+    await waitFor(() => expect(writes(fetchMock)).toHaveLength(2));
+    expect(writes(fetchMock)).toEqual([
+      { write: "settings", ops: REMOVAL.undo, slug: REMOVAL.slug },
+      { write: "status", url: "/api/assets/meadow.example", column: "status", value: "onboarding", expect: "retired" },
+    ]);
+  });
+
+  it("stays on the asset, archived, when the settings save is refused", async () => {
+    const fetchMock = stubRemoval(withRemoval(), { refuseSettings: true });
+    const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
+
+    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+
+    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
+    expect(writes(fetchMock).map((sent) => sent.write)).toEqual(["status", "settings"]);
+    expect(container.querySelector("[data-assets-index]")).toBeNull();
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it("offers no Remove to someone who cannot save settings", async () => {
+    const fetchMock = stubRemoval(withRemoval(), { writable: false });
+    const { findByRole } = renderRoute("meadow.example", "", "settings");
+
+    const remove = await findByRole("button", { name: "Remove asset…" });
+    await waitFor(() => expect((remove as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(remove);
+    expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it("offers no Remove for the System or for an asset that is removed already", async () => {
+    const system = payload();
+    system.asset = { ...system.asset, isOs: true };
+    stubRemoval(system);
+    const first = renderRoute("meadow.example", "", "settings");
+    await first.findByRole("button", { name: "Archive asset…" });
+    expect(first.queryByRole("button", { name: "Remove asset…" })).toBeNull();
+    first.unmount();
+
+    const removed = payload({ settingsRestore: RESTORE });
+    removed.asset = { ...removed.asset, status: "retired", storedStatus: "retired", removed: true };
+    stubRemoval(removed);
+    const second = renderRoute("meadow.example", "", "settings");
+    await second.findByRole("button", { name: "Restore" });
+    expect(second.queryByRole("button", { name: "Remove asset…" })).toBeNull();
+    // Nor the cards that edit settings it no longer has.
+    expect(second.container.querySelector("#tracked-panels")).toBeNull();
+  });
+
+  it("restores a removed asset by starting its settings again before it resumes monitoring", async () => {
+    const removed = payload({ settingsRestore: RESTORE });
+    removed.asset = { ...removed.asset, status: "retired", storedStatus: "retired", removed: true };
+    const fetchMock = stubRemoval(removed);
+    const { findByRole } = renderRoute("meadow.example", "", "settings");
+
+    fireEvent.click(await findByRole("button", { name: "Restore" }));
+
+    await waitFor(() => expect(writes(fetchMock)).toHaveLength(2));
+    expect(writes(fetchMock)).toEqual([
+      { write: "settings", ops: RESTORE.ops, slug: RESTORE.slug },
+      { write: "status", url: "/api/assets/meadow.example", column: "status", value: "onboarding", expect: "retired" },
+    ]);
+  });
+});
+
 describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   /** The detail read plus `GET /api/config` and `PUT /api/config`. The blanket
    * stub answers the payload to every URL, which makes the writability

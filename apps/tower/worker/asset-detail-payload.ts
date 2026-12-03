@@ -103,6 +103,7 @@ import type {
 import { OWNER, SITE_TOKEN } from "../shared/asset-detail";
 import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { JsonValue } from "../shared/changeset";
+import { assetRemovalChange, assetRemoved, assetRestoreChange, assetSettingsDocuments } from "../shared/asset-removal";
 import type { WatchSeriesHistory } from "../shared/watch-windows";
 import { WATCH_CALIBRATION_DAYS } from "../shared/watch-windows";
 import { WATCH_SERIES, releasedFreshnessFlag } from "@noticeos/contract";
@@ -137,15 +138,12 @@ export interface AssetDetailDeps {
   /** config/integrations.json, verbatim (per-asset scope/setup posture). */
   integrations: IntegrationsConfig;
   /** config/counters.json, verbatim: whether the asset has an entry in that
-   * register and exactly what it is, so a Delete can name and remove it. */
+   * register and exactly what it is. */
   counters: CountersConfig;
-  /** config/serp-panel.json — which assets have a tracked SERP panel. Each
-   * entry travels verbatim, because a Delete carries it as the `expect` that
-   * guards its removal. */
+  /** config/serp-panel.json — which assets have a tracked SERP panel. */
   serpPanel: SerpPanelConfig;
   /** config/signal-panels.json — the roster of assets whose local signal panel
-   * is kept current: whether the asset has an entry and exactly what it is, so
-   * a Delete can name and remove it. */
+   * is kept current: whether the asset has an entry and exactly what it is. */
   signalPanels: SignalPanelsConfig;
   /** config/value-events.json — which GA4 events this asset calls value
    * events, so its Sources tab can edit them. */
@@ -165,6 +163,14 @@ export interface AssetDetailDeps {
    * read from the same schedule the runner arms. Absent or null is every job
    * on its default. */
   schedules?: ScheduleOverrides | null;
+  /** Each settings document the store holds, as saved, by repo path: what the
+   * asset's removal deletes, entry by entry. An empty map is a store with no
+   * saved document; absent, the reader gave none and the payload carries no
+   * removal. */
+  savedDocuments?: ReadonlyMap<string, unknown>;
+  /** False when `integrations` is the built-in copy, not the saved asset
+   * list. Absent counts as saved. */
+  assetListSaved?: boolean;
 }
 
 const HISTORY_LIMIT = 20;
@@ -1634,6 +1640,8 @@ async function assembleAssetDetail(
     osTimeZone,
     noNightlyReport,
     schedules,
+    savedDocuments,
+    assetListSaved = true,
   }: AssetDetailDeps,
   view: AssetDetailView | null,
 ): Promise<AssetDetailResponse | null> {
@@ -1823,6 +1831,12 @@ async function assembleAssetDetail(
   const { historyRows: historyFlagRows, snoozedRows: snoozedFlagRows, snoozedReviewed } = closedRead;
   const agg = countAttentionConditions(reviewed).get(id);
 
+  const removed = assetRemoved(asset.storedStatus, id, integrations, assetListSaved);
+  // Offered only when its changeset leaves the asset with no settings entry,
+  // which takes the saved documents: without them it would delete nothing.
+  const removal = assetListSaved && savedDocuments !== undefined
+    ? assetRemovalChange(id, assetSettingsDocuments(savedDocuments), Object.hasOwn(integrations.assets, id))
+    : null;
   const info: AssetInfo = {
     id: asset.id,
     assetType: assetTypeOf(dashboard?.sites?.[asset.id]),
@@ -1838,6 +1852,7 @@ async function assembleAssetDetail(
     firstReportAt: coverage?.first ?? null,
     reportDays: coverage?.reportDays ?? 0,
     noNightlyReport: declared,
+    removed,
     worstOpenSeverity: severityFromRank(num(agg?.worst) ?? 0),
     openError: num(agg?.err) ?? 0,
     openWarn: num(agg?.warn) ?? 0,
@@ -1994,6 +2009,18 @@ async function assembleAssetDetail(
       trackedQueries: trackedQueriesOf(serpPanel.assets[id]),
       roster: (signalPanels.assets[id] as JsonValue | undefined) ?? null,
     },
+    ...(asset.isOs === 1
+      ? {}
+      : removed
+        ? {
+            // The scope a source states, or the one the Add form is given for it.
+            settingsRestore: assetRestoreChange(
+              id,
+              integrations.catalog.map((row) => ({ id: row.id, scope: row.scope ?? "property" })),
+              now,
+            ),
+          }
+        : removal === null ? {} : { removal }),
     rules,
     portfolio,
     ...(performance ? { performance } : {}),

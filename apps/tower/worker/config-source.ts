@@ -77,10 +77,18 @@ export interface TowerConfig extends TowerConfigFallbacks {
   noNightlyReport: string[] | null;
   /** Always answered once resolved: the saved schedules, or null for none. */
   schedules: ScheduleOverrides | null;
+  /** Each document the store holds, as saved, by repo path. A write guarded
+   * by a whole entry reads it here: the settings above add derived values. */
+  saved: ReadonlyMap<string, unknown>;
   /** Where each file's value came from on this request, by repo path. */
   sources: Record<string, "store" | "file">;
   /** The store's version per file, for a writer's `expectVersion`. */
   versions: Record<string, number | null>;
+  /** Whether `integrations` is the saved document. False when the built-in
+   * copy answered: the store did not answer, holds no such document, or holds
+   * one without both an asset list and a catalog. Only the saved list says an
+   * asset has no entry. */
+  assetListSaved: boolean;
   storeAvailable: boolean;
   storeFailure: string | null;
 }
@@ -143,6 +151,9 @@ export function resolveMatrixSettings(stored: ReadonlyMap<string, unknown>, fall
       return [asset, cells];
     }));
     for (const { asset, account } of stripeProductTargets(stripeProducts)) {
+      // `/assets` is the list of assets the settings know. A product mapped to
+      // an asset outside it adds no entry.
+      if (integrationsAssets[asset] === undefined) continue;
       integrationsAssets[asset] = {
         ...integrationsAssets[asset],
         // This is a derived source card. Only the integration writes the mapping.
@@ -150,6 +161,7 @@ export function resolveMatrixSettings(stored: ReadonlyMap<string, unknown>, fall
       };
     }
   }
+  const assetListSaved = integrationsAssets !== null && integrationsCatalog !== null;
   const integrations =
     integrationsAssets !== null && integrationsCatalog !== null
       ? ({ catalog: [...integrationsCatalog, ...addedCatalog], assets: integrationsAssets, ...(stripeProducts ? { stripeProducts } : {}) } as IntegrationsConfig)
@@ -161,7 +173,7 @@ export function resolveMatrixSettings(stored: ReadonlyMap<string, unknown>, fall
       ? fallbacks.serpPanel
       : ({ assets: serpAssets } as unknown as SerpPanelConfig);
 
-  return { monthlyCaps, noNightlyReport, pullConfig, integrations, serpPanel };
+  return { monthlyCaps, noNightlyReport, pullConfig, integrations, assetListSaved, serpPanel };
 }
 
 /**
@@ -206,7 +218,7 @@ export async function resolveTowerConfig(
   }
 
   const constants = stored.get(TOWER_CONFIG_FILES.constants);
-  const { monthlyCaps, noNightlyReport, pullConfig, integrations, serpPanel } = resolveMatrixSettings(stored, fallbacks);
+  const { monthlyCaps, noNightlyReport, pullConfig, integrations, assetListSaved, serpPanel } = resolveMatrixSettings(stored, fallbacks);
   // Per key, like the ingest's own detector (`ruleConfigFromConstants`): a
   // saved rule set that lacks a key shows and runs on the compiled one, and
   // its Save creates the key.
@@ -318,8 +330,10 @@ export async function resolveTowerConfig(
     recurringCosts,
     entities,
     beads,
+    saved: stored,
     sources,
     versions,
+    assetListSaved,
     storeAvailable,
     storeFailure,
   };

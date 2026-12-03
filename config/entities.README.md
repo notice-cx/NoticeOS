@@ -62,8 +62,8 @@ come from the declaration, and the write lane validates the same rules again.
 picker over the entities declared here, which moves that one asset between
 their `assets` lists in a single change, with Undo.
 
-**Deleting an asset takes its id off whichever list holds it**, in the same
-changeset as the register entries that go with it; the row and every other
+**Removing an asset takes its id off whichever list holds it**, in the same
+changeset as the settings entries that go with it; the row and every other
 asset it owns are untouched, because an entity is a legal person and outlives
 the assets it owns.
 

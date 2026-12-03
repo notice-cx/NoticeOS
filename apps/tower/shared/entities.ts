@@ -61,7 +61,7 @@ function assetsPointer(index: number): string {
  * Taking one asset off whoever owns it: one op, or `null` when nobody does.
  * The membership is a string in another row's list, so removing it is a guarded
  * set on that row's `assets`, never a row delete: the entity outlives every
- * asset it owns. A site delete uses this alone; {@link entityMoveOps} builds on it.
+ * asset it owns. Removing an asset uses this alone; {@link entityMoveOps} builds on it.
  */
 export function entityReleaseOp(
   rows: readonly EntityRow[] | null | undefined,

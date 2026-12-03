@@ -10,6 +10,7 @@ import { TOWER_CONFIG_FILES } from "@noticeos/contract/configuration";
 import { decodeConfigWritable } from "../src/lib/critical-response";
 import { handleConfigRequest } from "../vite/config-write-lane";
 import { DEFAULT_REPO_ROOT, crossOrigin, laneRepoRoot } from "../vite/lane";
+import { assetRemovalChange, assetRestoreChange, assetSettingsDocuments } from "../shared/asset-removal";
 import { parseDashboardConfig } from "../shared/dashboard";
 import { readSiteDisplay, shownOnChange, siteDisplayChange, type ShownOnSurface, type SiteDisplay, type SiteIconKey } from "../shared/site-display";
 import { DEFAULT_WALL_LAYOUT } from "../shared/wall-layout";
@@ -648,6 +649,116 @@ describe("adding and removing an asset's config entries", () => {
       "installation/serp-panel.json",
       "installation/signal-panels.json",
     ]);
+  });
+
+  it("removes every settings entry of one asset in one changeset, and its reverse puts each back", async () => {
+    const root = await tempRepoWithRegisters();
+    const constants = { ...CONSTANTS, portfolio_brief: { asset_ids: ["meadow.example", "ferns.example"] } };
+    await fs.writeFile(path.join(root, installed("config/constants.json")), JSON.stringify(constants, null, 2) + "\n", "utf8");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "review selection");
+    const saved = new Map<string, unknown>([
+      ["config/integrations.json", REGISTERS.integrations],
+      ["config/counters.json", REGISTERS.counters],
+      ["config/pull.json", REGISTERS.pull],
+      ["config/signal-panels.json", REGISTERS.signalPanels],
+      ["config/serp-panel.json", REGISTERS.serpPanel],
+      ["config/entities.json", REGISTERS.entities],
+      ["config/constants.json", constants],
+    ]);
+    const change = assetRemovalChange("meadow.example", assetSettingsDocuments(saved), true)!;
+
+    const removed = await handleConfigRequest(put({ ops: change.ops, slug: change.slug }), { repoRoot: root });
+
+    expect(removed.status).toBe(200);
+    // The other asset chosen for AI portfolio review stays chosen.
+    expect(await readJson(root, "config/constants.json")).toEqual({ ...CONSTANTS, portfolio_brief: { asset_ids: ["ferns.example"] } });
+    expect(await readJson(root, "config/integrations.json")).toEqual({ ...REGISTERS.integrations, assets: {} });
+    expect(await readJson(root, "config/counters.json")).toEqual({ assets: {} });
+    expect(await readJson(root, "config/signal-panels.json")).toEqual({ ...REGISTERS.signalPanels, assets: {} });
+    expect(await readJson(root, "config/serp-panel.json")).toEqual({ assets: {} });
+    // Another asset's endpoint and another asset's owner are as they were.
+    expect(await readJson(root, "config/pull.json")).toEqual([REGISTERS.pull[1]]);
+    expect(await readJson(root, "config/entities.json")).toEqual({
+      version: 1,
+      entities: [
+        REGISTERS.entities.entities[0],
+        { ...REGISTERS.entities.entities[1], assets: ["ferns.example"] },
+      ],
+    });
+
+    const restored = await handleConfigRequest(put({ ops: change.undo, slug: change.slug }), { repoRoot: root });
+
+    expect(restored.status).toBe(200);
+    expect(await readJson(root, "config/constants.json")).toEqual(constants);
+    expect(await readJson(root, "config/integrations.json")).toEqual(REGISTERS.integrations);
+    expect(await readJson(root, "config/counters.json")).toEqual(REGISTERS.counters);
+    // A key the row no longer declares is not written back.
+    const { note: _retired, ...panelRow } = REGISTERS.signalPanels.assets["meadow.example"];
+    expect(await readJson(root, "config/signal-panels.json")).toEqual({
+      ...REGISTERS.signalPanels,
+      assets: { "meadow.example": panelRow },
+    });
+    expect(await readJson(root, "config/serp-panel.json")).toEqual(REGISTERS.serpPanel);
+    expect(await readJson(root, "config/entities.json")).toEqual(REGISTERS.entities);
+    // The endpoint file takes a row only at its end.
+    expect(await readJson(root, "config/pull.json")).toEqual([REGISTERS.pull[1], REGISTERS.pull[0]]);
+  });
+
+  it("refuses a removal built from settings that have since changed, and writes nothing", async () => {
+    const root = await tempRepoWithRegisters();
+    const saved = new Map<string, unknown>([
+      ["config/integrations.json", REGISTERS.integrations],
+      ["config/serp-panel.json", { assets: { "meadow.example": { queries: ["meadow"] } } }],
+    ]);
+    const change = assetRemovalChange("meadow.example", assetSettingsDocuments(saved), true)!;
+
+    const reply = await handleConfigRequest(put({ ops: change.ops, slug: change.slug }), { repoRoot: root });
+
+    expect(reply.status).toBe(409);
+    expect(await readJson(root, "config/integrations.json")).toEqual(REGISTERS.integrations);
+    expect(await readJson(root, "config/serp-panel.json")).toEqual(REGISTERS.serpPanel);
+  });
+
+  it("builds no removal when the settings list the asset and no saved document holds that entry", () => {
+    const unsaved = assetSettingsDocuments(new Map());
+
+    expect(assetRemovalChange("meadow.example", unsaved, true)).toBeNull();
+    // An asset no settings list has nothing to clear: archiving it removes it.
+    expect(assetRemovalChange("meadow.example", unsaved, false)?.ops).toEqual([]);
+  });
+
+  it("starts a removed asset's settings again with the two entries a new asset has", async () => {
+    const root = await tempRepoWithRegisters();
+    const change = assetRestoreChange(
+      "ferns.example",
+      [{ id: "gsc", scope: "property" }, { id: "runner", scope: "portfolio" }],
+      new Date("2026-09-04T12:00:00.000Z"),
+    );
+
+    const reply = await handleConfigRequest(put({ ops: change.ops, slug: change.slug }), { repoRoot: root });
+
+    expect(reply.status).toBe(200);
+    expect(await readJson(root, "config/integrations.json")).toEqual({
+      ...REGISTERS.integrations,
+      assets: {
+        ...REGISTERS.integrations.assets,
+        "ferns.example": { gsc: { status: "needs-setup", since: "2026-09-04" } },
+      },
+    });
+    expect(await readJson(root, "config/signal-panels.json")).toEqual({
+      ...REGISTERS.signalPanels,
+      assets: {
+        ...REGISTERS.signalPanels.assets,
+        "ferns.example": { enabled: false, reason: "no-lane-yet", since: "2026-09-04" },
+      },
+    });
+
+    const undone = await handleConfigRequest(put({ ops: change.undo, slug: change.slug }), { repoRoot: root });
+
+    expect(undone.status).toBe(200);
+    expect(await readJson(root, "config/integrations.json")).toEqual(REGISTERS.integrations);
+    expect(await readJson(root, "config/signal-panels.json")).toEqual(REGISTERS.signalPanels);
   });
 
   // An asset's membership is a string in another row rather than an entry of

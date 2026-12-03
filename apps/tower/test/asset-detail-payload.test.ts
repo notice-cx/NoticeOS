@@ -668,6 +668,88 @@ describe("buildAssetDetailPayload", () => {
     expect(p).toBeNull();
   });
 
+
+  it("carries the changeset that removes the asset's settings, read from the documents as saved", async () => {
+    // What the store holds differs from what the page shows: the saved entry
+    // carries a key the page's copy does not.
+    const savedEntry = { ...INTEGRATIONS.assets["meadow.example"], ga4: { status: "live", since: "2026-07-05", propertyId: "123" } };
+    const savedDocuments = new Map<string, unknown>([
+      ["config/integrations.json", { catalog: INTEGRATIONS.catalog, assets: { ...INTEGRATIONS.assets, "meadow.example": savedEntry } }],
+      ["config/counters.json", COUNTERS],
+      ["config/pull.json", PULL_CONFIG],
+    ]);
+
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, savedDocuments }))!;
+
+    expect(p.asset.removed).toBe(false);
+    expect(p.settingsRestore).toBeUndefined();
+    expect(p.removal!.ops).toEqual([
+      { kind: "file-json-delete", file: "config/counters.json", pointer: "/assets/meadow.example", expect: COUNTERS.assets["meadow.example"] },
+      { kind: "file-json-delete", file: "config/pull.json", pointer: "/0", expect: PULL_CONFIG[0] },
+      { kind: "file-json-delete", file: "config/integrations.json", pointer: "/assets/meadow.example", expect: savedEntry },
+    ]);
+    // No op names another asset's entry.
+    expect(JSON.stringify(p.removal)).not.toContain("northwind.example");
+  });
+
+  it("marks an archived asset that no settings name as removed, with the entries that start it again", async () => {
+    await insertAsset(ctx, "old.example", "Old Thing", "retired", 1, 0);
+
+    const p = (await buildAssetDetailPayload(ctx.call, "old.example", DEPS))!;
+
+    expect(p.asset.removed).toBe(true);
+    expect(p.removal).toBeUndefined();
+    expect(p.settingsRestore!.ops.map((op) => [op.kind, op.file, op.pointer])).toEqual([
+      ["file-json-insert", "config/integrations.json", "/assets/old.example"],
+      ["file-json-insert", "config/signal-panels.json", "/assets/old.example"],
+    ]);
+  });
+
+  it("offers no removal for the System, and none is needed for an archived asset the settings still name", async () => {
+    const system = (await buildAssetDetailPayload(ctx.call, "root-os", DEPS))!;
+    expect(system.removal).toBeUndefined();
+    expect(system.settingsRestore).toBeUndefined();
+
+    await ctx.call.write((tx) => tx.execute("UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = $1", ["meadow.example"]));
+    const savedDocuments = new Map<string, unknown>([["config/integrations.json", INTEGRATIONS]]);
+    const archived = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, savedDocuments }))!;
+    expect(archived.asset.removed).toBe(false);
+    expect(archived.removal).toBeDefined();
+  });
+
+  it("offers no removal when no saved document holds the entry the settings list the asset by", async () => {
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, savedDocuments: new Map() }))!;
+
+    expect(p.asset.removed).toBe(false);
+    expect(p.removal).toBeUndefined();
+  });
+
+  it("builds an unlisted asset's removal only from the saved documents it is given", async () => {
+    await insertAsset(ctx, "new.example", "New Thing", "onboarding", 1, 0);
+    const removalOf = async (savedDocuments?: Map<string, unknown>) =>
+      (await buildAssetDetailPayload(ctx.call, "new.example", { ...DEPS, ...(savedDocuments ? { savedDocuments } : {}) }))!.removal;
+
+    expect(await removalOf()).toBeUndefined();
+
+    const totals = { cards: [] };
+    const saved = new Map<string, unknown>([["config/counters.json", { assets: { "new.example": totals } }]]);
+    expect((await removalOf(saved))!.ops).toEqual([
+      { kind: "file-json-delete", file: "config/counters.json", pointer: "/assets/new.example", expect: totals },
+    ]);
+    // A store that holds no document has nothing of the asset's to delete.
+    expect((await removalOf(new Map()))!.ops).toEqual([]);
+  });
+
+  it("keeps an archived asset archived when the settings were not read", async () => {
+    await insertAsset(ctx, "old.example", "Old Thing", "retired", 1, 0);
+
+    const p = (await buildAssetDetailPayload(ctx.call, "old.example", { ...DEPS, assetListSaved: false }))!;
+
+    expect(p.asset.removed).toBe(false);
+    expect(p.removal).toBeUndefined();
+    expect(p.settingsRestore).toBeUndefined();
+  });
+
   it("resolves PULL mode from config/pull.json, with url + metric mapping", async () => {
     const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
     expect(p.wiring.mode).toBe("pull");

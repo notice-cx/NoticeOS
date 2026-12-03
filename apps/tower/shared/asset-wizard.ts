@@ -301,7 +301,7 @@ export interface PlannedWrites {
 /** Which catalog lanes a non-OS asset is asked about: the ones the register's
  * own scope rule says can apply to it. */
 export function applicableLanes<T extends { id: string; scope: LaneScope }>(
-  catalog: T[],
+  catalog: readonly T[],
 ): T[] {
   return catalog.filter((lane) => lane.scope === "property" || lane.scope === "both");
 }
@@ -346,44 +346,24 @@ export function pullEntryOp(id: string, url: string, format: PullFormat): FileJs
 }
 
 /**
- * Everything Add will do, decided before it is pressed. `catalog` is the lane
- * list from `GET /api/settings` (`sources.rows`) and `entities` is that
- * payload's entity list, in file order; the ops address a row by its position.
+ * The two entries every asset has: its data sources and its row in the panel
+ * refresh list. Add writes them, and so does restoring a removed asset.
  */
-export function planWrites(
-  draft: AssetDraft,
-  catalog: { id: string; label: string; scope: LaneScope }[],
-  entities: readonly EntityRow[],
-  at: Date = new Date(),
-  display?: SiteDisplay,
-): PlannedWrites {
-  const id = assetIdFromDomain(draft.domain);
+export function defaultAssetEntryOps(
+  id: string,
+  catalog: readonly { id: string; scope: LaneScope }[],
+  at: Date,
+): FileJsonInsertOp[] {
   const since = isoDate(at);
-  const entity = trimmed(draft.entity);
-  const owner = entities.find((row) => row.slug === entity) ?? null;
-
-  const row: StoreRowWrite = {
-    id,
-    displayName: trimmed(draft.displayName),
-    domain: id,
-    status: draft.status,
-    senseOnly: draft.senseOnly,
-  };
-
-  const lanes = applicableLanes(catalog);
   const cells: Record<string, JsonValue> = {};
-  for (const lane of lanes) {
+  for (const lane of applicableLanes(catalog)) {
     // Every source starts Not set up; declining one is a decision made on its
     // Data sources row. No note key: a blank note is one the `asset-lane`
     // register refuses, so the first reason arrives as a first write
     // (`expectAbsent`) and its Undo takes the key off again (`undeclineOps`).
     cells[lane.id] = { status: "needs-setup", since };
   }
-
-  const typeOps = draft.assetType === DEFAULT_ASSET_TYPE && display?.[id]?.assetType === undefined ? []
-    : siteDisplayChange(display, id, "assetType", draft.assetType).ops
-      .filter((op): op is FileJsonInsertOp | FileJsonSetOp => op.kind !== "file-json-delete");
-  const ops: (FileJsonInsertOp | FileJsonSetOp)[] = [
+  return [
     {
       kind: "file-json-insert",
       file: "config/integrations.json",
@@ -409,6 +389,36 @@ export function planWrites(
       } as JsonValue,
     },
   ];
+}
+
+/**
+ * Everything Add will do, decided before it is pressed. `catalog` is the lane
+ * list from `GET /api/settings` (`sources.rows`) and `entities` is that
+ * payload's entity list, in file order; the ops address a row by its position.
+ */
+export function planWrites(
+  draft: AssetDraft,
+  catalog: { id: string; label: string; scope: LaneScope }[],
+  entities: readonly EntityRow[],
+  at: Date = new Date(),
+  display?: SiteDisplay,
+): PlannedWrites {
+  const id = assetIdFromDomain(draft.domain);
+  const entity = trimmed(draft.entity);
+  const owner = entities.find((row) => row.slug === entity) ?? null;
+
+  const row: StoreRowWrite = {
+    id,
+    displayName: trimmed(draft.displayName),
+    domain: id,
+    status: draft.status,
+    senseOnly: draft.senseOnly,
+  };
+
+  const typeOps = draft.assetType === DEFAULT_ASSET_TYPE && display?.[id]?.assetType === undefined ? []
+    : siteDisplayChange(display, id, "assetType", draft.assetType).ops
+      .filter((op): op is FileJsonInsertOp | FileJsonSetOp => op.kind !== "file-json-delete");
+  const ops: (FileJsonInsertOp | FileJsonSetOp)[] = defaultAssetEntryOps(id, catalog, at);
   ops.push(...typeOps);
 
   const counters = countersEntryOp(id, draft.counters);

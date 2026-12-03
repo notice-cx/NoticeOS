@@ -17,7 +17,10 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : An alert kind: a number moved in a way it should not have. Most alerts are anomalies.
 
 **Archived asset**
-: An asset taken out of collection and off the Tower's pages, with its history and domain kept. An asset is never deleted; restoring it returns it to the state it had when it was archived.
+: An asset taken out of collection and off the Tower's pages, with its history, settings and domain kept. Restoring it returns it to the state it had when it was archived.
+
+**Removed asset**
+: An archived asset whose settings were cleared with **Remove asset…**. No list in the Tower includes it, and `list_properties` does not return it to an agent. Its stored history and domain are kept and no record is deleted; adding its domain again opens it at **Restore**, which starts its settings again.
 
 **Automation enabled / Monitor only**
 : The Automation setting on an asset's Settings tab. Monitor only marks the asset as observed only, with no automation on it.

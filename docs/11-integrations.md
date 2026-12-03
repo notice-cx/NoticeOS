@@ -139,7 +139,10 @@ briefing. **All assets** includes future additions; **Choose assets** saves an
 explicit selection. Selecting none stops model generation. Asset records,
 task context and accounting comparisons follow the selection; global system
 health and operational spending still cover the installation. Changing the
-selection hides guidance generated for the old scope.
+selection hides guidance generated for the old scope. The list and the
+briefing leave out a removed asset, and **Remove** on an asset's Settings tab
+takes its id out of a saved selection
+([doc 10](10-control-tower.md)).
 
 The selected server receives the portfolio and task summaries described above.
 A remote provider may charge for each requested generation. NoticeOS does not meter

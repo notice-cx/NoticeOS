@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { logicalTaskProjects } from "../shared/settings";
 import { resolveTowerConfig, towerConfigResolver, type TowerConfigFallbacks, type ConfigDocumentReader } from "../worker/config-source";
 import { handleConfigRequest } from "../worker/config-route";
+import { assetRemoved } from "../shared/asset-removal";
 
 const privateRow = { asset: "example.test", prefix: "ex", database: "ex", repo: "/private/checkout", extraHostField: "/private/other" };
 const logicalRow = { asset: "example.test", prefix: "ex", database: "ex" };
@@ -60,6 +61,26 @@ describe("configuration connection state", () => {
     const config = await resolveTowerConfig(empty, fallback());
     expect(config.storeAvailable).toBe(true);
     expect(config.storeFailure).toBeNull();
+  });
+
+  it("counts an archived asset as removed only on the saved asset list", async () => {
+    const withAssets = (body: unknown) => resolveTowerConfig({ ...reader(null), getConfigDocuments: async () => [
+      { file: "config/integrations.json", body, source: "store" as const, version: 1, updatedAt: null, updatedBy: null }] }, fallback());
+    const removed = (config: Awaited<ReturnType<typeof withAssets>>, asset: string) =>
+      assetRemoved("retired", asset, config.integrations, config.assetListSaved);
+
+    const saved = await withAssets({ catalog: [], assets: { "kept.example": {} } });
+    expect(removed(saved, "kept.example")).toBe(false);
+    expect(removed(saved, "gone.example")).toBe(true);
+
+    // The built-in copy answers for a document without a catalog, and it holds
+    // no asset: the saved entry is still there.
+    const noCatalog = await withAssets({ assets: { "kept.example": {} } });
+    expect(noCatalog.integrations).toEqual(fallback().integrations);
+    expect(removed(noCatalog, "kept.example")).toBe(false);
+
+    const unseeded = await resolveTowerConfig({ ...reader(null), getConfigDocuments: async () => [] }, fallback());
+    expect(removed(unseeded, "kept.example")).toBe(false);
   });
 });
 

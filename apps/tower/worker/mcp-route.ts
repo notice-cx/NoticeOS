@@ -78,6 +78,8 @@ export interface McpDeps {
   operatorRateUsdPerMin: number;
   counters: CountersConfig;
   integrations: IntegrationsConfig;
+  /** False when `integrations` is the built-in copy, not the saved one. */
+  assetListSaved?: boolean;
   pullConfig: PullConfigEntry[];
   dashboard: DashboardConfig;
   serpPanel: SerpPanelConfig;
@@ -103,7 +105,7 @@ export interface McpDeps {
 export function mcpDependencies(cfg: TowerConfig, ingest: McpIngest | null, now = new Date()): McpDeps {
   return { now, monthlyCaps: cfg.monthlyCaps, flagDefaults: cfg.flagDefaults,
     operatorRateUsdPerMin: cfg.operatorRateUsdPerMin, counters: cfg.counters,
-    integrations: cfg.integrations, pullConfig: cfg.pullConfig, dashboard: cfg.dashboard,
+    integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig, dashboard: cfg.dashboard,
     serpPanel: cfg.serpPanel, signalPanels: cfg.signalPanels, valueEvents: cfg.valueEvents,
     ga4EventParams: cfg.ga4EventParams, osTimeZone: cfg.osTimeZone,
     noNightlyReport: cfg.noNightlyReport, schedules: cfg.schedules, ingest };
@@ -191,6 +193,7 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
       monthlyCaps: deps.monthlyCaps,
       operatorRateUsdPerMin: deps.operatorRateUsdPerMin,
       integrations: deps.integrations,
+      assetListSaved: deps.assetListSaved,
       counters: deps.counters,
       serpPanel: deps.serpPanel,
       signalPanels: deps.signalPanels,
@@ -262,6 +265,7 @@ function wallOptions(deps: McpDeps) {
     now: deps.now,
     constants: deps.monthlyCaps,
     integrations: deps.integrations,
+    assetListSaved: deps.assetListSaved,
     pullConfig: deps.pullConfig,
     dashboard: deps.dashboard,
     serpPanel: deps.serpPanel,

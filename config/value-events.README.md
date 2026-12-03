@@ -104,8 +104,8 @@ no entry shows an empty list with **Add**, and that first row files the
 asset's entry — a pointer never creates structure. `pnpm config:apply` uses
 the same saved document; editing an exported file alone changes nothing.
 
-**The asset page's Delete removes the whole entry**: an asset's own GA4
-declarations are part of what the asset is.
+**Remove on the asset's Settings tab deletes the whole entry**, with the
+asset's other settings entries; Undo puts it back.
 
 **The add-asset wizard deliberately does not ask.** A declaration is tuned
 against what GA4 actually counts, a comparison nobody can make on the day an
