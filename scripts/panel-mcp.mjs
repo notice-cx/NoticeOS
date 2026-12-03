@@ -140,7 +140,10 @@ export const PANEL_MCP_TOOLS = Object.freeze([
         } },
     { name: 'get_search_review',
         description: 'Read one weekly search review from a pinned panel. Includes the archived tracked-search requests where available, '
-            + 'observed coverage, quality, aligned complete weeks for Search Console, Analytics and Bing, and SQL to reproduce the numbers. '
+            + 'observed coverage, quality, aligned complete weeks for Search Console, Analytics and Bing, '
+            + 'the largest click changes of Search Console and Bing pages and queries against the week before, '
+            + 'the largest click changes of Search Console and Bing pages over the latest four weeks against the four before them, '
+            + 'the pages with a row in every period of the earlier four weeks and none in the later four, and SQL to reproduce the numbers. '
             + 'Save the returned evidence with the review if it needs to outlive the panel version.',
         inputSchema: schema({ asset: ASSET, version: VERSION, report_date: { type: 'string', format: 'date',
                 description: 'Only consider evidence through this date (YYYY-MM-DD). Defaults to the panel build date.' } }, ['asset']),

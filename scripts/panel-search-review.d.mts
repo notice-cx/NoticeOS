@@ -8,6 +8,10 @@ type Movement = {
     priorClicks: number;
     currentClicks: number;
 };
+type Absent = {
+    subject: string;
+    priorClicks: number;
+};
 type Pair = {
     query: string;
     device: string;
@@ -34,6 +38,7 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
     }[];
     unavailableSources: {
         table: string;
+        section: string;
         reason: string;
     }[];
     trackedSearch: {
@@ -103,6 +108,31 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
             unknownFinalityDates: string[];
         };
         gscPages: {
+            fourWeeks?: {
+                status: string;
+                prior: null;
+                current: null;
+                movements: null;
+                absent: null;
+                absentTotal: null;
+            } | {
+                movements: Movement[] | null;
+                absent: Absent[] | null;
+                absentTotal: number | null;
+                status: string;
+                prior: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+                current: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+            } | undefined;
             scope: string;
             grain: string;
             prior: {
@@ -128,6 +158,31 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
             provisionalDates: string[];
             unknownFinalityDates: string[];
         } | {
+            fourWeeks?: {
+                status: string;
+                prior: null;
+                current: null;
+                movements: null;
+                absent: null;
+                absentTotal: null;
+            } | {
+                movements: Movement[] | null;
+                absent: Absent[] | null;
+                absentTotal: number | null;
+                status: string;
+                prior: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+                current: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+            } | undefined;
             scope: string;
             grain: string;
             prior: {
@@ -154,6 +209,31 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
             unknownFinalityDates: string[];
         };
         gscQueries: {
+            fourWeeks?: {
+                status: string;
+                prior: null;
+                current: null;
+                movements: null;
+                absent: null;
+                absentTotal: null;
+            } | {
+                movements: Movement[] | null;
+                absent: Absent[] | null;
+                absentTotal: number | null;
+                status: string;
+                prior: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+                current: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+            } | undefined;
             scope: string;
             grain: string;
             prior: {
@@ -179,6 +259,31 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
             provisionalDates: string[];
             unknownFinalityDates: string[];
         } | {
+            fourWeeks?: {
+                status: string;
+                prior: null;
+                current: null;
+                movements: null;
+                absent: null;
+                absentTotal: null;
+            } | {
+                movements: Movement[] | null;
+                absent: Absent[] | null;
+                absentTotal: number | null;
+                status: string;
+                prior: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+                current: {
+                    start: string;
+                    end: string;
+                } & Record<"missingDates", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+            } | undefined;
             scope: string;
             grain: string;
             prior: {
@@ -280,9 +385,101 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
             provisionalDates: string[];
             unknownFinalityDates: string[];
         };
+        bingPages: {
+            fourWeeks?: {
+                status: string;
+                prior: null;
+                current: null;
+                movements: null;
+                absent: null;
+                absentTotal: null;
+            } | {
+                movements: Movement[] | null;
+                absent: Absent[] | null;
+                absentTotal: number | null;
+                status: string;
+                prior: {
+                    start: string;
+                    end: string;
+                } & Record<"missingWeeks", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+                current: {
+                    start: string;
+                    end: string;
+                } & Record<"missingWeeks", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+            } | undefined;
+            reportDate: string | null;
+            latestObserved: string | null;
+            measuredLagDays: number | null;
+            status: string;
+            prior: ({
+                start: string;
+                end: string;
+            } & Record<"missingWeeks", string[]> & {
+                providerTruncated: boolean | null;
+            }) | null;
+            current: ({
+                start: string;
+                end: string;
+            } & Record<"missingWeeks", string[]> & {
+                providerTruncated: boolean | null;
+            }) | null;
+            scope: string;
+            grain: string;
+            movements: Movement[] | null;
+        };
+        bingQueries: {
+            fourWeeks?: {
+                status: string;
+                prior: null;
+                current: null;
+                movements: null;
+                absent: null;
+                absentTotal: null;
+            } | {
+                movements: Movement[] | null;
+                absent: Absent[] | null;
+                absentTotal: number | null;
+                status: string;
+                prior: {
+                    start: string;
+                    end: string;
+                } & Record<"missingWeeks", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+                current: {
+                    start: string;
+                    end: string;
+                } & Record<"missingWeeks", string[]> & {
+                    providerTruncated: boolean | null;
+                };
+            } | undefined;
+            reportDate: string | null;
+            latestObserved: string | null;
+            measuredLagDays: number | null;
+            status: string;
+            prior: ({
+                start: string;
+                end: string;
+            } & Record<"missingWeeks", string[]> & {
+                providerTruncated: boolean | null;
+            }) | null;
+            current: ({
+                start: string;
+                end: string;
+            } & Record<"missingWeeks", string[]> & {
+                providerTruncated: boolean | null;
+            }) | null;
+            scope: string;
+            grain: string;
+            movements: Movement[] | null;
+        };
     };
     bingSnapshots: {
-        table: "bing_webmaster_pages" | "bing_webmaster_queries" | "bing_webmaster_ai_overview" | "bing_webmaster_ai_pages" | "bing_webmaster_ai_queries";
+        table: "bing_webmaster_pages" | "bing_webmaster_queries" | "bing_webmaster_ai_overview" | "bing_webmaster_ai_pages" | "bing_webmaster_ai_queries" | "bing_webmaster_ai_topics" | "bing_webmaster_ai_opportunity_queries";
         reportDate: string | null;
         measuredThrough: string | null;
         measuredLagDays: number | null;
@@ -290,6 +487,7 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
     }[];
     drilldown: {
         table: string;
+        section: string;
         sha256: string | null;
         sql: string;
     }[];

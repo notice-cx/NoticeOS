@@ -415,6 +415,79 @@ test('a search review aligns complete weeks, preserves unknowns and uses only it
   } })).result.content[0].text, /workspace/u);
 });
 
+test('a search review lists slow page losses over four weeks and pages that dropped out, on Google and on one Bing export', async (t) => {
+  const root = await panelRoot(t);
+  const folder = path.join(root, `${ASSET}.reports`, OLDER);
+  const csv = (name, header, rows) => fs.writeFile(path.join(folder, `${name}.csv`),
+    [header, ...rows.map(row => row.join(','))].join('\n') + '\n');
+  /** `count` dates `step` days apart, ending on `end`, oldest first. */
+  const ending = (end, count, step = 1) => Array.from({ length: count }, (_, index) =>
+    new Date(Date.parse(end) - (count - 1 - index) * step * 86_400_000).toISOString().slice(0, 10));
+  const swings = [1, 2, 3, 4, 5];
+  // Each swing page alternates by week: a large one-week change and none over four weeks.
+  // '/slow' loses a little every week and '/gone' stops after four weeks.
+  const pages = (week, high, low, slow, gone) => [
+    ['/slow', slow(week)], ...swings.map(k => [`/swing-${k}`, week % 2 ? high + k : low]), ...(week < 4 ? [['/gone', gone]] : []),
+  ];
+  const bingHeader = 'report_date,provider_date,%s,clicks,impressions,avg_click_position,avg_impression_position,provider_truncated';
+  await Promise.all([
+    csv('gsc-page', 'report_date,page,clicks,impressions,position,provider_truncated', ending('2026-10-10', 56).flatMap((day, index) =>
+      pages(Math.floor(index / 7), 20, 10, week => 60 - week, 5).map(([page, clicks]) => [day, page, clicks, clicks * 10, 4, false]))),
+    csv('bing-webmaster-pages', bingHeader.replace('%s', 'page'), [
+      ...ending('2026-10-09', 8, 7).flatMap((week, index) => pages(index, 30, 10, slot => 100 - 4 * slot, 40)
+        .map(([page, clicks]) => ['2026-10-10', week, page, clicks, clicks * 10, 2, 3, false])),
+      // An earlier export lacks the week ending 2026-09-18; the later export revises every week it reported.
+      ...ending('2026-10-02', 8, 7).filter(week => week !== '2026-09-18')
+        .map(week => ['2026-10-05', week, '/slow', 999, 9990, 2, 3, false]),
+    ]),
+    csv('bing-webmaster-queries', bingHeader.replace('%s', 'query'), [
+      ['2026-10-10', '2026-10-02', 'protein calculator', 50, 900, 2, 2.5, false],
+      ['2026-10-10', '2026-10-09', 'protein calculator', 30, 800, 3, 4.1, false],
+      ['2026-10-10', '2026-10-09', 'meal plan', 12, 100, 1, 1.5, false],
+    ]),
+  ]);
+  const { call } = await endpoint(root);
+  const summary = await call('get_search_review', { asset: ASSET, version: OLDER });
+  assert.equal(summary.error, undefined);
+  const { gscPages, bingPages, bingQueries } = summary.comparisons;
+  const subjects = list => list.map(({ subject }) => subject);
+  const changes = list => list.map(({ subject, priorClicks, currentClicks }) => [subject, priorClicks, currentClicks]);
+
+  assert.deepEqual(subjects(gscPages.movements), swings.map(k => `/swing-${k}`).reverse());
+  assert.deepEqual([gscPages.fourWeeks.status, gscPages.fourWeeks.prior.start, gscPages.fourWeeks.current.end],
+    ['comparable', '2026-08-16', '2026-10-10']);
+  assert.deepEqual(changes(gscPages.fourWeeks.movements), [['/slow', 7 * 234, 7 * 218]]);
+  assert.deepEqual(gscPages.fourWeeks.absent, [{ subject: '/gone', priorClicks: 140, priorImpressions: 1400 }]);
+
+  assert.deepEqual([bingPages.reportDate, bingPages.status, bingPages.prior.end, bingPages.current.end],
+    ['2026-10-10', 'comparable', '2026-10-02', '2026-10-09']);
+  assert.deepEqual(subjects(bingPages.movements), swings.map(k => `/swing-${k}`).reverse());
+  assert.deepEqual([bingPages.fourWeeks.prior.start, bingPages.fourWeeks.prior.end, bingPages.fourWeeks.current.end],
+    ['2026-08-15', '2026-09-11', '2026-10-09']);
+  assert.deepEqual(bingPages.fourWeeks.movements, [{ subject: '/slow', priorClicks: 376, currentClicks: 312,
+    priorImpressions: 3760, currentImpressions: 3120, priorPosition: 3, currentPosition: 3, clickChange: -64 }]);
+  assert.deepEqual([bingPages.fourWeeks.absent, bingPages.fourWeeks.absentTotal],
+    [[{ subject: '/gone', priorClicks: 160, priorImpressions: 1600 }], 1]);
+  assert.deepEqual(bingQueries.movements, [{ subject: 'protein calculator', priorClicks: 50, currentClicks: 30,
+    priorImpressions: 900, currentImpressions: 800, priorPosition: 2.5, currentPosition: 4.1, clickChange: -20 }]);
+  assert.deepEqual([bingQueries.prior.start, bingQueries.current.start, bingQueries.current.end], ['2026-09-26', '2026-10-03', '2026-10-09']);
+  assert.equal(bingQueries.fourWeeks, undefined);
+  assert.deepEqual(summary.bingSnapshots.filter(({ reportDate }) => reportDate === null).map(({ table }) => table).slice(-2),
+    ['bing_webmaster_ai_topics', 'bing_webmaster_ai_opportunity_queries']);
+
+  const sql = summary.drilldown.find(({ section }) => section === 'bingPages').sql;
+  const drilldown = await call('query_panel', { asset: ASSET, version: OLDER, sql });
+  assert.deepEqual(JSON.parse(drilldown.rows[0][0]).fourWeeks.movements, bingPages.fourWeeks.movements);
+
+  const gap = await call('get_search_review', { asset: ASSET, version: OLDER, report_date: '2026-10-05' });
+  const gapPages = gap.comparisons.bingPages;
+  assert.deepEqual([gapPages.reportDate, gapPages.fourWeeks.status, gapPages.fourWeeks.movements, gapPages.fourWeeks.absent],
+    ['2026-10-05', 'insufficient-coverage', null, null]);
+  assert.deepEqual([gapPages.fourWeeks.prior.missingWeeks, gapPages.fourWeeks.current.missingWeeks], [[], ['2026-09-18']]);
+  assert.deepEqual(gap.comparisons.gscPages.fourWeeks.prior.missingDates, ending('2026-08-15', 5));
+  assert.equal(gap.comparisons.gscPages.fourWeeks.movements, null);
+});
+
 test('a hosted endpoint asks for evidence reads before a panel tool runs, and refuses a panel configuration it cannot call', async () => {
   const reads = [];
   const handle = createHostedMcp({ profile: 'hosted', trustedOrigin: 'https://noticeos.example',
