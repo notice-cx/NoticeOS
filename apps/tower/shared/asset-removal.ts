@@ -6,6 +6,8 @@
 // changeset over the settings documents, each entry guarded by the value read,
 // carried with the changeset that puts every entry back.
 
+import { isRemovedAsset } from "@noticeos/contract/asset-lifecycle";
+import { PORTFOLIO_REVIEW_FILE, PORTFOLIO_REVIEW_POINTER } from "@noticeos/contract/configuration";
 import type { FileJsonDeleteOp, FileJsonInsertOp, FileOp, JsonValue } from "./changeset";
 import { changesetSlug, toPointer } from "./changeset";
 import { defaultAssetEntryOps } from "./asset-wizard";
@@ -35,6 +37,21 @@ const NO_NIGHTLY_REPORT_POINTER = "/no_nightly_report";
 
 const ENTITIES_FILE = "config/entities.json";
 
+/**
+ * Whether `asset` is removed: archived, with no entry in the settings in
+ * force. `settingsRead` is false when the store did not answer the settings
+ * read. The settings in force are then the built-in ones, which list no asset,
+ * so an archived asset is not known to be removed and stays archived.
+ */
+export function assetRemoved(
+  storedStatus: string,
+  asset: string,
+  integrations: { assets: Readonly<Record<string, unknown>> },
+  settingsRead = true,
+): boolean {
+  return settingsRead && isRemovedAsset(storedStatus, Object.hasOwn(integrations.assets, asset));
+}
+
 /** The settings documents an asset can have an entry in, each as saved: a
  * guarded delete carries the entry it read, so a value the Tower derives for
  * display would refuse the write. */
@@ -49,6 +66,9 @@ export interface AssetSettingsDocuments {
   display: Readonly<Record<string, unknown>> | null;
   /** `config/constants.json` `/no_nightly_report`; null when never saved. */
   noNightlyReport: readonly unknown[] | null;
+  /** The assets chosen for AI portfolio review, as saved; null when the
+   * selection is every asset or was never saved. */
+  portfolioReview: readonly unknown[] | null;
 }
 
 function objectAt(document: unknown, key: string): Readonly<Record<string, unknown>> | null {
@@ -75,6 +95,7 @@ export function assetSettingsDocuments(saved: ReadonlyMap<string, unknown>): Ass
     entities: (listAt(saved.get(ENTITIES_FILE), "entities") ?? []) as EntityRow[],
     display: objectAt(saved.get(SITE_DISPLAY_FILE), "sites"),
     noNightlyReport: listAt(saved.get(NO_NIGHTLY_REPORT_FILE), "no_nightly_report"),
+    portfolioReview: listAt(objectAt(saved.get(PORTFOLIO_REVIEW_FILE), "portfolio_brief"), "asset_ids"),
   };
 }
 
@@ -112,8 +133,18 @@ function assetOf(entry: unknown): unknown {
  * (`config/domain-costs.json`, `config/recurring-costs.json`), a provider's own
  * product and account mappings, and the task project list are not settings of
  * the asset alone and stay.
+ *
+ * `listed` says whether the settings in force list the asset. Null when they
+ * do and the saved documents hold no such entry: the settings in force then
+ * come from where a guarded write cannot reach, and a changeset would leave
+ * the asset listed.
  */
-export function assetRemovalChange(asset: string, documents: AssetSettingsDocuments): AssetSettingsChange {
+export function assetRemovalChange(
+  asset: string,
+  documents: AssetSettingsDocuments,
+  listed: boolean,
+): AssetSettingsChange | null {
+  if (listed && entryOf(documents.assets[ASSET_LIST_FILE], asset) === undefined) return null;
   const ops: FileOp[] = [];
   // Built in the order the ops run; reversed at the end.
   const back: FileOp[] = [];
@@ -161,20 +192,18 @@ export function assetRemovalChange(asset: string, documents: AssetSettingsDocume
     back.push({ ...release, expect: release.value, value: release.expect });
   }
 
-  const declared = documents.noNightlyReport;
-  if (declared !== null && declared.includes(asset)) {
-    const held = [...declared] as JsonValue[];
+  // An id on a saved list of asset ids: the list without it, guarded by the
+  // list read.
+  const dropFromList = (file: typeof NO_NIGHTLY_REPORT_FILE, pointer: string, list: readonly unknown[] | null) => {
+    if (list === null || !list.includes(asset)) return;
+    const held = [...list] as JsonValue[];
     const next = held.filter((id) => id !== asset);
-    const set = (expect: JsonValue[], value: JsonValue[]): FileOp => ({
-      kind: "file-json-set",
-      file: NO_NIGHTLY_REPORT_FILE,
-      pointer: NO_NIGHTLY_REPORT_POINTER,
-      expect,
-      value,
-    });
+    const set = (expect: JsonValue[], value: JsonValue[]): FileOp => ({ kind: "file-json-set", file, pointer, expect, value });
     ops.push(set(held, next));
     back.push(set(next, held));
-  }
+  };
+  dropFromList(NO_NIGHTLY_REPORT_FILE, NO_NIGHTLY_REPORT_POINTER, documents.noNightlyReport);
+  dropFromList(PORTFOLIO_REVIEW_FILE, PORTFOLIO_REVIEW_POINTER, documents.portfolioReview);
 
   removeEntry(ASSET_LIST_FILE);
 

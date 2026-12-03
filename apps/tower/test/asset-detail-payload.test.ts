@@ -711,9 +711,27 @@ describe("buildAssetDetailPayload", () => {
     expect(system.settingsRestore).toBeUndefined();
 
     await ctx.call.write((tx) => tx.execute("UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = $1", ["meadow.example"]));
-    const archived = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+    const savedDocuments = new Map<string, unknown>([["config/integrations.json", INTEGRATIONS]]);
+    const archived = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, savedDocuments }))!;
     expect(archived.asset.removed).toBe(false);
     expect(archived.removal).toBeDefined();
+  });
+
+  it("offers no removal when no saved document holds the entry the settings list the asset by", async () => {
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+
+    expect(p.asset.removed).toBe(false);
+    expect(p.removal).toBeUndefined();
+  });
+
+  it("keeps an archived asset archived when the settings were not read", async () => {
+    await insertAsset(ctx, "old.example", "Old Thing", "retired", 1, 0);
+
+    const p = (await buildAssetDetailPayload(ctx.call, "old.example", { ...DEPS, settingsRead: false }))!;
+
+    expect(p.asset.removed).toBe(false);
+    expect(p.removal).toBeUndefined();
+    expect(p.settingsRestore).toBeUndefined();
   });
 
   it("resolves PULL mode from config/pull.json, with url + metric mapping", async () => {

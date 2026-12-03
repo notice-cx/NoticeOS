@@ -15,8 +15,8 @@ vi.mock('../worker/portfolio-brief-acquisition', () => ({ loadPortfolioBriefAcqu
 const NOW = new Date('2026-11-06T12:00:00Z');
 const saved: PortfolioBriefRead = { state: 'awaiting', briefing: null, error: null, stale: false, lastAttemptAt: null, nextAttemptAt: null };
 const evidence: PortfolioBriefEvidence = { schemaVersion: 1, asOf: NOW.toISOString(), timeZone: 'UTC', facts: [], insightEvidenceIds: [], limitations: [], coverage: { assets: 0, includedAssets: 0, projects: 0, readableProjects: 0, omittedAlerts: 0, omittedTasks: 0 } };
-function environment(state: PortfolioBriefRead = saved, schedules: TowerConfig['schedules'] = null, selection: string[] | null = null, inventory: {id: string; displayName: string}[] = []) {
-  const cfg = { schedules, osTimeZone: 'UTC', beads: { spokes: [] }, portfolioReviewAssetIds: selection } as unknown as TowerConfig;
+function environment(state: PortfolioBriefRead = saved, schedules: TowerConfig['schedules'] = null, selection: string[] | null = null, inventory: {id: string; displayName: string; status?: string}[] = [], listed: Record<string, unknown> = {}) {
+  const cfg = { schedules, osTimeZone: 'UTC', beads: { spokes: [] }, portfolioReviewAssetIds: selection, integrations: { assets: listed }, storeAvailable: true } as unknown as TowerConfig;
   const ingest = { portfolioBrief: vi.fn(async () => state), refreshPortfolioBrief: vi.fn(async (_evidence: PortfolioBriefEvidence, _freshnessMs: number): Promise<PortfolioBriefRead> => ({ ...saved, state: 'ready' as const, lastAttemptAt: NOW.toISOString() })) };
   const config = vi.fn(async () => cfg);
   const env = { STORE: {read: vi.fn(async () => inventory)}, INGEST: {}, config: vi.fn(), briefing: { ingest, config } } as unknown as TowerCronEnv;
@@ -155,4 +155,11 @@ it.each([{selection: null}, {selection: ['noticeos']}])('reviews OS inventory wi
   expect(models.acquisition).toHaveBeenCalledWith(env.STORE, expect.objectContaining({assets: inventory}));
   expect(models.revenue).toHaveBeenCalledWith(env.STORE, expect.objectContaining({assets: ['noticeos']}));
   expect(ingest.refreshPortfolioBrief).toHaveBeenCalledWith(expect.objectContaining({reviewAssetIds: selection, insightEvidenceIds: [fact.id]}), expect.any(Number));
+});
+
+it('reviews an archived asset and leaves a removed one out', async () => {
+  const inventory = [{id: 'kept.example', displayName: 'Kept', status: 'retired'}, {id: 'gone.example', displayName: 'Gone', status: 'retired'}];
+  const {env} = environment(saved, null, null, inventory, {'kept.example': {}});
+  await runTowerCron(BRIEFING_TICK, env, () => NOW, 'manual');
+  expect(models.revenue).toHaveBeenCalledWith(env.STORE, expect.objectContaining({assets: ['kept.example']}));
 });

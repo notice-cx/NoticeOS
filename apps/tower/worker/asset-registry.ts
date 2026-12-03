@@ -7,6 +7,7 @@
 import { assetLifecycleStatus } from "@noticeos/contract/asset-lifecycle";
 import { SITE_ORDER } from "@noticeos/contract";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
+import { assetRemoved } from "../shared/asset-removal";
 
 /** One site, as every Tower reader of the site list takes it. */
 export interface SiteRecord {
@@ -87,4 +88,21 @@ export async function readSite(store: WorkspaceStore, id: string): Promise<SiteR
 export function unarchivedAssetSql(asset: string, workspace: string): string {
   return `NOT EXISTS (SELECT 1 FROM noticeos.assets archived_asset
     WHERE archived_asset.workspace_id = ${workspace} AND archived_asset.asset_id = ${asset} AND archived_asset.status = 'retired')`;
+}
+
+/** Every asset a list outside the Wall's offers, by id and name: the store's
+ * rows without the removed ones. `order` is trusted SQL. */
+export async function listedAssets(
+  store: WorkspaceStore,
+  settings: { integrations: { assets: Readonly<Record<string, unknown>> }; storeAvailable: boolean },
+  order: "display_name, asset_id" | "asset_id",
+): Promise<{ id: string; displayName: string; isOs: boolean }[]> {
+  const rows = await store.read((tx) =>
+    tx.query<{ id: string; displayName: string; isOs: boolean; status: string }>(
+      `SELECT asset_id AS id, display_name AS "displayName", is_os AS "isOs", status FROM noticeos.assets ORDER BY ${order}`,
+    ),
+  );
+  return rows
+    .filter((row) => !assetRemoved(row.status, row.id, settings.integrations, settings.storeAvailable))
+    .map(({ id, displayName, isOs }) => ({ id, displayName, isOs }));
 }

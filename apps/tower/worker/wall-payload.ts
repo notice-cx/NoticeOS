@@ -6,7 +6,7 @@ import { loadIntegrationEvidence, serpPanelAssets } from './integration-evidence
 
 import { actorIdentity, actorKey, modelIdentity } from "@noticeos/contract/actor-names";
 import { assetDisplayName } from "@noticeos/contract/asset-name";
-import { isRemovedAsset } from "@noticeos/contract/asset-lifecycle";
+import { assetRemoved } from "../shared/asset-removal";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSites } from "./asset-registry";
 import { openFlagsSql, snoozedFlagsSql } from "./flag-scope";
@@ -88,6 +88,9 @@ export interface BuildOptions {
   /** Same declared register and pull schedule used by /api/integrations. The
    * card source strip consumes the shared effective-state helpers. */
   integrations: IntegrationsConfig;
+  /** False when the store did not answer the settings read and `integrations`
+   * is the built-in copy. Absent counts as read. */
+  settingsRead?: boolean;
   pullConfig: PullConfigEntry[];
   /** config/tower.json, injected into the Worker at build time. */
   dashboard: DashboardConfig;
@@ -413,6 +416,7 @@ export async function buildWallPayload(
     now,
     constants,
     integrations,
+    settingsRead = true,
     pullConfig,
     dashboard,
     serpPanel,
@@ -455,7 +459,7 @@ export async function buildWallPayload(
   // A removed asset is on no list the Tower or an agent reads; its money
   // stays in the headline, through the remainder below.
   const cardAssets = assetRows.filter(
-    (a) => a.isOs !== 1 && !isRemovedAsset(a.status, Object.hasOwn(integrations.assets, a.id)),
+    (a) => a.isOs !== 1 && !assetRemoved(a.status, a.id, integrations, settingsRead),
   );
 
   const wallLedger = await loadWallLedger(store, currentPeriod, osTimeZone);

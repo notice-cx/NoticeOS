@@ -653,6 +653,10 @@ describe("adding and removing an asset's config entries", () => {
 
   it("removes every settings entry of one asset in one changeset, and its reverse puts each back", async () => {
     const root = await tempRepoWithRegisters();
+    const constants = { ...CONSTANTS, portfolio_brief: { asset_ids: ["meadow.example", "ferns.example"] } };
+    await fs.writeFile(path.join(root, installed("config/constants.json")), JSON.stringify(constants, null, 2) + "\n", "utf8");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "review selection");
     const saved = new Map<string, unknown>([
       ["config/integrations.json", REGISTERS.integrations],
       ["config/counters.json", REGISTERS.counters],
@@ -660,12 +664,15 @@ describe("adding and removing an asset's config entries", () => {
       ["config/signal-panels.json", REGISTERS.signalPanels],
       ["config/serp-panel.json", REGISTERS.serpPanel],
       ["config/entities.json", REGISTERS.entities],
+      ["config/constants.json", constants],
     ]);
-    const change = assetRemovalChange("meadow.example", assetSettingsDocuments(saved));
+    const change = assetRemovalChange("meadow.example", assetSettingsDocuments(saved), true)!;
 
     const removed = await handleConfigRequest(put({ ops: change.ops, slug: change.slug }), { repoRoot: root });
 
     expect(removed.status).toBe(200);
+    // The other asset chosen for AI portfolio review stays chosen.
+    expect(await readJson(root, "config/constants.json")).toEqual({ ...CONSTANTS, portfolio_brief: { asset_ids: ["ferns.example"] } });
     expect(await readJson(root, "config/integrations.json")).toEqual({ ...REGISTERS.integrations, assets: {} });
     expect(await readJson(root, "config/counters.json")).toEqual({ assets: {} });
     expect(await readJson(root, "config/signal-panels.json")).toEqual({ ...REGISTERS.signalPanels, assets: {} });
@@ -683,6 +690,7 @@ describe("adding and removing an asset's config entries", () => {
     const restored = await handleConfigRequest(put({ ops: change.undo, slug: change.slug }), { repoRoot: root });
 
     expect(restored.status).toBe(200);
+    expect(await readJson(root, "config/constants.json")).toEqual(constants);
     expect(await readJson(root, "config/integrations.json")).toEqual(REGISTERS.integrations);
     expect(await readJson(root, "config/counters.json")).toEqual(REGISTERS.counters);
     // A key the row no longer declares is not written back.
@@ -703,13 +711,21 @@ describe("adding and removing an asset's config entries", () => {
       ["config/integrations.json", REGISTERS.integrations],
       ["config/serp-panel.json", { assets: { "meadow.example": { queries: ["meadow"] } } }],
     ]);
-    const change = assetRemovalChange("meadow.example", assetSettingsDocuments(saved));
+    const change = assetRemovalChange("meadow.example", assetSettingsDocuments(saved), true)!;
 
     const reply = await handleConfigRequest(put({ ops: change.ops, slug: change.slug }), { repoRoot: root });
 
     expect(reply.status).toBe(409);
     expect(await readJson(root, "config/integrations.json")).toEqual(REGISTERS.integrations);
     expect(await readJson(root, "config/serp-panel.json")).toEqual(REGISTERS.serpPanel);
+  });
+
+  it("builds no removal when the settings list the asset and no saved document holds that entry", () => {
+    const unsaved = assetSettingsDocuments(new Map());
+
+    expect(assetRemovalChange("meadow.example", unsaved, true)).toBeNull();
+    // An asset no settings list has nothing to clear: archiving it removes it.
+    expect(assetRemovalChange("meadow.example", unsaved, false)?.ops).toEqual([]);
   });
 
   it("starts a removed asset's settings again with the two entries a new asset has", async () => {

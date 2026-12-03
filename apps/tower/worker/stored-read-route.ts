@@ -13,6 +13,7 @@ import { PeriodNotFound, buildFinancialsPayload } from "./financials-payload";
 import { loadBanking } from './banking';
 import { buildIntegrationsMatrix, integrationsDeps } from "./integrations-payload";
 import { buildSettingsPayload } from "./settings-payload";
+import { listedAssets } from "./asset-registry";
 import { buildWallPayload, type BuildOptions } from "./wall-payload";
 import { readPortfolioSummary, type PortfolioSummaryStore } from './portfolio-summary';
 import { handleWallFeedRequest } from "./wall-feed";
@@ -103,7 +104,7 @@ export async function handleStoredRead(request: Request, {
       timeZoneChosen: clock.chosen,
       monthlyCaps: cfg.monthlyCaps,
       portfolioReviewAssetIds: cfg.portfolioReviewAssetIds,
-      assets: await store.read(tx => tx.query<{id: string; displayName: string; isOs: boolean}>('SELECT asset_id AS id, display_name AS "displayName", is_os AS "isOs" FROM noticeos.assets ORDER BY display_name, asset_id')),
+      assets: await listedAssets(store, cfg, 'display_name, asset_id'),
       operatorRateUsdPerMin: cfg.operatorRateUsdPerMin,
       flagDefaults: cfg.flagDefaults,
       signalPanels: cfg.signalPanels,
@@ -131,6 +132,7 @@ export async function handleStoredRead(request: Request, {
         now: new Date(),
         constants: cfg.monthlyCaps,
         integrations: cfg.integrations,
+        settingsRead: cfg.storeAvailable,
         pullConfig: cfg.pullConfig,
         dashboard: cfg.dashboard,
         serpPanel: cfg.serpPanel,
@@ -245,6 +247,7 @@ export async function handleStoredRead(request: Request, {
         noNightlyReport: cfg.noNightlyReport,
         schedules: cfg.schedules,
         savedDocuments: cfg.saved,
+        settingsRead: cfg.storeAvailable,
       };
       const payload = view === null
         ? await buildAssetDetailPayload(store, id, deps)

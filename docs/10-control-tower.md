@@ -991,16 +991,24 @@ config write path with an Undo, and a stale write rejected with a visible messag
   `config/serp-panel.json`, `config/counters.json`,
   `config/value-events.json`, `config/ga4-custom-dimensions.json`, its rows
   in `config/pull.json`, its entry in `config/tower.json` `sites`, its id on
-  an entity's list and in `no_nightly_report`). A refused changeset leaves an
+  an entity's list, in `no_nightly_report` and in a saved **AI portfolio
+  review** selection, `config/constants.json` `/portfolio_brief/asset_ids`).
+  A refused changeset leaves an
   archived asset with its settings. The page moves to Portfolio and the toast
   carries **Undo**, which puts the entries back and then the stage. Cost rows,
   a provider's product and account mappings, the task project and
   credentials saved for the asset are not settings entries and stay. A
   removed asset is an archived asset with no entry in
-  `config/integrations.json` `/assets`: it is on no list in the Tower and
-  not in `list_properties`; its page still opens by address and shows
-  **Restore**, which writes the two entries a new asset starts with and then
-  resumes monitoring. The System has no Remove.
+  `config/integrations.json` `/assets`: it is on no list in the Tower,
+  **AI portfolio review** included, not in `list_properties` and not in the
+  assets the portfolio briefing reads; its page still opens by address and
+  shows **Restore**, which writes the two entries a new asset starts with and
+  then resumes monitoring. The System has no Remove. While the store does not
+  answer the settings read, the settings in force are the built-in ones,
+  which hold no asset: an archived asset then shows as archived, not removed,
+  and its page has no **Remove** card. The card is also absent when the
+  settings in force list the asset and no saved document holds that entry,
+  because the changeset could not delete it.
 - **Lifecycle is derived from collected data.** Before collection has recorded
   data the asset is **Onboarding**; afterwards it is **Live**. The calculation
   reads stored collection history rather than a recent chart window. A source

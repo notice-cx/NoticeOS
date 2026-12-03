@@ -14,6 +14,7 @@ import { type IntegrationsSettings, integrationsDeps, recordTodaysSourceHistory 
 import type { TowerConfig } from './config-source';
 import type { PortfolioBriefIngest } from './portfolio-brief-route';
 import { buildWallPayload } from './wall-payload';
+import { listedAssets } from './asset-registry';
 import { buildWorkPayload } from './work-payload';
 import { loadRevenueHistories } from './daily-revenue';
 import { operatorRevenueClock } from '../shared/daily-revenue';
@@ -74,10 +75,10 @@ export async function runTowerCron(cron: string, env: TowerCronEnv, now: () => D
       if (reviewAssetIds?.length === 0) return 'No assets are selected for AI portfolio review';
       const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
       const [wall, work, inventory] = await Promise.all([
-        buildWallPayload(env.STORE, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, pullConfig: cfg.pullConfig,
+        buildWallPayload(env.STORE, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, settingsRead: cfg.storeAvailable, pullConfig: cfg.pullConfig,
           dashboard: cfg.dashboard, serpPanel: cfg.serpPanel, osTimeZone: cfg.osTimeZone, noNightlyReport: cfg.noNightlyReport, counters: cfg.counters, schedules: cfg.schedules }),
         buildWorkPayload(env.STORE, { now: at, projects: cfg.beads.spokes.filter(project => selected === null || selected.has(project.asset)), timeZone: cfg.osTimeZone }),
-        env.STORE.read(tx => tx.query<{ id: string; displayName: string; isOs: boolean }>('SELECT asset_id AS id, display_name AS "displayName", is_os AS "isOs" FROM noticeos.assets ORDER BY asset_id')),
+        listedAssets(env.STORE, cfg, 'asset_id'),
       ]);
       const assets = inventory.filter(asset => selected === null || selected.has(asset.id))
         .map(asset => ({ id: asset.id, displayName: assetDisplayName(asset.isOs, asset.displayName) }));

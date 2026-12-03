@@ -103,8 +103,7 @@ import type {
 import { OWNER, SITE_TOKEN } from "../shared/asset-detail";
 import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { JsonValue } from "../shared/changeset";
-import { assetRemovalChange, assetRestoreChange, assetSettingsDocuments } from "../shared/asset-removal";
-import { isRemovedAsset } from "@noticeos/contract/asset-lifecycle";
+import { assetRemovalChange, assetRemoved, assetRestoreChange, assetSettingsDocuments } from "../shared/asset-removal";
 import type { WatchSeriesHistory } from "../shared/watch-windows";
 import { WATCH_CALIBRATION_DAYS } from "../shared/watch-windows";
 import { WATCH_SERIES, releasedFreshnessFlag } from "@noticeos/contract";
@@ -167,6 +166,9 @@ export interface AssetDetailDeps {
   /** Each settings document the store holds, as saved, by repo path: what the
    * asset's removal deletes, entry by entry. Absent is no saved document. */
   savedDocuments?: ReadonlyMap<string, unknown>;
+  /** False when the store did not answer the settings read and the settings
+   * above are the built-in ones. Absent counts as read. */
+  settingsRead?: boolean;
 }
 
 const HISTORY_LIMIT = 20;
@@ -1637,6 +1639,7 @@ async function assembleAssetDetail(
     noNightlyReport,
     schedules,
     savedDocuments,
+    settingsRead = true,
   }: AssetDetailDeps,
   view: AssetDetailView | null,
 ): Promise<AssetDetailResponse | null> {
@@ -1826,7 +1829,11 @@ async function assembleAssetDetail(
   const { historyRows: historyFlagRows, snoozedRows: snoozedFlagRows, snoozedReviewed } = closedRead;
   const agg = countAttentionConditions(reviewed).get(id);
 
-  const removed = isRemovedAsset(asset.storedStatus, Object.hasOwn(integrations.assets, id));
+  const removed = assetRemoved(asset.storedStatus, id, integrations, settingsRead);
+  // Offered only when its changeset leaves the asset with no settings entry.
+  const removal = settingsRead
+    ? assetRemovalChange(id, assetSettingsDocuments(savedDocuments ?? new Map()), Object.hasOwn(integrations.assets, id))
+    : null;
   const info: AssetInfo = {
     id: asset.id,
     assetType: assetTypeOf(dashboard?.sites?.[asset.id]),
@@ -2010,7 +2017,7 @@ async function assembleAssetDetail(
               now,
             ),
           }
-        : { removal: assetRemovalChange(id, assetSettingsDocuments(savedDocuments ?? new Map())) }),
+        : removal === null ? {} : { removal }),
     rules,
     portfolio,
     ...(performance ? { performance } : {}),
