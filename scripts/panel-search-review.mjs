@@ -5,11 +5,14 @@ import { PanelReadError } from './panel-store.mjs';
 import { PanelQueryError, queryPanel } from './panel-query.mjs';
 const DAY = 86_400_000;
 const DAYS = 7;
+const WEEKS = 4;
 const MOVEMENTS = 5;
+const LONG_MOVEMENTS = 10;
+const ABSENT = 10;
 const SERP_ROWS = 200;
 const TABLES_PER_QUERY = 2;
 const BING_REPORTS = ['bing_webmaster_pages', 'bing_webmaster_queries', 'bing_webmaster_ai_overview',
-    'bing_webmaster_ai_pages', 'bing_webmaster_ai_queries'];
+    'bing_webmaster_ai_pages', 'bing_webmaster_ai_queries', 'bing_webmaster_ai_topics', 'bing_webmaster_ai_opportunity_queries'];
 /** Read optional archived metadata as an object. Arrays and older missing values are absent. */
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
 /** Require a real calendar date before using it in a SQL date literal. */
@@ -82,31 +85,82 @@ function bingReport(anchor, table) {
     'providerTruncated', BOOL_OR(${flag(table, 'provider_truncated')}::BOOLEAN)) AS result
   FROM latest LEFT JOIN ${table.table} ON ${date('report_date')} = report_day GROUP BY report_day`;
 }
-/** Only subjects present exactly once on every day of both windows can move
- * in the shortlist. An omitted top row contributes neither a zero nor a total. */
-function gscDetail(anchor, table, key) {
-    return `WITH rows AS (
-    SELECT ${date('report_date')} AS day, CAST(${key} AS VARCHAR) AS subject,
-      ${count('clicks')} AS clicks, ${count('impressions')} AS impressions, TRY_CAST(position AS DOUBLE) AS position,
-      ${flag(table, 'provider_truncated')} AS truncated
-    FROM ${table.table} WHERE ${date('report_date')} <= DATE '${anchor}'
-  ), latest AS (SELECT MAX(day) AS measured_through FROM rows),
-  recent AS (SELECT rows.*, day > measured_through - ${DAYS} AS current FROM rows, latest WHERE day > measured_through - ${2 * DAYS}),
-  daily AS (SELECT day, BOOL_OR(truncated::BOOLEAN) AS truncated, FALSE AS provisional FROM recent GROUP BY day),
-  movers AS (
+/** The rows of two adjacent windows of `periods` periods each, `step` days apart, ending on the latest period. */
+function windowed(name, periods, step) {
+    return `${name} AS (
+    SELECT rows.*, period > measured_through - ${periods * step} AS current FROM rows, latest
+    WHERE period > measured_through - ${2 * periods * step} AND (measured_through - period) % ${step} = 0
+      AND subject IS NOT NULL AND subject <> ''
+  )`;
+}
+/** Only subjects present exactly once in every period of both windows can move.
+ * An omitted top row contributes neither a zero nor a total. */
+function movers(name, from, periods, limit) {
+    return `${name} AS (
     SELECT subject, SUM(clicks) FILTER (WHERE NOT current) AS "priorClicks", SUM(clicks) FILTER (WHERE current) AS "currentClicks",
       SUM(impressions) FILTER (WHERE NOT current) AS "priorImpressions", SUM(impressions) FILTER (WHERE current) AS "currentImpressions",
       ROUND(SUM(position * impressions) FILTER (WHERE NOT current) / NULLIF(SUM(impressions) FILTER (WHERE NOT current AND position IS NOT NULL), 0), 2) AS "priorPosition",
       ROUND(SUM(position * impressions) FILTER (WHERE current) / NULLIF(SUM(impressions) FILTER (WHERE current AND position IS NOT NULL), 0), 2) AS "currentPosition",
       SUM(CASE WHEN current THEN clicks ELSE -clicks END) AS "clickChange"
-    FROM recent WHERE subject IS NOT NULL AND subject <> '' GROUP BY subject
-    HAVING COUNT(*) = ${2 * DAYS} AND COUNT(DISTINCT day) = ${2 * DAYS}
-      AND COUNT(clicks) = ${2 * DAYS} AND COUNT(impressions) = ${2 * DAYS}
+    FROM ${from} GROUP BY subject
+    HAVING COUNT(*) = ${2 * periods} AND COUNT(DISTINCT period) = ${2 * periods}
+      AND COUNT(clicks) = ${2 * periods} AND COUNT(impressions) = ${2 * periods}
       AND "clickChange" <> 0
-    ORDER BY ABS("clickChange") DESC, subject LIMIT ${MOVEMENTS}
-  )
-  SELECT json_object('measuredThrough', measured_through, 'days', (SELECT list(daily ORDER BY day) FROM daily),
-    'movements', (SELECT list(movers ORDER BY ABS("clickChange") DESC, subject) FROM movers)) AS result FROM latest`;
+    ORDER BY ABS("clickChange") DESC, subject LIMIT ${limit}
+  )`;
+}
+/** Subjects present exactly once in every period of the earlier window and in none of the later one. */
+function absent(name, from, periods) {
+    return `${name} AS (
+    SELECT subject, SUM(clicks) AS "priorClicks", SUM(impressions) AS "priorImpressions" FROM ${from} GROUP BY subject
+    HAVING NOT BOOL_OR(current) AND COUNT(*) = ${periods} AND COUNT(DISTINCT period) = ${periods} AND COUNT(clicks) = ${periods}
+  )`;
+}
+/** The movement lists over a `rows` CTE of one row per subject and period (`step` days long), as one
+ * JSON object. `fourWeeks` adds the four-week windows and the subjects absent from the later one. */
+function movementQuery(rows, step, periodsField, head, fourWeeks) {
+    const week = DAYS / step;
+    const long = WEEKS * week;
+    const span = (fourWeeks ? WEEKS : 1) * 2 * DAYS;
+    const ctes = [
+        rows,
+        `periods AS (SELECT period AS day, BOOL_OR(truncated::BOOLEAN) AS truncated, FALSE AS provisional FROM rows, latest
+      WHERE period > measured_through - ${span} AND (measured_through - period) % ${step} = 0 GROUP BY period)`,
+        windowed('week_rows', week, step), movers('week_movers', 'week_rows', week, MOVEMENTS),
+        ...fourWeeks ? [windowed('long_rows', long, step), movers('long_movers', 'long_rows', long, LONG_MOVEMENTS),
+            absent('long_absent', 'long_rows', long)] : [],
+    ];
+    const byChange = 'ABS("clickChange") DESC, subject';
+    const longer = `, 'fourWeeks', json_object('movements', (SELECT list(long_movers ORDER BY ${byChange}) FROM long_movers),
+    'absent', (SELECT list(top ORDER BY "priorClicks" DESC, subject) FROM (SELECT * FROM long_absent ORDER BY "priorClicks" DESC, subject LIMIT ${ABSENT}) AS top),
+    'absentTotal', (SELECT COUNT(*) FROM long_absent))`;
+    return `WITH ${ctes.join(',\n  ')}
+  SELECT json_object(${head}'measuredThrough', measured_through, '${periodsField}', (SELECT list(periods ORDER BY day) FROM periods),
+    'movements', (SELECT list(week_movers ORDER BY ${byChange}) FROM week_movers)${fourWeeks ? longer : ''}) AS result`;
+}
+/** Search Console top rows are daily; pages also get the four-week windows. */
+function gscDetail(anchor, table, key) {
+    const rows = `rows AS (
+    SELECT ${date('report_date')} AS period, CAST(${key} AS VARCHAR) AS subject,
+      ${count('clicks')} AS clicks, ${count('impressions')} AS impressions, TRY_CAST(position AS DOUBLE) AS position,
+      ${flag(table, 'provider_truncated')} AS truncated
+    FROM ${table.table} WHERE ${date('report_date')} <= DATE '${anchor}'
+  ), latest AS (SELECT MAX(period) AS measured_through FROM rows)`;
+    return `${movementQuery(rows, 1, 'days', '', key === 'page')} FROM latest`;
+}
+/** Bing top rows are weekly, each dated by the week's last day. Every week comes from the latest
+ * eligible export, because a later export revises the weeks an earlier one reported. */
+function bingDetail(anchor, table, key) {
+    const position = table.columns.includes('avg_impression_position') ? 'TRY_CAST(avg_impression_position AS DOUBLE)' : 'NULL::DOUBLE';
+    const rows = `filed AS (
+    SELECT MAX(${date('report_date')}) AS report_day FROM ${table.table} WHERE ${date('report_date')} <= DATE '${anchor}'
+  ), rows AS (
+    SELECT ${date('provider_date')} AS period, CAST(${key} AS VARCHAR) AS subject,
+      ${count('clicks')} AS clicks, ${count('impressions')} AS impressions, ${position} AS position,
+      ${flag(table, 'provider_truncated')} AS truncated
+    FROM ${table.table}, filed WHERE ${date('report_date')} = report_day AND ${date('provider_date')} <= report_day
+  ), latest AS (SELECT MAX(period) AS measured_through FROM rows)`;
+    return `${movementQuery(rows, DAYS, 'weeks', "'reportDate', report_day, ", key === 'page')} FROM filed, latest`;
 }
 /** Bound the returned evidence and count all snapshot rows so a cutoff stays visible. */
 function trackedRows(anchor, table) {
@@ -147,6 +201,33 @@ function matchedWeeks(data, metrics, latestObserved = data?.measuredThrough ?? n
     const status = current.completeDays === DAYS && prior.completeDays === DAYS ? 'comparable' : 'insufficient-coverage';
     return { ...info, status, prior, current };
 }
+/** Name the periods two adjacent windows of `periods` need, each `step` days long and ending on `end`,
+ * and the ones the source has no row for. */
+function windows(observed, end, periods, step, missingKey) {
+    const seen = new Map(observed.map(row => [row.day, row]));
+    let gaps = 0;
+    /** One window, `offset` periods before the latest. */
+    function window(offset) {
+        const ends = Array.from({ length: periods }, (_, index) => shiftDay(end, (index + 1 - periods - offset) * step));
+        const flags = ends.map(day => seen.get(day)?.truncated);
+        const providerTruncated = flags.some(flag => flag === true) ? true : flags.every(flag => flag === false) ? false : null;
+        const missing = ends.filter(day => !seen.has(day));
+        gaps += missing.length;
+        return { start: shiftDay(ends[0], 1 - step), end: ends.at(-1), ...{ [missingKey]: missing }, providerTruncated };
+    }
+    const current = window(0);
+    const prior = window(periods);
+    return { status: gaps === 0 ? 'comparable' : 'insufficient-coverage', prior, current };
+}
+/** The four-week movements and absent subjects, withheld unless every period of both windows has rows. */
+function fourWeeks(source, observed, end, step, missingKey) {
+    if (!end)
+        return { status: source ? 'insufficient-coverage' : 'unavailable', prior: null, current: null, movements: null, absent: null, absentTotal: null };
+    const coverage = windows(observed, end, WEEKS * DAYS / step, step, missingKey);
+    const shown = coverage.status === 'comparable';
+    return { ...coverage, movements: shown ? source?.fourWeeks?.movements ?? [] : null,
+        absent: shown ? source?.fourWeeks?.absent ?? [] : null, absentTotal: shown ? source?.fourWeeks?.absentTotal ?? 0 : null };
+}
 /** Read the request roster saved with this version, when it exists. */
 async function readRosters(store, ref) {
     try {
@@ -164,8 +245,9 @@ async function readSources(folder, reads) {
     const unavailable = [];
     /** Collect one result per section and reject a response cut short by the query limit. */
     async function run(batch) {
+        const tables = new Map(batch.map(({ table }) => [table.table, { table: table.table, file: table.stored }]));
         const result = await queryPanel({
-            folder, tables: batch.map(({ table }) => ({ table: table.table, file: table.stored })),
+            folder, tables: [...tables.values()],
             sql: batch.map(({ section, sql }) => payload(section, sql)).join('\nUNION ALL\n'), maxRows: batch.length,
         });
         if (result.truncated)
@@ -186,7 +268,7 @@ async function readSources(folder, reads) {
         const batch = batches[index];
         if (batch.length > 1)
             return batch;
-        unavailable.push({ table: batch[0].section, reason: result.reason.message });
+        unavailable.push({ table: batch[0].table.table, section: batch[0].section, reason: result.reason.message });
         return [];
     });
     const isolated = await Promise.allSettled(retry.map(source => run([source])));
@@ -195,7 +277,7 @@ async function readSources(folder, reads) {
             return;
         if (!(result.reason instanceof PanelQueryError))
             throw result.reason;
-        unavailable.push({ table: retry[index].section, reason: result.reason.message });
+        unavailable.push({ table: retry[index].table.table, section: retry[index].section, reason: result.reason.message });
     });
     return { data, unavailable };
 }
@@ -242,15 +324,15 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
     const reads = [];
     const incompatible = [];
     /** Queue a query only when its table has the columns required for this section. */
-    function add(name, columns, sql) {
+    function add(name, columns, sql, section = name) {
         const table = tables.get(name);
         if (table === undefined)
             return;
         const missing = columns.filter(column => !table.columns.includes(column));
         if (missing.length)
-            incompatible.push({ table: name, reason: `This version lacks: ${missing.join(', ')}.` });
+            incompatible.push({ table: name, section, reason: `This version lacks: ${missing.join(', ')}.` });
         else
-            reads.push({ table, section: name, sql: sql(table) });
+            reads.push({ table, section, sql: sql(table) });
     }
     add('dataforseo_serp_panel', ['report_date', 'query', 'device'], table => trackedRows(reportDate, table));
     add('signal_trend_daily', ['date', 'integration', 'metric', 'value', 'provisional'], () => gscProperty(reportDate));
@@ -260,6 +342,9 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
     add('ga4_traffic_acquisition', ['report_date', 'sessionDefaultChannelGroup', 'sessions', 'engagedSessions', 'keyEvents',
         'provisional', 'window_start', 'window_end'], table => ga4Organic(reportDate, table));
     add('bing_webmaster_rank_traffic', ['report_date', 'provider_date', 'clicks', 'impressions'], table => bingTraffic(reportDate, table));
+    for (const [name, key, section] of [['bing_webmaster_pages', 'page', 'bingPages'], ['bing_webmaster_queries', 'query', 'bingQueries']]) {
+        add(name, ['report_date', 'provider_date', key, 'clicks', 'impressions'], table => bingDetail(reportDate, table, key), section);
+    }
     for (const name of BING_REPORTS)
         add(name, ['report_date'], table => bingReport(reportDate, table));
     const { data, unavailable } = await readSources(ref.folder, reads);
@@ -274,7 +359,19 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
         return { ...comparison, scope: 'top-rows', grain: name === 'gsc_page' ? 'page-day' : 'query-day',
             prior: comparison.prior && { ...comparison.prior, totals: null },
             current: comparison.current && { ...comparison.current, totals: null },
-            movements: comparison.status === 'comparable' ? source?.movements ?? [] : null };
+            movements: comparison.status === 'comparable' ? source?.movements ?? [] : null,
+            ...name === 'gsc_page' && { fourWeeks: fourWeeks(source, source?.days ?? [], source?.measuredThrough, 1, 'missingDates') } };
+    }
+    /** Compare the weeks of one Bing export as top rows, never as property totals. */
+    function bingWeeks(section) {
+        const source = data.get(section);
+        const end = source?.measuredThrough;
+        const week = end ? windows(source?.weeks ?? [], end, 1, DAYS, 'missingWeeks') : null;
+        return { reportDate: source?.reportDate ?? null, latestObserved: end ?? null, measuredLagDays: lag(source?.reportDate, end),
+            status: week?.status ?? (source ? 'insufficient-coverage' : 'unavailable'), prior: week?.prior ?? null, current: week?.current ?? null,
+            scope: 'top-rows', grain: section === 'bingPages' ? 'page-week' : 'query-week',
+            movements: week?.status === 'comparable' ? source?.movements ?? [] : null,
+            ...section === 'bingPages' && { fourWeeks: fourWeeks(source, source?.weeks ?? [], end, DAYS, 'missingWeeks') } };
     }
     const searchFamily = (name) => /^(dataforseo-serp-panel|gsc-(page|query)$|ga4-traffic-acquisition|bing-webmaster-)/u.test(name);
     const attention = panel.attention.filter(note => note.family === null || searchFamily(note.family));
@@ -282,19 +379,20 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
         family: source.family, table: source.table, status: source.status, newestReportDate: source.newestReportDate, ageDays: source.ageDays,
     }));
     return {
-        evidenceVersion: 1, asset: ref.asset, version: ref.version, latest: panel.latest, builtAt: panel.builtAt, reportDate,
+        evidenceVersion: 2, asset: ref.asset, version: ref.version, latest: panel.latest, builtAt: panel.builtAt, reportDate,
         attention, sources, unavailableSources: [...incompatible, ...unavailable],
         trackedSearch: coverage(tracked, await readRosters(store, ref), record(panel)?.serpOrganicQuality, reportDate),
         comparisons: {
             gscProperty: { ...gsc, grain: 'property-day' }, gscPages: detail('gsc_page'), gscQueries: detail('gsc_query'),
             ga4OrganicSearch: { ...ga4, grain: 'channel-day' },
             bingRankTraffic: { ...bing, grain: 'provider-day', measuredLagDays: lag(bing.reportDate, bing.latestObserved) },
+            bingPages: bingWeeks('bingPages'), bingQueries: bingWeeks('bingQueries'),
         },
         bingSnapshots: BING_REPORTS.map(name => {
             const snapshot = data.get(name);
             return { table: name, reportDate: snapshot?.reportDate ?? null, measuredThrough: snapshot?.measuredThrough ?? null,
                 measuredLagDays: lag(snapshot?.reportDate, snapshot?.measuredThrough), providerTruncated: snapshot?.providerTruncated ?? null };
         }),
-        drilldown: reads.map(({ table, section, sql }) => ({ table: section, sha256: table.sha256, sql })),
+        drilldown: reads.map(({ table, section, sql }) => ({ table: table.table, section, sha256: table.sha256, sql })),
     };
 }

@@ -25,7 +25,7 @@ serves five read-only tools. Each one names the workspace from
 |---|---|
 | `list_panels` | Every asset with a published panel: its latest version, when it was built, and the report families that need attention. |
 | `get_panel` | One version of an asset's panel (the latest unless `version` names another): when it was built, every report family with its newest report day, its age on the day of the read and its collection status, every table with its columns and row count, the versions kept, and the reading rules below in short form. |
-| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest observed Search Console changes, related source status and SQL to reproduce the figures. |
+| `get_search_review` | A weekly search summary from a single panel version. It lists tracked-search coverage, comparable dates, the largest week-over-week click changes of Search Console and Bing pages and queries, the largest four-week click changes of Search Console and Bing pages, the pages that dropped out of those reports, related source status and SQL to reproduce the figures. |
 | `query_panel` | One read-only SQL `SELECT` in DuckDB's dialect over a version's tables, named after their files (`posthog-web-vitals.csv` is `posthog_web_vitals`). It returns the column names and types and at most `max_rows` rows (200 unless named, 2000 at most), and marks a result it cut short. |
 | `read_panel_document` | One of a version's JSON documents: `executive`, `summary`, `freshness` or `report`. A part larger than 64 KB returns as an outline of its keys; `pointer` (a JSON Pointer such as `/items/0`) selects a part. |
 
@@ -47,14 +47,41 @@ does not supply the missing denominator. Where available, organic result
 quality is reported independently of request coverage.
 
 `comparisons` keeps property-level Search Console, Search Console top pages
-and queries, GA4 Organic Search and Bing rank traffic separate. Each source
-uses its latest complete day and the 13 preceding dates for two aligned
-seven-day periods. Missing or provisional dates leave that period incomplete.
-Search Console top-row movements require the same subject on all 14 dates.
-Those movements can differ from property totals. Bing rank traffic uses only
-the latest archive, while `bingSnapshots` lists the archive date and latest
-measured date for overlapping and manually imported reports. An unknown
+and queries, GA4 Organic Search, Bing rank traffic and Bing top pages and
+queries separate. Each daily source uses its latest complete day and the 13
+preceding dates for two aligned seven-day periods. Missing or provisional dates
+leave that period incomplete. Search Console top-row movements require the same
+subject on all 14 dates. Those movements can differ from property totals. Bing
+rank traffic uses only the latest archive, while `bingSnapshots` lists the
+archive date and latest measured date for overlapping and manually imported
+reports, the AI topic and AI opportunity query reports included. An unknown
 measurement date stays empty.
+
+`bingPages` and `bingQueries` compare the latest week in the newest Bing export
+on or before `report_date` with the week before it, and read no other export.
+Each Bing row covers one week and its `provider_date` is the week's last day,
+so a subject moves only when it has a row in both weeks. Every movement, on
+Search Console and on Bing, lists clicks, impressions and the
+impression-weighted average position (`avg_impression_position` on Bing) for
+both periods, and the change in clicks. The five largest click changes, gains
+or losses, come first.
+
+`gscPages.fourWeeks` and `bingPages.fourWeeks` compare the latest four weeks
+with the four weeks before them: 28 days each on Search Console, four weekly
+rows each on Bing. A page is listed only when it has a row in every period of
+both windows. The ten largest click changes come first, so a page that loses a
+few clicks every week is listed even when no single week puts it among the
+five largest week-over-week changes. `absent` lists up to ten pages with a row
+in every period of the earlier four weeks and none in the later four, with
+their earlier clicks and impressions, and `absentTotal` counts all of them.
+When the source has no rows for a period of the eight weeks, `status` is
+`insufficient-coverage`, `movements` and `absent` are `null`, and each window
+lists the gaps in `missingDates` (Search Console days) or `missingWeeks` (Bing
+weeks, each named by its last day). No flag or alert rule reads these lists.
+
+Each `drilldown` entry names its `table`, its `section` (`bingPages` and
+`bingQueries` for the Bing movement lists, the table name otherwise), the
+file's sha256 and the SQL that reproduces that section with `query_panel`.
 
 Use `report_date` to restrict the summary to evidence through an earlier day
 in the pinned version. Keep the relevant summary fields and SQL in the task's
