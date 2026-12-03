@@ -2,10 +2,10 @@
 // exists in the dashboard and a CSV download and nowhere on the documented API,
 // so the operator downloads a file and this module turns it into evidence.
 // Pinned to the format actually observed: a file whose header row is not one
-// of the three is refused, never mapped by position or partially read. One
+// of the five is refused, never mapped by position or partially read. One
 // dropped file becomes one archive holding the original bytes (base64,
 // byte-identical) plus the rows this parser made of them. The export date is
-// the report date: two of the three exports carry no date column, so the
+// the report date: four of the five exports carry no date column, so the
 // caller stamps the date off the filename and the archive is keyed on it;
 // re-importing the same file replaces its archive, and a repeated snapshot is a
 // revision, never an increment.
@@ -62,6 +62,19 @@ export interface BingAiFormat {
 const OVERVIEW_DATE_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{4}) 12:00:00 AM$/;
 const PERCENT_RE = /^(\d+(?:\.\d+)?)%$/;
 const COUNT_RE = /^\d+$/;
+/**
+ * The bucket the topic and opportunity exports write in place of a count:
+ * `0-10`, `500-1K`, `50M-100M`. Each end is a whole number of at most three
+ * digits, optionally followed by K, M or B, and the ends are joined by one
+ * hyphen. `1,000-5,000`, `1.5K-2K`, `1K+` and `10K - 50K` do not match.
+ */
+const RANGE_RE = /^(0|[1-9]\d{0,2})([KMB]?)-([1-9]\d{0,2})([KMB]?)$/;
+const RANGE_UNITS: Readonly<Record<string, number>> = {
+  '': 1,
+  K: 1_000,
+  M: 1_000_000,
+  B: 1_000_000_000,
+};
 
 function fail(code: string, message: string): never {
   throw new BingAiExportError(code, message);
@@ -120,6 +133,38 @@ export function bingAiPercent(value: string, column: string): number {
   return Number(match[1]);
 }
 
+/** A bucket as Bing wrote it, with the numbers it spans. Bing's buckets share
+ * an end (`101-500`, `500-1K`), so `low` and `high` are both inclusive. */
+export interface BingAiRange {
+  text: string;
+  low: number;
+  high: number;
+}
+
+/** `"500-1K"` → `{ text: '500-1K', low: 500, high: 1000 }`, or a refusal. */
+export function bingAiRange(value: string, column: string): BingAiRange {
+  const text = value.trim();
+  const match = RANGE_RE.exec(text);
+  if (match) {
+    const [, lowDigits, lowUnit, highDigits, highUnit] = match as unknown as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    const low = Number(lowDigits) * RANGE_UNITS[lowUnit]!;
+    const high = Number(highDigits) * RANGE_UNITS[highUnit]!;
+    if (low < high) return { text, low, high };
+  }
+  fail(
+    'bing_ai_export_bad_range',
+    `${column} carried "${value}", which is not a range in the spelling this export uses, ` +
+      'such as "11-50", "500-1K" or "50M-100M". The parser rejects it instead of reading ' +
+      'a number out of it.',
+  );
+}
+
 function required(value: string | undefined, column: string): string {
   const text = (value ?? '').trim();
   if (text === '') {
@@ -134,7 +179,7 @@ function optional(value: string | undefined): string {
 }
 
 /**
- * The three exports of Bing's AI Performance report. Adding a fourth means
+ * The five exports of Bing's AI Performance report. Adding a sixth means
  * downloading a real one first.
  */
 export const BING_AI_FORMATS: readonly BingAiFormat[] = [
@@ -172,6 +217,45 @@ export const BING_AI_FORMATS: readonly BingAiFormat[] = [
       citations: bingAiCount(required(cells[1], 'Citations'), 'Citations'),
     }),
   },
+  {
+    report: 'ai-topics',
+    exportName: 'AITopicsOverallPortfolio',
+    header: ['Topic', 'Volume Range', 'Queries Range', 'Sites Range'],
+    grain: "one topic of Bing's AI topic portfolio for the asset, as of the export day",
+    row: (cells) => {
+      const volume = bingAiRange(required(cells[1], 'Volume Range'), 'Volume Range');
+      const queries = bingAiRange(required(cells[2], 'Queries Range'), 'Queries Range');
+      const sites = bingAiRange(required(cells[3], 'Sites Range'), 'Sites Range');
+      return {
+        topic: required(cells[0], 'Topic'),
+        volumeRange: volume.text,
+        volumeLow: volume.low,
+        volumeHigh: volume.high,
+        queriesRange: queries.text,
+        queriesLow: queries.low,
+        queriesHigh: queries.high,
+        sitesRange: sites.text,
+        sitesLow: sites.low,
+        sitesHigh: sites.high,
+      };
+    },
+  },
+  {
+    report: 'ai-opportunity-queries',
+    exportName: 'AITopicsTopOpportunityQueries',
+    header: ['Query', 'Topic', 'Citation Range'],
+    grain: "one of Bing's top opportunity queries for the asset, as of the export day",
+    row: (cells) => {
+      const citations = bingAiRange(required(cells[2], 'Citation Range'), 'Citation Range');
+      return {
+        query: required(cells[0], 'Query'),
+        topic: optional(cells[1]),
+        citationRange: citations.text,
+        citationsLow: citations.low,
+        citationsHigh: citations.high,
+      };
+    },
+  },
 ];
 
 function describeFormats(): string {
@@ -181,7 +265,7 @@ function describeFormats(): string {
 }
 
 /**
- * Which of the three exports this header is: exactly, or not at all. A header
+ * Which of the five exports this header is: exactly, or not at all. A header
  * that has gained a column is a report Microsoft changed, and the right answer
  * is a refusal that names what arrived.
  */
@@ -194,8 +278,8 @@ export function detectBingAiFormat(header: readonly string[]): BingAiFormat {
   if (!match) {
     fail(
       'bing_ai_export_unknown_format',
-      `Unrecognized header [${header.join(', ')}]. This importer reads exactly three Bing ` +
-        `AI Performance exports: ${describeFormats()}. It rejects any other format ` +
+      `Unrecognized header [${header.join(', ')}]. This importer reads exactly ` +
+        `${BING_AI_FORMATS.length} Bing AI Performance exports: ${describeFormats()}. It rejects any other format ` +
         'instead of guessing which column is which.',
     );
   }

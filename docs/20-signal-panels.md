@@ -191,7 +191,7 @@ was built:
   nothing to measure is marked not fresh.
 - **`uncollected[]` lists the families that no cron produces**, aged from their
   own newest export rather than from the integration they share — today, the
-  three `bing-webmaster-ai-*` exports (family contract below). Without this list
+  five `bing-webmaster-ai-*` exports (family contract below). Without this list
   the nightly `bing-webmaster` API collection would mark an AI export as fresh
   even when it was six months old, and the reader would need to know already
   which families the freshness in `sources[]` does not cover. They are excluded
@@ -239,6 +239,7 @@ three files that are not raw families:
 | `bing-webmaster-crawl-stats.csv`, `-crawl-issues.csv`, `-feeds.csv` | Crawl health and sitemap state. |
 | `bing-webmaster-ai-overview.csv` | **Is an AI assistant citing this asset, and since when?** Daily citations and cited-page counts from Bing's AI Performance report. `provider_date` is the day measured; `report_date` is the day the file was exported. |
 | `bing-webmaster-ai-queries.csv`, `-ai-pages.csv` | **Which questions, and which pages.** Grounding queries (with `intent`, `topic`, `citation_share_percent`) and cited pages. Period totals as of `report_date` — no per-day breakdown exists. See the family contract below: these are imported by hand, not by cron. |
+| `bing-webmaster-ai-topics.csv`, `-ai-opportunity-queries.csv` | **Which topics, and which queries cite other sites.** Bing's topic portfolio (`topic` with `volume_*`, `queries_*` and `sites_*` ranges) and its top opportunity queries (`query`, `topic`, `citation_*` range). Each range is a `*_range` column as Bing wrote it, such as `500-1K`, plus `*_low` and `*_high`, the inclusive numbers it spans. As of `report_date`, imported by hand. |
 | `ga4-traffic-acquisition.csv`, `-traffic-sources.csv`, `-landing-pages.csv`, `-landing-page-acquisition.csv`, `-pages-screens.csv` | **What did the traffic do once it arrived?** The three attribution files (`-traffic-acquisition`, `-traffic-sources`, `-landing-page-acquisition`) carry `provisional` — see the honesty rules. |
 | `ga4-events.csv`, `-events-28d.csv`, `-page-events.csv` | Conversions and interactions. |
 | `ga4-js-errors.csv` | Client-side errors by `message_bucket`. Only where GA4 custom dimensions are registered. |
@@ -270,7 +271,7 @@ fails to load; read the files with `delim = ','`, `quote = '"'` and
 
 ## The `bing-ai` family: the one nobody collects
 
-The three `bing-webmaster-ai-*.csv` files are the only families in this
+The five `bing-webmaster-ai-*.csv` files are the only families in this
 directory that **no cron produces**. Bing Webmaster Tools' AI Performance report
 — which questions Microsoft's assistants answered using this asset, and which
 pages they cited — exists in the dashboard and behind an Export button, and
@@ -282,10 +283,10 @@ and one command imports it as evidence.
 | | |
 |---|---|
 | **Provider** | Bing Webmaster Tools, AI Performance report (public preview). Same account and same verified asset as the other `bing-webmaster-*` families — that is why they share the integration id. |
-| **How it arrives** | An operator downloads the CSV and runs `pnpm bing-ai:import <file>`. Three exports exist: the daily overview series, the grounding-query report, and the page report. |
-| **Grain** | `ai-overview` — one row per calendar day (`provider_date`), citations and cited pages. `ai-queries` — one row per grounding query for the export period. `ai-pages` — one row per cited page for the export period. |
-| **Its date** | `report_date` is the day the FILE was exported, for all three. Two of the exports carry no date column at all; the query and page totals are period figures whose period Bing does not state. Do not read `report_date` as a measurement day, and do not difference two `ai-queries` exports as if they covered disjoint periods. |
-| **Repeat exports** | Never additive. A second export of the daily series re-sends every day it overlaps; the flattener resolves an overlapping day to the newest export, because a repeated Bing snapshot is a revision. Query and page exports append as a **dated series** — one set of rows per export date — so a query's rise over two exports is a real comparison of two snapshots, not of two periods. |
+| **How it arrives** | An operator downloads the CSV and runs `pnpm bing-ai:import <file>`. Five exports exist: the daily overview series, the grounding-query report, the page report, the topic portfolio and the top opportunity queries. |
+| **Grain** | `ai-overview` — one row per calendar day (`provider_date`), citations and cited pages. `ai-queries` — one row per grounding query for the export period. `ai-pages` — one row per cited page for the export period. `ai-topics` — one row per topic, with volume, query and site ranges. `ai-opportunity-queries` — one row per opportunity query, with its topic and citation range. A range is a bucket, not a count: never sum `*_low` or `*_high` across rows. |
+| **Its date** | `report_date` is the day the FILE was exported, for all five. Four of the exports carry no date column at all; the query and page totals are period figures whose period Bing does not state. Do not read `report_date` as a measurement day, and do not difference two `ai-queries` exports as if they covered disjoint periods. |
+| **Repeat exports** | Never additive. A second export of the daily series re-sends every day it overlaps; the flattener resolves an overlapping day to the newest export, because a repeated Bing snapshot is a revision. Query, page, topic and opportunity exports append as a **dated series** — one set of rows per export date — so a query's rise over two exports is a real comparison of two snapshots, not of two periods. |
 | **What absence means** | **Nobody has imported that export yet.** An empty or missing file is never "Bing's assistants cite nothing". |
 | **How you know how old it is** | `freshness.json` `uncollected[]`, one row per family, aged from that family's own newest `report_date`; without a row of their own the nightly `bing-webmaster` API collection would mark them fresh and the reader would need to know already which families it does not cover. They are outside the top-level `fresh` — they have no cadence to miss — so read `uncollected[]`, not just the top-level `fresh`. A family nobody has ever imported has no row at all: a missing row means the file was never imported, not that an old file is stale. |
 | **Where the originals are** | Every imported file is archived byte-identical (base64, inside the gzip JSON archive in private R2) alongside the parse, so any later reader can parse it again without needing a download that may no longer be available. |

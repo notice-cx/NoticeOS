@@ -1,7 +1,7 @@
 // POST /api/bing-ai-export: archive one operator-downloaded Bing AI
 // Performance export. The file crosses the loopback ingest door as base64 so
 // the one runtime that owns the store does the write. The header row decides
-// which of the three exports this is, the filename must agree with it because
+// which of the five exports this is, the filename must agree with it because
 // the export date is read off the filename, and the property must exist before
 // a byte enters R2. The archive is built from the file alone, so the same file
 // imported twice is recorded `unchanged`; a later export lands on its own date.
@@ -48,7 +48,7 @@ export async function handleBingAiExport(
 
   const issues = new Issues();
   const asset = declaredString(issues, body.asset, 'asset', SITE_ROW_FIELDS.id);
-  const file =requiredString(issues, body.file, 'file', FILE_NAME_MAX);
+  const file = requiredString(issues, body.file, 'file', FILE_NAME_MAX);
   const exportDate = isoDate(issues, body.exportDate, 'exportDate');
   if (
     exportDate !== null &&
@@ -141,8 +141,8 @@ export async function handleBingAiExport(
       provider: 'microsoft',
       target,
       report: parse.report,
-      // The export date IS the report date: two of the three exports carry no
-      // date column, and all three describe "the report as of the day it was
+      // The export date IS the report date: four of the five exports carry no
+      // date column, and all five describe "the report as of the day it was
       // downloaded".
       reportDate: exportDate,
       requestedAt: new Date(nowMs).toISOString(),

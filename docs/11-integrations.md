@@ -1175,15 +1175,27 @@ API does not identify that subset. NoticeOS therefore keeps AI Performance as
 a separate data source that the operator imports, and does not derive AI
 citations from ordinary BWT query or traffic rows.
 
-**The import.** The parser is fixed to the formats of three real exports, not
-to an assumed format: `workers/ingest/src/bing-ai-exports.ts` reads exactly three header rows —
-`AIPerformanceOverviewStats` (daily `Date`/`Citations`/`Cited Pages`),
-`AISearchQueriesReport` (`Grounding Query`/`Intent`/`Topic`/`Citations`/
-`Citation Share`), and `AIPageStatsReport` (`Page`/`Citations`) — and rejects
-anything else rather than mapping columns by position. UTF-8 BOM, fully-quoted
-fields, `M/D/YYYY 12:00:00 AM` dates, `12.34%` share strings and digits-only
-counts are all part of the fixed format; a thousands separator causes a
-rejection, not a conversion.
+**The import.** The parser is fixed to the formats of five real exports, not
+to an assumed format: `workers/ingest/src/bing-ai-exports.ts` reads exactly
+these five header rows, in this order, and rejects anything else rather than
+mapping columns by position.
+
+| Bing's export | Report | Columns | One row is |
+|---|---|---|---|
+| `AIPerformanceOverviewStats` | `ai-overview` | `Date`, `Citations`, `Cited Pages` | a day |
+| `AISearchQueriesReport` | `ai-queries` | `Grounding Query`, `Intent`, `Topic`, `Citations`, `Citation Share` | a grounding query |
+| `AIPageStatsReport` | `ai-pages` | `Page`, `Citations` | a cited page |
+| `AITopicsOverallPortfolio` | `ai-topics` | `Topic`, `Volume Range`, `Queries Range`, `Sites Range` | a topic |
+| `AITopicsTopOpportunityQueries` | `ai-opportunity-queries` | `Query`, `Topic`, `Citation Range` | a query Bing lists as an opportunity |
+
+The UTF-8 BOM, quoted fields (the opportunity export leaves its header
+unquoted), `M/D/YYYY 12:00:00 AM` dates, `12.34%` share strings and
+digits-only counts are all part of the fixed format; a thousands separator
+causes a rejection, not a conversion. The topic and opportunity exports write
+a range in place of a count, such as `0-10`, `500-1K` or `50M-100M`: each end
+is a whole number of at most three digits, optionally followed by `K`, `M` or
+`B`. The import keeps the range as Bing wrote it and adds its low and high
+numbers; a range in any other spelling causes a rejection.
 
 The operator runs one command:
 
@@ -1192,12 +1204,13 @@ pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
 ```
 
 `scripts/bing-ai-import.mjs` reads the asset and the export date from Bing's
-own filename (`<site>_<Report>_<M_D_YYYY>.csv` — the only place two of the three
+own filename (`<site>_<Report>_<M_D_YYYY>.csv` — the only place four of the five
 exports include a date at all), POSTs the bytes to the ingest's loopback endpoint
 (`POST /api/bing-ai-export`, operator-authed) and refreshes the asset's panel
 dir. The archive uses the standard format — gzip JSON in private R2 with an append-only
 `archive_runs` row, integration `bing-webmaster`, reports `ai-overview` /
-`ai-queries` / `ai-pages`, `data_state='provider-snapshot'`, `report_date` = the
+`ai-queries` / `ai-pages` / `ai-topics` / `ai-opportunity-queries`,
+`data_state='provider-snapshot'`, `report_date` = the
 export date — and it holds the original file byte-identical beside the parse, so
 the file can always be parsed again. Content addressing makes a re-import `unchanged`
 rather than a second copy; a later export appends as the next dated snapshot.

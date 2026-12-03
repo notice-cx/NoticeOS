@@ -367,15 +367,21 @@ const BING_AI_GRAINS = new Map([
   ['ai-overview', 'citation-day'],
   ['ai-queries', 'grounding-query'],
   ['ai-pages', 'cited-page'],
+  ['ai-topics', 'ai-topic'],
+  ['ai-opportunity-queries', 'opportunity-query'],
 ]);
 
 /**
  * One AI Performance export's rows.
  *
- * `report_date` is the day the operator downloaded the file, for all three
- * families — two of them carry no date column at all. Only `ai-overview` also
+ * `report_date` is the day the operator downloaded the file, for all five
+ * families — four of them carry no date column at all. Only `ai-overview` also
  * carries `provider_date`, the day the citations happened; do not read the two
  * as the same thing.
+ *
+ * The topic and opportunity families carry Bing's buckets, not counts: each
+ * `*_range` column is the bucket as Bing wrote it (`500-1K`) and its `*_low`
+ * and `*_high` columns are the numbers it spans, both inclusive. Sum neither.
  */
 function flattenBingAiExport(archive) {
   const grain = BING_AI_GRAINS.get(archive.report) ?? 'export-row';
@@ -398,6 +404,19 @@ function flattenBingAiExport(archive) {
         flattened.citations = scalar(row.citations);
         // Percentage POINTS, as the export writes them: 27.24 means 27.24%.
         flattened.citation_share_percent = scalar(row.citationSharePercent);
+      } else if (archive.report === 'ai-topics') {
+        flattened.topic = scalar(row.topic);
+        for (const measure of ['volume', 'queries', 'sites']) {
+          flattened[`${measure}_range`] = scalar(row[`${measure}Range`]);
+          flattened[`${measure}_low`] = scalar(row[`${measure}Low`]);
+          flattened[`${measure}_high`] = scalar(row[`${measure}High`]);
+        }
+      } else if (archive.report === 'ai-opportunity-queries') {
+        flattened.query = scalar(row.query);
+        flattened.topic = scalar(row.topic);
+        flattened.citation_range = scalar(row.citationRange);
+        flattened.citations_low = scalar(row.citationsLow);
+        flattened.citations_high = scalar(row.citationsHigh);
       } else {
         flattened.page = scalar(row.page);
         flattened.citations = scalar(row.citations);

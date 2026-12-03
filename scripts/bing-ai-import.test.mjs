@@ -8,7 +8,7 @@ import {
   resolveImport,
 } from './bing-ai-import.mjs';
 
-// Three files named exactly as Bing's Export button writes them.
+// Files named exactly as Bing's Export button writes them.
 const OVERVIEW = 'meadow.example_AIPerformanceOverviewStats_8_4_2026.csv';
 const QUERIES = 'meadow.example_AISearchQueriesReport_8_4_2026.csv';
 const PAGES = 'meadow.example_AIPageStatsReport_8_4_2026.csv';
@@ -28,6 +28,16 @@ test('reads the asset, the export and the date off Bing’s filename', () => {
     asset: 'meadow.example',
     exportName: 'AIPageStatsReport',
     exportDate: '2026-08-04',
+  });
+  assert.deepEqual(describeExportFile('meadow.example_AITopicsOverallPortfolio_12_2_2026.csv'), {
+    asset: 'meadow.example',
+    exportName: 'AITopicsOverallPortfolio',
+    exportDate: '2026-12-02',
+  });
+  assert.deepEqual(describeExportFile('meadow.example_AITopicsTopOpportunityQueries_12_2_2026.csv'), {
+    asset: 'meadow.example',
+    exportName: 'AITopicsTopOpportunityQueries',
+    exportDate: '2026-12-02',
   });
 });
 

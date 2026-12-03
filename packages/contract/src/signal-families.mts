@@ -31,7 +31,13 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
  * they share the integration and are told apart by report family. */
 export const BING_AI_INTEGRATION = 'bing-webmaster';
 
-/** The three exports of Bing's AI Performance report: no cron produces them,
+/** The five exports of Bing's AI Performance report: no cron produces them,
  * an operator drops each file by hand. */
-export const BING_AI_REPORTS = ['ai-overview', 'ai-queries', 'ai-pages'] as const;
+export const BING_AI_REPORTS = [
+  'ai-overview',
+  'ai-queries',
+  'ai-pages',
+  'ai-topics',
+  'ai-opportunity-queries',
+] as const;
 export type BingAiReport = (typeof BING_AI_REPORTS)[number];
