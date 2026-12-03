@@ -1221,7 +1221,11 @@ pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
 `scripts/bing-ai-import.mjs` reads the asset and the export date from the same
 filename, POSTs the bytes to the ingest's loopback endpoint
 (`POST /api/bing-ai-export`, operator-authed) and refreshes the asset's panel
-dir. Both routes run one import, which holds the size limit and every refusal.
+dir. That endpoint is on the ingest door, port 8791, which a Compose
+installation never publishes outside its app container, so on a Compose
+installation's host the command stops with "the ingest door did not answer";
+the Tower page reaches the ingest from inside the app and works there. Both
+routes run one import, which holds the size limit and every refusal.
 The archive uses the standard format — gzip JSON in private R2 with an append-only
 `archive_runs` row, integration `bing-webmaster`, reports `ai-overview` /
 `ai-queries` / `ai-pages` / `ai-topics` / `ai-opportunity-queries`,
