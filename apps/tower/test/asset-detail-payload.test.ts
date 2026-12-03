@@ -718,10 +718,26 @@ describe("buildAssetDetailPayload", () => {
   });
 
   it("offers no removal when no saved document holds the entry the settings list the asset by", async () => {
-    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, savedDocuments: new Map() }))!;
 
     expect(p.asset.removed).toBe(false);
     expect(p.removal).toBeUndefined();
+  });
+
+  it("builds an unlisted asset's removal only from the saved documents it is given", async () => {
+    await insertAsset(ctx, "new.example", "New Thing", "onboarding", 1, 0);
+    const removalOf = async (savedDocuments?: Map<string, unknown>) =>
+      (await buildAssetDetailPayload(ctx.call, "new.example", { ...DEPS, ...(savedDocuments ? { savedDocuments } : {}) }))!.removal;
+
+    expect(await removalOf()).toBeUndefined();
+
+    const totals = { cards: [] };
+    const saved = new Map<string, unknown>([["config/counters.json", { assets: { "new.example": totals } }]]);
+    expect((await removalOf(saved))!.ops).toEqual([
+      { kind: "file-json-delete", file: "config/counters.json", pointer: "/assets/new.example", expect: totals },
+    ]);
+    // A store that holds no document has nothing of the asset's to delete.
+    expect((await removalOf(new Map()))!.ops).toEqual([]);
   });
 
   it("keeps an archived asset archived when the settings were not read", async () => {

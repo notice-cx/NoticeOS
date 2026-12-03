@@ -164,7 +164,9 @@ export interface AssetDetailDeps {
    * on its default. */
   schedules?: ScheduleOverrides | null;
   /** Each settings document the store holds, as saved, by repo path: what the
-   * asset's removal deletes, entry by entry. Absent is no saved document. */
+   * asset's removal deletes, entry by entry. An empty map is a store with no
+   * saved document; absent, the reader gave none and the payload carries no
+   * removal. */
   savedDocuments?: ReadonlyMap<string, unknown>;
   /** False when `integrations` is the built-in copy, not the saved asset
    * list. Absent counts as saved. */
@@ -1830,9 +1832,10 @@ async function assembleAssetDetail(
   const agg = countAttentionConditions(reviewed).get(id);
 
   const removed = assetRemoved(asset.storedStatus, id, integrations, assetListSaved);
-  // Offered only when its changeset leaves the asset with no settings entry.
-  const removal = assetListSaved
-    ? assetRemovalChange(id, assetSettingsDocuments(savedDocuments ?? new Map()), Object.hasOwn(integrations.assets, id))
+  // Offered only when its changeset leaves the asset with no settings entry,
+  // which takes the saved documents: without them it would delete nothing.
+  const removal = assetListSaved && savedDocuments !== undefined
+    ? assetRemovalChange(id, assetSettingsDocuments(savedDocuments), Object.hasOwn(integrations.assets, id))
     : null;
   const info: AssetInfo = {
     id: asset.id,
