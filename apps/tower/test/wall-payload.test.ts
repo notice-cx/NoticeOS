@@ -968,7 +968,7 @@ describe("buildWallPayload — populated store", () => {
 
     const archived = await buildWallPayload(ctx.call, { ...OPTIONS, integrations: named });
     const removed = await buildWallPayload(ctx.call, OPTIONS);
-    const unread = await buildWallPayload(ctx.call, { ...OPTIONS, settingsRead: false });
+    const unread = await buildWallPayload(ctx.call, { ...OPTIONS, assetListSaved: false });
 
     expect(archived.assets.find((asset) => asset.id === "old.example")?.status).toBe("retired");
     expect(removed.assets.some((asset) => asset.id === "old.example")).toBe(false);
@@ -986,11 +986,11 @@ describe("buildWallPayload — populated store", () => {
     const ids = async (settings: Parameters<typeof listedAssets>[1]) => (await listedAssets(ctx.call, settings, "asset_id")).map((asset) => asset.id);
     const named = { ...INTEGRATIONS, assets: { ...INTEGRATIONS.assets, "old.example": {} } };
 
-    const removed = await ids({ integrations: INTEGRATIONS, storeAvailable: true });
+    const removed = await ids({ integrations: INTEGRATIONS, assetListSaved: true });
 
     expect(removed).not.toContain("old.example");
-    expect(await ids({ integrations: named, storeAvailable: true })).toEqual([...removed, "old.example"].sort());
-    expect(await ids({ integrations: INTEGRATIONS, storeAvailable: false })).toContain("old.example");
+    expect(await ids({ integrations: named, assetListSaved: true })).toEqual([...removed, "old.example"].sort());
+    expect(await ids({ integrations: INTEGRATIONS, assetListSaved: false })).toContain("old.example");
   });
 
   it("SYSTEM: pre-launch and retired assets sit outside the expected set", async () => {

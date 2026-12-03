@@ -132,7 +132,7 @@ export async function handleStoredRead(request: Request, {
         now: new Date(),
         constants: cfg.monthlyCaps,
         integrations: cfg.integrations,
-        settingsRead: cfg.storeAvailable,
+        assetListSaved: cfg.assetListSaved,
         pullConfig: cfg.pullConfig,
         dashboard: cfg.dashboard,
         serpPanel: cfg.serpPanel,
@@ -247,7 +247,7 @@ export async function handleStoredRead(request: Request, {
         noNightlyReport: cfg.noNightlyReport,
         schedules: cfg.schedules,
         savedDocuments: cfg.saved,
-        settingsRead: cfg.storeAvailable,
+        assetListSaved: cfg.assetListSaved,
       };
       const payload = view === null
         ? await buildAssetDetailPayload(store, id, deps)

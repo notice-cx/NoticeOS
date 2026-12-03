@@ -1003,12 +1003,12 @@ config write path with an Undo, and a stale write rejected with a visible messag
   **AI portfolio review** included, not in `list_properties` and not in the
   assets the portfolio briefing reads; its page still opens by address and
   shows **Restore**, which writes the two entries a new asset starts with and
-  then resumes monitoring. The System has no Remove. While the store does not
-  answer the settings read, the settings in force are the built-in ones,
-  which hold no asset: an archived asset then shows as archived, not removed,
-  and its page has no **Remove** card. The card is also absent when the
-  settings in force list the asset and no saved document holds that entry,
-  because the changeset could not delete it.
+  then resumes monitoring. The System has no Remove. An archived asset
+  counts as removed only on the saved asset list. The built-in copy of
+  `config/integrations.json`, which holds no asset, is in force instead when
+  the store does not answer the settings read, holds no such document, or
+  holds one without both `assets` and `catalog`: an archived asset then
+  shows as archived, not removed, and its page has no **Remove** card.
 - **Lifecycle is derived from collected data.** Before collection has recorded
   data the asset is **Onboarding**; afterwards it is **Live**. The calculation
   reads stored collection history rather than a recent chart window. A source

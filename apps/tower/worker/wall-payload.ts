@@ -88,9 +88,9 @@ export interface BuildOptions {
   /** Same declared register and pull schedule used by /api/integrations. The
    * card source strip consumes the shared effective-state helpers. */
   integrations: IntegrationsConfig;
-  /** False when the store did not answer the settings read and `integrations`
-   * is the built-in copy. Absent counts as read. */
-  settingsRead?: boolean;
+  /** False when `integrations` is the built-in copy, not the saved asset
+   * list. Absent counts as saved. */
+  assetListSaved?: boolean;
   pullConfig: PullConfigEntry[];
   /** config/tower.json, injected into the Worker at build time. */
   dashboard: DashboardConfig;
@@ -416,7 +416,7 @@ export async function buildWallPayload(
     now,
     constants,
     integrations,
-    settingsRead = true,
+    assetListSaved = true,
     pullConfig,
     dashboard,
     serpPanel,
@@ -459,7 +459,7 @@ export async function buildWallPayload(
   // A removed asset is on no list the Tower or an agent reads; its money
   // stays in the headline, through the remainder below.
   const cardAssets = assetRows.filter(
-    (a) => a.isOs !== 1 && !assetRemoved(a.status, a.id, integrations, settingsRead),
+    (a) => a.isOs !== 1 && !assetRemoved(a.status, a.id, integrations, assetListSaved),
   );
 
   const wallLedger = await loadWallLedger(store, currentPeriod, osTimeZone);

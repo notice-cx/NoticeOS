@@ -94,7 +94,7 @@ export function unarchivedAssetSql(asset: string, workspace: string): string {
  * rows without the removed ones. `order` is trusted SQL. */
 export async function listedAssets(
   store: WorkspaceStore,
-  settings: { integrations: { assets: Readonly<Record<string, unknown>> }; storeAvailable: boolean },
+  settings: { integrations: { assets: Readonly<Record<string, unknown>> }; assetListSaved: boolean },
   order: "display_name, asset_id" | "asset_id",
 ): Promise<{ id: string; displayName: string; isOs: boolean }[]> {
   const rows = await store.read((tx) =>
@@ -103,6 +103,6 @@ export async function listedAssets(
     ),
   );
   return rows
-    .filter((row) => !assetRemoved(row.status, row.id, settings.integrations, settings.storeAvailable))
+    .filter((row) => !assetRemoved(row.status, row.id, settings.integrations, settings.assetListSaved))
     .map(({ id, displayName, isOs }) => ({ id, displayName, isOs }));
 }

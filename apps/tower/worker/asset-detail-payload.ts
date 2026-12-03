@@ -166,9 +166,9 @@ export interface AssetDetailDeps {
   /** Each settings document the store holds, as saved, by repo path: what the
    * asset's removal deletes, entry by entry. Absent is no saved document. */
   savedDocuments?: ReadonlyMap<string, unknown>;
-  /** False when the store did not answer the settings read and the settings
-   * above are the built-in ones. Absent counts as read. */
-  settingsRead?: boolean;
+  /** False when `integrations` is the built-in copy, not the saved asset
+   * list. Absent counts as saved. */
+  assetListSaved?: boolean;
 }
 
 const HISTORY_LIMIT = 20;
@@ -1639,7 +1639,7 @@ async function assembleAssetDetail(
     noNightlyReport,
     schedules,
     savedDocuments,
-    settingsRead = true,
+    assetListSaved = true,
   }: AssetDetailDeps,
   view: AssetDetailView | null,
 ): Promise<AssetDetailResponse | null> {
@@ -1829,9 +1829,9 @@ async function assembleAssetDetail(
   const { historyRows: historyFlagRows, snoozedRows: snoozedFlagRows, snoozedReviewed } = closedRead;
   const agg = countAttentionConditions(reviewed).get(id);
 
-  const removed = assetRemoved(asset.storedStatus, id, integrations, settingsRead);
+  const removed = assetRemoved(asset.storedStatus, id, integrations, assetListSaved);
   // Offered only when its changeset leaves the asset with no settings entry.
-  const removal = settingsRead
+  const removal = assetListSaved
     ? assetRemovalChange(id, assetSettingsDocuments(savedDocuments ?? new Map()), Object.hasOwn(integrations.assets, id))
     : null;
   const info: AssetInfo = {

@@ -38,18 +38,18 @@ const NO_NIGHTLY_REPORT_POINTER = "/no_nightly_report";
 const ENTITIES_FILE = "config/entities.json";
 
 /**
- * Whether `asset` is removed: archived, with no entry in the settings in
- * force. `settingsRead` is false when the store did not answer the settings
- * read. The settings in force are then the built-in ones, which list no asset,
- * so an archived asset is not known to be removed and stays archived.
+ * Whether `asset` is removed: archived, with no entry in the saved asset
+ * list. `assetListSaved` is false when `integrations` is the built-in copy,
+ * which lists no asset and says nothing about a saved entry: an archived asset
+ * is then not known to be removed and stays archived.
  */
 export function assetRemoved(
   storedStatus: string,
   asset: string,
   integrations: { assets: Readonly<Record<string, unknown>> },
-  settingsRead = true,
+  assetListSaved = true,
 ): boolean {
-  return settingsRead && isRemovedAsset(storedStatus, Object.hasOwn(integrations.assets, asset));
+  return assetListSaved && isRemovedAsset(storedStatus, Object.hasOwn(integrations.assets, asset));
 }
 
 /** The settings documents an asset can have an entry in, each as saved: a

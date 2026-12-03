@@ -75,7 +75,7 @@ export async function runTowerCron(cron: string, env: TowerCronEnv, now: () => D
       if (reviewAssetIds?.length === 0) return 'No assets are selected for AI portfolio review';
       const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
       const [wall, work, inventory] = await Promise.all([
-        buildWallPayload(env.STORE, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, settingsRead: cfg.storeAvailable, pullConfig: cfg.pullConfig,
+        buildWallPayload(env.STORE, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig,
           dashboard: cfg.dashboard, serpPanel: cfg.serpPanel, osTimeZone: cfg.osTimeZone, noNightlyReport: cfg.noNightlyReport, counters: cfg.counters, schedules: cfg.schedules }),
         buildWorkPayload(env.STORE, { now: at, projects: cfg.beads.spokes.filter(project => selected === null || selected.has(project.asset)), timeZone: cfg.osTimeZone }),
         listedAssets(env.STORE, cfg, 'asset_id'),

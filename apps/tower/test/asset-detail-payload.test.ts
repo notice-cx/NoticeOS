@@ -727,7 +727,7 @@ describe("buildAssetDetailPayload", () => {
   it("keeps an archived asset archived when the settings were not read", async () => {
     await insertAsset(ctx, "old.example", "Old Thing", "retired", 1, 0);
 
-    const p = (await buildAssetDetailPayload(ctx.call, "old.example", { ...DEPS, settingsRead: false }))!;
+    const p = (await buildAssetDetailPayload(ctx.call, "old.example", { ...DEPS, assetListSaved: false }))!;
 
     expect(p.asset.removed).toBe(false);
     expect(p.removal).toBeUndefined();

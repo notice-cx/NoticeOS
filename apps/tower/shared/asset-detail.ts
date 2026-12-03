@@ -1606,8 +1606,8 @@ export interface AssetDetailPayload {
   panelConfig: AssetPanelConfig;
   /** What the Settings tab's Remove sends: every settings entry this asset
    * has, each guarded by its saved value, with the changeset that puts them
-   * back. Absent for the System, for a removed asset, when the settings were
-   * not read from the store, when no saved document holds the entry the
+   * back. Absent for the System, for a removed asset, when the asset list in
+   * force is the built-in copy, when no saved document holds the entry the
    * settings list the asset by, and on an older payload. */
   removal?: import("./asset-removal").AssetSettingsChange;
   /** What Restore sends first for a removed asset: the entries a new asset

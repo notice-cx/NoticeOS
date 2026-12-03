@@ -16,7 +16,7 @@ const NOW = new Date('2026-11-06T12:00:00Z');
 const saved: PortfolioBriefRead = { state: 'awaiting', briefing: null, error: null, stale: false, lastAttemptAt: null, nextAttemptAt: null };
 const evidence: PortfolioBriefEvidence = { schemaVersion: 1, asOf: NOW.toISOString(), timeZone: 'UTC', facts: [], insightEvidenceIds: [], limitations: [], coverage: { assets: 0, includedAssets: 0, projects: 0, readableProjects: 0, omittedAlerts: 0, omittedTasks: 0 } };
 function environment(state: PortfolioBriefRead = saved, schedules: TowerConfig['schedules'] = null, selection: string[] | null = null, inventory: {id: string; displayName: string; status?: string}[] = [], listed: Record<string, unknown> = {}) {
-  const cfg = { schedules, osTimeZone: 'UTC', beads: { spokes: [] }, portfolioReviewAssetIds: selection, integrations: { assets: listed }, storeAvailable: true } as unknown as TowerConfig;
+  const cfg = { schedules, osTimeZone: 'UTC', beads: { spokes: [] }, portfolioReviewAssetIds: selection, integrations: { assets: listed }, assetListSaved: true } as unknown as TowerConfig;
   const ingest = { portfolioBrief: vi.fn(async () => state), refreshPortfolioBrief: vi.fn(async (_evidence: PortfolioBriefEvidence, _freshnessMs: number): Promise<PortfolioBriefRead> => ({ ...saved, state: 'ready' as const, lastAttemptAt: NOW.toISOString() })) };
   const config = vi.fn(async () => cfg);
   const env = { STORE: {read: vi.fn(async () => inventory)}, INGEST: {}, config: vi.fn(), briefing: { ingest, config } } as unknown as TowerCronEnv;
