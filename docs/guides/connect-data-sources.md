@@ -56,6 +56,15 @@ A skipped source is never requested or billed for that asset. **Use again** puts
 
 Use **Integrations** → **Manage** to edit Google properties or PostHog projects and funnels. **Data sources** shows health and links to the integration with the current asset first. Bing's **Mapping** and DataForSEO's **Market** stay on the asset.
 
+## Import Bing AI Performance exports
+
+Bing's AI Performance report is not in Bing's API; its data arrives as the CSVs Bing's dashboard exports.
+
+1. In Bing Webmaster Tools, open **AI Performance** and export each report. Keep Bing's file names: they carry the site and the export date.
+2. On **Integrations**, select **Connect** or **Manage** on Bing Webmaster Tools and drop the files on **Drop Bing AI Performance CSVs**. No API key is needed.
+
+Each file shows **Imported**, **Already imported** or **Refused** with the reason, and a table under the drop area lists the newest export held for each report. From a shell, `pnpm bing-ai:import <file.csv>` imports the same files.
+
 ## Change how often data is collected
 
 A collection that uses a connection is scheduled on that connection's **Manage** panel.

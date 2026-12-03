@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Drop a Bing AI Performance export anywhere, run one command, and it becomes evidence.
+// Import Bing AI Performance exports from a shell; the Tower's Integrations page takes the same files.
 //
 //   pnpm bing-ai:import ~/Downloads/example.com_AIPageStatsReport_8_4_2026.csv
 //
