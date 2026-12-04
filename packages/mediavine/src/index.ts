@@ -35,6 +35,7 @@ export interface ClientOptions {
 const ENDPOINT = 'https://api-publishers.mediavine.com/graphql';
 const DAY_MS = 86_400_000;
 const invalid = () => new MediavineError('invalid', 'Mediavine returned an unexpected report. No revenue was changed.');
+const invalidSignIn = () => new MediavineError('invalid', 'Mediavine returned an unexpected answer to sign-in. No revenue was changed.');
 const permissionDenied = (scope: PermissionScope) => new MediavineError('permission', scope === 'site'
   ? 'Mediavine refused access to this site’s report. Check its permissions in Mediavine.'
   : 'Mediavine refused access. Check your account’s asset permissions and reconnect.', null, scope);
@@ -197,9 +198,13 @@ export class MediavineClient {
     if (Array.isArray(result.errors) && result.errors.length > 0) {
       const auth = result.errors.some(error => {
         const record = object(error);
-        const code = record.extensions && object(record.extensions).code;
+        const extensions: Record<string, unknown> = record.extensions ? object(record.extensions) : {};
+        const { code, statusCode } = extensions;
+        // The portal answers a rejected session with HTTP 200, a generic code
+        // and its internal API's 401 in `statusCode`.
         return code === 'UNAUTHENTICATED' || code === 'UNAUTHORIZED'
-          || (code !== 'FORBIDDEN' && /unauthenticated|unauthorized|invalid.*token|token.*expired/i.test(String(record.message)));
+          || (code !== 'FORBIDDEN' && (statusCode === 401
+            || /unauthenticated|unauthorized|invalid.*token|token.*expired/i.test(String(record.message))));
       });
       if (auth) throw new MediavineError('auth', 'Mediavine declined the saved connection. Reconnect your account.');
       if (siteErrors) {
@@ -233,6 +238,11 @@ export class MediavineClient {
   }
   private async token(force = false): Promise<string> {
     if (!force && this.session && this.session.expiresAt > this.now() + 60_000) return this.session.accessToken;
+    // An unusable answer here came from renewal or sign-in, not from a report.
+    try { return await this.renew(); }
+    catch (error) { throw error instanceof MediavineError && error.kind === 'invalid' ? invalidSignIn() : error; }
+  }
+  private async renew(): Promise<string> {
     if (this.session?.refreshToken) {
       try {
         const result = await this.request('mutation RefreshAccessToken($refreshToken: String!) { unidashRefreshToken(refreshToken: $refreshToken) { accessToken expiresIn refreshToken } }', { refreshToken: this.session.refreshToken });

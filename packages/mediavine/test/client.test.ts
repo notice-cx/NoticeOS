@@ -13,6 +13,8 @@ function client(responses: Response[], session: Session | null = goodSession) {
   return { client: new MediavineClient({ credentials: { email: 'test@example.test', password: 'private-password' }, session, fetchImpl, saveSession, now: () => NOW }), fetchImpl, saveSession };
 }
 const json = (data: unknown) => Response.json({ data });
+/** The portal's answer to a rejected session: HTTP 200 carrying its internal API's status. */
+const INTERNAL_401 = { message: 'Internal API failed', path: ['unidashRefreshToken'], extensions: { code: 'INTERNAL_API_FAILED', statusCode: 401 } };
 describe('provider session and request budget', () => {
   it.each([301, 302, 303, 307, 308])('refuses HTTP %s without following the redirect or changing the session', async status => {
     const run = client([new Response('', { status, headers: { location: 'https://another-host.example.test/' } })]);
@@ -50,10 +52,25 @@ describe('provider session and request budget', () => {
     expect(run.fetchImpl).toHaveBeenCalledTimes(3);
     expect(run.fetchImpl.mock.calls.filter(([, init]) => String(init?.body).includes('unidashSignIn'))).toHaveLength(1);
   });
-  it('recognizes the portal UNAUTHORIZED refresh code without relying on message wording', async () => {
-    const run = client([Response.json({ errors: [{ message: 'Access denied', extensions: { code: 'UNAUTHORIZED' } }] }), json({ unidashSignIn: { accessToken: 'new', refreshToken: 'new-refresh', expiresIn: 3600, twoFactorRequired: false } }), json(report())], { ...goodSession, expiresAt: 0 });
+  it.each([
+    { message: 'Access denied', extensions: { code: 'UNAUTHORIZED' } },
+    INTERNAL_401,
+  ])('signs in once after the portal refuses a refresh with $extensions, without relying on message wording', async refusal => {
+    const run = client([Response.json({ errors: [refusal], data: null }), json({ unidashSignIn: { accessToken: 'new', refreshToken: 'new-refresh', expiresIn: 3600, twoFactorRequired: false } }), json(report())], { ...goodSession, expiresAt: 0 });
     await run.client.revenue(SITE.id, period);
     expect(run.saveSession).toHaveBeenCalledWith(null); expect(run.fetchImpl).toHaveBeenCalledTimes(3);
+    expect(run.saveSession).toHaveBeenLastCalledWith({ accessToken: 'new', refreshToken: 'new-refresh', expiresAt: NOW + 3_600_000 });
+  });
+  it('stops as an authentication failure when the sign-in after a refused refresh is refused too', async () => {
+    const run = client([Response.json({ errors: [INTERNAL_401], data: null }), Response.json({ errors: [INTERNAL_401], data: null })], { ...goodSession, expiresAt: 0 });
+    await expect(run.client.revenue(SITE.id, period)).rejects.toMatchObject({ kind: 'auth' });
+    expect(run.fetchImpl).toHaveBeenCalledTimes(2); expect(run.saveSession).toHaveBeenLastCalledWith(null);
+  });
+  it('keeps the session and does not try password sign-in after a refresh fails inside the portal', async () => {
+    const failure = { ...INTERNAL_401, extensions: { ...INTERNAL_401.extensions, statusCode: 500 } };
+    const run = client([Response.json({ errors: [failure], data: null })], { ...goodSession, expiresAt: 0 });
+    await expect(run.client.revenue(SITE.id, period)).rejects.toMatchObject({ kind: 'invalid' });
+    expect(run.fetchImpl).toHaveBeenCalledTimes(1); expect(run.saveSession).not.toHaveBeenCalled();
   });
   it('preserves Retry-After on unavailable responses and bounds absurd dates', async () => {
     for (const header of ['7200', '99999999999999']) {
