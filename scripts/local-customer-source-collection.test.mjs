@@ -217,10 +217,10 @@ test('the native customer schedule continues scoped counters and free archive fa
         async startSchedules(options) {
           archiveBucket = options.bucket;
           if (!requests.length) {
-            const [eastScope, westScope] = await Promise.all(options.workspaces.map(binding => readCustomerGoogleArchiveScope(options.worker, binding)));
+            const [eastScope, westScope] = await Promise.all([east, west].map(binding => readCustomerGoogleArchiveScope(options.worker, binding)));
             assert.deepEqual(eastScope, [{ asset, provider: 'ga4' }, { asset, provider: 'gsc' }]);
             assert.deepEqual(westScope, []);
-            await assert.rejects(readCustomerGoogleArchiveScope(options.worker, { ...options.workspaces[0], workspaceId: randomUUID() }));
+            await assert.rejects(readCustomerGoogleArchiveScope(options.worker, { ...east, workspaceId: randomUUID() }));
           }
           return startLocalCustomerSchedules({ ...options, now: () => clock });
         } });
