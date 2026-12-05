@@ -337,9 +337,6 @@ test('the application container runs its schedules with no task service, preserv
           await page.locator('[data-home-brief], [data-first-run]').waitFor();
           assert.equal((await compose(['ps', '--quiet', 'noticeos'])).stdout.trim(), currentContainer);
           assert.equal(await db(), dbId);
-          const lease = await ownerSql("SELECT count(*) FROM pg_stat_activity WHERE application_name='noticeos-local-customer-scheduler'");
-          assert.equal(lease.code, 0, lease.stderr);
-          assert.match(lease.stdout, /^\s*1\s*$/mu);
           assert.equal(fs.existsSync(path.join(source, 'customer-artifacts')), false);
           assert.equal(fs.existsSync(path.join(source, 'apps/tower/dist')), false);
         } } : {}) });
@@ -402,7 +399,6 @@ test('the application container runs its schedules with no task service, preserv
         assert.equal(await status(loopback), 400);
         assert.deepEqual(fs.readFileSync(settingsFile), savedSettings);
         assert.equal(fs.existsSync(recovery), false);
-        assert.match((await ownerSql("SELECT count(*) FROM pg_stat_activity WHERE application_name='noticeos-local-customer-scheduler'")).stdout, /^\s*1\s*$/mu);
       }
       fs.unlinkSync(marker);
       await restart();

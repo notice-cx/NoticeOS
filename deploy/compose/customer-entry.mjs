@@ -237,9 +237,8 @@ async function runCustomer(stop) {
   }
   const app = await launch(artifactRoot);
   try {
-    const status = await Promise.race([stop.then(() => 0), app.whenLost.then(() => 1)]);
-    if (status === 1) process.stderr.write('NoticeOS customer runtime lost its scheduler lease.\n');
-    return status;
+    await stop;
+    return 0;
   } finally { await app.close(); }
 }
 

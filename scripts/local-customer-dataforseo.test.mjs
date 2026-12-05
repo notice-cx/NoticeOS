@@ -129,10 +129,10 @@ test('an attached customer buys approved reports and recovers a paid result unde
     assert.deepEqual(db.cluster.sql(`SELECT workspace_id,asset_id,error_code FROM noticeos.archive_runs
       WHERE integration='dataforseo' AND status='error'`), [{ workspace_id: east, asset_id: gamma, error_code: 'budget_exhausted' }]);
     const repeat = new Request('https://scheduler.internal/collect', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ workspaceId: east, asset: null, job: 'dataforseo', occurrence }) });
+      body: JSON.stringify({ ...workspaces[0], asset: null, job: 'dataforseo', occurrence }) });
     assert.equal((await workers.paidWorker.fetch(repeat)).status, 403);
     assert.equal((await workers.paidWorker.fetch(CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, { method: 'POST',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId: east }) })).status, 403);
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify(workspaces[0]) })).status, 403);
     assert.equal(paidCalls.length, 2);
 
     const captureAt = Math.floor(Date.now() / 86_400_000) * 86_400_000 - 60_000;

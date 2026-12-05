@@ -384,8 +384,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       ? workspaces.map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })) : [];
     const backup = deployment?.backup;
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
-    const scheduleBindings = grantConnectionString ? { NOTICEOS_SCHEDULE_GRANTS: JSON.stringify(serviceWorkspaces),
-      ...(collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {}) } : {};
+    const scheduleBindings = grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {};
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
     const ingestBindings = { ...bindings, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}) };
     const archive = { r2Buckets: { RAW_SIGNALS: deployment?.archiveBucket ?? 'customer-raw-signals' } };
@@ -425,7 +424,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
             transport: operating.dataForSeoTransport })), ...archive, ...scheduleTransport, bindings: {
             NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_DATABASE_URL: connectionString,
             ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}),
-            NOTICEOS_SCHEDULE_GRANTS: JSON.stringify(serviceWorkspaces), NOTICEOS_CUSTOMER_PAID_SCHEDULE: true,
+            NOTICEOS_CUSTOMER_PAID_SCHEDULE: true,
             NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify({ paidDataForSeo }) },
         }, scheduleTrigger('customer-paid-trigger', 'customer-paid-ingest', paidScheduleProof)] : []),
         ...(backup ? [{ ...worker('customer-backup-ingest', artifact.ingest, localD1BackupOutbound({ signal: operating.signal,

@@ -14,8 +14,18 @@ export interface WorkspaceServiceGrant {
 export declare class ServiceGrantRefused extends Error {
     name: string;
 }
+export interface ScheduleService {
+    readonly workspaceId: string;
+    readonly serviceId: string;
+}
 export declare function openWorkspaceServiceGrant(options: {
     readonly connectionString: string;
     readonly principalId: string;
     readonly workspaceId: string;
 }): WorkspaceServiceGrant;
+/** The schedule services as of this call, read in one session that ends before
+ * it returns. Identifiers only: each job still resolves its own pair through
+ * openWorkspaceServiceGrant and central admission. */
+export declare function readScheduleServices(options: {
+    readonly connectionString: string;
+}): Promise<readonly ScheduleService[]>;

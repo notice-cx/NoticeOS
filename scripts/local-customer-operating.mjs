@@ -142,39 +142,30 @@ function customerOperating(config, plan, compose = false) {
   } catch { throw refused(); }
 }
 
-/** One direct session holds the lease for this database, including while idle. */
-async function acquireScheduleLease(connectionString) {
+/** One session checks the prepared schema and runtime role, then ends. The
+ * scheduler holds no database session: each job occurrence is claimed through
+ * the journal, so a second scheduler on this database repeats none. */
+async function checkScheduleStore(connectionString) {
   const require = createRequire(new URL('../packages/postgres/package.json', import.meta.url));
   const { Client } = require('pg');
-  const client = new Client({ connectionString, ssl: false, connectionTimeoutMillis: 5000, query_timeout: 5000,
-    keepAlive: true, keepAliveInitialDelayMillis: 5000, application_name: 'noticeos-local-customer-scheduler' });
-  const abort = new AbortController();
-  let closing;
-  const lost = () => { if (!closing) abort.abort(new CustomerOperatingRefused('The customer scheduler lost its database lease.')); };
-  client.on('error', lost);
-  client.on('end', lost);
-  const close = () => { closing ??= client.end().catch(() => {}); return closing; };
+  const client = new Client({ connectionString, ssl: false, connectionTimeoutMillis: 5000, query_timeout: 5000 });
+  client.on('error', () => {});
   try {
     await client.connect();
     const { rows: [status] } = await client.query(`SELECT session_user::text AS role,
       r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication AS elevated,
       pg_catalog.current_setting('server_version_num')::int / 10000 = 18 AND
         pg_catalog.has_function_privilege(session_user,
-          pg_catalog.to_regprocedure('noticeos_platform.resolve_workspace_service(uuid,uuid)'), 'EXECUTE') AS prepared,
-      pg_catalog.pg_try_advisory_lock(pg_catalog.hashtextextended('noticeos.local-customer-schedule/v1', 0)) AS acquired
+          pg_catalog.to_regprocedure('noticeos_platform.resolve_workspace_service(uuid,uuid)'), 'EXECUTE') AS prepared
       FROM pg_catalog.pg_roles r WHERE r.rolname = session_user`);
     if (status?.role !== ROLES.grant || status.elevated !== false || status.prepared !== true) {
       throw new CustomerOperatingRefused('The customer database needs its prepared PostgreSQL 18 schema and runtime roles.');
     }
-    if (!status.acquired) throw new CustomerOperatingRefused('A customer scheduler already owns this database.');
-    abort.signal.throwIfAborted();
-    return { signal: abort.signal, close };
   } catch (error) {
-    await close();
     // Postgres diagnostics may contain credentials or connection details.
     if (error instanceof CustomerOperatingRefused) throw error;
-    throw new CustomerOperatingRefused('Could not acquire the customer scheduler database lease.');
-  }
+    throw new CustomerOperatingRefused('Could not reach the customer database with its scheduler role.');
+  } finally { await client.end().catch(() => {}); }
 }
 
 function operatingFolder(plan) {
@@ -210,44 +201,38 @@ export async function openCustomerOperating(plan, file) {
   catch (error) { await release(); throw error; }
 }
 
-/** Compose already replaces the single app container. It still takes the same
- * database session lease as the attached runner, including across containers. */
+/** The returned signal aborts once this target has closed. */
 export async function openCustomerTarget(plan, operating, customer, receipt, { release = async () => {}, activation, backup = false } = {}) {
-  let lease;
-  try {
-    // Setup changes the browser origin, while the scheduler receipt belongs to the saved Tower address.
-    const publicOrigin = (plan.googleSetup && plan.savedTowerOrigin) || new URL(plan.url).origin;
-    const scope = createHash('sha256').update(JSON.stringify(operating.workspaces));
-    if (activation !== undefined) scope.update('\0' + activation);
-    const schedule = scope.digest('hex');
-    let previous;
-    try { previous = JSON.parse(privateFile(receipt)); }
-    catch (error) { if (error?.code !== 'ENOENT') throw error; }
-    if (previous && (previous.target !== operating.target || previous.publicOrigin !== publicOrigin)) {
-      throw new CustomerOperatingRefused('Restart with the original customer database and Tower port, or use a separate runtime folder.');
-    }
-    lease = await acquireScheduleLease(operating.grantAddress);
-    const now = Date.now();
-    const resumeSince = operating.googleDaily && previous?.schedule === schedule
-      && Number.isSafeInteger(previous.googleSince) && previous.googleSince > 0 && previous.googleSince <= now
-      ? previous.googleSince : undefined;
-    const backupResumeSince = backup && previous?.schedule === schedule
-      && Number.isSafeInteger(previous.backupSince) && previous.backupSince > 0 && previous.backupSince <= now ? previous.backupSince : undefined;
-    return { address: operating.address, customer, operating, resumeSince, backupResumeSince, signal: lease.signal,
-      ready() {
-        lease.signal.throwIfAborted();
-        const temporary = receipt + '.' + randomUUID();
-        try {
-          writeFileSync(temporary, JSON.stringify({ target: operating.target, publicOrigin, schedule,
-            googleSince: operating.googleDaily ? resumeSince ?? Date.now() : null,
-            ...(backup ? { backupSince: backupResumeSince ?? Date.now() } : {}) }) + '\n', { flag: 'wx', mode: 0o600 });
-          renameSync(temporary, receipt);
-        } finally { rmSync(temporary, { force: true }); }
-      },
-      async close() { try { await lease.close(); } finally { await release(); } },
-    };
-  } catch (error) {
-    await lease?.close();
-    throw error;
+  const closed = new AbortController();
+  // Setup changes the browser origin, while the scheduler receipt belongs to the saved Tower address.
+  const publicOrigin = (plan.googleSetup && plan.savedTowerOrigin) || new URL(plan.url).origin;
+  const scope = createHash('sha256').update(JSON.stringify(operating.workspaces));
+  if (activation !== undefined) scope.update('\0' + activation);
+  const schedule = scope.digest('hex');
+  let previous;
+  try { previous = JSON.parse(privateFile(receipt)); }
+  catch (error) { if (error?.code !== 'ENOENT') throw error; }
+  if (previous && (previous.target !== operating.target || previous.publicOrigin !== publicOrigin)) {
+    throw new CustomerOperatingRefused('Restart with the original customer database and Tower port, or use a separate runtime folder.');
   }
+  await checkScheduleStore(operating.grantAddress);
+  const now = Date.now();
+  const resumeSince = operating.googleDaily && previous?.schedule === schedule
+    && Number.isSafeInteger(previous.googleSince) && previous.googleSince > 0 && previous.googleSince <= now
+    ? previous.googleSince : undefined;
+  const backupResumeSince = backup && previous?.schedule === schedule
+    && Number.isSafeInteger(previous.backupSince) && previous.backupSince > 0 && previous.backupSince <= now ? previous.backupSince : undefined;
+  return { address: operating.address, customer, operating, resumeSince, backupResumeSince, signal: closed.signal,
+    ready() {
+      closed.signal.throwIfAborted();
+      const temporary = receipt + '.' + randomUUID();
+      try {
+        writeFileSync(temporary, JSON.stringify({ target: operating.target, publicOrigin, schedule,
+          googleSince: operating.googleDaily ? resumeSince ?? Date.now() : null,
+          ...(backup ? { backupSince: backupResumeSince ?? Date.now() } : {}) }) + '\n', { flag: 'wx', mode: 0o600 });
+        renameSync(temporary, receipt);
+      } finally { rmSync(temporary, { force: true }); }
+    },
+    async close() { closed.abort(); await release(); },
+  };
 }

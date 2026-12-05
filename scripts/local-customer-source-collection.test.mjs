@@ -7,7 +7,8 @@ import { verifyComposeCustomerCollection } from '../deploy/compose/customer-entr
 import { startAttachedCustomer } from './local-customer-attach.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
-import { readCustomerGoogleArchiveScope, startLocalCustomerSchedules } from './local-customer-schedules.mjs';
+import { readCustomerGoogleArchiveScope } from './customer-schedule-tick.mjs';
+import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
@@ -216,10 +217,10 @@ test('the native customer schedule continues scoped counters and free archive fa
         async startSchedules(options) {
           archiveBucket = options.bucket;
           if (!requests.length) {
-            const [eastScope, westScope] = await Promise.all([east, west].map(({ workspaceId }) => readCustomerGoogleArchiveScope(options.worker, workspaceId)));
+            const [eastScope, westScope] = await Promise.all([east, west].map(binding => readCustomerGoogleArchiveScope(options.worker, binding)));
             assert.deepEqual(eastScope, [{ asset, provider: 'ga4' }, { asset, provider: 'gsc' }]);
             assert.deepEqual(westScope, []);
-            await assert.rejects(readCustomerGoogleArchiveScope(options.worker, randomUUID()));
+            await assert.rejects(readCustomerGoogleArchiveScope(options.worker, { ...east, workspaceId: randomUUID() }));
           }
           return startLocalCustomerSchedules({ ...options, now: () => clock });
         } });

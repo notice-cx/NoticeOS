@@ -36,7 +36,6 @@ import { isolateState } from './isolate-state.js';
 
 interface ScheduleEnv extends IngestEnv {
   NOTICEOS_WORKSPACE_DATABASE_URL?: string;
-  NOTICEOS_SCHEDULE_GRANTS?: string;
   NOTICEOS_SCHEDULE_GRANT_DB?: { connectionString: string };
   NOTICEOS_CUSTOMER_COLLECTION?: string;
   NOTICEOS_CUSTOMER_PAID_SCHEDULE?: boolean;
@@ -89,24 +88,27 @@ async function readGoogleArchiveTargets(env: IngestEnv): Promise<CustomerGoogleA
 }
 
 /** Only the deployment's private trigger binds this entrypoint. No public route
- * forwards to it. The binding alone cannot run an unclaimed occurrence. */
+ * forwards to it. The binding alone cannot run an unclaimed occurrence. The
+ * scheduler names the service it runs as: the stored grant for that pair is
+ * resolved again here, and a collection also needs that service's live claim. */
 export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const planning = url.href === CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL;
     const paidWorker = this.env.NOTICEOS_CUSTOMER_PAID_SCHEDULE === true;
     if (workspaceProfile(this.env) !== 'hosted' || (!planning && url.href !== 'https://scheduler.internal/collect')
-      || request.method !== 'POST' || !this.env.NOTICEOS_SCHEDULE_GRANT_DB || !this.env.NOTICEOS_SCHEDULE_GRANTS
+      || request.method !== 'POST' || !this.env.NOTICEOS_SCHEDULE_GRANT_DB
       || !this.env.NOTICEOS_WORKSPACE_DATABASE_URL) return denied();
-    let body: { workspaceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown };
+    let body: { workspaceId?: unknown; serviceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown };
     try { body = JSON.parse(await readBoundedJsonText(request, 4096)); }
     catch { return denied(); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return denied();
-    const { workspaceId, job, asset, occurrence } = body;
-    if (typeof workspaceId !== 'string' || !uuid.test(workspaceId)) return denied();
+    const { workspaceId, serviceId, job, asset, occurrence } = body;
+    if (typeof workspaceId !== 'string' || !uuid.test(workspaceId)
+      || typeof serviceId !== 'string' || !uuid.test(serviceId)) return denied();
     if (planning) {
-      if (paidWorker || Object.keys(body).length !== 1) return denied();
-      return this.inWorkspace(request, workspaceId, async store => {
+      if (paidWorker || Object.keys(body).length !== 2) return denied();
+      return this.inWorkspace(request, workspaceId, serviceId, async store => {
         const policy = this.collectionPolicy();
         if (!policy?.extendedArchives || !policy.googleDaily) return denied();
         const targets = await readGoogleArchiveTargets({ ...this.env, STORE: store });
@@ -126,7 +128,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     const digest = asset === null ? 'workspace' : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
       new TextEncoder().encode(customerJobSubject(asset, archive ?? undefined)))), byte => byte.toString(16).padStart(2, '0')).join('');
     if (suffix !== digest) return denied();
-    return this.inWorkspace(request, workspaceId, async (store, principalId, recheckGrant) => {
+    return this.inWorkspace(request, workspaceId, serviceId, async (store, principalId, recheckGrant) => {
       const hasClaim = async () => (await store.read(tx => tx.query(`SELECT 1 FROM noticeos.hosted_job_occurrences
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND state='running' AND service_id=$4::uuid
           AND effect_step=$5 AND lease_expires_at>clock_timestamp()`, [workspaceId, job, occurrence, principalId, customerJobStep(job)]))).length === 1;
@@ -286,15 +288,10 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       ? customerCollectionPolicy(JSON.parse(this.env.NOTICEOS_CUSTOMER_COLLECTION)) : undefined;
   }
 
-  private async inWorkspace(request: Request, workspaceId: string,
+  private async inWorkspace(request: Request, workspaceId: string, principalId: string,
     work: (store: WorkspaceStore, principalId: string, recheckGrant: () => Promise<void>) => Promise<Response>): Promise<Response> {
-    const { NOTICEOS_WORKSPACE_DATABASE_URL: connectionString, NOTICEOS_SCHEDULE_GRANTS: scheduleGrants,
-      NOTICEOS_SCHEDULE_GRANT_DB: grantDatabase } = this.env;
-    if (!connectionString || !scheduleGrants || !grantDatabase) return denied();
-    const bindings: { workspaceId: string; serviceId: string }[] = JSON.parse(scheduleGrants);
-    const selected = bindings.filter(binding => binding.workspaceId === workspaceId);
-    if (selected.length !== 1 || !uuid.test(selected[0]!.serviceId)) return denied();
-    const principalId = selected[0]!.serviceId;
+    const { NOTICEOS_WORKSPACE_DATABASE_URL: connectionString, NOTICEOS_SCHEDULE_GRANT_DB: grantDatabase } = this.env;
+    if (!connectionString || !grantDatabase) return denied();
     const grant = openWorkspaceServiceGrant({ connectionString: grantDatabase.connectionString, workspaceId, principalId });
     try {
       const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer collection'), authority: () => grant.facts() });

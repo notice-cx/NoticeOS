@@ -48,7 +48,7 @@ test('a source refresh keeps the last active app on broken edits and opens only 
       events.push(`start ${artifact}`);
       if (artifact === 'startup-error') throw new Error('Synthetic startup error.');
       active = artifact;
-      return { whenLost: new Promise(() => {}), async close() { events.push(`close ${active}`); active = undefined; } };
+      return { async close() { events.push(`close ${active}`); active = undefined; } };
     },
     async wait() {
       if (changes.length > 0) revision = changes.shift();

@@ -316,7 +316,7 @@ async function recordedGoogle(archive) {
   };
 }
 
-test('an attached customer owns one scheduler and releases it on shutdown or database disconnect', { timeout: 180000 }, async t => {
+test('an attached customer collects on its schedule, stops on shutdown and resumes after a restart', { timeout: 180000 }, async t => {
   const root = testFixtureRoot('n-customer-operating-');
   const source = startPlan({ dir: path.join(root, 'prepared-store'), port: await availableCustomerPort() });
   const operator = startPlan({ dir: path.join(root, 'runtime'), port: source.port });
@@ -368,9 +368,6 @@ test('an attached customer owns one scheduler and releases it on shutdown or dat
     assert.equal(relay.recipients.length, attempts);
     assert.equal((await fetch(app.publicOrigin + '/api/mcp')).status, 401);
     assert.equal((await fetch(app.publicOrigin + '/api/assets/archive-app/report-token', { method: 'POST', headers: owner })).status, 404);
-    const other = startPlan({ dir: path.join(root, 'second-runtime'), port: await availableCustomerPort() });
-    await assert.rejects(promisify(execFile)(process.execPath, customerArgs(other, configFile)),
-    error => /already owns this database/u.test(error.stdout + error.stderr));
     assert.equal(provider.calls(), 0);
     await app.close(); app = undefined;
 
@@ -381,10 +378,6 @@ test('an attached customer owns one scheduler and releases it on shutdown or dat
     await archive.verify({ db, options: resources, t });
     await exerciseMembershipMail(app, relay, db, { owner, otherOwner, otherEmail, identitySecret });
     const archived = provider.calls();
-    const backend = db.cluster.sql(`SELECT pid FROM pg_stat_activity WHERE application_name='noticeos-local-customer-scheduler'`);
-    assert.equal(backend.length, 1);
-    db.cluster.run(`SELECT pg_terminate_backend(:'pid'::int)`, { vars: backend[0] });
-    assert.match((await app.whenLost).message, /lost its database lease/u);
     await app.close(); app = undefined;
     await assert.rejects(fetch(operator.url), /fetch failed/u);
     assert.equal(provider.calls(), archived);

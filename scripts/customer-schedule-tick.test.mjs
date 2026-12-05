@@ -1,0 +1,524 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { customerScheduleClock } from './customer-schedule-tick.mjs';
+
+test('quiet minutes do no database work and the latest due window is fair across workspaces', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z');
+  let now = hour - 60_000, plans = 0;
+  const runs = [], errors = [];
+  const clock = customerScheduleClock({ workspaces: ['large', 'small', 'idle'], now: () => now,
+    async read(binding) {
+      plans++;
+      return binding === 'idle' ? [] : [{ job: 'counters', schedule: { enabled: true, cron: '0 * * * *' },
+        assets: binding === 'large' ? ['one', 'two', 'three'] : ['only'] }];
+    },
+    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('provider offline'); },
+    warn: () => errors.push(1),
+  });
+  await clock.tick();
+  assert.equal(plans, 3);
+  assert.equal(runs.length, 0);
+  now = hour;
+  await Promise.all([clock.tick(), clock.tick()]);
+  await clock.whenIdle();
+  assert.deepEqual(runs.map(call => call.asset), ['one', 'only', 'two', 'three']);
+  assert.ok(runs.every(call => call.scheduledAt === '2026-11-17T10:00:00.000Z'));
+  assert.equal(errors.length, 1);
+  const reads = plans;
+  for (let minute = 1; minute < 60; minute++) { now = hour + minute * 60_000; await clock.tick(); }
+  assert.equal(plans, reads);
+  assert.equal(runs.length, 4);
+  now = hour + 3 * 3_600_000 + 120_000;
+  await clock.tick();
+  await clock.whenIdle();
+  assert.equal(runs.length, 8);
+  assert.equal(runs.at(-1).scheduledAt, '2026-11-17T13:00:00.000Z');
+  await clock.close();
+  now += 3_600_000;
+  await clock.tick();
+  assert.equal(runs.length, 8);
+});
+
+test('a slow tenant leaves a worker available to another tenant on the next tick', async () => {
+  const first = Date.parse('2026-11-17T10:00:00Z');
+  let now = first, release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  let secondFinished;
+  const second = new Promise(resolve => { secondFinished = resolve; });
+  const seen = [];
+  const clock = customerScheduleClock({ workspaces: ['backlog', 'short', 'later'], now: () => now,
+    read: async tenant => [{ job: 'counters', schedule: { cron: tenant === 'later' ? '1 * * * *' : '0 * * * *', enabled: true },
+      assets: tenant === 'backlog' ? ['first', 'next'] : ['only'] }],
+    async run(call) {
+      seen.push(call.binding + '/' + call.asset);
+      if (call.binding === 'backlog' && call.asset === 'first') await blocked;
+      if (call.binding === 'later') secondFinished();
+    },
+  });
+  try {
+    await clock.tick(); now += 60_000;
+    await clock.tick(); await second;
+    assert.deepEqual(seen, ['backlog/first', 'short/only', 'later/only']);
+  } finally { release(); await clock.whenIdle(); await clock.close(); }
+  assert.equal(seen.at(-1), 'backlog/next');
+});
+
+test('discovery retries only the affected workspace and resumes its current targets once', async () => {
+  const due = Date.parse('2026-11-17T10:00:00Z');
+  const minute = 60_000;
+  let now = due - 5 * minute, stopHolding, startedHolding;
+  const held = new Promise(resolve => { stopHolding = resolve; });
+  const holding = new Promise(resolve => { startedHolding = resolve; });
+  const recovering = { workspaceId: 'recovering' }, healthy = { workspaceId: 'healthy' };
+  const reads = [], runs = [], warnings = [];
+  const timed = (job, cron, assets) => ({ job, schedule: { cron, enabled: true }, assets });
+  const clock = customerScheduleClock({ workspaces: [recovering, healthy], now: () => now,
+    async read(binding) {
+      reads.push([binding.workspaceId, now]);
+      if (binding === healthy) return [timed('signal-dumps', '0 * * * *', ['same-site'])];
+      if (now >= due && now < due + 3 * minute) throw new Error('Temporary configuration read failure');
+      const counters = now < due ? ['holding', 'queued', 'removed'] : ['holding', 'queued'];
+      return [timed('counters', '55 * * * *', counters), timed('signal-dumps', '0 * * * *', ['same-site'])];
+    },
+    async run({ binding, job, asset, scheduledAt }) {
+      runs.push([binding.workspaceId, job, asset, Date.parse(scheduledAt)]);
+      if (asset === 'holding') { startedHolding(); await held; }
+    },
+    warn: () => warnings.push(now),
+  });
+  try {
+    await clock.tick();
+    await holding;
+    now = due;
+    await clock.tick();
+    assert.equal(clock.status('recovering').error, 'waiting');
+    assert.equal(clock.status('healthy').error, null);
+    stopHolding();
+    await clock.whenIdle();
+    assert.deepEqual(runs, [
+      ['recovering', 'counters', 'holding', due - 5 * minute],
+      ['healthy', 'signal-dumps', 'same-site', due],
+    ]);
+    now = due + minute;
+    await clock.tick();
+    now = due + 2 * minute;
+    await clock.tick();
+    assert.deepEqual(warnings, [due, due + minute]);
+    assert.equal(runs.length, 2);
+    now = due + 3 * minute;
+    await clock.tick();
+    await clock.whenIdle();
+    assert.equal(clock.status('recovering').error, null);
+    assert.deepEqual(runs.slice(2), [
+      ['recovering', 'counters', 'queued', due - 5 * minute],
+      ['recovering', 'signal-dumps', 'same-site', due],
+    ]);
+    const completed = runs.slice();
+    now = due + 4 * minute;
+    await clock.tick();
+    await clock.whenIdle();
+    assert.deepEqual(runs, completed);
+    assert.deepEqual(reads.filter(([tenant]) => tenant === 'recovering').map(([, at]) => at),
+      [due - 5 * minute, due, due + minute, due + 3 * minute]);
+    assert.deepEqual(reads.filter(([tenant]) => tenant === 'healthy').map(([, at]) => at),
+      [due - 5 * minute, due]);
+  } finally {
+    stopHolding();
+    await clock.close();
+  }
+});
+
+test('restart resumes only the latest eligible collection or backup since that schedule was activated', async () => {
+  const at = Date.parse('2026-11-17T10:07:00Z');
+  const selected = [
+    { job: 'counters', schedule: { enabled: true, cron: '0 * * * *' }, assets: ['site'] },
+    { job: 'signal-dumps', schedule: { enabled: true, cron: '45 9 * * *' }, assets: ['site'] },
+    { job: 'freshness', schedule: { enabled: true, cron: '0 * * * *' }, assets: [null] },
+    { job: 'backup', schedule: { enabled: true, cron: '0 4 * * *' }, assets: [null] },
+  ];
+  async function resumed(since, backupResumeSince) {
+    const calls = [];
+    const clock = customerScheduleClock({ workspaces: ['one'], now: () => at, resumeSince: since, backupResumeSince,
+      read: async () => selected, run: async call => calls.push([call.job, call.scheduledAt]) });
+    try { await clock.tick(); await clock.whenIdle(); }
+    finally { await clock.close(); }
+    return calls;
+  }
+  assert.deepEqual(await resumed(at - 3 * 3_600_000), [
+    ['counters', '2026-11-17T10:00:00.000Z'], ['signal-dumps', '2026-11-17T09:45:00.000Z'],
+  ]);
+  assert.deepEqual(await resumed(at - 10 * 60_000), [['counters', '2026-11-17T10:00:00.000Z']]);
+  assert.deepEqual(await resumed(undefined), []);
+  assert.deepEqual(await resumed(undefined, at - 25 * 3_600_000), [['backup', '2026-11-17T04:00:00.000Z']]);
+  assert.deepEqual(await resumed(undefined, at - 3_600_000), []);
+});
+
+test('a missing Google scope retries and recovers the daily window without delaying other work', async () => {
+  const minute = 60_000;
+  const due = Date.parse('2026-11-17T10:00:00Z');
+  const workspace = { workspaceId: 'fixture' };
+  let now = due, reads = 0;
+  const runs = [];
+  const counters = { job: 'site-counters', schedule: { enabled: true, cron: '*/15 * * * *' }, assets: ['site'] };
+  const archives = { job: 'signal-dumps', schedule: { enabled: true, cron: '0 10 * * *' },
+    archives: [{ asset: 'site', archive: { provider: 'ga4', report: 'events' } }] };
+  const clock = customerScheduleClock({ workspaces: [workspace], now: () => now,
+    async read() {
+      reads++;
+      if (reads === 1) return { jobs: [counters], googleScopePending: true };
+      return { jobs: reads === 2 ? [counters, archives] : [counters], googleScopePending: false };
+    },
+    async run(call) { runs.push([call.job, call.scheduledAt]); },
+  });
+  const tick = async at => { now = at; await clock.tick(); await clock.whenIdle(); };
+  try {
+    await tick(due);
+    assert.deepEqual(runs, [['site-counters', new Date(due).toISOString()]]);
+    await tick(due + minute);
+    assert.deepEqual(runs.at(-1), ['signal-dumps', new Date(due).toISOString()]);
+    await tick(due + 2 * minute);
+    assert.equal(reads, 2);
+    await tick(due + 60 * minute);
+    assert.deepEqual(clock.status(workspace.workspaceId).registeredJobs, ['site-counters']);
+    assert.equal(runs.filter(([job]) => job === 'signal-dumps').length, 1);
+  } finally { await clock.close(); }
+});
+
+test('a paused report stays listed and schedule edits only affect future runs', async () => {
+  const workspace = { workspaceId: 'fixture' };
+  let now = Date.parse('2026-11-17T09:04:00Z'), enabled = false, cron = '5 * * * *';
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [workspace], now: () => now,
+    read: async () => [{ job: 'panel-refresh', schedule: { enabled, cron }, assets: ['site'] }],
+    run: async call => runs.push(call.scheduledAt),
+  });
+  const tick = async at => {
+    now = Date.parse(at);
+    await clock.tick();
+    await clock.whenIdle();
+    return clock.status(workspace.workspaceId);
+  };
+  try {
+    const paused = await tick('2026-11-17T09:05:00Z');
+    assert.deepEqual(paused.registeredJobs, ['panel-refresh']);
+    assert.deepEqual(paused.jobs, [{ id: 'panel-refresh', enabled: false, cron, nextRun: null }]);
+    assert.deepEqual(runs, []);
+    enabled = true;
+    const resumed = await tick('2026-11-17T10:00:00Z');
+    assert.deepEqual(resumed.jobs, [{ id: 'panel-refresh', enabled: true, cron, nextRun: '2026-11-17T10:05:00.000Z' }]);
+    assert.deepEqual(runs, []);
+    await tick('2026-11-17T10:05:00Z');
+    assert.deepEqual(runs, ['2026-11-17T10:05:00.000Z']);
+    cron = '45 * * * *';
+    const edited = await tick('2026-11-17T11:00:00Z');
+    assert.deepEqual(edited.jobs, [{ id: 'panel-refresh', enabled: true, cron, nextRun: '2026-11-17T11:45:00.000Z' }]);
+    assert.deepEqual(runs, ['2026-11-17T10:05:00.000Z']);
+    await tick('2026-11-17T11:45:00Z');
+    assert.deepEqual(runs, ['2026-11-17T10:05:00.000Z', '2026-11-17T11:45:00.000Z']);
+  } finally { await clock.close(); }
+});
+
+test('weekly analysis retries its original occurrence on later ticks without delaying other work', async () => {
+  const due = Date.parse('2026-11-17T09:59:00Z');
+  const minute = 60_000;
+  let now = due, paused = false;
+  const transient = 'analysis-workflow-00000000-0000-4000-8000-000000000001';
+  const persistent = 'analysis-workflow-00000000-0000-4000-8000-000000000002';
+  const disabled = 'analysis-workflow-00000000-0000-4000-8000-000000000003';
+  const weekly = (job, enabled = true) => ({ job, schedule: { enabled, cron: '59 9 * * 2' }, assets: [null] });
+  const counters = { job: 'site-counters', schedule: { enabled: true, cron: '0 10 * * *' }, assets: ['site'] };
+  const runs = [], attempts = new Map();
+  const clock = customerScheduleClock({ workspaces: ['one', 'two'], now: () => now,
+    async read(workspace) {
+      if (workspace === 'two') return [weekly(disabled, !paused), counters];
+      if (now === due + minute) return { jobs: [counters], analysisPending: true };
+      return [weekly(transient), weekly(persistent), counters];
+    },
+    async run({ binding, job, scheduledAt }) {
+      const attempt = (attempts.get(job) ?? 0) + 1;
+      attempts.set(job, attempt);
+      runs.push({ binding, job, scheduledAt, at: now });
+      if (job === persistent || job === disabled || job === transient && attempt === 1) throw new Error('Synthetic read outage');
+    },
+    warn() {},
+  });
+  const tick = async (offset) => { now = due + offset * minute; await clock.tick(); await clock.whenIdle(); };
+  const times = job => runs.filter(run => run.job === job).map(run => (run.at - due) / minute);
+  try {
+    await tick(0);
+    assert.deepEqual(times(transient), [0]);
+    paused = true;
+    await tick(1);
+    assert.deepEqual(times(transient), [0]);
+    assert.deepEqual(runs.filter(run => run.job === counters.job).map(run => run.binding).sort(), ['one', 'two']);
+    await tick(2);
+    assert.deepEqual(times(transient), [0, 2]);
+    assert.deepEqual(times(persistent), [0, 2]);
+    await tick(3);
+    assert.deepEqual(times(persistent), [0, 2]);
+    await tick(4);
+    await tick(7);
+    assert.deepEqual(times(persistent), [0, 2, 4]);
+    assert.deepEqual(times(disabled), [0]);
+    assert.ok(runs.filter(run => run.job !== counters.job).every(run => Date.parse(run.scheduledAt) === due));
+  } finally { await clock.close(); }
+});
+
+const hourly = (job, assets) => ({ job, schedule: { enabled: true, cron: '0 * * * *' }, assets });
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test('a listed workspace is planned on the tick it appears, follows a replaced grant and loses waiting work when it leaves', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = hour - 30 * minute, listed = [], release;
+  const held = new Promise(resolve => { release = resolve; });
+  const reads = [], runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'declared', serviceId: 'a' }], now: () => now, list: async () => listed,
+    async read(binding) { reads.push(binding.workspaceId); return [hourly('counters', binding.workspaceId === 'created' ? ['one', 'two'] : ['site'])]; },
+    async run(call) {
+      runs.push([call.binding.workspaceId, call.binding.serviceId, call.asset, call.scheduledAt.slice(11, 16)]);
+      if (call.binding.workspaceId === 'created' && call.scheduledAt.startsWith('2026-11-17T12')) await held;
+    } });
+  try {
+    await clock.tick();
+    assert.equal(clock.status('created'), null);
+    now += minute;
+    listed = [{ workspaceId: 'created', serviceId: 'b' }, { workspaceId: 'declared', serviceId: 'listed' }];
+    await clock.tick();
+    assert.deepEqual(reads, ['declared', 'created']);
+    assert.equal(clock.status('created').error, null);
+    now = hour;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs, [['declared', 'a', 'site', '10:00'], ['created', 'b', 'one', '10:00'], ['created', 'b', 'two', '10:00']]);
+
+    listed = [{ workspaceId: 'created', serviceId: 'c' }];
+    now = hour + 60 * minute;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs.slice(3).filter(run => run[0] === 'created'), [['created', 'c', 'one', '11:00'], ['created', 'c', 'two', '11:00']]);
+
+    now = hour + 120 * minute;
+    await clock.tick(); await settled();
+    listed = [];
+    now += minute;
+    await clock.tick();
+    assert.equal(clock.status('created'), null);
+    release();
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(6).filter(run => run[0] === 'created'), [['created', 'c', 'one', '12:00']]);
+    now = hour + 180 * minute;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs.slice(-1), [['declared', 'a', 'site', '13:00']]);
+  } finally { release(); await clock.close(); }
+});
+
+test('a workspace list that cannot be read keeps the known workspaces on schedule', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z');
+  let now = hour - 60_000, offline = false;
+  const runs = [];
+  const clock = customerScheduleClock({ now: () => now,
+    async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    read: async () => [hourly('counters', ['site'])],
+    async run(call) { runs.push(call.binding.workspaceId + '/' + call.scheduledAt); } });
+  await clock.tick();
+  offline = true; now = hour;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs, ['listed/2026-11-17T10:00:00.000Z']);
+  await clock.close();
+});
+
+test('a one-site workspace starts each hourly job on time while a 100-site workspace works through its backlog', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  const sites = Array.from({ length: 100 }, (_, index) => `site-${index}`);
+  let now = hour - minute, largeRunning = 0, largePeak = 0;
+  const started = [], finish = [];
+  const clock = customerScheduleClock({ workspaces: ['large', 'small'], now: () => now,
+    read: async workspace => [hourly('counters', workspace === 'large' ? sites : ['only'])],
+    async run(call) {
+      started.push({ workspace: call.binding, subject: call.asset + '@' + call.scheduledAt, late: now - Date.parse(call.scheduledAt) });
+      if (call.binding !== 'large') return;
+      largePeak = Math.max(largePeak, ++largeRunning);
+      await new Promise(resolve => finish.push(resolve));
+      largeRunning--;
+    } });
+  try {
+    await clock.tick();
+    // Each large job takes two minutes: 100 sites need 200 minutes of every 60.
+    for (let elapsed = 0; elapsed < 180; elapsed++) {
+      now = hour + elapsed * minute;
+      if (elapsed % 2 === 0) { finish.shift()?.(); await settled(); }
+      await clock.tick(); await settled();
+    }
+    const small = started.filter(run => run.workspace === 'small'), large = started.filter(run => run.workspace === 'large');
+    assert.deepEqual(small.map(run => [run.subject.slice(16, 21), run.late]), [['10:00', 0], ['11:00', 0], ['12:00', 0]]);
+    assert.equal(largePeak, 1);
+    assert.equal(large.length, 90);
+    assert.equal(new Set(large.map(run => run.subject)).size, large.length);
+  } finally { for (const done of finish.splice(0)) done(); await clock.close(); }
+});
+
+test('one provider serves at most its limit of jobs at once across workspaces', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z');
+  let now = hour - 60_000, google = 0, googlePeak = 0;
+  const started = [], finish = [];
+  const clock = customerScheduleClock({ workspaces: ['a', 'b', 'c', 'd'], now: () => now,
+    limits: { total: 4, perWorkspace: 1, perProvider: 2 }, provider: call => call.job === 'counters' ? 'google' : null,
+    read: async () => [hourly('counters', ['site']), hourly('hygiene', ['site'])],
+    async run(call) {
+      started.push(call.binding + '/' + call.job);
+      if (call.job === 'counters') googlePeak = Math.max(googlePeak, ++google);
+      await new Promise(resolve => finish.push(resolve));
+      if (call.job === 'counters') google--;
+    } });
+  try {
+    await clock.tick();
+    now = hour;
+    await clock.tick(); await settled();
+    assert.deepEqual(started, ['a/counters', 'b/counters', 'c/hygiene', 'd/hygiene']);
+    for (let released = 0; released < 8; released++) { finish.shift()?.(); await settled(); }
+    assert.deepEqual(started.slice(4).sort(), ['a/hygiene', 'b/hygiene', 'c/counters', 'd/counters']);
+    assert.equal(finish.length, 0);
+    assert.equal(googlePeak, 2);
+  } finally { for (const done of finish.splice(0)) done(); await clock.close(); }
+});
+
+test('a listed workspace that returns while its job still runs waits for that job', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  const binding = { workspaceId: 'returning', serviceId: 's' };
+  let now = hour - minute, listed = [binding], release;
+  const held = new Promise(resolve => { release = resolve; });
+  const started = [];
+  const clock = customerScheduleClock({ now: () => now, list: async () => listed,
+    read: async () => [hourly('counters', ['site'])],
+    async run(call) { started.push(call.scheduledAt.slice(11, 16)); if (started.length === 1) await held; } });
+  try {
+    await clock.tick();
+    now = hour;
+    await clock.tick(); await settled();
+    listed = []; now += minute;
+    await clock.tick();
+    listed = [binding]; now = hour + 60 * minute;
+    await clock.tick(); await settled();
+    assert.deepEqual(started, ['10:00']);
+    release();
+    await clock.whenIdle();
+    assert.deepEqual(started, ['10:00', '11:00']);
+  } finally { release(); await clock.close(); }
+});
+
+test('a collection with no final outcome in the journal is asked for again until it has one or a newer occurrence is due', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = hour - minute, outcome = 'unrecorded';
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: ['one'], now: () => now, warn() {},
+    read: async () => [hourly('counters', ['site']), hourly('hygiene', ['site'])],
+    async run(call) {
+      runs.push(`${call.job}@${call.scheduledAt.slice(11, 16)}+${(now - hour) / minute}`);
+      if (outcome === 'busy') return 'busy';
+      if (outcome !== 'done') throw Object.assign(new Error('Synthetic failure'), { retry: outcome === 'unrecorded' });
+    } });
+  const tick = async offset => { now = hour + offset * minute; await clock.tick(); await clock.whenIdle(); };
+  try {
+    await clock.tick();
+    await tick(0);
+    outcome = 'busy';
+    await tick(1);
+    await tick(2);
+    outcome = 'recorded';
+    for (let offset = 3; offset < 30; offset++) await tick(offset);
+    // Only the job a restart catches up is asked for again; a recorded failure ends it.
+    assert.deepEqual(runs, ['counters@10:00+0', 'hygiene@10:00+0', 'counters@10:00+1', 'counters@10:00+3']);
+
+    outcome = 'unrecorded';
+    await tick(60);
+    outcome = 'done';
+    await tick(120);
+    await tick(121);
+    assert.deepEqual(runs.slice(4), ['counters@11:00+60', 'hygiene@11:00+60', 'counters@12:00+120', 'hygiene@12:00+120']);
+  } finally { await clock.close(); }
+});
+
+test('after the store was unreachable the latest missed collection runs once, as after a restart', async () => {
+  const start = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = start, offline = false;
+  const runs = [];
+  const halfPast = job => ({ job, schedule: { enabled: true, cron: '30 * * * *' }, assets: ['site'] });
+  const clock = customerScheduleClock({ now: () => now, warn() {},
+    async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    async read() { if (offline) throw new Error('offline'); return [halfPast('counters'), halfPast('hygiene')]; },
+    async run(call) { if (offline) throw new Error('offline'); runs.push(call.job + '@' + call.scheduledAt.slice(11, 16)); } });
+  await clock.tick();
+  offline = true;
+  // Two due times pass, and the hourly discovery between them fails too.
+  for (const offset of [10, 30, 60, 90]) { now = start + offset * minute; await clock.tick(); await clock.whenIdle(); }
+  assert.deepEqual(runs, []);
+  offline = false; now = start + 105 * minute;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs, ['counters@11:30']);
+  now = start + 150 * minute;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs.slice(1).sort(), ['counters@12:30', 'hygiene@12:30']);
+  await clock.close();
+});
+
+test('a second outage before a workspace is planned again still owes the collection the first one missed', async () => {
+  const start = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = start, listOffline = false, readOffline = false;
+  const runs = [];
+  const clock = customerScheduleClock({ now: () => now, warn() {},
+    async list() { if (listOffline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    async read() { if (readOffline) throw new Error('offline'); return [{ job: 'counters', schedule: { enabled: true, cron: '30 * * * *' }, assets: ['site'] }]; },
+    async run(call) { if (listOffline) throw new Error('offline'); runs.push(call.scheduledAt.slice(11, 16)); } });
+  const tick = async offset => { now = start + offset * minute; await clock.tick(); await clock.whenIdle(); };
+  try {
+    await tick(0);
+    listOffline = readOffline = true;
+    await tick(10);
+    await tick(30);
+    // The list reads again for one tick while the workspace's own read still fails.
+    listOffline = false;
+    await tick(40);
+    listOffline = true;
+    await tick(41);
+    listOffline = readOffline = false;
+    await tick(50);
+    assert.deepEqual(runs, ['10:30']);
+  } finally { await clock.close(); }
+});
+
+test('a weekly analysis missed more than a day before the store returned waits for its next occurrence', async () => {
+  const due = Date.parse('2026-11-17T09:00:00Z'), minute = 60_000, day = 24 * 60 * minute;
+  const weekly = { job: 'analysis-workflow-00000000-0000-4000-8000-000000000001', schedule: { enabled: true, cron: '0 9 * * 2' }, assets: [null] };
+  const hygiene = hourly('hygiene', ['site']);
+  // When the outage starts the occurrence is either not yet due, or waiting behind a running job.
+  // When the list reads again the analysis schedules either cannot be read at first, or can.
+  for (const [waiting, analysisFails] of [[false, true], [true, true], [true, false]]) {
+    let now = due - 60 * minute, offline = false, failing = false, release = () => {};
+    const runs = [];
+    const clock = customerScheduleClock({ now: () => now, warn() {},
+      async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+      async read() {
+        if (offline) throw new Error('offline');
+        if (!failing) return [hygiene, weekly];
+        failing = false;
+        return { jobs: [hygiene], analysisPending: true };
+      },
+      async run(call) {
+        if (call.job === weekly.job) runs.push(call.scheduledAt);
+        else if (waiting && now === due) await new Promise(resolve => { release = resolve; });
+      } });
+    const tick = async at => { now = at; await clock.tick(); await settled(); };
+    try {
+      await tick(now);
+      if (waiting) await tick(due);
+      offline = true;
+      await tick(waiting ? due + 60 * minute : due);
+      release();
+      await clock.whenIdle();
+      // The list reads again two days later.
+      offline = false; failing = analysisFails;
+      for (let offset = 0; offset < 20; offset++) { await tick(due + 2 * day + offset * minute); await clock.whenIdle(); }
+      assert.deepEqual(runs, [], JSON.stringify({ waiting, analysisFails }));
+      await tick(due + 7 * day); await clock.whenIdle();
+      assert.deepEqual(runs, ['2026-11-24T09:00:00.000Z']);
+    } finally { release(); await clock.close(); }
+  }
+});

@@ -6,7 +6,7 @@ import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { smtpIdentityMail } from './local-identity-mail.mjs';
 
 /** Start the same customer app without provisioning, rotating logins or
- * changing database ownership. This controller owns the single scheduler. */
+ * changing database ownership. */
 export async function startAttachedCustomer(plan, file, {
   startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, dataForSeoTransport, smtpLaunch,
 } = {}) {
@@ -25,11 +25,6 @@ export async function startPreparedCustomer(plan, db, {
     })();
     return closing;
   };
-  const whenLost = new Promise(resolve => {
-    const lost = () => { resolve(signal.reason); if (app) void close().catch(() => {}); };
-    if (signal.aborted) lost();
-    else signal.addEventListener('abort', lost, { once: true });
-  });
   try {
     const owned = dir => privateDirectory(dir, !existsSync(dir));
     const customer = owned(db.customer);
@@ -53,7 +48,7 @@ export async function startPreparedCustomer(plan, db, {
         paidDataForSeo: operating.paidDataForSeo, dataForSeoTransport,
         siteReports: operating.siteReports, signal } });
     db.ready();
-    return Object.freeze({ ...app, whenLost, close });
+    return Object.freeze({ ...app, close });
   } catch (error) {
     await close();
     throw error;
