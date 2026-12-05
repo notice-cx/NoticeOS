@@ -237,7 +237,9 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
           }
           return { ...item, due };
         });
-        if (analysisPending) entry.jobs.push(...previous.filter(item => scheduledAnalysisId(item.job) !== null));
+        // Analysis jobs kept through an unreadable analysis list keep their due times, so none are kept
+        // after a list outage: they are planned afresh when the analysis list reads again.
+        if (analysisPending && !lost) entry.jobs.push(...previous.filter(item => scheduledAnalysisId(item.job) !== null));
         entry.planned = true;
         entry.initial = false;
         entry.lostAt = undefined;

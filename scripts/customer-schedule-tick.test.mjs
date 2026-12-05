@@ -458,3 +458,31 @@ test('after the store was unreachable the latest missed collection runs once, as
   assert.deepEqual(runs.slice(1).sort(), ['counters@12:30', 'hygiene@12:30']);
   await clock.close();
 });
+
+test('a weekly analysis missed more than a day before the store returned waits for its next occurrence', async () => {
+  const due = Date.parse('2026-11-17T09:00:00Z'), minute = 60_000, day = 24 * 60 * minute;
+  let now = due - 60 * minute, offline = false, analysisReads = 'available';
+  const runs = [];
+  const weekly = { job: 'analysis-workflow-00000000-0000-4000-8000-000000000001', schedule: { enabled: true, cron: '0 9 * * 2' }, assets: [null] };
+  const clock = customerScheduleClock({ now: () => now, warn() {},
+    async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    async read() {
+      if (offline) throw new Error('offline');
+      if (analysisReads === 'available') return [weekly];
+      analysisReads = 'available';
+      return { jobs: [], analysisPending: true };
+    },
+    async run(call) { runs.push(call.scheduledAt); } });
+  const tick = async at => { now = at; await clock.tick(); await clock.whenIdle(); };
+  try {
+    await clock.tick();
+    offline = true;
+    await tick(due);
+    // The list reads again two days later, and the first analysis read after that fails.
+    offline = false; analysisReads = 'failing';
+    for (let offset = 0; offset < 20; offset++) await tick(due + 2 * day + offset * minute);
+    assert.deepEqual(runs, []);
+    await tick(due + 7 * day);
+    assert.deepEqual(runs, ['2026-11-24T09:00:00.000Z']);
+  } finally { await clock.close(); }
+});
