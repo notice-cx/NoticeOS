@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { customerScheduleClock } from './local-customer-schedules.mjs';
+import { customerScheduleClock } from './customer-schedule-tick.mjs';
 
 test('quiet minutes do no database work and the latest due window is fair across workspaces', async () => {
   const hour = Date.parse('2026-11-17T10:00:00Z');
@@ -262,4 +262,143 @@ test('weekly analysis retries its original occurrence on later ticks without del
     assert.deepEqual(times(disabled), [0]);
     assert.ok(runs.filter(run => run.job !== counters.job).every(run => Date.parse(run.scheduledAt) === due));
   } finally { await clock.close(); }
+});
+
+const hourly = (job, assets) => ({ job, schedule: { enabled: true, cron: '0 * * * *' }, assets });
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test('a listed workspace is planned on the tick it appears, follows a replaced grant and loses waiting work when it leaves', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = hour - 30 * minute, listed = [], release;
+  const held = new Promise(resolve => { release = resolve; });
+  const reads = [], runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'declared', serviceId: 'a' }], now: () => now, list: async () => listed,
+    async read(binding) { reads.push(binding.workspaceId); return [hourly('counters', binding.workspaceId === 'created' ? ['one', 'two'] : ['site'])]; },
+    async run(call) {
+      runs.push([call.binding.workspaceId, call.binding.serviceId, call.asset, call.scheduledAt.slice(11, 16)]);
+      if (call.binding.workspaceId === 'created' && call.scheduledAt.startsWith('2026-11-17T12')) await held;
+    } });
+  try {
+    await clock.tick();
+    assert.equal(clock.status('created'), null);
+    now += minute;
+    listed = [{ workspaceId: 'created', serviceId: 'b' }, { workspaceId: 'declared', serviceId: 'listed' }];
+    await clock.tick();
+    assert.deepEqual(reads, ['declared', 'created']);
+    assert.equal(clock.status('created').error, null);
+    now = hour;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs, [['declared', 'a', 'site', '10:00'], ['created', 'b', 'one', '10:00'], ['created', 'b', 'two', '10:00']]);
+
+    listed = [{ workspaceId: 'created', serviceId: 'c' }];
+    now = hour + 60 * minute;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs.slice(3).filter(run => run[0] === 'created'), [['created', 'c', 'one', '11:00'], ['created', 'c', 'two', '11:00']]);
+
+    now = hour + 120 * minute;
+    await clock.tick(); await settled();
+    listed = [];
+    now += minute;
+    await clock.tick();
+    assert.equal(clock.status('created'), null);
+    release();
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(6).filter(run => run[0] === 'created'), [['created', 'c', 'one', '12:00']]);
+    now = hour + 180 * minute;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs.slice(-1), [['declared', 'a', 'site', '13:00']]);
+  } finally { release(); await clock.close(); }
+});
+
+test('a workspace list that cannot be read keeps the known workspaces on schedule', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z');
+  let now = hour - 60_000, offline = false;
+  const runs = [];
+  const clock = customerScheduleClock({ now: () => now,
+    async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    read: async () => [hourly('counters', ['site'])],
+    async run(call) { runs.push(call.binding.workspaceId + '/' + call.scheduledAt); } });
+  await clock.tick();
+  offline = true; now = hour;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs, ['listed/2026-11-17T10:00:00.000Z']);
+  await clock.close();
+});
+
+test('a one-site workspace starts each hourly job on time while a 100-site workspace works through its backlog', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  const sites = Array.from({ length: 100 }, (_, index) => `site-${index}`);
+  let now = hour - minute, largeRunning = 0, largePeak = 0;
+  const started = [], finish = [];
+  const clock = customerScheduleClock({ workspaces: ['large', 'small'], now: () => now,
+    read: async workspace => [hourly('counters', workspace === 'large' ? sites : ['only'])],
+    async run(call) {
+      started.push({ workspace: call.binding, subject: call.asset + '@' + call.scheduledAt, late: now - Date.parse(call.scheduledAt) });
+      if (call.binding !== 'large') return;
+      largePeak = Math.max(largePeak, ++largeRunning);
+      await new Promise(resolve => finish.push(resolve));
+      largeRunning--;
+    } });
+  try {
+    await clock.tick();
+    // Each large job takes two minutes: 100 sites need 200 minutes of every 60.
+    for (let elapsed = 0; elapsed < 180; elapsed++) {
+      now = hour + elapsed * minute;
+      if (elapsed % 2 === 0) { finish.shift()?.(); await settled(); }
+      await clock.tick(); await settled();
+    }
+    const small = started.filter(run => run.workspace === 'small'), large = started.filter(run => run.workspace === 'large');
+    assert.deepEqual(small.map(run => [run.subject.slice(16, 21), run.late]), [['10:00', 0], ['11:00', 0], ['12:00', 0]]);
+    assert.equal(largePeak, 1);
+    assert.equal(large.length, 90);
+    assert.equal(new Set(large.map(run => run.subject)).size, large.length);
+  } finally { for (const done of finish.splice(0)) done(); await clock.close(); }
+});
+
+test('one provider serves at most its limit of jobs at once across workspaces', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z');
+  let now = hour - 60_000, google = 0, googlePeak = 0;
+  const started = [], finish = [];
+  const clock = customerScheduleClock({ workspaces: ['a', 'b', 'c', 'd'], now: () => now,
+    limits: { total: 4, perWorkspace: 1, perProvider: 2 }, provider: call => call.job === 'counters' ? 'google' : null,
+    read: async () => [hourly('counters', ['site']), hourly('hygiene', ['site'])],
+    async run(call) {
+      started.push(call.binding + '/' + call.job);
+      if (call.job === 'counters') googlePeak = Math.max(googlePeak, ++google);
+      await new Promise(resolve => finish.push(resolve));
+      if (call.job === 'counters') google--;
+    } });
+  try {
+    await clock.tick();
+    now = hour;
+    await clock.tick(); await settled();
+    assert.deepEqual(started, ['a/counters', 'b/counters', 'c/hygiene', 'd/hygiene']);
+    while (started.length < 8 || finish.length) { finish.shift()?.(); await settled(); }
+    assert.deepEqual(started.slice(4).sort(), ['a/hygiene', 'b/hygiene', 'c/counters', 'd/counters']);
+    assert.equal(googlePeak, 2);
+  } finally { for (const done of finish.splice(0)) done(); await clock.close(); }
+});
+
+test('after the store was unreachable the latest missed collection runs once, as after a restart', async () => {
+  const start = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = start, offline = false;
+  const runs = [];
+  const halfPast = job => ({ job, schedule: { enabled: true, cron: '30 * * * *' }, assets: ['site'] });
+  const clock = customerScheduleClock({ now: () => now, warn() {},
+    async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    async read() { if (offline) throw new Error('offline'); return [halfPast('counters'), halfPast('hygiene')]; },
+    async run(call) { if (offline) throw new Error('offline'); runs.push(call.job + '@' + call.scheduledAt.slice(11, 16)); } });
+  await clock.tick();
+  offline = true; now = start + 10 * minute;
+  await clock.tick();
+  now = start + 30 * minute;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs, []);
+  offline = false; now = start + 45 * minute;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs, ['counters@10:30']);
+  now = start + 90 * minute;
+  await clock.tick(); await clock.whenIdle();
+  assert.deepEqual(runs.slice(1).sort(), ['counters@11:30', 'hygiene@11:30']);
+  await clock.close();
 });

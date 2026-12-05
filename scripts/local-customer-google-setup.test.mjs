@@ -159,7 +159,6 @@ test('the local customer setup window connects and replaces both accounts on the
         deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: port }, googleSetupTransport: transport,
       });
     };
-    const schedulerCount = () => Number(db.cluster.sql("SELECT count(*) AS count FROM pg_stat_activity WHERE application_name='noticeos-local-customer-scheduler'")[0].count);
     const start = (provider, owner) => browser(app.publicOrigin, `/api/integrations/${provider}/oauth/start`, { method: 'POST', headers: owner });
     const callback = async (provider, state, code, owner) => {
       const response = await browser(app.publicOrigin, `/api/integrations/${provider}/oauth/callback?state=${state}&code=${code}`,
@@ -184,7 +183,6 @@ test('the local customer setup window connects and replaces both accounts on the
     };
     const serviceAccount = (await fields('google')).GOOGLE_SIGNAL_ACCOUNTS;
     app = await open(daily);
-    assert.equal(schedulerCount(), 1);
     const lanOwner = await signIn(app, east);
     assert.equal((await browser(lanOrigin, '/api/session', { headers: lanOwner })).json().googleSetupRequired, true);
     assert.equal((await start('google', lanOwner)).json().error, 'redirect_unusable');
@@ -193,10 +191,8 @@ test('the local customer setup window connects and replaces both accounts on the
     assert.equal(originalReceipt.publicOrigin, lanOrigin);
     assert.equal((await browser(loopbackOrigin, '/api/session')).status, 400);
     await app.close(); app = undefined;
-    assert.equal(schedulerCount(), 0);
 
     app = await open(loopback);
-    assert.equal(schedulerCount(), 1);
     assert.equal((await browser(lanOrigin, '/api/session', { headers: lanOwner })).status, 400);
     assert.equal((await browser(loopbackOrigin, '/api/session')).json().session, null);
     db.cluster.run("DELETE FROM noticeos_identity.auth_rate_limit WHERE key LIKE '%|/email-otp/send-verification-otp' OR key LIKE '%|/sign-in/email-otp'");
@@ -243,7 +239,6 @@ test('the local customer setup window connects and replaces both accounts on the
     await app.close(); app = undefined;
 
     app = await open(daily);
-    assert.equal(schedulerCount(), 1);
     assert.deepEqual(JSON.parse(readFileSync(receipt, 'utf8')), originalReceipt);
     const restored = (await browser(lanOrigin, '/api/session', { headers: lanOwner })).json();
     assert.equal(restored.selectedWorkspace.workspaceId, east.workspaceId);

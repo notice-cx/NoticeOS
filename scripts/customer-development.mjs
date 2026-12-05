@@ -97,23 +97,13 @@ export async function runLiveCustomer({ root, state, launch, stop,
   let active;
   let loaded;
   let attempted;
-  let lost = false;
   let editedAt = 0;
   const cache = new Map();
   const revisionOfSource = () => {
     try { return sourceRevision(root, cache); }
     catch (error) { if (!['ENOENT', 'ELOOP'].includes(error.code)) throw error; }
   };
-  const start = async version => {
-    const app = await launch(version.artifact);
-    active = app;
-    void app.whenLost.then(() => {
-      if (active !== app) return;
-      lost = true;
-      out.write('NoticeOS customer runtime lost its scheduler lease.\n');
-      shutdown.abort();
-    });
-  };
+  const start = async version => { active = await launch(version.artifact); };
   const close = async () => {
     const app = active;
     active = undefined;
@@ -153,7 +143,7 @@ export async function runLiveCustomer({ root, state, launch, stop,
       if (!signal.aborted) await wait(signal, Date.now() - editedAt < 30_000)
         .catch(error => { if (!signal.aborted || error.name !== 'AbortError') throw error; });
     }
-    return lost ? 1 : 0;
+    return 0;
   } finally {
     await close();
     loaded?.dispose();

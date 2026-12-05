@@ -110,7 +110,7 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
       [east, subject, eastReports[0].pulse_date, '1', '1', '0']));
     assert.deepEqual(eastReceipts, [{ workspace_id: east, occurrence, state: 'succeeded', attempt: '1', report_state: 'succeeded' }]);
     assert.deepEqual(eastJournal.map(row => [row.workspace_id, row.outcome]), [[east, 'ran']]);
-    assert.deepEqual(dispatches, [{ workspaceId: east, job: 'asset-zero', asset: null, occurrence }]);
+    assert.deepEqual(dispatches, [{ workspaceId: east, serviceId: eastWorkspace.serviceId, job: 'asset-zero', asset: null, occurrence }]);
     const signedIn = await ownerSession(app, westWorkspace);
     const workflows = async () => {
       const response = await signedIn('/api/workflows');
@@ -138,7 +138,7 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
     assert.deepEqual(paused.item.runs, []);
     await save(paused, true);
     await restart();
-    assert.deepEqual(dispatches, [east, west].map(workspaceId => ({ workspaceId, job: 'asset-zero', asset: null, occurrence })));
+    assert.deepEqual(dispatches, [eastWorkspace, westWorkspace].map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId, job: 'asset-zero', asset: null, occurrence })));
     const inWorkspace = (rows, workspace) => rows.filter(row => row.workspace_id === workspace);
     assert.deepEqual(inWorkspace(reports(), east), eastReports);
     assert.deepEqual(inWorkspace(alerts(), east), eastAlerts);

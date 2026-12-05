@@ -305,7 +305,7 @@ feed using the same asset bearer. The preflight checks that the existing
 
 From a checkout, run `pnpm os:customer-check` to check the prepared config, workspace, identity login, schedule grant, network and compiled app before the switch. The current installation launcher exposes the same check as `noticeos customer-check`. The check runs inside the app container. With mounted source, it builds the checkout in a temporary directory and removes that directory after verification.
 
-The app reads `state/installation/customer-runtime.enabled` on startup. To select customer mode in an approved disposable rehearsal, write `noticeos-compose-customer/1` followed by a newline into that file with the same ownership and permissions, then run `pnpm os:restart:noticeos` or the installation launcher's `noticeos restart noticeos`. Remove the enable file and restart the app again to return to standalone. Postgres, archives and the connected Ntasks project keep writes made during the rehearsal. A second customer scheduler for the same database cannot start while the first holds its database lease.
+The app reads `state/installation/customer-runtime.enabled` on startup. To select customer mode in an approved disposable rehearsal, write `noticeos-compose-customer/1` followed by a newline into that file with the same ownership and permissions, then run `pnpm os:restart:noticeos` or the installation launcher's `noticeos restart noticeos`. Remove the enable file and restart the app again to return to standalone. Postgres, archives and the connected Ntasks project keep writes made during the rehearsal. The customer scheduler holds no database connection between its minute ticks. Each scheduled job occurrence is claimed in the store's job journal, so a second customer scheduler on the same database runs none of them again.
 
 #### Site checks, revenue notices and automatic tasks
 
@@ -543,7 +543,7 @@ new files in its private installation state. It tracks shared modules imported
 by path. It checks the checkout every ten seconds while idle and every two and
 a half seconds after a change. A failed build leaves the previous app available.
 A successful build briefly stops the previous runtime before reopening the same
-archive and scheduler lease. The Wall refreshes when
+archive and schedule. The Wall refreshes when
 it sees the new version. Other open Tower pages offer the updated app in a new
 tab so drafts stay open. The dependency image and Compose app container stay in
 place. Run `pnpm os:restart:noticeos` to apply edits to the Node supervisor,

@@ -16,8 +16,7 @@ try {
       startSchedules: startLocalCustomerSchedules });
   }
   parentPort.postMessage({ publicOrigin: customer.publicOrigin, outbox: customer.outbox });
-  const lost = await Promise.race([stopped, ...(customer.whenLost ? [customer.whenLost] : [])]);
-  if (lost instanceof CustomerOperatingRefused) throw lost;
+  await stopped;
 } catch (error) {
   if (error instanceof CustomerOperatingRefused) parentPort.postMessage({ problem: error.message });
   throw error;

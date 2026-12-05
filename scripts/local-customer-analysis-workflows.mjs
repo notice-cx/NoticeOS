@@ -1,12 +1,5 @@
-import { analysisId } from './analysis-workflow-request.mjs';
+import { ANALYSIS_JOB_PREFIX as PREFIX } from './customer-schedule-tick.mjs';
 import { loadCustomerWorkflowModule } from './local-customer-workflow-module.mjs';
-
-const PREFIX = 'analysis-workflow-';
-
-export function scheduledAnalysisId(job) {
-  const id = job.startsWith(PREFIX) ? job.slice(PREFIX.length) : null;
-  return analysisId(id) ? id : null;
-}
 
 export function localCustomerAnalysisWorkflows({ sourceRoot, root }) {
   let helpers;

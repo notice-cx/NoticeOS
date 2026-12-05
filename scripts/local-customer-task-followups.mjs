@@ -3,10 +3,10 @@ import { Cron } from 'croner';
 import { scheduleTimezone } from './scheduled-jobs.mjs';
 import { loadCustomerWorkflowModule } from './local-customer-workflow-module.mjs';
 import { customerSchedules } from './customer-collection.mjs';
+import { isCustomerTaskFiler } from './customer-schedule-tick.mjs';
 import { runPanelReviewFiler, readPublishedFreshness, readPublishedVersion, panelPublicationGap } from './runner/panel-review.mjs';
 import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';
 
-export const isCustomerTaskFiler = job => job === 'panel-review' || job === 'watch-readbacks';
 
 function scopedTaskService(connection, callNtasks, fetchImpl, authorize) {
   const projectFor = id => {
