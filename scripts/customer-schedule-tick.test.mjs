@@ -459,30 +459,66 @@ test('after the store was unreachable the latest missed collection runs once, as
   await clock.close();
 });
 
+test('a second outage before a workspace is planned again still owes the collection the first one missed', async () => {
+  const start = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = start, listOffline = false, readOffline = false;
+  const runs = [];
+  const clock = customerScheduleClock({ now: () => now, warn() {},
+    async list() { if (listOffline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+    async read() { if (readOffline) throw new Error('offline'); return [{ job: 'counters', schedule: { enabled: true, cron: '30 * * * *' }, assets: ['site'] }]; },
+    async run(call) { if (listOffline) throw new Error('offline'); runs.push(call.scheduledAt.slice(11, 16)); } });
+  const tick = async offset => { now = start + offset * minute; await clock.tick(); await clock.whenIdle(); };
+  try {
+    await tick(0);
+    listOffline = readOffline = true;
+    await tick(10);
+    await tick(30);
+    // The list reads again for one tick while the workspace's own read still fails.
+    listOffline = false;
+    await tick(40);
+    listOffline = true;
+    await tick(41);
+    listOffline = readOffline = false;
+    await tick(50);
+    assert.deepEqual(runs, ['10:30']);
+  } finally { await clock.close(); }
+});
+
 test('a weekly analysis missed more than a day before the store returned waits for its next occurrence', async () => {
   const due = Date.parse('2026-11-17T09:00:00Z'), minute = 60_000, day = 24 * 60 * minute;
-  let now = due - 60 * minute, offline = false, analysisReads = 'available';
-  const runs = [];
   const weekly = { job: 'analysis-workflow-00000000-0000-4000-8000-000000000001', schedule: { enabled: true, cron: '0 9 * * 2' }, assets: [null] };
-  const clock = customerScheduleClock({ now: () => now, warn() {},
-    async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
-    async read() {
-      if (offline) throw new Error('offline');
-      if (analysisReads === 'available') return [weekly];
-      analysisReads = 'available';
-      return { jobs: [], analysisPending: true };
-    },
-    async run(call) { runs.push(call.scheduledAt); } });
-  const tick = async at => { now = at; await clock.tick(); await clock.whenIdle(); };
-  try {
-    await clock.tick();
-    offline = true;
-    await tick(due);
-    // The list reads again two days later, and the first analysis read after that fails.
-    offline = false; analysisReads = 'failing';
-    for (let offset = 0; offset < 20; offset++) await tick(due + 2 * day + offset * minute);
-    assert.deepEqual(runs, []);
-    await tick(due + 7 * day);
-    assert.deepEqual(runs, ['2026-11-24T09:00:00.000Z']);
-  } finally { await clock.close(); }
+  const hygiene = hourly('hygiene', ['site']);
+  // When the outage starts the occurrence is either not yet due, or waiting behind a running job.
+  // When the list reads again the analysis schedules either cannot be read at first, or can.
+  for (const [waiting, analysisFails] of [[false, true], [true, true], [true, false]]) {
+    let now = due - 60 * minute, offline = false, failing = false, release = () => {};
+    const runs = [];
+    const clock = customerScheduleClock({ now: () => now, warn() {},
+      async list() { if (offline) throw new Error('offline'); return [{ workspaceId: 'listed', serviceId: 's' }]; },
+      async read() {
+        if (offline) throw new Error('offline');
+        if (!failing) return [hygiene, weekly];
+        failing = false;
+        return { jobs: [hygiene], analysisPending: true };
+      },
+      async run(call) {
+        if (call.job === weekly.job) runs.push(call.scheduledAt);
+        else if (waiting && now === due) await new Promise(resolve => { release = resolve; });
+      } });
+    const tick = async at => { now = at; await clock.tick(); await settled(); };
+    try {
+      await tick(now);
+      if (waiting) await tick(due);
+      offline = true;
+      await tick(waiting ? due + 60 * minute : due);
+      release();
+      await clock.whenIdle();
+      // The list reads again two days later.
+      offline = false; failing = analysisFails;
+      for (let offset = 0; offset < 20; offset++) { await tick(due + 2 * day + offset * minute); await clock.whenIdle(); }
+      assert.deepEqual(runs, [], JSON.stringify({ waiting, analysisFails }));
+      await tick(due + 7 * day); await clock.whenIdle();
+      assert.deepEqual(runs, ['2026-11-24T09:00:00.000Z']);
+    } finally { release(); await clock.close(); }
+  }
 });

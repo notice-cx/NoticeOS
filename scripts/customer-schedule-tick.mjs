@@ -109,7 +109,8 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     }
     if (lostAt !== undefined) {
       // Jobs may have failed while the list did: every workspace is planned again as after a restart.
-      for (const entry of entries) { entry.lostAt = lostAt; entry.discovery = -Infinity; }
+      // A workspace not planned since an earlier outage keeps that outage's start.
+      for (const entry of entries) { entry.lostAt ??= lostAt; entry.discovery = -Infinity; }
       lostAt = undefined;
     }
     for (let index = entries.length - 1; index >= 0; index--) {
@@ -215,8 +216,11 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
             ? Math.min(at, resumeSince) : entry.lostAt ?? at;
         } else entry.googleScopeUnavailableSince = undefined;
         for (const [key, call] of entry.queued) {
-          if (analysisPending && scheduledAnalysisId(call.job) !== null) continue;
-          if (!selected.some(item => selects(item, call))) entry.queued.delete(key);
+          // After a list outage a waiting analysis whose list cannot be read is planned afresh with its job,
+          // and a waiting occurrence more than a day old is dropped, as the catch-up skips it.
+          if (analysisPending && scheduledAnalysisId(call.job) !== null && !lost) continue;
+          if (!selected.some(item => selects(item, call))
+            || lost && Date.parse(call.scheduledAt) < at - 24 * HOUR) entry.queued.delete(key);
         }
         entry.jobs = selected.map(item => {
           if (!item.schedule.enabled) return { ...item, due: Infinity };
