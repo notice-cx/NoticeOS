@@ -918,8 +918,9 @@ pnpm db:provision-workspace verify-code /absolute/private-owner-plan.json <enrol
 pnpm db:provision-workspace activate /absolute/private-owner-plan.json <enrollment-id>
 ```
 
-4. After activation the scheduler collects for the new workspace from its
-   next tick. Sign-in mail for its members still reads the attached runtime's
+4. After activation the new workspace joins the schedule on the scheduler's
+   next tick, and each of its jobs runs at that job's next due time. Sign-in
+   mail for its members still reads the attached runtime's
    declaration, so append the plan's `workspaceId` and `serviceId` to the
    attached runtime's `workspaces`. Add the first owner's address if the
    runtime uses an explicit `mailRecipients` list. If `ntasksOrigin` is absent,
@@ -1106,15 +1107,25 @@ configuration; one that is suspended, or whose grant is revoked or expires,
 leaves the schedule on the next tick. The store lists workspaces once
 migration `0039_schedule_service_listing.sql` is applied. Before that only
 the configured `workspaces` are scheduled. A backup runs only for a
-configured workspace.
+configured workspace. A configured workspace keeps the `serviceId` in its
+declaration: the scheduler does not switch it to another grant the store
+lists for the same workspace. If that grant is revoked or expires, the
+workspace's jobs are not admitted until the declared `serviceId` is changed
+and the app is restarted.
 
 Each scheduled job occurrence is claimed in the store's job journal, so a
-second runtime on the same database runs none of them again. At most four
-scheduled jobs run at once, one for each workspace and two for each provider.
+second runtime on the same database runs none of them again. Each runtime
+runs at most four scheduled jobs at once, one for each workspace and two for
+each provider. A runtime counts only the jobs it started, so two runtimes on
+the same database can together run up to twice those numbers.
 
 Ctrl-C stops the app. While the database is unreachable the app keeps
 running and its scheduled jobs fail. When the database returns, an enabled
-Google collection or backup runs its latest missed occurrence. Restart the
+Google collection or backup runs its latest missed occurrence. A Google
+collection or backup that ends with no outcome recorded in the journal, or
+that another runtime has claimed, is requested again after one minute and
+then after longer waits of up to 15 minutes, until the journal records its
+outcome or the job's next occurrence is due. Restart the
 app using the same folder and Tower port. An unchanged, previously enabled
 Google setup can pick up its latest missed obligation after downtime. First
 activation starts from now. To return to the prior

@@ -47,9 +47,9 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
       WHERE o.lane='freshness' GROUP BY 1,2,3 ORDER BY 1`).map(row => ({ ...row, attempts: Number(row.attempts) }));
     const ran = bindings => bindings.map(binding => ({ workspace_id: binding.workspaceId, occurrence: AT_HOUR, state: 'succeeded', attempts: 1 }))
       .sort((left, right) => left.workspace_id.localeCompare(right.workspace_id));
-    const collector = (calls, wait = 0) => ({ async fetch(request) {
+    const collector = (calls, before = async () => {}) => ({ async fetch(request) {
       calls.push(await request.json());
-      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      await before();
       return Response.json({ outcome: 'ran' });
     } });
     const sessions = async () => {
@@ -110,15 +110,24 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
       let now = HOUR - MINUTE;
       const calls = [], bindings = [workspace(), workspace(), workspace()];
       for (const binding of bindings) grant(binding);
-      const schedulers = [0, 1].map(() => createCustomerSchedules({ ...options, now: () => now, worker: collector(calls, 150) }));
+      let release, claimed;
+      const held = new Promise(resolve => { release = resolve; });
+      const allClaimed = new Promise(resolve => { claimed = resolve; });
+      // The first scheduler holds every occurrence while the second one asks for the same ones.
+      const worker = collector(calls, () => { if (calls.length === bindings.length) claimed(); return held; });
+      const schedulers = [0, 1].map(() => createCustomerSchedules({ ...options, now: () => now, worker }));
       try {
         await Promise.all(schedulers.map(scheduler => scheduler.tick()));
         now = HOUR;
-        await Promise.all(schedulers.map(scheduler => scheduler.tick()));
-        await Promise.all(schedulers.map(scheduler => scheduler.whenIdle()));
+        await schedulers[0].tick();
+        await allClaimed;
+        await schedulers[1].tick();
+        await schedulers[1].whenIdle();
+        release();
+        await schedulers[0].whenIdle();
         assert.deepEqual(calls.map(call => call.workspaceId).sort(), bindings.map(binding => binding.workspaceId).sort());
         assert.deepEqual(occurrences(), ran(bindings));
-      } finally { await Promise.all(schedulers.map(scheduler => scheduler.close())); retire(); }
+      } finally { release(); await Promise.all(schedulers.map(scheduler => scheduler.close())); retire(); }
     });
 
     await t.test('a Worker scheduled handler runs the same tick', async () => {

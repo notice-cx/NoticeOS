@@ -169,7 +169,8 @@ export async function assertSameStoreHandoff({ root, postgres, ownerOrigin, ntas
     const open = () => openCustomerTarget(plan, operating, path.join(customerState, 'app'), receipt);
     hostedApp = await startPreparedCustomer(plan, await open(), { deployment: { artifactRoot, archiveBucket: composeArchiveBucket(installation), workerState: archiveRoot,
       listenPort: plan.port, bridgePeer: '172.17.0.1' } });
-    await assert.rejects(open(), /already owns/u);
+    // A second runtime may open the target the first one runs.
+    await (await open()).close();
     const readiness = host => customerReadinessStatus(ownerOrigin + '/_noticeos/ready', { host, signal: AbortSignal.timeout(3_000) });
     assert.equal(await readiness('127.0.0.1:5173'), 204);
     assert.equal(await readiness('foreign.example'), 404);

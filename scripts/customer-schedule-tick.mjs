@@ -19,9 +19,12 @@ const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 const ANALYSIS_ATTEMPT_LIMIT = 3;
 
-/** Jobs running at once: in the deployment, in one workspace, and against one
- * provider across all workspaces. */
+/** Jobs one scheduler runs at once: in total, in one workspace, and against one
+ * provider across all workspaces. Each scheduler counts only its own jobs. */
 export const CUSTOMER_SCHEDULE_LIMITS = Object.freeze({ total: 4, perWorkspace: 1, perProvider: 2 });
+
+// The jobs whose latest missed occurrence is still owed after a restart or a store outage.
+const CATCH_UP_JOBS = ['backup', 'counters', 'signal-dumps'];
 
 export const ANALYSIS_JOB_PREFIX = 'analysis-workflow-';
 export function scheduledAnalysisId(job) {
@@ -59,21 +62,34 @@ function next(schedule, after) {
     .nextRun(new Date(after))?.getTime() ?? Infinity;
 }
 
+function latest(schedule, at) {
+  return new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true })
+    .previousRuns(1, new Date(at + 1000))[0]?.getTime();
+}
+
 /** One clock for the deployment. Every tick reads the workspace list, and the
  * hourly discovery reads active bindings in pairs. Between discovery windows
  * only that list and due work touch the store.
  *
  * `workspaces` are always scheduled. `list` returns the bindings to schedule
  * beside them as of now: one that appears is planned on that tick, and one
- * that leaves loses its waiting work while a job already running finishes. */
+ * that leaves loses its waiting work while a job already running finishes.
+ *
+ * `run` resolves to 'busy' when another runner holds the occurrence, and
+ * rejects with `retry: true` when no final outcome was recorded for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
   warn = () => console.warn('Customer collection could not finish. See workflow history.') }) {
-  const added = (binding, resumes) => ({ binding, declared: false, resumes, jobs: [], planned: false, queued: new Map(),
-    running: 0, discovery: -Infinity, retryDelay: MINUTE, initial: true, analysisPending: false });
+  const added = (binding, resumes, load = { running: 0 }) => ({ binding, declared: false, resumes, jobs: [], planned: false,
+    queued: new Map(), load, discovery: -Infinity, retryDelay: MINUTE, initial: true, analysisPending: false });
   const entries = workspaces.map(binding => ({ ...added(binding, true), declared: true }));
   const running = new Set();
   const busy = new Map();
+  // The running-job count of a listed workspace that left, which it keeps if it returns before those jobs end.
+  const departed = new Map();
+  const selects = (item, call) => item.schedule.enabled && item.job === call.job && (call.archive
+    ? item.archives?.some(target => customerJobSubject(target.asset, target.archive) === customerJobSubject(call.asset, call.archive))
+    : item.assets.includes(call.asset));
   let pending, stopped = false, turn = 0, listed = false, lostAt;
   const inPairs = async (items, apply) => {
     for (let index = 0; index < items.length && !stopped; index += 2) {
@@ -103,6 +119,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       if (!binding) {
         entries.splice(index, 1);
         entry.queued.clear();
+        if (entry.load.running) departed.set(entry.binding.workspaceId, entry.load);
       } else if (binding.serviceId !== entry.binding.serviceId) {
         // A replaced grant is checked by discovery before more work is admitted.
         entry.binding = binding;
@@ -112,8 +129,22 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     }
     const known = new Set(entries.map(entry => entry.binding.workspaceId));
     // Only a workspace present at the first reading was there before a restart.
-    for (const binding of current.values()) if (!known.has(binding.workspaceId)) entries.push(added(binding, !listed));
+    for (const binding of current.values()) {
+      if (known.has(binding.workspaceId)) continue;
+      entries.push(added(binding, !listed, departed.get(binding.workspaceId)));
+      departed.delete(binding.workspaceId);
+    }
     listed = true;
+  }
+  // Queues the same occurrence again. The journal runs an occurrence's effect at most once, so a repeat
+  // cannot run it twice. Only a catch-up job's latest occurrence is repeated, as after a restart.
+  function again(entry, key, call) {
+    const at = now(), scheduled = Date.parse(call.scheduledAt), attempt = call.attempt ?? 1;
+    const item = CATCH_UP_JOBS.includes(call.job) ? entry.jobs.find(item => selects(item, call)) : undefined;
+    if (stopped || !item || !entries.includes(entry) || entry.queued.has(key)
+      || scheduled < at - 24 * HOUR || latest(item.schedule, at) !== scheduled) return;
+    entry.queued.set(key, { ...call, binding: entry.binding, attempt: attempt + 1,
+      retryAt: at + Math.min(15, 2 ** (attempt - 1)) * MINUTE });
   }
   function launch() {
     while (!stopped && entries.length && running.size < limits.total) {
@@ -122,7 +153,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       for (let tried = 0; tried < entries.length; tried++) {
         const candidate = entries[turn % entries.length];
         turn = (turn + 1) % entries.length;
-        if (!candidate.planned || candidate.running >= limits.perWorkspace) continue;
+        if (!candidate.planned || candidate.load.running >= limits.perWorkspace) continue;
         ready = candidate.queued.entries().find(([, call]) => (call.retryAt ?? -Infinity) <= at
           && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
           && (busy.get(provider(call)) ?? 0) < limits.perProvider);
@@ -130,20 +161,27 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       }
       if (!entry) return;
       const [key, call] = ready;
-      const service = provider(call);
+      const service = provider(call), { load } = entry;
       entry.queued.delete(key);
-      entry.running++;
+      load.running++;
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
-      const work = Promise.resolve().then(() => stopped ? undefined : run(call)).catch(() => {
+      const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
+        if (state === 'busy') again(entry, key, call);
+      }, error => {
         warn();
+        if (scheduledAnalysisId(call.job) === null) {
+          if (error?.retry === true) again(entry, key, call);
+          return;
+        }
         const attempt = call.attempt ?? 1;
         // Analysis capture is idempotent by its original weekly occurrence.
-        if (!stopped && scheduledAnalysisId(call.job) !== null && attempt < ANALYSIS_ATTEMPT_LIMIT
-          && !entry.queued.has(key) && entry.jobs.some(item => item.job === call.job && item.schedule.enabled)) {
-          entry.queued.set(key, { ...call, attempt: attempt + 1, retryAt: now() + attempt * MINUTE });
+        if (!stopped && attempt < ANALYSIS_ATTEMPT_LIMIT && !entry.queued.has(key)
+          && entry.jobs.some(item => item.job === call.job && item.schedule.enabled)) {
+          entry.queued.set(key, { ...call, binding: entry.binding, attempt: attempt + 1, retryAt: now() + attempt * MINUTE });
         }
       }).finally(() => {
-        running.delete(work); entry.running--;
+        running.delete(work); load.running--;
+        if (!load.running && departed.get(entry.binding.workspaceId) === load) departed.delete(entry.binding.workspaceId);
         if (service !== null) busy.set(service, busy.get(service) - 1);
         launch();
       });
@@ -169,30 +207,31 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         const { jobs: selected, googleScopePending = false, analysisPending = false } = Array.isArray(result) ? { jobs: result } : result;
         entry.analysisPending = analysisPending;
         const recoveringGoogleSince = googleScopePending ? undefined : entry.googleScopeUnavailableSince;
+        // After the workspace list was unreachable, a workspace is planned as after a restart:
+        // no due time is carried over, and only the bounded catch-up below reaches into the past.
+        const lost = entry.lostAt !== undefined;
         if (googleScopePending) {
-          entry.googleScopeUnavailableSince ??= entry.initial && entry.resumes && Number.isFinite(resumeSince) ? Math.min(at, resumeSince) : at;
+          entry.googleScopeUnavailableSince ??= entry.initial && entry.resumes && Number.isFinite(resumeSince)
+            ? Math.min(at, resumeSince) : entry.lostAt ?? at;
         } else entry.googleScopeUnavailableSince = undefined;
         for (const [key, call] of entry.queued) {
           if (analysisPending && scheduledAnalysisId(call.job) !== null) continue;
-          if (!selected.some(item => item.schedule.enabled && item.job === call.job && (call.archive
-            ? item.archives?.some(target => customerJobSubject(target.asset, target.archive) === customerJobSubject(call.asset, call.archive))
-            : item.assets.includes(call.asset)))) entry.queued.delete(key);
+          if (!selected.some(item => selects(item, call))) entry.queued.delete(key);
         }
         entry.jobs = selected.map(item => {
           if (!item.schedule.enabled) return { ...item, due: Infinity };
-          const old = previous.find(j => j.job === item.job);
+          const old = lost ? undefined : previous.find(j => j.job === item.job);
           const matching = old?.schedule.enabled && old.schedule.cron === item.schedule.cron
             && scheduleTimezone(old.schedule) === scheduleTimezone(item.schedule);
           let due = matching ? old.due : next(item.schedule, at - 1);
           const recoverGoogle = item.job === 'signal-dumps' && (!old || matching) ? recoveringGoogleSince : undefined;
           const restartSince = item.job === 'backup' ? backupResumeSince : ['counters', 'signal-dumps'].includes(item.job) ? resumeSince : undefined;
-          const lostSince = ['backup', 'counters', 'signal-dumps'].includes(item.job) ? entry.lostAt : undefined;
+          const lostSince = CATCH_UP_JOBS.includes(item.job) ? entry.lostAt : undefined;
           const since = recoverGoogle ?? (entry.initial && entry.resumes ? restartSince : lostSince);
           const resuming = Number.isFinite(since);
           const newlyScheduledAnalysis = scheduledAnalysisId(item.job) !== null && !matching;
-          if (resuming || entry.initial && item.job === 'panel-refresh' || newlyScheduledAnalysis) {
-            const cron = new Cron(item.schedule.cron, { timezone: scheduleTimezone(item.schedule), paused: true });
-            const previous = cron.previousRuns(1, new Date(at + 1000))[0]?.getTime();
+          if (resuming || (entry.initial || lost) && item.job === 'panel-refresh' || newlyScheduledAnalysis) {
+            const previous = latest(item.schedule, at);
             const earliest = resuming ? Math.max(since, at - 24 * HOUR) : at - 24 * HOUR;
             if (previous >= Math.max(earliest, item.availableFrom ?? -Infinity)) due = previous;
           }
@@ -213,8 +252,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       for (const item of jobs) {
         if (item.due > at || analysisPending && scheduledAnalysisId(item.job) !== null) continue;
         // Resume at most the most recent occurrence after a delayed tick.
-        const cron = new Cron(item.schedule.cron, { timezone: scheduleTimezone(item.schedule), paused: true });
-        const due = cron.previousRuns(1, new Date(at + 1000))[0]?.getTime() ?? item.due;
+        const due = latest(item.schedule, at) ?? item.due;
         item.due = next(item.schedule, at);
         for (const target of item.archives ?? item.assets.map(asset => ({ asset }))) {
           // At most one waiting occurrence per scheduled subject if a tenant is behind.
@@ -366,15 +404,19 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS
         : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
         : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : 90_000 });
+    // `retry` marks a failure the journal holds no final outcome for.
+    const failed = retry => Object.assign(new Error('Customer scheduled job did not complete.'), { retry });
     active.add(runner);
     try {
-      const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) });
+      const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) })
+        .catch(error => { throw manual ? error : failed(true); });
       if (manual) {
         if (receipt.state === 'succeeded' && backupResult?.ok || receipt.state === 'exhausted' && backupResult?.ok === false) return backupResult;
         if (receipt.state === 'uncertain' && backupResult?.unconfirmed) return { ok: false, stage: backupResult.stage, cause: backupResult.cause };
         return { ok: false, stage: 'preparation', cause: 'stage_failed' };
       }
-      if (!['busy', 'succeeded'].includes(receipt.state)) throw new Error('Customer scheduled job did not complete.');
+      if (receipt.state === 'busy') return 'busy';
+      if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state));
     } finally { active.delete(runner); await runner.close(); }
   }
   return { tick: clock.tick, status: clock.status, whenIdle: clock.whenIdle,

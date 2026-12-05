@@ -373,10 +373,67 @@ test('one provider serves at most its limit of jobs at once across workspaces', 
     now = hour;
     await clock.tick(); await settled();
     assert.deepEqual(started, ['a/counters', 'b/counters', 'c/hygiene', 'd/hygiene']);
-    while (started.length < 8 || finish.length) { finish.shift()?.(); await settled(); }
+    for (let released = 0; released < 8; released++) { finish.shift()?.(); await settled(); }
     assert.deepEqual(started.slice(4).sort(), ['a/hygiene', 'b/hygiene', 'c/counters', 'd/counters']);
+    assert.equal(finish.length, 0);
     assert.equal(googlePeak, 2);
   } finally { for (const done of finish.splice(0)) done(); await clock.close(); }
+});
+
+test('a listed workspace that returns while its job still runs waits for that job', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  const binding = { workspaceId: 'returning', serviceId: 's' };
+  let now = hour - minute, listed = [binding], release;
+  const held = new Promise(resolve => { release = resolve; });
+  const started = [];
+  const clock = customerScheduleClock({ now: () => now, list: async () => listed,
+    read: async () => [hourly('counters', ['site'])],
+    async run(call) { started.push(call.scheduledAt.slice(11, 16)); if (started.length === 1) await held; } });
+  try {
+    await clock.tick();
+    now = hour;
+    await clock.tick(); await settled();
+    listed = []; now += minute;
+    await clock.tick();
+    listed = [binding]; now = hour + 60 * minute;
+    await clock.tick(); await settled();
+    assert.deepEqual(started, ['10:00']);
+    release();
+    await clock.whenIdle();
+    assert.deepEqual(started, ['10:00', '11:00']);
+  } finally { release(); await clock.close(); }
+});
+
+test('a collection with no final outcome in the journal is asked for again until it has one or a newer occurrence is due', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z'), minute = 60_000;
+  let now = hour - minute, outcome = 'unrecorded';
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: ['one'], now: () => now, warn() {},
+    read: async () => [hourly('counters', ['site']), hourly('hygiene', ['site'])],
+    async run(call) {
+      runs.push(`${call.job}@${call.scheduledAt.slice(11, 16)}+${(now - hour) / minute}`);
+      if (outcome === 'busy') return 'busy';
+      if (outcome !== 'done') throw Object.assign(new Error('Synthetic failure'), { retry: outcome === 'unrecorded' });
+    } });
+  const tick = async offset => { now = hour + offset * minute; await clock.tick(); await clock.whenIdle(); };
+  try {
+    await clock.tick();
+    await tick(0);
+    outcome = 'busy';
+    await tick(1);
+    await tick(2);
+    outcome = 'recorded';
+    for (let offset = 3; offset < 30; offset++) await tick(offset);
+    // Only the job a restart catches up is asked for again; a recorded failure ends it.
+    assert.deepEqual(runs, ['counters@10:00+0', 'hygiene@10:00+0', 'counters@10:00+1', 'counters@10:00+3']);
+
+    outcome = 'unrecorded';
+    await tick(60);
+    outcome = 'done';
+    await tick(120);
+    await tick(121);
+    assert.deepEqual(runs.slice(4), ['counters@11:00+60', 'hygiene@11:00+60', 'counters@12:00+120', 'hygiene@12:00+120']);
+  } finally { await clock.close(); }
 });
 
 test('after the store was unreachable the latest missed collection runs once, as after a restart', async () => {
@@ -389,16 +446,15 @@ test('after the store was unreachable the latest missed collection runs once, as
     async read() { if (offline) throw new Error('offline'); return [halfPast('counters'), halfPast('hygiene')]; },
     async run(call) { if (offline) throw new Error('offline'); runs.push(call.job + '@' + call.scheduledAt.slice(11, 16)); } });
   await clock.tick();
-  offline = true; now = start + 10 * minute;
-  await clock.tick();
-  now = start + 30 * minute;
-  await clock.tick(); await clock.whenIdle();
+  offline = true;
+  // Two due times pass, and the hourly discovery between them fails too.
+  for (const offset of [10, 30, 60, 90]) { now = start + offset * minute; await clock.tick(); await clock.whenIdle(); }
   assert.deepEqual(runs, []);
-  offline = false; now = start + 45 * minute;
+  offline = false; now = start + 105 * minute;
   await clock.tick(); await clock.whenIdle();
-  assert.deepEqual(runs, ['counters@10:30']);
-  now = start + 90 * minute;
+  assert.deepEqual(runs, ['counters@11:30']);
+  now = start + 150 * minute;
   await clock.tick(); await clock.whenIdle();
-  assert.deepEqual(runs.slice(1).sort(), ['counters@11:30', 'hygiene@11:30']);
+  assert.deepEqual(runs.slice(1).sort(), ['counters@12:30', 'hygiene@12:30']);
   await clock.close();
 });
