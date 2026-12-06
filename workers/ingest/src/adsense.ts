@@ -71,11 +71,13 @@ async function readPages(path: string, field: string, token: string, fetchImpl: 
 }
 
 /** The Google client a grant refreshes through: the one stored beside it, or,
- * for a grant stored without one, the hosted server's own client it was issued
- * under. */
+ * for a grant stored with no client field, the hosted server's own client it
+ * was issued under. Half a stored client is no client: the host's never
+ * completes it. */
 function adSenseClient(env: IngestEnv, fields: Record<string, string>): { clientId: string; clientSecret: string } | null {
   const { ADSENSE_CLIENT_ID: clientId, ADSENSE_CLIENT_SECRET: clientSecret } = fields;
-  return clientId && clientSecret ? { clientId, clientSecret } : hostGoogleClient(env);
+  if (clientId || clientSecret) return clientId && clientSecret ? { clientId, clientSecret } : null;
+  return hostGoogleClient(env);
 }
 
 async function accessToken(env: IngestEnv, fields: Record<string, string>, fetchImpl: typeof fetch): Promise<string> {

@@ -81,13 +81,14 @@ function hostGoogleAppFields(env: IngestEnv, provider: IntegrationProviderId): R
 
 /**
  * The field names a credential holds, for the completeness rule. An AdSense
- * grant issued under a hosted server's own client is stored without the client,
- * which the server supplies when the grant is used; everywhere else the grant
- * needs its client stored beside it.
+ * grant issued under a hosted server's own client is stored with no client
+ * field, and the server supplies the client when the grant is used. A grant
+ * stored with either client field belongs to that client and needs both.
  */
 function heldFieldNames(env: IngestEnv, provider: IntegrationProvider, stored: readonly string[]): readonly string[] {
-  if (provider.id !== 'adsense' || hostGoogleClient(env) === null) return stored;
-  return [...new Set([...stored, 'ADSENSE_CLIENT_ID', 'ADSENSE_CLIENT_SECRET'])];
+  if (provider.id !== 'adsense' || hostGoogleClient(env) === null
+    || stored.includes('ADSENSE_CLIENT_ID') || stored.includes('ADSENSE_CLIENT_SECRET')) return stored;
+  return [...stored, 'ADSENSE_CLIENT_ID', 'ADSENSE_CLIENT_SECRET'];
 }
 
 /**

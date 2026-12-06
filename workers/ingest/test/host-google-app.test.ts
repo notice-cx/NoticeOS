@@ -144,6 +144,10 @@ it('counts an AdSense grant with no client beside it as complete only where the 
     expect(await putCredential(server, typed)).toMatchObject({ ok: false, error: 'validation', issues: [{ path: 'ADSENSE_CLIENT_ID', code: 'incomplete' }] });
     expect(await storedCredential('adsense')).toBeNull();
   }
+  // Half a stored client is not completed by the host's.
+  expect(await putCredential(hosted(), { provider: 'adsense', fields: { ...typed.fields, ADSENSE_CLIENT_ID: OWN_ID } }))
+    .toMatchObject({ ok: false, error: 'validation', issues: [{ path: 'ADSENSE_CLIENT_SECRET', code: 'incomplete' }] });
+  expect(await storedCredential('adsense')).toBeNull();
 
   // A grant issued under the host client reads incomplete on a server that
   // no longer supplies that client.
