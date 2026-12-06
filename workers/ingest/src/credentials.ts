@@ -80,6 +80,17 @@ function hostGoogleAppFields(env: IngestEnv, provider: IntegrationProviderId): R
 }
 
 /**
+ * The field names a credential holds, for the completeness rule. An AdSense
+ * grant issued under a hosted server's own client is stored without the client,
+ * which the server supplies when the grant is used; everywhere else the grant
+ * needs its client stored beside it.
+ */
+function heldFieldNames(env: IngestEnv, provider: IntegrationProvider, stored: readonly string[]): readonly string[] {
+  if (provider.id !== 'adsense' || hostGoogleClient(env) === null) return stored;
+  return [...new Set([...stored, 'ADSENSE_CLIENT_ID', 'ADSENSE_CLIENT_SECRET'])];
+}
+
+/**
  * The generation a row is stamped with when nothing has ever been rotated. The
  * version is a fact about the table, not this deploy: `currentKeyVersion()`
  * reads the table's own high-water mark and falls back to this.
@@ -706,7 +717,7 @@ function summarize(
       lastError: null,
     };
   }
-  const state = credentialAuthState(provider, row.field_names);
+  const state = credentialAuthState(provider, heldFieldNames(env, provider, row.field_names));
   return {
     provider: provider.id,
     source: 'store',
@@ -1029,7 +1040,7 @@ export async function putCredential(
 
   // Whether the result works at all, judged on what will be stored: `required`
   // cannot express Google's "either a sign-in or a service account".
-  const state = credentialAuthState(provider, Object.keys(fields));
+  const state = credentialAuthState(provider, heldFieldNames(env, provider, Object.keys(fields)));
   if (!state.complete) {
     const missing = state.missing
       .map((name) => provider.fields.find((field) => field.name === name)?.label ?? name)

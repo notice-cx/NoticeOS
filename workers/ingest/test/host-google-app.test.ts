@@ -138,6 +138,21 @@ it('replaces the client stored beside an AdSense grant when the next sign-in run
   expect(Object.fromEntries(tokens.at(-1)!)).toMatchObject({ client_id: HOST_ID, refresh_token: 'adsense-refresh-host' });
 });
 
+it('counts an AdSense grant with no client beside it as complete only where the server supplies the client', async () => {
+  const typed = { provider: 'adsense' as const, fields: { ADSENSE_REFRESH_TOKEN: 'adsense-refresh-typed' } };
+  for (const server of [{ ...hosted(), NOTICEOS_WORKSPACE_PROFILE: 'standalone' } as IngestEnv, hosted({})]) {
+    expect(await putCredential(server, typed)).toMatchObject({ ok: false, error: 'validation', issues: [{ path: 'ADSENSE_CLIENT_ID', code: 'incomplete' }] });
+    expect(await storedCredential('adsense')).toBeNull();
+  }
+
+  // A grant issued under the host client reads incomplete on a server that
+  // no longer supplies that client.
+  google();
+  expect((await signIn(hosted(), 'adsense', 'first')).completed?.ok).toBe(true);
+  expect(await credentialSummary(hosted(), 'adsense')).toMatchObject({ auth: 'oauth', missingFields: [] });
+  expect(await credentialSummary(hosted({}), 'adsense')).toMatchObject({ auth: null, missingFields: ['ADSENSE_CLIENT_ID', 'ADSENSE_CLIENT_SECRET'] });
+});
+
 it('gives no workspace a way to change or remove the host client', async () => {
   const target = hosted();
   // Removing the app is a no-op on a workspace that stores none.

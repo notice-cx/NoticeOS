@@ -633,9 +633,7 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
     expiry: { known: 'flow', fix: { url: 'https://console.cloud.google.com/auth/audience', label: 'Publish app' } },
     test: { cost: 'free' },
     connect: { kind: 'sign-in', credential: 'oauth' },
-    // The grant is the refresh token. The client it was issued under is stored
-    // beside it, except a hosted server's own client, which the server keeps.
-    authPaths: [{ kind: 'oauth', label: 'Continue with Google', fields: ['ADSENSE_REFRESH_TOKEN'] }],
+    authPaths: [{ kind: 'oauth', label: 'Continue with Google', fields: ['ADSENSE_CLIENT_ID', 'ADSENSE_CLIENT_SECRET', 'ADSENSE_REFRESH_TOKEN'] }],
     fields: [
       { name: 'ADSENSE_CLIENT_ID', label: 'OAuth client ID', secret: false, kind: 'text', required: false, managed: true,
         link: { url: 'https://console.cloud.google.com/apis/credentials', label: 'Create a client' },
