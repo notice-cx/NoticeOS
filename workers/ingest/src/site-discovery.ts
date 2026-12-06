@@ -47,7 +47,7 @@ export async function discoverSites(
 
   if (declared.id === 'adsense') {
     try {
-      const sites = await discoverAdSense(credential.fields, options.fetchImpl ?? fetch);
+      const sites = await discoverAdSense(env, credential.fields, options.fetchImpl ?? fetch);
       return { ok: true, provider, checkedAt, kind: 'account', sites };
     } catch (error) {
       return { ok: false, provider, checkedAt, reason: adSenseFailure(error) };

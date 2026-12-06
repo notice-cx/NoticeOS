@@ -415,6 +415,9 @@ export interface IntegrationAuthPath {
 }
 
 /** Where the value a client actually used came from. Recorded on the run.
+ * `env` is the server's environment: a standalone installation's legacy
+ * bindings, or a hosted server's own Google client, which a workspace with no
+ * sign-in app of its own signs in through and never reads.
  * `demo` is a demo connection: a provider the synthetic demo workspace shows
  * connected with no login. No secret or key exists and nothing is fetched;
  * only the server's demo profile answers one, for its one demo workspace, and
@@ -630,7 +633,9 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
     expiry: { known: 'flow', fix: { url: 'https://console.cloud.google.com/auth/audience', label: 'Publish app' } },
     test: { cost: 'free' },
     connect: { kind: 'sign-in', credential: 'oauth' },
-    authPaths: [{ kind: 'oauth', label: 'Continue with Google', fields: ['ADSENSE_CLIENT_ID', 'ADSENSE_CLIENT_SECRET', 'ADSENSE_REFRESH_TOKEN'] }],
+    // The grant is the refresh token. The client it was issued under is stored
+    // beside it, except a hosted server's own client, which the server keeps.
+    authPaths: [{ kind: 'oauth', label: 'Continue with Google', fields: ['ADSENSE_REFRESH_TOKEN'] }],
     fields: [
       { name: 'ADSENSE_CLIENT_ID', label: 'OAuth client ID', secret: false, kind: 'text', required: false, managed: true,
         link: { url: 'https://console.cloud.google.com/apis/credentials', label: 'Create a client' },
@@ -1276,8 +1281,8 @@ export interface CredentialSummary {
   provider: IntegrationProviderId;
   /** Safe generation setting; model endpoints and credentials never leave the resolver. */
   modelOutputTokens?: number;
-  /** `store` (entered in the product), `env` (the legacy path, still working),
-   * `demo` (a demo connection, see `CredentialSource`) or `none`. A store
+  /** `store` (entered in the product), `env` (the server's environment, see
+   * `CredentialSource`), `demo` (a demo connection) or `none`. A store
    * credential missing a required field still reads `store`, with the gap
    * named in `missingFields`. */
   source: CredentialSource;

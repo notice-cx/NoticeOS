@@ -316,7 +316,7 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
 
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
 export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
-  identityDatabase, identitySecret, credentialsKey, workspaces, ntasksOrigin = null, grantConnectionString,
+  identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
   startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment }) {
   const localTowerOrigin = deployment && plan.localTowerOrigin;
   if (localTowerOrigin && !isPrivateTowerOrigin(localTowerOrigin)) throw new Error('Invalid private Tower origin.');
@@ -387,6 +387,10 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const scheduleBindings = grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {};
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
     const ingestBindings = { ...bindings, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}) };
+    // Only the Workers that start, complete or use a workspace's Google and
+    // AdSense sign-ins hold the host's Google client.
+    const googleClient = hostGoogleClient ? { GOOGLE_OAUTH_CLIENT_ID: hostGoogleClient.clientId,
+      GOOGLE_OAUTH_CLIENT_SECRET: hostGoogleClient.clientSecret } : {};
     const archive = { r2Buckets: { RAW_SIGNALS: deployment?.archiveBucket ?? 'customer-raw-signals' } };
     const scheduleTrigger = (name, service, proof) => ({ name, modules: true, compatibilityDate: ingest.compatibilityDate,
       script: `export default {fetch(r,e){
@@ -411,12 +415,12 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
               return status ? Response.json(status) : new Response(null, { status: 404 });
             } } : {}) },
           r2Buckets: { NOTICEOS_PORTFOLIO: 'customer-portfolio-summaries' } },
-        { ...ingest, ...archive, bindings: { ...ingestBindings, ...siteReports, ...(isolated ? {} : scheduleBindings),
+        { ...ingest, ...archive, bindings: { ...ingestBindings, ...googleClient, ...siteReports, ...(isolated ? {} : scheduleBindings),
           ...(ntasksOrigin === null ? {} : { NOTICEOS_NTASKS_ORIGIN: ntasksOrigin }) },
           ...(isolated ? {} : scheduleTransport) },
         ...(isolated ? [{
           ...worker(scheduleName, artifact.ingest, localCustomerOutbound({ ...freeCollection, signal: operating.signal,
-            transport: operating.collectorTransport })), ...archive, ...scheduleTransport, bindings: { ...ingestBindings, ...scheduleBindings },
+            transport: operating.collectorTransport })), ...archive, ...scheduleTransport, bindings: { ...ingestBindings, ...googleClient, ...scheduleBindings },
         }] : []),
         ...(startSchedules ? [scheduleTrigger('customer-schedule-trigger', scheduleName, scheduleProof)] : []),
         ...(paid ? [{

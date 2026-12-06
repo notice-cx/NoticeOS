@@ -27,6 +27,7 @@ import {
 } from "@shared/integrations";
 import { laneProvider, laneStatus, type ConnectionKind } from "@shared/connection-status";
 import { legacyEnvProviders } from "@shared/integrations-page";
+import { useBrowserRuntime } from "@/lib/browser-context";
 import { ageMs, formatAge } from "@shared/freshness";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { siteCount } from "@shared/site-noun";
@@ -133,7 +134,7 @@ function JobRuns({ nowMs }: { nowMs: number }) {
 export function HealthRoute() {
   const { data, isPending, isError, refetch } = useIntegrations();
   const { providers, monitoring, credentials, items } = useConnections();
-  const onEnv = legacyEnvProviders(providers.data);
+  const onEnv = legacyEnvProviders(providers.data, useBrowserRuntime().owner.mode === 'standalone');
   const now = useNow(5_000);
   const current = Boolean(data && !isError && now - Date.parse(data.generatedAt) >= -10_000 && now - Date.parse(data.generatedAt) < 90_000);
   const wiring = data ? wiringCounts(data, now) : null;

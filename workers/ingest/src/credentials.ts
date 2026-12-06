@@ -56,6 +56,30 @@ export function usesLegacyCredentialBindings(env: IngestEnv): boolean {
 }
 
 /**
+ * A hosted server's own Google client, which every workspace signs in through
+ * and none holds: one client, set once in the server's environment, serves
+ * Google sign-in and AdSense sign-in. Null on every other profile and until
+ * both values are set. The one environment credential a hosted server reads.
+ */
+export function hostGoogleClient(env: IngestEnv): { clientId: string; clientSecret: string } | null {
+  if (workspaceProfile(env) !== 'hosted') return null;
+  const { GOOGLE_OAUTH_CLIENT_ID: clientId, GOOGLE_OAUTH_CLIENT_SECRET: clientSecret } = env as unknown as Record<string, unknown>;
+  if (typeof clientId !== 'string' || clientId.trim() === '' || typeof clientSecret !== 'string' || clientSecret.trim() === '') return null;
+  return { clientId, clientSecret };
+}
+
+/** The host's Google client as one sign-in app's fields, or null for every
+ * other provider: no other credential has a host-level source. */
+function hostGoogleAppFields(env: IngestEnv, provider: IntegrationProviderId): Record<string, string> | null {
+  if (provider !== 'google-oauth-app' && provider !== 'adsense-oauth-app') return null;
+  const client = hostGoogleClient(env);
+  if (client === null) return null;
+  return provider === 'adsense-oauth-app'
+    ? { ADSENSE_OAUTH_CLIENT_ID: client.clientId, ADSENSE_OAUTH_CLIENT_SECRET: client.clientSecret }
+    : { GOOGLE_OAUTH_CLIENT_ID: client.clientId, GOOGLE_OAUTH_CLIENT_SECRET: client.clientSecret };
+}
+
+/**
  * The generation a row is stamped with when nothing has ever been rotated. The
  * version is a fact about the table, not this deploy: `currentKeyVersion()`
  * reads the table's own high-water mark and falls back to this.
@@ -612,13 +636,15 @@ function assetsHeldBy(
 }
 
 /**
- * What this provider can read out of the legacy env bindings, and the slot each
- * value came from. One read, in the contract, because a provider can hold a
- * field under more than one binding name (Clarity's asset map absorbs the older
- * single-project token as that asset's key).
+ * What this provider can read out of the environment, and the slot each value
+ * came from. On a standalone installation that is the legacy env bindings: one
+ * read, in the contract, because a provider can hold a field under more than
+ * one binding name (Clarity's asset map absorbs the older single-project token
+ * as that asset's key). On a hosted server it is the host's Google client for
+ * the two sign-in apps and nothing for every other provider.
  */
 function envCredential(env: IngestEnv, provider: IntegrationProvider, register: unknown) {
-  if (!usesLegacyCredentialBindings(env)) return { fields: {}, legacySlots: {} };
+  if (!usesLegacyCredentialBindings(env)) return { fields: hostGoogleAppFields(env, provider.id) ?? {}, legacySlots: {} };
   return readEnvCredential(provider, env as unknown as Record<string, unknown>, register);
 }
 
@@ -950,10 +976,14 @@ export function credentialFeedUrl(entry: unknown): string | null {
  * that does not name it. No form can send one, so omitting it is not a
  * statement that it should go; dropping it would leave a token valid at Google
  * that this OS can no longer revoke. Disconnect removes a grant, revoking first.
+ * A sign-in passes `wholeGrant` and carries nothing: it names every managed
+ * field of the grant it was just issued, and a grant issued under another
+ * client must not keep the previous client's ID and secret.
  */
 export async function putCredential(
   env: IngestEnv,
   input: PutCredentialInput,
+  options: { wholeGrant?: boolean } = {},
 ): Promise<PutCredentialResult> {
   const provider = integrationProvider(input.provider);
   if (provider === null) {
@@ -991,7 +1021,7 @@ export async function putCredential(
     const value = raw[field.name];
     if (typeof value === 'string' && value !== '') fields[field.name] = value;
   }
-  try { Object.assign(fields, await carriedManagedFields(env, provider, previous, fields)); }
+  try { if (!options.wholeGrant) Object.assign(fields, await carriedManagedFields(env, provider, previous, fields)); }
   catch (error) {
     if (error instanceof CredentialKeyError) return { ok: false, error: 'key_missing', message: 'Reconnect after restoring the credential key.' };
     throw error;
@@ -1592,7 +1622,9 @@ export async function saveMediavineSession(env: IngestEnv, session: string | nul
 /**
  * The credential one provider client should use, and where it came from.
  * Store-first, env-fallback, all or nothing. Never throws for a missing key: an
- * install without one keeps running on env.
+ * install without one keeps running on env. A hosted server's only environment
+ * credential is its own Google client, and it answers only for a workspace
+ * that stores no sign-in app of its own.
  */
 export async function resolveCredential(
   env: IngestEnv,
@@ -1636,7 +1668,9 @@ export async function resolveCredential(
     }
   }
 
-  if (policy === 'store-only' || !legacy) {
+  // A workspace's own sign-in app is never replaced by the host's, readable or not.
+  const fromEnvironment = legacy || (row === null && hostGoogleAppFields(env, provider.id) !== null);
+  if (policy === 'store-only' || !fromEnvironment) {
     return { workspaceId, connectionId: row?.connection_id ?? null, secretVersion: row?.secret_version, provider: provider.id, source: 'none', fields: {}, legacySlots: {} };
   }
   const { fields, legacySlots } = envCredential(env, provider, await legacyRegister(env));
@@ -1665,11 +1699,13 @@ export async function credentialConnected(
   return (await credentialSummary(env, providerId))?.source !== 'none';
 }
 
-/** A captured credential cannot be reused with another call's store/provider. */
+/** A captured credential cannot be reused with another call's store/provider.
+ * Outside standalone, the one environment credential is the host's Google client. */
 export async function assertCredentialOwner(env: IngestEnv, credential: ResolvedCredential, provider: IntegrationProviderId): Promise<void> {
   const workspaceId = env.STORE ? await env.STORE.workspaceId() : null;
   if (credential.provider !== provider || credential.workspaceId !== workspaceId
-    || (!usesLegacyCredentialBindings(env) && (workspaceId === null || credential.source === 'env')))
+    || (!usesLegacyCredentialBindings(env) && (workspaceId === null
+      || (credential.source === 'env' && hostGoogleAppFields(env, provider) === null))))
     throw new Error('Credential ownership does not match this call');
 }
 

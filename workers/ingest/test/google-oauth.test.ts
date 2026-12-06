@@ -65,22 +65,21 @@ const NOW = Date.parse('2026-09-05T12:00:00.000Z');
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 
-it('hosted stored-only app resolution never reads ambient provider bindings or legacy config', async () => {
+it('a caller that asks for the store alone never reads ambient provider bindings or legacy config', async () => {
   const target = bare();
   Object.defineProperties(target, {
     GOOGLE_OAUTH_CLIENT_ID: { get() { throw new Error('ambient-provider-read'); } },
     GOOGLE_OAUTH_CLIENT_SECRET: { get() { throw new Error('ambient-provider-read'); } },
   });
-  expect(await resolveGoogleOAuthApp(target, 'store-only')).toBeNull();
+  expect(await resolveCredential(target, 'google-oauth-app', 'store-only')).toMatchObject({ source: 'none', fields: {} });
   expect(await credentialSummary(target, 'google', 'store-only')).toBeNull();
   await storeOAuthApp();
-  expect(await resolveGoogleOAuthApp(target, 'store-only')).toEqual({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+  expect(await resolveGoogleOAuthApp(target)).toEqual({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, host: false });
 });
 
 it('stored-only resolution refuses unreadable credentials instead of falling back to a deployment grant', async () => {
   await storeOAuthApp();
   const target = { ...bare(), CREDENTIALS_KEY: '', GOOGLE_OAUTH_CLIENT_ID: crypto.randomUUID(), GOOGLE_OAUTH_CLIENT_SECRET: crypto.randomUUID() };
-  expect(await resolveGoogleOAuthApp(target, 'store-only')).toBeNull();
   expect(await resolveCredential(target, 'google-oauth-app', 'store-only')).toMatchObject({ source: 'none', fields: {}, legacySlots: {} });
 });
 

@@ -76,6 +76,13 @@ function composeSitePulls(pulls, assetTokens, workspaceId) {
   });
 }
 
+/** The host's Google client, which every workspace signs in through and none
+ * stores. Both values or neither: half a client is no client. */
+function hostGoogleClient({ GOOGLE_OAUTH_CLIENT_ID: clientId, GOOGLE_OAUTH_CLIENT_SECRET: clientSecret }) {
+  const set = value => typeof value === 'string' && value.trim() !== '' && value.length <= 512 && !/[\r\n]/u.test(value);
+  return set(clientId) && set(clientSecret) ? { hostGoogleClient: { clientId, clientSecret } } : {};
+}
+
 export function readComposeCustomerOperating(file, plan, bootstrap) {
   let config, operating;
   try {
@@ -88,6 +95,7 @@ export function readComposeCustomerOperating(file, plan, bootstrap) {
     const sitePulls = composeSitePulls(config.sitePulls, bootstrap.ASSET_TOKENS, config.workspaces[0]?.workspaceId);
     operating = customerOperating({ ...config, format: FORMAT, credentialsKey: bootstrap.CREDENTIALS_KEY, sitePulls,
       database: { ...config.database, app: bootstrap.DATABASE_URL } }, plan, true);
+    operating = { ...operating, ...hostGoogleClient(bootstrap) };
   } catch (error) {
     if (error instanceof SitePullBearerMissing) throw new CustomerOperatingRefused('A configured site pull needs its existing bearer in ASSET_TOKENS.');
     throw new CustomerOperatingRefused('The app needs a private customer configuration for its existing database and one prepared workspace.');
