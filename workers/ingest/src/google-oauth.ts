@@ -36,6 +36,7 @@ import {
   putCredential,
   recordCredentialOutcome,
   resolveCredential,
+  usesLegacyCredentialBindings,
 } from './credentials.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 import { PROBE_CAPABILITY } from './probe-capability.js';
@@ -91,7 +92,8 @@ export async function resolveGoogleCredential(
     if (app !== null) {
       const summary = await credentialSummary(env, 'google');
       oauth = {
-        ...app,
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
         refreshToken,
         account: summary?.metadata?.account ?? null,
         scopes: summary?.metadata?.scopes ?? [],
@@ -107,18 +109,29 @@ export async function resolveGoogleCredential(
   };
 }
 
-/** The console app the sign-in runs through, or null when it has not been
- * entered yet. */
+/**
+ * The console app the sign-in runs through, or null when there is none. The
+ * app this workspace stores is used when there is one. Otherwise the
+ * environment answers: a standalone installation's own binding, or a hosted
+ * server's Google client, which serves both sign-ins.
+ */
 export async function resolveGoogleOAuthApp(
   env: IngestEnv,
-  policy: 'legacy-fallback' | 'store-only' = 'legacy-fallback',
   provider: GoogleOAuthProvider = 'google',
-): Promise<{ clientId: string; clientSecret: string } | null> {
-  const app = await resolveCredential(env, provider === 'adsense' ? 'adsense-oauth-app' : 'google-oauth-app', policy);
+): Promise<GoogleOAuthApp | null> {
+  const app = await resolveCredential(env, provider === 'adsense' ? 'adsense-oauth-app' : 'google-oauth-app');
   const clientId = provider === 'adsense' ? app.fields.ADSENSE_OAUTH_CLIENT_ID : app.fields.GOOGLE_OAUTH_CLIENT_ID;
   const clientSecret = provider === 'adsense' ? app.fields.ADSENSE_OAUTH_CLIENT_SECRET : app.fields.GOOGLE_OAUTH_CLIENT_SECRET;
   if (!clientId || !clientSecret) return null;
-  return { clientId, clientSecret };
+  return { clientId, clientSecret, host: app.source === 'env' && !usesLegacyCredentialBindings(env) };
+}
+
+export interface GoogleOAuthApp {
+  clientId: string;
+  clientSecret: string;
+  /** True for a hosted server's own client. A workspace signs in through it
+   * and never stores its ID or secret. */
+  host: boolean;
 }
 
 /** The credential a collector should authenticate with: the sign-in when there
@@ -242,7 +255,7 @@ export async function beginGoogleOAuth(
   // Every refusal below is a code the Tower words, with its one press beside it.
   const verdict = googleRedirectVerdict(input.origin);
   if (!verdict.usable) return { ok: false, error: 'redirect_unusable' };
-  const app = await resolveGoogleOAuthApp(env, 'legacy-fallback', input.provider);
+  const app = await resolveGoogleOAuthApp(env, input.provider);
   if (app === null) return { ok: false, error: 'app_missing' };
   const redirectUri = googleOAuthRedirectUri(input.origin, input.provider);
   let state: string;
@@ -258,7 +271,7 @@ export async function beginGoogleOAuth(
 /** Called only within the receiver's post-commit live integration context. */
 export async function beginStoredGoogleOAuth(env: IngestEnv, origin: string, state: string, provider: GoogleOAuthProvider = 'google'): Promise<GoogleOAuthStart> {
   if (!googleRedirectVerdict(origin).usable) return { ok: false, error: 'redirect_unusable' };
-  const app = await resolveGoogleOAuthApp(env, 'store-only', provider);
+  const app = await resolveGoogleOAuthApp(env, provider);
   if (app === null) return { ok: false, error: 'app_missing' };
   return googleAuthorizationUrl(app.clientId, googleOAuthRedirectUri(origin, provider), state, provider);
 }
@@ -325,7 +338,9 @@ async function exchangeGoogleOAuth(env: IngestEnv,
   const provider = input.provider ?? 'google';
 
   // The client id and secret were removed while Google's screen was open.
-  const app = await resolveGoogleOAuthApp(env, policy, provider);
+  // `policy` governs the grant, which a hosted workspace always stores; the
+  // app may be the host's.
+  const app = await resolveGoogleOAuthApp(env, provider);
   if (app === null) return { ok: false, error: 'app_missing' };
 
   let payload: unknown;
@@ -400,14 +415,19 @@ async function exchangeGoogleOAuth(env: IngestEnv,
     fields.GOOGLE_SIGNAL_ACCOUNTS = existing.fields.GOOGLE_SIGNAL_ACCOUNTS;
   }
   if (provider === 'adsense') {
-    fields.ADSENSE_CLIENT_ID = app.clientId;
-    fields.ADSENSE_CLIENT_SECRET = app.clientSecret;
+    // The client a grant was issued under is stored beside it, except the
+    // host's: a workspace never holds that one, and `adSenseClient` reads it
+    // from the server when the grant is used.
+    if (!app.host) {
+      fields.ADSENSE_CLIENT_ID = app.clientId;
+      fields.ADSENSE_CLIENT_SECRET = app.clientSecret;
+    }
     fields.ADSENSE_REFRESH_TOKEN = refreshToken;
   } else {
     fields.GOOGLE_OAUTH_REFRESH_TOKEN = refreshToken;
   }
 
-  const stored = await putCredential(env, { provider, fields, metadata });
+  const stored = await putCredential(env, { provider, fields, metadata }, { wholeGrant: true });
   if (stored.ok) {
     // Google just issued this grant for the required read scopes: that is the proof,
     // so the panel reads Signed in rather than Not checked.

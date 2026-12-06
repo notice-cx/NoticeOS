@@ -415,6 +415,9 @@ export interface IntegrationAuthPath {
 }
 
 /** Where the value a client actually used came from. Recorded on the run.
+ * `env` is the server's environment: a standalone installation's legacy
+ * bindings, or a hosted server's own Google client, which a workspace with no
+ * sign-in app of its own signs in through and never reads.
  * `demo` is a demo connection: a provider the synthetic demo workspace shows
  * connected with no login. No secret or key exists and nothing is fetched;
  * only the server's demo profile answers one, for its one demo workspace, and
@@ -1276,8 +1279,8 @@ export interface CredentialSummary {
   provider: IntegrationProviderId;
   /** Safe generation setting; model endpoints and credentials never leave the resolver. */
   modelOutputTokens?: number;
-  /** `store` (entered in the product), `env` (the legacy path, still working),
-   * `demo` (a demo connection, see `CredentialSource`) or `none`. A store
+  /** `store` (entered in the product), `env` (the server's environment, see
+   * `CredentialSource`), `demo` (a demo connection) or `none`. A store
    * credential missing a required field still reads `store`, with the gap
    * named in `missingFields`. */
   source: CredentialSource;

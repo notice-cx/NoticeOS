@@ -219,7 +219,7 @@ async function runProbe(
   if (provider === 'crux') return probeCrux(env, fields, fetchImpl);
   if (provider === 'stripe') return probeStripe(fields, fetchImpl);
   if (provider === 'adsense') {
-    const verdict = await checkAdSense(fields, fetchImpl);
+    const verdict = await checkAdSense(env, fields, fetchImpl);
     if (verdict === 'accepted') return { ok: true, result: { outcome: 'answered' } };
     return { ok: false, result: verdict === 'refused'
       ? { outcome: 'refused', fix: { kind: 'replace' } }

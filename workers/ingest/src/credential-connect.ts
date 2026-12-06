@@ -96,7 +96,7 @@ export async function connectCredential(
     ? await connectMediavine(env, fields, options)
     : provider.id === 'local-model' ? await askLocalModel(env, fields, options.fetchImpl ?? fetch)
     : provider.id === 'ntasks' && workspaceProfile(env) === 'hosted' ? await askHostedNtasks(env, fields, options.fetchImpl ?? fetch)
-    : await askProvider(provider, fields, options.fetchImpl ?? fetch);
+    : await askProvider(env, provider, fields, options.fetchImpl ?? fetch);
   if ('ok' in answer) return answer;
   const checkedAt = new Date(options.nowMs ?? Date.now()).toISOString();
   if (answer.verdict !== 'accepted') return { ok: true, verdict: answer.verdict, checkedAt, ...(answer.failure ? { failure: answer.failure } : {}) };
@@ -137,6 +137,7 @@ async function askHostedNtasks(env: IngestEnv, fields: Record<string, string>, f
  * the answer. Never throws: a transport failure is `unreachable`.
  */
 export async function askProvider(
+  env: IngestEnv,
   provider: IntegrationProvider,
   fields: Record<string, string>,
   fetchImpl: typeof fetch,
@@ -166,7 +167,7 @@ export async function askProvider(
   if (provider.id === 'crux') return askCrux(fields, fetchImpl);
   if (provider.id === 'stripe') return askStripe(fields, fetchImpl);
   if (provider.id === 'adsense') {
-    const verdict = await checkAdSense(fields, fetchImpl);
+    const verdict = await checkAdSense(env, fields, fetchImpl);
     return verdict === 'accepted' ? { verdict, facts: {} } : { verdict };
   }
   if (provider.id === 'mercury') {

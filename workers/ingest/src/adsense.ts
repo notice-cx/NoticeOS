@@ -4,7 +4,7 @@ import { isSupportedCurrency } from '@noticeos/contract/money';
 import { calendarOffset } from '@noticeos/contract/reporting-calendar';
 import { ADSENSE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import type { Transaction } from '@noticeos/postgres';
-import { publishCurrentIntegration, resolveCredential } from './credentials.js';
+import { hostGoogleClient, publishCurrentIntegration, resolveCredential } from './credentials.js';
 import { refreshGoogleAccessToken } from './google-auth.js';
 import { eligibleAssets } from './hygiene.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
@@ -70,10 +70,21 @@ async function readPages(path: string, field: string, token: string, fetchImpl: 
   return invalid();
 }
 
-async function accessToken(fields: Record<string, string>, fetchImpl: typeof fetch): Promise<string> {
-  const { ADSENSE_CLIENT_ID: clientId, ADSENSE_CLIENT_SECRET: clientSecret, ADSENSE_REFRESH_TOKEN: refreshToken } = fields;
-  if (!clientId || !clientSecret || !refreshToken) throw new SignalError('adsense_credential_missing', 'Connect AdSense in Integrations.');
-  return refreshGoogleAccessToken({ clientId, clientSecret, refreshToken, account: null, scopes: [READ_SCOPE] }, fetchImpl, READ_SCOPE);
+/** The Google client a grant refreshes through: the one stored beside it, or,
+ * for a grant stored with no client field, the hosted server's own client it
+ * was issued under. Half a stored client is no client: the host's never
+ * completes it. */
+function adSenseClient(env: IngestEnv, fields: Record<string, string>): { clientId: string; clientSecret: string } | null {
+  const { ADSENSE_CLIENT_ID: clientId, ADSENSE_CLIENT_SECRET: clientSecret } = fields;
+  if (clientId || clientSecret) return clientId && clientSecret ? { clientId, clientSecret } : null;
+  return hostGoogleClient(env);
+}
+
+async function accessToken(env: IngestEnv, fields: Record<string, string>, fetchImpl: typeof fetch): Promise<string> {
+  const client = adSenseClient(env, fields);
+  const refreshToken = fields.ADSENSE_REFRESH_TOKEN;
+  if (!client || !refreshToken) throw new SignalError('adsense_credential_missing', 'Connect AdSense in Integrations.');
+  return refreshGoogleAccessToken({ ...client, refreshToken, account: null, scopes: [READ_SCOPE] }, fetchImpl, READ_SCOPE);
 }
 
 export function adSenseFailure(error: unknown): 'refused' | 'unreachable' {
@@ -89,17 +100,17 @@ async function accounts(token: string, fetchImpl: typeof fetch) {
   });
 }
 
-export async function checkAdSense(fields: Record<string, string>, fetchImpl: typeof fetch): Promise<'accepted' | 'refused' | 'unreachable'> {
+export async function checkAdSense(env: IngestEnv, fields: Record<string, string>, fetchImpl: typeof fetch): Promise<'accepted' | 'refused' | 'unreachable'> {
   try {
-    const token = await accessToken(fields, fetchImpl);
+    const token = await accessToken(env, fields, fetchImpl);
     return (await accounts(token, fetchImpl)).length ? 'accepted' : 'refused';
   } catch (error) {
     return adSenseFailure(error);
   }
 }
 
-export async function discoverAdSense(fields: Record<string, string>, fetchImpl: typeof fetch): Promise<DiscoveredSite[]> {
-  const token = await accessToken(fields, fetchImpl);
+export async function discoverAdSense(env: IngestEnv, fields: Record<string, string>, fetchImpl: typeof fetch): Promise<DiscoveredSite[]> {
+  const token = await accessToken(env, fields, fetchImpl);
   const sites: DiscoveredSite[] = [];
   for (const account of await accounts(token, fetchImpl)) {
     for (const value of await readPages(`${account}/sites`, 'sites', token, fetchImpl)) {
@@ -216,7 +227,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
   const range = reportWindow(now, source.time_zone);
   let token: string;
   try {
-    token = await accessToken(credential.fields, fetchImpl);
+    token = await accessToken(env, credential.fields, fetchImpl);
   } catch (error) {
     const code = error instanceof SignalError ? error.code : 'adsense_unreachable';
     for (const target of selected) await observeIntegration(env, health, {

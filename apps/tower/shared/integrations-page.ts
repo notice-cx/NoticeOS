@@ -130,11 +130,15 @@ export const NOTIFICATION_LANE = "discord-webhooks";
  * Which providers still resolve their credential from the environment file,
  * as provider ids in catalog order. Both /integrations and /health read it.
  * Deliberately not a lane state: a lane can be Working while its credential is
- * Legacy env.
+ * Legacy env. Only a standalone installation has one: the environment
+ * credential a hosted server reports is its own Google app, which no
+ * workspace manages.
  */
 export function legacyEnvProviders(
   payload: Pick<IntegrationCredentialsPayload, "providers"> | undefined,
+  standalone: boolean,
 ): string[] {
+  if (!standalone) return [];
   return (payload?.providers ?? [])
     .filter((status) => status.credential.source === "env")
     .map((status) => status.provider.id);

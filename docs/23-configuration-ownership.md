@@ -447,8 +447,12 @@ selected demo workspace receives fictional content.
 
 Legacy environment credentials belong only to the explicitly assigned
 standalone workspace. Hosted requests/jobs cannot fall back to them after a
-missing, revoked or unreadable connection. Missing configuration is unknown or
-an explicit empty initial state, never the original operator's compiled files.
+missing, revoked or unreadable connection. The one environment credential a
+hosted server reads is the host's own Google sign-in app, for a workspace that
+stores no app; a stored app that cannot be read is not replaced by it
+([doc 06](06-operations.md#bootstrap-secrets-vs-integration-credentials)).
+Missing configuration is unknown or an explicit empty initial state, never the
+original operator's compiled files.
 The bootstrap-secret distinction remains defined once in
 [Operations](06-operations.md#bootstrap-secrets-vs-integration-credentials).
 

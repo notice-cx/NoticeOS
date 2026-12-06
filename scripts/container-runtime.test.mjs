@@ -175,6 +175,14 @@ test('the same container explicitly selects one customer clock, exact loopback i
   assert.deepEqual(prepared.mailRecipients, ['owner@example.test']);
   assert.equal(prepared.googleDaily, false);
   assert.equal(prepared.ntasksOrigin, null);
+  // The host's Google client comes from the bootstrap secrets, whole or not at
+  // all, and never from the declaration.
+  const client = { GOOGLE_OAUTH_CLIENT_ID: 'fixture.apps.googleusercontent.com', GOOGLE_OAUTH_CLIENT_SECRET: 'fixture-client-secret' };
+  assert.equal(prepared.hostGoogleClient, undefined);
+  assert.deepEqual(read({}, { ...bootstrap, ...client }).hostGoogleClient,
+    { clientId: client.GOOGLE_OAUTH_CLIENT_ID, clientSecret: client.GOOGLE_OAUTH_CLIENT_SECRET });
+  assert.equal(read({}, { ...bootstrap, GOOGLE_OAUTH_CLIENT_ID: client.GOOGLE_OAUTH_CLIENT_ID }).hostGoogleClient, undefined);
+  assert.throws(() => read({ hostGoogleClient: { clientId: 'declared', clientSecret: 'declared' } }, { ...bootstrap, ...client }), /existing database/u);
   assert.throws(() => read({ database: { ...database, grant: database.grant.replace('/product', '/different') } }), /existing database/u);
   assert.throws(() => read({ database: { ...database, identity: database.identity.replace('@postgres', '@foreign.example') } }), /existing database/u);
   assert.throws(() => read({ database: { ...database, app: bootstrap.DATABASE_URL } }), /existing database/u);

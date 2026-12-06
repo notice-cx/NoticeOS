@@ -39,7 +39,7 @@ export async function startPreparedCustomer(plan, db, {
     app = await startCustomerRuntime(plan, { customer, outbox, workerState: deployment?.workerState ?? owned(path.join(customer, 'worker-state')),
       deliver, mailFrom: operating.mailDelivery?.from, membershipMail,
       workspaces: operating.workspaces, connectionString: db.address, identityDatabase: operating.identityAddress,
-      grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey,
+      grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey, hostGoogleClient: operating.hostGoogleClient,
       identitySecret: operating.identitySecret, ntasksOrigin: operating.ntasksOrigin,
       startSchedules, resumeSince: db.resumeSince, backupResumeSince: db.backupResumeSince, deployment,
       operating: { googleDaily: operating.googleDaily, extendedArchives: operating.extendedArchives, collectorTransport, googleSetupTransport,

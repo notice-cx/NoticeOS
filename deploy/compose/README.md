@@ -257,6 +257,8 @@ On a home-network Tower, local report senders run inside the app container and u
 
 Use `siteReports: true` to enable scoped site report credentials at the same loopback Tower address. Use `ntasksOrigin` to name the already connected separate Ntasks service. Use `googleDaily: true` to authorize scheduled Google reads for already connected credentials, including service accounts. Both external connections stay off by default.
 
+To give every workspace one Google sign-in app, set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the bootstrap file, `state/workers/ingest/.dev.secrets.json`, and restart the app. Both values are needed; with one missing, the server has no host app. Register one web client in the Google Cloud console for both sign-ins and list both redirect addresses on it: the setup window's `127.0.0.1` address followed by `/api/integrations/google/oauth/callback` and by `/api/integrations/adsense/oauth/callback`. A workspace that stores no app of its own then has one button, **Continue with Google**, on its Google and AdSense panels in the setup window. The app passes the two values only to the Workers that start, complete and use those sign-ins, and no workspace can read or change them. A bootstrap file that already holds both values from standalone use supplies the host app from the first start in customer mode. The rule for a workspace that stores its own app is in [Connect Google](../../docs/guides/connect-google.md#which-app-a-sign-in-uses).
+
 To connect or replace Google or AdSense sign-in credentials after the switch, [open Google setup on the Tower Mac](#connect-google-and-adsense-on-the-tower-mac).
 
 To continue existing scheduled provider reads, include `mediavine`,
@@ -352,7 +354,7 @@ The running app and its Compose settings must both include Google setup. On an o
 
 1. With the customer Tower running, open Terminal on that Mac. From the installation folder run `./noticeos customer-google-setup open`. From an attached checkout run `pnpm os:customer-google-setup -- open`.
 2. Open the printed `127.0.0.1` address in your browser. It uses your existing Tower port. Sign in with your usual Tower account and choose the same workspace.
-3. Open **Integrations**, choose **Google** or **AdSense**, and follow the setup steps. If you need to register a Google client, use the redirect address shown in this setup window.
+3. Open **Integrations**, choose **Google** or **AdSense**, and follow the setup steps. If you need to register a Google client, use the redirect address shown in this setup window. With the host's Google app set in the bootstrap file, the panel has one button and no client to register.
 4. Restore normal Tower access with `./noticeos customer-google-setup close` from the installation folder or `pnpm os:customer-google-setup -- close` from the checkout. Close setup even if Google denies access or setup is interrupted.
 
 If the usual Tower address does not come back after an interruption, wait until Docker is running, then run the same close command again. It can restore the original app from the saved setup record. Finish closing setup before updating NoticeOS or changing its installation settings.

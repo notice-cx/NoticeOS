@@ -20,6 +20,7 @@ import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 const tokenUrl = 'https://oauth2.googleapis.com/token';
 const userInfo = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const authCode = new URLSearchParams({ grant_type: 'authorization_code', code: 'synthetic' });
+const hostClient = { clientId: 'host-fixture.apps.googleusercontent.com', clientSecret: 'host-fixture-client-secret' };
 
 test('Google setup admits read-only setup requests, and refuses other destinations, grants, and redirects', async () => {
   const called = [];
@@ -95,7 +96,7 @@ async function signIn(app, workspace, invitationId) {
   return { ...headers, [WORKSPACE_SELECTION_HEADER]: workspace.workspaceId };
 }
 
-test('the local customer setup window connects and replaces both accounts on the same store, then restores the LAN Tower', { timeout: 180000 }, async t => {
+test('the local customer setup window connects and replaces both accounts on the same store, signs a workspace with no app in through the host client, then restores the LAN Tower', { timeout: 180000 }, async t => {
   const root = testFixtureRoot('n-customer-google-setup-');
   const port = await availableCustomerPort();
   const fixture = startPlan({ dir: path.join(root, 'fixture'), port });
@@ -141,7 +142,9 @@ test('the local customer setup window connects and replaces both accounts on the
       const code = form.get('code');
       assert.equal(redirect.origin, loopbackOrigin);
       assert.equal(form.get('grant_type'), 'authorization_code');
-      assert.equal(form.get('client_id'), provider + '-fixture.apps.googleusercontent.com');
+      // Only the workspace that stores no app exchanges the code `host`.
+      if (code === 'host') assert.equal(form.get('client_secret'), hostClient.clientSecret);
+      assert.equal(form.get('client_id'), code === 'host' ? hostClient.clientId : provider + '-fixture.apps.googleusercontent.com');
       exchanges.push([provider, code]);
       if (code === 'refused') return Response.json({ error: 'invalid_grant' }, { status: 400 });
       const scopes = provider === 'adsense' ? ['adsense.readonly'] : ['analytics.readonly', 'webmasters.readonly'];
@@ -149,7 +152,7 @@ test('the local customer setup window connects and replaces both accounts on the
         scope: scopes.map(scope => `https://www.googleapis.com/auth/${scope}`).join(' ') });
     };
     const operating = { target: 'owned-fixture', address: db.address, identityAddress: db.identityDatabase,
-      grantAddress: db.grantConnectionString, identitySecret, credentialsKey,
+      grantAddress: db.grantConnectionString, identitySecret, credentialsKey, hostGoogleClient: hostClient,
       workspaces: people.map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })),
       googleDaily: false, collectorProviders: [], sitePulls: [], siteChecks: [], revenueNotices: [], taskFollowups: [],
       ntasksOrigin: null, mailRecipients: people.map(({ email }) => email) };
@@ -171,13 +174,13 @@ test('the local customer setup window connects and replaces both accounts on the
       assert.equal(target.searchParams.has('code'), false);
       return target.searchParams.get('google');
     };
-    const credential = provider => db.cluster.script(`SELECT encode(s.ciphertext,'hex') AS ciphertext, encode(s.iv,'hex') AS iv
+    const credential = (provider, workspace = east) => db.cluster.script(`SELECT encode(s.ciphertext,'hex') AS ciphertext, encode(s.iv,'hex') AS iv
       FROM noticeos.integration_connections c JOIN noticeos.connection_secrets s USING(workspace_id,connection_id)
       WHERE c.workspace_id=:'workspace'::uuid AND c.provider=:'provider' ORDER BY s.secret_version DESC LIMIT 1`,
-    { vars: { workspace: east.workspaceId, provider } })[0];
+    { vars: { workspace: workspace.workspaceId, provider } })[0];
     const key = await crypto.subtle.importKey('raw', Buffer.from(credentialsKey, 'base64'), 'AES-GCM', false, ['decrypt']);
-    const fields = async provider => {
-      const { iv, ciphertext } = credential(provider);
+    const fields = async (provider, workspace) => {
+      const { iv, ciphertext } = credential(provider, workspace);
       const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'hex') }, key, Buffer.from(ciphertext, 'hex'));
       return JSON.parse(Buffer.from(clear).toString('utf8'));
     };
@@ -235,7 +238,30 @@ test('the local customer setup window connects and replaces both accounts on the
       { vars: { workspace: west.workspaceId } }), []);
     assert.deepEqual(exchanges, [['google','first'], ['google','refused'], ['google','replacement'],
       ['adsense','first'], ['adsense','refused'], ['adsense','replacement']]);
-    const saved = ['google', 'adsense'].map(credential);
+
+    // West stores no app. Both sign-ins run through the host's client, and
+    // the workspace stores its two grants and nothing of the client.
+    const shown = [];
+    for (const provider of ['google', 'adsense']) {
+      const result = await start(provider, other);
+      assert.equal(result.status, 200);
+      const target = new URL(result.json().authorizeUrl);
+      assert.equal(target.searchParams.get('client_id'), hostClient.clientId);
+      assert.equal(await callback(provider, target.searchParams.get('state'), 'host', other), 'connected');
+      shown.push(result.json());
+    }
+    assert.deepEqual(exchanges.slice(6), [['google', 'host'], ['adsense', 'host']]);
+    assert.deepEqual(await fields('google', west), { GOOGLE_OAUTH_REFRESH_TOKEN: 'synthetic-host' });
+    assert.deepEqual(await fields('adsense', west), { ADSENSE_REFRESH_TOKEN: 'synthetic-host' });
+    assert.deepEqual(db.cluster.script("SELECT provider FROM noticeos.integration_connections WHERE workspace_id=:'workspace'::uuid ORDER BY provider",
+      { vars: { workspace: west.workspaceId } }).map(row => row.provider), ['adsense', 'google']);
+    const listed = await browser(loopbackOrigin, '/api/integrations/providers', { headers: other });
+    assert.equal(listed.status, 200);
+    const sources = Object.fromEntries(listed.json().providers.map(entry => [entry.provider.id, entry.credential.source]));
+    assert.deepEqual([sources['google-oauth-app'], sources['adsense-oauth-app'], sources.google, sources.adsense], ['env', 'env', 'store', 'store']);
+    shown.push(listed.json());
+    assert.equal(JSON.stringify(shown).includes(hostClient.clientSecret), false);
+    const saved = ['google', 'adsense'].map(provider => credential(provider));
     await app.close(); app = undefined;
 
     app = await open(daily);
@@ -244,8 +270,8 @@ test('the local customer setup window connects and replaces both accounts on the
     assert.equal(restored.selectedWorkspace.workspaceId, east.workspaceId);
     assert.equal(restored.googleSetupRequired, true);
     assert.equal((await browser(loopbackOrigin, '/api/session', { headers: setupOwner })).status, 400);
-    assert.deepEqual(['google', 'adsense'].map(credential), saved);
-    assert.equal(exchanges.length, 6);
+    assert.deepEqual(['google', 'adsense'].map(provider => credential(provider)), saved);
+    assert.equal(exchanges.length, 8);
   } finally {
     try { await app?.close(); } finally { db?.close(); }
     rmSync(root, { recursive: true, force: true });

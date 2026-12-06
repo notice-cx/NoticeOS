@@ -18,8 +18,19 @@ The sign-in requests two read-only permissions and your email address. The panel
 
 Open **Integrations** and select **Connect** on the Google row. What the panel shows depends on your installation:
 
-- **Hosted**: the installation already has a Google sign-in app, so the panel has one button, **Continue with Google**.
+- **Hosted**: when the host has set a Google sign-in app for the server, the panel has one button, **Continue with Google**. The AdSense panel uses the same app and also has one button.
 - **Self-hosted**: you register your own sign-in app once in the Google Cloud console. The panel shows the steps.
+
+### Which app a sign-in uses
+
+A workspace that stores its own sign-in app uses its own app. A workspace that stores none uses the host's app, when the host has set one. The rule is applied separately to the Google app and to the AdSense app.
+
+- A stored app is used for as long as it is stored, including when it cannot be decrypted. A sign-in then does not start, and the host's app is not used in its place.
+- The host's app can be used and cannot be read, exported or changed from a workspace. The workspace stores the sign-in Google returns and nothing of the app.
+- Google ties each sign-in to the app that issued it. After a workspace stores or removes its own Google app, sign in to Google again. An AdSense sign-in stays with the app that issued it until the next AdSense sign-in.
+- On a hosted server whose host has set no app, a workspace has no sign-in app until it stores one.
+
+Where the host sets its app is in [doc 06, Operations](../06-operations.md#bootstrap-secrets-vs-integration-credentials).
 
 The older method, a service account with a JSON key granted on every asset, still works for installations already using it. The panel links to it as **Service account instead**.
 

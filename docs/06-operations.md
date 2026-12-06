@@ -185,8 +185,9 @@ Sense) allow smaller interventions.
 ### Bootstrap secrets vs. integration credentials
 
 *This section is the one place that defines the split, and other docs link
-here: four bootstrap secrets stay in the environment, and every other
-credential is stored in the product.*
+here: four bootstrap secrets stay in the environment, a hosted deployment also
+keeps its own Google app there, and every other credential is stored in the
+product.*
 
 **Four secrets stay in the environment permanently.** The OS needs them to
 start, so the product cannot store them: a credential that can only be read
@@ -218,6 +219,29 @@ one-sentence message that names the file and does not print the address; only
 `pnpm os:setup`, on a new, empty installation, applies schema. Deployed on
 Cloudflare, the address is stored in the Hyperdrive configuration, not as a
 Worker secret.
+
+**A hosted deployment's Google app is a host-level environment secret.** On a
+server that runs the `hosted` profile, the host registers one Google OAuth
+client and sets its two values, `GOOGLE_OAUTH_CLIENT_ID` and
+`GOOGLE_OAUTH_CLIENT_SECRET`, in the ingest Worker's environment. A workspace
+that stores no sign-in app of its own starts and completes Google sign-in and
+AdSense sign-in through that one client, so the client lists both redirect
+addresses: the Tower's address followed by
+`/api/integrations/google/oauth/callback` and by
+`/api/integrations/adsense/oauth/callback`. The ingest Worker reads the two
+values from its environment at each use and sends the secret only to Google's
+token endpoint. No workspace's store holds them: a Google or AdSense sign-in
+made through the host's client stores the refresh token Google returns and
+neither value of the client, and no response, export, archive or log line
+carries the client secret. A workspace cannot read or change the client; one
+that stores its own app uses its own app
+([Connect Google](guides/connect-google.md#which-app-a-sign-in-uses)). No other
+provider credential has a host-level source on a hosted deployment, and a
+server missing either value has no host app. In Compose customer mode the
+two values go in the bootstrap secrets file
+([Docker guide](../deploy/compose/README.md#customer-mode-on-the-existing-app-service)).
+A standalone installation reads the same two names only as the Google sign-in
+app's legacy binding, described below.
 
 **Every third-party provider credential is connected in the product.** Google
 Analytics / Search Console, Bing Webmaster, DataForSEO, calendar feeds, and
