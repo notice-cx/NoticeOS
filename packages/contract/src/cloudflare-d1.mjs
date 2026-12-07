@@ -43,6 +43,20 @@ export const D1_FAILURE_LABELS = {
     invalid_response: 'Export incomplete · try again', timeout: 'Export timed out · try again', too_large: 'Export exceeds the backup limit',
     unsafe_download: 'Review the export download host', artifact_unavailable: 'Backup storage unavailable · try again',
 };
+export const D1_PROVIDER_STATUS_HEADER = 'x-noticeos-d1-provider-status';
+export const D1_PROVIDER_CODE_HEADER = 'x-noticeos-d1-provider-code';
+const boundedInteger = (value, min, max) => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : undefined;
+export function d1ProviderFailure(value) {
+    const row = d1Record(value);
+    const status = boundedInteger(row?.status, 100, 599), code = boundedInteger(row?.code, 0, 1_000_000_000);
+    if (status === undefined && code === undefined)
+        return null;
+    return { ...(status === undefined ? {} : { status }), ...(code === undefined ? {} : { code }) };
+}
+export function d1FailureLabel(failure, provider) {
+    return [D1_FAILURE_LABELS[failure], provider?.status === undefined ? null : `HTTP ${provider.status}`,
+        provider?.code === undefined ? null : `Code ${provider.code}`].filter(part => part !== null).join(' · ');
+}
 export function d1Receipt(value) {
     const row = d1Record(value);
     if (!row || Object.keys(row).some(key => !['version', 'accountId', 'databaseId', 'asset', 'runId', 'startedAt', 'finishedAt', 'state', 'bytes', 'sha256', 'failure'].includes(key))

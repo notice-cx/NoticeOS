@@ -15,6 +15,7 @@ import { trackFixturePool } from './test-fixtures/postgres-pool.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { MANUAL_RUN_DETAIL } from '../packages/contract/src/job-runs.ts';
 import { PORTFOLIO_BRIEF_FAILURES } from './portfolio-brief-failure.mjs';
+import { backupFailureLabel } from '../packages/contract/src/backup-evidence.mjs';
 import { captureWorkflowDiagnostic } from './workflow-diagnostics.mjs';
 import { buildWorkflowHistory } from './workflow-history-view.mjs';
 import { WORKFLOW_DEFINITIONS } from './workflow-definitions.mjs';
@@ -75,6 +76,21 @@ test('retained fixed briefing failures preserve useful diagnostics without inven
     assert.equal(view.selectedRun.startedAt, at);
     assert.equal(view.selectedRun.finishedAt, new Date(Date.parse(at) + record.ms).toISOString());
     assert.equal(view.selectedRun.trigger.kind, 'manual');
+  }
+});
+
+test('a failed backup run carries its recorded reason, and only a recorded one', () => {
+  const at = new Date(NOW - HOUR).toISOString(), id = `backup@${at}`;
+  const backupJob = jobRunName(WORKFLOW_DEFINITIONS.find(definition => definition.id === 'backup'));
+  const reason = 'backup-failure:assets:d1_access_denied:403:10000';
+  const summary = backupFailureLabel({ stage: 'assets', cause: 'd1_access_denied', provider: { status: 403, code: 10000 } });
+  for (const detail of [reason, `startup catch-up for ${at} · ${reason}`]) {
+    const view = buildWorkflowHistory([{ job: backupJob, at, ms: 5, outcome: 'failed', detail }], [], [], NOW, id);
+    assert.deepEqual(view.selectedRun.failure, { summary });
+  }
+  for (const record of [{ outcome: 'failed', detail: 'private error text' }, { outcome: 'failed' }, { outcome: 'ran', detail: reason }]) {
+    const view = buildWorkflowHistory([{ job: backupJob, at, ms: 5, ...record }], [], [], NOW, id);
+    assert.equal(view.selectedRun.failure, undefined);
   }
 });
 

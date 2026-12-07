@@ -78,8 +78,8 @@ test('the worker preserves validated per-run evidence through the channel into e
     parts: BACKUP_PARTS.map(id => ({ id, status: id === 'assets' ? 'failed' : 'completed', copied: id === 'assets' ? 0 : 1, expected: 1, targets: [], totalTargets: 0 })) };
   const waiting = requestContainerBackup(f.file, { timeoutMs: 2000, intervalMs: 5 });
   const request = await requested(f.profile);
-  const expected = { ok: false, detail: 'Asset database backup failed.', stage: 'assets', cause: 'd1_http_404', backup };
-  for (const cause of ['unknown_cause', 'd1_http_404' + 'x'.repeat(1000)]) {
+  const expected = { ok: false, detail: 'Asset database backup failed.', stage: 'assets', cause: 'd1_access_denied', provider: { status: 403, code: 10000 }, backup };
+  for (const cause of ['unknown_cause', 'd1_access_denied' + 'x'.repeat(1000)]) {
     await assert.rejects(finishBackupRequest(f.profile, request, { ...expected, cause }), /unavailable/u);
   }
   await assert.rejects(finishBackupRequest(f.profile, request, { ...expected, ok: true }), /unavailable/u);

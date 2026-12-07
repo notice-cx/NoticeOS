@@ -302,8 +302,17 @@ describe('workflow operating surface', () => {
     const lead = await screen.findByRole('region', { name: 'Run failure' });
     expect(within(lead).getByRole('heading')).toHaveTextContent('Briefing generation failed');
     expect(within(lead).getByText(run.failure!.summary)).toBeVisible();
-    expect(within(lead).getByText(run.failure!.action)).toBeVisible();
+    expect(within(lead).getByText(run.failure!.action!)).toBeVisible();
     expect(within(lead).queryByText('Refresh portfolio briefing')).toBeNull();
+  });
+  it('shows a recorded backup failure reason that names no next step', async () => {
+    const run: WorkflowRun = { ...trace, id: `backup@${trace.startedAt}`, workflowId: 'backup', steps: null,
+      failure: { summary: 'Cloudflare database backup · Review D1 export permission · HTTP 403 · Code 10000' } };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...data, selectedRun: run }))));
+    mount(`/health/operations/backup?run=${encodeURIComponent(run.id)}`);
+    const lead = await screen.findByRole('region', { name: 'Run failure' });
+    expect(within(lead).getByText(run.failure!.summary)).toBeVisible();
+    expect(within(lead).queryByText('Next step')).toBeNull();
   });
   it('does not infer a reason or remedy from an unknown legacy failure', async () => {
     const run: WorkflowRun = { ...trace, id: `portfolio-brief@${trace.startedAt}`, workflowId: 'portfolio-brief', steps: null };

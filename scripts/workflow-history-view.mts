@@ -1,5 +1,6 @@
 /** Pure execution-history projection, shared by standalone files and hosted rows. */
 import type { WorkflowRun } from '../packages/contract/src/workflows.js';
+import { backupFailureLabel, readBackupFailureDetail } from '../packages/contract/src/backup-evidence.mjs';
 import { PORTFOLIO_BRIEF_FAILURES } from './portfolio-brief-failure.mjs';
 import { boundWorkflowRunDiagnostics, isWorkflowStepDiagnostics } from './workflow-diagnostics.mjs';
 import { isWorkflowStepOutput } from './workflow-output.mjs';
@@ -110,12 +111,15 @@ export function buildWorkflowHistory(records: unknown[], traces: unknown[], acti
     if (seenRuns.has(id)) return [];
     seenRuns.add(id);
     const trace = byTrace.get(id);
-    const failure = workflowId === 'portfolio-brief' && !trace?.steps?.length && (record.outcome === 'failed' || record.workflowState === 'failed')
+    const failed = record.outcome === 'failed' || record.workflowState === 'failed';
+    const failure = workflowId === 'portfolio-brief' && !trace?.steps?.length && failed
       ? Object.values(PORTFOLIO_BRIEF_FAILURES).find(failure => failure.summary === record.detail) : undefined;
+    const backupFailure = workflowId === 'backup' && failed ? readBackupFailureDetail(record.detail) : null;
     return [{ id, workflowId, definitionVersion: trace?.definitionVersion ?? null, startedAt: new Date(at).toISOString(),
       finishedAt: new Date(at + record.ms).toISOString(), state: record.outcome === 'failed' || record.workflowState === 'failed' || trace?.state === 'failed' ? 'failed' : record.outcome === 'skipped' || record.workflowState === 'skipped' || trace?.state === 'skipped' ? 'skipped' : 'succeeded',
       ...(record.trigger === 'manual' ? { trigger: { kind: 'manual' as const } } : trace?.trigger ? { trigger: trace.trigger } : {}),
-      ...(failure ? { failure: { summary: failure.summary, action: failure.action } } : {}),
+      ...(failure ? { failure: { summary: failure.summary, action: failure.action } }
+        : backupFailure ? { failure: { summary: backupFailureLabel(backupFailure) } } : {}),
       steps: trace?.steps ?? null } satisfies WorkflowRun];
   });
   const recordedIds = new Set(runs.map((run) => run.id));

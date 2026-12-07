@@ -101,6 +101,7 @@ A complete set does not prove the offsite copy is synchronized or restorable; a 
 ## If it didn't work
 
 - Start with the backup report, `state/.local/backup-report.json` in the installation folder. It lists each part's result and the reason a part failed. Every run replaces it; it is readable only by the installation's owner and is never copied into a backup set.
+- A failed run's page shows the reason the run recorded. For an asset database export that Cloudflare answered with an error, the reason includes Cloudflare's HTTP status and, when Cloudflare returned a numeric error code, that code. The Cloudflare connection on **Integrations** shows the same values on that database until its next export. A backup worker older than the app records neither value; when it names no reason, the run records the part that failed.
 - The backup failed on **Offsite handoff**: the folder in `host-backup.json` has no existing parent; usually the sync mount is missing. Fix the mount. The local set is kept.
 - The backup failed on **Task hub**: Ntasks gave no export. The backup's record names why ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 - A concurrent attempt fails before copying: a backup does not run while another is in progress. Wait for it to finish.

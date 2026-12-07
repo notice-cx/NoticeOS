@@ -53,6 +53,6 @@ export interface WorkflowRun {
   /** Only observed trigger context belongs here; legacy records have none. */
   trigger?: { kind: 'schedule' | 'manual' | 'event' | 'recovery'; reference?: string };
   /** A fixed diagnostic recovered from a retained execution record, without inferred stage timing. */
-  failure?: { summary: string; action: string };
+  failure?: { summary: string; action?: string };
   steps: WorkflowStepRun[] | null;
 }

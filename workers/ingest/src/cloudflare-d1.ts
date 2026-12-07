@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { D1_MAX_BYTES, cloudflareAccountId, d1DatabaseId, d1Record, d1Receipt, d1Selection, storedD1Selection, type D1Failure, type D1Receipt, type D1Request, type D1Selection, type D1Status } from '@noticeos/contract/cloudflare-d1';
+import { D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1DatabaseId, d1ProviderFailure, d1Record, d1Receipt, d1Selection, storedD1Selection, type D1Failure, type D1ProviderFailure, type D1Receipt, type D1Request, type D1Selection, type D1Status } from '@noticeos/contract/cloudflare-d1';
 import { cloudflareD1DownloadAddress } from '../../../scripts/cloudflare-d1-download.mjs';
 import { resolveCredential, assertCredentialOwner, hasSavedCredentialConnection, publishCurrentIntegration, saveCloudflareSelection, type ResolvedCredential } from './credentials.js';
 import { CloudflareD1Error, d1Api, d1Bounded, listD1Databases } from './cloudflare-d1-client.js';
@@ -8,15 +8,20 @@ import { knownAssetIds } from './asset-registry.js';
 import type { Transaction } from '@noticeos/postgres';
 import { claimLease, releaseLease } from './integration-leases.js';
 
-export class D1BackupError extends Error { constructor(readonly code: D1Failure) { super(code); } }
+export class D1BackupError extends Error { constructor(readonly code: D1Failure, readonly provider?: D1ProviderFailure) { super(code); } }
 const EXPORT_MS = 180_000;
 const MAX_BYTES = D1_MAX_BYTES;
 const PART_BYTES = 8 * 1024 ** 2;
-interface Pointer { latest: D1Receipt; complete: D1Receipt | null; previous: D1Receipt | null }
+/** `provider` holds Cloudflare's status and code for a failed `latest`. Every
+ * write replaces the whole pointer, so it never outlives the run it describes. */
+interface Pointer { latest: D1Receipt; complete: D1Receipt | null; previous: D1Receipt | null; provider?: D1ProviderFailure }
 export interface D1Options { fetchImpl?: typeof fetch; deadlineMs?: number; pollMs?: number; maxBytes?: number; signal?: AbortSignal }
-function fail(code: D1Failure): never { throw new D1BackupError(code); }
+function fail(code: D1Failure, provider?: D1ProviderFailure): never { throw new D1BackupError(code, provider); }
 const safeFailure = (error: unknown): D1Failure => error instanceof D1BackupError ? error.code
   : error instanceof CloudflareD1Error && error.code !== 'invalid_configuration' ? error.code : 'artifact_unavailable';
+const providerFailure = (error: unknown): D1ProviderFailure | null => error instanceof CloudflareD1Error
+  ? d1ProviderFailure({ status: error.failure?.status, code: error.failure?.providerCode })
+  : error instanceof D1BackupError ? error.provider ?? null : null;
 
 async function connection(env: IngestEnv): Promise<ResolvedCredential> {
   const held = await resolveCredential(env, 'cloudflare', 'store-only');
@@ -57,7 +62,8 @@ async function readPointer(env: IngestEnv, account: string, database: string): P
   const complete = row?.complete === null ? null : receipt(row?.complete, account, database);
   const previous = row?.previous === null ? null : receipt(row?.previous, account, database);
   if ((row?.complete !== null && complete?.state !== 'complete') || (row?.previous !== null && previous?.state !== 'complete')) fail('artifact_unavailable');
-  return { latest, complete, previous };
+  const provider = latest.state === 'failed' ? d1ProviderFailure(row?.provider) : null;
+  return { latest, complete, previous, ...(provider ? { provider } : {}) };
 }
 async function writePointer(tx: Transaction, key: string, pointer: Pointer, owner: string): Promise<void> {
   const saved = await tx.execute('UPDATE noticeos.integration_leases SET sites = $1::jsonb, sites_checked_at = $2::timestamptz WHERE lease_key = $3 AND owner = $4', [JSON.stringify(pointer), new Date(), key, owner]);
@@ -70,8 +76,10 @@ export async function d1Status(env: IngestEnv, inventory = false, options: D1Opt
   const receipts: D1Status['receipts'] = [];
   if (selection?.accountId === accountId) for (const target of selection.targets) {
     const saved = await readPointer(env, accountId, target.databaseId);
-    receipts.push({ databaseId: target.databaseId, latest: saved?.latest.asset === target.asset ? saved.latest : null,
-      complete: saved?.complete?.asset === target.asset ? saved.complete : null });
+    const latest = saved?.latest.asset === target.asset ? saved.latest : null;
+    receipts.push({ databaseId: target.databaseId, latest,
+      complete: saved?.complete?.asset === target.asset ? saved.complete : null,
+      ...(latest && saved?.provider ? { provider: saved.provider } : {}) });
   }
   return { accountId, selection, accountMismatch: selection !== null && selection.accountId !== accountId, ...(databases ? { databases } : {}), receipts };
 }
@@ -123,7 +131,8 @@ async function storeExport(env: IngestEnv, key: string, url: string, signal: Abo
   const response = await d1Bounded((options.fetchImpl ?? fetch)(url, { redirect: 'manual', signal }), signal);
   if (!response.ok || !response.body) {
     await d1Bounded(response.body?.cancel() ?? Promise.resolve(), AbortSignal.timeout(2000)).catch(() => undefined);
-    fail('provider_unavailable');
+    // The download host answers no numeric error code; its status is kept.
+    fail('provider_unavailable', response.ok ? undefined : d1ProviderFailure({ status: response.status }) ?? undefined);
   }
   const max = Math.min(MAX_BYTES, options.maxBytes ?? MAX_BYTES);
   const declared = response.headers.get('content-length');
@@ -161,6 +170,10 @@ async function storeExport(env: IngestEnv, key: string, url: string, signal: Abo
   }
 }
 export async function exportD1Database(env: IngestEnv, accountId: string, databaseId: string, options: D1Options = {}): Promise<D1Receipt> {
+  return (await runD1Export(env, accountId, databaseId, options)).receipt;
+}
+/** The receipt, and for a failed run what Cloudflare answered when it answered at all. */
+async function runD1Export(env: IngestEnv, accountId: string, databaseId: string, options: D1Options = {}): Promise<{ receipt: D1Receipt; provider: D1ProviderFailure | null }> {
   const held = await connection(env); const target = selectedTarget(held, accountId, databaseId);
   const health = await tryHealthConnection(env, 'cloudflare', held);
   const runId = crypto.randomUUID(), start = Date.now(), key = await prefix(env, accountId, databaseId);
@@ -188,17 +201,18 @@ export async function exportD1Database(env: IngestEnv, accountId: string, databa
     await observeIntegration(env, health, { capability: 'cloudflare-d1-export', asset: target.asset, target: databaseId, observedAt: complete.finishedAt!, ok: true, attemptId: runId });
     // Retain the current and previous complete SQL objects. Cleanup follows publication.
     if (saved?.previous) await d1Bounded(env.RAW_SIGNALS.delete(`${key}/${saved.previous.runId}.sql`), AbortSignal.timeout(2000)).catch(() => undefined);
-    return complete;
+    return { receipt: complete, provider: null };
   } catch (error) {
     const failed: D1Receipt = { ...running, state: 'failed', failure: safeFailure(error), finishedAt: new Date().toISOString() };
+    const provider = providerFailure(error);
     // Owner-conditional SQL publication cannot erase an unreadable baseline or
     // the receipt a successor published. A failed artifact never promotes itself.
     let recorded = false;
-    if (initialized) recorded = await env.STORE.write(async tx => { await writePointer(tx, lease, { latest: failed, complete: saved?.complete ?? null, previous: saved?.previous ?? null }, runId); return true; }).catch(() => false);
+    if (initialized) recorded = await env.STORE.write(async tx => { await writePointer(tx, lease, { latest: failed, complete: saved?.complete ?? null, previous: saved?.previous ?? null, ...(provider ? { provider } : {}) }, runId); return true; }).catch(() => false);
     await observeIntegration(env, health, { capability: 'cloudflare-d1-export', asset: target.asset, target: databaseId,
       observedAt: failed.finishedAt!, ok: false, code: failed.failure, attemptId: runId });
     if (stored && recorded) await d1Bounded(env.RAW_SIGNALS.delete(`${key}/${runId}.sql`), AbortSignal.timeout(2000)).catch(() => undefined);
-    return failed;
+    return { receipt: failed, provider };
   } finally {
     // Keep durable receipts while releasing only the owned run's active lease.
     await releaseLease(env.STORE, lease, runId);
@@ -217,8 +231,14 @@ export async function d1Artifact(env: IngestEnv, accountId: string, databaseId: 
 export async function handleD1Request(env: IngestEnv, selected: D1Request, signal?: AbortSignal): Promise<Response> {
   try {
     if (selected.kind === 'artifact') return await d1Artifact(env, selected.accountId, selected.databaseId, selected.runId);
+    if (selected.kind === 'export') {
+      const { receipt, provider } = await runD1Export(env, selected.accountId, selected.databaseId, { signal });
+      // Headers, because the backup worker checks the receipt's keys exactly.
+      return Response.json(receipt, { headers: { 'cache-control': 'no-store',
+        ...(provider?.status === undefined ? {} : { [D1_PROVIDER_STATUS_HEADER]: String(provider.status) }),
+        ...(provider?.code === undefined ? {} : { [D1_PROVIDER_CODE_HEADER]: String(provider.code) }) } });
+    }
     const result = selected.kind === 'select' ? await selectD1Databases(env, selected.selection)
-      : selected.kind === 'export' ? await exportD1Database(env, selected.accountId, selected.databaseId, { signal })
       : await d1Status(env, selected.kind === 'databases');
     return Response.json(result, { headers: { 'cache-control': 'no-store' } });
   } catch (error) { return Response.json({ error: safeFailure(error) }, { status: 409, headers: { 'cache-control': 'no-store' } }); }

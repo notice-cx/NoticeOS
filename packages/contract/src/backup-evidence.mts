@@ -1,5 +1,5 @@
 /** Bounded backup metadata shared by the worker, execution history and Tower. */
-import { D1_FAILURE_LABELS } from './cloudflare-d1.mjs';
+import { D1_FAILURE_LABELS, d1FailureLabel, d1ProviderFailure, type D1Failure, type D1ProviderFailure } from './cloudflare-d1.mjs';
 
 export const BACKUP_PARTS = ['postgres', 'r2', 'taskHub', 'assets', 'history', 'recovery'] as const;
 export type BackupPart = typeof BACKUP_PARTS[number];
@@ -7,6 +7,8 @@ const BACKUP_STAGES = ['preparation', ...BACKUP_PARTS, 'instructions', 'publicat
 export interface BackupFailure {
   stage: typeof BACKUP_STAGES[number];
   cause: string;
+  /** Cloudflare's answer to a refused asset-database export. */
+  provider?: D1ProviderFailure;
 }
 export type BackupStatus = 'completed' | 'failed' | 'blocked' | 'not_configured' | 'unrecorded';
 export interface BackupLocation {
@@ -33,8 +35,13 @@ const target = (value: unknown): value is string => typeof value === 'string' &&
 const failurePrefix = 'backup-failure:';
 export function isBackupFailure(value: unknown): value is BackupFailure {
   const failure = row(value);
-  if (!failure || !only(failure, ['stage', 'cause']) || !BACKUP_STAGES.includes(failure.stage as BackupFailure['stage'])
+  if (!failure || !only(failure, ['stage', 'cause', 'provider']) || !BACKUP_STAGES.includes(failure.stage as BackupFailure['stage'])
     || typeof failure.cause !== 'string' || failure.cause.length > 48) return false;
+  if (failure.provider !== undefined) {
+    const provider = row(failure.provider), read = d1ProviderFailure(provider);
+    if (!provider || !read || !only(provider, ['status', 'code']) || Object.keys(provider).length !== Object.keys(read).length
+      || failure.stage !== 'assets' || !failure.cause.startsWith('d1_')) return false;
+  }
   return failure.cause === 'stage_failed'
     || failure.stage === 'preparation' && ['worker_unavailable', 'worker_busy', 'worker_timeout'].includes(failure.cause)
     || failure.stage === 'assets' && (
@@ -45,14 +52,48 @@ export function isBackupFailure(value: unknown): value is BackupFailure {
 
 /** Store a bounded reason in the existing scheduled job detail field. */
 export function backupFailureDetail(failure: unknown): string | null {
-  return isBackupFailure(failure) ? `${failurePrefix}${failure.stage}:${failure.cause}` : null;
+  if (!isBackupFailure(failure)) return null;
+  const { provider } = failure;
+  return `${failurePrefix}${failure.stage}:${failure.cause}${provider ? `:${provider.status ?? ''}:${provider.code ?? ''}` : ''}`;
 }
 
+/** The runner puts its own note before the reason on a catch-up or a retry
+ * ("startup catch-up for … · backup-failure:…"), so the reason is the last part. */
 export function readBackupFailureDetail(detail: unknown): BackupFailure | null {
-  if (typeof detail !== 'string' || detail.length > 80 || !detail.startsWith(failurePrefix)) return null;
-  const [stage, cause, extra] = detail.slice(failurePrefix.length).split(':');
-  const failure = { stage, cause };
-  return extra === undefined && isBackupFailure(failure) ? failure : null;
+  const reason = typeof detail === 'string' ? detail.split(' · ').at(-1)! : '';
+  if (reason.length > 80 || !reason.startsWith(failurePrefix)) return null;
+  const [stage, cause, ...numbers] = reason.slice(failurePrefix.length).split(':');
+  if (numbers.length !== 0 && numbers.length !== 2) return null;
+  if (numbers.some(value => value !== '' && !/^\d{1,10}$/u.test(value))) return null;
+  const [status, code] = numbers.map(value => value === '' ? undefined : Number(value));
+  const failure = numbers.length === 0 ? { stage, cause }
+    : { stage, cause, provider: { ...(status === undefined ? {} : { status }), ...(code === undefined ? {} : { code }) } };
+  return isBackupFailure(failure) ? failure : null;
+}
+
+/** The first failed part in a run's own evidence, for a run that names no cause. */
+export function backupFailureFromEvidence(value: unknown): BackupFailure | null {
+  if (!isBackupRunEvidence(value)) return null;
+  const stage = value.parts.find(part => part.status === 'failed')?.id
+    ?? (value.local.status === 'failed' ? 'publication' : value.offsite.status === 'failed' ? 'offsite' : null);
+  return stage ? { stage, cause: 'stage_failed' } : null;
+}
+
+const FAILED_STAGES: Record<BackupFailure['stage'], string> = {
+  preparation: 'Backup preparation', postgres: 'Operational database', r2: 'Stored files', taskHub: 'Tasks',
+  assets: 'Asset databases', history: 'Analytical history', recovery: 'Recovery credentials',
+  instructions: 'Restore instructions', publication: 'Save to this installation', offsite: 'Offsite copy',
+  retention: 'Backup retention', cleanup: 'Backup cleanup',
+};
+/** The recorded reason as the Tower's pages show it. */
+export function backupFailureLabel({ stage, cause, provider }: BackupFailure): string {
+  if (cause === 'stage_failed') return `${FAILED_STAGES[stage]} failed`;
+  if (cause === 'worker_unavailable') return 'Backup worker unavailable';
+  if (cause === 'worker_busy') return 'A previous backup is still in progress';
+  if (cause === 'worker_timeout') return 'Backup worker did not finish in time';
+  if (cause.startsWith('d1_http_')) return `Cloudflare check returned HTTP ${cause.slice(8)}`;
+  if (cause === 'd1_unreachable') return 'Cloudflare backup check could not reach NoticeOS';
+  return `Cloudflare database backup · ${d1FailureLabel(cause.slice(3) as D1Failure, provider)}`;
 }
 export function backupFolder(value: unknown): string | null {
   return typeof value === 'string' && value.length <= 2048 && /^(?:\/|[A-Za-z]:[\\/])/.test(value)

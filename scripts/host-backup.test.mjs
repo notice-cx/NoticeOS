@@ -12,6 +12,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { runBackup, backupRunOutcome, hostBackupFile, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
+import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
 import { jobRunPostBody } from './job-runs.mjs';
 import { runJobLane } from './runner/job-record.mjs';
 import { createWorkflowRecorder } from './workflow-trace.mjs';
@@ -743,6 +744,34 @@ test('a backup refusal records the first safe cause without writing private diag
   assert.deepEqual({ stage: result.stage, cause: result.cause }, failure);
   assert.equal(jobRunPostBody([record]).runs[0].detail, 'backup-failure:assets:d1_http_404');
   assert.doesNotMatch(JSON.stringify({ record, output }), /synthetic private response text/u);
+});
+
+test('a refused export records Cloudflare\'s status and code on the job record', async t => {
+  const f = await fixture(t);
+  const accountId = 'a'.repeat(32), databaseId = '11111111-1111-4111-8111-111111111111';
+  const selection = { version: 1, accountId, targets: [{ databaseId, asset: 'example.com' }] };
+  const failed = { version: 1, accountId, databaseId, asset: 'example.com', runId: randomUUID(), startedAt: '2026-09-09T04:00:01.000Z',
+    finishedAt: '2026-09-09T04:00:02.000Z', state: 'failed', bytes: null, sha256: null, failure: 'access_denied' };
+  const cloudflareD1 = createCloudflareD1BackupClient({ repoRoot: f.repoRoot, env: {},
+    readBootstrap: () => ({ OPERATOR_TOKEN: 'synthetic' }),
+    fetchImpl: async (_url, init) => init.method === 'GET'
+      ? Response.json({ accountId, accountMismatch: false, selection, receipts: [] })
+      : Response.json(failed, { headers: { [D1_PROVIDER_STATUS_HEADER]: '403', [D1_PROVIDER_CODE_HEADER]: '10000' } }) });
+  const { result, record } = await recordedRun(f, { cloudflareD1 });
+  assert.deepEqual({ stage: result.stage, cause: result.cause, provider: result.provider },
+    { stage: 'assets', cause: 'd1_access_denied', provider: { status: 403, code: 10000 } });
+  assert.equal(jobRunPostBody([record]).runs[0].detail, 'backup-failure:assets:d1_access_denied:403:10000');
+});
+
+test('a failed run from a worker that names no cause records the failed part from its own evidence', () => {
+  const backup = { version: 1, startedAt: '2026-09-09T04:00:00.000Z', finishedAt: '2026-09-09T04:00:25.000Z', complete: false,
+    local: { path: null, context: 'backup-worker', status: 'blocked' }, offsite: { path: null, context: 'backup-worker', status: 'blocked' },
+    parts: ['postgres', 'r2', 'taskHub', 'assets', 'history', 'recovery'].map(id => ({ id, status: id === 'assets' ? 'failed' : 'completed',
+      copied: id === 'assets' ? 0 : 1, expected: 1, targets: [], totalTargets: 0 })) };
+  assert.deepEqual(backupRunOutcome({ ok: false, detail: 'Asset databases: failed.', backup }), { outcome: 'failed', detail: 'backup-failure:assets:stage_failed' });
+  assert.deepEqual(backupRunOutcome({ ok: false, detail: 'Asset databases: failed.' }), { outcome: 'failed', detail: null });
+  assert.deepEqual(backupRunOutcome({ ok: false, stage: 'assets', cause: 'd1_access_denied', provider: { status: 'private' }, backup }),
+    { outcome: 'failed', detail: 'backup-failure:assets:d1_access_denied' });
 });
 
 test('a complete operation copies all physical stores, instructions and handoff, and records success', async (t) => {

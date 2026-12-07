@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Check, Loader2, TriangleAlert } from 'lucide-react';
-import { D1_FAILURE_LABELS, type D1Database, type D1Receipt } from '@noticeos/contract/cloudflare-d1';
+import { d1FailureLabel, type D1Database, type D1Receipt } from '@noticeos/contract/cloudflare-d1';
 import { useTowerApi, useBrowserRuntime } from '@/lib/browser-context';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
@@ -47,7 +47,8 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
         const saved = await api.exportD1Database(status.data.accountId, target.databaseId);
         setReceipts(current => ({ ...current, [target.databaseId]: saved }));
       }
-      await onChanged();
+      // The status carries what Cloudflare answered for a failed export.
+      await Promise.all([onChanged(), status.refetch()]);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : 'Backup not started · try again');
       await status.refetch();
@@ -62,6 +63,7 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
       <legend className="mb-3 text-sm font-medium">{nightly ? 'Nightly D1 backups' : 'D1 databases'}</legend>
       {databases.map(database => {
         const saved = receipts[database.id]; const active = running === database.id;
+        const provider = status.data.receipts.find(row => row.databaseId === database.id && row.latest?.runId === saved?.runId)?.provider;
         return <div key={database.id} className="flex min-w-0 flex-col gap-2 rounded-md border p-3" data-subject={`database:${database.id}`}>
           <label className="flex min-w-0 items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={Object.hasOwn(picked, database.id)} onChange={event => setPicked(current => {
@@ -75,7 +77,7 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
             {[...names].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select> : null}
           {active || saved ? <StateChip subject={`database:${database.id}`} tone={active || saved?.state === 'running' ? 'neutral' : saved?.state === 'complete' ? 'affirmative' : 'critical'}
-            label={active || saved?.state === 'running' ? 'Exporting' : saved?.state === 'complete' ? 'Export stored' : saved?.failure ? D1_FAILURE_LABELS[saved.failure] : 'Export failed'}
+            label={active || saved?.state === 'running' ? 'Exporting' : saved?.state === 'complete' ? 'Export stored' : saved?.failure ? d1FailureLabel(saved.failure, provider) : 'Export failed'}
             glyph={active ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : saved?.state === 'complete' ? <Check className="size-3" /> : <TriangleAlert className="size-3" />} /> : null}
         </div>;
       })}
