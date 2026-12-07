@@ -8,7 +8,7 @@ import { knownAssetIds } from './asset-registry.js';
 import type { Transaction } from '@noticeos/postgres';
 import { claimLease, releaseLease } from './integration-leases.js';
 
-export class D1BackupError extends Error { constructor(readonly code: D1Failure) { super(code); } }
+export class D1BackupError extends Error { constructor(readonly code: D1Failure, readonly provider?: D1ProviderFailure) { super(code); } }
 const EXPORT_MS = 180_000;
 const MAX_BYTES = D1_MAX_BYTES;
 const PART_BYTES = 8 * 1024 ** 2;
@@ -16,11 +16,12 @@ const PART_BYTES = 8 * 1024 ** 2;
  * write replaces the whole pointer, so it never outlives the run it describes. */
 interface Pointer { latest: D1Receipt; complete: D1Receipt | null; previous: D1Receipt | null; provider?: D1ProviderFailure }
 export interface D1Options { fetchImpl?: typeof fetch; deadlineMs?: number; pollMs?: number; maxBytes?: number; signal?: AbortSignal }
-function fail(code: D1Failure): never { throw new D1BackupError(code); }
+function fail(code: D1Failure, provider?: D1ProviderFailure): never { throw new D1BackupError(code, provider); }
 const safeFailure = (error: unknown): D1Failure => error instanceof D1BackupError ? error.code
   : error instanceof CloudflareD1Error && error.code !== 'invalid_configuration' ? error.code : 'artifact_unavailable';
 const providerFailure = (error: unknown): D1ProviderFailure | null => error instanceof CloudflareD1Error
-  ? d1ProviderFailure({ status: error.failure?.status, code: error.failure?.providerCode }) : null;
+  ? d1ProviderFailure({ status: error.failure?.status, code: error.failure?.providerCode })
+  : error instanceof D1BackupError ? error.provider ?? null : null;
 
 async function connection(env: IngestEnv): Promise<ResolvedCredential> {
   const held = await resolveCredential(env, 'cloudflare', 'store-only');
@@ -130,7 +131,8 @@ async function storeExport(env: IngestEnv, key: string, url: string, signal: Abo
   const response = await d1Bounded((options.fetchImpl ?? fetch)(url, { redirect: 'manual', signal }), signal);
   if (!response.ok || !response.body) {
     await d1Bounded(response.body?.cancel() ?? Promise.resolve(), AbortSignal.timeout(2000)).catch(() => undefined);
-    fail('provider_unavailable');
+    // The download host answers no numeric error code; its status is kept.
+    fail('provider_unavailable', response.ok ? undefined : d1ProviderFailure({ status: response.status }) ?? undefined);
   }
   const max = Math.min(MAX_BYTES, options.maxBytes ?? MAX_BYTES);
   const declared = response.headers.get('content-length');

@@ -110,6 +110,9 @@ it('keeps Cloudflare\'s status and error number beside a failed receipt until th
   expect((await d1Status(env)).receipts[0]).toEqual({ databaseId: DATABASE, latest: failed, complete: null, provider: { status: 403, code: 10000 } });
   const next = await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: exporting() });
   expect((await d1Status(env)).receipts[0]).toEqual({ databaseId: DATABASE, latest: next, complete: next });
+  const refused = await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: async input => String(input) === DOWNLOAD ? new Response(token, { status: 403 }) : complete() });
+  expect(refused).toMatchObject({ state: 'failed', failure: 'provider_unavailable' });
+  expect((await d1Status(env)).receipts[0]).toEqual({ databaseId: DATABASE, latest: refused, complete: next, provider: { status: 403 } });
 });
 it('bounds an API transport and streamed body that ignore abort', async () => {
   await connected();
