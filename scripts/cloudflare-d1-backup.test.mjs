@@ -7,7 +7,8 @@ import http from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-import { createCloudflareD1BackupClient, copyCloudflareD1, cloudflareD1FailureCause, cloudflareD1InventoryKey } from './cloudflare-d1-backup.mjs';
+import { createCloudflareD1BackupClient, copyCloudflareD1, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1InventoryKey } from './cloudflare-d1-backup.mjs';
+import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
 
 const accountId = 'a'.repeat(32), databaseId = '11111111-1111-4111-8111-111111111111';
 const target = { databaseId, asset: 'example.com' };
@@ -130,6 +131,14 @@ test('a refused or failed export names its cause without forwarding response tex
   for (const [fetchImpl, reason] of cases) {
     await assert.rejects(client(fetchImpl).exportTarget(selection, target), error => error.message.includes(`(${reason})`) && !error.message.includes(secret));
   }
+  const answered = await client(async () => Response.json(failed, { headers: { [D1_PROVIDER_STATUS_HEADER]: '403', [D1_PROVIDER_CODE_HEADER]: '10000' } }))
+    .exportTarget(selection, target).catch(error => error);
+  assert.ok(answered.message.includes('(the export ended failed access_denied; Cloudflare answered HTTP 403, code 10000)'));
+  assert.deepEqual(cloudflareD1FailureProvider(answered), { status: 403, code: 10000 });
+  const unread = await client(async () => Response.json(failed, { headers: { [D1_PROVIDER_STATUS_HEADER]: secret, [D1_PROVIDER_CODE_HEADER]: '-1' } }))
+    .exportTarget(selection, target).catch(error => error);
+  assert.ok(unread.message.includes('(the export ended failed access_denied)') && !unread.message.includes(secret));
+  assert.equal(cloudflareD1FailureProvider(unread), undefined);
   const output = path.join(os.tmpdir(), `native-d1-${randomUUID()}`);
   await assert.rejects(copyCloudflareD1({ client: client(async () => Response.json(failed)), selection, target, output }),
     error => error.message.includes('(the export ended failed access_denied)'));

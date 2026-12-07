@@ -25,6 +25,17 @@ export declare function d1Selection(value: unknown): D1Selection | null;
 export declare function storedD1Selection(fields: Record<string, string>): D1Selection | null;
 export type D1Failure = 'not_connected' | 'unreadable_connection' | 'account_mismatch' | 'invalid_selection' | 'connection_changed' | 'already_running' | 'access_denied' | 'rate_limited' | 'provider_unavailable' | 'invalid_response' | 'timeout' | 'too_large' | 'unsafe_download' | 'artifact_unavailable';
 export declare const D1_FAILURE_LABELS: Record<D1Failure, string>;
+/** The HTTP status and numeric error code Cloudflare answered a failed export
+ * with. Numbers only: provider error text can echo a credential. They travel
+ * beside the receipt, whose own keys older readers check exactly. */
+export interface D1ProviderFailure {
+    status?: number;
+    code?: number;
+}
+export declare const D1_PROVIDER_STATUS_HEADER = "x-noticeos-d1-provider-status";
+export declare const D1_PROVIDER_CODE_HEADER = "x-noticeos-d1-provider-code";
+export declare function d1ProviderFailure(value: unknown): D1ProviderFailure | null;
+export declare function d1FailureLabel(failure: D1Failure, provider?: D1ProviderFailure | null): string;
 export interface D1Receipt {
     version: 1;
     accountId: string;
@@ -44,10 +55,12 @@ export interface D1Status {
     selection: D1Selection | null;
     accountMismatch: boolean;
     databases?: D1Database[];
+    /** `provider` describes the failed `latest` receipt and no other run. */
     receipts: {
         databaseId: string;
         latest: D1Receipt | null;
         complete: D1Receipt | null;
+        provider?: D1ProviderFailure;
     }[];
 }
 export type D1Request = {

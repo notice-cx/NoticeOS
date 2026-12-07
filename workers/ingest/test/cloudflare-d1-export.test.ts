@@ -1,10 +1,10 @@
 import { createExecutionContext, env } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openWorkspaceStore } from '@noticeos/postgres';
-import { CLOUDFLARE_D1_TARGETS } from '@noticeos/contract/cloudflare-d1';
+import { CLOUDFLARE_D1_TARGETS, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, d1Receipt } from '@noticeos/contract/cloudflare-d1';
 import { connectCredential } from '../src/credential-connect.js';
 import { credentialSummary, deleteCredential, putCredential, resolveCredential, saveCloudflareSelection } from '../src/credentials.js';
-import { d1Artifact, d1Status, exportD1Database, selectD1Databases, d1DownloadUrl } from '../src/cloudflare-d1.js';
+import { d1Artifact, d1Status, exportD1Database, handleD1Request, selectD1Databases, d1DownloadUrl } from '../src/cloudflare-d1.js';
 import IngestWorker from '../src/index.js';
 import { d1Bounded, d1Api } from '../src/cloudflare-d1-client.js';
 import { asOwner, reset } from './helpers.js';
@@ -96,6 +96,20 @@ it('records sanitized failures and keeps the prior complete artifact', async () 
   expect(JSON.stringify(status)).not.toContain(token); expect(JSON.stringify(status)).not.toContain('signature');
   expect(await (await d1Artifact(env, ACCOUNT, DATABASE, original.runId)).text()).toBe(SQL);
   expect(await env.STORE.read(tx => tx.query('SELECT owner FROM noticeos.integration_leases WHERE expires_at > now()'))).toEqual([]);
+});
+it('keeps Cloudflare\'s status and error number beside a failed receipt until the next run', async () => {
+  await connected();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ errors: [{ code: 10000, message: token }] }, { status: 403 }));
+  const answer = await handleD1Request(env, { kind: 'export', accountId: ACCOUNT, databaseId: DATABASE });
+  vi.restoreAllMocks();
+  const failed = await answer.json();
+  expect(failed).toMatchObject({ state: 'failed', failure: 'access_denied' });
+  // An older backup worker refuses a receipt with a key it does not know.
+  expect(d1Receipt(failed)).toEqual(failed);
+  expect([answer.headers.get(D1_PROVIDER_STATUS_HEADER), answer.headers.get(D1_PROVIDER_CODE_HEADER)]).toEqual(['403', '10000']);
+  expect((await d1Status(env)).receipts[0]).toEqual({ databaseId: DATABASE, latest: failed, complete: null, provider: { status: 403, code: 10000 } });
+  const next = await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: exporting() });
+  expect((await d1Status(env)).receipts[0]).toEqual({ databaseId: DATABASE, latest: next, complete: next });
 });
 it('bounds an API transport and streamed body that ignore abort', async () => {
   await connected();

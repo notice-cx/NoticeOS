@@ -5,6 +5,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isBackupFailure, isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mjs';
+import { d1ProviderFailure } from '../packages/contract/src/cloudflare-d1.mjs';
 
 const FORMAT = 'noticeos-backup-request-v1';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -119,7 +120,10 @@ function resultChecked(value) {
   if (value.backup !== undefined && !isBackupRunEvidence(value.backup)) refusal();
   const failure = { stage: value.stage, cause: value.cause };
   if ((failure.stage !== undefined || failure.cause !== undefined) && (value.ok || !isBackupFailure(failure))) refusal();
-  return { ok: value.ok, detail: value.detail, ...(failure.stage === undefined ? {} : failure), ...(value.backup ? { backup: value.backup } : {}) };
+  // Unreadable provider numbers are left out; they never cost the run its verdict.
+  const provider = d1ProviderFailure(value.provider);
+  const named = provider && isBackupFailure({ ...failure, provider }) ? { ...failure, provider } : failure;
+  return { ok: value.ok, detail: value.detail, ...(failure.stage === undefined ? {} : named), ...(value.backup ? { backup: value.backup } : {}) };
 }
 
 export async function finishBackupRequest(profile, request, result, options = {}) {

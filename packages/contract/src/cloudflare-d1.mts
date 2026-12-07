@@ -38,6 +38,24 @@ export const D1_FAILURE_LABELS: Record<D1Failure, string> = {
   invalid_response: 'Export incomplete · try again', timeout: 'Export timed out · try again', too_large: 'Export exceeds the backup limit',
   unsafe_download: 'Review the export download host', artifact_unavailable: 'Backup storage unavailable · try again',
 };
+/** The HTTP status and numeric error code Cloudflare answered a failed export
+ * with. Numbers only: provider error text can echo a credential. They travel
+ * beside the receipt, whose own keys older readers check exactly. */
+export interface D1ProviderFailure { status?: number; code?: number }
+export const D1_PROVIDER_STATUS_HEADER = 'x-noticeos-d1-provider-status';
+export const D1_PROVIDER_CODE_HEADER = 'x-noticeos-d1-provider-code';
+const boundedInteger = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : undefined;
+export function d1ProviderFailure(value: unknown): D1ProviderFailure | null {
+  const row = d1Record(value);
+  const status = boundedInteger(row?.status, 100, 599), code = boundedInteger(row?.code, 0, 1_000_000_000);
+  if (status === undefined && code === undefined) return null;
+  return { ...(status === undefined ? {} : { status }), ...(code === undefined ? {} : { code }) };
+}
+export function d1FailureLabel(failure: D1Failure, provider?: D1ProviderFailure | null): string {
+  return [D1_FAILURE_LABELS[failure], provider?.status === undefined ? null : `HTTP ${provider.status}`,
+    provider?.code === undefined ? null : `Code ${provider.code}`].filter(part => part !== null).join(' · ');
+}
 export interface D1Receipt {
   version: 1; accountId: string; databaseId: string; asset: string; runId: string;
   startedAt: string; finishedAt: string | null; state: 'running' | 'complete' | 'failed';
@@ -63,7 +81,8 @@ export function d1Receipt(value: unknown): D1Receipt | null {
 export interface D1Status {
   accountId: string; selection: D1Selection | null; accountMismatch: boolean;
   databases?: D1Database[];
-  receipts: { databaseId: string; latest: D1Receipt | null; complete: D1Receipt | null }[];
+  /** `provider` describes the failed `latest` receipt and no other run. */
+  receipts: { databaseId: string; latest: D1Receipt | null; complete: D1Receipt | null; provider?: D1ProviderFailure }[];
 }
 export type D1Request = { kind: 'status' | 'databases' }
   | { kind: 'select'; selection: D1Selection }

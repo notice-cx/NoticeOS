@@ -8,20 +8,24 @@ import { createGzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { BACKUP_APP_ORIGIN, privateBackupFile } from './container-backup-profile.mjs';
 import { doorFromEnv } from './ingest-door.mjs';
-import { CLOUDFLARE_D1_BACKUP_PATH, D1_FAILURE_LABELS, D1_MAX_BYTES, cloudflareAccountId, d1Record, d1Receipt, d1Selection } from '../packages/contract/src/cloudflare-d1.mjs';
+import { CLOUDFLARE_D1_BACKUP_PATH, D1_FAILURE_LABELS, D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1ProviderFailure, d1Record, d1Receipt, d1Selection } from '../packages/contract/src/cloudflare-d1.mjs';
 
 class Unavailable extends Error {
-  constructor(reason, backupCause) {
+  constructor(reason, backupCause, backupProvider) {
     super(`Cloudflare D1 backup unavailable (${reason}); the previous complete set is preserved.`);
     this.backupCause = backupCause;
+    this.backupProvider = backupProvider;
   }
 }
 class TimedOut extends Error {}
 // A reason is built only from fixed words, an HTTP status, an error code or
 // the app's own error token, so a refusal never carries response or error text.
-const unavailable = (reason, cause) => new Unavailable(reason, cause);
-const refuse = (reason, cause) => { throw unavailable(reason, cause); };
+const unavailable = (reason, cause, provider) => new Unavailable(reason, cause, provider);
+const refuse = (reason, cause, provider) => { throw unavailable(reason, cause, provider); };
 export const cloudflareD1FailureCause = error => error instanceof Unavailable ? error.backupCause : undefined;
+/** Cloudflare's HTTP status and error code for a refused export, when the app reported them. */
+export const cloudflareD1FailureProvider = error => error instanceof Unavailable ? error.backupProvider : undefined;
+const headerInteger = value => typeof value === 'string' && /^\d{1,10}$/u.test(value) ? Number(value) : undefined;
 const errorToken = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,39}$/u.test(value) ? value : null;
 const d1Cause = (status, token) => typeof token === 'string' && Object.hasOwn(D1_FAILURE_LABELS, token) ? `d1_${token}`
   : status >= 400 && status <= 599 ? `d1_http_${status}` : 'd1_invalid_response';
@@ -127,7 +131,11 @@ export function createCloudflareD1BackupClient({ repoRoot, transport, env = proc
       }
       if (!response.ok) refuse(`the export answered ${response.status}${errorToken(value?.error) ? ` ${errorToken(value.error)}` : ''}`, d1Cause(response.status, value?.error));
       const receipt = d1Receipt(value);
-      if (receipt && receipt.state !== 'complete') refuse(`the export ended ${receipt.state}${errorToken(receipt.failure) ? ` ${errorToken(receipt.failure)}` : ''}`, d1Cause(response.status, receipt.failure));
+      if (receipt && receipt.state !== 'complete') {
+        const provider = d1ProviderFailure({ status: headerInteger(response.headers.get(D1_PROVIDER_STATUS_HEADER)), code: headerInteger(response.headers.get(D1_PROVIDER_CODE_HEADER)) });
+        const answered = provider ? `; Cloudflare answered ${[provider.status === undefined ? null : `HTTP ${provider.status}`, provider.code === undefined ? null : `code ${provider.code}`].filter(Boolean).join(', ')}` : '';
+        refuse(`the export ended ${receipt.state}${errorToken(receipt.failure) ? ` ${errorToken(receipt.failure)}` : ''}${answered}`, d1Cause(response.status, receipt.failure), provider ?? undefined);
+      }
       if (!receipt || receipt.accountId !== checked.accountId || receipt.databaseId !== target.databaseId || receipt.asset !== target.asset) {
         refuse('the export answered a receipt for another target');
       }

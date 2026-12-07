@@ -299,7 +299,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
       {failed ? <section aria-label="Run failure" className="space-y-3 rounded-lg border border-error/40 p-4">
         <h2 className="text-base font-semibold">{failureLabel}</h2>
         <p className="text-sm">{failedStep?.summary || retainedFailure?.summary || 'No failure reason was recorded for this run.'}</p>
-        {retainedFailure && <div className="space-y-1"><p className="text-xs font-medium text-muted-foreground">Next step</p><p className="text-sm">{retainedFailure.action}</p></div>}
+        {retainedFailure?.action && <div className="space-y-1"><p className="text-xs font-medium text-muted-foreground">Next step</p><p className="text-sm">{retainedFailure.action}</p></div>}
         {failedStep?.output?.fields.filter(field => ['reason', 'nextAction'].includes(field.key) && field.value !== failedStep.summary).map(field => <div key={field.key} className="space-y-1">
           <p className="text-xs font-medium text-muted-foreground">{field.label}</p><p className="break-words text-sm">{String(field.value)}</p>
         </div>)}

@@ -133,6 +133,19 @@ it('shows a stored export failure on its database and preserves the saved select
   await screen.findByText('Review D1 export permission');
   expect(screen.getByRole('checkbox', { name: 'Example database' })).toBeChecked();
 });
+it('shows what Cloudflare answered only for the failed run it belongs to', async () => {
+  const failed = { ...receipt, state: 'failed' as const, bytes: null, sha256: null, failure: 'access_denied' as const };
+  const held = { ...initial, selection: { version: 1 as const, accountId, targets: [{ databaseId, asset: 'example.com' }] } };
+  const read = vi.spyOn(api, 'fetchD1Status').mockResolvedValue({ ...held, receipts: [{ databaseId, latest: failed, complete: null, provider: { status: 403, code: 10000 } }] });
+  vi.spyOn(api, 'saveD1Selection').mockResolvedValue(initial);
+  vi.spyOn(api, 'exportD1Database').mockResolvedValue({ ...failed, runId: crypto.randomUUID(), failure: 'timeout' });
+  panel();
+  await screen.findByText('Review D1 export permission · HTTP 403 · Code 10000');
+  read.mockResolvedValue({ ...held, receipts: [{ databaseId, latest: failed, complete: null, provider: { status: 403, code: 10000 } }] });
+  fireEvent.click(screen.getByRole('button', { name: 'Back up selected' }));
+  await screen.findByText('Export timed out · try again');
+  expect(screen.queryByText(/HTTP 403/)).toBeNull();
+});
 it('requires explicit remapping after account change and disables effects for a reader', async () => {
   vi.spyOn(api, 'fetchD1Status').mockResolvedValue({ ...initial, accountMismatch: true, selection: { version: 1, accountId: 'b'.repeat(32), targets: [{ databaseId, asset: 'example.com' }] } });
   const save = vi.spyOn(api, 'saveD1Selection').mockResolvedValue(initial);
