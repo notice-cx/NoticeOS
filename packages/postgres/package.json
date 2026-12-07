@@ -67,12 +67,12 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
-    "@better-auth/core": "1.7.28",
-    "@better-auth/kysely-adapter": "1.7.28",
-    "@better-auth/oauth-provider": "1.7.28",
+    "@better-auth/core": "1.7.29",
+    "@better-auth/kysely-adapter": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
     "@noticeos/contract": "workspace:*",
-    "better-auth": "1.7.28",
-    "jose": "6.2.18",
+    "better-auth": "1.7.29",
+    "jose": "6.2.19",
     "kysely": "0.29.9",
     "pg": "8.23.1"
   }
