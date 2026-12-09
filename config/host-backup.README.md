@@ -102,9 +102,9 @@ their assets in **Integrations → Cloudflare**; standalone and protected
 Compose backups include those saved targets automatically. SQL is verified
 and streamed into gzip at `asset-databases/<asset>/<database>.sql.gz`, with
 hashes and a REST import pointer in `<database>.receipt.json` beside it.
-`<database>` is the database's name at Cloudflare, or its id when no name is
-saved yet or another selected database of the asset has the same name
-([what is backed up](../docs/operate/backups-and-restore.md#what-is-backed-up)). A missing bootstrap
+`<database>` is made from the database's saved name, or is the database's id:
+[Asset database file names](../docs/operate/backups-and-restore.md#asset-database-file-names)
+gives the rule. A missing bootstrap
 credential, unavailable Worker, changed selection or failed target prevents
 complete-set publication; only an explicitly disconnected account or empty
 selection skips native capture. Setup, query-blocking impact and production

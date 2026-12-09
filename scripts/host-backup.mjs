@@ -35,15 +35,18 @@ const ASSET_DATABASES_DIR = 'asset-databases';
 const FOLDER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/u;
 
 /** Each selected database's file name without its extension: the database's
- * saved name, or its id when no name is saved or another selected database of
- * the same asset has the same name. Names compare without case: a sync folder
- * may not tell `Shop` from `shop`. */
+ * saved name as a file name, or its id. The id is used when no name is saved,
+ * when another selected database of the same asset has the same file name, and
+ * when the file name is a selected database's id, which that database may need.
+ * File names compare without case: a sync folder may not tell `Shop` from `shop`. */
 function databaseFileStems(targets, names) {
   const named = target => cloudflareD1FileStem(names.get(target.databaseId));
   const key = target => `${target.asset}/${named(target).toLowerCase()}`;
+  const ids = new Set(targets.map(target => target.databaseId.toLowerCase()));
   const shared = new Map();
   for (const target of targets) if (named(target)) shared.set(key(target), (shared.get(key(target)) ?? 0) + 1);
-  return new Map(targets.map(target => [target.databaseId, named(target) && shared.get(key(target)) === 1 ? named(target) : target.databaseId]));
+  const usable = target => named(target) && shared.get(key(target)) === 1 && !ids.has(named(target).toLowerCase());
+  return new Map(targets.map(target => [target.databaseId, usable(target) ? named(target) : target.databaseId]));
 }
 
 const LABELS = {
@@ -754,9 +757,8 @@ ${tasksInNtasks
   - \`<database>.sql.gz\` and \`<database>.receipt.json\`, for a Cloudflare D1 database selected in
     Integrations: the verified native export and its receipt with the account, database and asset,
     SQL/compressed byte counts and SHA-256 hashes, and the D1 REST import pointer. \`<database>\` is
-    the database's name with characters other than letters, digits, dots, hyphens and underscores
-    replaced by hyphens. It is the database's id when no name is saved yet, or when another selected
-    database of the asset has the same name.
+    made from the database's saved name, or is the database's id: read \`receipt.databaseId\`,
+    \`receipt.asset\` and \`databaseName\` in the receipt to identify the database, not the file name.
   - \`*.sql.gz\` from an explicitly configured asset \`backup:prod\` task, under the names the task gave them.
 - \`history/\`, when configured: every generation published at snapshot start and
   all referenced Parquet files, including held table datasets. \`custody.json\`

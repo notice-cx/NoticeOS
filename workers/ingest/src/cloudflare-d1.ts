@@ -72,8 +72,9 @@ async function readPointer(env: IngestEnv, account: string, database: string): P
  * backup's file, so an export never fails on it. */
 async function databaseName(held: ResolvedCredential, database: string, options: D1Options): Promise<string | undefined> {
   try {
-    const limit = AbortSignal.timeout(5_000);
-    const listed = await d1Bounded(listD1Databases(held.fields, options.fetchImpl), options.signal ? AbortSignal.any([options.signal, limit]) : limit);
+    const limit = AbortSignal.timeout(5_000), signal = options.signal ? AbortSignal.any([options.signal, limit]) : limit;
+    // The signal also cancels the list's own requests; the bound covers a transport that ignores it.
+    const listed = await d1Bounded(listD1Databases(held.fields, options.fetchImpl, signal), signal);
     const name = listed.find(row => row.id === database)?.name;
     return d1DatabaseName(name) ? name : undefined;
   } catch { return undefined; }

@@ -26,7 +26,7 @@ One backup run captures every store of the installation into a dated folder, `.l
 | `RESTORE.md` | Generated instructions: what the set is, how each part went, how to restore it |
 | `backup.json` | The completeness record, written last |
 
-`<database>` is the database's name at Cloudflare, with each run of characters other than letters, digits, dots, hyphens and underscores replaced by one hyphen. It is the database's id when no name is saved yet, or when another selected database of the same asset has the same name. NoticeOS saves the name after a database's first completed export, so that export is named by the id and the next one by the name.
+`<database>` follows the rule under [Asset database file names](#asset-database-file-names).
 
 A set saved before these names holds the same parts under earlier names:
 
@@ -38,6 +38,25 @@ A set saved before these names holds the same parts under earlier names:
 | `asset-databases/<asset>/` | `assets/<asset>/`, and `cloudflare-d1/<account>/<database id>/` holding `export.sql.gz` and `receipt.json` |
 
 Each part is consistent on its own, not as one transaction across all of them. One part's failure never stops the others from being attempted, but only a complete set counts as a successful backup.
+
+### Asset database file names
+
+A Cloudflare D1 database's export is `<database>.sql.gz`. NoticeOS makes `<database>` from the name it saved for the database:
+
+1. Each run of characters other than the letters A to Z and a to z, digits, dots, hyphens and underscores becomes one hyphen, and repeated hyphens become one. `Blog posts (prod)` becomes `Blog-posts-prod`, `a--b` becomes `a-b`, and `café` becomes `caf`.
+2. Hyphens and dots at the start and the end are removed.
+3. The result is cut to 80 characters.
+
+The file is named by the database's id instead in each of these cases:
+
+- No name is saved for the database.
+- Nothing is left of the name after the steps above.
+- Another selected database of the same asset gets the same file name, compared without case. `a b` and `a-b` both become `a-b`, so both files are named by id.
+- The file name is the id of a selected database.
+
+NoticeOS saves a database's name once, after its first completed export, and does not read it from Cloudflare again. That first export is therefore named by the id and later ones by the saved name, and a database renamed at Cloudflare keeps its file name.
+
+`<database>.receipt.json` identifies the export whatever its file name: `receipt.databaseId` holds the database's id, `receipt.asset` the asset's id, `gzip.file` the export's file name, and `databaseName` the saved name as Cloudflare gave it.
 
 ### When it runs
 

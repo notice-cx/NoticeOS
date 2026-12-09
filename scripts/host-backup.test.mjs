@@ -149,15 +149,16 @@ test('native D1 backups cover every selected target with gzip and restore custod
     assert.match(await fs.readFile(path.join(base, 'RESTORE.md'), 'utf8'), /Native D1:/);
   }
 });
-test('a native D1 export takes its database\'s saved name, and its id without one or when the asset has two of that name', async t => {
-  const f = await fixture(t), native = nativeFixture(['shop.example', 'shop.example', 'shop.example', 'blog.example']);
-  const [orders, sameName, unnamed, posts] = native.selection.targets.map(target => target.databaseId);
-  const names = new Map([[orders, 'Orders'], [sameName, 'orders'], [posts, 'Blog posts (prod)']]);
+test('a native D1 export takes its database\'s saved name, and its id without one, when the asset has two of that name, or when the name is a selected database\'s id', async t => {
+  const f = await fixture(t), native = nativeFixture(['shop.example', 'shop.example', 'shop.example', 'blog.example', 'blog.example', 'blog.example']);
+  const [orders, sameName, unnamed, posts, namedAsAnId, unnamedOwner] = native.selection.targets.map(target => target.databaseId);
+  const names = new Map([[orders, 'Orders'], [sameName, 'orders'], [posts, 'Blog posts (prod)'], [namedAsAnId, unnamedOwner.toUpperCase()]]);
   const result = await f.run({ cloudflareD1: { ...native.client, databaseNames: () => names } });
   assert.equal(result.ok, true, result.detail);
   const files = async asset => (await fs.readdir(path.join(f.destination, 'asset-databases', asset))).sort();
-  assert.deepEqual(await files('shop.example'), [orders, sameName, unnamed].flatMap(id => [`${id}.receipt.json`, `${id}.sql.gz`]).sort());
-  assert.deepEqual(await files('blog.example'), ['Blog-posts-prod.receipt.json', 'Blog-posts-prod.sql.gz']);
+  const byId = ids => ids.flatMap(id => [`${id}.receipt.json`, `${id}.sql.gz`]);
+  assert.deepEqual(await files('shop.example'), byId([orders, sameName, unnamed]).sort());
+  assert.deepEqual(await files('blog.example'), ['Blog-posts-prod.receipt.json', 'Blog-posts-prod.sql.gz', ...byId([namedAsAnId, unnamedOwner])].sort());
   const receipt = JSON.parse(await fs.readFile(path.join(f.destination, 'asset-databases/blog.example/Blog-posts-prod.receipt.json'), 'utf8'));
   assert.equal(receipt.databaseName, 'Blog posts (prod)');
   assert.equal(receipt.gzip.file, 'Blog-posts-prod.sql.gz');

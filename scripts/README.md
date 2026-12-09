@@ -622,12 +622,10 @@ distinguishes a set, the run, the handoff and restore verification.
   a folder named by the asset's id. Approved `assetBackups` entries run each
   checkout's fingerprinted `backup:prod` task into `*.sql.gz` there, and each
   Cloudflare D1 target from **Integrations** exports into `<database>.sql.gz`
-  with `<database>.receipt.json` beside it. `<database>` is the database's name
-  at Cloudflare with each run of characters other than letters, digits, dots,
-  hyphens and underscores replaced by one hyphen; it is the database's id when
-  no name is saved yet or another selected database of the asset has the same
-  name. The app saves the name after a database's first completed export
-  ([setup and task contract](../config/host-backup.README.md#asset-production-exports)).
+  with `<database>.receipt.json` beside it. `<database>` is made from the
+  database's saved name, or is the database's id
+  ([asset database file names](../docs/operate/backups-and-restore.md#asset-database-file-names);
+  [setup and task contract](../config/host-backup.README.md#asset-production-exports)).
 - **Earlier names:** a set saved before these names holds
   `postgres/noticeos.dump`, the folder `r2/` with the stored files unpacked,
   `ntasks/backup.json`, `assets/<asset>/*.sql.gz` and
