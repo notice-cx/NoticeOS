@@ -54,7 +54,7 @@ The file is named by the database's id instead in each of these cases:
 - Another selected database of the same asset gets the same file name, compared without case. `a b` and `a-b` both become `a-b`, so both files are named by id.
 - The file name is the id of a selected database.
 
-NoticeOS saves a database's name once, after its first completed export, and does not read it from Cloudflare again. That first export is therefore named by the id and later ones by the saved name, and a database renamed at Cloudflare keeps its file name.
+NoticeOS reads a database's name from Cloudflare's database list after an export of that database completes with no name saved, and saves it. A backup run reads the saved names before it exports any database, so a database's first export is named by its id. A read that fails, is cancelled or does not list the database leaves the name unsaved: the next export is also named by the id, and NoticeOS reads the name again after it. Once a name is saved, NoticeOS does not read it from Cloudflare again, so a database renamed at Cloudflare keeps its file name. A database with a saved name is still named by its id in the last three cases above.
 
 `<database>.receipt.json` identifies the export whatever its file name: `receipt.databaseId` holds the database's id, `receipt.asset` the asset's id, `gzip.file` the export's file name, and `databaseName` the saved name as Cloudflare gave it.
 
