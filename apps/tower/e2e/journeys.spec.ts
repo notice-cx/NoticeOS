@@ -1,9 +1,9 @@
 import { writeFile } from "node:fs/promises";
-import { formatSeriesDate } from "../src/lib/format";
+import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import { WALL_WIDGET_MIN_PX, wallWidgetHeightIsGiven } from "../src/lib/wall-editor";
 import type { Locator, Page } from "@playwright/test";
 import { BUILT_APP, test, expect } from "./journey-test";
-import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
+import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
 import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mjs";
 import { WALL_PRESETS, wallLayoutWidgets, type WallConfig } from "../../../scripts/wall-layout.mjs";
 import { WALL_FEED_POLL_MS, WALL_FEED_TV_ROWS, type WallFeedPayload } from "@shared/wall-feed";
@@ -3353,6 +3353,98 @@ test("Home guides a new asset to its first number, then becomes the dashboard", 
   await page.goto(`/assets/${JOURNEY_ASSET}`);
   await expect(page.locator('[data-overview-chart="search"]').filter({ hasText: "Search clicks" })).toBeVisible();
   await assertNoPageOverflow(page);
+});
+
+test("Home on seeded data shows money, waiting decisions and what is broken", { tag: PR_SMOKE }, async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await addAssetByApi(page);
+  const seeded = await page.request.post("/__journey/revenue-history");
+  expect(seeded.ok()).toBe(true);
+  const seed = (await seeded.json()) as { today: string; through: string; days: { date: string; amountMinor: number }[] };
+  expect((await page.request.post("/__journey/task-source")).ok()).toBe(true);
+  expect((await page.request.post("/__journey/uptime?status=503&minutesAgo=5")).ok()).toBe(true);
+
+  const monthSoFar = seed.days
+    .filter((day) => day.date.startsWith(seed.today.slice(0, 7)) && day.date <= seed.through)
+    .reduce((sum, day) => sum + day.amountMinor, 0) / 100;
+
+  await page.goto("/");
+  await expect(page.locator("[data-first-run]")).toHaveCount(0);
+
+  const moneyFigure = page.locator("[data-money-hero] [data-money-figure]");
+  await expect(moneyFigure).toBeVisible();
+  await expect(moneyFigure).toContainText(formatUsd(monthSoFar));
+
+  const decisions = page.locator("[data-decision-queue]");
+  await expect(decisions).toBeVisible();
+  const approvalItem = decisions.locator('[data-queue-item="jt-approve"]');
+  await expect(approvalItem).toBeVisible();
+  await expect(decisions.locator('[data-queue-item="jt-review"]')).toBeVisible();
+
+  const broken = page.locator("[data-incident-list]");
+  await expect(broken).toBeVisible();
+  const errorRow = broken.locator('[data-incident][data-state="error"]').first();
+  await expect(errorRow).toBeVisible();
+  await assertNoPageOverflow(page);
+
+  await approvalItem.locator("a").click();
+  await expect(page).toHaveURL(/\/tasks\/jt-approve$/);
+  await page.goto("/");
+  await errorRow.locator("a").click();
+  await expect(page).toHaveURL(new RegExp(`/assets/${JOURNEY_ASSET.replace(".", "\\.")}`));
+  expect(pageErrors).toEqual([]);
+});
+
+test("an asset opens from the portfolio, reads a figure and files a task from a finding", { tag: PR_SMOKE }, async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await addAssetByApi(page);
+  expect((await page.request.post("/__journey/revenue-history")).ok()).toBe(true);
+  expect((await page.request.post("/__journey/ntasks")).ok()).toBe(true);
+  expect((await page.request.post("/__journey/task-source")).ok()).toBe(true);
+  expect((await page.request.post("/__journey/finding")).ok()).toBe(true);
+
+  await page.goto("/assets");
+  const assetRow = page.locator(`[data-portfolio-row="${JOURNEY_ASSET}"]`).first();
+  await expect(assetRow).toBeVisible();
+  await assertNoPageOverflow(page);
+  await assetRow.locator("a").first().click();
+  await expect(page).toHaveURL(new RegExp(`/assets/${JOURNEY_ASSET.replace(".", "\\.")}$`));
+
+  const numbers = page.locator("[data-overview-numbers]");
+  await expect(numbers).toBeVisible();
+  const moneyMeasure = numbers.locator('[data-measure="money"]');
+  const peopleMeasure = numbers.locator('[data-measure="people"]');
+  await expect(moneyMeasure.locator("[data-stat-figure]")).toContainText(/^\$[\d,]+$/);
+  await expect(peopleMeasure.locator("[data-stat-figure]")).toContainText(/^[\d,]+$/);
+  await expect(moneyMeasure).toHaveAttribute("aria-pressed", "true");
+  await peopleMeasure.click();
+  await expect(peopleMeasure).toHaveAttribute("aria-pressed", "true");
+  await expect(numbers.locator("[data-surface-hero]")).toBeVisible();
+
+  const finding = page.locator(`[data-finding-row="${JOURNEY_FINDING_KEY}"]`);
+  await expect(finding).toBeVisible();
+  await finding.getByRole("button", { name: /^File task for / }).click();
+  const composer = page.getByRole("dialog", { name: "File a task" });
+  await expect(composer).toBeVisible();
+  await expect(composer.locator('[data-composer-linked="finding"]')).toBeVisible();
+  const prefilledTitle = await composer.getByLabel("Title").inputValue();
+  expect(prefilledTitle.length).toBeGreaterThan(0);
+  await composer.locator("[data-composer-submit]").click();
+  await expect(composer).toHaveCount(0);
+  await expect(page.locator("[data-sonner-toast]").filter({ hasText: /^Filed jt-f/ })).toBeVisible();
+
+  const state = (await (await page.request.get("/__journey/status")).json()) as {
+    tasks: { id: string; title: string; metadata: Record<string, unknown> | null }[];
+  };
+  const created = state.tasks.find((row) => row.title === prefilledTitle);
+  expect(created).toBeDefined();
+  expect(created!.id).toMatch(/^jt-f/u);
+  expect(created!.metadata).toMatchObject({ noticeos_kind: "finding", noticeos_key: JOURNEY_FINDING_KEY });
+
+  await assertNoPageOverflow(page);
+  expect(pageErrors).toEqual([]);
 });
 
 test("a one-asset install hides redundant comparisons and filters with one choice", async ({ page }) => {
