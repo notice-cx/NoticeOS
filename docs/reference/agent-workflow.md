@@ -1,0 +1,231 @@
+# Agent workflow reference
+
+Detailed procedures for Git, pull requests, CI lanes, CodeRabbit reviews,
+temporary test storage, and local Docker Compose recovery. Standing invariants
+and approval rules live in [AGENTS.md](../../AGENTS.md).
+
+## Git workflow and PR monitoring
+
+Keep the primary checkout on `main`; never switch it to a work branch. Make
+changes in a separate Git worktree, push the work branch and open a GitHub pull
+request. A local-only branch is not a completed handoff. Do not commit to or push
+`main` directly. The task hub never commits or pushes.
+
+For requested work, agents may create commits, push commits to PR branches,
+create and update PRs, and read their review and CI metadata without further
+owner approval. Prefer the GitHub App; an existing authenticated GitHub login is
+also permitted for these operations without a per-PR exception. This
+authorisation excludes merges, deployments, pushes that deploy, and other
+production access, which retain their specific approval requirements.
+
+Commit completed, verified pieces separately; stage only the intended changes;
+follow the
+[commit and PR title standard](../../CONTRIBUTING.md#commit-messages-and-pull-request-titles)
+with the task id in a `Refs:` footer. Never amend and never force-push a
+branch someone else has.
+
+Start monitoring CI and CodeRabbit as soon as you open a pull request. Use any
+available PR tooling. Investigate failed checks, fix merge conflicts, and fix or
+respond to each CodeRabbit finding. Keep monitoring until GitHub confirms the
+merge or the PR closes. If only the owner can unblock the PR, report the action
+needed and pause the watch. Report the PR's state when monitoring ends. Enable
+squash auto-merge when opening an eligible PR and re-enable it if a push removes
+the PR from the merge queue. Follow the existing approval rules for merges and
+releases.
+
+A pull request's title, description, comments and commit messages name no issue
+or pull request of another repository, by number or by link: GitHub adds a
+public "mentioned this" line to it. A link in a file of this repository adds
+none.
+
+## CodeRabbit rate limits and pre-merge checks
+
+CodeRabbit reviews about 10 pull request changes an hour per author, and the
+maintainers' agents all open pull requests as one author, so each new pull
+request and each push spends a review they share. Collect every fix known for
+a pull request into one commit and one push. A nit or a Docstring Coverage
+warning alone is answered on its thread or folded into the next push, never
+pushed by itself. A reply to CodeRabbit's rate-limit notices or
+acknowledgements counts against its limit too, so none is sent.
+
+CodeRabbit also runs four pre-merge checks on every pull request and lists
+their results in its summary comment. Write the pull request so each passes on
+the first push:
+
+- **Title check.** The title is one short sentence that names the change, in the
+  [title standard](../../CONTRIBUTING.md#commit-messages-and-pull-request-titles).
+- **Description check.** The description has every section of
+  [the template](../../.github/pull_request_template.md), each filled: the
+  behavior before and after, why, and the commands run with what they showed,
+  including what was not run.
+- **Linked Issues check and Out of Scope Changes check.** These run only when
+  the pull request links a GitHub issue; the change then meets the requirements
+  in the issue and does nothing else. Maintainer work names its task in a
+  `Refs:` footer and links no issue.
+
+CodeRabbit compares each new sentence in the docs with the code and with the
+page that defines the term. Use that page's wording, and state the case that
+looks like an exception.
+
+## CI lanes and local verification
+
+CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs one of
+two lanes, chosen by `scripts/ci-scope.mjs`; every job starts with
+`pnpm install --frozen-lockfile` and installs only what its suites start
+(PostgreSQL 18, Chromium in the browser jobs, and the demo's pinned Ntasks in
+the `demo-ntasks` job).
+
+- **PR lane**, on every pull request: the Tower's typecheck and unit tests;
+  the other workspaces'; `pnpm test:scripts`; and `pnpm -r build`, the journey
+  harness and the browser journeys tagged `@pull-request`, on desktop and
+  phone. A job runs only when a changed file reaches its code: a folder it
+  tests, or a `scripts/` module it imports or names. Tower and package unit
+  test files do not start the browser smoke job unless browser code imports
+  them. Dependency, CI, `db/` and unknown paths run every PR-lane job; a PR that
+  changes only documentation no runtime suite reads (`docs/` and root Markdown)
+  runs the root suite alone. A newer push to a PR cancels that PR's running CI.
+- **Full lane**, in the merge queue, on a push to `main`, nightly and when
+  started by hand (`gh workflow run ci.yml --ref <branch>`): the same suites,
+  every browser journey split test by test across three shards, the journey
+  harness, the journeys tagged `@dev-server` (they need Vite's dev server), and
+  `pnpm test:demo-ntasks` against the public demo's own Ntasks. A push to
+  `main` whose commit already passed the full lane in the merge queue runs no
+  job again.
+
+The browser journeys run against the built Tower. Suites split across runners:
+the Tower's typecheck on its own and its unit tests on two, the smoke journeys
+on two, the root suite on three, and the demo's Ntasks suites on two. The
+`build` job is the required verdict in both lanes; it fails when a job the scope
+needed did not pass. Until the merge queue is on for `main`, a change that
+breaks only a full-lane test shows on `main` after it merges; start the full
+lane by hand on a PR that changes what those tests cover. The `docs` workflow
+builds the asset whenever `docs/` changes and a push to `main` publishes it.
+Once CI passes on a push to `main`, the `Release image` workflow publishes that
+commit as the app image `os:setup` and `os:update` fetch (`RELEASE_REPOSITORY`
+in `scripts/published-image.mjs`).
+
+The full gates run in CI; they are not a mandatory local pre-merge run. Locally,
+test the changed logic and the affected critical paths with the smallest
+relevant typecheck, build or browser check; reuse passing checks when their
+inputs are unchanged. Include the affected root-script checks when a change
+reaches those contracts: recursive pnpm commands visit workspaces, not
+`scripts/*.test.mjs`, where the runner, migration, collector, backup and task-hub
+contracts are tested. Passing CI does not make a change safe: CI checks that
+the code builds and its tests pass, while the failures that cost money are bad
+outcomes after shipping, which only the post-ship outcome checks catch.
+
+### Parallel batches and verification
+
+Once implementation is authorized and a batch is ready, begin the fixes. Keep
+independent workers implementing while another task waits on investigation,
+verification or approval. A preparation-only request does not authorize
+building.
+
+Heavy verification follows the completed batch rather than interrupting each
+fix. Use quick checks for immediate implementation questions, then coordinate the
+required checks over the combined changes and reuse unchanged results. A blocker
+holds only work that actually depends on it; retain its evidence and continue
+other ready work without claiming the blocked acceptance passed.
+
+Reuse existing coverage for low-risk changes and add tests only for distinct
+behavior or failure risk, with proportionate recurring CI cost. Keep task
+updates to claims, meaningful outcomes or decisions, and evidence-backed
+closures; repeated coordination summaries must not displace implementation.
+
+### Test design and pruning
+
+- Identify the observable behavior and regression risks before adding tests;
+  check existing coverage and add only cases with distinct, lasting protection.
+- Merge only equivalent business preconditions and outcomes; keep distinct
+  states, transitions, edge cases and failures separate.
+- Prefer structured results and persisted evidence over presentation wording or
+  implementation shape; verify type-only constraints through `typecheck`.
+- Preserve unique authorization, tenancy, money, measurement, recovery and
+  compatibility coverage. Concurrency tests must establish a competing operation
+  and ordering boundary; rejected operations must leave data unchanged.
+- Prefer real internal collaborators when practical; mock external boundaries,
+  expensive effects or impractical fault injection while exercising the real
+  application path and serialization.
+- Use the lightest environment that supports the contract; keep pure tests out
+  of stateful fixture hooks and keep fresh state for mutating scenarios.
+- Make time-dependent tests deterministic; release and await owned work on
+  failure, and prove resources are inactive before removing storage.
+- Follow references and registrations after removals or renames, regenerate
+  derived files, and verify dependent contracts.
+
+## Temporary test storage
+
+- Before a large copy, dependency or browser preparation, or a heavy test phase,
+  check free space; refuse unless at least 8 GiB stays free.
+- Sequential verifiers reuse one source copy bound to an exact commit, one
+  lock-matched dependency set and one browser binary per version, each with its
+  own `HOME`, XDG directories, `TMPDIR` and fixture ports. Prepare an offline
+  install with a lockfile-based `pnpm fetch` into its own virtual store before
+  replacing working modules; use `--ignore-scripts --no-runtime`.
+- Record owned temporary paths, child processes, servers and fixture ids as they
+  are acquired; await their closure in `finally`; remove only what is proven
+  inactive and owned. No blanket home, temp or browser cleanup.
+- Use the testing browser (the installed Playwright Chromium), never a user's
+  Chrome or its profile.
+- Postgres will not start as root (`initdb: cannot be run as root`); as root
+  every database test fails or skips as "no Postgres in this run", which is
+  evidence of nothing. Where the shell is root, run the suites as `nobody`
+  (`runuser -u nobody -- env HOME=<own> TMPDIR=<own> …`) from a source copy
+  `nobody` owns, since vitest and the Tower write caches into the checkout, with
+  the Node version in `.node-version` and without variables naming root-only
+  files (such as `NODE_EXTRA_CA_CERTS`). Call the runners through `node`: `pnpm`
+  as another user first fetches its pinned version, and the few tests that
+  start a real Tower need that version where `nobody` can run it.
+
+## Local OS health and recovery
+
+NoticeOS runs as one Docker Compose stack of the app (`noticeos`: Tower, ingest
+and the runner), `postgres` and an optional `backup` worker; its tasks live in
+Ntasks. The ignored `.local/stack.json` selects it, and every `pnpm os:*`
+command acts on that stack ([Docker guide](../../deploy/compose/README.md)).
+Every installation runs from the one definition `deploy/compose/stack.yaml` and
+its folder's `installation.env`; `pnpm os:setup` makes one and
+`pnpm os:convert-legacy` moves a legacy one in, and nobody writes a Compose
+file. A development stack's app runs this checkout's live source; a production
+stack's app runs a prepared image. An installation without a checkout runs the
+same commands through its folder's `noticeos` launcher (`<folder>/noticeos
+status`, `logs`, `restart`, `update`), with no `--`. Do not guess from a port,
+inspect containers by hand or read `.local/` by hand:
+
+```sh
+pnpm os:status                 # each service's health, the database's migrations, the app's commit, whether main is ahead
+pnpm os:logs -- --lines 200    # recent logs; -- --follow, -- <service>
+pnpm os:capacity               # store size and growth per table, read-only
+pnpm os:restart                # the whole stack, in dependency order, waiting for health
+pnpm os:restart:noticeos       # only the app; :backup and :postgres name the other services
+pnpm os:update                 # move the app to main's image (published, or built here), show the plan, apply it after you type `update`
+```
+
+Merging is not deploying: a production app runs a fixed image that a merge never
+touches; `pnpm os:update` is the step after a verified merge and replaces only
+the app container (`pnpm os:rollback` goes back). The app is `healthy` when its
+runner is supervised with a fresh heartbeat, the scheduler is armed, the Tower
+and ingest answer and a configured backup worker is available. After downtime,
+startup runs at most one latest missed obligation per allowlisted lane
+([bounded catch-up](../../scripts/README.md#bounded-catch-up-after-downtime)); a
+migration, restore, config apply, update, kill switch or measurement-rule edit
+is never caught up by hand.
+
+A restart or an update never applies migrations; `pnpm os:update` stops and names
+`pnpm os:migrate` when main carries one the database lacks. Applying a migration
+is operator-only: `pnpm os:status` → a backup you can restore
+(`pnpm os:backup`) → `pnpm os:migrate` → `pnpm os:migrate -- --apply` →
+`pnpm os:update`
+([database migrations](../../scripts/README.md#database-migrations)). `os:start`,
+`os:stop`, `os:dev`, `os:prod`, `os:migrate`, `os:rollback`, `os:convert-legacy`,
+`os:apply`, `os:refresh-anomalies` (preview reads stored reports; apply changes
+count alerts), `os:collect` (it asks providers and can spend) and
+`os:refresh-comparison` (it asks Google) are operator-directed. An agent's verbs
+are `os:status`, `os:logs`, `os:restart` and its one-service forms, `os:mcp` and,
+after a verified merge, `os:update`; never `os:migrate`.
+
+`pnpm os:setup` on a machine that already runs an installation stops when it
+finds that installation's selector; an agent runs it only with a throwaway
+`--dir`, `--project` and `--config`, and removes what it made.
+`pnpm db:try-tower` is not an installation: the Tower on a throwaway development
+database, for screens with invented data.

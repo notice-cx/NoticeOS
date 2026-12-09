@@ -66,4 +66,6 @@ The Notice identity (logo, palette, type) is in [brand](brand.md).
    that tool from then on ([05](05-execution-and-accountability.md)).
 
 The dated repository state is in [`AGENTS.md`](../AGENTS.md) § STATE; what
-is hosted, demoed or standalone is in the [release policy](reference/release-policy.md).
+is hosted, demoed or standalone is in the [release policy](reference/release-policy.md);
+agent Git, CI, storage and stack recovery procedures are in the
+[agent workflow reference](reference/agent-workflow.md).
