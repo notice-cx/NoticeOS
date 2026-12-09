@@ -1,0 +1,203 @@
+{
+  "surfaces": {
+    "home": {
+      "routes": ["/"],
+      "routeComponents": ["apps/tower/src/routes/HomeRoute.tsx"],
+      "sharedModules": [
+        "apps/tower/shared/dashboard.ts",
+        "apps/tower/shared/first-run.ts",
+        "apps/tower/shared/portfolio-headline.ts",
+        "apps/tower/shared/wall.ts",
+        "apps/tower/shared/wall-feed.ts",
+        "apps/tower/shared/work.ts"
+      ],
+      "workerModules": [
+        "apps/tower/worker/connection-status-daily.ts",
+        "apps/tower/worker/portfolio-brief-route.ts",
+        "apps/tower/worker/task-source.ts",
+        "apps/tower/worker/wall-feed.ts",
+        "apps/tower/worker/wall-payload.ts"
+      ],
+      "targetPayloadModule": "DeskPayload",
+      "verify": {
+        "command": "pnpm tower:verify /",
+        "path": "/",
+        "journeys": [
+          "apps/tower/e2e/portfolio-brief/journeys.spec.ts",
+          "apps/tower/e2e/small-ready-layout/journeys.spec.ts"
+        ]
+      }
+    },
+    "portfolio": {
+      "routes": ["/assets", "/financials", "/alerts", "/alerts/:tab?", "/properties"],
+      "routeComponents": [
+        "apps/tower/src/routes/AlertsRoute.tsx",
+        "apps/tower/src/routes/AssetNewRoute.tsx",
+        "apps/tower/src/routes/AssetsRoute.tsx",
+        "apps/tower/src/routes/FinancialsRoute.tsx"
+      ],
+      "sharedModules": [
+        "apps/tower/shared/alert-daily.ts",
+        "apps/tower/shared/alert-history.ts",
+        "apps/tower/shared/alert-rules.ts",
+        "apps/tower/shared/daily-revenue.ts",
+        "apps/tower/shared/financials.ts",
+        "apps/tower/shared/month-revenue.ts",
+        "apps/tower/shared/site-discovery.ts"
+      ],
+      "workerModules": [
+        "apps/tower/worker/alert-daily.ts",
+        "apps/tower/worker/alert-history.ts",
+        "apps/tower/worker/alert-rules.ts",
+        "apps/tower/worker/asset-registry.ts",
+        "apps/tower/worker/financials-payload.ts",
+        "apps/tower/worker/wall-payload.ts"
+      ],
+      "targetPayloadModule": "DeskPayload",
+      "verify": {
+        "command": "pnpm tower:verify /assets",
+        "path": "/assets",
+        "journeys": [
+          "apps/tower/e2e/alerts-evidence/journeys.spec.ts",
+          "apps/tower/e2e/mercury-banking/journeys.spec.ts",
+          "apps/tower/e2e/money-refresh-status/journeys.spec.ts"
+        ]
+      }
+    },
+    "asset": {
+      "routes": ["/assets/new", "/assets/:id", "/assets/:id/:tab?", "/properties/:id/:tab?"],
+      "routeComponents": [
+        "apps/tower/src/routes/AssetDetailRoute.tsx",
+        "apps/tower/src/routes/AssetNewRoute.tsx"
+      ],
+      "sharedModules": [
+        "apps/tower/shared/annotations.ts",
+        "apps/tower/shared/asset-detail.ts",
+        "apps/tower/shared/asset-detail-views.ts",
+        "apps/tower/shared/asset-removal.ts",
+        "apps/tower/shared/asset-setup.ts",
+        "apps/tower/shared/watch-windows.ts"
+      ],
+      "workerModules": [
+        "apps/tower/worker/annotation-route.ts",
+        "apps/tower/worker/asset-column-route.ts",
+        "apps/tower/worker/asset-detail-payload.ts",
+        "apps/tower/worker/asset-lifecycle-route.ts",
+        "apps/tower/worker/decision-route.ts",
+        "apps/tower/worker/watch-window-route.ts"
+      ],
+      "targetPayloadModule": "AssetBriefPayload",
+      "verify": {
+        "command": "pnpm tower:verify /assets/example.com",
+        "path": "/assets/example.com",
+        "journeys": [
+          "apps/tower/e2e/monthly-cost-changes/journeys.spec.ts",
+          "apps/tower/e2e/panel-review/journeys.spec.ts",
+          "apps/tower/e2e/site-setup-polish.spec.ts"
+        ]
+      }
+    },
+    "tasks": {
+      "routes": ["/tasks", "/tasks/*", "/tasks/signed-in", "/tasks/all", "/work", "/agents"],
+      "routeComponents": [
+        "apps/tower/src/routes/AgentsRoute.tsx",
+        "apps/tower/src/routes/TasksRoute.tsx",
+        "apps/tower/src/routes/tasks/NtasksSignedInRoute.tsx"
+      ],
+      "sharedModules": [
+        "apps/tower/shared/task-source.ts",
+        "apps/tower/shared/tasks.ts",
+        "apps/tower/shared/work.ts"
+      ],
+      "workerModules": [
+        "apps/tower/worker/task-daily.ts",
+        "apps/tower/worker/task-snapshot.ts",
+        "apps/tower/worker/task-source.ts",
+        "apps/tower/worker/tasks-route.ts",
+        "apps/tower/worker/work-payload.ts"
+      ],
+      "verify": {
+        "command": "pnpm tower:verify /tasks",
+        "path": "/tasks",
+        "journeys": [
+          "apps/tower/e2e/ntasks-sign-in/journeys.spec.ts",
+          "apps/tower/e2e/task-connection/journeys.spec.ts"
+        ]
+      }
+    },
+    "system": {
+      "routes": [
+        "/health",
+        "/health/operations/:id?",
+        "/integrations",
+        "/workflows/:id?",
+        "/settings/:tab?",
+        "/profile"
+      ],
+      "routeComponents": [
+        "apps/tower/src/routes/HealthRoute.tsx",
+        "apps/tower/src/routes/IntegrationsRoute.tsx",
+        "apps/tower/src/routes/ProfileRoute.tsx",
+        "apps/tower/src/routes/SettingsRoute.tsx",
+        "apps/tower/src/routes/WorkflowsRoute.tsx"
+      ],
+      "sharedModules": [
+        "apps/tower/shared/analysis-workflows.ts",
+        "apps/tower/shared/connection-status.ts",
+        "apps/tower/shared/integration-status.ts",
+        "apps/tower/shared/integrations.ts",
+        "apps/tower/shared/integrations-page.ts",
+        "apps/tower/shared/scheduled-jobs.ts",
+        "apps/tower/shared/settings.ts",
+        "apps/tower/shared/workflows.ts"
+      ],
+      "workerModules": [
+        "apps/tower/worker/analysis-workflow-route.ts",
+        "apps/tower/worker/config-route.ts",
+        "apps/tower/worker/connection-status-daily.ts",
+        "apps/tower/worker/integrations-oauth-route.ts",
+        "apps/tower/worker/integrations-payload.ts",
+        "apps/tower/worker/integrations-route.ts",
+        "apps/tower/worker/settings-payload.ts"
+      ],
+      "targetPayloadModule": "SystemPayload",
+      "verify": {
+        "command": "pnpm tower:verify /health",
+        "path": "/health",
+        "journeys": [
+          "apps/tower/e2e/health-recovery/journeys.spec.ts",
+          "apps/tower/e2e/workflow-handoff/journeys.spec.ts"
+        ]
+      }
+    },
+    "wall": {
+      "routes": ["/wall", "/wall/edit"],
+      "routeComponents": [
+        "apps/tower/src/routes/WallEditRoute.tsx",
+        "apps/tower/src/routes/WallRoute.tsx"
+      ],
+      "sharedModules": [
+        "apps/tower/shared/wall.ts",
+        "apps/tower/shared/wall-feed.ts",
+        "apps/tower/shared/wall-layout.ts",
+        "apps/tower/shared/weather.ts"
+      ],
+      "workerModules": [
+        "apps/tower/worker/portfolio-summary.ts",
+        "apps/tower/worker/wall-asset-revenue.ts",
+        "apps/tower/worker/wall-feed.ts",
+        "apps/tower/worker/wall-ledger.ts",
+        "apps/tower/worker/wall-payload.ts"
+      ],
+      "verify": {
+        "command": "pnpm tower:verify /wall",
+        "path": "/wall",
+        "journeys": [
+          "apps/tower/e2e/wall-feed-density/journeys.spec.ts",
+          "apps/tower/e2e/wall-layout/journeys.spec.ts",
+          "apps/tower/e2e/wall-tv-presets/journeys.spec.ts"
+        ]
+      }
+    }
+  }
+}
