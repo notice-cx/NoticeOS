@@ -9,9 +9,6 @@
   "traceRoots": ["apps/tower/vite.config.ts"],
   "notDeskCopy": {
     "apps/tower/worker/mcp-route.ts": { "reason": "speaks to agents: its tool descriptions are a published interface" },
-    "apps/tower/src/components/registry.ts": { "reason": "the machine-readable component index, documentation for agents" },
-    "apps/tower/src/routes/KitchenSinkRoute.tsx": { "reason": "the /dev gallery, rendered only under import.meta.env.DEV" },
-    "apps/tower/src/routes/AssetStateGalleryRoute.tsx": { "reason": "the /dev asset-state gallery, rendered only under import.meta.env.DEV" },
     "apps/tower/shared/materiality.ts": { "reason": "the material-state contract: a record read by a test, rendered nowhere" },
     "apps/tower/src/lib/task-handoff.ts": { "reason": "writes the task command an agent runs; the command is the payload" },
     "apps/tower/src/lib/page-decision-markdown.ts": { "reason": "writes the Markdown brief \"Copy Markdown\" hands to an agent; a document, not a screen" },

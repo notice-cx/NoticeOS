@@ -1,8 +1,8 @@
 import { SAVED_COLUMN_LAYOUT } from "../../test/saved-wall-layout";
-import { BUILT_APP, test, expect } from "../journey-test";
+import { test, expect } from "../journey-test";
 import { openWall, wallScene } from "../wall-scene";
 import { WALL_FIXTURE_VARIANTS } from "../wall-fixture";
-import { DESKTOP_ONLY, DEV_SERVER, PR_SMOKE } from "../fixtures";
+import { DESKTOP_ONLY, PR_SMOKE } from "../fixtures";
 import type { WallLayout } from "../../shared/wall-layout";
 import { WALL_WIDGET_MIN_PX } from "../../src/lib/wall-editor";
 import { measureWallFit, wallFitVerdict } from "../../../../scripts/wall-fit-measure.mjs";
@@ -217,32 +217,4 @@ test("Wall default remains readable on desktop and phone", { tag: PR_SMOKE }, as
   const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width + 1);
   await page.screenshot({ path: testInfo.outputPath(`wall-default-${testInfo.project.name}.png`), fullPage: true });
-});
-
-test("Wall gallery specimens use TV tokens in light and dark themes", { tag: DEV_SERVER }, async ({ page }, testInfo) => {
-  test.skip(BUILT_APP, "/dev/kitchen-sink is a dev-server page; a built app has none");
-  await wallScene(page);
-  const readings: unknown[] = [];
-  for (const theme of ["light", "dark"]) {
-    await page.addInitScript(value => localStorage.setItem("noticeos:theme", value), theme);
-    await page.goto("/dev/kitchen-sink");
-    const specimens = page.locator(".wall-root");
-    // Cold Vite compilation precedes the gallery mount; splash release starts after it.
-    await expect(specimens.first()).toBeAttached({ timeout: 30_000 });
-    await expect(page.locator("#boot-splash")).toHaveCount(0);
-    const drawn = await specimens.evaluateAll(roots => roots.map(root => {
-      const style = getComputedStyle(root);
-      return { theme: root.closest("[data-theme]")?.getAttribute("data-theme"), color: style.color,
-        tokens: ["--background", "--foreground", "--muted-foreground", "--border", "--traffic", "--warn"].map(token => style.getPropertyValue(token).trim()) };
-    }));
-    expect(drawn.length).toBeGreaterThan(20);
-    expect(drawn.every(root => root.theme === "dark")).toBe(true);
-    expect(new Set(drawn.map(root => root.color)).size).toBe(1);
-    readings.push(drawn);
-    const sample = page.locator(".wall-root > [data-wall-strip]").first();
-    await sample.scrollIntoViewIfNeeded();
-    await sample.screenshot({ path: testInfo.outputPath(`wall-specimen-${theme}-${testInfo.project.name}.png`) });
-  }
-  expect(readings[0]).toEqual(readings[1]);
-  await testInfo.attach("specimen-tokens", { body: JSON.stringify(readings), contentType: "application/json" });
 });

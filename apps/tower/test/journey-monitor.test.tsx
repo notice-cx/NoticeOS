@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JourneyMonitor } from "@/components/JourneyMonitor";
 import { JourneyDefinitionEditor } from "@/components/JourneyDefinitionEditor";
 import { journeyComparison, journeyRateDomain, journeyReading, journeyStepChange, journeyStepReach, journeyStepReachChange, matchingJourneyResult, previousJourneyWeek } from "@/lib/journey-presentation";
-import { JOURNEY_DEMO_DEFINITIONS, JOURNEY_DEMO_SNAPSHOT } from "@/routes/kitchen-sink/journey-fixture";
+import { JOURNEY_DEMO_DEFINITIONS, JOURNEY_DEMO_SNAPSHOT } from "./journey-fixture";
 import type { JourneyDefinition, JourneySnapshot } from "@noticeos/contract/journeys";
 import { buildFirstPartyFunnelResult } from "@noticeos/contract/first-party-funnels";
 

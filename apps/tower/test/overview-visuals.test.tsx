@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyMeasureChart } from "@/components/viz/DailyMeasureChart";
 import { SourceHistory } from "@/components/viz/SourceHistory";
-import { DAILY_MEASURE_DEMO, DAILY_MEASURE_LANDMARKS, SOURCE_HISTORY_DOMAIN, SOURCE_HISTORY_HEADLINE, SOURCE_HISTORY_NOW, SOURCE_HISTORY_ROWS } from "@/routes/kitchen-sink/overview-visuals-demo";
+import { DAILY_MEASURE_DEMO, DAILY_MEASURE_LANDMARKS, SOURCE_HISTORY_DOMAIN, SOURCE_HISTORY_HEADLINE, SOURCE_HISTORY_NOW, SOURCE_HISTORY_ROWS } from "./overview-visuals-fixture";
 
 const chart = (over: Partial<ComponentProps<typeof DailyMeasureChart>> = {}) => render(
   <MemoryRouter><DailyMeasureChart measure={DAILY_MEASURE_DEMO} landmarks={DAILY_MEASURE_LANDMARKS} tone="text-traffic"

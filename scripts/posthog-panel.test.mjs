@@ -469,13 +469,13 @@ test('the executive product block carries the Tower section, bounded', async () 
 });
 
 /**
- * The Tower's tests and gallery render the product block this producer really
+ * The Tower's tests render the product block this producer really
  * emits for the acceptance set, not a hand-typed lookalike — so a field renamed
  * here fails the Tower's parser test the same day. Regenerate after an
  * intentional change with `WRITE_POSTHOG_FIXTURE=1 node --test
  * scripts/posthog-panel.test.mjs`.
  */
-const TOWER_FIXTURE = new URL('../apps/tower/src/routes/kitchen-sink/posthog-product.json', import.meta.url);
+const TOWER_FIXTURE = new URL('../apps/tower/test/posthog-product.json', import.meta.url);
 
 test('the Tower fixture is the product block this producer emits', async () => {
   await withPanel(acceptanceArchives(), async ({ executive }) => {

@@ -93,10 +93,9 @@ present.
   stack as it is in the repo, the token families and what each colour means,
   the principles, the surfaces as built, the Wall, the operator flows and the
   lexicon. Colour and size literals live in the CSS and components use tokens;
-  `tabular-nums` is baked into the stat components. Check
-  `apps/tower/src/components/registry.ts` and the `/dev/kitchen-sink` gallery
-  before adding a component, prefer reuse, and replace a component when a
-  better one earns it. Short copy and short flows are the goal because the
+  `tabular-nums` is baked into the stat components. Search
+  `apps/tower/src/components/` before adding a component, prefer reuse, and
+  replace a component when a better one earns it. Short copy and short flows are the goal because the
   operator reads at a glance; whether a sentence or a step earns its place is
   the judgement of whoever builds the screen. Two reports inform it and fail
   nothing: `pnpm audit:copy` lists the Tower's long visible strings and

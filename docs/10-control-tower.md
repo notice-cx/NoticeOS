@@ -62,10 +62,8 @@ left sidebar and one page header.
   System health and Integrations. Portfolio contains the Assets and Money tabs.
   The footer holds Search, the TV dashboard and its layout editor, Settings,
   and the light/dark toggle. A setting saves in the field
-  being edited, so the sidebar and header hold no save controls. `/dev/kitchen-sink`
-  and `/dev/asset-states` stay dev-only routes reached by URL and are not in the
-  nav: they are for reviewers, and the nav lists only the pages an operator
-  uses. The current item has `aria-current="page"`; on a
+  being edited, so the sidebar and header hold no save controls. The nav lists
+  only the pages an operator uses. The current item has `aria-current="page"`; on a
   asset's page, Portfolio is highlighted. Below `md` the column becomes a top bar with a menu
   button that
   opens the same content as a drawer.
@@ -267,7 +265,7 @@ muted text on the Wall ("No data yet") — see [doc 14](14-design.md).
 this route's source.**
 [Doc 14](14-design.md) specifies that the operator arranges tiles from a fixed library
 and never creates new tile types;
-a new tile type is a component-registry PR ([doc 14](14-design.md)). The layout
+a new tile type is a code change ([doc 14](14-design.md)). The layout
 is a `WallLayout`: rows top to bottom, each holding widgets with a weight
 each, and one row taking the remaining screen height. A row may also hold a
 **column** that stacks rows of its own, one level deep, so a widget can span the

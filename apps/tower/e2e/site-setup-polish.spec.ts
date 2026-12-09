@@ -1,6 +1,5 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { BUILT_APP, test, expect } from "./journey-test";
-import { DEV_SERVER } from "./fixtures";
+import { test, expect } from "./journey-test";
 import { everyTabPayload, viewOf } from "../test/asset-detail-fixture";
 import { isAssetDetailView } from "../shared/asset-detail-views";
 import { shiftLabel } from "../shared/surface";
@@ -117,24 +116,6 @@ test.beforeEach(async ({ request, page }, info) => {
     await capture(page, info, `site-connect-${mode}`);
     await fits(page);
     await info.attach("banner geometry", { body: JSON.stringify({ integrations, connect }, null, 2), contentType: "application/json" });
-  });
-
-  test(`setup polish: the gallery's status banners keep their mark beside their lead in ${mode}`, { tag: DEV_SERVER }, async ({ page }, info) => {
-    test.skip(BUILT_APP, "/dev/kitchen-sink is a dev-server page; a built app has none");
-    await theme(page, mode);
-    await syntheticSite(page);
-    // Ring + link, warning + button, neutral dot without action, and closed.
-    await page.goto("/dev/kitchen-sink");
-    const gallery = page.locator("#status-banner-examples");
-    await gallery.waitFor({ state: "attached" });
-    const variants = gallery.locator("[role=status]");
-    await expect(variants).toHaveCount(3);
-    const others = [];
-    for (const banner of await variants.all()) others.push(await bannerGeometry(banner));
-    const variantsPath = info.outputPath(`status-variants-${mode}.png`);
-    await gallery.screenshot({ path: variantsPath });
-    await info.attach(`status variants ${mode}`, { path: variantsPath, contentType: "image/png" });
-    await info.attach("banner geometry", { body: JSON.stringify({ others }, null, 2), contentType: "application/json" });
   });
 
   test(`setup polish: paused Sources and Tune state their reason once in ${mode}`, async ({ page }, info) => {

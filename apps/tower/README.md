@@ -12,11 +12,11 @@ two halves and the ingest service, how a save travels, and how to run and
 verify the workspace. For everything else the code is the fact:
 
 - **Routes** are `src/App.tsx` (`deskRoutes` under the shell, `/wall` outside
-  it, `/dev/kitchen-sink` only in dev).
+  it).
 - **Design** — tokens, severity colour, the Wall, the operator flows, the
   lexicon — is [docs/14-design.md](../../docs/14-design.md).
-- **Components** are indexed in `src/components/registry.ts` and rendered in
-  every state at `/dev/kitchen-sink`; check both before adding one.
+- **Components** are the files in `src/components/`; search it before adding
+  one.
 - **Open work and known limitations** live in the task hub, never here.
 
 ## The boundary
@@ -310,7 +310,6 @@ keep the Tower dev server running, and from the repo root:
 ```text
 pnpm audit:viewport -- --label home --path / --wait-ms 3000 --out docs/artifacts/viewport-audit
 pnpm audit:viewport -- --label wall --path /wall --wait-ms 3000 --out docs/artifacts/viewport-audit
-pnpm audit:viewport -- --label kitchen --path /dev/kitchen-sink --desktop-height 3000 --out docs/artifacts/viewport-audit
 ```
 
 The committed `viewport-audit.html` frames a true CSS viewport from query
