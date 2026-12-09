@@ -5,7 +5,17 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { localDocker } from './postgres-compose.mjs';
 
-export const POSTGRES_DUMP_FILE = 'postgres/noticeos.dump';
+export const POSTGRES_DUMP_FILE = 'noticeos-database.dump';
+const EARLIER_POSTGRES_DUMP_FILE = 'postgres/noticeos.dump';
+
+/** The operational database dump of the set at `directory`: under its current
+ * name, else where a set saved before that name holds it. */
+export async function setPostgresDump(directory, io = fs) {
+  const current = path.join(directory, POSTGRES_DUMP_FILE);
+  try { await io.access(current); return current; }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  return path.join(directory, EARLIER_POSTGRES_DUMP_FILE);
+}
 
 export async function readBackupProfile(home, io = fs) {
   const file = path.join(home, 'postgres', 'profile.json');

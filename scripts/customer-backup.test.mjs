@@ -222,7 +222,7 @@ test('the native customer gateway backs up only selected D1 and streams the veri
             body: JSON.stringify({ accountId, databaseId: randomUUID() }) });
           assert.equal(denied.status, 409);
           assert.deepEqual(seen, []);
-          const copied = await copyCloudflareD1({ client: d1, selection, target: selection.targets[0], output: target });
+          const copied = await copyCloudflareD1({ client: d1, selection, target: selection.targets[0], output: target, stem: 'export' });
           assert.equal(copied.receipt.sha256, sha);
           assert.deepEqual(await d1.inventory(), selection);
           demoPg.run(sealedProviderSql(workspaceId, credentialsKey, 'ntasks', { NTASKS_URL: 'http://127.0.0.1:17971' }));

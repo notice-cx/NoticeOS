@@ -6,7 +6,7 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { invokedDirectly } from './invoked-directly.mjs';
-import { POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
+import { setPostgresDump } from './postgres-backup.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { SHADOW_DISPLAY_DOCUMENTS, shadowDisplayAssets, shadowDisplayDocument } from './customer-shadow-display.mjs';
 import { SHADOW_SPEND_SOURCES, recordShadowSpend, shadowSpendRows } from './customer-shadow-spend.mjs';
@@ -429,7 +429,7 @@ export async function main(argv = process.argv.slice(2)) {
     if (args.has('--dump') === args.has('--backup-dir') || args.has('--workspace') === args.has('--only-workspace')) {
       refuse('Use --dump <file> or --backup-dir <folder>, plus --workspace <UUID> or --only-workspace.');
     }
-    const dump = args.get('--dump') ?? path.join(absolute(args.get('--backup-dir'), 'The backup folder'), POSTGRES_DUMP_FILE);
+    const dump = args.get('--dump') ?? await setPostgresDump(absolute(args.get('--backup-dir'), 'The backup folder'));
     const manifest = await exportShadowEvidence({ dump, workspaceId: args.get('--workspace') ?? null,
       selectOnlyWorkspace: args.has('--only-workspace'), output: args.get('--out') ?? null, signal: controller.signal });
     process.stdout.write(JSON.stringify(manifest, null, 2) + '\n');

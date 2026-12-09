@@ -13,16 +13,41 @@ import { assertOffsiteOutsideInstallation } from './installation-path-guard.mjs'
 import { dumpPostgres, POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
 import { NTASKS_BACKUP_FORMAT, parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
 import { backupAsset, validateAssetBackups } from './asset-backup.mjs';
-import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
+import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1FileStem, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
 import { backupDate, backupReportComplete, retainedBackupDates, validateBackupRetention } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-backup-profile.mjs';
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
   assertAnalyticalHistoryReplacement, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
+import { packDirectory, assertArchive } from './backup-archive.mjs';
 
 /** A container set's bootstrap key, database credentials and task-service
  * settings. It stays in the local set; the offsite copy leaves it out. */
 const RECOVERY_DIR = 'recovery';
+
+/** A set's R2 store as one file, so a sync folder uploads one file a night and
+ * not one per stored object. It unpacks to the folder `report-files/`. */
+const REPORT_FILES = 'report-files';
+const REPORT_FILES_ARCHIVE = `${REPORT_FILES}.tar.gz`;
+const TASKS_FILE = 'ntasks-tasks.json';
+/** One folder per asset, named by the asset's id, holding its database exports. */
+const ASSET_DATABASES_DIR = 'asset-databases';
+const FOLDER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/u;
+
+/** Each selected database's file name without its extension: the database's
+ * saved name as a file name, or its id. The id is used when no name is saved,
+ * when another selected database of the same asset has the same file name, and
+ * when the file name is a selected database's id, which that database may need.
+ * File names compare without case: a sync folder may not tell `Shop` from `shop`. */
+function databaseFileStems(targets, names) {
+  const named = target => cloudflareD1FileStem(names.get(target.databaseId));
+  const key = target => `${target.asset}/${named(target).toLowerCase()}`;
+  const ids = new Set(targets.map(target => target.databaseId.toLowerCase()));
+  const shared = new Map();
+  for (const target of targets) if (named(target)) shared.set(key(target), (shared.get(key(target)) ?? 0) + 1);
+  const usable = target => named(target) && shared.get(key(target)) === 1 && !ids.has(named(target).toLowerCase());
+  return new Map(targets.map(target => [target.databaseId, usable(target) ? named(target) : target.databaseId]));
+}
 
 const LABELS = {
   preparation: 'Preparation', postgres: 'Postgres', r2: 'R2', taskHub: 'Task hub', assets: 'Asset databases', history: 'Analytical history',
@@ -198,6 +223,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   let historyDirectory = null;
   let historyCustody = null;
   const cloudflareCustody = [];
+  let reportFilesCustody = null;
   let retention = null;
   let preparationError;
   let worker;
@@ -461,11 +487,12 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       await attempt('r2', async (result) => {
         const names = (await io.readdir(r2Root, { recursive: true })).sort();
         result.expected = 0; // An existing, readable, empty R2 store is valid.
-        await io.mkdir(path.join(working, 'r2'), { recursive: true });
+        const folder = path.join(working, REPORT_FILES), archive = path.join(working, REPORT_FILES_ARCHIVE);
+        await io.mkdir(folder, { recursive: true });
         for (const name of names) {
           if (name.endsWith('-wal') || name.endsWith('-shm')) continue;
           const source = path.join(r2Root, name);
-          const output = path.join(working, 'r2', name);
+          const output = path.join(folder, name);
           try {
             if (!(await io.lstat(source)).isFile()) continue;
           } catch (error) {
@@ -478,6 +505,16 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           await copyItem(result, name, output,
             () => sqlite ? snapshot(source, output) : io.copyFile(source, output), sqlite);
         }
+        if (result.status !== 'completed') return;
+        try {
+          const packed = await packDirectory(folder, archive, { io, mtime: Math.floor(now() / 1000) });
+          if (packed.files !== result.copied) throw new Error('The archive does not hold every copied file');
+          await io.rm(folder, { recursive: true });
+          reportFilesCustody = { archive: REPORT_FILES_ARCHIVE, ...packed };
+        } catch (error) {
+          fail(result, 'Archive', error);
+          await removePartial(archive, result);
+        }
       });
 
       await attempt('taskHub', async (result) => {
@@ -485,7 +522,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           result.expected = 1;
           result.targets = ['ntasks'];
           if (!tasksExport) throw new Error(tasksExportError ?? 'no Ntasks export came with this backup');
-          const output = path.join(working, 'ntasks', 'backup.json');
+          const output = path.join(working, TASKS_FILE);
           await copyItem(result, 'Ntasks', output, async () => {
             // One read through one descriptor: the set keeps the bytes that were checked and counted.
             const bytes = await readPrivateExport(tasksExport, { fs: io });
@@ -511,19 +548,32 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           const nativeAssets = new Set(targets.map(target => target.asset));
           if (assetBackups.some(source => nativeAssets.has(source.asset))) throw new Error('An asset has both legacy and native D1 backup declarations; choose one before retrying.');
           for (const source of assetBackups) {
-            const output = path.join(working, 'assets', source.asset);
+            const output = path.join(working, ASSET_DATABASES_DIR, source.asset);
             await copyItem(result, source.asset, output, async () => {
               const directory = await freshDirectory(root);
               if (containerMode) await io.chown(directory, worker.clientUid, worker.clientGid);
               await backupAsset({ source, repoRoot, output, directory, io, command });
             });
           }
+          const names = client.databaseNames?.() ?? new Map();
+          const stems = databaseFileStems(targets, names);
           for (const target of targets) {
-            const relative = path.posix.join('cloudflare-d1', selection.accountId, target.databaseId);
-            const output = path.join(working, relative);
-            await copyItem(result, target.databaseId, output, async () => {
-              const custody = await copyCloudflareD1({ client, selection, target, output, io });
-              cloudflareCustody.push({ directory: relative, ...custody });
+            // Checked before any path is built from it: a selection's asset is any text without spaces.
+            if (!FOLDER_NAME.test(target.asset)) {
+              fail(result, target.databaseId, new Error('The asset\'s id cannot name a folder'));
+              continue;
+            }
+            const relative = path.posix.join(ASSET_DATABASES_DIR, target.asset);
+            const output = path.join(working, relative), stem = stems.get(target.databaseId);
+            // The export is the copied item; a failed copy also removes its receipt.
+            await copyItem(result, target.databaseId, path.join(output, `${stem}.sql.gz`), async () => {
+              try {
+                const custody = await copyCloudflareD1({ client, selection, target, output, stem, databaseName: names.get(target.databaseId), io });
+                cloudflareCustody.push({ directory: relative, ...custody });
+              } catch (error) {
+                await removePartial(path.join(output, `${stem}.receipt.json`), result);
+                throw error;
+              }
             });
           }
           if (cloudflareD1InventoryKey(await client.inventory()) !== inventoryKey) throw new Error('Cloudflare D1 selection changed during backup; the previous complete set is preserved.');
@@ -553,6 +603,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         await io.writeFile(path.join(working, 'RESTORE.md'), restoreInstructions(startedAt, stages, retentionDays, retention, containerMode, taskHub === 'ntasks'));
         await io.writeFile(path.join(working, 'backup.json'), JSON.stringify({
           format: 'noticeos-backup-v1', startedAt, complete: storesComplete(),
+          ...(reportFilesCustody ? { reportFiles: reportFilesCustody } : {}),
           ...(historyCustody ? { analyticalHistory: historyCustody } : {}),
           ...(cloudflareCustody.length ? { cloudflareD1: cloudflareCustody } : {}),
         }, null, 2) + '\n');
@@ -589,6 +640,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           const offsiteWorking = await freshDirectory(offsiteBackupDir);
           if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit: [RECOVERY_DIR] });
           else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => source !== path.join(destination, RECOVERY_DIR) });
+          if (reportFilesCustody) await assertArchive(path.join(offsiteWorking, REPORT_FILES_ARCHIVE), reportFilesCustody, { io });
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
           await replaceDirectory(offsiteWorking, path.join(offsiteBackupDir, day));
         });
@@ -692,17 +744,22 @@ the synchronization folder does not establish completed remote synchronization.
 
 ## Contents
 
-- \`postgres/noticeos.dump\`: custom-format operational Postgres dump, taken on
+- \`${POSTGRES_DUMP_FILE}\`: custom-format operational Postgres dump, taken on
   the declared Compose service's local socket. Schema ownership and ACLs are kept;
   ${containerMode ? 'protected role credentials and bootstrap secrets are kept separately in `recovery/`.' : 'role passwords and host bootstrap secrets are excluded.'}
-- \`r2/\`: immutable blobs and online SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`.
+- \`${REPORT_FILES_ARCHIVE}\`: one gzip-compressed tar archive of the immutable blobs and online
+  SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`. It unpacks to \`${REPORT_FILES}/\`.
+  \`backup.json\` records its file count, size and SHA-256.
 ${tasksInNtasks
-    ? `- \`ntasks/backup.json\`: every row of the Ntasks task store, as its backup route hands them out (${NTASKS_BACKUP_FORMAT}).`
+    ? `- \`${TASKS_FILE}\`: every row of the Ntasks task store, as its backup route hands them out (${NTASKS_BACKUP_FORMAT}).`
     : '- No tasks: no task service was connected when the set was taken.'}
-- \`assets/<asset>/*.sql.gz\`: gzip-compressed exports from explicitly configured asset \`backup:prod\` tasks.
-- \`cloudflare-d1/<account>/<database>/\`, when selected in Integrations:
-  verified native \`export.sql.gz\` and \`receipt.json\` with asset mapping,
-  SQL/compressed byte counts and SHA-256 hashes, and the D1 REST import pointer.
+- \`${ASSET_DATABASES_DIR}/<asset>/\`: each asset's database exports, in a folder named by the asset's id.
+  - \`<database>.sql.gz\` and \`<database>.receipt.json\`, for a Cloudflare D1 database selected in
+    Integrations: the verified native export and its receipt with the account, database and asset,
+    SQL/compressed byte counts and SHA-256 hashes, and the D1 REST import pointer. \`<database>\` is
+    made from the database's saved name, or is the database's id: read \`receipt.databaseId\`,
+    \`receipt.asset\` and \`databaseName\` in the receipt to identify the database, not the file name.
+  - \`*.sql.gz\` from an explicitly configured asset \`backup:prod\` task, under the names the task gave them.
 - \`history/\`, when configured: every generation published at snapshot start and
   all referenced Parquet files, including held table datasets. \`custody.json\`
   records their generation content fingerprints and file sizes/SHA-256 hashes.
@@ -719,11 +776,12 @@ replacing an existing installation requires an explicitly approved maintenance w
 - Postgres: prepare roles from \`db/postgres/roles.sql\` and a separate empty
   database owned by \`noticeos_owner\`. Inside its isolated Postgres container,
   as the operating-system user \`postgres\` (required by peer authentication), run
-  \`pg_restore --host=/var/run/postgresql --username=postgres --no-password --dbname=<empty-db> --exit-on-error < noticeos.dump\`.
+  \`pg_restore --host=/var/run/postgresql --username=postgres --no-password --dbname=<empty-db> --exit-on-error < ${POSTGRES_DUMP_FILE}\`.
   Do not apply migrations before restoring; the dump includes the schema and
   recorded migration hashes. Reconcile rows, archive references and application
   reads/writes before accepting recovery. No existing database is replaced here.
-${customerRestore}- R2: copy \`r2/\` back over \`.wrangler/state/v3/r2/\`.
+${customerRestore}- R2: check \`${REPORT_FILES_ARCHIVE}\` against the SHA-256 in \`backup.json\`, unpack it with
+  \`tar -xzf ${REPORT_FILES_ARCHIVE}\`, then copy the contents of the \`${REPORT_FILES}/\` it creates back over \`.wrangler/state/v3/r2/\`.
   If present, restore \`recovery/resource-names.json\` into the new installation's settings folder before starting the app.
   For older sets without it, keep the original declaration or set \`rawSignalsBucket\` to the verified archive bucket before starting customer mode.
   If the restore contains several buckets, verify which physical bucket contains the indexed report objects before choosing the name.
@@ -735,13 +793,13 @@ ${customerRestore}- R2: copy \`r2/\` back over \`.wrangler/state/v3/r2/\`.
   authorize operational row deletion or establish analytical readback by itself.
 - Asset SQL: \`gzip -t <export>.sql.gz\` checks the archive; \`gzip -dc <export>.sql.gz > restore.sql\`
   decompresses it. Verify against an isolated database before any separately approved production restore.
-- Native D1: use the account/database and hashes in \`receipt.json\`, verify
+- Native D1: use the account/database and hashes in \`<database>.receipt.json\`, verify
   both the gzip and decompressed SQL, and test the SQL in an isolated database.
   The receipt links Cloudflare's REST import procedure. Import into a named
   remote database is a separate, explicitly approved operation; this backup
   performs no restore, database deletion or schema migration.
 ${tasksInNtasks
-    ? '- Task hub: in an Ntasks checkout of the version the set was taken from, run\n  `node tools/migrate/src/cli.ts restore --from <this-dir>/ntasks/backup.json --store restored.sqlite`.\n  It loads every row into a new store copy and prints `0 differences.` when the copy matches the file.'
+    ? `- Task hub: in an Ntasks checkout of the version the set was taken from, run\n  \`node tools/migrate/src/cli.ts restore --from <this-dir>/${TASKS_FILE} --store restored.sqlite\`.\n  It loads every row into a new store copy and prints \`0 differences.\` when the copy matches the file.`
     : ''}
 
 Operational detail and the restore drill: scripts/README.md in the repo.

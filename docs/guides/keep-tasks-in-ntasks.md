@@ -82,7 +82,7 @@ The copies are kept under `.local/task-cache` in the installation's home folder.
 
 ## The nightly backup
 
-While Ntasks is connected, the nightly backup and `pnpm os:backup` export the connected Ntasks workspace and keep it in the backup set as `ntasks/backup.json`. The set's `RESTORE.md` and the backup report list the rows of each table.
+While Ntasks is connected, the nightly backup and `pnpm os:backup` export the connected Ntasks workspace and keep it in the backup set as `ntasks-tasks.json` (`ntasks/backup.json` in a set saved before that name). The set's `RESTORE.md` and the backup report list the rows of each table.
 
 The backup is incomplete, with its **Task hub** part failed, when:
 
@@ -92,7 +92,7 @@ The backup is incomplete, with its **Task hub** part failed, when:
 
 The backup's line in the runner's log, and its record on the Tower, name the reason.
 
-To restore, use an Ntasks checkout of the version the backup was taken from: `node tools/migrate/src/cli.ts restore --from ntasks/backup.json --store restored.sqlite` loads the file into a new store copy and compares the two.
+To restore, use an Ntasks checkout of the version the backup was taken from: `node tools/migrate/src/cli.ts restore --from ntasks-tasks.json --store restored.sqlite` loads the file into a new store copy and compares the two.
 
 ## How the snapshot stays current
 

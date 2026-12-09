@@ -8,7 +8,7 @@ import { createGzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { BACKUP_APP_ORIGIN, privateBackupFile } from './container-backup-profile.mjs';
 import { doorFromEnv } from './ingest-door.mjs';
-import { CLOUDFLARE_D1_BACKUP_PATH, D1_FAILURE_LABELS, D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1ProviderFailure, d1Record, d1Receipt, d1Selection } from '../packages/contract/src/cloudflare-d1.mjs';
+import { CLOUDFLARE_D1_BACKUP_PATH, D1_FAILURE_LABELS, D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1DatabaseId, d1DatabaseName, d1ProviderFailure, d1Record, d1Receipt, d1Selection } from '../packages/contract/src/cloudflare-d1.mjs';
 
 class Unavailable extends Error {
   constructor(reason, backupCause, backupProvider) {
@@ -78,6 +78,7 @@ export function createCloudflareD1BackupClient({ repoRoot, transport, env = proc
     : origin.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)) refuse('the app address is not allowed');
   if (origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) refuse('the app address is not allowed');
   let bearer;
+  let names = new Map();
   const token = () => {
     if (bearer === undefined) {
       let value;
@@ -115,8 +116,14 @@ export function createCloudflareD1BackupClient({ repoRoot, transport, env = proc
       if (!row || !cloudflareAccountId(row.accountId) || row.accountMismatch !== false || !Array.isArray(row.receipts)) refuse('the app answered an unreadable selection');
       const selection = row.selection === null ? { version: 1, accountId: row.accountId, targets: [] } : d1Selection(row.selection);
       if (!selection || selection.accountId !== row.accountId) refuse('the app answered an unreadable selection');
+      names = new Map(row.receipts.flatMap(item => {
+        const held = d1Record(item);
+        return held && d1DatabaseId(held.databaseId) && d1DatabaseName(held.name) ? [[held.databaseId, held.name]] : [];
+      }));
       return selection;
     },
+    /** By database id, the names the last inventory answered: those an export has saved. */
+    databaseNames: () => new Map(names),
     async exportTarget(selection, target, signal) {
       const checked = d1Selection(selection);
       if (!checked || !checked.targets.some(item => item.databaseId === target.databaseId && item.asset === target.asset)) refuse('the target is not in the saved selection');
@@ -167,9 +174,22 @@ export function cloudflareD1InventoryKey(value) {
   return JSON.stringify({ ...selection, targets: [...selection.targets].sort((a, b) => a.databaseId.localeCompare(b.databaseId)) });
 }
 
-/** Stream straight into gzip. The verified receipt and compressed hash are
- * written last, so a partial SQL stream cannot become a complete backup item. */
-export async function copyCloudflareD1({ client, selection, target, output, io = fs, deadlineMs = 240_000 }) {
+/** A database's name as a file name: letters, digits, dots, hyphens and
+ * underscores stay, and every other run of characters becomes one hyphen. Null
+ * when nothing is left to name a file. */
+export function cloudflareD1FileStem(name) {
+  if (!d1DatabaseName(name)) return null;
+  return name.replace(/[^A-Za-z0-9._-]+/gu, '-').replace(/-{2,}/gu, '-').replace(/^[-.]+|[-.]+$/gu, '').slice(0, 80) || null;
+}
+
+/** Stream straight into gzip, as `<stem>.sql.gz` in the folder `output`. The
+ * verified receipt and compressed hash are written last, as
+ * `<stem>.receipt.json`, so a partial SQL stream cannot become a complete
+ * backup item. */
+export async function copyCloudflareD1({ client, selection, target, output, stem, databaseName, io = fs, deadlineMs = 240_000 }) {
+  // The stem becomes two file names in `output`; it never names a folder.
+  if (typeof stem !== 'string' || !/^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/u.test(stem)) refuse('the export has no usable file name');
+  const file = `${stem}.sql.gz`;
   const signal = AbortSignal.timeout(Math.min(240_000, deadlineMs)); let response; let handle; let reader;
   try {
     const receipt = await bounded(client.exportTarget(selection, target, signal), signal);
@@ -179,6 +199,8 @@ export async function copyCloudflareD1({ client, selection, target, output, io =
     if (!response.body) refuse('the download had no body');
     reader = response.body.getReader();
     await io.mkdir(output, { recursive: true, mode: 0o700 });
+    // The folder may exist already, made for another database of the asset.
+    await io.chmod(output, 0o700);
     const sqlHash = createHash('sha256'), compressedHash = createHash('sha256'); let bytes = 0, compressedBytes = 0;
     const meter = new Transform({ transform(chunk, _, callback) {
       bytes += chunk.length;
@@ -186,7 +208,7 @@ export async function copyCloudflareD1({ client, selection, target, output, io =
       sqlHash.update(chunk); callback(null, chunk);
     } });
     const compressedMeter = new Transform({ transform(chunk, _, callback) { compressedBytes += chunk.length; compressedHash.update(chunk); callback(null, chunk); } });
-    handle = await io.open(path.join(output, 'export.sql.gz'), 'wx', 0o600);
+    handle = await io.open(path.join(output, file), 'wx', 0o600);
     // fromWeb waits for an upstream cancel promise during destruction. Own the
     // reader instead: pending reads follow the deadline; teardown gets 2s.
     await pipeline(Readable.from(sqlChunks(reader, signal), { objectMode: false }), meter, createGzip(), compressedMeter, handle.createWriteStream(), { signal });
@@ -195,10 +217,11 @@ export async function copyCloudflareD1({ client, selection, target, output, io =
     if (sqlHash.digest('hex') !== checked.sha256) refuse('the download hash differs from its receipt');
     if (!compressedBytes) refuse('the compressed copy was empty');
     const custody = { format: 'noticeos-cloudflare-d1-backup-v1', receipt: checked,
-      gzip: { file: 'export.sql.gz', bytes: compressedBytes, sha256: compressedHash.digest('hex') },
+      ...(databaseName ? { databaseName } : {}),
+      gzip: { file, bytes: compressedBytes, sha256: compressedHash.digest('hex') },
       restore: { documentation: 'https://developers.cloudflare.com/d1/tutorials/import-to-d1-with-rest-api/',
         endpoint: `https://api.cloudflare.com/client/v4/accounts/${checked.accountId}/d1/database/${checked.databaseId}/import` } };
-    await io.writeFile(path.join(output, 'receipt.json'), JSON.stringify(custody, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    await io.writeFile(path.join(output, `${stem}.receipt.json`), JSON.stringify(custody, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     return custody;
   } catch (error) {
     if (error instanceof Unavailable) throw error;

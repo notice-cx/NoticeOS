@@ -471,7 +471,6 @@ const SITE_NOUN_FILES = [
  * can see them. Exact phrases; each is code a person does not read as the noun.
  */
 const SITE_NOUN_IDENTIFIERS = [
-  'cloudflare-d1/ · assets/', // Actual backup directories.
   'Search Console site',
   'Search Console sites',
   'Mediavine site',

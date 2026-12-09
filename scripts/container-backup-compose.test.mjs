@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startPlan, prepareFolder } from './start.mjs';
 import { prepareFreshPostgres, startPostgresPlan, databaseEmpty } from './start-postgres.mjs';
@@ -302,10 +303,20 @@ test('the fixed backup worker publishes private complete sets and restores every
       'import fs from "node:fs";const walk=p=>{for(const n of fs.readdirSync(p)){const f=p+"/"+n,s=fs.lstatSync(f);if(s.isDirectory())walk(f);else{if(!s.isFile()||s.uid!==process.getuid()||(s.mode&511)!==384)throw Error("private ownership");fs.readFileSync(f);}}};for(const p of process.argv.slice(1))walk(p);console.log("operator reads complete private sets");',
       `/state/.local/backups/${day}`, `/backup-offsite/backups/${day}`]);
     assert.equal(readAsOperator.code, 0, readAsOperator.stderr);
-    assert.equal(gunzipSync(fs.readFileSync(path.join(set, 'assets/synthetic/synthetic.sql.gz'))).toString(), exportedSql);
-    const copiedMetadata = new DatabaseSync(path.join(set, 'r2/miniflare-R2BucketObject/fixture.sqlite'), { readOnly: true });
+    assert.equal(gunzipSync(fs.readFileSync(path.join(set, 'asset-databases/synthetic/synthetic.sql.gz'))).toString(), exportedSql);
+    // The set's raw archive, unpacked into a new folder as a restore unpacks it.
+    const unpackRaw = (name) => {
+      const target = path.join(base, name);
+      fs.mkdirSync(target);
+      execFileSync('tar', ['-xzf', path.join(set, 'report-files.tar.gz'), '-C', target]);
+      return path.join(target, 'report-files');
+    };
+    assert.equal(fs.existsSync(path.join(set, 'report-files')), false);
+    assert.deepEqual(fs.readFileSync(path.join(handoff, 'report-files.tar.gz')), fs.readFileSync(path.join(set, 'report-files.tar.gz')));
+    const copiedRaw = unpackRaw('unpacked-raw');
+    const copiedMetadata = new DatabaseSync(path.join(copiedRaw, 'miniflare-R2BucketObject/fixture.sqlite'), { readOnly: true });
     try { assert.equal(copiedMetadata.prepare('SELECT count(*) AS count FROM _mf_objects').get().count, objects.length); assert.equal(copiedMetadata.prepare('PRAGMA integrity_check').get().integrity_check, 'ok'); } finally { copiedMetadata.close(); }
-    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'r2', archiveBucket, 'blobs', archiveHash))).digest('hex'), archiveHash);
+    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(copiedRaw, archiveBucket, 'blobs', archiveHash))).digest('hex'), archiveHash);
     // New own projects, volumes and credentials; nothing is overwritten.
     const restoredInstall = path.join(base, 'restored-installation');
     const restoredRoot = customer ? fixtureSource(restoredInstall, 'stack') : plan.root;
@@ -338,7 +349,7 @@ test('the fixed backup worker publishes private complete sets and restores every
     } });
     assert.equal(freshRestore.ok, true, freshRestore.line); assert.equal(freshRestore.created, true);
     assert.equal(databaseEmpty(restoredPG), true);
-    assert.equal((await restoreDatabases(['cp', path.join(set, 'postgres/noticeos.dump'), 'postgres:/tmp/noticeos.dump'])).code, 0);
+    assert.equal((await restoreDatabases(['cp', path.join(set, 'noticeos-database.dump'), 'postgres:/tmp/noticeos.dump'])).code, 0);
     // Docker cp keeps the private file's ownership. Adapt only this new copy
     // to the server's existing nonroot restore identity; source modes stay 600.
     assert.equal((await restoreDatabases(['exec', '-T', '--user', 'root', 'postgres', 'chown', 'postgres:postgres', '--', '/tmp/noticeos.dump'])).code, 0);
@@ -382,12 +393,12 @@ test('the fixed backup worker publishes private complete sets and restores every
     assert.equal(overlap.ok, false); assert.match(overlap.detail, /already in progress/u);
     assert.equal(firstResult.ok, true, 'Only one overlapping request can run the fixed backup');
     // A failed same-day exporter cannot replace either earlier complete set.
-    const preserved = createHash('sha256').update(fs.readFileSync(path.join(set, 'postgres/noticeos.dump'))).digest('hex');
+    const preserved = createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex');
     fs.writeFileSync(path.join(assetRoot, 'export.mjs'), 'process.exit(19);');
     const failed = await backup(); assert.equal(failed.ok, false); assert.match(failed.detail, /Asset databases: failed/u);
     assert.ok(failed.detail.split(/\s+/u).length <= 18);
     assert.doesNotMatch(failed.detail, /\/state|Backup command|exit|SQL/u);
-    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'postgres/noticeos.dump'))).digest('hex'), preserved);
+    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex'), preserved);
     assert.equal(read(path.join(handoff, 'backup.json')).complete, true);
     const foreign = path.join(state, '.local/backups', `.backup-claim-2000000000-${randomUUID()}`);
     fs.mkdirSync(foreign, { mode: 0o700 });
@@ -396,7 +407,7 @@ test('the fixed backup worker publishes private complete sets and restores every
     try {
       const blocked = await backup(); assert.equal(blocked.ok, false); assert.match(blocked.detail, /previous backup owner cannot be verified/u);
       assert.equal(fs.existsSync(foreign), true, 'A foreign namespace claim is never reaped');
-      assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'postgres/noticeos.dump'))).digest('hex'), preserved);
+      assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex'), preserved);
     } finally { fs.rmSync(foreign, { recursive: true }); }
     assert.equal((await compose(['stop', 'backup'])).code, 0);
     const unavailable = await compose(['exec', '-T', 'noticeos', 'node', 'deploy/compose/health.mjs']);
@@ -404,7 +415,7 @@ test('the fixed backup worker publishes private complete sets and restores every
     assert.equal((await compose(['up', '--detach', '--wait', '--wait-timeout', '30', 'backup'])).code, 0);
     assert.equal((await compose(['restart', 'noticeos'])).code, 0);
     await until(async () => (await compose(['exec', '-T', 'noticeos', 'node', 'deploy/compose/health.mjs'])).code === 0);
-    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'postgres/noticeos.dump'))).digest('hex'), preserved);
+    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex'), preserved);
     if (customer) await t.test('normal customer backup, restore and rollback preserve Postgres, raw evidence and the pinned Ntasks task', async () => {
       fs.writeFileSync(path.join(assetRoot, 'export.mjs'), `import fs from 'node:fs';import path from 'node:path';fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`);
       const identity = randomBytes(32).toString('base64url'), grant = randomBytes(32).toString('base64url');
@@ -460,13 +471,13 @@ test('the fixed backup worker publishes private complete sets and restores every
       const manual = await containerJob('backup');
       assert.equal(manual.code, 0, `${manual.stdout}\n${manual.stderr}`);
       assert.ok((await outcomes()).some(row => row.state === 'succeeded' && row.occurrence.startsWith('manual/')));
-      const taskExport = path.join(set, 'ntasks/backup.json');
+      const taskExport = path.join(set, 'ntasks-tasks.json');
       assert.ok(read(taskExport).tables.tasks.some(task => task.id === ntasksFixture.task.id && task.title === ntasksFixture.task.title));
-      const archive = path.join(set, 'r2', archiveBucket, 'blobs', archiveHash);
+      const archive = path.join(set, 'report-files.tar.gz');
       const hashes = files => files.map(file => createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
-      const dump = path.join(set, 'postgres/noticeos.dump');
+      const dump = path.join(set, 'noticeos-database.dump');
       const [dumpHash, rawHash, taskHash] = hashes([dump, archive, taskExport]);
-      assert.equal(rawHash, archiveHash);
+      assert.equal(read(path.join(set, 'backup.json')).reportFiles.sha256, rawHash);
       assert.ok(JSON.stringify(read(path.join(set, 'recovery/customer-runtime.json'))) === JSON.stringify(declaration),
         'Private customer connection and sign-in custody are preserved');
       assert.equal(fs.existsSync(path.join(handoff, 'recovery/customer-runtime.json')), false);
@@ -505,11 +516,10 @@ test('the fixed backup worker publishes private complete sets and restores every
         const client = demoNtasks({ origin: restoredTasks.origin, workspaceId: restoredTasks.workspaceId, token: restoredTasks.token });
         assert.equal((await client.tool('get_task', { task: ntasksFixture.task.id })).task.title, ntasksFixture.task.title);
       } finally { await restoredTasks.close(); }
-      const rawTarget = path.join(base, 'customer-restored-raw');
-      fs.cpSync(path.join(set, 'r2'), rawTarget, { recursive: true });
+      const rawTarget = unpackRaw('customer-restored-raw');
       const names = readResourceNames({ root: base, env: { NOTICEOS_INSTALLATION_DIR: path.join(set, 'recovery') } });
       assert.deepEqual(names, { rawSignalsBucket: archiveBucket });
-      assert.deepEqual(hashes([path.join(rawTarget, names.rawSignalsBucket, 'blobs', archiveHash)]), [rawHash]);
+      assert.deepEqual(hashes([path.join(rawTarget, names.rawSignalsBucket, 'blobs', archiveHash)]), [archiveHash]);
       const admin = (database, sql) => restoreDatabases(['exec', '-T', '--user', 'postgres', 'postgres', 'psql', '-X', '-q', '-A', '-t',
         '-v', 'ON_ERROR_STOP=1', '--host=/var/run/postgresql', '--username=postgres', `--dbname=${database}`, '--command', sql]);
       assert.equal((await admin('postgres', 'ALTER DATABASE noticeos RENAME TO noticeos_standalone_fixture')).code, 0);

@@ -114,6 +114,17 @@ it('keeps Cloudflare\'s status and error number beside a failed receipt until th
   expect(refused).toMatchObject({ state: 'failed', failure: 'provider_unavailable' });
   expect((await d1Status(env)).receipts[0]).toEqual({ databaseId: DATABASE, latest: refused, complete: next, provider: { status: 403 } });
 });
+it('saves the database\'s name from one answered lookup, and completes an export whose lookup is refused', async () => {
+  await connected(); let lookups = 0;
+  const named: typeof fetch = async (input, init) => String(input).includes('?page=') ? (lookups++, listing()) : exporting()(input, init);
+  expect(await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: exporting() })).toMatchObject({ state: 'complete' });
+  expect((await d1Status(env)).receipts[0]).not.toHaveProperty('name');
+  await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: named });
+  await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: named });
+  expect(lookups).toBe(1);
+  const failed = await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: async () => Response.json({ errors: [] }, { status: 403 }) });
+  expect((await d1Status(env)).receipts[0]).toMatchObject({ latest: failed, name: 'Fixture database' });
+});
 it('bounds an API transport and streamed body that ignore abort', async () => {
   await connected();
   for (const fetchImpl of [

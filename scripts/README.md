@@ -600,32 +600,45 @@ fails before copying. [Backup terminology](../CONTEXT.md#backup-evidence)
 distinguishes a set, the run, the handoff and restore verification.
 
 - **Postgres:** a custom-format `pg_dump` to
-  `.local/backups/<YYYY-MM-DD>/postgres/noticeos.dump`, mode 0600, through
+  `.local/backups/<YYYY-MM-DD>/noticeos-database.dump`, mode 0600, through
   the declared `<home>/postgres/profile.json` Compose project; it never
   discovers a project, starts a service or applies a migration
   ([profile and restore contract](../db/postgres/host/README.md#backup-and-restore)).
-- **R2:** `.wrangler/state/v3/r2/` mirrors into `<date>/r2/`: blobs as plain
-  copies, SQLite metadata through `sqlite3`'s online-backup API (opened
-  read-write because a WAL database cannot be read without its `-shm` index;
-  never `?immutable=1`, which exits 0 on a snapshot missing committed data).
+- **R2:** `.wrangler/state/v3/r2/` is copied into a working `report-files/`
+  folder: blobs as plain copies, SQLite metadata through `sqlite3`'s
+  online-backup API (opened read-write because a WAL database cannot be read
+  without its `-shm` index; never `?immutable=1`, which exits 0 on a snapshot
+  missing committed data). When every file copied, the folder is packed into
+  `<date>/report-files.tar.gz` (`backup-archive.mjs`), the archive is read back
+  whole, and `backup.json` records its file count, size and SHA-256. The set
+  holds the archive and no `report-files/` folder, so a sync folder uploads one
+  file for the store.
 - **Tasks:** while Ntasks is connected, the export the runner takes from it
-  for this run goes to `<date>/ntasks/backup.json`; with no task service
+  for this run goes to `<date>/ntasks-tasks.json`; with no task service
   connected the set records that it has no tasks.
 - **RESTORE.md:** every dated dir carries a generated `RESTORE.md`: what the
   snapshot is, how each store's half went, how to restore each one.
-- **Asset databases:** approved `assetBackups` entries run each checkout's
-  fingerprinted `backup:prod` task into `<date>/assets/<asset>/*.sql.gz`, and
-  Cloudflare D1 targets from **Integrations** export into
-  `<date>/cloudflare-d1/<account>/<database>/export.sql.gz`
-  ([setup and task contract](../config/host-backup.README.md#asset-production-exports)).
+- **Asset databases:** each asset's exports go to `<date>/asset-databases/<asset>/`,
+  a folder named by the asset's id. Approved `assetBackups` entries run each
+  checkout's fingerprinted `backup:prod` task into `*.sql.gz` there, and each
+  Cloudflare D1 target from **Integrations** exports into `<database>.sql.gz`
+  with `<database>.receipt.json` beside it. `<database>` is made from the
+  database's saved name, or is the database's id
+  ([asset database file names](../docs/operate/backups-and-restore.md#asset-database-file-names);
+  [setup and task contract](../config/host-backup.README.md#asset-production-exports)).
+- **Earlier names:** a set saved before these names holds
+  `postgres/noticeos.dump`, the folder `r2/` with the stored files unpacked,
+  `ntasks/backup.json`, `assets/<asset>/*.sql.gz` and
+  `cloudflare-d1/<account>/<database id>/export.sql.gz` with `receipt.json`.
 - **Same-day reruns:** only a complete required-store set replaces the dated
   set; the previous set is kept at `.backup-previous-<date>` until the
   replacement succeeds.
 - **Offsite:** the finished dir is copied under `<offsiteBackupDir>/<date>/`,
   the folder named in the installation's `host-backup.json`
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the
-  product default names none. A completed handoff proves the local copy, not
-  remote synchronization or a restore.
+  product default names none. The copied `report-files.tar.gz` must have the size and
+  SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
+  proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
   sets, else the 30-day cutoff applies. Failed stages block rotation.
@@ -635,12 +648,15 @@ distinguishes a set, the run, the handoff and restore verification.
 prepare the Postgres roles and an empty owner-owned database, then restore its
 dump without applying the migrations first
 ([Postgres procedure](../db/postgres/host/README.md#backup-and-restore));
-restore `<date>/r2/` as a complete tree without stale SQLite sidecars; and
+unpack `<date>/report-files.tar.gz` with `tar -xzf` and restore the contents of
+the `report-files/` it creates as a complete tree without stale SQLite sidecars
+(a set saved before the archive holds `<date>/r2/` already and needs no
+unpacking); and
 reconcile rows, ledger totals and archive references before enabling the app.
 Each store's snapshot is consistent on its own, not as one transaction.
 Replacing live stores requires explicit operator approval and a stopped
 runner. The set's `RESTORE.md` names the Ntasks command that loads
-`ntasks/backup.json` into a new store copy.
+`ntasks-tasks.json` into a new store copy.
 
 ## Merging is not deploying (`os:update`)
 

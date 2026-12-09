@@ -70,16 +70,33 @@ test('only the selected loopback or fixed protected Compose service receives the
   }, { repoRoot: '/state', transport: 'container', readBootstrap: file => { assert.equal(file, '/state/workers/ingest/.dev.secrets.json'); return { OPERATOR_TOKEN: token }; } });
   assert.deepEqual(await native.inventory(), selection);
 });
+test('an inventory keeps, by database id, the names the app answered and leaves the selection as saved', async () => {
+  const native = client(async () => Response.json({ ...status(), receipts: [
+    { databaseId, latest: null, complete: null, name: 'Fixture database' },
+    { databaseId: randomUUID(), latest: null, complete: null },
+    { databaseId: 'not-a-database-id', latest: null, complete: null, name: 'Unknown' },
+  ] }));
+  assert.deepEqual(await native.inventory(), selection);
+  assert.deepEqual([...native.databaseNames()], [[databaseId, 'Fixture database']]);
+});
+test('a file name that would leave the output folder is refused before any export is asked for', async t => {
+  const root = await fixture(t), output = path.join(root, 'output');
+  const native = { exportTarget: async () => assert.fail('no export'), artifact: async () => assert.fail('no download') };
+  for (const stem of ['../escaped', 'nested/name', '.hidden', '', undefined]) {
+    await assert.rejects(copyCloudflareD1({ client: native, selection, target, output, stem }), because('the export has no usable file name'));
+  }
+  await assert.rejects(fs.lstat(output), { code: 'ENOENT' });
+});
 test('an owned HTTP fixture streams hashed gzip with recoverable SQL and exact private custody', async t => {
   const { root, token, native, calls } = await appFixture(t, { declaresLength: true });
   assert.deepEqual(await native.inventory(), selection);
   const output = path.join(root, 'output');
-  const custody = await copyCloudflareD1({ client: native, selection, target, output });
-  const gzip = await fs.readFile(path.join(output, 'export.sql.gz'));
+  const custody = await copyCloudflareD1({ client: native, selection, target, output, stem: 'fixture' });
+  const gzip = await fs.readFile(path.join(output, 'fixture.sql.gz'));
   assert.equal(gunzipSync(gzip).toString(), sql); assert.equal(custody.gzip.sha256, digest(gzip)); assert.equal(custody.gzip.bytes, gzip.length);
-  assert.deepEqual(JSON.parse(await fs.readFile(path.join(output, 'receipt.json'), 'utf8')), custody);
-  assert.equal((await fs.stat(path.join(output, 'export.sql.gz'))).mode & 0o777, 0o600);
-  assert.equal((await fs.stat(path.join(output, 'receipt.json'))).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(output, 'fixture.receipt.json'), 'utf8')), custody);
+  assert.equal((await fs.stat(path.join(output, 'fixture.sql.gz'))).mode & 0o777, 0o600);
+  assert.equal((await fs.stat(path.join(output, 'fixture.receipt.json'))).mode & 0o777, 0o600);
   assert.match(custody.restore.endpoint, new RegExp(`/accounts/${accountId}/d1/database/${databaseId}/import$`));
   assert.equal(JSON.stringify(custody).includes(token), false);
   const recovered = new DatabaseSync(':memory:');
@@ -90,10 +107,10 @@ test('an owned HTTP fixture streams hashed gzip with recoverable SQL and exact p
 test('a chunked SQL download without content-length is verified against its receipt and kept', async t => {
   const { root, native } = await appFixture(t, { declaresLength: false });
   const output = path.join(root, 'output');
-  const custody = await copyCloudflareD1({ client: native, selection, target, output });
-  assert.equal(gunzipSync(await fs.readFile(path.join(output, 'export.sql.gz'))).toString(), sql);
+  const custody = await copyCloudflareD1({ client: native, selection, target, output, stem: 'fixture' });
+  assert.equal(gunzipSync(await fs.readFile(path.join(output, 'fixture.sql.gz'))).toString(), sql);
   assert.equal(custody.receipt.bytes, Buffer.byteLength(sql));
-  assert.deepEqual(JSON.parse(await fs.readFile(path.join(output, 'receipt.json'), 'utf8')), custody);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(output, 'fixture.receipt.json'), 'utf8')), custody);
 });
 test('only an explicitly disconnected connection skips; unknown, mismatched and unavailable inventory fail', async () => {
   assert.equal(await client(async () => Response.json({ error: 'not_connected' }, { status: 409 })).inventory(), null);
@@ -140,7 +157,7 @@ test('a refused or failed export names its cause without forwarding response tex
   assert.ok(unread.message.includes('(the export ended failed access_denied)') && !unread.message.includes(secret));
   assert.equal(cloudflareD1FailureProvider(unread), undefined);
   const output = path.join(os.tmpdir(), `native-d1-${randomUUID()}`);
-  await assert.rejects(copyCloudflareD1({ client: client(async () => Response.json(failed)), selection, target, output }),
+  await assert.rejects(copyCloudflareD1({ client: client(async () => Response.json(failed)), selection, target, output, stem: 'fixture' }),
     error => error.message.includes('(the export ended failed access_denied)'));
   await assert.rejects(fs.stat(output), { code: 'ENOENT' });
 });
@@ -185,11 +202,11 @@ test('each refused SQL copy names its own cause and leaves no receipt', async t 
   ];
   for (const [index, [artifact, reason]] of cases.entries()) {
     const output = path.join(root, `case-${index}`);
-    await assert.rejects(copyCloudflareD1({ client: { exportTarget: async () => saved, artifact }, selection, target, output }), because(reason, secret));
-    await assert.rejects(fs.stat(path.join(output, 'receipt.json')), { code: 'ENOENT' });
+    await assert.rejects(copyCloudflareD1({ client: { exportTarget: async () => saved, artifact }, selection, target, output, stem: 'fixture' }), because(reason, secret));
+    await assert.rejects(fs.stat(path.join(output, 'fixture.receipt.json')), { code: 'ENOENT' });
   }
   const foreign = { exportTarget: async () => ({ ...saved, asset: 'foreign.example' }), artifact: async () => assert.fail('no download') };
-  await assert.rejects(copyCloudflareD1({ client: foreign, selection, target, output: path.join(root, 'foreign') }),
+  await assert.rejects(copyCloudflareD1({ client: foreign, selection, target, output: path.join(root, 'foreign'), stem: 'fixture' }),
     because('the export answered a receipt for another target'));
 });
 test('JSON response limits and empty-stream limits terminate without forwarding error contents', async () => {
@@ -207,14 +224,14 @@ test('a stalled SQL stream with stuck cancellation respects its deadline plus bo
   })) };
   let opened; const io = { ...fs, open: async (...args) => { opened = await fs.open(...args); return opened; } };
   const started = performance.now();
-  await assert.rejects(copyCloudflareD1({ client: native, selection, target, output, io, deadlineMs: 25 }));
+  await assert.rejects(copyCloudflareD1({ client: native, selection, target, output, stem: 'fixture', io, deadlineMs: 25 }));
   // The stuck cancel is given its 2 s bound and no more: a lower bound, and a
   // hang guard a loaded runner cannot fail (issue #12).
   const elapsed = performance.now() - started;
   assert.ok(elapsed >= 1_990, `cleanup ended after ${elapsed} ms, before its bound`);
   assert.ok(elapsed < 10_000, `cleanup still waiting after ${elapsed} ms`);
   assert.equal(cancelled, true); assert.equal(opened.fd, -1);
-  await assert.rejects(fs.stat(path.join(output, 'receipt.json')), { code: 'ENOENT' });
+  await assert.rejects(fs.stat(path.join(output, 'fixture.receipt.json')), { code: 'ENOENT' });
 });
 test('a response body that outlasts the backup deadline records a timeout even with HTTP 200', async t => {
   const deadline = setTimeout(() => {}, 1000);

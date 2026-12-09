@@ -510,7 +510,7 @@ the R2 raw-archive store's sqlite via sqlite's **online-backup API** (a raw
 file copy of a live WAL database can be left inconsistent if it is taken
 mid-checkpoint), R2's content-addressed blobs as plain copies (immutable once
 written), and, while Ntasks is connected, Ntasks's whole store read through
-its backup route into `<date>/ntasks/backup.json`
+its backup route into `<date>/ntasks-tasks.json`
 ([the nightly backup](guides/keep-tasks-in-ntasks.md#the-nightly-backup)).
 Every required store is attempted, but a failed store blocks publication,
 offsite handoff and pruning. The previous complete backup remains available.
@@ -528,7 +528,7 @@ which a sync client copies offsite with no extra tool or credential. Only
 the *completed* copy
 is synced, never live stores, so the sync client never reads a partly written
 file; pruning removes offsite copies on the same 30-day window. The copied
-`ntasks/backup.json` is the tasks' off-machine copy; an Ntasks checkout of the
+`ntasks-tasks.json` is the tasks' off-machine copy; an Ntasks checkout of the
 version it was taken from restores it into a new store. A backup
 that has never been restored is not known to work, so the quarterly restore
 drill restores from the **offsite copy alone**, every store, into an

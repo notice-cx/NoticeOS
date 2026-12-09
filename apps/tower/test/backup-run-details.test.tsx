@@ -70,7 +70,7 @@ describe('backup run evidence', () => {
     expect(screen.getByRole('heading', { name: 'Local backup complete' })).toBeVisible();
     expect(screen.getAllByText('Failed').length).toBeGreaterThan(0);
   });
-  it('names the task folder this run wrote, and none when the run recorded no task target', () => {
+  it('names the task export or folder this run wrote, and none when the run recorded no task target', () => {
     const tasksRow = (targets?: string[]) => {
       const r = report();
       if (targets) r.stages.taskHub = { status: 'completed', copied: targets.length, expected: targets.length, targets } as NonNullable<typeof r.stages.taskHub>;
@@ -80,11 +80,11 @@ describe('backup run evidence', () => {
       const text = row.textContent; unmount(); void container;
       return text;
     };
-    expect(tasksRow(['ntasks'])).toMatch(/^Tasksntasks\/.*1 \/ 1 exports/);
+    expect(tasksRow(['ntasks'])).toMatch(/^Tasksntasks-tasks\.json.*1 \/ 1 exports/);
     expect(tasksRow(['md', 'nw'])).toMatch(/^Task databasesbeads\/.*2 \/ 2 databases/);
     const unrecorded = tasksRow();
     expect(unrecorded).toMatch(/^Tasks.*8 \/ 8 items/);
-    expect(unrecorded).not.toMatch(/ntasks\/|beads\//);
+    expect(unrecorded).not.toMatch(/ntasks-tasks\.json|beads\//);
   });
   it('does not show another run’s contents or invent locations for an older report', () => {
     const r = report(); delete (r as Partial<typeof r>).locations;

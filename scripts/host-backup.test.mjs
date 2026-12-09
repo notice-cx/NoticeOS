@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
@@ -62,7 +62,7 @@ async function fixture(t, prefix = 'host-backup-') {
       assert.deepEqual(args.slice(0, 7), ['compose', '--env-file', '/dev/null', '-p', profile.project, '-f', profile.composeFile]);
       assert.ok(args.includes('--host=/var/run/postgresql'));
       assert.ok(args.includes('--no-password'));
-      output = 'postgres/noticeos.dump';
+      output = 'noticeos-database.dump';
     } else if (binary === 'sqlite3') {
       assert.equal(args[0], '-bail');
       assert.equal(new URL(args[1]).search, '?mode=rw');
@@ -98,6 +98,14 @@ async function absent(file) {
   await assert.rejects(fs.lstat(file), { code: 'ENOENT' });
 }
 
+/** A set's stored report files, unpacked with the system `tar` as a restore unpacks them. */
+async function storedFiles(t, set) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'host-backup-r2-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  execFileSync('tar', ['-xzf', path.join(set, 'report-files.tar.gz'), '-C', directory]);
+  return path.join(directory, 'report-files');
+}
+
 function nativeFixture(assets = ['first.example', 'second.example', 'third.example']) {
   const accountId = 'a'.repeat(32);
   const selection = { version: 1, accountId, targets: assets.map(asset => ({ asset, databaseId: randomUUID() })) };
@@ -129,15 +137,40 @@ test('native D1 backups cover every selected target with gzip and restore custod
     const manifest = JSON.parse(await fs.readFile(path.join(base, 'backup.json'), 'utf8'));
     assert.equal(manifest.complete, true); assert.equal(manifest.cloudflareD1.length, 3);
     for (const item of manifest.cloudflareD1) {
-      const gzip = await fs.readFile(path.join(base, item.directory, 'export.sql.gz'));
+      const folder = path.join(base, 'asset-databases', item.receipt.asset);
+      const gzip = await fs.readFile(path.join(folder, `${item.receipt.databaseId}.sql.gz`));
       assert.equal(gunzipSync(gzip).toString(), native.sql);
       assert.equal(createHash('sha256').update(gzip).digest('hex'), item.gzip.sha256);
       assert.equal(createHash('sha256').update(gunzipSync(gzip)).digest('hex'), item.receipt.sha256);
-      const { directory: _directory, ...custody } = item;
-      assert.deepEqual(JSON.parse(await fs.readFile(path.join(base, item.directory, 'receipt.json'), 'utf8')), custody);
+      const { directory, ...custody } = item;
+      assert.equal(path.join(base, directory, custody.gzip.file), path.join(folder, `${item.receipt.databaseId}.sql.gz`));
+      assert.deepEqual(JSON.parse(await fs.readFile(path.join(folder, `${item.receipt.databaseId}.receipt.json`), 'utf8')), custody);
     }
     assert.match(await fs.readFile(path.join(base, 'RESTORE.md'), 'utf8'), /Native D1:/);
   }
+});
+test('a native D1 export takes its database\'s saved name, and its id without one, when the asset has two of that name, or when the name is a selected database\'s id', async t => {
+  const f = await fixture(t), native = nativeFixture(['shop.example', 'shop.example', 'shop.example', 'blog.example', 'blog.example', 'blog.example']);
+  const [orders, sameName, unnamed, posts, namedAsAnId, unnamedOwner] = native.selection.targets.map(target => target.databaseId);
+  const names = new Map([[orders, 'Orders'], [sameName, 'orders'], [posts, 'Blog posts (prod)'], [namedAsAnId, unnamedOwner.toUpperCase()]]);
+  const result = await f.run({ cloudflareD1: { ...native.client, databaseNames: () => names } });
+  assert.equal(result.ok, true, result.detail);
+  const files = async asset => (await fs.readdir(path.join(f.destination, 'asset-databases', asset))).sort();
+  const byId = ids => ids.flatMap(id => [`${id}.receipt.json`, `${id}.sql.gz`]);
+  assert.deepEqual(await files('shop.example'), byId([orders, sameName, unnamed]).sort());
+  assert.deepEqual(await files('blog.example'), ['Blog-posts-prod.receipt.json', 'Blog-posts-prod.sql.gz', ...byId([namedAsAnId, unnamedOwner])].sort());
+  const receipt = JSON.parse(await fs.readFile(path.join(f.destination, 'asset-databases/blog.example/Blog-posts-prod.receipt.json'), 'utf8'));
+  assert.equal(receipt.databaseName, 'Blog posts (prod)');
+  assert.equal(receipt.gzip.file, 'Blog-posts-prod.sql.gz');
+});
+test('a selected database whose asset cannot name a folder is refused before any export or path outside the set', async t => {
+  const f = await fixture(t), native = nativeFixture(['../../../escaped', 'kept.example']);
+  const result = await f.run({ cloudflareD1: native.client });
+  assert.equal(result.stages.assets.status, 'failed');
+  assert.deepEqual([result.stages.assets.copied, result.stages.assets.expected], [1, 2]);
+  assert.deepEqual(native.control.exports, [native.selection.targets[1].databaseId]);
+  await absent(path.join(f.repoRoot, '.local/escaped'));
+  await absent(f.destination);
 });
 test('a failed native target still attempts the rest and preserves both prior complete sets and retention', async t => {
   const f = await fixture(t), native = nativeFixture();
@@ -446,13 +479,13 @@ test('a real scratch npm task produces restorable gzip in both sets and removes 
   assert.deepEqual(calls[0].args, ['--ignore-scripts', 'run', 'backup:prod', '--', '--skip-confirmation']);
   assert.equal(calls[0].options.cwd, await fs.realpath(asset.repo));
   for (const base of [f.destination, path.join(f.offsite, DAY)]) {
-    const sql = gunzipSync(await fs.readFile(path.join(base, 'assets/example.com/new.sql.gz'))).toString();
+    const sql = gunzipSync(await fs.readFile(path.join(base, 'asset-databases/example.com/new.sql.gz'))).toString();
     const db = new DatabaseSync(':memory:');
     try {
       db.exec(sql);
       assert.equal(db.prepare('SELECT id FROM sample').get().id, 42);
     } finally { db.close(); }
-    await absent(path.join(base, 'assets/example.com/new.sql'));
+    await absent(path.join(base, 'asset-databases/example.com/new.sql'));
   }
   assert.deepEqual(await fs.readdir(asset.exports), ['manual.sql']);
 });
@@ -489,7 +522,7 @@ for (const scenario of ['failed', 'empty', 'missing', 'changed-task', 'compressi
     assert.equal(invoked, scenario === 'changed-task' ? 0 : 1);
     assert.deepEqual(await fs.readdir(asset.exports), ['manual.sql']);
     for (const base of [f.backupRoot, f.offsite]) {
-      await absent(path.join(base, DAY, 'assets/example.com'));
+      await absent(path.join(base, DAY, 'asset-databases/example.com'));
       assert.ok((await fs.readdir(base)).includes('2026-08-01'));
     }
   });
@@ -784,10 +817,18 @@ test('a complete operation copies all physical stores, instructions and handoff,
   assert.equal(result.stages.r2.copied, 2);
   // With no task service connected the set records that it has no tasks.
   assert.equal(result.stages.taskHub.status, 'not_configured');
-  assert.equal(await fs.readFile(path.join(f.destination, 'r2/blobs/archive'), 'utf8'), 'raw archive');
-  assert.equal((await fs.stat(path.join(f.destination, 'postgres/noticeos.dump'))).mode & 0o777, 0o600);
+  // The R2 store is one archive in both places; its record matches the file.
+  const archive = await fs.readFile(path.join(f.destination, 'report-files.tar.gz'));
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(f.destination, 'backup.json'), 'utf8')).reportFiles,
+    { archive: 'report-files.tar.gz', files: 2, bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex') });
+  assert.deepEqual(await fs.readFile(path.join(f.offsite, DAY, 'report-files.tar.gz')), archive);
+  await absent(path.join(f.destination, 'report-files'));
+  const stored = await storedFiles(t, f.destination);
+  assert.deepEqual((await fs.readdir(stored, { recursive: true })).sort(), ['blobs', 'blobs/archive', 'metadata.sqlite']);
+  assert.equal(await fs.readFile(path.join(stored, 'blobs/archive'), 'utf8'), 'raw archive');
+  assert.equal(await fs.readFile(path.join(stored, 'metadata.sqlite'), 'utf8'), 'R2 metadata');
+  assert.equal((await fs.stat(path.join(f.destination, 'noticeos-database.dump'))).mode & 0o777, 0o600);
   await absent(path.join(f.destination, 'central.sqlite'));
-  await absent(path.join(f.destination, 'r2/metadata.sqlite-shm'));
   const readme = await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8');
   assert.match(readme, /# NoticeOS backup — 2026-09-14/);
   assert.match(readme, /Postgres: completed; 1\/1 copied/);
@@ -797,7 +838,7 @@ test('a complete operation copies all physical stores, instructions and handoff,
   assert.match(readme, /does not establish restore verification/);
   assert.match(readme, /does not establish completed remote synchronization/);
   assert.equal(await fs.readFile(path.join(f.offsite, DAY, 'RESTORE.md'), 'utf8'), readme);
-  assert.equal((await fs.stat(path.join(f.offsite, DAY, 'postgres/noticeos.dump'))).mode & 0o777, 0o600);
+  assert.equal((await fs.stat(path.join(f.offsite, DAY, 'noticeos-database.dump'))).mode & 0o777, 0o600);
   assert.deepEqual(await fs.readdir(f.backupRoot), [DAY]);
   assert.deepEqual(await fs.readdir(f.offsite), [DAY]);
 });
@@ -816,7 +857,7 @@ async function ntasksExport(f, tables = { projects: [{ id: 'p1' }], tasks: [{ id
     const result = await runBackup({ ...f.settings, taskHub: 'ntasks', tasksExport }, f.adapters);
     assert.equal(result.ok, true, result.detail);
     assert.equal(result.backupSet.complete, true);
-    const kept = path.join(f.destination, 'ntasks', 'backup.json');
+    const kept = path.join(f.destination, 'ntasks-tasks.json');
     assert.equal(await fs.readFile(kept, 'utf8'), await fs.readFile(tasksExport, 'utf8'));
     assert.equal((await fs.stat(kept)).mode & 0o777, 0o600);
     assert.deepEqual({ ...result.stages.taskHub, errors: undefined }, { status: 'completed', expected: 1, copied: 1, failureCount: 0, errors: undefined,
@@ -825,8 +866,8 @@ async function ntasksExport(f, tables = { projects: [{ id: 'p1' }], tasks: [{ id
     assert.deepEqual(report.stages.taskHub.rows, { projects: 1, tasks: 2, write_receipts: 0 });
     const restore = await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8');
     assert.match(restore, /Task hub: completed; 1\/1 copied; rows: projects 1, tasks 2, write_receipts 0/u);
-    assert.match(restore, /`ntasks\/backup\.json`: every row of the Ntasks task store/u);
-    assert.match(restore, /Task hub: in an Ntasks checkout .*\n.*restore --from <this-dir>\/ntasks\/backup\.json/u);
+    assert.match(restore, /`ntasks-tasks\.json`: every row of the Ntasks task store/u);
+    assert.match(restore, /Task hub: in an Ntasks checkout .*\n.*restore --from <this-dir>\/ntasks-tasks\.json/u);
   });
 }
 
@@ -842,7 +883,7 @@ test('while tasks live in Ntasks a backup with no export, or a damaged one, is i
     assert.equal(result.backupSet.complete, false, damage);
     assert.match(result.detail, /Task hub: failed/u, damage);
     if (damage === 'none') assert.match(result.stages.taskHub.errors[0].detail, /Ntasks did not answer/u);
-    await absent(path.join(f.destination, 'ntasks', 'backup.json'));
+    await absent(path.join(f.destination, 'ntasks-tasks.json'));
   }
 });
 
@@ -888,7 +929,7 @@ test('a partial R2 blob copy is counted, removed and reported through the job re
   assert.equal(result.stages.taskHub.status, 'not_configured');
   assert.equal(record.outcome, 'failed');
   assert.equal(record.detail, 'backup-failure:r2:stage_failed');
-  await absent(path.join(f.destination, 'r2/blobs/archive'));
+  await absent(f.destination);
 });
 
 test('R2 metadata failure is a failed run even when every blob copies', async (t) => {
@@ -897,7 +938,6 @@ test('R2 metadata failure is a failed run even when every blob copies', async (t
   const { result, record } = await recordedRun(f);
   assert.equal(record.outcome, 'failed');
   assert.equal(result.stages.r2.copied, 1);
-  await absent(path.join(f.destination, 'r2/metadata.sqlite'));
   await absent(f.destination);
 });
 
@@ -911,6 +951,18 @@ test('a missing Postgres inventory fails; a readable empty R2 store is a valid e
   assert.equal(result.stages.postgres.status, 'failed');
   assert.equal(result.stages.r2.status, 'completed');
   assert.equal(result.stages.r2.expected, 0);
+});
+
+test('a handoff whose R2 archive differs from the recorded one fails and publishes no offsite set', async (t) => {
+  const f = await fixture(t);
+  const result = await f.run({ fs: { ...fs, cp: async (source, target, options) => {
+    await fs.cp(source, target, options);
+    await fs.appendFile(path.join(target, 'report-files.tar.gz'), 'changed in the copy');
+  } } });
+  assert.equal(result.ok, false);
+  assert.equal(result.stages.offsite.status, 'failed');
+  assert.deepEqual(result.backupSet, { path: f.destination, complete: true });
+  await absent(path.join(f.offsite, DAY));
 });
 
 test('an unconfigured offsite handoff is explicit and optional', async (t) => {
@@ -998,7 +1050,7 @@ test('an interrupted offsite copy preserves the previous handoff and removes par
   const f = await fixture(t);
   await f.write(path.join(f.offsite, DAY, 'previous'), 'previous handoff');
   const { result, record } = await recordedRun(f, { fs: { ...fs, cp: async (source, output) => {
-    await fs.copyFile(path.join(source, 'postgres/noticeos.dump'), path.join(output, 'partial'));
+    await fs.copyFile(path.join(source, 'noticeos-database.dump'), path.join(output, 'partial'));
     throw new Error('Interrupted handoff');
   } } });
   assert.equal(record.outcome, 'failed');
@@ -1021,7 +1073,7 @@ test('a failed same-day rerun retains both completed sets and cannot prune the l
   assert.equal(await fs.readFile(path.join(f.destination, 'previous'), 'utf8'), 'last completed set');
   for (const base of [f.destination, path.join(f.offsite, DAY)]) {
     assert.deepEqual(await fs.readFile(path.join(base, 'RESTORE.md')), before);
-    await fs.access(path.join(base, 'r2/blobs/archive'));
+    await fs.access(path.join(base, 'report-files.tar.gz'));
   }
   await fs.access(path.join(f.backupRoot, '2026-08-01', 'last-good'));
 });
@@ -1033,7 +1085,7 @@ test('a complete same-day rerun replaces the whole set without stale files', asy
   assert.equal((await f.run()).ok, true);
   for (const base of [f.destination, path.join(f.offsite, DAY)]) {
     await absent(path.join(base, 'stale'));
-    await fs.access(path.join(base, 'postgres/noticeos.dump'));
+    await fs.access(path.join(base, 'noticeos-database.dump'));
   }
 });
 
@@ -1188,7 +1240,7 @@ test('failed partial-file cleanup blocks publication but does not stop other sto
   const f = await fixture(t);
   f.control.fail = ({ binary }) => binary === 'docker';
   const result = await f.run({ fs: { ...fs, rm: (file, options) => {
-    if (file.endsWith('noticeos.dump')) throw new Error('Cannot remove partial file');
+    if (file.endsWith('noticeos-database.dump')) throw new Error('Cannot remove partial file');
     return fs.rm(file, options);
   } } });
   assert.equal(result.ok, false);
@@ -1262,7 +1314,7 @@ test('real SQLite snapshots include committed WAL data and remain independently 
   f.settings.offsiteBackupDir = null;
   const result = await f.run({ spawn: realSqlite(f) });
   assert.equal(result.ok, true, result.detail);
-  const snapshot = path.join(f.destination, 'r2/active.sqlite');
+  const snapshot = path.join(await storedFiles(t, f.destination), 'active.sqlite');
   await absent(snapshot + '-wal');
   await absent(snapshot + '-shm');
   const reader = new DatabaseSync(snapshot, { readOnly: true });
@@ -1310,7 +1362,7 @@ test('an idle WAL database without sidecars snapshots and is left exactly as fou
   assert.deepEqual([result.stages.r2.copied, result.stages.r2.expected], [2, 2]);
   assert.match(await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8'), /R2: completed; 2\/2 copied/);
 
-  const snapshot = path.join(f.destination, 'r2/miniflare-R2BucketObject/metadata.sqlite');
+  const snapshot = path.join(await storedFiles(t, f.destination), 'miniflare-R2BucketObject/metadata.sqlite');
   await absent(snapshot + '-wal');
   await absent(snapshot + '-shm');
   const reader = new DatabaseSync(snapshot, { readOnly: true });
@@ -1345,13 +1397,13 @@ test('a source that vanishes before its snapshot is a failed copy, never a creat
   } });
   assert.equal(result.stages.r2.status, 'failed');
   await absent(source);
-  await absent(path.join(f.destination, 'r2/metadata.sqlite'));
+  await absent(f.destination);
 });
 
 test('invalid or missing Postgres declarations refuse before Docker contact and retain completed backups', async (t) => {
   const f = await fixture(t);
   assert.equal((await f.run()).ok, true);
-  const before = await fs.readFile(path.join(f.destination, 'postgres/noticeos.dump'));
+  const before = await fs.readFile(path.join(f.destination, 'noticeos-database.dump'));
   for (const value of [null, {}, { ...f.profile, project: '-another' }, { ...f.profile, composeFile: 'relative' },
     { ...f.profile, secretsDir: 'relative' }, { ...f.profile, port: 0 }, { ...f.profile, port: '5401' },
     { ...f.profile, password: 'SEKRIT-profile-must-not-echo' }]) {
@@ -1362,7 +1414,7 @@ test('invalid or missing Postgres declarations refuse before Docker contact and 
     assert.equal(f.calls.slice(previousCalls).some((call) => call.binary === 'docker'), false);
     assert.equal(result.detail.includes('SEKRIT-profile'), false);
     assert.equal(result.backupSet.path, null);
-    assert.deepEqual(await fs.readFile(path.join(f.destination, 'postgres/noticeos.dump')), before);
+    assert.deepEqual(await fs.readFile(path.join(f.destination, 'noticeos-database.dump')), before);
   }
 });
 

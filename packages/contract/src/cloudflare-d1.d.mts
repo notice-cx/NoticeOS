@@ -12,6 +12,8 @@ export interface D1Database {
     id: string;
     name: string;
 }
+/** A database's name at Cloudflare. It names the backup's file; nothing selects a database by it. */
+export declare const d1DatabaseName: (value: unknown) => value is string;
 export interface D1Target {
     databaseId: string;
     asset: string;
@@ -55,12 +57,14 @@ export interface D1Status {
     selection: D1Selection | null;
     accountMismatch: boolean;
     databases?: D1Database[];
-    /** `provider` describes the failed `latest` receipt and no other run. */
+    /** `provider` describes the failed `latest` receipt and no other run. `name`
+     * is present once an export has saved it. */
     receipts: {
         databaseId: string;
         latest: D1Receipt | null;
         complete: D1Receipt | null;
         provider?: D1ProviderFailure;
+        name?: string;
     }[];
 }
 export type D1Request = {

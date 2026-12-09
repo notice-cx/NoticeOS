@@ -8,6 +8,9 @@ export const cloudflareAccountId = (value: unknown): value is string => typeof v
 export const d1DatabaseId = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value);
 export const d1Record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 export interface D1Database { id: string; name: string }
+/** A database's name at Cloudflare. It names the backup's file; nothing selects a database by it. */
+export const d1DatabaseName = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
+  && value.length <= 160 && !/[\u0000-\u001f\u007f]/u.test(value);
 export interface D1Target { databaseId: string; asset: string }
 export interface D1Selection { version: 1; accountId: string; targets: D1Target[] }
 export function d1Selection(value: unknown): D1Selection | null {
@@ -81,8 +84,9 @@ export function d1Receipt(value: unknown): D1Receipt | null {
 export interface D1Status {
   accountId: string; selection: D1Selection | null; accountMismatch: boolean;
   databases?: D1Database[];
-  /** `provider` describes the failed `latest` receipt and no other run. */
-  receipts: { databaseId: string; latest: D1Receipt | null; complete: D1Receipt | null; provider?: D1ProviderFailure }[];
+  /** `provider` describes the failed `latest` receipt and no other run. `name`
+   * is present once an export has saved it. */
+  receipts: { databaseId: string; latest: D1Receipt | null; complete: D1Receipt | null; provider?: D1ProviderFailure; name?: string }[];
 }
 export type D1Request = { kind: 'status' | 'databases' }
   | { kind: 'select'; selection: D1Selection }

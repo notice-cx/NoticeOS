@@ -96,9 +96,9 @@ export async function d1Api(account: string, token: string, suffix: string, opti
   }
 }
 
-/** Refuse an incomplete inventory instead of letting it weaken backup coverage. */
-export async function listD1Databases(fields: Record<string, string>, fetchImpl: typeof fetch = fetch): Promise<D1Database[]> {
-  const signal = AbortSignal.timeout(10_000);
+/** Refuse an incomplete inventory instead of letting it weaken backup coverage.
+ * `signal` bounds every page's request together. */
+export async function listD1Databases(fields: Record<string, string>, fetchImpl: typeof fetch = fetch, signal: AbortSignal = AbortSignal.timeout(10_000)): Promise<D1Database[]> {
   const invalidInventory = () => new CloudflareD1Error('invalid_response', { kind: 'invalid-inventory' });
   const databases = new Map<string, D1Database>();
   let expectedTotal: number | undefined;

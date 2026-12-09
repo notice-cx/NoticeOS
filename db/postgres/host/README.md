@@ -125,7 +125,8 @@ prints it.
 ## Backup and restore
 
 **A backup, while the service runs.** The nightly job and `pnpm os:backup`
-write a consistent custom-format dump to `<date>/postgres/noticeos.dump`,
+write a consistent custom-format dump to `<date>/noticeos-database.dump`
+(`<date>/postgres/noticeos.dump` in a set saved before that name),
 mode 0600, alongside the R2 archive and task-hub snapshots. A failed required
 store leaves the previous complete set in place and prevents offsite handoff
 and pruning. The stores have independent snapshot times; raw archives are
@@ -158,7 +159,7 @@ schema and migration history. Using that explicitly selected project and
 Compose file, run inside its container:
 
 ```sh
-pg_restore --host=/var/run/postgresql --username=postgres --dbname=noticeos --no-password --exit-on-error --single-transaction < noticeos.dump
+pg_restore --host=/var/run/postgresql --username=postgres --dbname=noticeos --no-password --exit-on-error --single-transaction < noticeos-database.dump
 ```
 
 Run it as the container's `postgres` user. Follow the backup set's `RESTORE.md`

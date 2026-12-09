@@ -1310,9 +1310,17 @@ mode it also checks the running backup request and the workspace's service grant
 The backup worker reads no provider token
 from the encrypted store and needs no asset checkout or Wrangler login.
 It verifies receipt identities, SQL bytes and hashes while streaming gzip into
-`cloudflare-d1/<account>/<database>/` in the dated set. Each directory carries
-`receipt.json` with compressed hashes and a REST import pointer; `backup.json`
-records the whole selected set. Changed selection, unknown inventory or any
+`asset-databases/<asset>/<database>.sql.gz` in the dated set, in a folder named
+by the asset's id. `<database>.receipt.json` beside it carries the compressed
+hashes and a REST import pointer; `backup.json` records the whole selected set.
+`<database>` is made from the database's saved name, or is the database's id;
+[Asset database file names](operate/backups-and-restore.md#asset-database-file-names)
+gives the whole rule. After a database's export completes with no name saved,
+the app reads the name from Cloudflare's database list and saves it with that
+database's export record. The list's requests are cancelled after five seconds.
+A list that fails, is cancelled or does not hold the database leaves the name
+unsaved and changes no export's result. A saved name is not read from
+Cloudflare again. Changed selection, unknown inventory or any
 failed target prevents publication, offsite handoff and retention. The previous
 complete set stays intact. Native and legacy exporters covering the same asset
 are rejected before either runs. Hosted exports remain manual.
