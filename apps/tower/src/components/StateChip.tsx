@@ -33,8 +33,7 @@ export const STATE_TONE: Record<StateTone, { chip: string; dot: string; ring: st
 /**
  * What a status is about, as `kind:id` — `integration:bing-webmaster`,
  * `asset:example.com`, `source:example.com:uptime`, `field:Time zone`. Drawn
- * as `data-status-for` (or `data-subject` on a list row); the flow gate reads
- * both to hold one status per subject per screen.
+ * as `data-status-for` (or `data-subject` on a list row).
  */
 export type StatusSubject = `${string}:${string}`;
 

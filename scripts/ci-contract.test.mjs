@@ -71,7 +71,7 @@ function jobBlock(workflow, name) {
 // workspace is typechecked and tested once), the root script suite (the root
 // is not a workspace, so no `pnpm -r` reaches it), the build with the browser
 // smoke journeys and the journey harness (PR lane), the build with every
-// browser journey, the journey harness with the UX flow gate, and the demo's
+// browser journey, the journey harness with the dev-server journeys, and the demo's
 // Ntasks suites (full lane). Every job that starts Postgres puts the server binaries
 // on PATH first.
 const INSTALL = 'pnpm install --frozen-lockfile';
@@ -85,20 +85,19 @@ const JOURNEYS = 'pnpm --filter @noticeos/tower run test:journeys -- --shard=${{
 const SMOKE = `pnpm --filter @noticeos/tower run test:journeys -- --grep ${PR_SMOKE} --shard=\${{ matrix.shard }}/2`;
 const TOWER_TESTS = 'pnpm --filter @noticeos/tower run test --shard=${{ matrix.part }}/2';
 const DEV_JOURNEYS = `pnpm --filter @noticeos/tower run test:journeys -- --grep ${DEV_SERVER}`;
-const WALKER = 'pnpm --filter @noticeos/tower run test:ux-flows -- --shard ${{ matrix.part }}/2';
 const JOBS = {
   'tower-unit': [INSTALL, 'pnpm lint', 'pnpm --filter @noticeos/tower run typecheck', POSTGRES_STEP, TOWER_TESTS],
   'ingest-unit': [INSTALL, "pnpm -r --filter '!@noticeos/tower' typecheck", POSTGRES_STEP, "pnpm -r --filter '!@noticeos/tower' test"],
   scripts: [INSTALL, POSTGRES_STEP, 'pnpm test:scripts'],
   smoke: [INSTALL, POSTGRES_STEP, 'pnpm -r build', BROWSER_INSTALL, HARNESS, CUSTOMER_PEOPLE, SMOKE],
   browser: [INSTALL, POSTGRES_STEP, 'pnpm -r build', BROWSER_INSTALL, CUSTOMER_PEOPLE, JOURNEYS],
-  'flow-gate': [INSTALL, POSTGRES_STEP, BROWSER_INSTALL, HARNESS, DEV_JOURNEYS, WALKER],
+  'flow-gate': [INSTALL, POSTGRES_STEP, BROWSER_INSTALL, HARNESS, DEV_JOURNEYS],
   // The demo's suites get the demo's pinned Ntasks first.
   'demo-ntasks': [INSTALL, POSTGRES_STEP, DEMO_NTASKS, 'pnpm test:demo-ntasks'],
 };
 /** The suites that start a Postgres server, so must run after POSTGRES_STEP. */
 const POSTGRES_SUITES = [TOWER_TESTS, "pnpm -r --filter '!@noticeos/tower' test", 'pnpm test:scripts',
-  JOURNEYS, SMOKE, DEV_JOURNEYS, HARNESS, CUSTOMER_PEOPLE, WALKER, 'pnpm test:demo-ntasks'];
+  JOURNEYS, SMOKE, DEV_JOURNEYS, HARNESS, CUSTOMER_PEOPLE, 'pnpm test:demo-ntasks'];
 /** A suite's command without the arguments that pick its share of tests. */
 const suiteOf = (command) => command.replace(/ (?:-- .*|--shard=\S+)$/u, '');
 /** The lanes: a pull request whose change reaches every job it can run, and every other run. */
@@ -154,14 +153,14 @@ test('each job installs only its own prerequisites, on PostgreSQL 18 alone', () 
   assert.doesNotMatch(workflow, /NOTICEOS_TEST_POSTGRES\d+_BIN/u, 'no suite receives a second set of server binaries');
 });
 
-// `pnpm test:journeys` is one command for an agent at a checkout, and two
-// jobs in CI so the journeys and the flow gate run side by side. Every step of
-// it still runs in the full lane: the journeys' types in the Tower typecheck
-// (pinned below), the rest as the same commands.
+// `pnpm test:journeys` is one command for an agent at a checkout, and jobs in
+// CI so the built-client journeys and the dev-server journeys run side by side.
+// Every step of it still runs in the full lane: the journeys' types in the
+// Tower typecheck (pinned below), the rest as the same commands.
 test('CI runs every step of pnpm test:journeys', () => {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   const steps = [...manifest.scripts['test:journeys'].matchAll(/pnpm --filter @noticeos\/tower run [\w:-]+/gu)].map((match) => match[0]);
-  assert.equal(steps.length, 4, `the steps of pnpm test:journeys: ${steps.join(', ')}`);
+  assert.equal(steps.length, 3, `the steps of pnpm test:journeys: ${steps.join(', ')}`);
   const full = Object.keys(JOBS).filter((name) => LANES.full[name]).flatMap((name) => JOBS[name].map(suiteOf));
   for (const step of steps) {
     const ran = step === 'pnpm --filter @noticeos/tower run typecheck:journeys' ? 'pnpm --filter @noticeos/tower run typecheck' : step;
@@ -219,13 +218,12 @@ test('job extraction cannot borrow a missing gate from a sibling job', () => {
   assert.throws(() => jobBlock(workflow, 'missing'), /must declare the missing job/u);
 });
 
-test('CI runs the isolated user journeys and the flow walker and keeps their evidence', () => {
+test('CI runs the isolated user journeys and dev-server journeys and keeps their evidence', () => {
   const workflow = readFileSync(WORKFLOW, 'utf8');
   for (const [name, step, evidence] of [
     ['smoke', 'test:journeys', ['playwright-report', 'test-results']],
     ['browser', 'test:journeys', ['playwright-report', 'test-results']],
-    // The walker's measurements, and the screenshot a flow that could not finish names.
-    ['flow-gate', 'test:ux-flows', ['ux-flows-results']],
+    ['flow-gate', 'test:journeys', ['playwright-report', 'test-results']],
   ]) {
     const job = jobBlock(workflow, name);
     const steps = job.split(/\n(?= {6}- )/u);
@@ -240,23 +238,19 @@ test('CI runs the isolated user journeys and the flow walker and keeps their evi
       }
     }
     for (const folder of evidence) assert.match(job, new RegExp(`apps/tower/e2e/${folder}/`, 'u'), `${name} keeps ${folder}`);
-    // The journeys' workers and the flow gate's lanes on the runner: unset, a
-    // small runner would run them all on one.
+    // The journeys' workers on the runner: unset, a small runner would run them
+    // all on one.
     assert.match(job, new RegExp(`- run: pnpm --filter @noticeos/tower run ${step}(?: -- [^\\n]+)?\\n\\s+env:\\n(?:\\s+#.*\\n)*\\s+JOURNEY_WORKERS: \\d+\\n`, 'u'),
       `${name} sets JOURNEY_WORKERS`);
   }
 
-  // The journeys end with the flow walker, so every agent that touches the
-  // Tower and runs the journeys sees its report, and so does CI. The walker
-  // runs even when a journey fails, and the step fails if either does: a red
-  // journey once hid the walker's result for whole runs (issue #3).
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   assert.equal(manifest.scripts?.['test:journeys'],
-    'pnpm --filter @noticeos/tower run typecheck:journeys && pnpm --filter @noticeos/tower run test:journey-harness && { pnpm --filter @noticeos/tower run test:journeys; journeys=$?; pnpm --filter @noticeos/tower run test:ux-flows && exit $journeys; }');
+    'pnpm --filter @noticeos/tower run typecheck:journeys && pnpm --filter @noticeos/tower run test:journey-harness && pnpm --filter @noticeos/tower run test:journeys');
   const tower = JSON.parse(readFileSync(path.join(REPO_ROOT, 'apps', 'tower', 'package.json'), 'utf8'));
-  assert.equal(tower.scripts?.['test:ux-flows'], 'node e2e/flow-gate.mjs');
-  assert.equal(manifest.scripts?.['audit:flows'], 'node apps/tower/e2e/flow-gate.mjs');
-  assert.equal(manifest.scripts?.['audit:flows:baseline'], undefined, 'the walker keeps no budget to lower');
+  assert.equal(tower.scripts?.['test:ux-flows'], undefined);
+  assert.equal(manifest.scripts?.['audit:flows'], undefined);
+  assert.equal(manifest.scripts?.['audit:flows:baseline'], undefined);
 });
 
 // Each shard runs its share of the journeys and keeps its own evidence; a
@@ -282,7 +276,7 @@ test('every job stops after at most 30 minutes', () => {
 
 // A sharded suite runs every one of its files once, across its matrix: vitest
 // and Node each take one share per runner, of as many shares as runners.
-test('the Tower unit suite, the smoke journeys, the root suite, the task store and the flow walker run in shards that together run every file', () => {
+test('the Tower unit suite, the smoke journeys, the root suite and the task store run in shards that together run every file', () => {
   const workflow = readFileSync(WORKFLOW, 'utf8');
   const shards = (name) => {
     const matrix = /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[([\d, ]+)\]\n/mu.exec(jobBlock(workflow, name));
@@ -311,12 +305,9 @@ test('the Tower unit suite, the smoke journeys, the root suite, the task store a
       `${name} takes its share of the files`);
   }
   const flow = jobBlock(workflow, 'flow-gate');
-  assert.match(flow, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}part: \[journeys, 1, 2\]\n/mu, 'the dev-server journeys on one runner, the walker in two shards');
-  assert.ok(runCommands(flow).includes(WALKER), 'each walker shard makes its own share of 2');
-  assert.match(flow, /- run: pnpm --filter @noticeos\/tower run test:journey-harness\n {8}if: matrix\.part == 'journeys'\n/u, 'the harness runs once');
-  assert.match(flow, /--grep @dev-server\n {8}env:\n(?: {10}.*\n)*? {8}if: matrix\.part == 'journeys'\n/u, 'the dev-server journeys run once');
-  assert.match(flow, /--shard \$\{\{ matrix\.part \}\}\/2\n {8}env:\n(?: {10}.*\n)*? {8}if: matrix\.part != 'journeys'\n/u, 'the journeys runner walks no flows');
-  assert.match(flow, /name: ux-flow-walker-report-\$\{\{ matrix\.part \}\}\n/u, 'each flow-gate runner keeps its own evidence');
+  assert.match(flow, /- run: pnpm --filter @noticeos\/tower run test:journey-harness\n/u, 'the harness runs once');
+  assert.match(flow, /--grep @dev-server\n {8}env:\n(?: {10}.*\n)*?/u, 'the dev-server journeys run once');
+  assert.match(flow, /name: dev-server-journey-evidence\n/u, 'the flow-gate runner keeps its own evidence');
 });
 
 // The journeys run against the built Tower; the few that need the dev server

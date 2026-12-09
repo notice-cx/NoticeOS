@@ -1,5 +1,5 @@
 // One place for the journey fixtures' ports. Every fixture server a run
-// starts (one per Playwright worker, one per flow-gate lane, one for the
+// starts (one per Playwright worker, one for the
 // harness test) binds a loopback port the OS reports free, and each runner
 // hands its own server's origin to the browser it drives, so no two servers,
 // runs or worktrees ever share a port or a store. JOURNEY_SUITE_PORT pins the

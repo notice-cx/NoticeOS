@@ -128,7 +128,7 @@ A pull request's CI runs the PR lane (`.github/workflows/ci.yml`,
 workspaces'; the root script suite; and the build with the journey harness
 and the browser journeys tagged `@pull-request`. The merge queue, a push to
 `main`, a nightly run and a run started by hand run the full lane: those
-suites, every browser journey in three shards, the UX flow report, and the
+suites, every browser journey in three shards, the dev-server journeys, and the
 public demo's suites against its own Ntasks. A pull request runs only the PR-lane
 jobs its changed files reach. The `build` job is the required check in both
 lanes. A newer push to a pull request cancels the run it replaces. A
@@ -146,9 +146,9 @@ pnpm test:journeys
 Compose qualifications are explicit opt-ins with their own generated
 resources; an ordinary test pass does not prove those skipped paths.
 The test runner reports counts and skips. `pnpm test:journeys` includes journey
-types, harness checks, browser journeys and the UX flow gate.
+types, harness checks and browser journeys.
 
-UI copy, flow length and installation-neutral code are checked by the normal
+UI copy and installation-neutral code are checked by the normal
 commit hooks and CI. Fix the underlying flow or source instead of disabling
 the checks or changing their budgets.
 

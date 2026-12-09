@@ -111,8 +111,8 @@ export const TEST_FILES = Object.freeze([
   'packages/contract/vitest.config.ts',
 ]);
 const SCRIPT_TEST = /^scripts\/[^/]+\.test\.mjs$/;
-/** What a walk writes, never source: the flow gate's results. */
-const TEST_OUTPUT = /^apps\/tower\/e2e\/ux-flows-results\//;
+/** What a journey run writes, never source: generated browser reports and traces. */
+const TEST_OUTPUT = /^apps\/tower\/e2e\/(?:playwright-report|test-results)\//;
 const TEST_EXTENSIONS = new Set([...SOURCE_EXTENSIONS, '.sql', '.snap', '.yaml', '.yml']);
 /** The old-name rule's own test spells the product's old slug, which the
  * historical seed also gives the OS asset; that one name is its to spell. */

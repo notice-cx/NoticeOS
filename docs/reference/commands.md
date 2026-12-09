@@ -95,7 +95,6 @@ Every command is a `pnpm` script in the repository's `package.json`. Run one fro
 |---|---|---|
 | `check:neutral` | Product code names no installation's own assets, accounts or clock. | `scripts/neutral-code-gate.mjs` |
 | `audit:copy` | The UX text report: how much reading each Tower screen asks for. | `scripts/ux-gate.mjs` |
-| `audit:flows` | The flow walker: walk every declared operator flow in a real browser and report what each one costs (actions, screens, page changes, explanatory words, empty steps, repeated checks, duplicate statuses, ungrouped lists). | `apps/tower/e2e/flow-gate.mjs` |
 | `audit:viewport` | Capture the running Tower at each viewport through a local Firefox Marionette session, for a visual review. | `scripts/tower-viewport-audit.mjs` |
 | `audit:wall-fit` | Does the Wall still fit the TV? | `scripts/wall-fit-check.mjs` |
 | `audit:surfaces` | Does each Tower page still meet the design doc? | `scripts/surface-audit.mjs` |
@@ -107,7 +106,7 @@ Every command is a `pnpm` script in the repository's `package.json`. Run one fro
 | `test` | Every workspace's unit tests. | `pnpm -r --if-present run test` |
 | `test:scripts` | The root suite: every scripts/*.test.mjs. | `node --import ./scripts/script-tests-setup.mjs --test-global-setup=./scripts/scr…` |
 | `test:demo-ntasks` | Test the public demo and local customer workspaces against separate instances of the pinned Ntasks release. | `node --import ./scripts/script-tests-setup.mjs --test-global-setup=./scripts/scr…` |
-| `test:journeys` | The Tower's browser journeys, then the flow walker. | `pnpm --filter @noticeos/tower run typecheck:journeys && pnpm --filter @noticeos/…` |
+| `test:journeys` | The Tower's browser journeys. | `pnpm --filter @noticeos/tower run typecheck:journeys && pnpm --filter @noticeos/…` |
 
 ### The repository
 

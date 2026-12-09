@@ -11,7 +11,7 @@ import { END, GROUPS, README, REPO_ROOT, START, currentBlock, groupOf, headerLin
 test('a package command names the script it runs', () => {
   assert.equal(scriptFile('node scripts/os-up.mjs --backup'), 'scripts/os-up.mjs');
   assert.equal(scriptFile('node scripts/stack-control.mjs status'), 'scripts/stack-control.mjs');
-  assert.equal(scriptFile('node apps/tower/e2e/flow-gate.mjs'), 'apps/tower/e2e/flow-gate.mjs');
+  assert.equal(scriptFile('node apps/tower/e2e/run-journeys.mjs'), 'apps/tower/e2e/run-journeys.mjs');
   assert.equal(scriptFile('node --import ./scripts/x.mjs --test scripts/*.test.mjs'), null);
   assert.equal(scriptFile('pnpm -r --if-present run typecheck'), null);
 });
