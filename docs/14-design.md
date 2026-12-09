@@ -34,8 +34,10 @@ in `lib/utils.ts`).
 
 - **Attention (`error` / `warn` / `info`):** Flag severities only (red, amber,
   slate grey), always paired with a word or glyph. `urgent` sits between `warn`
-  and `error` for deadline countdowns only. `TaskStatusMark` keeps Precise
-  states (amber waiting, red blocked, green done).
+  and `error` for deadline countdowns and for the Wall's 10% to <25%
+  traffic-decline case (`wall-traffic-decline` renders `text-urgent`).
+  `TaskStatusMark` keeps Precise states (amber waiting, red blocked, green
+  done).
 - **`milestone` (emerald):** Milestone-kind wins only; never means healthy.
 - **Execution & connectivity (`healthy` / `connected` / `error` / neutral):**
   Green marks a completed run or working connection; red marks a failure; grey
@@ -48,7 +50,8 @@ in `lib/utils.ts`).
 - **Trend & pace:** `trend-positive` / `trend-negative` (and `pace-on` /
   `pace-behind` / `pace-far-behind`) colour completed like-for-like comparisons;
   the Wall colours known traffic deltas green (>0%), yellow (<10% drop), orange
-  (10–25% drop) and red (>=25% drop), with zero and unavailable readings neutral.
+  (10–25% drop via `text-urgent`) and red (>=25% drop), with zero and
+  unavailable readings neutral.
 - **Surfaces & chart marks:** Cards are flat (`Background`, 1 px inset border,
   12 px radius; `shadow-pop` for popovers, `shadow-raise` for secondary
   buttons, `glass` for chrome only). Charts use `chart-week-band`,
@@ -82,12 +85,13 @@ Every screen is checked at desktop and phone widths against eight questions:
   adding a component; replace an inferior component rather than keeping both.
 - **One place per fact.** Each operational or business fact is drawn in full in
   one primary location rather than duplicated across sidebar pages and cards.
-- **Materiality floor and silence when healthy.** Rank by severity, freshness
-  and money at stake; healthy assets render in neutral ink. On revenue-producing
-  assets, findings estimated below the workspace materiality floor (\$25/month)
-  stay hidden while outages and failed checks remain surfaced. Missing readings
-  render as words ("never", "unknown", "no report owed"), never synthetic zeros;
-  incomplete inputs render a dash and one alert (`apps/tower/shared/materiality.ts`).
+- **Materiality and silence when healthy.** Rank by severity, freshness and
+  money at stake; healthy assets render in neutral ink. `apps/tower/shared/materiality.ts`
+  maps material conditions (`open-flags`, `signal-freshness`, `os-runner-health`,
+  `scheduled-lane-health`, `budget-guardrail` for the monthly data-spend cap,
+  `human-gates`, `active-changes`, `outcome-watches`, `rollback-failure`) to
+  where each is rendered. Missing readings render as words ("never", "unknown",
+  "no report owed"), never synthetic zeros.
 - **Tabs divide multi-subject views.** `Tabs` renders 16 px semibold labels, an
   accent underline, keyboard navigation (`Arrow`, `Home`, `End`) and >=44 px
   targets, with each tab mapped to a stable URL.
@@ -106,53 +110,56 @@ Every screen is checked at desktop and phone widths against eight questions:
   Radix primitives and `HeroChart`, mount toasts via `AppToaster`, and show
   `PageSkeleton` / `RouteLoading` (after 180 ms) without placeholder digits.
 
-## Surfaces
+## Surfaces, as built
 
-The Tower consolidates into **4 sidebar destinations** plus **TV Wall** (`/wall`),
-with Search (`⌘K`) and theme toggle in the sidebar footer. Every legacy route
-and hash redirects to the destination that now holds its content.
+`AppShell` renders **8 sidebar destinations** (`Home`, `Portfolio`, `Alerts`,
+`Tasks`, `Workflows`, `Agents`, `System health`, `Integrations`), plus
+**Settings**, **TV dashboard** (`/wall`) and **Money** (`/financials`), with
+Search (`⌘K`) and theme toggle. Legacy routes (`/properties`, `/properties/:id`)
+and deep-link hashes redirect intact.
 
-- **Home:** Month's revenue (`MoneyHero` with `PaceBar` and `BarStrip`), waiting
-  decisions, and open business and page alerts. Single-asset workspaces show that
-  asset's Overview strip and main chart directly.
-- **Portfolio:** Portfolio-wide health and comparison (`PortfolioRows`),
-  aggregated revenue/cost/net ledger, and URL-backed filtering and sorting.
-- **Tasks:** Embedded Ntasks web app (`@notice-cx/ntasks-ui`) in Precise; the
-  **File a task** composer renders Markdown safely via `MarkdownText`.
-- **System:** Three flat tabs — **Integrations & Health** (provider
-  connections, source freshness, closed-loop `FlowGraph`, scheduled job grid),
-  **Workflows** (analysis runs and diagnostics), and **Settings** (general
-  defaults, alert-rule tuner, notifications, budgets, task projects, and
-  access/members where hosted).
-
-Each **asset page** consolidates into **3 views** (optional asset views appear
-only when that asset has explicit data or configuration for them):
-
-- **Overview:** Asset health summary, primary `StatTile` row, main series chart
-  with event/alert/change bands, open alerts, growth/search movement and open
-  tasks.
-- **Bets & Ledger:** Shipped changes, measurement windows and verdicts on a
-  timeline alongside the asset's revenue and cost ledger.
-- **Setup:** Connected data sources (`FlowGraph`), technical health readings and
-  asset-level settings.
+- **Home & Portfolio:** Home draws the month's revenue (`MoneyHero` with
+  `PaceBar` and `BarStrip`), visitors, agents, waiting decisions, open problems,
+  `PortfolioRows` and the 24-hour `EventTimeline` (single-asset workspaces show
+  that asset's Overview directly). Portfolio compares all assets (`PortfolioRows`)
+  with URL-backed filters and sorting; Money shows portfolio revenue − cost = net.
+- **Alerts, Tasks & Agents:** Alerts draws the 7-day `EventTimeline` and an
+  asset-grouped `NormalBand` board with `FinishLine`. Tasks embeds Ntasks
+  (`@notice-cx/ntasks-ui`, Precise), with **File a task** rendering Markdown via
+  `MarkdownText`. Agents tracks 7-day closes, 8-week `StackedWeeks`, and
+  per-model counts without ranking models.
+- **System health, Workflows, Integrations & Settings:** System health draws the
+  loop `FlowGraph` and 7-day scheduled job status; Workflows shows analysis
+  runs; Integrations manages encrypted credentials and connection tests;
+  Settings arranges workspace configuration in single-column panels.
+- **Asset page (12 tabs):** `AssetTabs` renders `Overview`, `Growth`,
+  `Journeys`, `Money`, `Search`, `Codebase`, `Health`, `Alerts`, `Tasks`,
+  `Activity`, `Data sources` and `Settings`, with `HASH_TAB` routing deep links.
 
 ## The Wall
 
-`/wall` is a fixed-height, pure-black (`#000`) display with no buttons, no
-pointer requirement, and read-only links only to Home and `/tasks/<id>`.
-`WallCanvas` renders a saved layout document or one of `WALL_PRESETS` in
-`scripts/wall-layout.mts` (`DEFAULT_WALL_LAYOUT` "Portfolio overview", "Health
-and decisions", "Revenue and visitors") plus the workspace's asset order,
-scaling on landscape displays and stacking via `stackOrder` on portrait or
-phone screens. Run `pnpm audit:wall-fit` after any Wall change.
+`/wall` is a fixed-height, pure-black (`#000`) display with no layout-editing
+controls (arrangement lives at `/wall/edit`). `WallCanvas` renders a saved
+layout document or one of `WALL_PRESETS` in `scripts/wall-layout.mts`
+(`DEFAULT_WALL_LAYOUT` "Portfolio overview", "Health and decisions", "Revenue
+and visitors") inside `.wall-root`, scaling on landscape displays and stacking
+via `stackOrder` on portrait or phone screens. `AttentionTicker` includes a
+pause/resume button, and Wall items link to `/alerts`, `/health`,
+`/assets/:id/sources`, `/tasks/<id>`, or asset pages alongside Home. Run
+`pnpm audit:wall-fit` after any Wall change.
 
 ## Lexicon
 
 Use plain English scoped to the surface level: **business** (Home, Portfolio,
-Asset Overview, TV Wall: money, people, bets, verdicts), **operational** (Tasks,
-alerts, changes, runs), and **technical** (System: providers, jobs,
-credentials, freshness). Never show internal vocabulary (`bead`, `spoke`,
-`lane`, `pulse`, `knob`, `poller`, `hub`, `register`, `asset #0`) on screen;
-use **Asset** for a portfolio item and **Portfolio** for the collection
-(*property* is reserved for GA4/Search Console objects). Enforced by
+Money, Asset Overview, TV Wall: money, people, bets, verdicts), **operational**
+(Alerts, Tasks, Workflows, Activity/Alerts tabs: alerts, changes, runs), and
+**technical** (Data sources, System health, Integrations, Settings: providers,
+jobs, credentials, freshness). Replace internal terms with plain UI nouns
+(`bead` → `task`, `bd` → labelled command, `spoke` → `project`, `task hub` →
+`the task database` or `Tasks`, `lane` → `data source` / `scheduled job` /
+`write path`, `pulse` → `nightly report`, `asset #0` → `the System`, `poller` →
+`the OS`, `knob` → `setting`, `register` → `the catalog`, `tile` → `widget`
+outside Wall editor tile controls, `Observe only` → `Monitor only`,
+`Automation on` → `Automation enabled`), and use **Asset** / **Portfolio**
+(*property* only for GA4/Search Console objects). Enforced by
 `scripts/ui-lexicon.test.mjs` and `scripts/ui-noun.test.mjs`.

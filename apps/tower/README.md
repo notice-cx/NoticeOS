@@ -334,7 +334,7 @@ the UX flow walk run behind the root `pnpm test:journeys`
 copy and flow judgement and fail nothing: `pnpm audit:copy` lists the Tower's
 long visible strings and `pnpm audit:flows` walks every declared flow (it fails
 only when a flow cannot be walked). CI runs the gates in
-[`AGENTS.md` § The CI bar](../../AGENTS.md#the-ci-bar).
+[agent workflow § CI and local verification](../../docs/reference/agent-workflow.md#ci-and-local-verification).
 
 Tests run reader SQL against real Postgres: `test/postgres-store.ts` opens
 each test's isolated, migrated copy of a throwaway cluster as the application

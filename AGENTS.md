@@ -27,7 +27,7 @@ requires from every asset.
 | `db/postgres/`, `packages/postgres/` | Postgres operational store and the helper the OS uses to reach it |
 | `packages/contract/` | Shared report envelope, config schemas and volume-aware alert rules (zod) |
 | `packages/mediavine/` | Mediavine publisher-portal client |
-| `workers/ingest/` | Ingest Worker: report endpoint, collectors, scheduled lanes, store write routes |
+| `workers/ingest/` | Ingest Worker: report endpoint, collectors, scheduled jobs, store write routes |
 | `apps/tower/` | Control Tower (Vite + React + TS + Tailwind v4 + shadcn): operator pages, TV Wall and Worker |
 | `docs/` | Documentation site (VitePress): guides, screens, operations and numbered design library |
 | `config/` | Generic clone defaults (no assets, no task projects, UTC); runtime settings live in the store |
@@ -57,10 +57,11 @@ setup), consent surfaces, analytics and tracking pipelines, holdout assignments,
 and guardrail thresholds.
 
 Standing limits: publishing-velocity and per-surface churn caps (doc 04);
-automated asset execution uses the one fine-grained GitHub App (never a PAT),
-requires a one-action kill switch and proven drill before enablement (doc 06;
-manual in this release), and assets push reports to central without querying
-external analytics about themselves.
+automated asset execution uses the one fine-grained GitHub App (never a PAT)
+and requires a one-action kill switch and proven drill before enablement
+(doc 06); in this release, asset agent execution is manual and the kill switch
+is not built. Assets push reports to central without querying external
+analytics about themselves.
 
 - **Fresh-install exception.** `pnpm os:setup` may apply the frozen Postgres
   schema and bootstrap one workspace only for a provably new, empty installation
@@ -83,7 +84,7 @@ Agent Compose verbs: `pnpm os:status`, `pnpm os:logs`, `pnpm os:capacity`,
 `pnpm os:restart` (and `:noticeos` / `:backup` / `:postgres`), `pnpm os:mcp`,
 and after a verified merge `pnpm os:update`. Never run `pnpm os:migrate` or
 operator-directed collection/apply verbs without approval. Full recovery, CI
-lanes and temp-storage rules: [agent workflow](docs/reference/agent-workflow.md).
+`lane`s and temp-storage rules: [agent workflow](docs/reference/agent-workflow.md).
 
 ## Open work lives in Ntasks
 
@@ -105,6 +106,6 @@ branches. Full PR, CodeRabbit and CI workflow: [agent workflow](docs/reference/a
 ## State
 
 - **Toolchain:** Node 26.13.0 (`.node-version`), pnpm 12.8.1.
-- **CI:** PR and full lanes; PostgreSQL 18 only (`NOTICEOS_REQUIRE_POSTGRES=1`).
+- **CI:** `pr` and `full` `lane`s; PostgreSQL 18 only (`NOTICEOS_REQUIRE_POSTGRES=1`).
 - **Installations:** `pnpm os:setup`, image launcher, `pnpm os:convert-legacy`, and [demo profile](deploy/demo/README.md); customer hosting is outside preview ([release policy](docs/reference/release-policy.md)).
 - **Outcomes:** Passing CI and tests do not establish doc 07 business outcomes.

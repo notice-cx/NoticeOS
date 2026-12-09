@@ -1,6 +1,6 @@
 # Agent workflow reference
 
-Detailed procedures for Git, pull requests, CI lanes, CodeRabbit reviews,
+Detailed procedures for Git, pull requests, CI `lane`s, CodeRabbit reviews,
 temporary test storage, and local Docker Compose recovery. Standing invariants
 and approval rules live in [AGENTS.md](../../AGENTS.md).
 
@@ -67,42 +67,45 @@ CodeRabbit compares each new sentence in the docs with the code and with the
 page that defines the term. Use that page's wording, and state the case that
 looks like an exception.
 
-## CI lanes and local verification
+## CI and local verification
 
 CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs one of
-two lanes, chosen by `scripts/ci-scope.mjs`; every job starts with
-`pnpm install --frozen-lockfile` and installs only what its suites start
-(PostgreSQL 18, Chromium in the browser jobs, and the demo's pinned Ntasks in
-the `demo-ntasks` job).
+two `lane`s, chosen by `scripts/ci-scope.mjs`; every suite job (excluding
+`scope` and the verdict `build` job) starts with `pnpm install --frozen-lockfile`
+and installs only what its suites start (PostgreSQL 18, Chromium in the browser
+jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
 
-- **PR lane**, on every pull request: the Tower's typecheck and unit tests;
+- **`pr` `lane`**, on every pull request: the Tower's typecheck and unit tests;
   the other workspaces'; `pnpm test:scripts`; and `pnpm -r build`, the journey
   harness and the browser journeys tagged `@pull-request`, on desktop and
   phone. A job runs only when a changed file reaches its code: a folder it
   tests, or a `scripts/` module it imports or names. Tower and package unit
   test files do not start the browser smoke job unless browser code imports
-  them. Dependency, CI, `db/` and unknown paths run every PR-lane job; a PR that
-  changes only documentation no runtime suite reads (`docs/` and root Markdown)
-  runs the root suite alone. A newer push to a PR cancels that PR's running CI.
-- **Full lane**, in the merge queue, on a push to `main`, nightly and when
+  them. Dependency, CI, `db/` and unknown paths run every `pr`-`lane` job; a PR
+  that changes only documentation no runtime suite reads (`docs/` and root
+  Markdown) runs the root suite alone. A newer push to a PR cancels that PR's
+  running CI.
+- **`full` `lane`**, in the merge queue, on a push to `main`, nightly and when
   started by hand (`gh workflow run ci.yml --ref <branch>`): the same suites,
   every browser journey split test by test across three shards, the journey
   harness, the journeys tagged `@dev-server` (they need Vite's dev server), and
   `pnpm test:demo-ntasks` against the public demo's own Ntasks. A push to
-  `main` whose commit already passed the full lane in the merge queue runs no
-  job again.
+  `main` whose commit passed the `full` `lane` in the merge queue skips the
+  suite jobs when `queuedRun` finds that passing `merge_group` run via the
+  GitHub API; if the API lookup fails or no matching run is found, the push
+  runs the `full` `lane` again.
 
 The browser journeys run against the built Tower. Suites split across runners:
 the Tower's typecheck on its own and its unit tests on two, the smoke journeys
 on two, the root suite on three, and the demo's Ntasks suites on two. The
-`build` job is the required verdict in both lanes; it fails when a job the scope
-needed did not pass. Until the merge queue is on for `main`, a change that
-breaks only a full-lane test shows on `main` after it merges; start the full
-lane by hand on a PR that changes what those tests cover. The `docs` workflow
-builds the asset whenever `docs/` changes and a push to `main` publishes it.
-Once CI passes on a push to `main`, the `Release image` workflow publishes that
-commit as the app image `os:setup` and `os:update` fetch (`RELEASE_REPOSITORY`
-in `scripts/published-image.mjs`).
+`build` job is the required verdict in both `lane`s; it fails when a job the
+scope needed did not pass. Until the merge queue is on for `main`, a change
+that breaks only a `full`-`lane` test shows on `main` after it merges; start
+the `full` `lane` by hand on a PR that changes what those tests cover. The
+`docs` workflow builds the asset whenever `docs/` changes and a push to `main`
+publishes it. Once CI passes on a push to `main`, the `Release image` workflow
+publishes that commit as the app image `os:setup` and `os:update` fetch
+(`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).
 
 The full gates run in CI; they are not a mandatory local pre-merge run. Locally,
 test the changed logic and the affected critical paths with the smallest
@@ -206,7 +209,7 @@ touches; `pnpm os:update` is the step after a verified merge and replaces only
 the app container (`pnpm os:rollback` goes back). The app is `healthy` when its
 runner is supervised with a fresh heartbeat, the scheduler is armed, the Tower
 and ingest answer and a configured backup worker is available. After downtime,
-startup runs at most one latest missed obligation per allowlisted lane
+startup runs at most one latest missed obligation per allowlisted `lane`
 ([bounded catch-up](../../scripts/README.md#bounded-catch-up-after-downtime)); a
 migration, restore, config apply, update, kill switch or measurement-rule edit
 is never caught up by hand.
@@ -221,8 +224,8 @@ is operator-only: `pnpm os:status` → a backup you can restore
 `os:apply`, `os:refresh-anomalies` (preview reads stored reports; apply changes
 count alerts), `os:collect` (it asks providers and can spend) and
 `os:refresh-comparison` (it asks Google) are operator-directed. An agent's verbs
-are `os:status`, `os:logs`, `os:restart` and its one-service forms, `os:mcp` and,
-after a verified merge, `os:update`; never `os:migrate`.
+are `os:status`, `os:logs`, `os:capacity`, `os:restart` and its one-service
+forms, `os:mcp` and, after a verified merge, `os:update`; never `os:migrate`.
 
 `pnpm os:setup` on a machine that already runs an installation stops when it
 finds that installation's selector; an agent runs it only with a throwaway

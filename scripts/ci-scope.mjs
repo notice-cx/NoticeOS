@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which CI jobs a run needs.
 //
-// AGENTS.md, The CI bar. A pull request runs the PR lane: the typechecks, the
+// docs/reference/agent-workflow.md, CI and local verification. A pull request runs the PR lane: the typechecks, the
 // unit suites, the root script suite and the browser smoke journeys (those
 // tagged @pull-request, apps/tower/e2e/fixtures.ts). The merge queue, a push
 // to main, the nightly run and a run started by hand run the full lane: every
