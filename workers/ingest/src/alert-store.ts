@@ -14,11 +14,17 @@ export function holdCountAlerts(tx: Transaction, asset: string): Promise<void> {
   return holdCondition(tx, asset, 'business-count-alerts');
 }
 
-/** Hold one condition — a site and a rule — until the transaction ends. */
-export async function holdCondition(tx: Transaction, asset: string, ruleId: string): Promise<void> {
-  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-    `noticeos.alert:${tx.workspaceId}:${asset}:${ruleId}`,
-  ]);
+/** Hold one condition — a site and a rule, optionally narrowed to one metric — until the transaction ends. */
+export async function holdCondition(
+  tx: Transaction,
+  asset: string,
+  ruleId: string,
+  metric?: string | null,
+): Promise<void> {
+  const key = metric === undefined
+    ? `noticeos.alert:${tx.workspaceId}:${asset}:${ruleId}`
+    : `noticeos.alert:${tx.workspaceId}:${asset}:${ruleId}:${metric ?? ''}`;
+  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
 }
 
 /** The open alert of a condition, as its newest reading states it. */
@@ -32,14 +38,21 @@ export interface OpenAlert {
  * The condition's open alert, the oldest, or null. Open is `resolved_at IS
  * NULL`: an acknowledged or parked alert is still the condition's record.
  */
-export async function readOpenAlert(tx: Transaction, asset: string, ruleId: string): Promise<OpenAlert | null> {
+export async function readOpenAlert(
+  tx: Transaction,
+  asset: string,
+  ruleId: string,
+  metric?: string | null,
+): Promise<OpenAlert | null> {
+  const params: (string | null)[] = [asset, ruleId];
+  const metricClause = metric === undefined ? '' : (params.push(metric), ' AND metric IS NOT DISTINCT FROM $3');
   const [row] = await tx.query<{ flag_id: bigint; rule_inputs: string | null }>(
     `SELECT flag_id, rule_inputs::text AS rule_inputs
        FROM noticeos.current_flags
-      WHERE asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL
+      WHERE asset_id = $1 AND rule_id = $2${metricClause} AND resolved_at IS NULL
       ORDER BY fired_at, flag_id
       LIMIT 1`,
-    [asset, ruleId],
+    params,
   );
   return row === undefined ? null : { flagId: row.flag_id, ruleInputs: row.rule_inputs };
 }
@@ -61,13 +74,18 @@ export interface NewAlert {
  * Raise the condition's alert unless one is already open; the flag id, or
  * null when one was open. Called under `holdCondition`.
  */
-export async function raiseAlertUnlessOpen(tx: Transaction, alert: NewAlert): Promise<bigint | null> {
+export async function raiseAlertUnlessOpen(
+  tx: Transaction,
+  alert: NewAlert,
+  matchMetric = false,
+): Promise<bigint | null> {
+  const metricClause = matchMetric ? ' AND metric IS NOT DISTINCT FROM $6' : '';
   const [row] = await tx.query<{ flag_id: bigint }>(
     `INSERT INTO noticeos.flags (workspace_id, asset_id, fired_at, severity, kind, metric, message, rule_id, rule_inputs)
      SELECT $1::uuid, $2, $3::timestamptz, $4, $5, $6, $7, $8, $9::jsonb
       WHERE NOT EXISTS (
         SELECT 1 FROM noticeos.flags
-         WHERE asset_id = $2 AND rule_id = $8 AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL
+         WHERE asset_id = $2 AND rule_id = $8${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL
       )
      RETURNING flag_id`,
     [tx.workspaceId, alert.asset, alert.firedAt, alert.severity, alert.kind, alert.metric, alert.message, alert.ruleId, alert.ruleInputs],
@@ -96,11 +114,14 @@ export async function appendReadingToOpen(
   asset: string,
   ruleId: string,
   reading: Reading,
+  metric?: string | null,
 ): Promise<number> {
+  const params: (string | null)[] = [asset, ruleId, reading.observedAt, reading.severity, reading.message, reading.ruleInputs];
+  const metricClause = metric === undefined ? '' : (params.push(metric), ' AND metric IS NOT DISTINCT FROM $7');
   const [row] = await tx.query<{ reached: number }>(
     `WITH open AS (
        SELECT workspace_id, flag_id FROM noticeos.flags
-        WHERE asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL
+        WHERE asset_id = $1 AND rule_id = $2${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL
      ), kept AS (
        INSERT INTO noticeos.flag_evidence (workspace_id, flag_id, observed_at, severity, message, rule_inputs)
        SELECT workspace_id, flag_id, coalesce($3::timestamptz, clock_timestamp()), $4, $5, $6::jsonb FROM open
@@ -108,7 +129,7 @@ export async function appendReadingToOpen(
        RETURNING 1
      )
      SELECT (SELECT count(*) FROM open)::int AS reached`,
-    [asset, ruleId, reading.observedAt, reading.severity, reading.message, reading.ruleInputs],
+    params,
   );
   return row?.reached ?? 0;
 }
@@ -126,10 +147,18 @@ export async function appendReading(tx: Transaction, flagIds: readonly bigint[],
 }
 
 /** Resolve a condition's open alerts at `at`; how many. */
-export async function resolveOpen(tx: Transaction, asset: string, ruleId: string, at: string): Promise<number> {
+export async function resolveOpen(
+  tx: Transaction,
+  asset: string,
+  ruleId: string,
+  at: string,
+  metric?: string | null,
+): Promise<number> {
+  const params: (string | null)[] = [at, asset, ruleId];
+  const metricClause = metric === undefined ? '' : (params.push(metric), ' AND metric IS NOT DISTINCT FROM $4');
   return tx.execute(
     `UPDATE noticeos.flags SET resolved_at = $1::timestamptz
-      WHERE asset_id = $2 AND rule_id = $3 AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL`,
-    [at, asset, ruleId],
+      WHERE asset_id = $2 AND rule_id = $3${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL`,
+    params,
   );
 }

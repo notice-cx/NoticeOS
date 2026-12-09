@@ -749,6 +749,55 @@ describe("asset checks and quota — a headline and its values, never the rule's
   });
 });
 
+describe("hygiene-page-structure — per-page check with dollars at risk", () => {
+  const OBSERVED_AT = "2026-04-12T04:00:00Z";
+
+  it("names the failing page, failures, and estimated daily dollars at risk", () => {
+    const a = translateAlert({
+      ruleId: "hygiene-page-structure",
+      metric: "/recipes/tomato-soup",
+      message: "page check failed on /recipes/tomato-soup: HTTP 500 · est. $42.50/day at risk",
+      ruleInputs: {
+        url: "https://example.com/recipes/tomato-soup",
+        path: "/recipes/tomato-soup",
+        failure_labels: ["HTTP 500"],
+        sessions_28d: 5_000,
+        asset_sessions_28d: 20_000,
+        mean_daily_revenue_usd: 170,
+        estimated_daily_usd_at_risk: 42.5,
+        estimated: true,
+        lastObservedAt: OBSERVED_AT,
+      },
+    });
+    expect(a.headline).toBe("Page check failed on /recipes/tomato-soup — HTTP 500 · est. $43/day at risk");
+    expect(a.evidence.map((row) => [row.source, row.detail])).toEqual([
+      ["URL checked", "https://example.com/recipes/tomato-soup"],
+      ["Failures", "HTTP 500"],
+      ["Traffic share (28d)", "5,000 of 20,000 sessions (25%)"],
+      ["Daily revenue (28d avg)", "$170/day"],
+      ["Estimated at risk", "~$43/day (estimate)"],
+    ]);
+  });
+
+  it("omits the dollar figure when estimated_daily_usd_at_risk is null", () => {
+    const a = translateAlert({
+      ruleId: "hygiene-page-structure",
+      metric: "/guides/setup",
+      message: "page check failed on /guides/setup: missing canonical",
+      ruleInputs: {
+        url: "https://example.com/guides/setup",
+        path: "/guides/setup",
+        failure_labels: ["missing <title>", "missing canonical"],
+        estimated_daily_usd_at_risk: null,
+        estimated: false,
+        lastObservedAt: OBSERVED_AT,
+      },
+    });
+    expect(a.headline).toBe("Page check failed on /guides/setup — missing <title>, missing canonical");
+    expect(a.evidence.some((row) => row.source === "Estimated at risk")).toBe(false);
+  });
+});
+
 describe("hygiene-security-headers — a header the home page stopped sending", () => {
   it("names the header, what it was, and how many are sent now", () => {
     const a = translateAlert({

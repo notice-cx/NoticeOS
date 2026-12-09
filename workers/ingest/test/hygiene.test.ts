@@ -27,11 +27,12 @@ import {
   sitemapUrlsFromRobots,
   SITEMAP_RULE_ID,
   stableSample,
+  TOP_PAGE_SAMPLE_SIZE,
   type HygieneAsset,
   type HygieneStatus,
   UPTIME_FRESH_MS,
 } from '../src/hygiene.js';
-import { flagRows, insertFlag, pgCount, reset } from './helpers.js';
+import { emptyTables, flagRows, insertFlag, pgCount, pgExecute, reset, storeArchiveRun } from './helpers.js';
 import { changeSites } from './sites';
 
 beforeEach(reset);
@@ -132,6 +133,11 @@ function cleanPage(url: string, body = 'Some real words about food groups.'): st
     `<link rel="canonical" href="${url}">` +
     `</head><body><h1>Clean page</h1><p>${body}</p></body></html>`
   );
+}
+
+/** Clean page carrying an ad-network or AdSense script tag. */
+function adCleanPage(url: string, scriptSrc = 'https://scripts.mediavine.com/tags/meadow.js'): string {
+  return cleanPage(url).replace('</head>', `<script src="${scriptSrc}" async></script></head>`);
 }
 
 const STRUCTURAL_FIXTURES: {
@@ -1227,15 +1233,17 @@ describe('hygiene: page directives', () => {
       [HOME]: () => html(page(800)),
       [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
       [SITEMAP]: () => xml(urlsetOf(SAMPLE)),
-      [PAGE_A]: () => html(page(400)),
-      [PAGE_B]: () => html(page(400)),
-      [PAGE_C]: () => html(page(400)),
+      [PAGE_A]: () => html(adCleanPage(PAGE_A)),
+      [PAGE_B]: () => html(adCleanPage(PAGE_B)),
+      [PAGE_C]: () => html(adCleanPage(PAGE_C)),
       ...overrides,
     } as Record<string, () => Response>);
   }
 
-  const noindexPage = (): Response =>
-    html('<html><head><meta name="robots" content="noindex, follow"></head><body>gone</body></html>');
+  const noindexPage = (url = PAGE_A): Response =>
+    html(
+      adCleanPage(url).replace('</head>', '<meta name="robots" content="noindex, follow"></head>'),
+    );
 
   /** Yesterday's reading, with the sampled pages recorded clean. */
   async function seedCleanPages(day: string, urls = SAMPLE): Promise<void> {
@@ -1276,21 +1284,21 @@ describe('hygiene: page directives', () => {
   });
 
   it('never flags a page whose first-ever reading is already noindex', async () => {
-    const { fetchImpl } = pageOrigin({ [PAGE_A]: () => noindexPage() });
+    const { fetchImpl } = pageOrigin({ [PAGE_A]: () => noindexPage(PAGE_A) });
 
     const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
 
-    expect(result.fired).toBe(0);
+    expect(result.outcomes.find((o) => o.check === 'robots-ai-access')?.fired).toBe(0);
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, false)).toBe(0);
     expect(await readingFor('robots-ai-access')).toMatchObject({ status: 'ok' });
   });
 
   it('flags a page that was clean yesterday and carries meta-robots noindex today', async () => {
     await seedCleanPages(daysBefore(TODAY, 1));
-    const { fetchImpl } = pageOrigin({ [PAGE_A]: () => noindexPage() });
+    const { fetchImpl } = pageOrigin({ [PAGE_A]: () => noindexPage(PAGE_A) });
 
     const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
-    expect(result.fired).toBe(1);
+    expect(result.outcomes.find((o) => o.check === 'robots-ai-access')?.fired).toBe(1);
 
     expect(await readingFor('robots-ai-access')).toMatchObject({ status: 'warn' });
     const flag = await flagFor(PAGE_DIRECTIVES_RULE_ID);
@@ -1306,7 +1314,7 @@ describe('hygiene: page directives', () => {
     await seedCleanPages(daysBefore(TODAY, 1));
     const { fetchImpl } = pageOrigin({
       [PAGE_C]: () =>
-        new Response(page(400), {
+        new Response(adCleanPage(PAGE_C), {
           status: 200,
           headers: { 'content-type': 'text/html', 'x-robots-tag': 'nosnippet' },
         }),
@@ -1323,7 +1331,7 @@ describe('hygiene: page directives', () => {
 
   it('holds the flag while the block stands and retracts it only on proof the page is clean', async () => {
     await seedCleanPages(daysBefore(TODAY, 1));
-    const blocked = pageOrigin({ [PAGE_A]: () => noindexPage() }).fetchImpl;
+    const blocked = pageOrigin({ [PAGE_A]: () => noindexPage(PAGE_A) }).fetchImpl;
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl: blocked, nowMs: NOW });
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(1);
 
@@ -1333,7 +1341,7 @@ describe('hygiene: page directives', () => {
       fetchImpl: pageOrigin({ [PAGE_A]: () => status(500) }).fetchImpl,
       nowMs: NOW + DAY_MS,
     });
-    expect(second.refreshed).toBe(1);
+    expect(second.outcomes.find((o) => o.check === 'robots-ai-access')?.refreshed).toBe(1);
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(1);
     // Still named, and tonight's reading of it is unread: the Tower draws that
     // page's row as not re-checked.
@@ -1347,7 +1355,7 @@ describe('hygiene: page directives', () => {
       fetchImpl: pageOrigin().fetchImpl,
       nowMs: NOW + 2 * DAY_MS,
     });
-    expect(third.resolved).toBe(1);
+    expect(third.outcomes.find((o) => o.check === 'robots-ai-access')?.resolved).toBe(1);
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(0);
   });
 
@@ -1355,7 +1363,7 @@ describe('hygiene: page directives', () => {
     await seedCleanPages(daysBefore(TODAY, 1));
     await runHygieneChecks(env, {
       assets: ASSETS,
-      fetchImpl: pageOrigin({ [PAGE_A]: () => noindexPage() }).fetchImpl,
+      fetchImpl: pageOrigin({ [PAGE_A]: () => noindexPage(PAGE_A) }).fetchImpl,
       nowMs: NOW,
     });
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(1);
@@ -1835,7 +1843,7 @@ describe('hygiene: page-structure', () => {
 
   it('reads the pages the directive check already fetched, and fetches nothing more', async () => {
     const pages = Object.fromEntries(
-      [0, 1, 2].map((n) => [P(n), cleanPage(P(n))]),
+      [0, 1, 2].map((n) => [P(n), adCleanPage(P(n))]),
     );
     const { fetchImpl, calls } = stubOrigin({
       [HOME]: () => html(page(800)),
@@ -1854,17 +1862,14 @@ describe('hygiene: page-structure', () => {
 
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
 
-    // Each sampled page is fetched EXACTLY ONCE across both checks. A served
-    // page is one document; reading it twice would double the property's
-    // nightly requests to learn nothing, and the two answers could disagree
-    // about a page that changed between them.
+    // Each sampled page is fetched EXACTLY ONCE across both checks.
     for (const url of Object.keys(pages)) {
       expect(calls.filter((call) => call.url === url)).toHaveLength(1);
     }
   });
 
   it('records a clean sample as ok, with the pages it actually read', async () => {
-    const pages = Object.fromEntries([0, 1, 2].map((n) => [P(n), cleanPage(P(n))]));
+    const pages = Object.fromEntries([0, 1, 2].map((n) => [P(n), adCleanPage(P(n))]));
     const { fetchImpl } = structuralOrigin(pages);
     const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
 
@@ -1873,101 +1878,332 @@ describe('hygiene: page-structure', () => {
     expect(result.fired).toBe(0);
   });
 
-  /**
-   * The discipline every S5 guard is held to: only TRANSITIONS fire. A page
-   * that has always shipped without a meta description is a standing editorial
-   * decision; a page that had one last night and does not tonight is a
-   * regression somebody shipped today. This is also what stops the check from
-   * opening a flag on every page of every property the night it lands.
-   */
-  it('does not flag a fault that was there on the first reading', async () => {
-    const broken = STRUCTURAL_FIXTURES[0]!;
-    const pages = Object.fromEntries(
-      [0, 1, 2].map((n) => [P(n), n === 0 ? broken.html(P(n)) : cleanPage(P(n))]),
-    );
+  it('raises per-page alerts for missing title, missing canonical, noindex, HTTP 500, and missing ad script, and auto-resolves each passing page', async () => {
+    const pages = {
+      [P(0)]: adCleanPage(P(0)).replace('<title>Clean page</title>', ''),
+      [P(1)]: adCleanPage(P(1)).replace(`<link rel="canonical" href="${P(1)}">`, ''),
+      [P(2)]: cleanPage(P(2)), // missing ad script because fixture meadow.example has mediavine-journey
+    };
     const { fetchImpl } = structuralOrigin(pages);
-    const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
+    const first = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
 
-    expect(result.fired).toBe(0);
-    expect(await readingFor('page-structure')).toMatchObject({ status: 'ok' });
+    expect(first.fired).toBe(3);
+    const open = await flagRows(
+      `asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL`,
+      [DOMAIN, PAGE_STRUCTURE_RULE_ID],
+    );
+    expect(open).toHaveLength(3);
+    const byMetric = new Map(open.map((r) => [r.metric, JSON.parse(r.rule_inputs!) as { failures: string[] }]));
+    expect(byMetric.get('/p/0')?.failures).toEqual(['no-title']);
+    expect(byMetric.get('/p/1')?.failures).toEqual(['no-canonical']);
+    expect(byMetric.get('/p/2')?.failures).toEqual(['no-ad-script']);
+
+    // Night two: /p/0 passes, /p/1 returns HTTP 500, /p/2 stays missing ad script.
+    const nightTwo = stubOrigin({
+      [HOME]: () => html(page(800)),
+      [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+      [SITEMAP]: () =>
+        xml(
+          `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` +
+            [0, 1, 2].map((n) => `<url><loc>${P(n)}</loc></url>`).join('') +
+            `</urlset>`,
+        ),
+      [P(0)]: () => html(adCleanPage(P(0))),
+      [P(1)]: () => status(500),
+      [P(2)]: () => html(cleanPage(P(2))),
+      ...BEACON_UP,
+    });
+    const second = await runHygieneChecks(env, { assets: ASSETS, fetchImpl: nightTwo.fetchImpl, nowMs: NOW + DAY_MS });
+    expect(second.resolved).toBe(1);
+    const remainingOpen = await flagRows(
+      `asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL`,
+      [DOMAIN, PAGE_STRUCTURE_RULE_ID],
+    );
+    expect(remainingOpen.map((r) => r.metric).sort()).toEqual(['/p/1', '/p/2']);
+    expect((JSON.parse(remainingOpen.find((r) => r.metric === '/p/1')!.rule_inputs!) as { failures: string[] }).failures).toEqual(['http-500']);
+
+    // Night three: /p/1 has X-Robots-Tag noindex, /p/2 adds AdSense adsbygoogle script and passes.
+    const nightThree = stubOrigin({
+      [HOME]: () => html(page(800)),
+      [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+      [SITEMAP]: () =>
+        xml(
+          `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` +
+            [0, 1, 2].map((n) => `<url><loc>${P(n)}</loc></url>`).join('') +
+            `</urlset>`,
+        ),
+      [P(0)]: () => html(adCleanPage(P(0))),
+      [P(1)]: () =>
+        new Response(adCleanPage(P(1)), {
+          status: 200,
+          headers: { 'content-type': 'text/html', 'x-robots-tag': 'noindex' },
+        }),
+      [P(2)]: () => html(adCleanPage(P(2), 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js')),
+      ...BEACON_UP,
+    });
+    const third = await runHygieneChecks(env, { assets: ASSETS, fetchImpl: nightThree.fetchImpl, nowMs: NOW + 2 * DAY_MS });
+    expect(third.resolved).toBe(1);
+    const finalOpen = await flagRows(
+      `asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL`,
+      [DOMAIN, PAGE_STRUCTURE_RULE_ID],
+    );
+    expect(finalOpen.map((r) => r.metric)).toEqual(['/p/1']);
+    expect((JSON.parse(finalOpen[0]!.rule_inputs!) as { failures: string[] }).failures).toEqual(['noindex']);
   });
 
-  it('flags a page that was clean last night and is not tonight', async () => {
-    const clean = Object.fromEntries([0, 1, 2].map((n) => [P(n), cleanPage(P(n))]));
-    await runHygieneChecks(env, {
-      assets: ASSETS,
-      fetchImpl: structuralOrigin(clean).fetchImpl,
-      nowMs: NOW,
-    });
-
-    const broken = {
-      ...clean,
-      [P(0)]: STRUCTURAL_FIXTURES.at(-1)!.html(P(0)),
+  async function seedGa4LandingPages(date: string, rows: { landingPage: string; sessions: number }[]): Promise<void> {
+    const envelope = {
+      schemaVersion: 1,
+      provider: 'google',
+      integration: 'ga4',
+      report: 'landing-pages',
+      asset: DOMAIN,
+      credentialRef: 'test-account',
+      propertyRef: 'properties/123456',
+      reportDate: date,
+      collectedAt: `${date}T12:15:00.000Z`,
+      dataState: 'provider-final',
+      providerRows: rows.length,
+      providerTruncated: false,
+      pages: [
+        {
+          request: { startDate: date, endDate: date },
+          response: {
+            dimensionHeaders: [{ name: 'landingPage' }],
+            metricHeaders: [{ name: 'sessions' }],
+            rows: rows.map((row) => ({
+              dimensionValues: [{ value: row.landingPage }],
+              metricValues: [{ value: String(row.sessions) }],
+            })),
+          },
+        },
+      ],
     };
-    const result = await runHygieneChecks(env, {
-      assets: ASSETS,
-      fetchImpl: structuralOrigin(broken).fetchImpl,
-      nowMs: NOW + DAY_MS,
+    const bytes = new TextEncoder().encode(JSON.stringify(envelope));
+    const compressed = await new Response(
+      new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')),
+    ).arrayBuffer();
+    const objectKey = `raw/google/ga4/${DOMAIN}/landing-pages/${date}/test.json.gz`;
+    await env.RAW_SIGNALS.put(objectKey, compressed, {
+      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
     });
+    await storeArchiveRun({
+      id: crypto.randomUUID(),
+      asset: DOMAIN,
+      integration: 'ga4',
+      report: 'landing-pages',
+      credential_ref: 'test-account',
+      property_ref: 'properties/123456',
+      report_date: date,
+      finished_at: `${date}T12:15:00.000Z`,
+      data_state: 'provider-final',
+      provider_rows: rows.length,
+      request_count: 1,
+      object_key: objectKey,
+      content_sha256: await crypto.subtle.digest('SHA-256', compressed).then((buf) =>
+        [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''),
+      ),
+      object_bytes: compressed.byteLength,
+    });
+  }
 
-    expect(result.fired).toBe(1);
-    const [flag] = await flagRows(`asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL`, [
+  async function seedGscPages(date: string, rows: { page: string; clicks: number }[]): Promise<void> {
+    const envelope = {
+      schemaVersion: 1,
+      provider: 'google',
+      integration: 'gsc',
+      report: 'page',
+      asset: DOMAIN,
+      credentialRef: 'test-account',
+      propertyRef: `sc-domain:${DOMAIN}`,
+      reportDate: date,
+      collectedAt: `${date}T12:15:00.000Z`,
+      dataState: 'provider-final',
+      providerRows: rows.length,
+      providerTruncated: false,
+      pages: [
+        {
+          request: { startDate: date, endDate: date, dimensions: ['page'] },
+          response: {
+            rows: rows.map((row) => ({ keys: [row.page], clicks: row.clicks })),
+          },
+        },
+      ],
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(envelope));
+    const compressed = await new Response(
+      new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')),
+    ).arrayBuffer();
+    const objectKey = `raw/google/gsc/${DOMAIN}/page/${date}/test.json.gz`;
+    await env.RAW_SIGNALS.put(objectKey, compressed, {
+      httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
+    });
+    await storeArchiveRun({
+      id: crypto.randomUUID(),
+      asset: DOMAIN,
+      integration: 'gsc',
+      report: 'page',
+      credential_ref: 'test-account',
+      property_ref: `sc-domain:${DOMAIN}`,
+      report_date: date,
+      finished_at: `${date}T12:15:00.000Z`,
+      data_state: 'provider-final',
+      provider_rows: rows.length,
+      request_count: 1,
+      object_key: objectKey,
+      content_sha256: await crypto.subtle.digest('SHA-256', compressed).then((buf) =>
+        [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''),
+      ),
+      object_bytes: compressed.byteLength,
+    });
+  }
+
+  async function seedDailyRevenue(days: { date: string; cents: number }[], source = 'mediavine-journey'): Promise<void> {
+    await emptyTables(['revenue_observations']);
+    for (const day of days) {
+      await pgExecute(
+        `INSERT INTO noticeos.revenue_observations (workspace_id, asset_id, source, account_ref, revenue_date, amount_minor, currency, run_ref, recorded_at)
+         SELECT workspace_id, $1, $2, 'mv-1', $3::date, $4, 'USD', 'test-run', $5::timestamptz
+           FROM noticeos.workspaces LIMIT 1`,
+        [DOMAIN, source, day.date, day.cents, `${day.date}T12:00:00Z`],
+      );
+    }
+  }
+
+  it('checks the top 10 pages from stored GA4 landing-pages and calculates estimated daily dollars at risk', async () => {
+    const yesterday = daysBefore(TODAY, 1);
+    const twoDaysAgo = daysBefore(TODAY, 2);
+    // 12 GA4 pages + (not set): top 10 by 28d sessions should be fetched; (not set) stays in denominator.
+    const gaRows = Array.from({ length: 12 }, (_, idx) => ({
+      landingPage: `/p/${idx}`,
+      sessions: (12 - idx) * 100, // /p/0 = 1200 ... /p/9 = 300; /p/10 = 200, /p/11 = 100
+    }));
+    await seedGa4LandingPages(yesterday, [...gaRows, { landingPage: '(not set)', sessions: 200 }]);
+    // Total sessions across all rows = (1200+1100+...+100) + 200 = 7800 + 200 = 8000.
+    // Mean daily revenue = ($200 + $120) / 2 = $160/day.
+    // /p/0 share = 1200 / 8000 = 0.15 => $24.00/day; /p/1 share = 1100 / 8000 = 0.1375 => $22.00/day.
+    await seedDailyRevenue([
+      { date: yesterday, cents: 20_000 },
+      { date: twoDaysAgo, cents: 12_000 },
+    ]);
+
+    const routes: Record<string, () => Response> = {
+      [HOME]: () => html(page(800)),
+      [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+      [SITEMAP]: () => xml(urlset(3)),
+      ...BEACON_UP,
+    };
+    for (let i = 0; i < 12; i += 1) {
+      if (i === 0) routes[P(i)] = () => status(500);
+      else if (i === 1) routes[P(i)] = () => html(adCleanPage(P(i)).replace('<title>Clean page</title>', ''));
+      else routes[P(i)] = () => html(adCleanPage(P(i)));
+    }
+    const { fetchImpl, calls } = stubOrigin(routes);
+
+    const res = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
+    expect(res.outcomes.find((o) => o.check === 'page-structure')).toMatchObject({ fired: 2, status: 'error' });
+
+    const pageCalls = calls.filter((c) => c.url.includes('/p/')).map((c) => c.url);
+    expect(pageCalls).toHaveLength(TOP_PAGE_SAMPLE_SIZE);
+    expect(pageCalls).not.toContain(P(10));
+    expect(pageCalls).not.toContain(P(11));
+
+    const open = await flagRows(`asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL`, [
       DOMAIN,
       PAGE_STRUCTURE_RULE_ID,
     ]);
-    const inputs = JSON.parse(flag!.rule_inputs!) as { faulty_urls: string[]; pages: { url: string; faults?: string[] }[] };
-    expect(inputs.faulty_urls).toEqual([P(0)]);
-    expect(inputs.pages.find((p) => p.url === P(0))?.faults).toContain('canonical-elsewhere');
+    expect(open).toHaveLength(2);
+    const p0Inputs = JSON.parse(open.find((r) => r.metric === '/p/0')!.rule_inputs!) as Record<string, unknown>;
+    expect(p0Inputs).toMatchObject({
+      pages_source: 'ga4',
+      sessions_28d: 1200,
+      asset_sessions_28d: 8000,
+      mean_daily_revenue_usd: 160,
+      estimated_daily_usd_at_risk: 24,
+      estimated: true,
+    });
+    const p1Inputs = JSON.parse(open.find((r) => r.metric === '/p/1')!.rule_inputs!) as Record<string, unknown>;
+    expect(p1Inputs).toMatchObject({
+      estimated_daily_usd_at_risk: 22,
+      estimated: true,
+    });
   });
 
-  const openStructureFlags = () =>
-    pgCount(
-      `SELECT count(*) AS n FROM noticeos.current_flags
-        WHERE asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL`,
-      [DOMAIN, PAGE_STRUCTURE_RULE_ID],
-    );
+  it('falls back to top 10 GSC page clicks when GA4 has none and omits dollar estimate', async () => {
+    const yesterday = daysBefore(TODAY, 1);
+    const gscRows = Array.from({ length: 12 }, (_, idx) => ({
+      page: P(idx),
+      clicks: (12 - idx) * 50,
+    }));
+    await seedGscPages(yesterday, gscRows);
+    await seedDailyRevenue([{ date: yesterday, cents: 15_000 }]);
 
-  it('retracts only on proof the page reads clean again', async () => {
-    const clean = Object.fromEntries([0, 1, 2].map((n) => [P(n), cleanPage(P(n))]));
-    await runHygieneChecks(env, {
+    const routes: Record<string, () => Response> = {
+      [HOME]: () => html(page(800)),
+      [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+      [SITEMAP]: () => xml(urlset(0)),
+      ...BEACON_UP,
+    };
+    for (let i = 0; i < 12; i += 1) {
+      routes[P(i)] = i === 0 ? () => html(cleanPage(P(i))) : () => html(adCleanPage(P(i)));
+    }
+    const { fetchImpl, calls } = stubOrigin(routes);
+    await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
+
+    expect(calls.filter((c) => c.url.includes('/p/'))).toHaveLength(TOP_PAGE_SAMPLE_SIZE);
+    const [flag] = await flagRows(`asset_id = $1 AND rule_id = $2`, [DOMAIN, PAGE_STRUCTURE_RULE_ID]);
+    const inputs = JSON.parse(flag!.rule_inputs!) as Record<string, unknown>;
+    expect(inputs).toMatchObject({
+      pages_source: 'gsc',
+      failures: ['no-ad-script'],
+      estimated_daily_usd_at_risk: null,
+      estimated: false,
+    });
+  });
+
+  it('checks ad script via configured lane register and omits ad-script failure and dollar estimate when no revenue source exists', async () => {
+    await emptyTables(['revenue_observations']);
+    const yesterday = daysBefore(TODAY, 1);
+    await seedGa4LandingPages(yesterday, [{ landingPage: '/p/0', sessions: 500 }]);
+
+    // Without revenue source or ad-network config: cleanPage (no ad script) passes cleanly!
+    const cleanRoutes = stubOrigin({
+      [HOME]: () => html(page(800)),
+      [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+      [SITEMAP]: () => xml(urlset(0)),
+      [P(0)]: () => html(cleanPage(P(0))),
+      ...BEACON_UP,
+    });
+    const noAds = await runHygieneChecks(env, {
       assets: ASSETS,
-      fetchImpl: structuralOrigin(clean).fetchImpl,
+      fetchImpl: cleanRoutes.fetchImpl,
       nowMs: NOW,
+      laneRegister: { assets: {} },
     });
-    const broken = { ...clean, [P(0)]: STRUCTURAL_FIXTURES[0]!.html(P(0)) };
-    await runHygieneChecks(env, {
+    expect(noAds.fired).toBe(0);
+
+    // When configured with adsense in laneRegister (even with 0 revenue_observations), missing ad script alerts & omits dollars!
+    const withAdsenseConfig = await runHygieneChecks(env, {
       assets: ASSETS,
-      fetchImpl: structuralOrigin(broken).fetchImpl,
+      fetchImpl: cleanRoutes.fetchImpl,
       nowMs: NOW + DAY_MS,
+      laneRegister: {
+        assets: {
+          [DOMAIN]: { adsense: { site: DOMAIN, status: 'live' } },
+        },
+      },
     });
-
-    // Night three: the page 500s. NOT re-reading it is "we did not measure it",
-    // which is never grounds for withdrawing an alert we made.
-    const unreadable = structuralOrigin(clean);
-    const withDeadPage = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : (input as Request).url;
-      if (url === P(0)) return status(500);
-      return unreadable.fetchImpl(input as RequestInfo, init);
-    }) as typeof fetch;
-    await runHygieneChecks(env, {
-      assets: ASSETS,
-      fetchImpl: withDeadPage,
-      nowMs: NOW + 2 * DAY_MS,
+    expect(withAdsenseConfig.outcomes.find((o) => o.check === 'page-structure')?.fired).toBe(1);
+    const [flag] = await flagRows(`asset_id = $1 AND rule_id = $2`, [DOMAIN, PAGE_STRUCTURE_RULE_ID]);
+    expect(JSON.parse(flag!.rule_inputs!)).toMatchObject({
+      failures: ['no-ad-script'],
+      estimated_daily_usd_at_risk: null,
+      estimated: false,
     });
-    expect(await openStructureFlags()).toBe(1);
-
-    // Night four: it reads clean. Now the flag goes.
-    await runHygieneChecks(env, {
-      assets: ASSETS,
-      fetchImpl: structuralOrigin(clean).fetchImpl,
-      nowMs: NOW + 3 * DAY_MS,
-    });
-    expect(await openStructureFlags()).toBe(0);
   });
 
   it('reports a sample it could not read as unreachable, never as ok', async () => {
-    // An empty sitemap leaves no roster. A check that measured nothing has not
-    // found nothing wrong.
+    // An empty sitemap and no GA4/GSC archive leaves no pages to check.
     const { fetchImpl } = stubOrigin({
       [HOME]: () => html(page(800)),
       [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
