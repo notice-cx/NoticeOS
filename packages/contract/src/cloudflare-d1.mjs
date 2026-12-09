@@ -8,6 +8,9 @@ export const D1_MAX_BYTES = 4 * 1024 ** 3;
 export const cloudflareAccountId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/u.test(value);
 export const d1DatabaseId = (value) => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value);
 export const d1Record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+/** A database's name at Cloudflare. It names the backup's file; nothing selects a database by it. */
+export const d1DatabaseName = (value) => typeof value === 'string' && value.trim() !== ''
+    && value.length <= 160 && !/[\u0000-\u001f\u007f]/u.test(value);
 export function d1Selection(value) {
     const row = d1Record(value);
     if (!row || Object.keys(row).some(key => !['version', 'accountId', 'targets'].includes(key))

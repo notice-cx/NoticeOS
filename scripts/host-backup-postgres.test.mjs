@@ -157,7 +157,7 @@ test('the dated PG/R2 backup independently restores counts, identities, schema, 
     assert.equal(result.ok, true, result.detail);
     assert.equal(result.stages.postgres.copied, 1);
     assert.equal(result.stages.taskHub.status, 'not_configured');
-    const dump = path.join(result.backupSet.path, 'postgres/noticeos.dump');
+    const dump = path.join(result.backupSet.path, 'noticeos-database.dump');
     const bytes = await fs.readFile(dump);
     assert.equal(bytes.subarray(0, 5).toString(), 'PGDMP');
     assert.equal(bytes.includes(Buffer.from(plaintext)), false);
@@ -169,7 +169,7 @@ test('the dated PG/R2 backup independently restores counts, identities, schema, 
     assert.equal(inspected.stdout.includes(key.toString('base64')), false);
     assert.equal(inspected.stdout.includes(sourceRoleVerifier), false);
     assert.doesNotMatch(inspected.stdout, /CREATE ROLE|ALTER ROLE .*PASSWORD/u);
-    assert.deepEqual((await fs.readdir(result.backupSet.path)).sort(), ['RESTORE.md', 'backup.json', 'postgres', 'r2.tar.gz']);
+    assert.deepEqual((await fs.readdir(result.backupSet.path)).sort(), ['RESTORE.md', 'backup.json', 'noticeos-database.dump', 'report-files.tar.gz']);
     const manifest = JSON.parse(await fs.readFile(path.join(result.backupSet.path, 'backup.json'), 'utf8'));
     assert.equal(manifest.format, 'noticeos-backup-v1');
     assert.equal(manifest.complete, true);
@@ -196,15 +196,15 @@ test('the dated PG/R2 backup independently restores counts, identities, schema, 
     const objects = restored.sql('SELECT object_key,object_bytes,content_sha256 FROM noticeos.archive_objects ORDER BY object_key');
     const unpacked = path.join(home, 'restored-raw');
     await fs.mkdir(unpacked);
-    assert.equal(spawnSync('tar', ['-xzf', path.join(result.backupSet.path, 'r2.tar.gz'), '-C', unpacked]).status, 0);
-    const metadataRoot = path.join(unpacked, 'r2/miniflare-R2BucketObject');
+    assert.equal(spawnSync('tar', ['-xzf', path.join(result.backupSet.path, 'report-files.tar.gz'), '-C', unpacked]).status, 0);
+    const metadataRoot = path.join(unpacked, 'report-files/miniflare-R2BucketObject');
     const [metadataFile] = await fs.readdir(metadataRoot);
     const metadata = new DatabaseSync(path.join(metadataRoot, metadataFile), { readOnly: true });
     try {
       for (const object of objects) {
         const row = metadata.prepare('SELECT blob_id,size,custom_metadata FROM _mf_objects WHERE key=?').get(object.object_key);
         assert.ok(row, 'every PG object has copied R2 metadata');
-        const blob = path.join(unpacked, 'r2/raw-signals/blobs', row.blob_id);
+        const blob = path.join(unpacked, 'report-files/raw-signals/blobs', row.blob_id);
         assert.equal((await fs.stat(blob)).size, Number(object.object_bytes));
         assert.equal(row.size, Number(object.object_bytes));
         const copiedBytes = await fs.readFile(blob);

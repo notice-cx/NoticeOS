@@ -18,13 +18,24 @@ One backup run captures every store of the installation into a dated folder, `.l
 
 | Part | What it holds |
 | --- | --- |
-| `postgres/noticeos.dump` | A `pg_dump` of the operational database, in custom format, mode 0600 |
-| `r2.tar.gz` | The raw provider archive, report files plus their index, as one gzip-compressed tar file. `backup.json` records its file count, size and SHA-256. A set saved before this file existed holds the same files as a folder, `r2/` |
-| `ntasks/backup.json` | While Ntasks is connected: every row of the Ntasks task store, read through its backup route ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)). With none connected the set holds no tasks |
-| `assets/` and `cloudflare-d1/` | Production exports for assets you have explicitly approved |
+| `noticeos-database.dump` | A `pg_dump` of the operational database, in custom format, mode 0600 |
+| `report-files.tar.gz` | The raw provider archive, report files plus their index, as one gzip-compressed tar file. `backup.json` records its file count, size and SHA-256 |
+| `ntasks-tasks.json` | While Ntasks is connected: every row of the Ntasks task store, read through its backup route ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)). With none connected the set holds no tasks |
+| `asset-databases/<asset>/` | Production database exports for assets you have explicitly approved, in one folder per asset named by the asset's id. A Cloudflare D1 database selected in **Integrations** is `<database>.sql.gz` with `<database>.receipt.json` beside it |
 | `recovery/` | The key that decrypts stored provider credentials, the database passwords and the saved task projects. Only the local set has it: the offsite copy leaves it out, so keep a copy of this folder in a password manager |
 | `RESTORE.md` | Generated instructions: what the set is, how each part went, how to restore it |
 | `backup.json` | The completeness record, written last |
+
+`<database>` is the database's name at Cloudflare, with each run of characters other than letters, digits, dots, hyphens and underscores replaced by one hyphen. It is the database's id when no name is saved yet, or when another selected database of the same asset has the same name. NoticeOS saves the name after a database's first completed export, so that export is named by the id and the next one by the name.
+
+A set saved before these names holds the same parts under earlier names:
+
+| Part | Earlier name |
+| --- | --- |
+| `noticeos-database.dump` | `postgres/noticeos.dump` |
+| `report-files.tar.gz` | `r2.tar.gz`, or the folder `r2/` |
+| `ntasks-tasks.json` | `ntasks/backup.json` |
+| `asset-databases/<asset>/` | `assets/<asset>/`, and `cloudflare-d1/<account>/<database id>/` holding `export.sql.gz` and `receipt.json` |
 
 Each part is consistent on its own, not as one transaction across all of them. One part's failure never stops the others from being attempted, but only a complete set counts as a successful backup.
 
@@ -72,7 +83,7 @@ Old sets are removed only after every stage, including the offsite copy, succeed
 
 Adding a repository to Tasks never authorizes a production export; only this file or that page does. Review the impact on the live database before enabling either.
 
-**Back up selected** stores an on-demand D1 export in NoticeOS object storage. It does not immediately copy that export to the sync folder. A full backup creates fresh exports for the saved selection under `cloudflare-d1/`, then copies the completed set to the configured sync folder.
+**Back up selected** stores an on-demand D1 export in NoticeOS object storage. It does not immediately copy that export to the sync folder. A full backup creates fresh exports for the saved selection under `asset-databases/`, then copies the completed set to the configured sync folder.
 
 ## Rehearse a restore
 
@@ -80,8 +91,8 @@ Restore into **isolated stores first**, never over the live ones.
 
 1. In the dated folder, open `RESTORE.md`. It lists each part and its result.
 2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#backup-and-restore.
-3. **Raw archive:** in the dated folder, run `tar -xzf r2.tar.gz`. It creates `r2/`. Restore `r2/` as one complete tree. A set that already holds `r2/` as a folder needs no unpacking.
-4. **Tasks:** restore `ntasks/backup.json` into a new Ntasks store copy, as `RESTORE.md` shows ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
+3. **Raw archive:** in the dated folder, run `tar -xzf report-files.tar.gz`. It creates `report-files/`. Restore the contents of `report-files/` as one complete tree. A set with `r2.tar.gz` unpacks to `r2/` in the same way, and a set that already holds `r2/` as a folder needs no unpacking.
+4. **Tasks:** restore `ntasks-tasks.json` into a new Ntasks store copy, as `RESTORE.md` shows ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 5. Check row counts, ledger totals and archive references before you point an app at the restored stores.
 
 Replacing the live stores is a separate operator decision: stop the stack first (`pnpm os:stop`), restore, then start it again (`pnpm os:start`). A restore does not run migrations and a migration does not restore; keep the two steps apart.

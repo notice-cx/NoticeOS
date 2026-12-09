@@ -100,8 +100,11 @@ rows; this backup path deletes no source.
 For native Cloudflare D1 backups, connect the account and choose databases and
 their assets in **Integrations → Cloudflare**; standalone and protected
 Compose backups include those saved targets automatically. SQL is verified
-and streamed into gzip under `cloudflare-d1/<account>/<database>/`, with
-hashes and a REST import pointer in `receipt.json`. A missing bootstrap
+and streamed into gzip at `asset-databases/<asset>/<database>.sql.gz`, with
+hashes and a REST import pointer in `<database>.receipt.json` beside it.
+`<database>` is the database's name at Cloudflare, or its id when no name is
+saved yet or another selected database of the asset has the same name
+([what is backed up](../docs/operate/backups-and-restore.md#what-is-backed-up)). A missing bootstrap
 credential, unavailable Worker, changed selection or failed target prevents
 complete-set publication; only an explicitly disconnected account or empty
 selection skips native capture. Setup, query-blocking impact and production
@@ -113,7 +116,7 @@ repository to the task hub does not authorize production database access. An
 asset cannot be declared in both native D1 selections and this list. Each
 entry has:
 
-- `asset` — unique name used for `assets/<asset>/` inside the dated set.
+- `asset` — unique name used for `asset-databases/<asset>/` inside the dated set.
 - `repo` — checkout path, absolute or relative to the host checkout.
 - `scriptSha256` — SHA-256 of the exact `scripts["backup:prod"]` string in the
   asset's `package.json`. A changed task fails before it runs; review the
@@ -125,7 +128,7 @@ entry has:
 The task must honor the absolute `BACKUP_OUTPUT_DIR` environment variable,
 finish within 30 minutes and write nonempty `.sql` files directly into that
 directory; the host supplies a private temporary folder per attempt and
-streams the SQL through gzip into `assets/<asset>/<filename>.sql.gz`. A
+streams the SQL through gzip into `asset-databases/<asset>/<filename>.sql.gz`. A
 nonzero exit, missing output, empty file, symlink or compression failure fails
 that asset while other sources are still attempted. The asset's usual backup
 folder is never scanned or cleaned.

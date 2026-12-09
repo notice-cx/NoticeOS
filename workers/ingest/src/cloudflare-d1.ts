@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1DatabaseId, d1ProviderFailure, d1Record, d1Receipt, d1Selection, storedD1Selection, type D1Failure, type D1ProviderFailure, type D1Receipt, type D1Request, type D1Selection, type D1Status } from '@noticeos/contract/cloudflare-d1';
+import { D1_MAX_BYTES, D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER, cloudflareAccountId, d1DatabaseId, d1DatabaseName, d1ProviderFailure, d1Record, d1Receipt, d1Selection, storedD1Selection, type D1Failure, type D1ProviderFailure, type D1Receipt, type D1Request, type D1Selection, type D1Status } from '@noticeos/contract/cloudflare-d1';
 import { cloudflareD1DownloadAddress } from '../../../scripts/cloudflare-d1-download.mjs';
 import { resolveCredential, assertCredentialOwner, hasSavedCredentialConnection, publishCurrentIntegration, saveCloudflareSelection, type ResolvedCredential } from './credentials.js';
 import { CloudflareD1Error, d1Api, d1Bounded, listD1Databases } from './cloudflare-d1-client.js';
@@ -13,8 +13,9 @@ const EXPORT_MS = 180_000;
 const MAX_BYTES = D1_MAX_BYTES;
 const PART_BYTES = 8 * 1024 ** 2;
 /** `provider` holds Cloudflare's status and code for a failed `latest`. Every
- * write replaces the whole pointer, so it never outlives the run it describes. */
-interface Pointer { latest: D1Receipt; complete: D1Receipt | null; previous: D1Receipt | null; provider?: D1ProviderFailure }
+ * write replaces the whole pointer, so it never outlives the run it describes.
+ * `name` is the database's name at Cloudflare; every write carries it on. */
+interface Pointer { latest: D1Receipt; complete: D1Receipt | null; previous: D1Receipt | null; provider?: D1ProviderFailure; name?: string }
 export interface D1Options { fetchImpl?: typeof fetch; deadlineMs?: number; pollMs?: number; maxBytes?: number; signal?: AbortSignal }
 function fail(code: D1Failure, provider?: D1ProviderFailure): never { throw new D1BackupError(code, provider); }
 const safeFailure = (error: unknown): D1Failure => error instanceof D1BackupError ? error.code
@@ -63,7 +64,19 @@ async function readPointer(env: IngestEnv, account: string, database: string): P
   const previous = row?.previous === null ? null : receipt(row?.previous, account, database);
   if ((row?.complete !== null && complete?.state !== 'complete') || (row?.previous !== null && previous?.state !== 'complete')) fail('artifact_unavailable');
   const provider = latest.state === 'failed' ? d1ProviderFailure(row?.provider) : null;
-  return { latest, complete, previous, ...(provider ? { provider } : {}) };
+  const name = row?.name;
+  return { latest, complete, previous, ...(provider ? { provider } : {}), ...(d1DatabaseName(name) ? { name } : {}) };
+}
+/** The database's name at Cloudflare, or undefined when its list does not
+ * answer in time or does not hold the database. The name only names the
+ * backup's file, so an export never fails on it. */
+async function databaseName(held: ResolvedCredential, database: string, options: D1Options): Promise<string | undefined> {
+  try {
+    const limit = AbortSignal.timeout(5_000);
+    const listed = await d1Bounded(listD1Databases(held.fields, options.fetchImpl), options.signal ? AbortSignal.any([options.signal, limit]) : limit);
+    const name = listed.find(row => row.id === database)?.name;
+    return d1DatabaseName(name) ? name : undefined;
+  } catch { return undefined; }
 }
 async function writePointer(tx: Transaction, key: string, pointer: Pointer, owner: string): Promise<void> {
   const saved = await tx.execute('UPDATE noticeos.integration_leases SET sites = $1::jsonb, sites_checked_at = $2::timestamptz WHERE lease_key = $3 AND owner = $4', [JSON.stringify(pointer), new Date(), key, owner]);
@@ -79,7 +92,8 @@ export async function d1Status(env: IngestEnv, inventory = false, options: D1Opt
     const latest = saved?.latest.asset === target.asset ? saved.latest : null;
     receipts.push({ databaseId: target.databaseId, latest,
       complete: saved?.complete?.asset === target.asset ? saved.complete : null,
-      ...(latest && saved?.provider ? { provider: saved.provider } : {}) });
+      ...(latest && saved?.provider ? { provider: saved.provider } : {}),
+      ...(saved?.name ? { name: saved.name } : {}) });
   }
   return { accountId, selection, accountMismatch: selection !== null && selection.accountId !== accountId, ...(databases ? { databases } : {}), receipts };
 }
@@ -181,13 +195,14 @@ async function runD1Export(env: IngestEnv, accountId: string, databaseId: string
   const duration = Math.min(EXPORT_MS, options.deadlineMs ?? EXPORT_MS);
   const claimed = await claimLease(env.STORE, { key: lease, owner: runId, nowMs: start, expiresAtMs: start + duration + 30_000 });
   if (!claimed) fail('already_running');
-  let saved: Pointer | null = null; let initialized = false; let stored = false;
+  let saved: Pointer | null = null; let initialized = false; let stored = false; let named: { name?: string } = {};
   const deadline = AbortSignal.timeout(duration);
   const signal = options.signal ? AbortSignal.any([deadline, options.signal]) : deadline;
   const running: D1Receipt = { version: 1, accountId, databaseId, asset: target.asset, runId, startedAt: new Date(start).toISOString(), finishedAt: null, state: 'running', bytes: null, sha256: null, failure: null };
   try {
     saved = await readPointer(env, accountId, databaseId);
-    await env.STORE.write(tx => writePointer(tx, lease, { latest: running, complete: saved?.complete ?? null, previous: saved?.previous ?? null }, runId));
+    if (saved?.name) named = { name: saved.name };
+    await env.STORE.write(tx => writePointer(tx, lease, { latest: running, complete: saved?.complete ?? null, previous: saved?.previous ?? null, ...named }, runId));
     initialized = true;
     const url = await exportUrl(held, databaseId, signal, options);
     const artifact = await storeExport(env, `${key}/${runId}.sql`, url, signal, options); stored = true;
@@ -195,12 +210,17 @@ async function runD1Export(env: IngestEnv, accountId: string, databaseId: string
     const complete: D1Receipt = { ...running, ...artifact, finishedAt: new Date().toISOString(), state: 'complete' };
     const published = await publishCurrentIntegration(env, 'cloudflare', held, lease, runId, async tx => {
       if (signal.aborted) fail('timeout');
-      await writePointer(tx, lease, { latest: complete, complete, previous: saved?.complete ?? null }, runId);
+      await writePointer(tx, lease, { latest: complete, complete, previous: saved?.complete ?? null, ...named }, runId);
     });
     if (!published) fail('connection_changed');
     await observeIntegration(env, health, { capability: 'cloudflare-d1-export', asset: target.asset, target: databaseId, observedAt: complete.finishedAt!, ok: true, attemptId: runId });
     // Retain the current and previous complete SQL objects. Cleanup follows publication.
     if (saved?.previous) await d1Bounded(env.RAW_SIGNALS.delete(`${key}/${saved.previous.runId}.sql`), AbortSignal.timeout(2000)).catch(() => undefined);
+    // Asked after the export is published, so a lookup that fails changes no export's result.
+    if (!named.name) {
+      const name = await databaseName(held, databaseId, options);
+      if (name) await env.STORE.write(tx => writePointer(tx, lease, { latest: complete, complete, previous: saved?.complete ?? null, name }, runId)).catch(() => undefined);
+    }
     return { receipt: complete, provider: null };
   } catch (error) {
     const failed: D1Receipt = { ...running, state: 'failed', failure: safeFailure(error), finishedAt: new Date().toISOString() };
@@ -208,7 +228,7 @@ async function runD1Export(env: IngestEnv, accountId: string, databaseId: string
     // Owner-conditional SQL publication cannot erase an unreadable baseline or
     // the receipt a successor published. A failed artifact never promotes itself.
     let recorded = false;
-    if (initialized) recorded = await env.STORE.write(async tx => { await writePointer(tx, lease, { latest: failed, complete: saved?.complete ?? null, previous: saved?.previous ?? null, ...(provider ? { provider } : {}) }, runId); return true; }).catch(() => false);
+    if (initialized) recorded = await env.STORE.write(async tx => { await writePointer(tx, lease, { latest: failed, complete: saved?.complete ?? null, previous: saved?.previous ?? null, ...(provider ? { provider } : {}), ...named }, runId); return true; }).catch(() => false);
     await observeIntegration(env, health, { capability: 'cloudflare-d1-export', asset: target.asset, target: databaseId,
       observedAt: failed.finishedAt!, ok: false, code: failed.failure, attemptId: runId });
     if (stored && recorded) await d1Bounded(env.RAW_SIGNALS.delete(`${key}/${runId}.sql`), AbortSignal.timeout(2000)).catch(() => undefined);

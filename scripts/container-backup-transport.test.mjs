@@ -171,7 +171,7 @@ test('an installation that has exported no task projects still keeps a complete 
 });
 
 test('Postgres dump uses only the fixed private socket and does not inherit network or cloud authority', async t => {
-  const f = fixture(t); const output = '/state/.local/backups/.backup-owned/postgres/noticeos.dump';
+  const f = fixture(t); const output = '/state/.local/backups/.backup-owned/noticeos-database.dump';
   const calls = [];
   await dumpContainerPostgres(output, { fs: f.io, fsSync: f.sync, env: { PATH: '/prepared/bin', DATABASE_URL: 'foreign', PGHOST: 'foreign', CLOUDFLARE_API_TOKEN: 'foreign' },
     run: async (command, args, options) => {
