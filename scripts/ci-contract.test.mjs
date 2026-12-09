@@ -87,7 +87,7 @@ const TOWER_TESTS = 'pnpm --filter @noticeos/tower run test --shard=${{ matrix.p
 const DEV_JOURNEYS = `pnpm --filter @noticeos/tower run test:journeys -- --grep ${DEV_SERVER}`;
 const WALKER = 'pnpm --filter @noticeos/tower run test:ux-flows -- --shard ${{ matrix.part }}/2';
 const JOBS = {
-  'tower-unit': [INSTALL, 'pnpm --filter @noticeos/tower run typecheck', POSTGRES_STEP, TOWER_TESTS],
+  'tower-unit': [INSTALL, 'pnpm lint', 'pnpm --filter @noticeos/tower run typecheck', POSTGRES_STEP, TOWER_TESTS],
   'ingest-unit': [INSTALL, "pnpm -r --filter '!@noticeos/tower' typecheck", POSTGRES_STEP, "pnpm -r --filter '!@noticeos/tower' test"],
   scripts: [INSTALL, POSTGRES_STEP, 'pnpm test:scripts'],
   smoke: [INSTALL, POSTGRES_STEP, 'pnpm -r build', BROWSER_INSTALL, HARNESS, CUSTOMER_PEOPLE, SMOKE],

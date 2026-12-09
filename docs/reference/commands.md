@@ -113,6 +113,7 @@ Every command is a `pnpm` script in the repository's `package.json`. Run one fro
 
 | `pnpm …` | What it does | Runs |
 |---|---|---|
+| `lint` | Check structural ESLint invariants. | `eslint .` |
 | `typecheck` | Typecheck every workspace. | `pnpm -r --if-present run typecheck` |
 | `build` | Build every workspace. | `pnpm -r --if-present run build` |
 | `prepare` | Install the repository's git hooks on `pnpm install`. | `scripts/install-git-hooks.mjs` |

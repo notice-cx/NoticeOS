@@ -74,6 +74,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+        if: matrix.part == 'typecheck'
       - run: pnpm --filter @noticeos/tower run typecheck
         if: matrix.part == 'typecheck'
       # The Postgres proofs never skip: PostgreSQL 18's server binaries go on
