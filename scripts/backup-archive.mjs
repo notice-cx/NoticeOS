@@ -30,13 +30,13 @@ function splitName(name) {
   return null;
 }
 
-function header({ prefix, name }, size, type, mtime) {
+function header({ prefix, name }, size, type, mtime, mode) {
   const block = Buffer.alloc(BLOCK);
   // `name` may be bytes already: a long name cut to the field's length.
   const field = (text, offset, length) => Buffer.from(text).copy(block, offset, 0, length);
   const octal = (value, offset, length) => block.write(value.toString(8).padStart(length - 1, '0'), offset, 'ascii');
   field(name, 0, 100);
-  octal(0o600, 100, 8); octal(0, 108, 8); octal(0, 116, 8);
+  octal(mode, 100, 8); octal(0, 108, 8); octal(0, 116, 8);
   octal(size, 124, 12); octal(mtime, 136, 12);
   block.fill(' ', 148, 156);
   block.write(type, 156, 'ascii');
@@ -49,20 +49,22 @@ function header({ prefix, name }, size, type, mtime) {
 }
 
 /** A name too long for the header fields goes in a pax record before its entry. */
-function* entryHeaders(name, size, mtime) {
+function* entryHeaders(name, size, mtime, type = '0', mode = 0o600) {
   const fields = splitName(name);
-  if (fields) { yield header(fields, size, '0', mtime); return; }
+  if (fields) { yield header(fields, size, type, mtime, mode); return; }
   const text = ` path=${name}\n`;
   let length = bytes(text) + 1;
   while (bytes(`${length}${text}`) !== length) length = bytes(`${length}${text}`);
   const record = Buffer.from(`${length}${text}`);
-  yield header({ prefix: '', name: 'PaxHeader' }, record.length, 'x', mtime);
+  yield header({ prefix: '', name: 'PaxHeader' }, record.length, 'x', mtime, 0o600);
   yield record;
   yield* padding(record.length);
-  yield header({ prefix: '', name: Buffer.from(name).subarray(0, 100) }, size, '0', mtime);
+  yield header({ prefix: '', name: Buffer.from(name).subarray(0, 100) }, size, type, mtime, mode);
 }
 
 async function* entries(directory, names, { io, root, mtime, count }) {
+  // The folder itself, so an archive of no files still unpacks to the folder.
+  yield* entryHeaders(`${root}/`, 0, mtime, '5', 0o700);
   for (const name of names) {
     const handle = await io.open(path.join(directory, name), READ_ONLY);
     try {

@@ -44,6 +44,18 @@ test('the system tar unpacks an archive to the files that were packed, long name
   }
 });
 
+test('an archive of a folder with no files unpacks to the empty folder', async (t) => {
+  const base = await scratch(t), source = path.join(base, 'store');
+  await fs.mkdir(source);
+  const archive = path.join(base, 'store.tar.gz');
+  assert.equal((await packDirectory(source, archive)).files, 0);
+
+  const unpacked = path.join(base, 'unpacked');
+  await fs.mkdir(unpacked);
+  execFileSync('tar', ['-xzf', archive, '-C', unpacked]);
+  assert.deepEqual(await fs.readdir(path.join(unpacked, 'store')), []);
+});
+
 test('a symbolic link in the folder refuses the archive before any file is written', async (t) => {
   const base = await scratch(t), source = path.join(base, 'store');
   await fs.mkdir(source);

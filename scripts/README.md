@@ -642,7 +642,8 @@ prepare the Postgres roles and an empty owner-owned database, then restore its
 dump without applying the migrations first
 ([Postgres procedure](../db/postgres/host/README.md#backup-and-restore));
 unpack `<date>/r2.tar.gz` with `tar -xzf` and restore the `r2/` it creates as
-a complete tree without stale SQLite sidecars; and
+a complete tree without stale SQLite sidecars (a set saved before the archive
+holds `<date>/r2/` already and needs no unpacking); and
 reconcile rows, ledger totals and archive references before enabling the app.
 Each store's snapshot is consistent on its own, not as one transaction.
 Replacing live stores requires explicit operator approval and a stopped
