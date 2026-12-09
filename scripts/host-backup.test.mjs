@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
@@ -96,6 +96,14 @@ async function fixture(t, prefix = 'host-backup-') {
 
 async function absent(file) {
   await assert.rejects(fs.lstat(file), { code: 'ENOENT' });
+}
+
+/** A set's `r2/` tree, unpacked with the system `tar` as a restore unpacks it. */
+async function storedFiles(t, set) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'host-backup-r2-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  execFileSync('tar', ['-xzf', path.join(set, 'r2.tar.gz'), '-C', directory]);
+  return path.join(directory, 'r2');
 }
 
 function nativeFixture(assets = ['first.example', 'second.example', 'third.example']) {
@@ -784,10 +792,18 @@ test('a complete operation copies all physical stores, instructions and handoff,
   assert.equal(result.stages.r2.copied, 2);
   // With no task service connected the set records that it has no tasks.
   assert.equal(result.stages.taskHub.status, 'not_configured');
-  assert.equal(await fs.readFile(path.join(f.destination, 'r2/blobs/archive'), 'utf8'), 'raw archive');
+  // The R2 store is one archive in both places; its record matches the file.
+  const archive = await fs.readFile(path.join(f.destination, 'r2.tar.gz'));
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(f.destination, 'backup.json'), 'utf8')).r2,
+    { archive: 'r2.tar.gz', files: 2, bytes: archive.length, sha256: createHash('sha256').update(archive).digest('hex') });
+  assert.deepEqual(await fs.readFile(path.join(f.offsite, DAY, 'r2.tar.gz')), archive);
+  await absent(path.join(f.destination, 'r2'));
+  const stored = await storedFiles(t, f.destination);
+  assert.deepEqual((await fs.readdir(stored, { recursive: true })).sort(), ['blobs', 'blobs/archive', 'metadata.sqlite']);
+  assert.equal(await fs.readFile(path.join(stored, 'blobs/archive'), 'utf8'), 'raw archive');
+  assert.equal(await fs.readFile(path.join(stored, 'metadata.sqlite'), 'utf8'), 'R2 metadata');
   assert.equal((await fs.stat(path.join(f.destination, 'postgres/noticeos.dump'))).mode & 0o777, 0o600);
   await absent(path.join(f.destination, 'central.sqlite'));
-  await absent(path.join(f.destination, 'r2/metadata.sqlite-shm'));
   const readme = await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8');
   assert.match(readme, /# NoticeOS backup — 2026-09-14/);
   assert.match(readme, /Postgres: completed; 1\/1 copied/);
@@ -888,7 +904,7 @@ test('a partial R2 blob copy is counted, removed and reported through the job re
   assert.equal(result.stages.taskHub.status, 'not_configured');
   assert.equal(record.outcome, 'failed');
   assert.equal(record.detail, 'backup-failure:r2:stage_failed');
-  await absent(path.join(f.destination, 'r2/blobs/archive'));
+  await absent(f.destination);
 });
 
 test('R2 metadata failure is a failed run even when every blob copies', async (t) => {
@@ -897,7 +913,6 @@ test('R2 metadata failure is a failed run even when every blob copies', async (t
   const { result, record } = await recordedRun(f);
   assert.equal(record.outcome, 'failed');
   assert.equal(result.stages.r2.copied, 1);
-  await absent(path.join(f.destination, 'r2/metadata.sqlite'));
   await absent(f.destination);
 });
 
@@ -911,6 +926,18 @@ test('a missing Postgres inventory fails; a readable empty R2 store is a valid e
   assert.equal(result.stages.postgres.status, 'failed');
   assert.equal(result.stages.r2.status, 'completed');
   assert.equal(result.stages.r2.expected, 0);
+});
+
+test('a handoff whose R2 archive differs from the recorded one fails and publishes no offsite set', async (t) => {
+  const f = await fixture(t);
+  const result = await f.run({ fs: { ...fs, cp: async (source, target, options) => {
+    await fs.cp(source, target, options);
+    await fs.appendFile(path.join(target, 'r2.tar.gz'), 'changed in the copy');
+  } } });
+  assert.equal(result.ok, false);
+  assert.equal(result.stages.offsite.status, 'failed');
+  assert.deepEqual(result.backupSet, { path: f.destination, complete: true });
+  await absent(path.join(f.offsite, DAY));
 });
 
 test('an unconfigured offsite handoff is explicit and optional', async (t) => {
@@ -1021,7 +1048,7 @@ test('a failed same-day rerun retains both completed sets and cannot prune the l
   assert.equal(await fs.readFile(path.join(f.destination, 'previous'), 'utf8'), 'last completed set');
   for (const base of [f.destination, path.join(f.offsite, DAY)]) {
     assert.deepEqual(await fs.readFile(path.join(base, 'RESTORE.md')), before);
-    await fs.access(path.join(base, 'r2/blobs/archive'));
+    await fs.access(path.join(base, 'r2.tar.gz'));
   }
   await fs.access(path.join(f.backupRoot, '2026-08-01', 'last-good'));
 });
@@ -1262,7 +1289,7 @@ test('real SQLite snapshots include committed WAL data and remain independently 
   f.settings.offsiteBackupDir = null;
   const result = await f.run({ spawn: realSqlite(f) });
   assert.equal(result.ok, true, result.detail);
-  const snapshot = path.join(f.destination, 'r2/active.sqlite');
+  const snapshot = path.join(await storedFiles(t, f.destination), 'active.sqlite');
   await absent(snapshot + '-wal');
   await absent(snapshot + '-shm');
   const reader = new DatabaseSync(snapshot, { readOnly: true });
@@ -1310,7 +1337,7 @@ test('an idle WAL database without sidecars snapshots and is left exactly as fou
   assert.deepEqual([result.stages.r2.copied, result.stages.r2.expected], [2, 2]);
   assert.match(await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8'), /R2: completed; 2\/2 copied/);
 
-  const snapshot = path.join(f.destination, 'r2/miniflare-R2BucketObject/metadata.sqlite');
+  const snapshot = path.join(await storedFiles(t, f.destination), 'miniflare-R2BucketObject/metadata.sqlite');
   await absent(snapshot + '-wal');
   await absent(snapshot + '-shm');
   const reader = new DatabaseSync(snapshot, { readOnly: true });
@@ -1345,7 +1372,7 @@ test('a source that vanishes before its snapshot is a failed copy, never a creat
   } });
   assert.equal(result.stages.r2.status, 'failed');
   await absent(source);
-  await absent(path.join(f.destination, 'r2/metadata.sqlite'));
+  await absent(f.destination);
 });
 
 test('invalid or missing Postgres declarations refuse before Docker contact and retain completed backups', async (t) => {

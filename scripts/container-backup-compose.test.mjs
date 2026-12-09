@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startPlan, prepareFolder } from './start.mjs';
 import { prepareFreshPostgres, startPostgresPlan, databaseEmpty } from './start-postgres.mjs';
@@ -303,9 +304,19 @@ test('the fixed backup worker publishes private complete sets and restores every
       `/state/.local/backups/${day}`, `/backup-offsite/backups/${day}`]);
     assert.equal(readAsOperator.code, 0, readAsOperator.stderr);
     assert.equal(gunzipSync(fs.readFileSync(path.join(set, 'assets/synthetic/synthetic.sql.gz'))).toString(), exportedSql);
-    const copiedMetadata = new DatabaseSync(path.join(set, 'r2/miniflare-R2BucketObject/fixture.sqlite'), { readOnly: true });
+    // The set's raw archive, unpacked into a new folder as a restore unpacks it.
+    const unpackRaw = (name) => {
+      const target = path.join(base, name);
+      fs.mkdirSync(target);
+      execFileSync('tar', ['-xzf', path.join(set, 'r2.tar.gz'), '-C', target]);
+      return path.join(target, 'r2');
+    };
+    assert.equal(fs.existsSync(path.join(set, 'r2')), false);
+    assert.deepEqual(fs.readFileSync(path.join(handoff, 'r2.tar.gz')), fs.readFileSync(path.join(set, 'r2.tar.gz')));
+    const copiedRaw = unpackRaw('unpacked-raw');
+    const copiedMetadata = new DatabaseSync(path.join(copiedRaw, 'miniflare-R2BucketObject/fixture.sqlite'), { readOnly: true });
     try { assert.equal(copiedMetadata.prepare('SELECT count(*) AS count FROM _mf_objects').get().count, objects.length); assert.equal(copiedMetadata.prepare('PRAGMA integrity_check').get().integrity_check, 'ok'); } finally { copiedMetadata.close(); }
-    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'r2', archiveBucket, 'blobs', archiveHash))).digest('hex'), archiveHash);
+    assert.equal(createHash('sha256').update(fs.readFileSync(path.join(copiedRaw, archiveBucket, 'blobs', archiveHash))).digest('hex'), archiveHash);
     // New own projects, volumes and credentials; nothing is overwritten.
     const restoredInstall = path.join(base, 'restored-installation');
     const restoredRoot = customer ? fixtureSource(restoredInstall, 'stack') : plan.root;
@@ -462,11 +473,11 @@ test('the fixed backup worker publishes private complete sets and restores every
       assert.ok((await outcomes()).some(row => row.state === 'succeeded' && row.occurrence.startsWith('manual/')));
       const taskExport = path.join(set, 'ntasks/backup.json');
       assert.ok(read(taskExport).tables.tasks.some(task => task.id === ntasksFixture.task.id && task.title === ntasksFixture.task.title));
-      const archive = path.join(set, 'r2', archiveBucket, 'blobs', archiveHash);
+      const archive = path.join(set, 'r2.tar.gz');
       const hashes = files => files.map(file => createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
       const dump = path.join(set, 'postgres/noticeos.dump');
       const [dumpHash, rawHash, taskHash] = hashes([dump, archive, taskExport]);
-      assert.equal(rawHash, archiveHash);
+      assert.equal(read(path.join(set, 'backup.json')).r2.sha256, rawHash);
       assert.ok(JSON.stringify(read(path.join(set, 'recovery/customer-runtime.json'))) === JSON.stringify(declaration),
         'Private customer connection and sign-in custody are preserved');
       assert.equal(fs.existsSync(path.join(handoff, 'recovery/customer-runtime.json')), false);
@@ -505,11 +516,10 @@ test('the fixed backup worker publishes private complete sets and restores every
         const client = demoNtasks({ origin: restoredTasks.origin, workspaceId: restoredTasks.workspaceId, token: restoredTasks.token });
         assert.equal((await client.tool('get_task', { task: ntasksFixture.task.id })).task.title, ntasksFixture.task.title);
       } finally { await restoredTasks.close(); }
-      const rawTarget = path.join(base, 'customer-restored-raw');
-      fs.cpSync(path.join(set, 'r2'), rawTarget, { recursive: true });
+      const rawTarget = unpackRaw('customer-restored-raw');
       const names = readResourceNames({ root: base, env: { NOTICEOS_INSTALLATION_DIR: path.join(set, 'recovery') } });
       assert.deepEqual(names, { rawSignalsBucket: archiveBucket });
-      assert.deepEqual(hashes([path.join(rawTarget, names.rawSignalsBucket, 'blobs', archiveHash)]), [rawHash]);
+      assert.deepEqual(hashes([path.join(rawTarget, names.rawSignalsBucket, 'blobs', archiveHash)]), [archiveHash]);
       const admin = (database, sql) => restoreDatabases(['exec', '-T', '--user', 'postgres', 'postgres', 'psql', '-X', '-q', '-A', '-t',
         '-v', 'ON_ERROR_STOP=1', '--host=/var/run/postgresql', '--username=postgres', `--dbname=${database}`, '--command', sql]);
       assert.equal((await admin('postgres', 'ALTER DATABASE noticeos RENAME TO noticeos_standalone_fixture')).code, 0);

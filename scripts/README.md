@@ -604,10 +604,15 @@ distinguishes a set, the run, the handoff and restore verification.
   the declared `<home>/postgres/profile.json` Compose project; it never
   discovers a project, starts a service or applies a migration
   ([profile and restore contract](../db/postgres/host/README.md#backup-and-restore)).
-- **R2:** `.wrangler/state/v3/r2/` mirrors into `<date>/r2/`: blobs as plain
-  copies, SQLite metadata through `sqlite3`'s online-backup API (opened
+- **R2:** `.wrangler/state/v3/r2/` is copied into a working `r2/` folder: blobs
+  as plain copies, SQLite metadata through `sqlite3`'s online-backup API (opened
   read-write because a WAL database cannot be read without its `-shm` index;
   never `?immutable=1`, which exits 0 on a snapshot missing committed data).
+  When every file copied, the folder is packed into `<date>/r2.tar.gz`
+  (`backup-archive.mjs`), the archive is read back whole, and `backup.json`
+  records its file count, size and SHA-256. The set holds the archive and no
+  `r2/` folder, so a sync folder uploads one file for the store. Sets saved
+  before the archive hold `<date>/r2/`.
 - **Tasks:** while Ntasks is connected, the export the runner takes from it
   for this run goes to `<date>/ntasks/backup.json`; with no task service
   connected the set records that it has no tasks.
@@ -624,8 +629,9 @@ distinguishes a set, the run, the handoff and restore verification.
 - **Offsite:** the finished dir is copied under `<offsiteBackupDir>/<date>/`,
   the folder named in the installation's `host-backup.json`
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the
-  product default names none. A completed handoff proves the local copy, not
-  remote synchronization or a restore.
+  product default names none. The copied `r2.tar.gz` must have the size and
+  SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
+  proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
   sets, else the 30-day cutoff applies. Failed stages block rotation.
@@ -635,7 +641,8 @@ distinguishes a set, the run, the handoff and restore verification.
 prepare the Postgres roles and an empty owner-owned database, then restore its
 dump without applying the migrations first
 ([Postgres procedure](../db/postgres/host/README.md#backup-and-restore));
-restore `<date>/r2/` as a complete tree without stale SQLite sidecars; and
+unpack `<date>/r2.tar.gz` with `tar -xzf` and restore the `r2/` it creates as
+a complete tree without stale SQLite sidecars; and
 reconcile rows, ledger totals and archive references before enabling the app.
 Each store's snapshot is consistent on its own, not as one transaction.
 Replacing live stores requires explicit operator approval and a stopped

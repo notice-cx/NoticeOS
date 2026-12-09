@@ -19,10 +19,15 @@ import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-b
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
   assertAnalyticalHistoryReplacement, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
+import { packDirectory, assertArchive } from './backup-archive.mjs';
 
 /** A container set's bootstrap key, database credentials and task-service
  * settings. It stays in the local set; the offsite copy leaves it out. */
 const RECOVERY_DIR = 'recovery';
+
+/** A set's R2 store: the `r2/` tree as one file, so a sync folder uploads one
+ * file a night and not one per stored object. */
+const R2_ARCHIVE = 'r2.tar.gz';
 
 const LABELS = {
   preparation: 'Preparation', postgres: 'Postgres', r2: 'R2', taskHub: 'Task hub', assets: 'Asset databases', history: 'Analytical history',
@@ -198,6 +203,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   let historyDirectory = null;
   let historyCustody = null;
   const cloudflareCustody = [];
+  let r2Custody = null;
   let retention = null;
   let preparationError;
   let worker;
@@ -478,6 +484,17 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           await copyItem(result, name, output,
             () => sqlite ? snapshot(source, output) : io.copyFile(source, output), sqlite);
         }
+        if (result.status !== 'completed') return;
+        const folder = path.join(working, 'r2'), archive = path.join(working, R2_ARCHIVE);
+        try {
+          const packed = await packDirectory(folder, archive, { io, mtime: Math.floor(now() / 1000) });
+          if (packed.files !== result.copied) throw new Error('The archive does not hold every copied file');
+          await io.rm(folder, { recursive: true });
+          r2Custody = { archive: R2_ARCHIVE, ...packed };
+        } catch (error) {
+          fail(result, 'Archive', error);
+          await removePartial(archive, result);
+        }
       });
 
       await attempt('taskHub', async (result) => {
@@ -553,6 +570,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         await io.writeFile(path.join(working, 'RESTORE.md'), restoreInstructions(startedAt, stages, retentionDays, retention, containerMode, taskHub === 'ntasks'));
         await io.writeFile(path.join(working, 'backup.json'), JSON.stringify({
           format: 'noticeos-backup-v1', startedAt, complete: storesComplete(),
+          ...(r2Custody ? { r2: r2Custody } : {}),
           ...(historyCustody ? { analyticalHistory: historyCustody } : {}),
           ...(cloudflareCustody.length ? { cloudflareD1: cloudflareCustody } : {}),
         }, null, 2) + '\n');
@@ -589,6 +607,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           const offsiteWorking = await freshDirectory(offsiteBackupDir);
           if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit: [RECOVERY_DIR] });
           else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => source !== path.join(destination, RECOVERY_DIR) });
+          if (r2Custody) await assertArchive(path.join(offsiteWorking, R2_ARCHIVE), r2Custody, { io });
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
           await replaceDirectory(offsiteWorking, path.join(offsiteBackupDir, day));
         });
@@ -695,7 +714,9 @@ the synchronization folder does not establish completed remote synchronization.
 - \`postgres/noticeos.dump\`: custom-format operational Postgres dump, taken on
   the declared Compose service's local socket. Schema ownership and ACLs are kept;
   ${containerMode ? 'protected role credentials and bootstrap secrets are kept separately in `recovery/`.' : 'role passwords and host bootstrap secrets are excluded.'}
-- \`r2/\`: immutable blobs and online SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`.
+- \`${R2_ARCHIVE}\`: one gzip-compressed tar archive of \`r2/\`, the immutable blobs and online
+  SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`. \`backup.json\` records its file count,
+  size and SHA-256.
 ${tasksInNtasks
     ? `- \`ntasks/backup.json\`: every row of the Ntasks task store, as its backup route hands them out (${NTASKS_BACKUP_FORMAT}).`
     : '- No tasks: no task service was connected when the set was taken.'}
@@ -723,7 +744,8 @@ replacing an existing installation requires an explicitly approved maintenance w
   Do not apply migrations before restoring; the dump includes the schema and
   recorded migration hashes. Reconcile rows, archive references and application
   reads/writes before accepting recovery. No existing database is replaced here.
-${customerRestore}- R2: copy \`r2/\` back over \`.wrangler/state/v3/r2/\`.
+${customerRestore}- R2: check \`${R2_ARCHIVE}\` against the SHA-256 in \`backup.json\`, unpack it with
+  \`tar -xzf ${R2_ARCHIVE}\`, then copy the \`r2/\` it creates back over \`.wrangler/state/v3/r2/\`.
   If present, restore \`recovery/resource-names.json\` into the new installation's settings folder before starting the app.
   For older sets without it, keep the original declaration or set \`rawSignalsBucket\` to the verified archive bucket before starting customer mode.
   If the restore contains several buckets, verify which physical bucket contains the indexed report objects before choosing the name.

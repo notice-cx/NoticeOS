@@ -19,7 +19,7 @@ One backup run captures every store of the installation into a dated folder, `.l
 | Part | What it holds |
 | --- | --- |
 | `postgres/noticeos.dump` | A `pg_dump` of the operational database, in custom format, mode 0600 |
-| `r2/` | The raw provider archive: report files plus their index |
+| `r2.tar.gz` | The raw provider archive, report files plus their index, as one gzip-compressed tar file. `backup.json` records its file count, size and SHA-256. A set saved before this file existed holds the same files as a folder, `r2/` |
 | `ntasks/backup.json` | While Ntasks is connected: every row of the Ntasks task store, read through its backup route ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)). With none connected the set holds no tasks |
 | `assets/` and `cloudflare-d1/` | Production exports for assets you have explicitly approved |
 | `recovery/` | The key that decrypts stored provider credentials, the database passwords and the saved task projects. Only the local set has it: the offsite copy leaves it out, so keep a copy of this folder in a password manager |
@@ -80,7 +80,7 @@ Restore into **isolated stores first**, never over the live ones.
 
 1. In the dated folder, open `RESTORE.md`. It lists each part and its result.
 2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#backup-and-restore.
-3. **Raw archive:** restore `r2/` as one complete tree.
+3. **Raw archive:** in the dated folder, run `tar -xzf r2.tar.gz`. It creates `r2/`. Restore `r2/` as one complete tree. A set that already holds `r2/` as a folder needs no unpacking.
 4. **Tasks:** restore `ntasks/backup.json` into a new Ntasks store copy, as `RESTORE.md` shows ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 5. Check row counts, ledger totals and archive references before you point an app at the restored stores.
 

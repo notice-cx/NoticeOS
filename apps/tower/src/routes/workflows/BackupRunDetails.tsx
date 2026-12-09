@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 interface PartFace { name: string; unit: string; folder: string | null }
 const PART: Record<BackupPart, PartFace> = {
   postgres: { name: 'Operational database', unit: 'databases', folder: 'postgres/' },
-  r2: { name: 'Reports and stored files', unit: 'files', folder: 'r2/' },
+  r2: { name: 'Reports and stored files', unit: 'files', folder: 'r2.tar.gz' },
   taskHub: { name: 'Tasks', unit: 'exports', folder: 'ntasks/' },
   assets: { name: 'Asset databases', unit: 'databases', folder: 'cloudflare-d1/ · assets/' },
   history: { name: 'Historical reports', unit: 'sets', folder: 'history/' },
