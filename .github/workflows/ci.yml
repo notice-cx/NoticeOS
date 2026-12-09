@@ -25,7 +25,7 @@ concurrency:
 # mediavine, postgres), the root script suite, and the build with the browser
 # smoke journeys and the journey harness. The merge queue, a push to main, the
 # nightly run and a run started by hand run the full lane: those suites, every
-# browser journey in three shards, the harness with the UX flow walker, and
+# browser journey in three shards, the harness with the dev-server journeys, and
 # the public demo's suites against its own Ntasks. Each gate runs once per
 # lane, in one job; `build` is the verdict branch protection requires. A job installs only what its own
 # suites start: PostgreSQL 18, Chromium in the two browser jobs, and the
@@ -213,7 +213,7 @@ jobs:
           JOURNEY_BUILD: '1'
       # The fifth gate is `pnpm test:journeys`, split across this job and the
       # next so neither waits on the other: the isolated browser journeys
-      # here, the journey harness and the UX flow gate there. The journeys'
+      # here, the journey harness and the dev-server journeys there. The journeys'
       # types are checked in tower-unit.
       - uses: ./.github/actions/journey-browser
       - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs
@@ -239,17 +239,12 @@ jobs:
             apps/tower/e2e/test-results/
           retention-days: 14
 
-  # Three runners on Vite's dev server: the harness and the dev-server
-  # journeys on one, half the flow walker's walks on each of the other two.
+  # One runner on Vite's dev server: the harness and the dev-server journeys.
   flow-gate:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['flow-gate']
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [journeys, 1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -258,33 +253,22 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The harness and each flow-gate lane start their own fixture server on
-      # a throwaway Postgres.
+      # The harness and dev-server journeys start their own fixture server on a
+      # throwaway Postgres.
       - run: (test -x /usr/lib/postgresql/18/bin/initdb || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y -qq --no-install-recommends postgresql-18)) && echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - uses: ./.github/actions/journey-browser
       - run: pnpm --filter @noticeos/tower run test:journey-harness
-        if: matrix.part == 'journeys'
       # The journeys that need Vite's dev server (tagged @dev-server), which
       # the browser shards skip against the built Tower.
       - run: pnpm --filter @noticeos/tower run test:journeys -- --grep @dev-server
         env:
           JOURNEY_WORKERS: 3
-        if: matrix.part == 'journeys'
-      # The UX flow walker walks every declared operator flow in a browser and
-      # reports what each costs (results.json in the artifact below); it fails
-      # only when a flow cannot be walked to its end.
-      - run: pnpm --filter @noticeos/tower run test:ux-flows -- --shard ${{ matrix.part }}/2
-        env:
-          # Walker lanes, each with its own fixture server.
-          JOURNEY_WORKERS: 3
-        if: matrix.part != 'journeys'
       - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
         with:
-          name: ux-flow-walker-report-${{ matrix.part }}
+          name: dev-server-journey-evidence
           path: |
-            apps/tower/e2e/ux-flows-results/
             apps/tower/e2e/playwright-report/
             apps/tower/e2e/test-results/
           retention-days: 14

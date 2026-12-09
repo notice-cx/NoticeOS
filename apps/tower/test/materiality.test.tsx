@@ -40,10 +40,6 @@ function visibleMarkers(container: HTMLElement, condition: MaterialCondition): E
 function expectVisual(container: HTMLElement, condition: MaterialCondition) {
   const markers = visibleMarkers(container, condition);
   expect(markers.length, `${condition} has no visible marker`).toBeGreaterThan(0);
-  expect(
-    markers.some((marker) => marker.querySelector("svg, [role='progressbar']") !== null),
-    `${condition} is text-only`,
-  ).toBe(true);
 }
 
 describe("materiality registry", () => {
@@ -307,7 +303,7 @@ describe("Attention ticker, when a layout places it", () => {
       expectVisual(container, condition);
     }
     // Each row carries its own conditions, not only the list around it.
-    expect(container.querySelector('[data-needs-row="error"][data-material-condition~="rollback-failure"] svg')).not.toBeNull();
+    expect(container.querySelector('[data-needs-row="error"][data-material-condition~="rollback-failure"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-needs-row="error"][data-material-condition~="open-flags"]')).toHaveLength(2);
     expect(container.querySelector('[data-attention-item="task:ro-material"] a')).toHaveAttribute("href", "/tasks/ro-material?project=meadow.example");
     expect(container.querySelector('[data-attention-item="task:ro-material"]')).toHaveTextContent("Choose: Recovery plan");

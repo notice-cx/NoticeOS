@@ -1,5 +1,5 @@
 // Types for fixture-server.mjs (task ro-ujb9.167), which the TypeScript journey
-// fixture imports and the plain-JS flow gate and harness test share.
+// fixture imports and the plain-JS harness test share.
 import type { ChildProcess } from "node:child_process";
 import type { TestClusterHandle } from "../../../scripts/postgres-test-copies.mjs";
 

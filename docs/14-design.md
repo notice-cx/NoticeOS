@@ -281,11 +281,8 @@ across a room. If a step needs a footnote to be used, change the step: show
 the state visually, infer or default the value, or remove the step. Labels,
 states and values should be enough to act on; completing a flow should never
 require reading a sentence. `pnpm audit:copy` measures every visible string's
-length and reports retired words, and `pnpm audit:flows` runs through every
-flow at desktop and phone width and counts its actions, screens, repeated
-checks and duplicated statuses. Both are reports for design review: a long
-string or a longer flow is a reason to consider redesigning the flow, not a
-threshold to dispute.
+length and reports retired words for design review: a long string is a reason
+to consider simplifying it, not a threshold to dispute.
 
 **A flow should be short, and a new step needs a clear reason.** New
 capability is usually a control on the current step. Connect panels are the
@@ -754,7 +751,7 @@ overflow.
 
 ## Operator flows
 
-The flows that exist today, as `apps/tower/e2e/ux-flows.mjs` runs them, each
+The flows that exist today, each
 from its starting point to its result:
 
 - **Connect Bing Webmaster Tools** — Integrations → the row's Connect panel:
@@ -812,9 +809,8 @@ from its starting point to its result:
   page's statuses and lists, not a flow.
 
 A new or changed flow is designed by whoever builds it, with the control on
-the step where the operator already is. Its scripted run changes in the same
-commit so the flow walker measures the flow that exists, and the line for it
-is added here afterwards.
+the step where the operator already is, and the line for it is added here
+afterwards.
 
 ## Lexicon
 

@@ -16,8 +16,7 @@ const { parallelServers } = fixtureServerModule;
 // workers of one run.
 //
 // A fixed port would make a second run in another worktree fail at once with
-// "already used", and the flow gate puts the journeys in front of every Tower
-// change. Every fixture server binds a free loopback port from apps/tower/e2e/journey-port.mjs,
+// "already used". Every fixture server binds a free loopback port from apps/tower/e2e/journey-port.mjs,
 // started the one way apps/tower/e2e/fixture-server.mjs starts it, and each
 // Playwright worker owns its own server (journey-test.ts), so the journeys run
 // in parallel without ever sharing a store.
@@ -73,19 +72,15 @@ test('every runner starts its server through fixture-server.mjs, each worker its
   assert.match(spec, /import \{(?=[^}]*\btest\b)(?=[^}]*\bexpect\b)[^}]*\} from "\.\/journey-test";/, 'the spec runs on the worker-owned server');
   assert.doesNotMatch(spec, /import \{[^}]*\btest\b[^}]*\} from "@playwright\/test"/, 'no test on a server nobody started');
   // The offline guard keeps every test's context on the
-  // worker's own origin, and the flow gate's walks on theirs.
+  // worker's own origin.
   assert.match(fixture, /startOfflineProxy\(fixtureServer\.origin\)/, 'the journey owns a transport limited to its fixture origin');
   assert.match(fixture, /await use\(offlineTransport\.proxy\)/, 'the context receives the owned proxy before pages are created');
   assert.match(fixture, /installOfflineGuard\(context, fixtureServer\.origin, \{ transport: offlineTransport \}\)/, 'the origin guard takes the worker\'s owned transport');
-  const flowGate = read('flow-gate.mjs');
-  assert.match(flowGate, /startOfflineProxy\(base\)/);
-  assert.match(flowGate, /proxy: transport\.proxy/);
-  assert.match(flowGate, /installOfflineGuard\(context, base, \{ transport \}\)/, 'the flow gate guards each walk on its lane\'s origin');
-  for (const file of ['flow-gate.mjs', 'harness.test.mjs']) {
+  for (const file of ['harness.test.mjs']) {
     assert.match(read(file), /startFixtureServer\(/, `${file} starts its server through fixture-server.mjs`);
     assert.doesNotMatch(read(file), /spawn\(/, `${file} starts a server some other way`);
   }
-  for (const file of ['playwright.config.ts', 'journey-test.ts', 'fixture-server.mjs', 'journeys.spec.ts', 'flow-gate.mjs', 'ux-walk.mjs', 'ux-flows.mjs', 'harness.test.mjs']) {
+  for (const file of ['playwright.config.ts', 'journey-test.ts', 'fixture-server.mjs', 'journeys.spec.ts', 'harness.test.mjs']) {
     assert.doesNotMatch(read(file), /127\.0\.0\.1:\d{2,5}/, `${file} hard-codes a journey port`);
   }
 });

@@ -5,7 +5,7 @@
 // unit suites, the root script suite and the browser smoke journeys (those
 // tagged @pull-request, apps/tower/e2e/fixtures.ts). The merge queue, a push
 // to main, the nightly run and a run started by hand run the full lane: every
-// job, every journey, the UX flow walker and the demo's Ntasks suites. So
+// job, every journey, the dev-server journeys and the demo's Ntasks suites. So
 // every test still runs before a change is released, and before it lands once
 // the merge queue is on.
 //

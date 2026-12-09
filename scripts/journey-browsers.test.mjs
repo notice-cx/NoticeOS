@@ -14,8 +14,8 @@ import { REPO_ROOT } from './test-config-isolation.mjs';
 // the checkout root it would write Chromium two folders above the checkout
 // while the journeys read an absolute path
 // inside it. Now one module (apps/tower/e2e/journey-browsers.mjs) names the
-// folder from its own place in the checkout, and the install, the browser
-// suite and the flow gate all take it from there. The install is proved with
+// folder from its own place in the checkout, and both the install and the browser
+// suite take it from there. The install is proved with
 // Playwright's own --dry-run, which prints each install location and
 // downloads nothing (Chromium is about 370 MB).
 
@@ -49,10 +49,10 @@ test('the install puts every browser there whether pnpm was started at the check
   }
 });
 
-test('the install, the browser suite and the UX flow gate take the folder from that one module', () => {
+test('the install and the browser suite take the folder from that one module', () => {
   const tower = JSON.parse(readFileSync(path.join(TOWER, 'package.json'), 'utf8'));
   assert.equal(tower.scripts['journey:install'], 'node e2e/install-browser.mjs');
-  for (const file of ['e2e/install-browser.mjs', 'e2e/playwright.config.ts', 'e2e/flow-gate.mjs']) {
+  for (const file of ['e2e/install-browser.mjs', 'e2e/playwright.config.ts']) {
     const code = readFileSync(path.join(TOWER, file), 'utf8');
     assert.match(code, /^import \{ JOURNEY_BROWSERS \} from "\.\/journey-browsers\.mjs";$/mu, file);
     assert.equal(code.includes('journey-playwright'), false, `${file} spells the folder itself`);

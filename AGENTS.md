@@ -97,11 +97,10 @@ present.
   `apps/tower/src/components/` before adding a component, prefer reuse, and
   replace a component when a better one earns it. Short copy and short flows are the goal because the
   operator reads at a glance; whether a sentence or a step earns its place is
-  the judgement of whoever builds the screen. Two reports inform it and fail
-  nothing: `pnpm audit:copy` lists the Tower's long visible strings and
-  `pnpm audit:flows` walks every declared flow in a browser and reports what it
-  costs. The jargon ban is enforced: `scripts/ui-lexicon.test.mjs` and
-  `scripts/ui-noun.test.mjs` fail on a system word on a screen.
+  the judgement of whoever builds the screen. `pnpm audit:copy` lists the
+  Tower's long visible strings and fails nothing. The jargon ban is enforced:
+  `scripts/ui-lexicon.test.mjs` and `scripts/ui-noun.test.mjs` fail on a system
+  word on a screen.
 - **Review the whole screen for repeated messages.** Apply the
   [screen composition rule](docs/14-design.md#screen-composition) to new and
   changed UX, including AI output and descriptions beside summaries, headings,
@@ -249,7 +248,6 @@ browser jobs, and the demo's pinned Ntasks in the demo-ntasks job).
   started by hand (`gh workflow run ci.yml --ref <branch>`): the same suites,
   every browser journey split test by test across three shards, the journey
   harness, the journeys tagged `@dev-server` (they need Vite's dev server),
-  the UX flow walker (a report; it fails only when a flow cannot be walked),
   and `pnpm test:demo-ntasks` against the public demo's own Ntasks. A push to
   `main` whose commit already passed the full lane in the merge queue runs no
   job again.
@@ -257,7 +255,7 @@ browser jobs, and the demo's pinned Ntasks in the demo-ntasks job).
 The browser journeys run against the built Tower. Suites split across
 runners: the Tower's typecheck on its own and its unit tests on two, the
 smoke journeys on two, the root suite on three, the demo's Ntasks suites on two, and
-the flow walker on two beside the dev-server journeys on a third.
+the dev-server journeys on one.
 The `build` job is the required verdict in both lanes; it fails when a job
 the scope needed did not pass. Until the merge queue is on for `main`, a
 change that breaks only a full-lane test shows on `main` after it merges;
