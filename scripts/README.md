@@ -629,7 +629,7 @@ distinguishes a set, the run, the handoff and restore verification.
   name. The app saves the name after a database's first completed export
   ([setup and task contract](../config/host-backup.README.md#asset-production-exports)).
 - **Earlier names:** a set saved before these names holds
-  `postgres/noticeos.dump`, `r2.tar.gz` (or the folder `r2/`),
+  `postgres/noticeos.dump`, the folder `r2/` with the stored files unpacked,
   `ntasks/backup.json`, `assets/<asset>/*.sql.gz` and
   `cloudflare-d1/<account>/<database id>/export.sql.gz` with `receipt.json`.
 - **Same-day reruns:** only a complete required-store set replaces the dated
@@ -652,8 +652,8 @@ dump without applying the migrations first
 ([Postgres procedure](../db/postgres/host/README.md#backup-and-restore));
 unpack `<date>/report-files.tar.gz` with `tar -xzf` and restore the contents of
 the `report-files/` it creates as a complete tree without stale SQLite sidecars
-(a set with `r2.tar.gz` unpacks to `r2/` in the same way, and a set that holds
-`<date>/r2/` already needs no unpacking); and
+(a set saved before the archive holds `<date>/r2/` already and needs no
+unpacking); and
 reconcile rows, ledger totals and archive references before enabling the app.
 Each store's snapshot is consistent on its own, not as one transaction.
 Replacing live stores requires explicit operator approval and a stopped

@@ -33,7 +33,7 @@ A set saved before these names holds the same parts under earlier names:
 | Part | Earlier name |
 | --- | --- |
 | `noticeos-database.dump` | `postgres/noticeos.dump` |
-| `report-files.tar.gz` | `r2.tar.gz`, or the folder `r2/` |
+| `report-files.tar.gz` | The folder `r2/`, holding the same files unpacked |
 | `ntasks-tasks.json` | `ntasks/backup.json` |
 | `asset-databases/<asset>/` | `assets/<asset>/`, and `cloudflare-d1/<account>/<database id>/` holding `export.sql.gz` and `receipt.json` |
 
@@ -91,7 +91,7 @@ Restore into **isolated stores first**, never over the live ones.
 
 1. In the dated folder, open `RESTORE.md`. It lists each part and its result.
 2. **Postgres:** prepare the roles and an empty owner-owned database, then restore the dump into it **without** applying migrations first. The exact steps are on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md#backup-and-restore.
-3. **Raw archive:** in the dated folder, run `tar -xzf report-files.tar.gz`. It creates `report-files/`. Restore the contents of `report-files/` as one complete tree. A set with `r2.tar.gz` unpacks to `r2/` in the same way, and a set that already holds `r2/` as a folder needs no unpacking.
+3. **Raw archive:** in the dated folder, run `tar -xzf report-files.tar.gz`. It creates `report-files/`. Restore the contents of `report-files/` as one complete tree. A set that holds the folder `r2/` needs no unpacking: restore the contents of `r2/`.
 4. **Tasks:** restore `ntasks-tasks.json` into a new Ntasks store copy, as `RESTORE.md` shows ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#the-nightly-backup)).
 5. Check row counts, ledger totals and archive references before you point an app at the restored stores.
 
