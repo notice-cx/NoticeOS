@@ -620,8 +620,9 @@ export function createDemoActivity(input) {
     const sitePages = new Map(homes.map(site => {
         const count = 300 + Math.floor(draw(seed, `home-words:${site.id}`) * 400);
         const words = Array.from({ length: count }, (_, i) => HOME_WORDS[(i * 7 + site.prefix.length) % HOME_WORDS.length]).join(' ');
+        const adTag = site.adRpm ? `<script src="https://scripts.mediavine.com/tags/${site.prefix}.js" async></script>` : '';
         const page = (path, body) => `<!doctype html><html><head><title>${site.name}${path === '/' ? '' : ` · ${path.slice(1)}`}</title>`
-            + `<meta name="description" content="${site.name}: ${path === '/' ? 'home' : path.slice(1)}."><link rel="canonical" href="https://${site.domain}${path}"></head>`
+            + `<meta name="description" content="${site.name}: ${path === '/' ? 'home' : path.slice(1)}."><link rel="canonical" href="https://${site.domain}${path}">${adTag}</head>`
             + `<body><main><h1>${site.name}</h1><p>${body}</p></main></body></html>`;
         const paths = ['/', ...SITE_PAGES[site.prefix]];
         const pages = new Map(paths.map(path => [path, page(path, path === '/' ? words : words.split(' ').slice(0, 120).join(' '))]));
