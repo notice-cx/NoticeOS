@@ -58,6 +58,7 @@ export function headerLine(source, file) {
 
 /** What a composite command (no script file of its own) does. */
 const COMPOSITE = {
+  lint: 'Check structural ESLint invariants.',
   typecheck: 'Typecheck every workspace.',
   test: 'Every workspace\'s unit tests.',
   build: 'Build every workspace.',
