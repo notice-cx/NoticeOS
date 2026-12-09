@@ -160,8 +160,7 @@ export function isInsideAbout(node) {
   return selfAndAncestors(node).some((step) => hasAttribute(step, "data-about"));
 }
 
-/** A subtree the audit is told to ignore — the kitchen sink demonstrating a
- * retired component, a deliberate prose page. */
+/** A subtree the audit is told to ignore, such as a deliberate prose page. */
 export function isIgnored(node) {
   return selfAndAncestors(node).some((step) =>
     hasAttribute(step, "data-audit-ignore"),

@@ -20,7 +20,7 @@ import { ASSET_TABS } from "@/routes/asset-detail/AssetTabs";
 import { loadSignalTrends } from "../worker/signal-trends";
 import { figureHasMoney, panelReviewState } from "../shared/wall";
 import { serpPanelScoreboard } from "../shared/asset-detail";
-import posthogProduct from "../src/routes/kitchen-sink/posthog-product.json";
+import posthogProduct from "./posthog-product.json";
 import { type AlertRow, type ReportRow, storeAlert, storeAlerts, storeReading, storeReport, storeReports } from "./alert-rows";
 import { valuesOf, writeSignalRun, writeSignalValues } from "./collected-metrics";
 import { writeInsightSnapshots } from "./provider-reports";

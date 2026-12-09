@@ -15,7 +15,7 @@ import { watchCalibration } from "@shared/watch-windows";
 import { formatCalendarDate, formatSeriesDate } from "@/lib/format";
 import { toLocalDateTimeInput } from "@/lib/countdown";
 import { parseProductSnapshot } from "@shared/product-snapshot";
-import posthogProductJson from "@/routes/kitchen-sink/posthog-product.json";
+import posthogProductJson from "./posthog-product.json";
 // The real write pipeline, so a case about a save runs the ops the browser
 // built. Plain ESM with no `node:` imports, so it is safe to reach from jsdom.
 import {

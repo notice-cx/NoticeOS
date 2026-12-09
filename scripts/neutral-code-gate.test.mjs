@@ -356,7 +356,7 @@ describe('it fails on a planted name', () => {
   });
 
   test('tests, e2e walks and fixtures are not product source', () => {
-    assert.equal(isProductFile('apps/tower/src/routes/KitchenSinkRoute.tsx'), true);
+    assert.equal(isProductFile('apps/tower/src/routes/HomeRoute.tsx'), true);
     assert.equal(isProductFile('workers/ingest/src/db.ts'), true);
     assert.equal(isProductFile('packages/contract/src/configuration.mts'), true);
     assert.equal(isProductFile('apps/tower/test/components.test.tsx'), false);

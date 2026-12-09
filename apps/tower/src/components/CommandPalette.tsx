@@ -70,14 +70,13 @@ export interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /**
-   * `/dev/kitchen-sink` only: render the box in place, with no portal and no
-   * backdrop. The ⌘K binding belongs to the shell, so it works before this
-   * file is downloaded.
+   * Render the box in place, with no portal and no backdrop. The ⌘K binding
+   * belongs to the shell, so it works before this file is downloaded.
    */
   inline?: boolean;
-  /** `/dev/kitchen-sink` only: the assets to list. */
+  /** The assets to list, in place of the wall read. */
   assets?: AssetCard[];
-  /** `/dev/kitchen-sink` only: the query the demo opens with. */
+  /** The query the box opens with. */
   defaultQuery?: string;
 }
 
@@ -137,8 +136,8 @@ interface BodyProps {
 
 /**
  * The wall read, in its own component so a palette nobody has opened never
- * starts a poll: `CommandDialog` renders nothing while closed, and the gallery
- * passes its own fixture and never mounts this.
+ * starts a poll: `CommandDialog` renders nothing while closed, and a caller
+ * that passes `assets` never mounts this.
  */
 function LivePaletteBody(props: BodyProps) {
   const wall = useWall();

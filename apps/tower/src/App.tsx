@@ -88,16 +88,6 @@ function prefetch(to: string): void {
   prefetchRoute(routes, to);
 }
 
-// Dev-only: visual galleries and their code-split chunks exist only in dev.
-// The dynamic imports live inside this DEV guard so production dead-code-
-// eliminates them entirely and no fixture data ships.
-if (import.meta.env.DEV) {
-  deskRoutes.push(
-    { path: "/dev/kitchen-sink", ...lazyPage(() => import("@/routes/KitchenSinkRoute")) },
-    { path: "/dev/visual-kit", ...lazyPage(() => import("@/routes/VisualKitRoute")) },
-  );
-}
-
 export function createTowerRouter() {
   return createBrowserRouter(routes, { basename: demoVisitBase() });
 }

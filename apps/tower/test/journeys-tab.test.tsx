@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "./render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { JourneyMonitorProps } from "@/components/JourneyMonitor";
 import { JourneysTab } from "@/routes/asset-detail/JourneysTab";
-import { JOURNEY_DEMO_DEFINITIONS } from "@/routes/kitchen-sink/journey-fixture";
+import { JOURNEY_DEMO_DEFINITIONS } from "./journey-fixture";
 import { everyTabPayload } from "./asset-detail-fixture";
 
 const calls = vi.hoisted(() => ({ save: vi.fn(), seed: vi.fn() }));

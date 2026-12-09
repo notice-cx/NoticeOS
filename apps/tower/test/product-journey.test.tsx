@@ -14,7 +14,7 @@ import {
 } from "@shared/product";
 import { parseProductSnapshot } from "@shared/product-snapshot";
 import { ProductJourney } from "@/components/ProductJourney";
-import posthogProductJson from "@/routes/kitchen-sink/posthog-product.json";
+import posthogProductJson from "./posthog-product.json";
 
 // The Growth tab's Product section, rendered from the block
 // `scripts/signal-insights.mjs` really emits for the PostHog acceptance read.

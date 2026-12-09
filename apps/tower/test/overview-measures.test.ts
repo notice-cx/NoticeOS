@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { parseProductSnapshot } from "@shared/product-snapshot";
-import posthogProductJson from "@/routes/kitchen-sink/posthog-product.json";
+import posthogProductJson from "./posthog-product.json";
 import { siteLead } from "@/routes/asset-detail/SiteLead";
 import { describe, expect, it } from "vitest";
 import type { AssetDetailPayload, FlagRecord } from "@shared/asset-detail";

@@ -21,8 +21,8 @@ is needed.
 | `db/postgres/` | Operational schema, permissions and model proofs |
 | `config/` | Generic defaults for a new installation |
 
-Check the [component registry](apps/tower/src/components/registry.ts) and the
-`/dev/kitchen-sink` gallery before adding UI; prefer reusing an entry. Use the existing store and request boundaries; browser UI does not
+Search [`apps/tower/src/components/`](apps/tower/src/components/) before
+adding UI; prefer reusing a component. Use the existing store and request boundaries; browser UI does not
 receive provider credentials or select host paths. The
 [configuration ownership contract](docs/23-configuration-ownership.md) defines
 workspace and deployment ownership.

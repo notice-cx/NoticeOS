@@ -863,25 +863,21 @@ report revisions from that table; this reference is not displayed on a page.
 
 ## Components
 
-Check `apps/tower/src/components/registry.ts` and the gallery at
-`/dev/kitchen-sink` before building anything. The registry is the index a
-reader sees — the gallery renders its entries — and
-`scripts/component-registry.test.mjs` fails the build when a component has no
-entry, an entry names a file or export that is gone, or an entry has no demo.
-Prefer reuse; a near-duplicate (a second badge, a third card variant) is the
-most expensive thing a builder can add, because every later agent will have
-to choose between two. A new component's registry entry gives, in one line,
-the need that no existing entry covers. A better component replaces the old
-one at all its call assets instead of existing beside it.
+Search `apps/tower/src/components/` before building anything; the next
+paragraph names the components by the shape of data each draws. Prefer reuse;
+a near-duplicate (a second badge, a third card variant) is the most expensive
+thing a builder can add, because every later agent will have to choose
+between two. A better component replaces the old one at all its call assets
+instead of existing beside it. No index lists the components: deleting one
+changes its file and the files that import it.
 
 The component set covers every shape of data the Tower draws, and is extended
 when a new shape appears: the form table under Principles lists each form and
 its component. `BarStrip`, `PaceBar`, `NormalBand`, `StatTile`, `HealthGrid`,
 `EventTimeline`, `FlowGraph`, `PortfolioRows`, `DecisionQueue`,
 `IncidentList`, `ChangeRows` and `FunnelBars` in `components/viz/` are the
-kit, shown with invented figures at `/dev/visual-kit`. `WhyItRanks` (a task's
-card as figures), in the same folder, is shown in the `/dev/kitchen-sink`
-gallery. One flat `Card`. `PageAnswer`, `FinishLine`. `KpiStrip` / `Kpi` and `SmallMultiple` for
+kit. `WhyItRanks` (a task's card as figures) is in the same folder. One flat
+`Card`. `PageAnswer`, `FinishLine`. `KpiStrip` / `Kpi` and `SmallMultiple` for
 a figure combined with its series; `HeroChart` for a dated chart with keys,
 event marks and keyboard inspection; `Sparkline` and `MinutePulse` for the
 compact shapes. `ListPanel` / `ListRow` for three rows that expand in place or
