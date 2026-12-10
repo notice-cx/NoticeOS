@@ -21,7 +21,7 @@ test('documentation is docs/ and Markdown at the root', () => {
     assert.equal(unreadByRuntime(file), true, file);
   }
   for (const file of ['apps/tower/README.md', 'config/tower.README.md', 'scripts/README.md', 'apps/tower/public/brand/notice-mark.svg',
-    'apps/tower/e2e/ux-flows.mjs', '.github/workflows/ci.yml', 'package.json']) {
+    'apps/tower/e2e/journeys.spec.ts', '.github/workflows/ci.yml', 'package.json']) {
     assert.equal(unreadByRuntime(file), false, file);
   }
 });

@@ -192,7 +192,12 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   'watch-windows': { steps: { outcomes: (env) => runWatchWindows(env) } },
   // The daily tick also reads each site's declared icons, a second home-page
   // GET of its own, isolated from the checks.
-  hygiene: { steps: { hygiene: (env) => runHygieneChecks(env), icons: (env) => runSiteIcons(env) } },
+  hygiene: {
+    steps: {
+      hygiene: (env, cfg) => runHygieneChecks(env, { laneRegister: cfg.laneRegister }),
+      icons: (env) => runSiteIcons(env),
+    },
+  },
   clarity: { steps: { clarity: (env, cfg) => runClarityDumps(env, { laneRegister: cfg.laneRegister }) } },
   crux: { steps: { crux: (env, cfg) => runCruxVitals(env, { laneRegister: cfg.laneRegister }) } },
   // The daily tick also re-collects the DataForSEO families an offline weekly

@@ -64,7 +64,7 @@ const COMPOSITE = {
   build: 'Build every workspace.',
   'test:scripts': 'The root suite: every scripts/*.test.mjs.',
   'test:demo-ntasks': 'Test the public demo and local customer workspaces against separate instances of the pinned Ntasks release.',
-  'test:journeys': 'The Tower\'s browser journeys, then the flow walker.',
+  'test:journeys': 'The Tower\'s browser journeys.',
 };
 
 /**

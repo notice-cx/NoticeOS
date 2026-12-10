@@ -14,8 +14,6 @@ dist/
 coverage/
 playwright-report/
 test-results/
-# the flow gate's walk (results.json + the screenshot each failure names)
-/apps/tower/e2e/ux-flows-results/
 /apps/tower/e2e/**/evidence/
 
 # point-in-time visual review output

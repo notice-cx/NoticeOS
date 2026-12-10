@@ -77,13 +77,13 @@
     "project:prepare": "node scripts/project-context.mjs",
     "check:neutral": "node scripts/neutral-code-gate.mjs",
     "audit:copy": "node scripts/ux-gate.mjs",
-    "audit:flows": "node apps/tower/e2e/flow-gate.mjs",
     "audit:viewport": "node scripts/tower-viewport-audit.mjs",
     "audit:wall-fit": "node scripts/wall-fit-check.mjs",
     "audit:surfaces": "node scripts/surface-audit.mjs",
+    "tower:verify": "node scripts/tower-verify.mjs",
     "test:scripts": "node --import ./scripts/script-tests-setup.mjs --test-global-setup=./scripts/script-tests-global.mjs --test scripts/*.test.mjs",
     "test:demo-ntasks": "node --import ./scripts/script-tests-setup.mjs --test-global-setup=./scripts/script-tests-global.mjs --test-concurrency=2 --test scripts/hosted-demo-compose.test.mjs scripts/demo-ntasks.test.mjs scripts/local-customer-ntasks.test.mjs scripts/customer-backup.test.mjs scripts/customer-task-followups.test.mjs",
-    "test:journeys": "pnpm --filter @noticeos/tower run typecheck:journeys && pnpm --filter @noticeos/tower run test:journey-harness && { pnpm --filter @noticeos/tower run test:journeys; journeys=$?; pnpm --filter @noticeos/tower run test:ux-flows && exit $journeys; }"
+    "test:journeys": "pnpm --filter @noticeos/tower run typecheck:journeys && pnpm --filter @noticeos/tower run test:journey-harness && pnpm --filter @noticeos/tower run test:journeys"
   },
   "devDependencies": {
     "@duckdb/node-api": "1.5.5-r.5",

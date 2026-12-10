@@ -327,13 +327,11 @@ on invented `.example` assets.
 Workspace scripts (`package.json`): `typecheck` runs three `tsc` projects —
 `tsconfig.app.json` for the SPA under DOM, `tsconfig.worker.json` for the
 Worker under workers-types, `e2e/tsconfig.json` for the journeys; `test` is
-Vitest; `build` is `vite build`. The browser journeys, their harness check and
-the UX flow walk run behind the root `pnpm test:journeys`
+Vitest; `build` is `vite build`. The browser journeys and their harness check run
+behind the root `pnpm test:journeys`
 ([`e2e/README.md`](e2e/README.md)); install the pinned Chromium once with
-`pnpm --filter @noticeos/tower run journey:install`. Two root reports inform
-copy and flow judgement and fail nothing: `pnpm audit:copy` lists the Tower's
-long visible strings and `pnpm audit:flows` walks every declared flow (it fails
-only when a flow cannot be walked). CI runs the gates in
+`pnpm --filter @noticeos/tower run journey:install`. `pnpm audit:copy` lists
+the Tower's long visible strings and fails nothing. CI runs the gates in
 [agent workflow § CI and local verification](../../docs/reference/agent-workflow.md#ci-and-local-verification).
 
 Tests run reader SQL against real Postgres: `test/postgres-store.ts` opens

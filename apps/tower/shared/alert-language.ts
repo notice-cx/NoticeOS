@@ -1058,10 +1058,62 @@ function pageDirectives(facts: AlertFacts): AlertLanguage {
   };
 }
 
-/** `hygiene-page-structure` — sampled pages newly lost a title, description,
- * canonical or heading they had. One row per page, its faults as the value. */
+function formatDailyUsdEstimate(amount: number): string {
+  return amount >= 10
+    ? `$${Math.round(amount).toLocaleString("en-US")}/day`
+    : `$${amount.toFixed(2)}/day`;
+}
+
+/** `hygiene-page-structure` — one alert per failing top page (HTTP non-200,
+ * `noindex`, missing `<title>` or canonical, or missing ad script), with an
+ * estimated daily dollar figure at risk when revenue and session share exist. */
 function pageStructure(facts: AlertFacts): AlertLanguage {
   const i = facts.ruleInputs ?? {};
+  const failureLabels = strings(i.failure_labels);
+  const failures = failureLabels.length > 0 ? failureLabels : strings(i.failures);
+  if (failures.length > 0) {
+    const url = str(i.url);
+    const path = str(i.path) ?? (url ? pagePath(url) : str(facts.metric)) ?? "/";
+    const atRisk = num(i.estimated_daily_usd_at_risk);
+    const sessions = num(i.sessions_28d);
+    const assetSessions = num(i.asset_sessions_28d);
+    const meanDailyRevenue = num(i.mean_daily_revenue_usd);
+    const at = str(i.lastObservedAt) ?? str(i.evaluatedAt);
+    const evidence: AlertEvidence[] = [];
+    if (url) evidence.push({ polarity: "supporting", source: "URL checked", detail: url, at });
+    evidence.push({ polarity: "supporting", source: "Failures", detail: failures.join(", "), at });
+    if (sessions !== null && assetSessions !== null && assetSessions > 0) {
+      evidence.push({
+        polarity: "supporting",
+        source: "Traffic share (28d)",
+        detail: `${count(sessions)} of ${count(assetSessions)} sessions (${percent(sessions / assetSessions)})`,
+        at: null,
+      });
+    }
+    if (meanDailyRevenue !== null && meanDailyRevenue > 0) {
+      evidence.push({
+        polarity: "supporting",
+        source: "Daily revenue (28d avg)",
+        detail: `${formatDailyUsdEstimate(meanDailyRevenue)}`,
+        at: null,
+      });
+    }
+    if (atRisk !== null && atRisk > 0) {
+      evidence.push({
+        polarity: "supporting",
+        source: "Estimated at risk",
+        detail: `~${formatDailyUsdEstimate(atRisk)} (estimate)`,
+        at,
+      });
+    }
+    const riskNote =
+      atRisk !== null && atRisk > 0 ? ` · est. ${formatDailyUsdEstimate(atRisk)} at risk` : "";
+    return {
+      headline: `Page check failed on ${path} — ${failures.join(", ")}${riskNote}`,
+      evidence,
+    };
+  }
+
   const faulty = strings(i.faulty_urls);
   const sampled = num(i.pages_sampled);
   const evidence = pageRows(i, faulty, "faults");

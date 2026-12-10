@@ -322,7 +322,7 @@ describe('it fails on a planted name', () => {
       assert.equal(findOffenders("{ asset: 'shop.example' }", file, names).length, 1, file);
       assert.deepEqual(findOffenders("timeZone: 'Europe/Warsaw'", file, names), [], file);
     }
-    for (const file of ['apps/tower/src/x.ts', 'scripts/os-up.mjs', 'apps/tower/e2e/ux-flows-results/results.json', 'installation/pull.json']) {
+    for (const file of ['apps/tower/src/x.ts', 'scripts/os-up.mjs', 'apps/tower/e2e/test-results/results.json', 'installation/pull.json']) {
       assert.equal(isTestFile(file), false, file);
     }
     // The old-name rule's own test spells the product's old slug, which the

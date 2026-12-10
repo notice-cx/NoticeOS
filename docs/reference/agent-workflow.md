@@ -97,15 +97,15 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
 
 The browser journeys run against the built Tower. Suites split across runners:
 the Tower's typecheck on its own and its unit tests on two, the smoke journeys
-on two, the root suite on three, and the demo's Ntasks suites on two. The
-`build` job is the required verdict in both `lane`s; it fails when a job the
-scope needed did not pass. Until the merge queue is on for `main`, a change
-that breaks only a `full`-`lane` test shows on `main` after it merges; start
-the `full` `lane` by hand on a PR that changes what those tests cover. The
-`docs` workflow builds the asset whenever `docs/` changes and a push to `main`
-publishes it. Once CI passes on a push to `main`, the `Release image` workflow
-publishes that commit as the app image `os:setup` and `os:update` fetch
-(`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).
+on two, the root suite on three, the demo's Ntasks suites on two, and the
+dev-server journeys on one. The `build` job is the required verdict in both
+`lane`s; it fails when a job the scope needed did not pass. Until the merge queue
+is on for `main`, a change that breaks only a `full`-`lane` test shows on `main`
+after it merges; start the `full` `lane` by hand on a PR that changes what those
+tests cover. The `docs` workflow builds the asset whenever `docs/` changes and a
+push to `main` publishes it. Once CI passes on a push to `main`, the
+`Release image` workflow publishes that commit as the app image `os:setup` and
+`os:update` fetch (`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).
 
 The full gates run in CI; they are not a mandatory local pre-merge run. Locally,
 test the changed logic and the affected critical paths with the smallest

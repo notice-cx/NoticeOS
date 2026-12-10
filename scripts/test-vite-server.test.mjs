@@ -155,7 +155,7 @@ test('createTestViteServer starts Vite on the test config and hands back a serve
 // Every in-process Vite dev server the repo starts goes through the helper: a
 // new one made straight from Vite's createServer would close without waiting.
 test("every file that imports Vite's createServer starts its server through createTestViteServer", () => {
-  const SKIP = new Set(['node_modules', 'dist', '.wrangler', 'test-results', 'playwright-report', 'ux-flows-results', 'fixture-repo']);
+  const SKIP = new Set(['node_modules', 'dist', '.wrangler', 'test-results', 'playwright-report', 'fixture-repo']);
   const importsCreateServer = /import\s*\{[^}]*\bcreateServer\b[^}]*\}\s*from\s*["']vite["']/u;
   const found = [];
   const walk = (dir) => {

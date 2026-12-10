@@ -4,7 +4,7 @@
 `pnpm --filter @noticeos/tower run journey:install` (Linux CI adds
 `--with-deps`; `--dry-run` only prints where it would go). It goes to this
 checkout's `node_modules/.cache/journey-playwright`, which the install prints
-and the journeys and the flow gate read, from any checkout or worktree
+and the journeys read, from any checkout or worktree
 ([`journey-browsers.mjs`](journey-browsers.mjs)). The
 suite runs desktop 1440×1000 and mobile 390×844. A journey that walks its own
 screen sizes, or pins what no screen changes, is tagged `desktopOnly(reason)`
@@ -28,8 +28,8 @@ pnpm --filter @noticeos/tower run test:journeys -- --list -g "Wall"             
 
 `-g` takes a regular expression, matched ignoring case against the project
 name, the file name and the journey's title. The root `pnpm test:journeys`
-takes no options: it runs the journey type check, the harness test, every
-journey and the flow walker below. `scripts/journey-runner.test.mjs` checks
+takes no options: it runs the journey type check, the harness test and every
+journey. `scripts/journey-runner.test.mjs` checks
 that `-g` and `--project` narrow the run.
 
 ## Parallel workers, each with its own server
@@ -54,15 +54,15 @@ routes only the first request of a redirect chain, so a route answering 302 to
 another asset would take the browser to the real internet unseen.
 The fixture server serves requests at its loopback address and at `localhost`
 on the same port, so a journey can open the Tower at a second address.
-`offline-guard.mjs`, installed on every journey's context (`journey-test.ts`)
-and every flow-gate walk, aborts requests to any other origin, blocks a
+`offline-guard.mjs`, installed on every journey's context (`journey-test.ts`),
+aborts requests to any other origin, blocks a
 navigation whose response redirects to one, records any other redirect hop that
 leaves, and fails the test naming the first such URL. `google-consent.mjs`
 still answers Continue with Google's start, the one redirect a walk follows.
 
 Workers: `JOURNEY_WORKERS` when set (CI's override), otherwise half the
-machine's cores, at most 4; the flow gate below takes as many lanes. Every
-runner — each worker, each flow-gate lane and the harness test — starts
+machine's cores, at most 4. Every
+runner — each worker and the harness test — starts
 `server.mjs` the one way `fixture-server.mjs` does: PATH and its port only, ready
 only once the guard is armed, and gone when its runner dies.
 
@@ -97,25 +97,6 @@ JOURNEY_BUILT_CLIENT=/tmp/journey-build/client pnpm --filter @noticeos/tower run
 The journeys that name the source modules a page loads skip in that run
 (`BUILT_APP` in `journey-test.ts`). CI's `browser` job runs the journeys this
 way, against the bundle its `pnpm -r build` step makes with `JOURNEY_BUILD=1`.
-
-## The UX flow walker
-
-`pnpm test:journeys` ends with the flow walker (`flow-gate.mjs`, also
-`pnpm audit:flows`), which runs even when a journey has failed, so one red run
-reports both; the step fails if either does. CI's full lane runs the
-journeys and the walker side by side, the walker in two shards
-(`--shard 1/2`, `--shard 2/2`). The walker drives every operator flow declared
-in `ux-flows.mjs` with the recorder in `ux-walk.mjs`, at 1440×900 and
-390×844, on its own fixture servers (this directory's `server.mjs`, started
-by `fixture-server.mjs` on a free port, one per lane, each reset before every
-flow), and reports what each flow costs: actions, screens, page changes,
-explanatory words, empty steps, repeated checks, duplicate statuses and
-ungrouped lists. The counts are a design-review input, not a budget; the run
-fails only when a flow cannot be walked to its end, a page leaves the fixture,
-or the probes stop seeing what they are built to see. A changed flow changes
-its walk here in the same commit. The measurements (`results.json`) and the
-screenshot an unfinished flow names are under `ux-flows-results/` (ignored;
-uploaded by CI).
 
 ## Boundary
 

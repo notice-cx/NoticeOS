@@ -1,5 +1,5 @@
 // The one way to start the isolated journey server. Every Playwright worker
-// (journey-test.ts), every flow-gate lane (flow-gate.mjs) and the HTTP harness
+// (journey-test.ts) and the HTTP harness
 // test (harness.test.mjs) start server.mjs here, so no runner can start it
 // with less isolation than another:
 //

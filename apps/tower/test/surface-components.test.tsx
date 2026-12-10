@@ -1142,7 +1142,7 @@ describe("StatusBanner", () => {
       </StatusBanner>,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Setting up");
-    // The subject it is about, for the flow gate's one status per subject.
+    // The subject it is about.
     expect(screen.getByRole("status")).toHaveAttribute("data-status-for", "asset-setup:example.com");
 
     rerender(

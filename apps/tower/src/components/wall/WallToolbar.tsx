@@ -124,9 +124,7 @@ export function WallToolbar({
 
         {/* Below a desk's width the state and Save take a line of their own. */}
         <div className="flex min-w-0 basis-full flex-wrap items-center justify-end gap-1.5 lg:flex-1 lg:basis-auto lg:flex-nowrap">
-          {/* The save's state in markup, as InlineSaveState draws a field's: the
-              flow gate reads a Save as landed only when this says `saved` for
-              wall:layout. */}
+          {/* The save's state in markup, as InlineSaveState draws a field's. */}
           <span className="shrink-0" data-save-state={state}>
             {state === "unsaved" ? (
               <StateChip label="Unsaved changes" tone="caution" subject="wall:layout" />
