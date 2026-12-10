@@ -332,7 +332,7 @@ behind the root `pnpm test:journeys`
 ([`e2e/README.md`](e2e/README.md)); install the pinned Chromium once with
 `pnpm --filter @noticeos/tower run journey:install`. `pnpm audit:copy` lists
 the Tower's long visible strings and fails nothing. CI runs the gates in
-[`AGENTS.md` § The CI bar](../../AGENTS.md#the-ci-bar).
+[agent workflow § CI and local verification](../../docs/reference/agent-workflow.md#ci-and-local-verification).
 
 Tests run reader SQL against real Postgres: `test/postgres-store.ts` opens
 each test's isolated, migrated copy of a throwaway cluster as the application

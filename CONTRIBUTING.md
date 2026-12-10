@@ -78,7 +78,7 @@ adapter keeps host permissions and runtime credentials separate.
 
 For each feature or fix, identify the observable behavior or regression risk,
 check existing coverage, and add only tests that provide distinct protection.
-Apply the [test design and pruning rules](AGENTS.md#test-design-and-pruning)
+Apply the [test design and pruning rules](docs/reference/agent-workflow.md#test-design-and-pruning)
 when creating or reviewing cases, and keep fixture cost proportional to value.
 
 Choose checks from the diff and the critical paths it affects. Full repository
