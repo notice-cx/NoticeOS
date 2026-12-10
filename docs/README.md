@@ -2,10 +2,9 @@
 
 This folder is the documentation site. The guides, screens and operations
 pages are for the person running NoticeOS; the numbered docs below are the
-design library: why the product works the way it does. Build the asset with
-`pnpm --filter @noticeos/docs dev`. Start with [00](00-objective-and-roi.md)
-(what the product is for) and [01](01-architecture.md) (how it is built).
-`scripts/docs-index.test.mjs` fails when a numbered doc is missing here.
+design library: why the product works the way it does. Build the asset with `pnpm --filter @noticeos/docs dev`. Start with
+[00](00-objective-and-roi.md) (what the product is for) and
+[01](01-architecture.md) (how it is built).
 
 | Doc | What it covers |
 |---|---|

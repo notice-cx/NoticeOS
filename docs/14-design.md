@@ -150,8 +150,8 @@ layout document or one of `WALL_PRESETS` in `scripts/wall-layout.mts`
 and visitors") inside `.wall-root`, scaling on landscape displays and stacking
 via `stackOrder` on portrait or phone screens. `AttentionTicker` includes a
 pause/resume button, and Wall items link to `/alerts`, `/health`,
-`/assets/:id/sources`, `/tasks/<id>`, or asset pages alongside Home. Run
-`pnpm audit:wall-fit` after any Wall change.
+`/assets/:id/sources`, `/tasks/<id>`, or asset pages alongside Home. Verify Wall
+changes with `apps/tower/e2e/wall.spec.ts` and `pnpm tower:verify /wall`.
 
 ## Lexicon
 
