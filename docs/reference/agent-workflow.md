@@ -9,7 +9,7 @@ and approval rules live in [AGENTS.md](../../AGENTS.md).
 Keep the primary checkout on `main`; never switch it to a work branch. Make
 changes in a separate Git worktree, push the work branch and open a GitHub pull
 request. A local-only branch is not a completed handoff. Do not commit to or push
-`main` directly. The task hub never commits or pushes.
+`main` directly. The task database never commits or pushes.
 
 For requested work, agents may create commits, push commits to PR branches,
 create and update PRs, and read their review and CI metadata without further
@@ -28,7 +28,7 @@ Start monitoring CI and CodeRabbit as soon as you open a pull request. Use any
 available PR tooling. Investigate failed checks, fix merge conflicts, and fix or
 respond to each CodeRabbit finding. Keep monitoring until GitHub confirms the
 merge or the PR closes. If only the owner can unblock the PR, report the action
-needed and pause the watch. Report the PR's state when monitoring ends. Enable
+needed and stop monitoring. Report the PR's state when monitoring ends. Enable
 squash auto-merge when opening an eligible PR and re-enable it if a push removes
 the PR from the merge queue. Follow the existing approval rules for merges and
 releases.
@@ -42,11 +42,11 @@ none.
 
 CodeRabbit reviews about 10 pull request changes an hour per author, and the
 maintainers' agents all open pull requests as one author, so each new pull
-request and each push spends a review they share. Collect every fix known for
+request and each push consumes one review from that shared hourly limit. Collect every fix known for
 a pull request into one commit and one push. A nit or a Docstring Coverage
-warning alone is answered on its thread or folded into the next push, never
+warning alone is answered on its thread or combined into the next push, never
 pushed by itself. A reply to CodeRabbit's rate-limit notices or
-acknowledgements counts against its limit too, so none is sent.
+acknowledgements consumes part of that hourly limit too, so send none.
 
 CodeRabbit also runs four pre-merge checks on every pull request and lists
 their results in its summary comment. Write the pull request so each passes on
@@ -103,8 +103,8 @@ the Tower's typecheck on its own and its unit tests on two, the smoke journeys
 on two, the root suite on three, the demo's Ntasks suites on two, and the
 dev-server journeys on one. The `build` job is the required verdict in both
 `lane`s; it fails when a job the scope needed did not pass. Until the merge queue
-is on for `main`, a change that breaks only a `full`-`lane` test shows on `main`
-after it merges; start the `full` `lane` by hand on a PR that changes what those
+is on for `main`, a change that breaks only a `full`-`lane` test fails on `main`
+after it merges; start the `full` `lane` manually on a PR that changes what those
 tests cover. The `docs` workflow builds the asset whenever `docs/` changes and a
 push to `main` publishes it. Once CI passes on a push to `main`, the
 `Release image` workflow publishes that commit as the app image `os:setup` and
@@ -115,7 +115,7 @@ test the changed logic and the affected critical paths with the smallest
 relevant typecheck, build or browser check; reuse passing checks when their
 inputs are unchanged. Include the affected root-script checks when a change
 reaches those contracts: recursive pnpm commands visit workspaces, not
-`scripts/*.test.mjs`, where the runner, migration, collector, backup and task-hub
+`scripts/*.test.mjs`, where the runner, migration, collector, backup and task-database
 contracts are tested. Passing CI does not make a change safe: CI checks that
 the code builds and its tests pass, while the failures that cost money are bad
 outcomes after shipping, which only the post-ship outcome checks catch.
@@ -129,9 +129,9 @@ building.
 
 Heavy verification follows the completed batch rather than interrupting each
 fix. Use quick checks for immediate implementation questions, then coordinate the
-required checks over the combined changes and reuse unchanged results. A blocker
-holds only work that actually depends on it; retain its evidence and continue
-other ready work without claiming the blocked acceptance passed.
+required checks over the combined changes and reuse unchanged results. Block
+only work that actually depends on a blocker; retain the blocker's evidence and
+continue other ready work without claiming the blocked acceptance passed.
 
 Reuse existing coverage for low-risk changes and add tests only for distinct
 behavior or failure risk, with proportionate recurring CI cost. Keep task
@@ -232,6 +232,6 @@ forms, `os:mcp` and, after a verified merge, `os:update`; never `os:migrate`.
 
 `pnpm os:setup` on a machine that already runs an installation stops when it
 finds that installation's selector; an agent runs it only with a throwaway
-`--dir`, `--project` and `--config`, and removes what it made.
+`--dir`, `--project` and `--config`, and deletes the temporary installation it created.
 `pnpm db:try-tower` is not an installation: the Tower on a throwaway development
 database, for screens with invented data.

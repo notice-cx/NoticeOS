@@ -23,7 +23,7 @@ Control Tower and the TV Wall.*
 
 ## Tokens
 
-Colour, type and spacing live once in CSS; components consume tokens and never
+Colour, type and spacing live once in CSS; components use tokens and never
 repeat hex or pixel literals (outside a single-mark token). `pnpm generate`
 syncs Precise's `--precise-*` tokens from `@notice-cx/ntasks-ui` into
 `apps/tower/public/brand/precise.css`; `apps/tower/public/brand/notice.css`
@@ -117,14 +117,17 @@ Every screen is checked at desktop and phone widths against eight questions:
 
 `AppShell` renders **8 sidebar destinations** (`Home`, `Portfolio`, `Alerts`,
 `Tasks`, `Workflows`, `Agents`, `System health`, `Integrations`), plus
-**Settings**, **TV dashboard** (`/wall`) and **Money** (`/financials`), with
-Search (`⌘K`) and theme toggle. Legacy routes (`/properties`, `/properties/:id`)
-and deep-link hashes redirect intact.
+**Settings** and **TV dashboard** (`/wall`), with Search (`⌘K`) and theme
+toggle; **Money** (`/financials`) opens from the Portfolio tab and command
+palette. Legacy routes (`/properties`, `/properties/:id`) and deep-link hashes
+redirect intact.
 
 - **Home & Portfolio:** Home draws the month's revenue (`MoneyHero` with
   `PaceBar` and `BarStrip`), visitors, agents, waiting decisions, open problems,
-  `PortfolioRows` and the 24-hour `EventTimeline` (single-asset workspaces show
-  that asset's Overview directly). Portfolio compares displayed assets (those
+  `PortfolioRows` and the 24-hour `EventTimeline` (when a workspace has one
+  asset and it is listed in the Home and Sites list, Home renders `OneSiteLead`
+  with overview numbers and a link to the asset; when that asset is hidden from
+  the list, `OneSiteLead` is omitted). Portfolio compares displayed assets (those
   with the Home and Sites list switch enabled, via `PortfolioRows`) with
   URL-backed filters and sorting, while portfolio-wide money and visitor
   figures still include all assets; Money shows portfolio revenue − cost = net.
