@@ -57,7 +57,7 @@ export function WallWeatherEditor({ value, onChange, disabled: parentDisabled = 
       if (!controller.signal.aborted && runtime.guard(() => true)() === true) { setPending(false); request.current = null; }
     }
   };
-  return <section className="flex flex-col gap-3 border-t border-border pt-3" data-wall-weather-editor>
+  return <section className="flex flex-col gap-3 border-t border-border pt-3">
     <h3 className="text-sm font-medium">Weather</h3>
     {unavailable ? <p className="text-xs text-muted-foreground">Weather is available for private and home TVs.</p> : null}
     <fieldset disabled={disabled} className="flex flex-wrap gap-3 text-sm">
@@ -72,7 +72,7 @@ export function WallWeatherEditor({ value, onChange, disabled: parentDisabled = 
       <Button type="button" size="sm" variant="outline" disabled={disabled || !weather.enabled} aria-pressed={weather.location.mode === 'automatic' && !searchOpen} onClick={() => { cancelSearch(); setSearchOpen(false); onChange({ ...weather, location: { mode: 'automatic' } }); }}>Automatic location</Button>
       <Button type="button" size="sm" variant="outline" disabled={disabled || !weather.enabled} aria-pressed={searchOpen || weather.location.mode === 'fixed'} onClick={() => setSearchOpen(true)}>Search city</Button>
     </div>
-    <p className="text-xs text-muted-foreground" data-weather-location>{weather.location.mode === 'fixed' ? weather.location.name : "Approximate location from this TV’s public IP address"}</p>
+    <p className="text-xs text-muted-foreground">{weather.location.mode === 'fixed' ? weather.location.name : "Approximate location from this TV’s public IP address"}</p>
     {searchOpen && weather.enabled ? <div className="flex flex-col gap-2">
       <label htmlFor={`${id}-city`} className="text-xs">City</label>
       <div className="flex gap-2">

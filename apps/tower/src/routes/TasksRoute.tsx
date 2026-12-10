@@ -115,7 +115,7 @@ function ConnectedTasks({ app }: { app: Pick<NtasksAppProps, "basePath" | "theme
   if (hosted && status.data?.reason) return <Notice><p role="alert" className="m-0 text-sm">{status.data.reason}</p></Notice>;
   if (origin === null) return status.isPending ? null : <Notice><TaskHubUnavailable /></Notice>;
   const problem = versionProblem(version.data);
-  if (problem) return <Notice><p className="m-0 text-sm" role="alert" data-ntasks-version>{problem}</p></Notice>;
+  if (problem) return <Notice><p className="m-0 text-sm" role="alert">{problem}</p></Notice>;
   if (version.isPending) return null;
   if (signIn.kind === "unconfigured" || signIn.kind === "signed-out") return <Notice><SignInToNtasks size="default" className="self-start" /></Notice>;
   return <NtasksApp {...app} apiOrigin={origin} tokenSource={tokenSource} />;

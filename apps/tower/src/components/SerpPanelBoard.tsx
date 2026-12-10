@@ -154,7 +154,7 @@ function CollapsedRows({
         ))}
       </ul>
       {rest > 0 ? (
-        <details className="group" data-serp-panel-more>
+        <details className="group">
           <summary className="flex min-h-[44px] cursor-pointer list-none items-center text-xs font-medium text-muted-foreground hover:text-foreground">
             <span className="group-open:hidden">
               Show all {formatInt(rows.length)} terms →
@@ -344,7 +344,7 @@ function RankTrack({ rank, trackedDepth }: { rank: number | null; trackedDepth: 
   if (trackedDepth === null || trackedDepth < 3) return null;
   const at = (position: number) => `${((position - 0.5) / trackedDepth) * 92}%`;
   return (
-    <span aria-hidden className="relative hidden h-3 w-32 shrink-0 self-center @2xl:block" data-serp-rank-track={rank ?? "beyond"}>
+    <span aria-hidden className="relative hidden h-3 w-32 shrink-0 self-center @2xl:block">
       <span className="absolute inset-y-[4px] start-0 w-[92%] rounded-full bg-viz-track" />
       <span className="absolute inset-y-[4px] start-0 rounded-s-full bg-traffic/30" style={{ width: `${(Math.min(10, trackedDepth) / trackedDepth) * 92}%` }} />
       <span className="absolute inset-y-[4px] start-0 rounded-s-full bg-traffic/45" style={{ width: `${(3 / trackedDepth) * 92}%` }} />
@@ -559,7 +559,6 @@ function RankCell({
       <span
         className="w-10 shrink-0 text-right text-sm font-semibold tabular-nums text-foreground"
         title={perDevice.trim() || undefined}
-        data-serp-panel-rank
       >
         {formatInt(rank)}
       </span>

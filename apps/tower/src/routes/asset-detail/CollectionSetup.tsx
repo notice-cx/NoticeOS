@@ -67,7 +67,7 @@ export function FetchEndpointEditor({ asset }: { asset: string }) {
   if (!open) {
     return (
       <div className="pt-2">
-        <Button type="button" variant="outline" size="sm" disabled={!writable.writable} onClick={() => { if (writable.writable) setOpen(true); }} data-fetch-endpoint-open>
+        <Button type="button" variant="outline" size="sm" disabled={!writable.writable} onClick={() => { if (writable.writable) setOpen(true); }}>
           Fetch from an endpoint
         </Button>
       </div>
@@ -77,7 +77,6 @@ export function FetchEndpointEditor({ asset }: { asset: string }) {
     <form
       className="flex flex-col gap-3 pt-3"
       noValidate
-      data-fetch-endpoint
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -175,7 +174,7 @@ export function CardTotalsCard({ asset, stored }: { asset: string; stored: JsonV
   return (
     <Panel title="Card totals" count={current.length > 0 ? String(current.length) : undefined}>
       {current.length > 0 ? (
-        <div className="flex flex-col gap-2" data-card-totals>
+        <div className="flex flex-col gap-2">
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
             {current.map((card) => (
               <li key={card.metric} className="inline-flex items-baseline gap-2 rounded-md border border-border px-2.5 py-1.5 text-sm">
@@ -192,7 +191,7 @@ export function CardTotalsCard({ asset, stored }: { asset: string; stored: JsonV
         </div>
       ) : draft === null ? (
         <div>
-          <Button type="button" variant="outline" size="sm" disabled={!writable.writable} onClick={() => setDraft([{ metric: "", label: "" }])} data-card-totals-add>
+          <Button type="button" variant="outline" size="sm" disabled={!writable.writable} onClick={() => setDraft([{ metric: "", label: "" }])}>
             <Plus aria-hidden /> Add totals
           </Button>
         </div>

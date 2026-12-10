@@ -40,19 +40,19 @@ export function WallWeather({ state, unit = "fahrenheit" }: WallWeatherProps) {
   const description = reading
     ? `Weather by Open-Meteo · ${reading.location.name} · ${label} · ${unitLabel} · ${cached ? "Cached · " : ""}Observed ${reading.observedAt} · Fetched ${reading.fetchedAt}${state.message ? ` · ${state.message}` : ""}`
     : `Weather by Open-Meteo · ${status}${state.message ? ` · ${state.message}` : ""}`;
-  return <div className="wall-strip-weather" data-wall-weather={state.status} role="group" aria-label={reading ? `Weather for ${reading.location.name}` : status} title={description}>
-    <div className="wall-weather-primary text-wall-strip-time font-medium tabular-nums" data-strip-primary>
-      <Icon className="wall-weather-icon" aria-hidden data-weather-condition={reading ? reading.conditionCode ?? "unknown" : "unknown"} />
-      <span className="whitespace-nowrap" data-strip-baseline="weather" data-weather-temperature>{reading ? degrees(reading.temperatureC) : "—"}<span className="sr-only"> {unitLabel}</span></span>
+  return <div className="wall-strip-weather" role="group" aria-label={reading ? `Weather for ${reading.location.name}` : status} title={description}>
+    <div className="wall-weather-primary text-wall-strip-time font-medium tabular-nums">
+      <Icon className="wall-weather-icon" aria-hidden />
+      <span className="whitespace-nowrap" data-weather-temperature>{reading ? degrees(reading.temperatureC) : "—"}<span className="sr-only"> {unitLabel}</span></span>
       <span className="sr-only">{description}</span>
     </div>
-    <div className="wall-weather-caption text-wall-strip-label text-muted-foreground tabular-nums" data-strip-meta>
+    <div className="wall-weather-caption text-wall-strip-label text-muted-foreground tabular-nums">
       {reading ? <>
-        <span data-strip-caption="weather" data-weather-low><span className="sr-only">Low </span>{degrees(reading.lowC)}</span>
+        <span data-weather-low><span className="sr-only">Low </span>{degrees(reading.lowC)}</span>
         {position !== null ? <span className="wall-weather-range" aria-hidden data-weather-range style={{ "--wall-weather-position": `${position}%` } as CSSProperties}><span className="wall-weather-position" data-weather-position /></span> : <span className="wall-weather-range-missing" aria-hidden>–</span>}
-        <span data-strip-caption="weather" data-weather-high><span className="sr-only">High </span>{degrees(reading.highC)}</span>
-        {cached ? <span data-strip-caption="weather" data-weather-cached>Cached</span> : null}
-      </> : <span data-strip-caption="weather">{state.status === "loading" ? "Loading…" : "Unavailable"}</span>}
+        <span data-weather-high><span className="sr-only">High </span>{degrees(reading.highC)}</span>
+        {cached ? <span data-weather-cached>Cached</span> : null}
+      </> : <span>{state.status === "loading" ? "Loading…" : "Unavailable"}</span>}
     </div>
   </div>;
 }

@@ -123,7 +123,7 @@ test('the browser dependency graph follows imported unit fixtures without seedin
 
 test('a root package.json change reaches every job unless it changes scripts alone', () => {
   const every = ['tower-unit', 'ingest-unit', 'smoke'];
-  assert.deepEqual(jobsFor(['package.json'], {}, { fields: ['scripts'], scripts: ['audit:copy'] }), []);
+  assert.deepEqual(jobsFor(['package.json'], {}, { fields: ['scripts'], scripts: ['check:neutral'] }), []);
   assert.deepEqual(jobsFor(['package.json'], {}, { fields: ['scripts'], scripts: ['test:demo-ntasks'] }), []);
   assert.deepEqual(jobsFor(['package.json'], {}, { fields: ['scripts', 'engines'], scripts: [] }), every);
   assert.deepEqual(jobsFor(['package.json'], {}, null), every, 'an unreadable manifest runs everything');

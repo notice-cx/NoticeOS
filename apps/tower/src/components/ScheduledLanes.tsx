@@ -118,7 +118,6 @@ export function ScheduledLanesSummary({
             : "text-muted-foreground",
         className,
       )}
-      data-scheduled-posture={posture}
       data-material-condition="scheduled-lane-health"
       data-visual-state={posture}
     >

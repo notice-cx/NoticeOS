@@ -298,7 +298,7 @@ export function ListRow({
   // Like the row's actions, a sibling of its button and never inside it.
   const row = leading ? (
     <div className="flex items-center">
-      <span className="shrink-0" data-list-row-leading>{leading}</span>
+      <span className="shrink-0">{leading}</span>
       <div className="min-w-0 flex-1">{main}</div>
     </div>
   ) : main;

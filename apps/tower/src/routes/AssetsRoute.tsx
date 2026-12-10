@@ -185,11 +185,11 @@ export function AssetsRoute() {
           <EmptyState title="No assets yet" />
         </section>
       ) : arranging ? (
-        <section aria-labelledby="assets-arrange-heading" data-surface-hero data-assets-arrange className="flex flex-col gap-3">
+        <section aria-labelledby="assets-arrange-heading" data-surface-hero className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="assets-arrange-heading" className="m-0 text-base font-semibold text-foreground">Arrange</h2>
             <Button asChild size="sm">
-              <Link to={arrangeHref(false)} replace data-assets-arrange-done>
+              <Link to={arrangeHref(false)} replace>
                 Done
               </Link>
             </Button>
@@ -200,7 +200,7 @@ export function AssetsRoute() {
           <LiveSiteArrange />
         </section>
       ) : assets.length === 0 ? (
-        <section data-surface-hero data-assets-all-hidden className="rounded-xl border border-border bg-card px-4 py-3">
+        <section data-surface-hero className="rounded-xl border border-border bg-card px-4 py-3">
           <EmptyState title="Every asset is hidden" hint={<HiddenSites count={hidden} to={readOnly ? null : arrangeHref(true)} />} />
         </section>
       ) : assets.length === 1 ? (
@@ -354,7 +354,7 @@ function readKey<K extends string>(value: string | null, allowed: readonly K[]):
  * Route layout over the page's own URL state, not a registry component. */
 function OrderChips({ value, onPick }: { value: SitesOrder; onPick: (value: SitesOrder) => void }) {
   return (
-    <div role="group" aria-label="Order" className="inline-flex flex-wrap items-center gap-1.5" data-assets-order>
+    <div role="group" aria-label="Order" className="inline-flex flex-wrap items-center gap-1.5">
       <span aria-hidden className="me-1 text-xs font-medium text-muted-foreground">Order</span>
       {ORDERS.map((option) => {
         const active = option.value === value;
@@ -365,7 +365,6 @@ function OrderChips({ value, onPick }: { value: SitesOrder; onPick: (value: Site
             aria-pressed={active}
             onClick={() => onPick(option.value)}
             className={cn(pillChoiceClass, pillChoiceStateClass(active))}
-            data-order={option.value}
           >
             {option.label}
           </button>

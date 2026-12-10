@@ -569,14 +569,14 @@ export function HeroChart({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {title ? <h3 className="m-0 text-[13px] font-semibold">{title}</h3> : null}
         {titleAside}
-        <ul aria-label="Chart key" data-hero-key=""
+        <ul aria-label="Chart key"
           className="m-0 flex list-none flex-wrap items-center gap-x-3.5 gap-y-1 p-0 text-xs">
           {lanes.map((lane) => {
             const on = !hidden.includes(lane.id);
             const label = lane.name === foldInto ? `${lane.name} · ${averageName}` : lane.name;
             const key = <SeriesKey tone={lane.tone} colorClass={lane.colorClass} marker={stackedBars && lane.reference} lineStyle={lane.lineStyle} weight={lane.weight} bars={variant === "bars"} />;
             return (
-              <li key={lane.id} data-hero-key-series={lane.name} className="flex items-center">
+              <li key={lane.id} className="flex items-center">
                 {showToggles ? (
                   <button type="button" aria-pressed={on} onClick={() => toggle(lane.id)}
                     className={cn(keyToggleClass, on ? "text-foreground" : "text-muted-foreground line-through")}>
@@ -596,13 +596,13 @@ export function HeroChart({
             </li>
           ) : null}
           {smoothedShown.length > 0 && foldInto === null ? (
-            <li className={cn(keyItemClass, "text-muted-foreground")} data-hero-key-method="average">
+            <li className={cn(keyItemClass, "text-muted-foreground")}>
               <SeriesKey tone={methodTone} weight="lead" />
               {averageName}
             </li>
           ) : null}
           {smoothedShown.length > 0 ? (
-            <li className={cn(keyItemClass, "text-muted-foreground")} data-hero-key-method="raw">
+            <li className={cn(keyItemClass, "text-muted-foreground")}>
               <SeriesKey tone={methodTone} weight="raw" />
               {grain === "monthly" ? "Monthly" : "Daily"}
             </li>
@@ -692,7 +692,6 @@ export function HeroChart({
             {windows.map((window) => (
               <rect
                 key={`span-${window.startIndex}-${window.label}`}
-                data-hero-span={window.label}
                 x={xOf(Math.max(0, window.startIndex - 0.5))}
                 width={Math.max(2, xOf(Math.min(domain.length - 1, window.endIndex + 0.5)) - xOf(Math.max(0, window.startIndex - 0.5)))}
                 y={PAD_TOP}
@@ -758,7 +757,7 @@ export function HeroChart({
                     const partial = partialDates.includes(date);
                     const opacity = active >= 0 && active !== index ? "opacity-45" : "opacity-90";
                     if (stackedBars && lane.reference) return <ChartDot key={date} data-hero-marker={lane.name} data-date={date}
-                      data-value={value} data-hero-provisional={provisional ? lane.name : undefined}
+                      data-value={value}
                       at={{ x: xOf(index), y: yOf(value) }}
                       size="sm" hollow={provisional} surface="stroke-card" className={opacity} />;
                     const ranges = stacks[index];
@@ -769,7 +768,7 @@ export function HeroChart({
                       x={xOf(index) - (stackedBars ? width * 0.45 : slot * 0.38 - laneIndex * width)}
                       y={value === 0 ? yOf(0) - 1.5 : Math.min(yOf(from), yOf(to))}
                       width={width * 0.9} height={value === 0 ? 1.5 : Math.abs(yOf(from) - yOf(to))}
-                      data-partial={partial ? '' : undefined} data-hero-provisional={provisional ? lane.name : undefined}
+                      data-partial={partial ? '' : undefined}
                       rx={stackedBars ? 0 : 1} strokeWidth={1} vectorEffect="non-scaling-stroke"
                       className={cn(partial || provisional ? "fill-current/15 stroke-current [stroke-dasharray:2_2]" : "fill-current", opacity)} />;
                   })}
@@ -796,7 +795,6 @@ export function HeroChart({
                   ) : null}
                   <path
                     data-hero-line={lane.name}
-                    data-hero-weight={lane.weight}
                     d={pathOf(leadValues, stepped)}
                     className="fill-none stroke-current"
                     strokeWidth={WEIGHT[lane.weight].width}
@@ -814,11 +812,11 @@ export function HeroChart({
                     return <ChartDot key={index} data-hero-point={lane.name} at={{ x: xOf(index), y: yOf(value) }} size="sm" surface="stroke-card" />;
                   })}
                   {lane.provisionalAt >= 0 && lane.lastIndex >= lane.provisionalAt ? (
-                    <ChartDot data-hero-provisional={lane.name} at={{ x: xOf(lane.lastIndex), y: yOf(lane.raw[lane.lastIndex]!) }}
+                    <ChartDot at={{ x: xOf(lane.lastIndex), y: yOf(lane.raw[lane.lastIndex]!) }}
                       size="sm" hollow surface="stroke-card" />
                   ) : null}
                   {active >= 0 && lane.raw[active] !== null ? (
-                    <ChartDot key={`active-${active}`} data-hero-active={lane.name} at={{ x: xOf(active), y: yOf(lane.raw[active]!) }} size="sm" surface="stroke-card" />
+                    <ChartDot key={`active-${active}`} at={{ x: xOf(active), y: yOf(lane.raw[active]!) }} size="sm" surface="stroke-card" />
                   ) : null}
                 </g>
               );
@@ -840,7 +838,6 @@ export function HeroChart({
           {windows.map((window) => (
             <FitLabel
               key={`span-label-${window.startIndex}-${window.label}`}
-              data-hero-span-label=""
               className="pointer-events-none absolute top-0.5 max-w-[45%] text-[10px] leading-4 text-warn"
               labelClassName="rounded-sm bg-card/80 px-1"
               style={{ left: `${Math.min(80, percentOf(Math.max(0, window.startIndex)))}%` }}

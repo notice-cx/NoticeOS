@@ -62,8 +62,8 @@ function Operation({ works, subject, site }: { works: WorkStatus[]; subject: Sta
       {waiting.reportDate ? `Waiting for the ${shortDate(waiting.reportDate)} report` : 'Waiting for publication'}
     </span> : null}
     {failing > 1 ? <span className="text-xs tabular-nums text-muted-foreground">{failing} reports</span> : null}
-    {missing.length > 0 ? <span className="text-xs tabular-nums text-muted-foreground" data-missing-dates>{missing.length} missing · {dateList(missing)}</span> : null}
-    {incomplete.length > 0 ? <span className="text-xs tabular-nums text-muted-foreground" data-incomplete-dates>{incomplete.length} incomplete · {dateList(incomplete)}</span> : null}
+    {missing.length > 0 ? <span className="text-xs tabular-nums text-muted-foreground">{missing.length} missing · {dateList(missing)}</span> : null}
+    {incomplete.length > 0 ? <span className="text-xs tabular-nums text-muted-foreground">{incomplete.length} incomplete · {dateList(incomplete)}</span> : null}
   </li>;
 }
 
@@ -81,7 +81,7 @@ function Site({ site, provider, nowMs }: { site: SiteStatus; provider: string; n
   const name = site.asset ?? (site.key || 'Account');
   const head = <>
     <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-    {reason ? <span className="flex items-center gap-1 text-xs text-error" data-site-reason><TriangleAlert className="size-3.5 shrink-0" aria-hidden />{reason}</span> : null}
+    {reason ? <span className="flex items-center gap-1 text-xs text-error"><TriangleAlert className="size-3.5 shrink-0" aria-hidden />{reason}</span> : null}
     <span className="flex flex-wrap items-center gap-1.5 sm:ms-auto">
       <IntegrationStateChip state={site.kind} subject={subject} />
       <ConnectionFacts status={site} subject={subject} />
@@ -101,7 +101,7 @@ function Site({ site, provider, nowMs }: { site: SiteStatus; provider: string; n
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open/site:rotate-180 max-sm:hidden" aria-hidden />
       </summary>
       {open ? <div className="bg-muted/15 px-4 pb-2 md:px-6">
-        {site.kind === 'failing' && site.failure ? <p className="pt-2 text-xs text-foreground" data-site-action>{site.failure.action}</p> : null}
+        {site.kind === 'failing' && site.failure ? <p className="pt-2 text-xs text-foreground">{site.failure.action}</p> : null}
         <ul aria-label={`${name} operations`}>{[...byCapability.values()].map((works) => <Operation key={works[0]!.capability} works={works} subject={subject} site={site.kind} />)}</ul>
         {site.asset ? <Link to={`/assets/${encodeURIComponent(site.asset)}/sources`} className="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4">Open {site.asset}</Link> : null}
       </div> : null}
@@ -208,6 +208,6 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
         </li>;
       })}
     </ul>
-    {!!data?.events.length && <details className="border-t border-border"><summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:px-6">Recent changes</summary><ol className="space-y-3 px-4 pb-4 md:px-6" aria-label="Integration changes" data-order="chronological">{data.events.slice(0, 8).map((event) => <li key={event.id} className="flex items-start gap-3 text-xs"><span className={cn('mt-0.5', event.kind === 'recovered' ? 'text-healthy' : 'text-error')}>{event.kind === 'recovered' ? <Check className="size-4" aria-hidden /> : <TriangleAlert className="size-4" aria-hidden />}</span><div className="min-w-0 flex-1"><p className="font-medium">{event.kind === 'recovered' ? 'Recovered' : event.kind === 'changed' ? 'Failure changed' : 'Failure recorded'} · {event.label}</p><p className="mt-1 break-words text-muted-foreground">{integrationProviderName(event.provider)}{event.asset ? ` · ${event.asset}` : ''}</p></div><span className="shrink-0 text-muted-foreground tabular-nums"><Age at={event.at} nowMs={nowMs} /></span></li>)}</ol></details>}
+    {!!data?.events.length && <details className="border-t border-border"><summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:px-6">Recent changes</summary><ol className="space-y-3 px-4 pb-4 md:px-6" aria-label="Integration changes">{data.events.slice(0, 8).map((event) => <li key={event.id} className="flex items-start gap-3 text-xs"><span className={cn('mt-0.5', event.kind === 'recovered' ? 'text-healthy' : 'text-error')}>{event.kind === 'recovered' ? <Check className="size-4" aria-hidden /> : <TriangleAlert className="size-4" aria-hidden />}</span><div className="min-w-0 flex-1"><p className="font-medium">{event.kind === 'recovered' ? 'Recovered' : event.kind === 'changed' ? 'Failure changed' : 'Failure recorded'} · {event.label}</p><p className="mt-1 break-words text-muted-foreground">{integrationProviderName(event.provider)}{event.asset ? ` · ${event.asset}` : ''}</p></div><span className="shrink-0 text-muted-foreground tabular-nums"><Age at={event.at} nowMs={nowMs} /></span></li>)}</ol></details>}
   </section>;
 }

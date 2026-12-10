@@ -77,7 +77,6 @@ export function KpiStrip({ children, columns = 6, className }: KpiStripProps) {
       // The surface audit finds the strip and its KPIs by these marks, never by
       // a class name.
       data-kpi-strip=""
-      data-phone-row={phone ?? undefined}
       className={cn(
         "grid gap-px bg-border/60",
         COLUMNS[columns] ?? COLUMNS[6],
@@ -362,7 +361,7 @@ function KpiDelta({
     return <span className="text-xs text-muted-foreground">{caption}</span>;
   }
   return (
-    <span className="text-xs text-muted-foreground" data-delta="none">
+    <span className="text-xs text-muted-foreground">
       — No previous period
     </span>
   );

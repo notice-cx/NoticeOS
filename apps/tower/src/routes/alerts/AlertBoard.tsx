@@ -285,7 +285,7 @@ function OpenAlertRow({ item, nowMs, focused, quiet = false, showSite = false }:
         />
         <ChangeChip changes={item.correlatedChanges} firedAt={item.firedAt} to={siteAddress(item.asset, "#timeline")} interactive />
         {/* Most alerts are anomalies; only the other kinds name themselves. */}
-        {item.kind !== "anomaly" ? <span className="capitalize" data-alert-kind={item.kind}>{item.kind}</span> : null}
+        {item.kind !== "anomaly" ? <span className="capitalize">{item.kind}</span> : null}
       </span>
     </BoardRow>
   );
@@ -329,7 +329,7 @@ function GroupedAlertRow({ item, nowMs, focused, quiet = false }: { item: Attent
           triggerLabel="Evidence"
         />
       </span>
-      <span className="flex flex-col gap-1.5" data-attention-group={item.ruleId}>
+      <span className="flex flex-col gap-1.5">
         {members.map((member): ReactNode => (
           <span key={member.id} className="flex flex-wrap items-center gap-x-2 gap-y-1" data-attention-group-member={member.asset}>
             <Drill interactive to={openSite(member.asset)} className="font-medium">

@@ -156,7 +156,7 @@ export function ChannelsModule({ cards, missing }: { cards: readonly AssetCard[]
             {shares === null ? "Not joined yet" : "No visits were recorded in this period."}
           </p>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-channels="">
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {shares.map((row, index) => (
               <li
                 key={`${row.channel}:${index}`}

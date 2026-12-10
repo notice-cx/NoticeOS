@@ -79,7 +79,7 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4" data-site-tokens={provider.id}>
+    <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-baseline gap-3">
         <span id={headingId} className="text-sm font-medium">{field?.label ?? "Tokens"}</span>
         {field?.link ? (
@@ -95,7 +95,7 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
         ) : null}
       </div>
       {sites.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-site-tokens-empty>No assets yet</p>
+        <p className="text-sm text-muted-foreground">No assets yet</p>
       ) : (
         <ul aria-labelledby={headingId} className="overflow-hidden rounded-xl border border-border">
           {sites.map((site) => {
@@ -103,7 +103,7 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
             const status = site.held ? statusOf(site.id) : null;
             const inputId = `${headingId}-${site.id}`;
             return (
-              <li key={site.id} className="flex flex-col gap-2 border-t border-border px-4 py-3 first:border-t-0" data-site-token-row={site.id} data-site-token-held={site.held ? "" : undefined}>
+              <li key={site.id} className="flex flex-col gap-2 border-t border-border px-4 py-3 first:border-t-0" data-site-token-row={site.id}>
                 <div className="flex min-h-7 items-center gap-3">
                   <PropertyFavicon domain={site.domain ?? site.id} icons={iconsOf(site.id)} displayName={site.label} />
                   <label htmlFor={inputId} className="min-w-0 flex-1 truncate font-medium">{site.label}</label>
@@ -142,7 +142,7 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
                   className={cn(fieldClass, "h-10 w-full px-3 font-mono", row.state === "refused" ? "ring-error" : null)}
                 />
                 {row.state === "refused" ? (
-                  <p className="flex items-center gap-1.5 text-xs text-error" data-site-token-refused={site.id}>
+                  <p className="flex items-center gap-1.5 text-xs text-error">
                     <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
                     {row.message}
                   </p>
@@ -168,7 +168,6 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
           setRunning(true);
           void onRun(runnable).then(setRan, () => setRan(null)).finally(() => setRunning(false));
         }}
-        data-site-tokens-run
       >
         {running ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Play aria-hidden />}
         {`Run now · 1 of ${left === cap ? cap : `${left} left`}`}

@@ -151,7 +151,7 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       <span role="cell" className="hidden text-end text-sm whitespace-nowrap tabular-nums text-muted-foreground @2xl:block">
         {formatMoney(figure.cost, figure.currency, CENTS)}
       </span>
-      <span role="cell" className={cn("hidden text-end text-sm whitespace-nowrap tabular-nums @lg:block", netClass(figure.net))} data-money-site-net="">
+      <span role="cell" className={cn("hidden text-end text-sm whitespace-nowrap tabular-nums @lg:block", netClass(figure.net))}>
         {formatSignedMoney(figure.net, figure.currency, CENTS)}
       </span>
     </div>

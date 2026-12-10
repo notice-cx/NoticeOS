@@ -80,7 +80,6 @@ export function DeclineReasons({ subject, onChoose, onCancel, selected = null, b
             maxLength={OWN_REASON_MAX_LENGTH}
             onChange={(event) => setText(event.target.value)}
             className={cn(fieldClass, "h-8 min-w-0 flex-1 px-2 text-sm max-sm:h-11")}
-            data-decline-own
           />
           <Button type="submit" size="sm" disabled={busy || text.trim() === ""}>
             Save

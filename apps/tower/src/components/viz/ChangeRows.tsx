@@ -63,7 +63,6 @@ export function ChangeRows({ title, caption, action, rows, against, scale, id, c
     <section
       id={id}
       aria-label={title}
-      data-change-rows=""
       className={cn("@container flex min-w-0 scroll-mt-4 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}
     >
       <SectionLabel title={title} caption={caption} action={action} className="px-5 pb-2 pt-4" />

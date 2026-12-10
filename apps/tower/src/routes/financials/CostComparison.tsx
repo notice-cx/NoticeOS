@@ -48,7 +48,7 @@ function PreviousMonth({ period, previousPeriod, lines, recurringCosts }: {
       {period === data.currentPeriod ? " Month-to-date costs against the complete previous calendar month." : " Recorded costs for two complete calendar months."}
     </p>
     <ul aria-label="Cost changes by source" className="m-0 grid list-none gap-4 p-0">
-      {comparison.rows.map((row) => <li key={row.key} className="min-w-0" data-cost-change={row.key}>
+      {comparison.rows.map((row) => <li key={row.key} className="min-w-0">
         <div className="mb-1.5 min-w-0 break-words text-sm font-medium">
           {costSourceLabel(row.source, [...recurringCosts, ...data.recurringCosts]) ?? "No source"}
           <span className="block text-xs font-normal text-muted-foreground">{costFamilyLabel(row.family)} · {row.currency}</span>

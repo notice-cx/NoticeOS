@@ -133,7 +133,7 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
   }
 
   return (
-    <div className={cn("min-w-0 border-b border-border", className)} data-tab-strip>
+    <div className={cn("min-w-0 border-b border-border", className)}>
       <div
         ref={list}
         role="tablist"

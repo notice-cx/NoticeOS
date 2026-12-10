@@ -66,7 +66,6 @@ export function BacktestStrip({ backtest, className }: BacktestStripProps) {
       <ol
         className="flex w-full items-stretch overflow-hidden rounded-sm"
         aria-label={`Each of the last ${windowDays} days, oldest first`}
-        data-backtest-days
       >
         {days.map((day) => (
           <DayCell key={day.date} day={day} shaded={shaded(day.date, days)} />
@@ -96,7 +95,6 @@ function Legend() {
   return (
     <ul
       className="flex flex-wrap items-center gap-x-3 gap-y-1 text-wall-detail text-muted-foreground"
-      data-backtest-legend
     >
       <LegendItem label="would fire">
         <span className="block h-3 w-1.5 rounded-[1px] bg-foreground" />
