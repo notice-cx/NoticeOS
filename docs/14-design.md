@@ -27,10 +27,11 @@ Colour, type and spacing live once in CSS; components consume tokens and never
 repeat hex or pixel literals (outside a single-mark token). `pnpm generate`
 syncs Precise's `--precise-*` tokens from `@notice-cx/ntasks-ui` into
 `apps/tower/public/brand/precise.css`; `apps/tower/public/brand/notice.css`
-defines neutrals, brand accent, semantic hues, Inter (`cv05`, `cv08`), radii
-(4 / 6 / 8 / 12 px) and motion durations ([brand](brand.md)).
-`apps/tower/src/index.css` maps both into `@theme inline` (`THEME_TEXT_SIZES`
-in `lib/utils.ts`).
+defines neutrals, brand accent, semantic hues, 6 px control and 12 px panel
+radii, and motion durations ([brand](brand.md)). `apps/tower/src/index.css`
+maps both into `@theme inline` (`THEME_TEXT_SIZES` in `lib/utils.ts`),
+defines the 4 px (`--radius-sm`) and 8 px (`--radius-lg`) radii, and enables
+Inter's `cv05` and `cv08` feature settings on `body`.
 
 - **Attention (`error` / `warn` / `info`):** Flag severities only (red, amber,
   slate grey), always paired with a word or glyph. `urgent` sits between `warn`
@@ -76,13 +77,14 @@ Every screen is checked at desktop and phone widths against eight questions:
 ## Principles
 
 - **One subject per screen, chart or graphic first.** The first screenful shows
-  the screen's subject using the existing `components/viz/` kit (`HeroChart`,
-  `Sparkline`, `BarStrip`, `PaceBar`, `NormalBand`, `SegmentBar`,
-  `PortfolioRows`, `HealthGrid`, `EventTimeline`, `FlowGraph`, `DecisionQueue`,
-  `StackedWeeks`, `IncidentList`, `ChangeRows`, `FunnelBars`,
-  `SessionExploration`, `JourneyMonitor`, `WhyItRanks`, `StatTile`, `KpiStrip`,
-  `PageAnswer`, `FinishLine`). Search `apps/tower/src/components/` before
-  adding a component; replace an inferior component rather than keeping both.
+  the screen's subject using the existing kit across `components/surface/`
+  (`HeroChart`, `Sparkline`, `KpiStrip`, `PageAnswer`, `FinishLine`),
+  `components/viz/` (`BarStrip`, `PaceBar`, `NormalBand`, `PortfolioRows`,
+  `HealthGrid`, `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
+  `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`), and
+  `components/` (`SegmentBar`, `SessionExploration`, `JourneyMonitor`). Search
+  `apps/tower/src/components/` before adding a component; replace an inferior
+  component rather than keeping both.
 - **One place per fact.** Each operational or business fact is drawn in full in
   one primary location rather than duplicated across sidebar pages and cards.
 - **Materiality and silence when healthy.** Rank by severity, freshness and
@@ -107,8 +109,9 @@ Every screen is checked at desktop and phone widths against eight questions:
   use Undo inside the Tower and preview-then-commit for deploys or spend.
   Components size via `@container` queries, use `tabular-nums` on aligned
   digits, respect `prefers-reduced-motion`, expose keyboard/ARIA controls on
-  Radix primitives and `HeroChart`, mount toasts via `AppToaster`, and show
-  `PageSkeleton` / `RouteLoading` (after 180 ms) without placeholder digits.
+  Radix primitives and `HeroChart`, mount toasts via `AppToaster`, and mount
+  `PageSkeleton` / `RouteLoading` screen-reader status immediately while
+  delaying skeleton blocks by 180 ms without placeholder digits.
 
 ## Surfaces, as built
 
@@ -121,8 +124,10 @@ and deep-link hashes redirect intact.
 - **Home & Portfolio:** Home draws the month's revenue (`MoneyHero` with
   `PaceBar` and `BarStrip`), visitors, agents, waiting decisions, open problems,
   `PortfolioRows` and the 24-hour `EventTimeline` (single-asset workspaces show
-  that asset's Overview directly). Portfolio compares all assets (`PortfolioRows`)
-  with URL-backed filters and sorting; Money shows portfolio revenue − cost = net.
+  that asset's Overview directly). Portfolio compares displayed assets (those
+  with the Home and Sites list switch enabled, via `PortfolioRows`) with
+  URL-backed filters and sorting, while portfolio-wide money and visitor
+  figures still include all assets; Money shows portfolio revenue − cost = net.
 - **Alerts, Tasks & Agents:** Alerts draws the 7-day `EventTimeline` and an
   asset-grouped `NormalBand` board with `FinishLine`. Tasks embeds Ntasks
   (`@notice-cx/ntasks-ui`, Precise), with **File a task** rendering Markdown via

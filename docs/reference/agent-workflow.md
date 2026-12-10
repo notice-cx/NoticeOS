@@ -81,10 +81,11 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
   phone. A job runs only when a changed file reaches its code: a folder it
   tests, or a `scripts/` module it imports or names. Tower and package unit
   test files do not start the browser smoke job unless browser code imports
-  them. Dependency, CI, `db/` and unknown paths run every `pr`-`lane` job; a PR
-  that changes only documentation no runtime suite reads (`docs/` and root
-  Markdown) runs the root suite alone. A newer push to a PR cancels that PR's
-  running CI.
+  them. Dependency files (`pnpm-lock.yaml`, `pnpm-workspace.yaml`), `.npmrc`,
+  `.github/workflows/ci.yml`, non-Markdown `db/` files and unknown paths run
+  every `pr`-`lane` job; a PR that changes only documentation no runtime suite
+  reads (`docs/` and root Markdown) runs the root suite alone. A newer push to
+  a PR cancels that PR's running CI.
 - **`full` `lane`**, in the merge queue, on a push to `main`, nightly and when
   started by hand (`gh workflow run ci.yml --ref <branch>`): the same suites,
   every browser journey split test by test across three shards, the journey
@@ -95,7 +96,9 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
   GitHub API; if the API lookup fails or no matching run is found, the push
   runs the `full` `lane` again.
 
-The browser journeys run against the built Tower. Suites split across runners:
+Isolated browser journeys (`smoke` and `browser`) run against the built Tower
+(`JOURNEY_BUILT_CLIENT`), while `flow-gate` runs the journey harness and
+`@dev-server` journeys against Vite's dev server. Suites split across runners:
 the Tower's typecheck on its own and its unit tests on two, the smoke journeys
 on two, the root suite on three, the demo's Ntasks suites on two, and the
 dev-server journeys on one. The `build` job is the required verdict in both
