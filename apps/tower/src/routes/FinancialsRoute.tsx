@@ -223,7 +223,6 @@ function MissingPeriod({ period, periods, hasBanking = false }: { period: string
                  the bare URL — following it leaves no stale month in the
                  address bar to be bookmarked a second time. */
               to={option === newest ? "/financials" : `/financials?period=${option}`}
-              data-period-link={option === newest ? "latest" : option}
               className={cn(
                 "rounded-md border border-border px-2 py-1 text-sm tabular-nums hover:bg-muted",
                 pillControlClass,
@@ -248,7 +247,6 @@ function NothingRecorded({ hasBanking = false }: { hasBanking?: boolean }) {
       hint={
         <Link
           to="/integrations"
-          data-first-run-link
           className="font-medium text-foreground underline underline-offset-4 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
         >
           Connect a revenue source →
@@ -305,7 +303,6 @@ function PeriodPicker({
       value={period}
       onChange={(event) => onSelect(event.target.value)}
       className={fieldClass}
-      data-period-picker
     >
       {[...options].reverse().map((option) => (
         <option key={option} value={option}>

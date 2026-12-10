@@ -97,7 +97,6 @@ export function NormalBand({
         />}
         <span
           aria-hidden
-          data-normal-marker=""
           className={cn("absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-current", ink, problem && live && "viz-breathe")}
           style={{ insetInlineStart: at(value) }}
         />

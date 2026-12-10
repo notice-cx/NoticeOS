@@ -230,7 +230,7 @@ export function WallFeed({ feed, failed = false, snapshot = false, nowMs, icons 
       <div className="relative tv:min-h-0 tv:flex-1">
         {/* Newest first: a feed's order is its meaning, so its rows are not
             grouped by site. */}
-        <ol ref={listRef} aria-live="polite" data-order="chronological" className="flex flex-col gap-1 tv:absolute tv:inset-0 tv:overflow-hidden">
+        <ol ref={listRef} aria-live="polite" className="flex flex-col gap-1 tv:absolute tv:inset-0 tv:overflow-hidden">
           {visible.map((item, index) => {
             const tone = TONE[item.tone];
             const Glyph = GLYPH[item.kind];
@@ -279,7 +279,7 @@ export function WallFeed({ feed, failed = false, snapshot = false, nowMs, icons 
                     <span className="wall-feed-label truncate font-semibold" data-feed-label>
                       <span className={cn("uppercase tracking-[0.05em]", tone.ink)}>{item.label}</span>
                       {item.task ? (
-                        <span className="text-muted-foreground" data-feed-task>{" · "}{item.task}</span>
+                        <span className="text-muted-foreground">{" · "}{item.task}</span>
                       ) : !item.asset && item.site ? (
                         <span className="text-muted-foreground">{" · "}{item.site}</span>
                       ) : null}
@@ -331,7 +331,7 @@ const ROW = "wall-feed-row relative grid min-h-0 items-start overflow-hidden rou
 /** A task line is a link to its task page; every other line is text. */
 function FeedRow({ task, children }: { task?: string; children: ReactNode }) {
   return task ? (
-    <Link to={taskPath(task)} data-feed-task={task}
+    <Link to={taskPath(task)}
       className={cn(ROW, "hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
       {children}
     </Link>

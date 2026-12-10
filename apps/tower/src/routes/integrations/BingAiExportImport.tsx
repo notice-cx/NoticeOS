@@ -72,7 +72,7 @@ export function BingAiExportImport({ canImport }: { canImport: boolean }) {
 
   const disabled = !canImport || busy;
   return (
-    <section className="flex flex-col gap-3" aria-labelledby={`${inputId}-heading`} data-bing-ai-import>
+    <section className="flex flex-col gap-3" aria-labelledby={`${inputId}-heading`}>
       <h3 id={`${inputId}-heading`} className="text-sm font-medium">AI Performance exports</h3>
       <label
         htmlFor={inputId}

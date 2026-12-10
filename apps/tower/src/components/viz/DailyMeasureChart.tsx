@@ -137,7 +137,7 @@ export function DailyMeasureChart({ measure, landmarks, tone, changes, watches, 
           <span className="text-sm font-semibold text-foreground">{measure.name}</span>
           <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatCalendarRange(days[0]!.t, days.at(-1)!.t)}</span>
           {measure.sources.length > 0 ? (
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground" data-overview-chart-key="">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
               <span aria-hidden className={cn("h-2.5 w-1.5 rounded-[1px] bg-current", tone)} />
               {measure.sources.join(" + ")}
             </span>

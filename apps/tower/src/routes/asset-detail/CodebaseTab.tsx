@@ -65,7 +65,7 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
 
   if (!slice.latest) {
     return (
-      <div className="@container flex flex-col gap-5" data-codebase="setup">
+      <div className="@container flex flex-col gap-5">
         <section data-surface-hero="" aria-labelledby={answerId} className="flex flex-col gap-4">
           <PageAnswer id={answerId} answer={answer.answer}
             marks={{ "data-codebase-answer": "" }} />
@@ -82,7 +82,7 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
   const strip = (name: CodebaseWidget["strip"]) => widgets.filter((widget) => widget.strip === name);
 
   return (
-    <div className="@container flex flex-col gap-5" data-codebase="report">
+    <div className="@container flex flex-col gap-5">
       <section data-surface-hero="" aria-labelledby={answerId} className="flex flex-col gap-4">
         <PageAnswer id={answerId} answer={answer.answer} detail={answer.detail} marks={{ "data-codebase-answer": "" }} />
         <Card className="overflow-hidden">
@@ -196,7 +196,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
         <span className="text-xs text-muted-foreground">{range} days · UTC calendar</span>
         {hasVisitors ? (
           <button type="button" aria-pressed={visitors} onClick={() => setVisitors((on) => !on)}
-            className={cn(pillChoiceClass, pillChoiceStateClass(visitors))} data-codebase-visitors="">
+            className={cn(pillChoiceClass, pillChoiceStateClass(visitors))}>
             Visitors
           </button>
         ) : null}
@@ -234,7 +234,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
           ariaLabel={`${site} visitors a day over the last ${range} days`}
         />
       ) : null}
-      {behavior ? <div className="flex flex-col gap-2" data-codebase-behavior>
+      {behavior ? <div className="flex flex-col gap-2">
         {metric ? <>
           {metrics.length > 1 ? <label className="text-xs">Product measure <select aria-label="Product measure" value={metric.name}
             onChange={event => setMetricName(event.target.value)} className="rounded border border-border bg-card px-2 py-1">
@@ -246,7 +246,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
             footnote="Daily product reports. Missing dates stay unreported." />
         </> : <p className="text-sm text-muted-foreground">No product behavior has been reported.</p>}
       </div> : null}
-      {slice.history.some(point => point.history) ? <p className="text-xs text-muted-foreground" data-codebase-reconstruction>
+      {slice.history.some(point => point.history) ? <p className="text-xs text-muted-foreground">
         Historical reports were reconstructed later. Open View data for report, measurement, commit and import times.
       </p> : null}
       {slice.latest && slice.history.some(point => point.history && !comparableCodebaseReports(point, slice.latest!.report)) ?
@@ -419,7 +419,7 @@ function CodebaseSetup({ assetId }: { assetId: string }) {
         </button>
       </div>
       {way === "action" ? (
-        <div className="grid gap-3" data-codebase-way="action">
+        <div className="grid gap-3">
           <Steps steps={[
             <>
               Add repository secrets <code className="font-mono text-xs">{TOKEN_SECRET}</code>, the asset's token, and{" "}
@@ -436,7 +436,7 @@ function CodebaseSetup({ assetId }: { assetId: string }) {
           </p>
         </div>
       ) : (
-        <div data-codebase-way="local">
+        <div>
           <Steps steps={[
             <>
               <span>In the NoticeOS folder, run this with the path to your code:</span>

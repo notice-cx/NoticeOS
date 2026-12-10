@@ -87,7 +87,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
   const [editingClient, setEditingClient] = useState(false);
   const adsense = provider === 'adsense';
   const clientReady = card.state !== "app-missing";
-  const serviceAccount = <Link to={serviceAccountHref} onClick={onOpenServiceAccount} className="w-fit text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground max-sm:min-h-11" data-google-service-account>
+  const serviceAccount = <Link to={serviceAccountHref} onClick={onOpenServiceAccount} className="w-fit text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground max-sm:min-h-11">
     Service account instead
   </Link>;
   if (card.localSignInBlocked) return (
@@ -120,7 +120,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
   }
 
   const start = card.state === "redirect-unusable" && card.loopbackUrl ? (
-    <Button asChild variant="outline" className="mt-auto w-full" data-google-loopback>
+    <Button asChild variant="outline" className="mt-auto w-full">
       <a href={card.loopbackUrl}>
         Open on 127.0.0.1
         <ArrowRight aria-hidden />

@@ -78,7 +78,7 @@ export function WallHealth({ assets, issues, nowMs = null, snapshot, timeZone }:
         <h2 className={eyebrow}>Asset health</h2>
         {snapshot ? <WallHealthStamp snapshot={snapshot} timeZone={timeZone} /> : null}
         {summary.measured > 0 ? (
-          <span className="text-wall-micro tabular-nums text-muted-foreground" data-wall-health-meta="">
+          <span className="text-wall-micro tabular-nums text-muted-foreground">
             {summary.fine} of {summary.measured} fine
           </span>
         ) : null}
@@ -119,7 +119,6 @@ export function WallHealth({ assets, issues, nowMs = null, snapshot, timeZone }:
                 role="row"
                 className="col-span-full grid grid-cols-subgrid items-center border-t border-border/60 px-3 py-2"
                 data-wall-health-row={card.id}
-                data-wall-health-key={health.key}
               >
                 <span role="cell" className="min-w-0 text-[length:var(--wall-health-name)] leading-tight font-semibold [overflow-wrap:anywhere]">
                   {card.displayName}

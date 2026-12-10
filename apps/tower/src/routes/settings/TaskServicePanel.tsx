@@ -67,7 +67,7 @@ function NtasksSignInSetup({ signIn }: { signIn: "set" | "not-set" }) {
       <SignInToNtasks />
       <NtasksSignedInAs />
       {signIn === "not-set" ? (
-        <details className="basis-full text-muted-foreground" data-ntasks-register-by-hand>
+        <details className="basis-full text-muted-foreground">
           <summary className="w-fit cursor-pointer">Register the Tower by hand</summary>
           <div className="mt-2 grid gap-1">
             <p>For an Ntasks that cannot register the Tower: add it under Connected apps in Ntasks with this redirect address, then save its client ID under Manage.</p>

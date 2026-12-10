@@ -35,7 +35,7 @@ export interface FunnelBarsProps {
 export function FunnelBars({ steps, max, format = formatInt, shares = false, ariaLabel, className }: FunnelBarsProps) {
   const top = Math.max(max ?? steps.find((step) => step.value !== null)?.value ?? 0, 1);
   return (
-    <ol aria-label={ariaLabel} data-funnel-bars="" className={cn("@container m-0 grid list-none gap-2 p-0", className)}>
+    <ol aria-label={ariaLabel} className={cn("@container m-0 grid list-none gap-2 p-0", className)}>
       {steps.map((step, index) => {
         const before = index === 0 ? null : steps[index - 1]!.value;
         const share = shares && step.value !== null && before !== null && before > 0 ? step.value / before : null;

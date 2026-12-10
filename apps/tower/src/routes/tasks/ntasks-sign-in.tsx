@@ -61,7 +61,7 @@ export function SignInToNtasks({ size = "sm", className }: { size?: "sm" | "defa
     if (!(await begin())) setStarting(false);
   }
   const button = (
-    <Button type="button" size={size} className={className} disabled={starting} onClick={() => void press()} data-task-action="sign-in-to-ntasks">
+    <Button type="button" size={size} className={className} disabled={starting} onClick={() => void press()}>
       <LogIn aria-hidden />
       Sign in to Ntasks
     </Button>

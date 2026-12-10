@@ -95,7 +95,6 @@ export function BoardRow({
     <li
       ref={ref}
       className={cn("group/row m-0 rounded-lg ring-inset hover:ring-1 hover:ring-border", open && "ring-1 ring-inset ring-border")}
-      data-open={open}
       {...marks}
     >
       <div className="relative flex flex-wrap items-center">
@@ -116,7 +115,7 @@ export function BoardRow({
             ) : null}
           </span>
           {evidence ? (
-            <span className="col-span-2 col-start-2 row-start-2 block w-full max-w-xs @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:max-w-none" data-alert-reading="">
+            <span className="col-span-2 col-start-2 row-start-2 block w-full max-w-xs @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:max-w-none">
               {evidence}
             </span>
           ) : null}

@@ -48,10 +48,9 @@ export function PaceBar({
 }: PaceBarProps) {
   const top = Math.max(value, previousTotal ?? 0, projected ?? 0, 1) * 1.04;
   const at = (amount: number) => `${Math.min(100, (amount / top) * 100)}%`;
-  const ahead = paceVerdict(value, previousAtSameDay);
 
   return (
-    <div className={cn("flex flex-col gap-1.5", inline && "@2xl:flex-row @2xl:items-center @2xl:gap-x-3", className)} data-pace-bar="" data-pace={ahead?.direction ?? "unknown"}>
+    <div className={cn("flex flex-col gap-1.5", inline && "@2xl:flex-row @2xl:items-center @2xl:gap-x-3", className)} data-pace-bar="">
       <div
         role="img"
         aria-label={paceSummary({ value, label, previousAtSameDay, previousTotal, previousLabel, projected, format })}
@@ -69,15 +68,14 @@ export function PaceBar({
         ) : null}
         <span
           aria-hidden
-          data-pace-fill=""
           className="viz-grow-x viz-glow absolute inset-y-2 start-0 rounded-full bg-current"
           style={{ width: at(value) } as CSSProperties}
         />
         {previousAtSameDay !== null ? (
-          <span aria-hidden data-pace-marker="" className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ insetInlineStart: at(previousAtSameDay) }} />
+          <span aria-hidden className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ insetInlineStart: at(previousAtSameDay) }} />
         ) : null}
         {previousTotal !== null ? (
-          <span aria-hidden data-pace-total="" className="absolute inset-y-1 w-px -translate-x-1/2 bg-muted-foreground" style={{ insetInlineStart: at(previousTotal) }} />
+          <span aria-hidden className="absolute inset-y-1 w-px -translate-x-1/2 bg-muted-foreground" style={{ insetInlineStart: at(previousTotal) }} />
         ) : null}
       </div>
       {/* Inline, this line dissolves so its two parts sit either side of the bar. */}

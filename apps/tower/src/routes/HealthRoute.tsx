@@ -154,7 +154,7 @@ export function HealthRoute() {
       <JobRuns nowMs={now} />
       <IntegrationHealthPanel data={monitoring.data} isError={monitoring.isError} nowMs={now} providers={providers.data?.providers} />
       {data && !current ? (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-2 text-sm" data-snapshot-stale data-status-for="snapshot:health">
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-2 text-sm" data-status-for="snapshot:health">
           <StateChip tone="caution" label="Last recorded snapshot" subject="snapshot:health" />
           <span className="text-xs tabular-nums text-muted-foreground">{formatAge(ageMs(now, data.generatedAt))} old</span>
           <Button size="sm" variant="outline" onClick={() => void refetch()}>Retry</Button>

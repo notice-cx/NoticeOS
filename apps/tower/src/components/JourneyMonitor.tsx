@@ -162,7 +162,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
     const hasCollectedPeriod = [result?.current7, result?.prior7, result?.current28, result?.prior28, ...weeks]
         .some(item => item != null && item.quality !== "unavailable");
     const qualityReason = definition?.kind === "exploration" ? snapshot?.exploration.reason ?? "Session paths require separate collection. Ordered user funnels do not measure session destinations." : definition?.status === "planned" ? "This journey is planned. Activate its definition when collection is ready." : period === null && latestReadableWeek ? `No current ${days}-day report is available. Weekly reports are collected separately.` : reading.reason;
-    return <div className="journey-monitor" data-journey-monitor data-ready={ready} data-kind={definition?.kind}>
+    return <div className="journey-monitor" data-journey-monitor data-ready={ready}>
     <aside className="journey-goals" aria-label="Journey goals">
     <div className="journey-eyebrow">BUSINESS GOALS</div>
     <div className="journey-goal-list">{definitions.map((item) => <button type="button" key={item.id} className="journey-goal" aria-pressed={definition?.id === item.id} onClick={() => choose(item.id)}>
@@ -332,7 +332,7 @@ function JourneyHistory({ definition, weeks, basis, selectedWeek, selectedStep, 
       <p>{selectedWeek ? formatCalendarRange(selectedWeek.startDate, selectedWeek.endDate) : "No complete week"} · {selectedReading.counts[selectedStep] === undefined ? "Count unavailable" : `${formatInt(selectedReading.counts[selectedStep]!)} ${unit}`}</p>
       <p data-trend={trend(change)}>{change === null ? "No comparable prior week" : `${change >= 0 ? "+" : ""}${rateNumber(change)} pts vs prior week`}</p>
     </div>
-    <div ref={ref} className="journey-history-plot">{width > 0 && real.length > 0 ? <svg viewBox={`0 0 ${w} 225`} height="225" role="img" aria-label={`${definition.steps[selectedStep]?.label}: weekly percentage of ${basis}`} data-rate-min={min} data-rate-max={max}>
+    <div ref={ref} className="journey-history-plot">{width > 0 && real.length > 0 ? <svg viewBox={`0 0 ${w} 225`} height="225" role="img" aria-label={`${definition.steps[selectedStep]?.label}: weekly percentage of ${basis}`}>
         <text x={left} y="14">Reached step (% of {basis})</text>{rateTicks.map((tick) => <g key={tick}>
             <line className="journey-grid-line" x1={left} x2={right} y1={y(tick)} y2={y(tick)}/>
             <text x={left - 9} y={y(tick) + 4} textAnchor="end">{Number(tick.toPrecision(8))}%</text>

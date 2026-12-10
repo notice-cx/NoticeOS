@@ -210,7 +210,7 @@ export function PageDecisions({
       </div>
 
       {pages === null || decisions.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground" data-page-decisions-empty>
+        <p className="mt-4 text-sm text-muted-foreground">
           Needs two full weeks of Search Console data
         </p>
       ) : (
@@ -401,7 +401,7 @@ function PageDecisionRow({
   // What happened, then what to do: one line the operator acts on without
   // opening the row.
   const verdict = (
-    <span className="block text-xs leading-snug" data-page-decision-verdict>
+    <span className="block text-xs leading-snug">
       <span className={cn("font-medium", colors.text)}>{assessment.label}</span>
       <span className="sr-only">: </span>
       <ArrowRight className="mx-1 inline size-3 align-[-2px] text-muted-foreground" aria-hidden />
@@ -461,7 +461,7 @@ function PageDecisionRow({
             </span>
             {verdict}
           </span>
-          <span className="shrink-0 text-right" data-page-decision-value>
+          <span className="shrink-0 text-right">
             <span className="block text-[13px] font-semibold tabular-nums text-foreground">
               {formatInt(row.currentClicks)}
             </span>
@@ -552,7 +552,7 @@ function PageDecisionRow({
         className="order-4 min-w-0 border-l-2 border-border pl-2.5 lg:order-none"
       >
         <MobileCellLabel>Next step</MobileCellLabel>
-        <p className="mb-2 text-sm leading-snug text-foreground" data-page-decision-action>
+        <p className="mb-2 text-sm leading-snug text-foreground">
           {assessment.action}
         </p>
         {actions}

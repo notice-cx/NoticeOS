@@ -658,7 +658,7 @@ function Panel({ id, role, label, below, align, children }: {
   children: ReactNode;
 }) {
   return (
-    <div id={id} role={role} aria-label={label} data-event-timeline-panel
+    <div id={id} role={role} aria-label={label}
       className={clsx(
         "absolute z-30 grid w-max max-w-64 gap-0.5 rounded-md border border-border bg-card px-3 py-2 text-left text-xs leading-snug text-foreground shadow-pop",
         below ? "top-full mt-1.5" : "bottom-full mb-1.5",
@@ -730,7 +730,7 @@ function SpanMark({ p, index, below, open, panelId, bind, onPress, still }: {
             </>
           ) : p.labelAt === "inside" ? <Shape className="size-3.5 shrink-0" strokeWidth={2.5} /> : null}
           {p.labelAt === "inside" ? (
-            <FitLabel className="flex-1" data-span-label="">{clipped && p.ageAt === "inside" ? <span className="opacity-60">· </span> : null}{p.span.label}</FitLabel>
+            <FitLabel className="flex-1">{clipped && p.ageAt === "inside" ? <span className="opacity-60">· </span> : null}{p.span.label}</FitLabel>
           ) : <span className="flex-1" />}
           {!clipped && p.ageAt === "inside" ? <span className="shrink-0 whitespace-nowrap tabular-nums font-semibold" data-span-age>{p.age}</span> : null}
           {p.state === "closed" && (p.x2 - p.x1) > 0 ? <CircleCheck className="size-3.5 shrink-0 text-healthy" strokeWidth={2.5} /> : null}
@@ -803,8 +803,8 @@ function MarkGroup({ group, index, below, open, panelId, bind, onPress, still }:
     : group.events.some((m) => m.event.kind === "problem" && m.event.severity === "warn") ? "warn" : null;
   return (
     <div data-mark-key={group.key} {...bind}
-      data-event={single ? single.event.id : undefined} data-kind={single?.event.kind}
-      data-event-cluster={single ? undefined : group.events.length} data-events={single ? undefined : group.key}
+      data-event={single ? single.event.id : undefined}
+      data-event-cluster={single ? undefined : group.events.length}
       className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ left: pct(group.x) }}>
       <Trigger href={single?.event.href} name={group.name} onPress={onPress} still={still}
         describedBy={single && open ? panelId : undefined}
@@ -999,7 +999,7 @@ export function EventTimeline(props: EventTimelineProps) {
         })}
       </div>
 
-      <div ref={plot} aria-hidden data-axis className={clsx("relative h-5", offset)}>
+      <div ref={plot} aria-hidden className={clsx("relative h-5", offset)}>
         {ticks.map((tick) => {
           const edge = tick.x * plotWidth < 20 ? "start" : (1 - tick.x) * plotWidth < 20 ? "end" : "centre";
           return (
@@ -1012,7 +1012,7 @@ export function EventTimeline(props: EventTimelineProps) {
             </span>
           );
         })}
-        <span ref={nowLabel} data-now-label className={clsx("absolute top-1 whitespace-nowrap text-xs font-semibold text-foreground",
+        <span ref={nowLabel} className={clsx("absolute top-1 whitespace-nowrap text-xs font-semibold text-foreground",
           layout.nowX < 0.1 ? "pl-1.5" : "-translate-x-full pr-1.5")} style={{ left: pct(layout.nowX) }}>
           Now
         </span>

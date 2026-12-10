@@ -33,7 +33,7 @@ export function WorkerRows({ workers, className }: { workers: readonly ModelStat
                   {shipped ? <td className="py-3 pr-3 text-right font-semibold tabular-nums">{(worker.shipped ?? null) === null
                     ? <span className="font-normal text-muted-foreground">not measured</span> : formatInt(worker.shipped!)}</td> : null}
                   <td className="py-3 text-right tabular-nums">{formatInt(worker.inHand)}</td>
-                  <td className="px-3 py-3"><span className="flex items-center gap-2"><span className="font-semibold tabular-nums" data-agent-week={worker.week}>{formatInt(worker.week)}</span><DayTicks days={worker.days} ceiling={ceiling} label={`${worker.name}: closed a day, last 7 days`} /></span></td>
+                  <td className="px-3 py-3"><span className="flex items-center gap-2"><span className="font-semibold tabular-nums">{formatInt(worker.week)}</span><DayTicks days={worker.days} ceiling={ceiling} label={`${worker.name}: closed a day, last 7 days`} /></span></td>
                   <td className="whitespace-nowrap py-3 text-right tabular-nums">{worker.medianHours === null ? <span className="text-muted-foreground">not yet</span> : formatHours(worker.medianHours)}</td>
                   <td className={cn("py-3 pl-3 text-right tabular-nums", worker.blocked ? "font-semibold text-warn" : "text-muted-foreground")}>{worker.blocked ? formatInt(worker.blocked) : "none"}</td>
                 </tr>

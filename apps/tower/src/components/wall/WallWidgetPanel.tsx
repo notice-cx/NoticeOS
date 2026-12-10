@@ -123,7 +123,7 @@ export function WallWidgetPanel({
         <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Widget
         </h2>
-        <ul className="flex flex-col gap-1.5" data-wall-widget-picker>
+        <ul className="flex flex-col gap-1.5">
           {wallLayoutWidgets(layout).map((widget) => (
             <li key={widget.id}>
               <Button
@@ -165,7 +165,7 @@ export function WallWidgetPanel({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground">{spec.label}</p>
-            <p className="text-xs text-muted-foreground" data-wall-widget-position>
+            <p className="text-xs text-muted-foreground">
               {wallWidgetWhere(layout, widget.id)?.where}
             </p>
           </div>
@@ -215,7 +215,6 @@ export function WallWidgetPanel({
                     aria-pressed={Math.abs(share - preset.share) < 0.012}
                     disabled={disabled || width === null}
                     onClick={() => width !== null && onWidths({ [slot.id]: width })}
-                    data-wall-width-preset={preset.label}
                   >
                     {preset.label}
                   </Button>
@@ -237,7 +236,6 @@ export function WallWidgetPanel({
                   aria-pressed={inner.size === undefined && inner.height === "auto"}
                   disabled={disabled}
                   onClick={() => onHeight(inner.id, "fit")}
-                  data-wall-height="fit"
                 >
                   Fit content
                 </Button>
@@ -254,7 +252,6 @@ export function WallWidgetPanel({
                       aria-pressed={on}
                       disabled={disabled}
                       onClick={() => onSizes(wallStackShareSizes(column, inner.id, preset.share))}
-                      data-wall-height={preset.label}
                     >
                       {preset.label}
                     </Button>
@@ -267,7 +264,6 @@ export function WallWidgetPanel({
                   aria-pressed={inner.size === undefined && inner.height === "fill"}
                   disabled={disabled}
                   onClick={() => onHeight(inner.id, "fill")}
-                  data-wall-height="fill"
                 >
                   Fill the rest
                 </Button>
@@ -281,7 +277,6 @@ export function WallWidgetPanel({
                   aria-pressed={topRow.size === undefined && topRow.height === "auto"}
                   disabled={disabled}
                   onClick={() => onHeight(topRow.id, "fit")}
-                  data-wall-height="fit"
                 >
                   Fit content
                 </Button>
@@ -292,7 +287,6 @@ export function WallWidgetPanel({
                   aria-pressed={topRow.size === undefined && topRow.height === "fill"}
                   disabled={disabled}
                   onClick={() => onHeight(topRow.id, "fill")}
-                  data-wall-height="fill"
                 >
                   Fill the rest
                 </Button>
@@ -411,7 +405,7 @@ function AssetFilter({
       ) : (
         <ul className="flex flex-col">
           {assets.map((asset) => (
-            <li key={asset.id} data-wall-asset-off={offBy(asset) === null ? undefined : ""}>
+            <li key={asset.id}>
               <label className="flex items-center gap-2 py-1 text-xs text-foreground max-sm:min-h-11">
                 <input
                   type="checkbox"
@@ -426,7 +420,7 @@ function AssetFilter({
                     {isRetired(asset.status) ? <RetiredChip site={asset.id} /> : null}
                   </span>
                   {offBy(asset) === null ? null : (
-                    <span className="text-muted-foreground" data-wall-asset-off-words>{offBy(asset)}</span>
+                    <span className="text-muted-foreground">{offBy(asset)}</span>
                   )}
                 </span>
               </label>

@@ -595,7 +595,7 @@ function Row({
       >
         {actions}
         {locked || !removable ? null : confirming ? (
-          <div className="flex items-center gap-1" data-collection-confirm={row.key}>
+          <div className="flex items-center gap-1">
             <Button
               type="button"
               variant="outline"
@@ -923,7 +923,7 @@ function InlineCell({
   const dirty = draft !== effective;
 
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-collection-cell={field.name}>
+    <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-center gap-1">
       {choice ? (
         <select
@@ -1217,7 +1217,7 @@ function SkeletonTable({ fields }: { fields: RegisterField[] }) {
 function OptionList({ id, options }: { id: string; options?: readonly string[] }) {
   if (options === undefined || options.length === 0) return null;
   return (
-    <datalist id={id} data-collection-options={id}>
+    <datalist id={id}>
       {options.map((option) => (
         <option key={option} value={option} />
       ))}

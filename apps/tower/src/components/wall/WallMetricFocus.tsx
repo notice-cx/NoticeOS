@@ -31,12 +31,12 @@ export function WallMetricFocus({ widget, metricEditing, onBack, onAsset, tileTr
     const tile = preview.current?.querySelector<HTMLElement>("[data-metric-selected]");
     tile?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [metricEditing.selection?.tileId]);
-  return <section className="flex min-w-0 flex-col gap-4" data-wall-row-focus={widget.id}>
+  return <section className="flex min-w-0 flex-col gap-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3"><Button type="button" size="sm" variant="ghost" onClick={onBack}><ArrowLeft className="size-4" />Full Wall</Button><h2 className="text-base font-semibold">{wallWidgetSpec(widget.type).label}</h2></div>
       {widget.type === "sites" ? <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-muted-foreground">Preview asset<select aria-label="Preview asset" className={cn(fieldClass, "h-9 min-w-0 max-w-full flex-1 text-foreground")} value={selectedAsset?.id ?? ""} onChange={event => onAsset(event.target.value)}>{assets.map(asset => <option key={asset.id} value={asset.id}>{asset.displayName}</option>)}</select></label> : null}
     </header>
-    <div ref={preview} className="min-w-0 overflow-x-auto rounded-lg" data-wall-focus-preview>
+    <div ref={preview} className="min-w-0 overflow-x-auto rounded-lg">
     <div className="wall-root wall-metric-focus-preview" data-theme="dark" data-wall-screen data-wall-compact={screen.compact || undefined} data-wall-scaled={screen.scale < 1 || undefined} style={{ width: `${screen.width}px`, minHeight: 0, padding: '1rem', "--wall-scale": screen.scale, "--wall-render-zoom": screen.zoom, "--wall-viewport-height": `${viewport.height}px`, "--focus-tile-count": wallMetricTiles(widget).length } as CSSProperties}>
       <WallCanvas {...canvas} layout={{ version: 1, ...(tileTransparency !== undefined ? { tileTransparency } : {}), ...(tileSurfaces !== undefined ? { tileSurfaces } : {}), rows: [{ id: "focused-row", height: "auto", widgets: [{ ...widget, width: 1, settings: { ...widget.settings, metrics: wallMetricTiles(widget) } }] }] }} metricEditing={{ ...metricEditing, focusAssetId: selectedAsset?.id }} />
     </div>

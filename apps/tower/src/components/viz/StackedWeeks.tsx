@@ -52,7 +52,7 @@ export function StackedWeeks({ weeks, keys, names, unit, ariaLabel, className }:
   }
 
   return (
-    <div className={cn("@container/weeks flex flex-col gap-2", className)} data-stacked-weeks="" onPointerLeave={() => setHover(null)}>
+    <div className={cn("@container/weeks flex flex-col gap-2", className)} onPointerLeave={() => setHover(null)}>
       <div className="flex min-h-0 flex-1 gap-3">
         <div role="img" aria-label={weeksSummary(ariaLabel, weeks, totals, keys, names, unit)} className="relative flex min-h-36 min-w-0 flex-1 gap-1.5 pt-5 @lg/weeks:gap-3 text-foreground">
           {weeks.map((week, index) => {
@@ -62,7 +62,6 @@ export function StackedWeeks({ weeks, keys, names, unit, ariaLabel, className }:
               <div
                 key={week.start}
                 aria-hidden
-                data-week={week.start}
                 data-state={week.current ? "counting" : index === settled ? "newest" : "settled"}
                 onPointerEnter={() => setHover(index)}
                 className="relative h-full min-w-0 flex-1"
@@ -92,7 +91,7 @@ export function StackedWeeks({ weeks, keys, names, unit, ariaLabel, className }:
           })}
         </div>
         {labels.length > 0 ? (
-          <div aria-hidden className="relative hidden w-28 shrink-0 pt-5 @md/weeks:block" data-weeks-labels="">
+          <div aria-hidden className="relative hidden w-28 shrink-0 pt-5 @md/weeks:block">
             <div className="absolute inset-x-0 bottom-0 top-5">
               {labels.map((label) => (
                 <span

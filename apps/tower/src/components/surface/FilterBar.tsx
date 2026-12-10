@@ -65,8 +65,6 @@ export function FilterToggle({ className }: { className?: string }) {
       // The badge is a bare digit; the name says what it counts.
       aria-label={active > 0 ? `${label}, ${active} on` : undefined}
       onClick={toggle}
-      data-filter-toggle
-      data-filter-count={active}
     >
       <SlidersHorizontal aria-hidden />
       {label}
@@ -91,7 +89,7 @@ export interface FilterControlsProps {
 export function FilterControls({ children, className, marks }: FilterControlsProps) {
   const { open, id } = useFold();
   return (
-    <div id={id} className={cn(className, !open && "max-sm:hidden")} data-filter-controls={open ? "open" : "folded"} {...marks}>
+    <div id={id} className={cn(className, !open && "max-sm:hidden")} {...marks}>
       {children}
     </div>
   );
@@ -113,7 +111,7 @@ export interface FilterBarProps extends FilterFoldProps {
 export function FilterBar({ active, label, children, className, aside, marks }: FilterBarProps) {
   return (
     <FilterFold active={active} label={label}>
-      <div className={cn(className, "max-sm:flex-wrap")} data-filter-bar {...marks}>
+      <div className={cn(className, "max-sm:flex-wrap")} {...marks}>
         <FilterToggle />
         <FilterRow>{children}</FilterRow>
         {/* Placed by the page: a node that should sit at the row's end
@@ -129,7 +127,7 @@ export function FilterBar({ active, label, children, className, aside, marks }: 
 function FilterRow({ children }: { children: ReactNode }) {
   const { open, id } = useFold();
   return (
-    <div id={id} className={cn("contents", !open && "max-sm:hidden")} data-filter-controls={open ? "open" : "folded"}>
+    <div id={id} className={cn("contents", !open && "max-sm:hidden")}>
       {children}
     </div>
   );

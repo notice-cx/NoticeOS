@@ -224,7 +224,7 @@ function SitePickerSession({
     return (
       <div className="flex flex-1 flex-col gap-4" data-site-picker={provider.id}>
         {failed || refused ? (
-          <p className="flex items-center gap-2 text-sm text-error" data-sites-state="failed">
+          <p className="flex items-center gap-2 text-sm text-error">
             <TriangleAlert className="size-4 shrink-0" aria-hidden />
             {refused && discovery?.reason === "refused" ? `${name} rejected the key` : `No response from ${name}`}
             {onRetry ? (
@@ -234,7 +234,7 @@ function SitePickerSession({
             ) : null}
           </p>
         ) : (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground" data-sites-state="loading">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
             Finding assets
           </p>
@@ -303,7 +303,7 @@ function SitePickerSession({
     <div className="flex flex-1 flex-col gap-4" data-site-picker={provider.id} data-sites-phase="choosing">
       {onEditMappings ? <Button type="button" variant="outline" size="sm" className="self-start" onClick={onEditMappings}>Edit mappings</Button> : null}
       {plan.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-sites-state="empty">No assets yet</p>
+        <p className="text-sm text-muted-foreground">No assets yet</p>
       ) : (
         <ul aria-label="Assets" className="overflow-hidden rounded-xl border border-border">
           {plan.rows.map((row) => (
@@ -322,7 +322,7 @@ function SitePickerSession({
         </ul>
       )}
       {grants.length > 0 ? (
-        <div className="flex flex-col items-start gap-2" data-site-grants>
+        <div className="flex flex-col items-start gap-2">
           {grants.map((grant) => (
             <p key={grant.lane} className="break-words text-xs leading-snug text-muted-foreground" data-site-grant={grant.lane}>
               {grant.text}
@@ -331,7 +331,7 @@ function SitePickerSession({
           {/* Not disabled while reading: focus stays on it rather than
               falling to Start when the new list arrives. */}
           {onRetry ? (
-            <Button type="button" size="sm" variant="outline" onClick={onRetry} aria-busy={reading} data-sites-read-again>
+            <Button type="button" size="sm" variant="outline" onClick={onRetry} aria-busy={reading}>
               {reading ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
               {READ_AGAIN}
             </Button>
@@ -339,7 +339,7 @@ function SitePickerSession({
         </div>
       ) : null}
       {others.length > 0 ? (
-        <section aria-labelledby={`${provider.id}-other-sites`} className="flex flex-col gap-2" data-other-sites>
+        <section aria-labelledby={`${provider.id}-other-sites`} className="flex flex-col gap-2">
           <h3 id={`${provider.id}-other-sites`} className="text-xs font-semibold text-muted-foreground">
             No matching asset · <span className="tabular-nums">{others.length}</span>
           </h3>
@@ -474,7 +474,6 @@ function ChoiceRow({
           value={selection.picks[row.asset.id]?.[lane.lane] ?? ""}
           onChange={(event) => onPick(lane, event.target.value)}
           className={cn(fieldClass, "h-11 max-w-full basis-full px-2 text-sm sm:h-9 sm:basis-auto")}
-          data-site-pick={lane.lane}
         >
           <option value="">{LANE_PICK[lane.lane]?.pick ?? "Choose asset"}</option>
           {lane.choices.map((site) => (
@@ -624,7 +623,7 @@ function SpendPreview({ spend, sites }: { spend: NonNullable<SitesPayload["spend
 function SpentFact({ sites }: { sites: CollectNowSite[] }) {
   const total = sites.reduce((sum, site) => sum + (site.costUsd ?? 0), 0);
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 text-sm" data-spend-spent>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 text-sm">
       <dt className="text-muted-foreground">Spent</dt>
       <dd className="text-end tabular-nums">{formatUsd(total, { cents: true })}</dd>
     </dl>

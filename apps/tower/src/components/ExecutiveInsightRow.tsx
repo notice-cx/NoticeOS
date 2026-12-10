@@ -184,11 +184,9 @@ export function ExecutiveInsightRow({
         name={disclosureGroup}
         open={expanded}
         onToggle={(event) => setExpanded(event.currentTarget.open)}
-        data-insight-disclosure
       >
         <summary
           className="grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[auto_minmax(0,1fr)_minmax(9rem,auto)_auto] sm:px-4 [&::-webkit-details-marker]:hidden"
-          data-insight-summary
         >
           <span
             className={cn(
@@ -263,7 +261,6 @@ export function ExecutiveInsightRow({
 
         <div
           className="grid gap-4 border-t border-border px-3 py-4 sm:px-4 lg:grid-cols-[minmax(0,1fr)_13rem]"
-          data-insight-detail
         >
           <div className="min-w-0">
             <div className="text-xs font-semibold text-muted-foreground">

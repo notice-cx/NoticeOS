@@ -268,7 +268,7 @@ function ActivityPicture({ data, nowMs }: { data: AssetDetailFor<"activity">; no
   if (events.length === 0) return null;
   const lanes = ACTIVITY_LANES.filter((lane) => events.some((event) => event.lane === lane.id));
   return (
-    <section aria-label={`The last ${ACTIVITY_WINDOW_DAYS} days`} data-activity-timeline="" className="rounded-xl bg-card px-5 pb-3 pt-4 ring-1 ring-inset ring-border">
+    <section aria-label={`The last ${ACTIVITY_WINDOW_DAYS} days`} className="rounded-xl bg-card px-5 pb-3 pt-4 ring-1 ring-inset ring-border">
       <h2 className={cn("m-0 pb-1", eyebrowClass)}>Last {ACTIVITY_WINDOW_DAYS} days</h2>
       <EventTimeline
         lanes={lanes}
@@ -603,7 +603,7 @@ function ReclamationSection({ reclamation }: { reclamation: ReclamationSlice | n
           const stage = RECLAMATION_STAGE[status];
           const Icon = stage.icon;
           return (
-            <span key={status} className="flex items-center gap-1.5" data-outreach-stage={status}>
+            <span key={status} className="flex items-center gap-1.5">
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", RECLAMATION_FILL[status])} />
               <Icon className={cn("size-3.5 shrink-0", stage.tone)} aria-hidden />
               <span className={cn("font-medium tabular-nums", stage.tone)}>

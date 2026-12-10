@@ -118,7 +118,6 @@ export function AlertList({
       id={id}
       aria-label={label}
       className={cn("m-0 flex list-none flex-col gap-0.5 p-0", className)}
-      data-alert-list
     >
       {children}
     </ul>
@@ -257,7 +256,7 @@ export function AlertRow({
         />
         {/* Most alerts are anomalies; only the other kinds name themselves. */}
         {flag.kind !== "anomaly" ? (
-          <span className="capitalize" data-alert-kind={flag.kind}>{flag.kind}</span>
+          <span className="capitalize">{flag.kind}</span>
         ) : null}
         <NotifiedChip flag={flag} nowMs={nowMs} />
         {/* The caption says what was done with the firing; this says what was
@@ -381,7 +380,6 @@ function AssetName({ asset }: { asset: AlertHistoryAsset }) {
       // The row it sits in is a button; the press must not open the row too.
       onClick={(event) => event.stopPropagation()}
       className="inline-flex shrink-0 items-center gap-1.5 rounded px-0.5 font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      data-alert-asset={asset.id}
     >
       <PropertyFavicon
         domain={asset.domain ?? asset.id}

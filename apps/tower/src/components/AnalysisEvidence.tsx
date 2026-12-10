@@ -86,7 +86,7 @@ export function ValidityChip({ validity, subject }: { validity: RecommendationVa
  * them, and any recorded decision. Label-length cells only. */
 export function RecommendationFacts({ validity, subject, heading }: { validity: RecommendationValidity; subject: StatusSubject; heading?: ReactNode }) {
   const { tasks } = validity;
-  return <div className="grid gap-2" data-recommendation-facts>
+  return <div className="grid gap-2">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="font-medium text-foreground">
         {heading ?? (validity.generatedAt ? `Saved ${formatCalendarDate(validity.generatedAt.slice(0, 10))}` : "Save date unknown")}

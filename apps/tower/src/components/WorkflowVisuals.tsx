@@ -37,7 +37,7 @@ export function WorkflowRunTrigger({ run }: { run: Pick<WorkflowRun, 'trigger'> 
   if (!kind || kind === 'schedule') return null;
   const label = kind === 'event' ? 'Event' : kind === 'recovery' ? 'Recovery' : 'Manual';
   const Icon = kind === 'manual' ? Hand : kind === 'event' ? GitBranch : Clock;
-  return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap" data-run-trigger={kind}>
+  return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground whitespace-nowrap">
     <Icon aria-hidden className="size-3.5 shrink-0" />{label}
   </span>;
 }

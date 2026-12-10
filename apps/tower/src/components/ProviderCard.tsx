@@ -318,7 +318,7 @@ export function ProviderCard({
           </Link>
         )}
         {guided && visible("assets") && rows.length === 0 && (
-          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground" data-no-assets>
+          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
             {provider.lanes.includes(NOTIFICATION_LANE) || provider.id === "calendar" ? (
               <StateChip tone="neutral" label="Whole workspace" subject={`sites:${provider.id}`} />
             ) : (
@@ -732,7 +732,7 @@ function Provenance({
   const stored = ageMs(nowMs, credential.updatedAt);
   if (used === null && stored === null) return null;
   return (
-    <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground" data-provenance>
+    <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
       {stored !== null && credential.updatedAt ? (
         <span title={credential.updatedAt}>
           Stored <span className="tabular-nums text-foreground">{formatAge(stored)}</span> ago
@@ -913,7 +913,7 @@ function ExpiryLine({
       ) : null}
 
       {failure ? (
-        <span className="text-xs text-error" data-expiry-failure>
+        <span className="text-xs text-error">
           {failure}
         </span>
       ) : null}
@@ -1259,7 +1259,6 @@ function LegacyEnvExplainer({
       {legacyBinding ? (
         <p
           className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-          data-legacy-asset-binding={legacyBinding.name}
         >
           <code className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] text-foreground">
             {legacyBinding.name}
@@ -1338,7 +1337,7 @@ function StoredFields({
   const held = new Set(present);
   const absent = new Set(missing);
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1" data-stored-fields>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1">
       {fields.map((field) => {
         const isSet = held.has(field.name);
         return (

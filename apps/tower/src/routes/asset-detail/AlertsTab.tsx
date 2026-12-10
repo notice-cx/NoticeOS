@@ -142,7 +142,7 @@ function Reading({ flag }: { flag: FlagRecord }) {
   const nights = readingNights(flag);
   const tone = flag.severity === "error" ? "text-error" : "text-warn";
   return (
-    <div className={cn("grid gap-x-6 gap-y-2", nights ? "max-w-3xl sm:grid-cols-2" : "max-w-md")} data-alert-reading="">
+    <div className={cn("grid gap-x-6 gap-y-2", nights ? "max-w-3xl sm:grid-cols-2" : "max-w-md")}>
       <NormalBand
         value={normal.value}
         low={normal.low}

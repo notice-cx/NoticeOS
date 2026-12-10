@@ -110,7 +110,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
           if (rows.length === 0) return null;
           const folded = group === "long-standing" && !showOld;
           return (
-            <div key={group} data-incident-group={group} className="border-t border-border/60">
+            <div key={group} className="border-t border-border/60">
               {group === "long-standing" ? (
                 <button
                   type="button"

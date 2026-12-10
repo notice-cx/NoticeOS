@@ -316,7 +316,6 @@ export function CountdownEditor({
             size="sm"
             onClick={remove}
             disabled={!writable || saving}
-            data-countdown-remove
           >
             Remove countdown
           </Button>

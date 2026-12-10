@@ -699,7 +699,6 @@ export function HealthGrid({ rows, columns, nowMs, title = "Data sources", actio
             <Fragment key={band.line}>
               <div
                 role="row"
-                data-health-header
                 className={cn("col-span-full grid grid-cols-subgrid items-end", b > 0 && "mt-2 border-t border-viz-grid pt-3")}
                 style={{ gridRow: band.line }}
               >
@@ -734,7 +733,6 @@ export function HealthGrid({ rows, columns, nowMs, title = "Data sources", actio
                     key={row.id}
                     role="row"
                     data-health-row={row.id}
-                    data-kind={row.kind ?? "site"}
                     data-active={lit ? "" : undefined}
                     className={cn(
                       "viz-arrive col-span-full grid grid-cols-subgrid items-center rounded-lg py-1 transition-colors",

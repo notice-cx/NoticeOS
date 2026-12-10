@@ -122,8 +122,8 @@ export function WallTimeline({ assets, issues, system, feed, since, failed = fal
               {[errors > 0 ? plural(errors, "error") : null, warnings > 0 ? plural(warnings, "warning") : null].filter(Boolean).join(" · ")}
             </>
           )}
-          {fitted.more > 0 ? <span data-timeline-more> · +{fitted.more} more</span> : null}
-          {failed ? <span data-timeline-reconnecting> · Reconnecting</span> : null}
+          {fitted.more > 0 ? <span> · +{fitted.more} more</span> : null}
+          {failed ? <span> · Reconnecting</span> : null}
         </span>
       </div>
       <EventTimeline

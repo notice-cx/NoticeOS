@@ -248,7 +248,6 @@ export function Sparkline({
             y={yOf(band.high)}
             height={Math.max(1, yOf(band.low) - yOf(band.high))}
             className="fill-muted-foreground opacity-20"
-            data-spark-band
           />
         ) : null}
         {area ? <ChartArea runs={lineRuns} baseline={height} strength={0.34} /> : null}

@@ -377,7 +377,7 @@ function SearchMovers({ trends, assetId }: { trends: SearchQueryTrends | null; a
   const falling = [...movers].filter((mover) => mover.positionImprovement < 0).sort((a, b) => a.positionImprovement - b.positionImprovement).slice(0, 3);
   const position = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
   return (
-    <section aria-label="Search movers" className="@container flex flex-col rounded-xl border border-border bg-card" data-search-movers>
+    <section aria-label="Search movers" className="@container flex flex-col rounded-xl border border-border bg-card">
       <SectionLabel
         title="Search movers"
         caption={lane ? `${formatCalendarDate(lane.currentStart)} – ${formatCalendarDate(lane.currentEnd)}` : undefined}
@@ -389,7 +389,7 @@ function SearchMovers({ trends, assetId }: { trends: SearchQueryTrends | null; a
       ) : (
         <div className="grid gap-x-6 gap-y-1 px-4 pb-3 @lg:grid-cols-2">
           {[{ word: "Rising", rows: rising, tone: "text-trend-positive", arrow: "▲" }, { word: "Falling", rows: falling, tone: "text-trend-negative", arrow: "▼" }].map((column) => (
-            <ul key={column.word} className="m-0 list-none p-0" data-movers={column.word.toLowerCase()}>
+            <ul key={column.word} className="m-0 list-none p-0">
               <li className="m-0 py-1 text-xs font-semibold text-muted-foreground">{column.word}</li>
               {column.rows.length === 0 ? <li className="m-0 py-1 text-xs text-muted-foreground">none</li> : column.rows.map((mover) => (
                 <li key={mover.query} className="m-0 flex items-baseline justify-between gap-3 border-t border-border/60 py-1.5 text-[13px]" data-subject={`query:${mover.query}`}>

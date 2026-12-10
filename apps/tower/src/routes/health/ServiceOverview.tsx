@@ -50,7 +50,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
     <div className="flex flex-wrap items-start justify-between gap-4 p-5 md:p-6">
       <div className="flex min-w-0 gap-3"><span className={cn('flex size-11 shrink-0 items-center justify-center rounded-lg border border-current/20', tone)}><Icon className="size-5" aria-hidden /></span><div>
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-        {detail ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground" data-system-detail>{detail}</p> : null}
+        {detail ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{detail}</p> : null}
       </div></div>
       {payload && <time dateTime={payload.generatedAt} title={utcRunReference(payload.generatedAt)} className="text-xs text-muted-foreground tabular-nums">Updated {workflowRunAge(payload.generatedAt, now).toLowerCase()}</time>}
     </div>

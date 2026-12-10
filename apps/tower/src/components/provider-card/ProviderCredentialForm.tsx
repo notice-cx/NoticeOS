@@ -107,7 +107,7 @@ export function ProviderCredentialForm({
         />
       ))}
       {failure ? (
-        <p className="text-xs text-error" data-connect-failure>
+        <p className="text-xs text-error">
           {failure}
         </p>
       ) : null}
@@ -120,7 +120,7 @@ export function ProviderCredentialForm({
         </Button>
         {/* What happens to what is typed here, once, for every field: the API
             stores it encrypted and never returns it. */}
-        <span className="ms-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground" data-connect-trust>
+        <span className="ms-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
           Encrypted · never shown again
         </span>
@@ -298,7 +298,7 @@ function AssetKeyFields({
         </span>
       ) : null}
       {rows.length === 0 ? (
-        <p className="flex flex-wrap items-center gap-2 text-xs" data-asset-map-empty>
+        <p className="flex flex-wrap items-center gap-2 text-xs">
           <StateChip tone="na" label="No assets yet" subject="portfolio:sites" />
           <Link to="/assets" className="inline-flex min-h-11 items-center underline underline-offset-4">
             View assets
@@ -306,7 +306,7 @@ function AssetKeyFields({
         </p>
       ) : (
         <>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-asset-map-replaces>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
             Blank keys are removed on save
           </p>
@@ -366,7 +366,7 @@ function FieldHeader({ field, htmlFor, labelId }: { field: IntegrationField; htm
         {field.link ? <ProviderLink link={field.link} className="ms-auto" /> : null}
       </div>
       {field.grants && field.grants.length > 0 ? (
-        <ul className="flex flex-wrap items-center gap-1.5" data-field-grants={field.name} aria-label={`${field.label} access`}>
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label={`${field.label} access`}>
           {field.grants.map((grant) => (
             <li key={grant}>
               <StateChip tone="neutral" label={grant} glyph={<KeyRound className="size-3" />} subject={`access:${field.name}`} />

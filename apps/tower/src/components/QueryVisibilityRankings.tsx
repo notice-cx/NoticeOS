@@ -213,7 +213,7 @@ export function QueryVisibilityRankings({
       </div>
 
       {trends === null || decisions.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground" data-query-decisions-empty>
+        <p className="mt-4 text-sm text-muted-foreground">
           Needs two Search Console weeks or a DataForSEO snapshot
         </p>
       ) : (
@@ -324,7 +324,6 @@ function SourceWindow({
       className={cn(label === "Bing" && "text-search-bing")}
       title={`Exact periods: ${exactWindows}`}
       aria-label={`${label}: ${comparisonLabel}. Exact periods: ${exactWindows}`}
-      data-query-window={label}
     >
       {label === "Google + Bing" ? (
         <>
@@ -492,7 +491,7 @@ function DecisionRow({
   // What the evidence says, then what to do: one line the operator acts on
   // without opening the row.
   const verdict = (
-    <span className="block text-xs leading-snug" data-query-decision-verdict>
+    <span className="block text-xs leading-snug">
       <span className={cn("font-medium", colors.text)}>{assessment.label}</span>
       <span className="sr-only">: </span>
       <ArrowRight className="mx-1 inline size-3 align-[-2px] text-muted-foreground" aria-hidden />
@@ -669,7 +668,7 @@ function DecisionRow({
         className="order-4 min-w-0 border-l-2 border-border pl-2.5 lg:order-none"
       >
         <MobileCellLabel>Next step</MobileCellLabel>
-        <p className="mb-2 text-sm leading-snug text-foreground" data-query-decision-action>
+        <p className="mb-2 text-sm leading-snug text-foreground">
           {assessment.action}
         </p>
         {actions}
@@ -685,7 +684,7 @@ function QueryRowValue({ row }: { row: UnifiedQueryRow }) {
   const observed = row.google ?? row.bing;
   if (observed) {
     return (
-      <span className="shrink-0 text-right" data-decision-value="impressions">
+      <span className="shrink-0 text-right">
         <span className="block text-[13px] font-semibold tabular-nums text-foreground">
           {formatInt(observed.currentImpressions)}
         </span>
@@ -697,7 +696,7 @@ function QueryRowValue({ row }: { row: UnifiedQueryRow }) {
   }
   if (row.dataforseo?.organicPosition !== null && row.dataforseo !== null) {
     return (
-      <span className="shrink-0 text-right" data-decision-value="position">
+      <span className="shrink-0 text-right">
         <span className="block text-[13px] font-semibold tabular-nums text-foreground">
           {organicPositionLabel(row.dataforseo.organicPosition)}
         </span>

@@ -482,7 +482,7 @@ export function WallEditRoute() {
             <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={disabled} onClick={() => start(wallFullComposition(state.layout), "the full Wall layout")}>Use full Wall layout</Button>
           </nav>
           <WallTvPresets key={presetReset} value={tvPreview} onChange={value => dispatch({ type: "tv-preview", value })} onValidityChange={setPresetFieldsValid} disabled={disabled} />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-wall-transparency-control>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <Button type="button" size="sm" variant="outline" role="switch" aria-label="Tile backgrounds and borders" aria-checked={state.layout.tileSurfaces !== false} disabled={disabled} onClick={() => dispatch({ type: "surfaces", value: state.layout.tileSurfaces === false })}>Tile backgrounds and borders: {state.layout.tileSurfaces === false ? "Off" : "On"}</Button>
             <label htmlFor="wall-tile-transparency" className="font-medium">Tile transparency</label>
             <span className="text-xs text-muted-foreground" aria-hidden>Opaque</span>
@@ -509,7 +509,7 @@ export function WallEditRoute() {
             <span className="text-xs text-muted-foreground" aria-hidden>Transparent</span>
             <output htmlFor="wall-tile-transparency" className="w-10 tabular-nums">{state.layout.tileTransparency ?? 0}%</output>
           </div>
-          {!rowFocused && portfolioFit && portfolioFit.visible < portfolioFit.total ? <p className="text-sm text-amber-600 dark:text-amber-400" data-wall-portfolio-fit>{portfolioFit.visible} of {portfolioFit.total} asset rows fit. Use the full Wall layout to give Portfolio more room, or adjust the section dividers.</p> : null}
+          {!rowFocused && portfolioFit && portfolioFit.visible < portfolioFit.total ? <p className="text-sm text-amber-600 dark:text-amber-400">{portfolioFit.visible} of {portfolioFit.total} asset rows fit. Use the full Wall layout to give Portfolio more room, or adjust the section dividers.</p> : null}
           <div className={rowFocused ? "grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start" : "flex min-w-0 flex-col gap-4"} data-wall-editor>
             {rowFocused ? <WallMetricFocus
               widget={metricWidget}

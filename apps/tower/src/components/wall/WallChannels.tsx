@@ -152,17 +152,17 @@ export function WallChannels({ assets }: { assets: readonly AssetCard[] }) {
   const at = drop && drop.steps.length > 2 ? wallDropIndex(drop) : null;
   const top = Math.max(0, ...(channels?.rows.map((row) => row.share) ?? []));
   return (
-    <section aria-label="Visitors by channel" className="flex h-full min-h-0 min-w-0 flex-col gap-3" data-wall-channels={channels ? "bars" : "calm"}>
+    <section aria-label="Visitors by channel" className="flex h-full min-h-0 min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className={eyebrow}>Visitors by channel</h2>
         {channels ? (
-          <span className="text-wall-micro tabular-nums text-muted-foreground" data-wall-channels-total="">
+          <span className="text-wall-micro tabular-nums text-muted-foreground">
             {formatInt(channels.total)} visits
           </span>
         ) : null}
       </div>
       {channels === null || channels.rows.length === 0 ? (
-        <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground" data-wall-channels-calm="">
+        <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground">
           <Signpost className="size-6 shrink-0" aria-hidden />
           No channel split yet
         </div>

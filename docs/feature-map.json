@@ -193,9 +193,7 @@
         "command": "pnpm tower:verify /wall",
         "path": "/wall",
         "journeys": [
-          "apps/tower/e2e/wall-feed-density/journeys.spec.ts",
-          "apps/tower/e2e/wall-layout/journeys.spec.ts",
-          "apps/tower/e2e/wall-tv-presets/journeys.spec.ts"
+          "apps/tower/e2e/wall.spec.ts"
         ]
       }
     }

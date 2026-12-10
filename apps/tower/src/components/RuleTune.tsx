@@ -316,7 +316,7 @@ export function RuleTunePanel({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-1" data-rule-tune-replay>
+      <div className="flex flex-col gap-1">
         <span className="truncate text-sm font-semibold text-foreground">
           Replay · {asset}
           {metric ? ` · ${metric}` : ""}

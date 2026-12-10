@@ -75,7 +75,6 @@ export function TuneRate({
         // Fired, none settled: an empty track would read as a measured 0%.
         <p
           className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
-          data-tune-rate-state="unsettled"
         >
           <CircleDashed className="size-3.5 shrink-0" aria-hidden />
           {fired} · none settled yet
@@ -137,7 +136,6 @@ export function TuneRate({
       {stat.tunedOpen > 0 ? (
         <p
           className="text-[11px] leading-snug tabular-nums text-muted-foreground"
-          data-tune-rate-pending
         >
           +{stat.tunedOpen} tuned, not settled
         </p>
@@ -296,7 +294,6 @@ export function TuneProposal({
             if (remember) writeDeclined(preferences, facts.ruleId, signature);
             setJustDeclined(signature);
           }}
-          data-tune-proposal-decline
         >
           Keep it as it is
         </Button>

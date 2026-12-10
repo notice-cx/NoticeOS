@@ -59,7 +59,7 @@ function ArchiveConfirm({
           </li>
         ))}
       </ul>
-      <span data-archive-keeps>
+      <span>
         <StateChip
           tone="affirmative"
           glyph={<Check className="size-3" aria-hidden />}

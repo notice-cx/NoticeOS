@@ -29,7 +29,7 @@ concurrency:
 # the public demo's suites against its own Ntasks. Each gate runs once per
 # lane, in one job; `build` is the verdict branch protection requires. A job installs only what its own
 # suites start: PostgreSQL 18, Chromium in the two browser jobs, and the
-# demo's pinned Ntasks in the demo-ntasks job (scripts/ci-contract.test.mjs). Each job stops after 30 minutes: an install
+# demo's pinned Ntasks in the demo-ntasks job. Each job stops after 30 minutes: an install
 # stuck on a package mirror once held a runner for six hours.
 jobs:
   # Which jobs this run needs, as JSON by job name. The full lane needs every

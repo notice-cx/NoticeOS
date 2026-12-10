@@ -32,7 +32,7 @@ export function WallFactory({ week }: { week: AgentsWeek }) {
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className={eyebrow}>The agents · this week</h2>
         {week.watching > 0 ? (
-          <span className="text-wall-micro tabular-nums text-muted-foreground" data-wall-factory-watching="">
+          <span className="text-wall-micro tabular-nums text-muted-foreground">
             {formatInt(week.watching)} being watched
           </span>
         ) : null}
@@ -55,7 +55,7 @@ export function WallFactory({ week }: { week: AgentsWeek }) {
           })}
         </div>
         {week.latest.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground" data-wall-factory-calm="">
+          <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground">
             <Bot className="size-6 shrink-0" aria-hidden />
             Nothing finished yet
           </div>

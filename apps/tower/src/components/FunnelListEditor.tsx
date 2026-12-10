@@ -136,7 +136,7 @@ export function FunnelListEditor({
 
   if (readOnly) {
     return (
-      <section className="flex flex-col gap-2 py-3" aria-labelledby={headingId} data-funnel-editor={assetId}>
+      <section className="flex flex-col gap-2 py-3" aria-labelledby={headingId}>
         <h4 id={headingId} className="text-sm font-medium text-foreground">
           {label}
         </h4>
@@ -184,7 +184,7 @@ export function FunnelListEditor({
 
   const disabled = saving;
   return (
-    <section className="flex flex-col gap-3 py-3" aria-labelledby={headingId} data-funnel-editor={assetId}>
+    <section className="flex flex-col gap-3 py-3" aria-labelledby={headingId}>
       <div className="flex flex-col gap-0.5">
         <h4 id={headingId} className="text-sm font-medium text-foreground">
           {label}
@@ -298,7 +298,6 @@ export function FunnelListEditor({
                       disabled={disabled || stepIndex === funnel.steps.length - 1}
                       aria-label={`Move step ${stepIndex + 1} down`}
                       onClick={() => moveStep(index, stepIndex, stepIndex + 1)}
-                      data-funnel-step-down
                     >
                       <ArrowDown aria-hidden />
                     </Button>
@@ -374,7 +373,7 @@ export function FunnelListEditor({
         ) : null}
       </div>
       {changed && problem !== null ? (
-        <p className="text-xs text-error" role="alert" data-funnel-problem>
+        <p className="text-xs text-error" role="alert">
           {problem}
         </p>
       ) : null}
@@ -465,7 +464,7 @@ function PickedFunnels({
         ? { state: "refused", refusal: outcome.refusal }
         : { state: "idle" };
   return (
-    <section className="flex flex-col gap-2 py-3" aria-labelledby={headingId} data-funnel-editor={assetId} data-funnel-mode="picked">
+    <section className="flex flex-col gap-2 py-3" aria-labelledby={headingId}>
       <div className="flex flex-wrap items-center gap-2">
         <h4 id={headingId} className="text-sm font-medium text-foreground">
           {label}

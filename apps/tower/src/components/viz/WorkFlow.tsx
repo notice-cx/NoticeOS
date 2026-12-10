@@ -103,7 +103,7 @@ export function WorkWeekChip({ move, against, added = null, className }: {
   const level = move.by === 0;
   const meaning = level ? `Level with ${against}` : `${formatInt(Math.abs(move.by))} ${move.by > 0 ? "more" : "fewer"} than ${against}`;
   return (
-    <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5 text-xs tabular-nums", className)} data-week-move={move.verdict}>
+    <span className={cn("inline-flex flex-wrap items-baseline gap-x-1.5 text-xs tabular-nums", className)}>
       {/* A level week is said in words: a dash beside a zero reads as minus. */}
       <DeltaChip value={move.by} render={(size) => (level ? "level" : formatInt(size))} tone={tone} meaning={meaning} className="text-xs font-semibold" />
       <span className="text-muted-foreground">{level ? "with" : "vs"} {against}</span>
@@ -156,7 +156,7 @@ export function WorkFlow({ rows, waiting = null, weeks = null, title = "Work", a
 
   return (
     <section aria-label={title} data-work-flow="" className={cn("@container flex min-w-0 flex-col", compact ? "gap-2" : "gap-4", className)}>
-      <div className={cn(band ? "flex flex-col gap-2 @7xl:flex-row @7xl:items-start @7xl:justify-between @7xl:gap-x-10" : "contents")} data-work-band={band ? "" : undefined}>
+      <div className={cn(band ? "flex flex-col gap-2 @7xl:flex-row @7xl:items-start @7xl:justify-between @7xl:gap-x-10" : "contents")}>
         <header className={cn("flex flex-wrap items-baseline justify-between gap-3", band && "@7xl:shrink-0 @7xl:flex-col @7xl:items-start @7xl:gap-1")}>
           <h2 className={cn("m-0", headingClassName ?? eyebrowClass)}>{title}</h2>
           {action}
@@ -191,7 +191,7 @@ export function WorkFlow({ rows, waiting = null, weeks = null, title = "Work", a
           last week stood by today marked, last week's whole done the end of
           the ruled track. On a fixed-height screen its words sit beside it. */}
       {figures && lastWeek !== null ? (
-        <div data-work-weeks="">
+        <div>
           <PaceBar
             value={total.done}
             label="Done this week"
@@ -243,7 +243,7 @@ export function WorkFlow({ rows, waiting = null, weeks = null, title = "Work", a
                 <span className="flex h-full w-full flex-col items-end justify-center gap-0.5">
                   <span className={cn("viz-grow-x viz-from-end rounded-s-sm bg-milestone/80", row.doneLastWeek != null ? "h-3" : "h-full")} style={{ width: share(row.done), "--viz-i": index } as CSSProperties} />
                   {row.doneLastWeek != null && row.doneLastWeek > 0 ? (
-                    <span data-work-last-week={row.doneLastWeek} className="viz-grow-x viz-from-end h-1.5 rounded-s-sm border border-dashed border-milestone/70" style={{ width: share(row.doneLastWeek), "--viz-i": index } as CSSProperties} />
+                    <span className="viz-grow-x viz-from-end h-1.5 rounded-s-sm border border-dashed border-milestone/70" style={{ width: share(row.doneLastWeek), "--viz-i": index } as CSSProperties} />
                   ) : null}
                 </span>
               </span>
@@ -308,13 +308,13 @@ function WaitingFigure({ waiting }: { waiting: WorkWaiting | null }) {
 
 function Figure({ label, icon, ink, condition, compact = false, change, children }: { label: string; icon?: ReactNode; ink?: string; condition?: string; compact?: boolean; change?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-material-condition={condition} data-work-figure={label}>
+    <div className="flex min-w-0 flex-col gap-0.5" data-material-condition={condition}>
       <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", ink ?? "text-muted-foreground")}>
         {icon}
         {label}
       </span>
       {/* In the TV's one band the move sits on the figure's line. */}
-      <span className={cn("flex flex-col gap-0.5", compact && "@7xl:flex-row @7xl:items-baseline @7xl:gap-x-2.5 @7xl:whitespace-nowrap")} data-work-figure-value="">
+      <span className={cn("flex flex-col gap-0.5", compact && "@7xl:flex-row @7xl:items-baseline @7xl:gap-x-2.5 @7xl:whitespace-nowrap")}>
         <span className={cn("text-figure-sm tabular-nums", ink ?? "text-foreground")}>{children}</span>
         {change}
       </span>

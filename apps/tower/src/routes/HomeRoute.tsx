@@ -160,7 +160,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     <div className="@container flex flex-col gap-5" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
       <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={data.assets}
         refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
-      <div className="grid gap-5 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0" data-home-layout="grid">
+      <div className="grid gap-5 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
             <MoneyHero money={money} yesterday={yesterdayTotal(data.assets, nowMs, data.osTimeZone)}

@@ -189,7 +189,6 @@ function TrafficLead({
   return (
     <section
       aria-labelledby={id}
-      data-traffic-window
       data-site-lead={source === "posthog" ? "posthog" : undefined}
       className="overflow-hidden rounded-xl border border-border bg-card"
     >
@@ -274,7 +273,7 @@ function RankingsLead({ snapshot, aside }: { snapshot: SearchIntelligenceSnapsho
  * estimate marker identifies adjusted boundaries. */
 function WeeklyChange({ weekly }: { weekly: WeeklyComparison }) {
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-weekly-change>
+    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       7 days vs the 7 before
       <DeltaChip
         value={weekly.change}

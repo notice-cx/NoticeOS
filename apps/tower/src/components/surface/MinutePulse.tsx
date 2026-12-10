@@ -61,8 +61,6 @@ export function MinutePulse({ minutes, size = "row", dimmed = false, className }
       shapeRendering="crispEdges"
       className={cn("block shrink-0 overflow-visible", dimmed ? "text-muted-foreground" : "text-traffic", className)}
       aria-hidden
-      data-minute-pulse={dimmed ? "dimmed" : "live"}
-      data-unread-minutes={minutes.filter((value) => value === null).length}
     >
       {minutes.map((value, index) => {
         if (value === null) return null;
@@ -77,7 +75,6 @@ export function MinutePulse({ minutes, size = "row", dimmed = false, className }
             strokeWidth={bar}
             strokeOpacity={opacity}
             className="chart-morph stroke-current"
-            data-minute-bar={recent ? "recent" : "earlier"}
             data-value={value}
           />
         );

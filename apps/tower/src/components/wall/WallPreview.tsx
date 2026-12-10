@@ -465,11 +465,8 @@ export function WallPreview({
           data-theme="dark"
           data-wall-preview
           data-wall-preview-scale={scale.toFixed(3)}
-          data-wall-preview-fit-scale={fitScale.toFixed(6)}
           data-wall-preview-width={viewport.width}
           data-wall-preview-height={viewport.height}
-          data-wall-preview-content-height={projectedHeight}
-          data-wall-dragging={dragging ? "" : undefined}
         >
           <div className="relative overflow-hidden" style={{ width: `${viewport.width * fitScale}px`, height: `${projectedHeight}px` }}>
           <div
@@ -484,8 +481,6 @@ export function WallPreview({
             data-wall-compact={screen.compact || undefined}
             data-wall-small-insets={screen.viewportWidth < 768 || undefined}
             data-wall-scaled={screen.scale < 1 || undefined}
-            data-wall-logical-width={screen.width}
-            data-wall-logical-height={screen.height}
             style={
               {
                 width: `${screen.width}px`,
@@ -564,10 +559,10 @@ export function WallPreview({
           </div>
         </div>
       </div>
-      <p className="text-xs leading-snug text-muted-foreground" data-wall-preview-note>
+      <p className="text-xs leading-snug text-muted-foreground">
         <span className="tabular-nums">TV · {viewport.width}×{viewport.height}, scaled to fit</span>
         {onDrop && !disabled && scale >= CHROME_MIN_SCALE ? (
-          <span data-wall-preview-hint>
+          <span>
             {metricEditing ? " · Select a tile to edit. Drag a section by its grip to move it." : " · Drag a widget onto another’s edge to move it. Drag a handle between widgets to resize."}
           </span>
         ) : null}
@@ -617,7 +612,6 @@ function WallRowBand({ index, box }: { index: number; box: Box }) {
     <div
       ref={ref}
       aria-hidden
-      data-wall-row-band={index}
       className="absolute z-20"
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
     />
@@ -722,8 +716,6 @@ function WallStageWidget({
       aria-keyshortcuts={onMove ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" : undefined}
       data-wall-edit-widget={widgetId}
       data-selected={selected ? "" : undefined}
-      data-flash={flash ? "" : undefined}
-      data-too-small={small ?? undefined}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
       onFocus={() => onHover(true)}
@@ -751,7 +743,6 @@ function WallStageWidget({
         // so instead, and resizing or moving it clears it.
         <div
           className="pointer-events-none absolute inset-0 grid place-items-center bg-background/85"
-          data-wall-too-small-note
         >
           <span
             className="rounded-md border border-warn bg-card px-3 py-1.5 text-center text-sm font-medium text-warn"

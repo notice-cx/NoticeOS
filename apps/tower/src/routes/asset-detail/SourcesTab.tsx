@@ -339,12 +339,12 @@ function LaneRow({
   // connects there, else the provider's own page.
   const fix = canEdit && kind === "failing" && spec ? (
     !central && connectsInPanel(spec) && onConnect ? (
-      <Button type="button" size="sm" variant="outline" onClick={() => onConnect(spec.id)} aria-label={`Fix ${providerName(spec)}`} data-source-fix={catalog.id}>
+      <Button type="button" size="sm" variant="outline" onClick={() => onConnect(spec.id)} aria-label={`Fix ${providerName(spec)}`}>
         Fix
       </Button>
     ) : (
       <Button asChild size="sm" variant="outline">
-        <Link to={central ? connectHref(spec.id, asset) : `/integrations?provider=${spec.id}`} aria-label={`Fix ${providerName(spec)}`} data-source-fix={catalog.id}>Fix</Link>
+        <Link to={central ? connectHref(spec.id, asset) : `/integrations?provider=${spec.id}`} aria-label={`Fix ${providerName(spec)}`}>Fix</Link>
       </Button>
     )
   ) : undefined;
@@ -417,7 +417,7 @@ function UptimeCheck({ evidence, nowMs }: { evidence: IntegrationEvidence; nowMs
   // No proof on an answer that is not Down: the OS could not reach the network.
   const offline = !down && evidence.verification === undefined;
   return (
-    <span className={cn("tabular-nums", down && "text-error")} data-uptime-check>
+    <span className={cn("tabular-nums", down && "text-error")}>
       {down ? `${evidence.detail} · checked ${age} ago`
         : offline ? `offline ${age} ago`
           : evidence.detail ? `checked ${age} ago · ${evidence.detail}` : `checked ${age} ago`}
@@ -736,7 +736,7 @@ function PageSpeedTile({ speed, nowMs }: { speed: HygienePageSpeed | null; nowMs
         <span className="mt-2 block text-xs text-muted-foreground">Too few Chrome visits to measure</span>
       ) : (
         <>
-          <ul className="mt-2 flex flex-col gap-1" data-hygiene-vitals>
+          <ul className="mt-2 flex flex-col gap-1">
             {VITAL_ROWS.map(({ metric, label, format }) => {
               const value = vitals[metric];
               const rating = value === null ? null : vitalRating(metric, value);
@@ -812,7 +812,7 @@ function SiteHealthSection({
               No robots.txt to resolve — nothing is claimed about any crawler.
             </span>
           ) : (
-            <ul className="mt-2 flex flex-col gap-1" data-hygiene-bots>
+            <ul className="mt-2 flex flex-col gap-1">
               {hygiene.bots.map((bot) => (
                 <li
                   key={bot.bot}

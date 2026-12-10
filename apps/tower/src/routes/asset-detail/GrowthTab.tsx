@@ -245,7 +245,7 @@ function PanelSummary({
         <PanelRanks panel={panel} />
         <div className="flex min-w-0 flex-col gap-4">
           <PanelOverviews panel={panel} />
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-border/60 pt-3 text-xs text-muted-foreground" data-best-move="">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-border/60 pt-3 text-xs text-muted-foreground">
             <span>Closest to the next tier</span>
             {move === null ? (
               <span>nothing within reach</span>
@@ -341,7 +341,7 @@ function ProductUse({ snapshot }: { snapshot: ProductUseSnapshot | null }) {
       <div className={cn("@container grid gap-x-8 gap-y-5 rounded-xl bg-card p-5 ring-1 ring-inset ring-border", comparisons.length > 0 && "@3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
         <ul className="m-0 grid list-none gap-2.5 p-0" aria-label="People who took each action">
           {ranked.map((metric, index) => (
-            <li key={metric.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @lg:grid-cols-[minmax(7rem,12rem)_minmax(0,1fr)_minmax(6rem,auto)]" data-product-action={metric.key}>
+            <li key={metric.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @lg:grid-cols-[minmax(7rem,12rem)_minmax(0,1fr)_minmax(6rem,auto)]">
               <span className="min-w-0 text-xs text-foreground">{metric.label}</span>
               <span aria-hidden className={cn("col-span-2 row-start-2 h-2 overflow-hidden rounded-full @lg:col-span-1 @lg:row-start-auto", metric.users === null ? "text-muted-foreground/50 viz-hatch" : "bg-viz-track")}>
                 {metric.users ? (

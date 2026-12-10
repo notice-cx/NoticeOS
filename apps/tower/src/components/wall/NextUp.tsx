@@ -193,7 +193,7 @@ export function NextUp({ next, operator, assets, workAssets, hidden, nowMs }: Ne
           ) : (
             <ol className="m-0 flex min-w-0 list-none flex-col gap-3 p-0">
               {working.map((row) => (
-                <li key={row.id} data-next-working={row.id} data-next-urgent={row.urgent ? "" : undefined}>
+                <li key={row.id} data-next-working={row.id}>
                   <Link to={taskPath(row.id)} className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3", taskLink)}>
                     {row.urgent ? (
                       <Zap className="size-5 shrink-0 text-urgent" role="img" aria-label="Urgent" />

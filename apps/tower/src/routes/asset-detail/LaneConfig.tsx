@@ -98,7 +98,7 @@ function DataForSeoMarketField({ asset, mapping }: { asset: string; mapping: Ass
         ? { state: "refused", refusal: outcome.refusal }
         : { state: "idle" };
   return (
-    <div className="flex flex-wrap items-center gap-2 py-1" data-lane-market={asset}>
+    <div className="flex flex-wrap items-center gap-2 py-1">
       <select
         aria-label="Market"
         className={cn(fieldClass, "h-11 max-w-full sm:h-9")}
@@ -138,7 +138,7 @@ function LaneMappingField({ asset, laneId, name, value }: {
         format={(entry) => entry === "" || entry === null ? "not set" : String(entry)}
         control={control} makeOp={(next) => laneFieldOp(asset, laneId, name, value, next)} slug={slug} />
       {value !== null && !field.required ? <Button type="button" size="sm" variant="ghost" disabled={removing}
-        data-lane-mapping-remove={`${laneId}-${name}`} onClick={() => {
+ onClick={() => {
           setRemoving(true);
           void save({ ops: [laneFieldUnsetOp(asset, laneId, name, value)], label: field.label, slug })
             .finally(() => setRemoving(false));
@@ -304,7 +304,7 @@ export function NotApplicableLanes({
               <span className="text-sm font-medium text-foreground">{l.catalog.label}</span>
               <IntegrationStateChip state={l.cell.effective} subject={`source:${asset}:${l.cell.laneId}`} />
             </div>
-            <div className="min-w-0 text-xs text-muted-foreground" data-lane-na-why={l.cell.laneId}>
+            <div className="min-w-0 text-xs text-muted-foreground">
               {notApplicableWhy(l, asset, isOs)}
             </div>
           </div>
