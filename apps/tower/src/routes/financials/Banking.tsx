@@ -13,7 +13,7 @@ export function Banking({ data }: { data: BankingPayload }) {
   const available = active.reduce((sum, account) => sum + BigInt(account.availableMinor), 0n);
   const safe = available >= -BigInt(Number.MAX_SAFE_INTEGER) && available <= BigInt(Number.MAX_SAFE_INTEGER);
   return (
-    <section aria-label="Mercury banking" className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4" data-banking>
+    <section aria-label="Mercury banking" className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <SectionLabel title="Mercury · Deposit accounts" />
         <Link to="/integrations" className="text-sm underline underline-offset-4">Manage connection</Link>

@@ -473,7 +473,7 @@ export function FlowGraph({
       data-direction={resolved}
       className={cn("relative m-0 w-full", className)}
     >
-      <svg aria-hidden data-flow-edges className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
         {plan.edges.map((e) => (
           <EdgeMark key={e.key} edge={e} route={routes.get(e.key) ?? null} fill={cut.fill} />
         ))}
@@ -491,7 +491,6 @@ export function FlowGraph({
         {plan.layers.map((layer, column) => (
           <div
             key={column}
-            data-flow-column={column}
             className={horizontal ? "flex min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-3 *:max-w-72" : "flex flex-col gap-3"}
           >
             {layer.map((node) => (
@@ -568,7 +567,7 @@ export function FlowEdgePath({ state, route, fill = SURFACE.card.fill, breakMark
         <path d={route.d} fill="none" className="stroke-error" strokeWidth={1.75} strokeDasharray="5 4" strokeLinecap="round" />
         <path d={route.arrow} className="fill-error" />
         {breakMark ? (
-          <g transform={`translate(${pt(route.mid)})`} data-flow-break>
+          <g transform={`translate(${pt(route.mid)})`}>
             <circle r={6.5} strokeWidth={1.5} className={cn(fill, "stroke-error")} />
             <path d="M-2.3 -2.3 L2.3 2.3 M2.3 -2.3 L-2.3 2.3" strokeWidth={1.75} strokeLinecap="round" className="stroke-error" />
           </g>
@@ -628,7 +627,7 @@ function NodeCard({ node, nowMs, column, grow, dense, register }: { node: FlowNo
         <span className={cn("min-w-0 flex-1 break-words text-sm font-medium", dense ? "leading-tight" : "leading-snug", node.state === "absent" && "text-muted-foreground")} title={node.label}>{node.label}</span>
         {ageText ? <span aria-hidden data-flow-age className={AGE_BADGE[node.state]}>{ageText}</span> : null}
         {dense ? (
-          <span className={cn("flex shrink-0 items-center", spec.ink)} data-flow-state-word title={word}>
+          <span className={cn("flex shrink-0 items-center", spec.ink)} title={word}>
             <StateGlyph state={node.state} />
             <span className="sr-only">{word}{ageText ? `, for ${ageText}` : ""}</span>
           </span>
@@ -643,7 +642,7 @@ function NodeCard({ node, nowMs, column, grow, dense, register }: { node: FlowNo
         <>
           {node.value ? <span className="mt-0.5 break-words text-figure-sm tabular-nums">{node.value}</span> : null}
           {node.caption ? <span className="text-xs text-muted-foreground">{node.caption}</span> : null}
-          <span className={cn("mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs font-medium", spec.ink)} data-flow-state-word>
+          <span className={cn("mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs font-medium", spec.ink)}>
             <StateGlyph state={node.state} />
             <span>{word}</span>
             {ageText ? <span className="sr-only">{`, for ${ageText}`}</span> : null}

@@ -15,8 +15,7 @@
 // db/, or to a path no rule knows, runs every PR-lane job. The demo's Ntasks
 // suites run in the full lane only: the merge queue catches a break of them
 // before the change lands. The root script suite always runs: it reads every tracked
-// Markdown file (product-name.test.mjs, grep-visible.test.mjs,
-// docs-index.test.mjs), and a change to a file a test reads runs that test.
+// Markdown file (product-name.test.mjs, grep-visible.test.mjs), and a change to a file a test reads runs that test.
 // So a pull request that changes only documentation runs it alone; the docs
 // workflow builds the site.
 //

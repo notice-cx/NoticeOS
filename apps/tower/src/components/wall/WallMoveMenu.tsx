@@ -113,7 +113,6 @@ export function WallMoveMenu({
             disabled={disabled}
             // The press also selects the widget (it bubbles to its frame), so
             // its toolbar stays drawn while focus is in the menu.
-            data-wall-move-trigger={widgetId}
           >
             <Move className="size-4" />
           </Button>
@@ -124,7 +123,6 @@ export function WallMoveMenu({
             size="sm"
             aria-haspopup="menu"
             disabled={disabled}
-            data-wall-move-trigger={widgetId}
           >
             <Move className="size-4" />
             Move {label}

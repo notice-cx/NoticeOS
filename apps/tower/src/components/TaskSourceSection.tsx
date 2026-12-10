@@ -54,7 +54,7 @@ export function TaskSourceSection() {
 /** An installation with no task service connected: its one step to having tasks. */
 export function ConnectNtasks() {
   return (
-    <div className="rounded-xl border border-border bg-card p-4" data-connect-ntasks>
+    <div className="rounded-xl border border-border bg-card p-4">
       <EmptyState
         title="Connect Ntasks"
         hint={

@@ -57,7 +57,7 @@ export function ProviderMappings({ provider, googleFallbacks, payload, preselect
       .map((lane) => googleListingGrant(lane, discovery, "select Reload list")).filter((grant) => grant !== null)
     : [];
   return (
-    <section className="grid gap-3" aria-label="Asset mappings" data-provider-mappings={provider}>
+    <section className="grid gap-3" aria-label="Asset mappings">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Asset mappings</h3>
         <Button type="button" variant="outline" size="sm" onClick={onRetry} aria-busy={loading}>Reload list</Button>
@@ -71,7 +71,7 @@ export function ProviderMappings({ provider, googleFallbacks, payload, preselect
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Add an asset to create a mapping.</p> : (
         <ul className="m-0 grid min-w-0 list-none divide-y divide-border rounded-lg border border-border p-0">
           {rows.map((row) => (
-            <li key={row.asset.id} data-mapping-asset={row.asset.id} className="min-w-0 space-y-2 p-3">
+            <li key={row.asset.id} className="min-w-0 space-y-2 p-3">
               <h4 className="m-0 wrap-anywhere text-sm font-semibold">{row.asset.label}</h4>
               <div className={cn("grid min-w-0 gap-3", provider === "google" && "sm:grid-cols-2")}>
                 {lanes.map((lane) => (

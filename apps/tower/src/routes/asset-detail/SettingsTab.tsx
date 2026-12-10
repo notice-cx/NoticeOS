@@ -316,7 +316,6 @@ function OwningEntity({ asset }: { asset: AssetInfo }) {
             <Link
               to="/settings#entities"
               className="inline-flex min-h-11 items-center gap-1 text-foreground underline-offset-4 hover:underline sm:min-h-0"
-              data-owner-declare
             >
               Add an owner
               <ArrowRight aria-hidden className="size-3 text-muted-foreground" />
@@ -474,7 +473,6 @@ function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: A
                 <Link
                   to="/settings#data-collection"
                   className="inline-flex min-h-11 items-center gap-1 tabular-nums text-foreground underline-offset-4 hover:underline sm:min-h-0"
-                  data-wiring-schedule={wiring.schedule.job}
                 >
                   {wiring.schedule.enabled
                     ? scheduleLabel(wiring.schedule.cron, scheduleTimezone(wiring.schedule))
@@ -550,7 +548,7 @@ function WiringHealth({ wiring, nowMs }: { wiring: Wiring; nowMs: number }) {
       <KnobRow
         label="Freshness alerts"
         value={
-          <span className="inline-flex items-center gap-2" data-freshness-alerts="none">
+          <span className="inline-flex items-center gap-2">
             <SeverityDot severity={null} />
             None open
           </span>
@@ -808,7 +806,7 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
 
   if (!open) {
     return (
-      <div className="flex flex-wrap items-center gap-2" data-collect-now>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           size="sm"
@@ -832,7 +830,7 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
   const estimateUsd = last?.costUsd ?? null;
   const overCap = budget !== undefined && budget.availableUsd < MAX_REPORT_COST_USD;
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/40 p-3" data-collect-now data-collect-estimate>
+    <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/40 p-3" data-collect-estimate>
       {spend && budget ? (
         <>
           <Meter

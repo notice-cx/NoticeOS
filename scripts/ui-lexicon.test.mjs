@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { commentsBlanked, coveredByPhrase, sourceFiles, stringValues, withoutComments } from './test/shipped-copy.mjs';
-import { extractVisibleStrings, loadTypeScript } from './ux-gate.mjs';
+import { commentsBlanked, coveredByPhrase, extractVisibleStrings, loadTypeScript, sourceFiles, stringValues, withoutComments } from './test/shipped-copy.mjs';
 
 // The desk speaks plain English, and a sweep is only true on the day it runs.
 //

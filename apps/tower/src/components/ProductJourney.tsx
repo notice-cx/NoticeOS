@@ -202,7 +202,6 @@ function FunnelPanel({ funnels }: { funnels: ProductFunnel[] }) {
     <section
       className="flex min-w-0 flex-col rounded-xl border border-border bg-card"
       aria-label="Funnels"
-      data-product-funnels
     >
       <SectionLabel
         title="Funnels"
@@ -542,7 +541,7 @@ function ChecksLine({ checks }: { checks: ProductCheck[] }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-product-checks>
       {checks.map((check) => (
-        <span key={check.key} className="inline-flex items-center gap-1" data-product-check={check.state}>
+        <span key={check.key} className="inline-flex items-center gap-1">
           <span aria-hidden className="font-semibold">
             {CHECK_GLYPH[check.state]}
           </span>
@@ -598,7 +597,7 @@ function ErrorOrigin({ hasSourceFile, subject }: { hasSourceFile: boolean | null
 /** The one thing to do about a row, as an imperative behind an arrow. */
 function NextStep({ children }: { children: string }) {
   return (
-    <span className="flex items-center gap-1.5 text-foreground" data-product-next-step>
+    <span className="flex items-center gap-1.5 text-foreground">
       <ArrowRight className="size-3.5 shrink-0" aria-hidden />
       {children}
     </span>

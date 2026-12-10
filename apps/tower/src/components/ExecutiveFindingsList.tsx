@@ -359,7 +359,7 @@ function FindingGroups({
     else groups.push({ key, items: [{ insight, rank: index + 1 }] });
   });
   return (
-    <div className="flex flex-col gap-3" data-finding-groups>
+    <div className="flex flex-col gap-3">
       {groups.map((group) => {
         const label =
           group.key === "marked"

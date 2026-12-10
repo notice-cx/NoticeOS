@@ -257,7 +257,6 @@ export function Sidebar({
             {...intent(TV_EDIT_ITEM.to)}
             aria-label={TV_EDIT_ITEM.label}
             title={compact ? undefined : TV_EDIT_ITEM.label}
-            data-tv-edit
             className={({ isActive }) =>
               cn(
                 "flex shrink-0 items-center justify-center rounded-md p-1.5 outline-none max-md:size-11 focus-visible:ring-2 focus-visible:ring-ring",

@@ -136,7 +136,7 @@ export function SiteArrange({
   }, [disabled]);
 
   return (
-    <div className={cn("flex flex-col gap-2", className)} data-site-arrange>
+    <div className={cn("flex flex-col gap-2", className)}>
       {disabled && statesReadOnly ? (
         <p className="m-0 text-xs leading-snug text-muted-foreground" data-site-arrange-locked>
           {disabledReason ?? CONFIG_READ_ONLY_FALLBACK}
@@ -215,7 +215,6 @@ function SiteArrangeRow({
     <li
       ref={rowRef}
       data-site-arrange-row={site.id}
-      data-lifted={lifted ? "" : undefined}
       className={cn(
         "relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-2 py-2 last:border-b-0 sm:flex-nowrap",
         lifted && "opacity-40",
@@ -332,8 +331,6 @@ export function ShownOnSwitches({
             disabled={disabled || pending || isRetired(site.status)}
             onClick={() => onSwitch(site, surface, !on)}
             className={cn(pillChoiceClass, pillChoiceStateClass(on), "disabled:opacity-60 max-sm:px-1.5")}
-            data-shown-on={surface}
-            data-on={on ? "" : undefined}
           >
             {on ? <Check aria-hidden className="size-3" /> : <EyeOff aria-hidden className="size-3" />}
             {SHOWN_ON_LABEL[surface]}

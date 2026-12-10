@@ -43,7 +43,7 @@ export function NtasksSignedInRoute() {
       {failure === null ? (
         <p className="m-0 text-sm text-muted-foreground" role="status" data-status-for="tasks:ntasks-sign-in">Signing in to Ntasks…</p>
       ) : (
-        <div className="flex flex-col items-start gap-2" data-ntasks-sign-in-failed>
+        <div className="flex flex-col items-start gap-2">
           <p className="m-0 text-sm text-destructive" role="alert">{failure}</p>
           <Link to="/tasks" className="text-sm font-medium text-foreground underline-offset-4 hover:underline">Back to Tasks</Link>
         </div>

@@ -24,7 +24,7 @@ export function AgentsRoute() {
   const read = useAgentWork();
   const needsNtasks = useNeedsNtasks();
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6" data-agents-page="">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
       <PageHeader title="Agents" />
       {!read.live ? (
         <div className={PANEL}><EmptyState title="Not available in the read-only snapshot" hint="Open Agents in the local NoticeOS." /></div>
@@ -70,7 +70,7 @@ function AgentsBoard({ work, broken, complete, failed }: {
       </div>
       <div className="flex flex-col gap-4">
         {work.velocity.weeks.some(week => week.total > 0) ? (
-          <section aria-label="Velocity" data-agent-velocity="" className={PANEL}>
+          <section aria-label="Velocity" className={PANEL}>
             <header className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className={cn("m-0", eyebrowClass)}>Velocity · tasks closed a week</h2>
               <span className="text-xs text-muted-foreground">{complete ? "last 8 weeks" : "last 8 weeks · incomplete read"}</span>

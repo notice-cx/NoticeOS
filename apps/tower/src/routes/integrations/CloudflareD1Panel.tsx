@@ -57,7 +57,7 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
   }
   if (status.isPending) return <span className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" />Loading databases</span>;
   if (status.isError) return <Button variant="outline" onClick={() => void status.refetch()}>Retry databases</Button>;
-  return <div className="flex flex-1 flex-col gap-4" data-d1-picker>
+  return <div className="flex flex-1 flex-col gap-4">
     {status.data.accountMismatch ? <span className="text-sm text-warn">Account changed · choose databases again</span> : null}
     {databases.length === 0 ? <span className="text-sm text-muted-foreground">No D1 databases</span> : <fieldset disabled={busy || !canSave} className="flex min-w-0 flex-col gap-3">
       <legend className="mb-3 text-sm font-medium">{nightly ? 'Nightly D1 backups' : 'D1 databases'}</legend>

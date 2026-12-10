@@ -98,7 +98,7 @@ export function MediavineSettings({ asset }: { asset: string }) {
             </select>
           </label>
           <Button disabled={busy || !writable || !siteId || holidayCalendar === (status.holidayCalendar ?? 'none')} onClick={() => void action(() => api.saveMediavineSettings({ asset, siteId, enabled: status.enabled, holidayCalendar }))}>Save forecast calendar</Button>
-          <div className="flex w-full flex-col gap-1" data-forecast-history>
+          <div className="flex w-full flex-col gap-1">
             <span className="flex items-center justify-between gap-2 text-xs"><span className="text-muted-foreground">Forecast history</span>
               {days >= FORECAST_DAYS
                 ? <StateChip label="Enough to forecast" tone="affirmative" glyph={<Check className="size-3" aria-hidden />} subject={`revenue:${asset}`} />

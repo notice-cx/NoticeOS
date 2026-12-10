@@ -415,7 +415,7 @@ function NoCountdown({ nowMs }: { nowMs: number }) {
   const { writable } = useConfigWritable();
 
   return (
-    <div className="flex flex-col gap-2" data-settings-no-countdown>
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-xs leading-snug text-muted-foreground">
           No countdown set.
@@ -484,7 +484,7 @@ function budgetVisual(
   }
   if (knob.key === "operator_rate_usd_per_min") {
     return (
-      <div className="flex items-baseline justify-between gap-2 text-xs" data-budget-rate>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="text-muted-foreground">Per hour</span>
         <span className="shrink-0 tabular-nums text-foreground">{formatUsd(knob.value * 60)}</span>
       </div>
@@ -643,7 +643,6 @@ function AlertRuleRecord() {
       {data.rules.length === 0 ? (
         <p
           className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
-          data-alert-rule-record-empty
         >
           <CircleDashed className="size-3.5 shrink-0" aria-hidden />
           No rule has fired
@@ -713,7 +712,7 @@ function AlertRulePreview({
 
   return (
     <div className="flex flex-col gap-2" data-alert-rule-preview>
-      <div role="group" aria-label="Replay against" className="flex flex-wrap items-center gap-1" data-replay-assets>
+      <div role="group" aria-label="Replay against" className="flex flex-wrap items-center gap-1">
         {assets.map((candidate) => (
           <button
             key={candidate.id}
@@ -743,7 +742,7 @@ function AlertRulePreview({
         ))}
       </div>
 
-      <div role="group" aria-label="Rule" className="flex flex-wrap items-center gap-1" data-replay-rules>
+      <div role="group" aria-label="Rule" className="flex flex-wrap items-center gap-1">
         {REPLAYABLE_RULES.map((rule) => (
           <button
             key={rule.id}
@@ -844,7 +843,7 @@ function alertRuleVisual(knob: KnobFact) {
           max={MAX_WINDOW_DAYS_LIMIT}
           ariaLabel="Longest window as a share of four weeks"
         />
-        <p className="mt-1.5 text-xs text-muted-foreground" data-rule-evidence>
+        <p className="mt-1.5 text-xs text-muted-foreground">
           Requires enough history and a drop outside the predicted range
         </p>
       </div>

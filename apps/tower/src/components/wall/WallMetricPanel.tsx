@@ -48,7 +48,7 @@ export function WallMetricPanel({ widget, selectedTileId, assets, disabled = fal
   const index = tile ? tiles.indexOf(tile) : -1;
   const editableSources = sources.filter(source => source !== "product-counts" || index === tiles.length - 1).filter(source => source !== "product-count" || tile?.source === "product-count").filter(source => source === tile?.source || !tiles.some(item => item.source === source));
 
-  return <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4" data-wall-metric-panel={widget.id} data-panel-layout={layout}>
+  return <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4" data-wall-metric-panel={widget.id}>
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2"><h2 className="truncate text-sm font-semibold">{tile?.title || spec?.label || "Row tiles"}</h2>{widget.type === "sites" ? <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">Shared · Portfolio</span> : null}</div>
       <div className="flex items-center gap-2"><Button type="button" variant="ghost" size="sm" onClick={onFocus}>{focused ? <ArrowLeft className="size-4" /> : <Expand className="size-4" />}{focused ? "Back to Wall" : "Focus on row"}</Button>{onSectionSettings ? <Button type="button" variant="ghost" size="sm" onClick={onSectionSettings}>Row settings</Button> : null}</div>

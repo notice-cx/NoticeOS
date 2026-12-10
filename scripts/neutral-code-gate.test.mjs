@@ -366,7 +366,7 @@ describe('it fails on a planted name', () => {
     // tests, frozen fixture config, generated declarations and README do not.
     assert.equal(isProductFile('scripts/os-up.mjs'), true);
     assert.equal(isProductFile('scripts/installation.mts'), true);
-    assert.equal(isProductFile('scripts/ux-gate.settings.json'), true);
+    assert.equal(isProductFile('scripts/settings.json'), true);
     assert.equal(isProductFile('scripts/os-up.test.mjs'), false);
     assert.equal(isProductFile('scripts/fixture-config/pull.json'), false);
     assert.equal(isProductFile('scripts/installation.d.mts'), false);

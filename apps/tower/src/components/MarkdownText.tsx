@@ -315,12 +315,11 @@ export function GuideText({ source }: { source: string }) {
   const sections = useMemo(() => guideSections(source), [source]);
   if (sections === null) return <MarkdownText source={source} />;
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-guide-sections="">
+    <div className="flex min-w-0 flex-col gap-4">
       {sections.map((section, index) => (
         <section
           key={`${section.label ?? "intro"}-${index}`}
           aria-label={section.label ?? undefined}
-          data-guide-section={section.label ?? ""}
           className={cn("flex min-w-0 flex-col gap-1", section.label && "border-l-2 border-border/80 pl-3")}
         >
           {section.label ? <h3 className={cn("m-0", eyebrowClass)}>{section.label}</h3> : null}
@@ -699,7 +698,7 @@ function image(markdown: string, literal: string, key: string): ReactNode {
   if (match === null || src === null) return <span key={key}>{literal}</span>;
   const alt = match[1] ?? "";
   return (
-    <figure key={key} className="m-0 flex min-w-0 flex-col gap-1" data-md-image="">
+    <figure key={key} className="m-0 flex min-w-0 flex-col gap-1">
       <img
         src={src}
         alt={alt}
@@ -727,7 +726,7 @@ function refs(text: string, keyPrefix: string, chips: Chips): ReactNode[] {
     const [whole, path, line, id] = match;
     if (id) {
       out.push(
-        <Link key={key} to={chips.taskHref(id)} data-task-ref={id}
+        <Link key={key} to={chips.taskHref(id)}
           className={cn(CHIP, "underline-offset-4 hover:bg-muted/70 hover:underline")}>
           {id}
         </Link>,

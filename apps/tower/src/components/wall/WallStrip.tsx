@@ -109,14 +109,14 @@ function meetingClockText(text: string, dayPeriod: string | null, dayPeriodFirst
   const after = text.slice(at + dayPeriod.length);
   return <>
     {dayPeriodFirst ? before : before.trimEnd()}
-    <span className={cn("text-wall-strip-label font-medium", dayPeriodFirst ? "mr-1.5" : "ml-1.5")} data-strip-meeting-period>{dayPeriod}</span>
+    <span className={cn("text-wall-strip-label font-medium", dayPeriodFirst ? "mr-1.5" : "ml-1.5")}>{dayPeriod}</span>
     {dayPeriodFirst ? after.trimStart() : after}
   </>;
 }
 
 function meetingDistanceText(text: string) {
   return text.split(/([hm])\b/u).map((part, index) => part === "h" || part === "m"
-    ? <span key={index} className="ml-1 text-wall-strip-label font-medium" data-strip-meeting-unit>{part.toUpperCase()}</span>
+    ? <span key={index} className="ml-1 text-wall-strip-label font-medium">{part.toUpperCase()}</span>
     : part);
 }
 
@@ -163,9 +163,9 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
     month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   }).format(new Date(version.committedAt)) : null;
   const heldCaption = heldSince !== null ? (
-    <span className="flex items-baseline gap-1.5 text-wall-strip-label text-muted-foreground tabular-nums" data-strip-held data-strip-meta>
+    <span className="flex items-baseline gap-1.5 text-wall-strip-label text-muted-foreground tabular-nums" data-strip-held>
       <ClockAlert className="size-4 shrink-0 self-center" aria-hidden />
-      <span data-strip-caption>Refreshed {formatAge(ageMs(nowMs, heldSince))} ago · reconnecting</span>
+      <span>Refreshed {formatAge(ageMs(nowMs, heldSince))} ago · reconnecting</span>
     </span>
   ) : null;
   const calendarCaption = calendarState ? (
@@ -174,7 +174,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
       data-strip-calendar-status={calendarState}
     >
       {calendarState === "partial" ? <ClockAlert className="size-4 shrink-0 self-center" aria-hidden /> : null}
-      <span data-strip-caption>{calendarState === "loading" ? "Loading events…"
+      <span>{calendarState === "loading" ? "Loading events…"
         : calendarState === "partial" ? "Some calendars unavailable"
         : calendarCheck ? "Calendar unavailable"
         : meeting !== null && meetings ? `Retrying automatically · cached ${formatAge(ageMs(nowMs, meetings.fetchedAt))} old`
@@ -205,65 +205,62 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
         className="wall-strip-widget wall-strip-brand rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         data-strip-home
       >
-        <span className="wall-strip-brand-primary" data-strip-primary data-strip-baseline="brand">
+        <span className="wall-strip-brand-primary">
           <BrandLockup size="text" className="text-wall-strip-brand! leading-[1.3]!" />
         </span>
         <span
           className="wall-strip-version text-wall-strip-label font-normal text-muted-foreground tabular-nums"
           title={version ? `Commit ${version.commit} · ${version.committedAt}${version.modified ? " · local edits" : ""}` : "Source commit unavailable"}
           data-strip-version
-          data-strip-meta
         >
-          {liveSource ? <><span data-strip-caption>DEV</span><span aria-hidden> · </span></> : null}
+          {liveSource ? <><span>DEV</span><span aria-hidden> · </span></> : null}
           {version ? <>
-            <span className="font-mono" data-strip-caption>{version.commit.slice(0, 7)}{version.modified && liveSource ? "*" : null}</span>
+            <span className="font-mono">{version.commit.slice(0, 7)}{version.modified && liveSource ? "*" : null}</span>
             <span aria-hidden> · </span>
-            <time dateTime={version.committedAt} data-strip-caption>{versionDate}</time>
-            {version.modified && !liveSource ? <span data-strip-caption> · local edits</span> : null}
-          </> : <span data-strip-caption>{release ? `Build ${release.slice(0, 7)}` : "Version unavailable"}</span>}
+            <time dateTime={version.committedAt}>{versionDate}</time>
+            {version.modified && !liveSource ? <span> · local edits</span> : null}
+          </> : <span>{release ? `Build ${release.slice(0, 7)}` : "Version unavailable"}</span>}
         </span>
       </a>
       {weather ? <WallWeather state={weather} unit={weatherUnit} /> : null}
       <div className="wall-strip-widget wall-strip-clock" data-strip-clock-group>
-        <span className="wall-strip-divider border-border/60" aria-hidden data-strip-separator />
+        <span className="wall-strip-divider border-border/60" aria-hidden />
         <time
           dateTime={new Date(nowMs).toISOString()}
           className="whitespace-nowrap text-wall-strip-time font-medium tracking-tight tabular-nums"
           data-strip-time
-          data-strip-baseline="time"
-          data-strip-primary
         >
           {clock.dayPeriodFirst ? dayPeriod : null}
           {clock.time}
           {clock.dayPeriodFirst ? null : dayPeriod}
         </time>
-        <span className="whitespace-nowrap text-wall-strip-label text-muted-foreground tabular-nums" data-strip-date data-strip-meta data-strip-baseline="date">
+        <span className="whitespace-nowrap text-wall-strip-label text-muted-foreground tabular-nums" data-strip-date>
           {stripDate(nowMs)}
         </span>
       </div>
       {hasAgenda ? <div className="wall-strip-widget wall-strip-agenda" data-strip-agenda>
-        <span className="wall-strip-divider border-border/60" aria-hidden data-strip-separator />
+        <span className="wall-strip-divider border-border/60" aria-hidden />
         {meeting !== null ? (
           meeting === "none-today" ? (
-            <span className="text-wall-strip-time font-medium text-muted-foreground" data-strip-meeting="none" data-strip-primary data-strip-baseline="meeting">{calendarState === "partial" ? "Calendar incomplete" : calendarState === "failed" || calendarState === "retrying" ? "No cached meetings today" : "No meetings today"}</span>
+            <span className="text-wall-strip-time font-medium text-muted-foreground" data-strip-meeting="none">{calendarState === "partial" ? "Calendar incomplete" : calendarState === "failed" || calendarState === "retrying" ? "No cached meetings today" : "No meetings today"}</span>
           ) : (
             <div className="wall-strip-meeting" data-strip-meeting>
-              <div className="wall-strip-meeting-primary min-w-0 text-wall-strip-time font-medium tracking-tight" data-strip-primary>
+              <div className="wall-strip-meeting-primary min-w-0 text-wall-strip-time font-medium tracking-tight">
                 <span className="whitespace-nowrap font-normal text-muted-foreground tabular-nums" data-strip-meeting-when>{meetingClockText(meeting.when, meeting.dayPeriod, meeting.dayPeriodFirst)}</span>
-                <span className="min-w-0 truncate" title={meeting.title} data-strip-meeting-title data-strip-baseline="meeting">{meeting.title}</span>
+                <span className="min-w-0 truncate" title={meeting.title} data-strip-meeting-title>{meeting.title}</span>
                 <span className="whitespace-nowrap font-normal text-muted-foreground tabular-nums" data-strip-meeting-distance>{meetingDistanceText(meeting.distance)}</span>
               </div>
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3" data-strip-meta>
-                {heldSince === null && !calendarState ? <span className="text-wall-strip-label text-muted-foreground" data-strip-meeting-cue data-strip-caption>{meeting.inProgress ? "Now" : "Up next"}</span> : null}
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                {heldSince === null && !calendarState ? <span className="text-wall-strip-label text-muted-foreground" data-strip-meeting-cue>{meeting.inProgress ? "Now" : "Up next"}</span> : null}
                 {calendarCaption}
                 {heldCaption}
                 {calendarAction}
               </div>
             </div>
           )
-        ) : calendarCheck ? <div data-strip-primary data-strip-baseline="meeting">{calendarAction}</div>
-          : <span className="text-wall-strip-time font-medium text-muted-foreground" data-strip-primary data-strip-baseline="meeting">{calendarState ? "Calendar" : "Reconnecting"}</span>}
-        {meeting === null || meeting === "none-today" ? <div className="flex min-w-0 flex-wrap items-baseline gap-x-3" data-strip-meta>
+        ) : calendarCheck ? <div>{calendarAction}</div>
+          : <span className="text-wall-strip-time font-medium text-muted-foreground">{calendarState ? "Calendar" : "Reconnecting"}</span>}
+        {meeting === null || meeting === "none-today" ? <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
           {calendarCaption}{heldCaption}{meeting === "none-today" ? calendarAction : null}
           {calendarCheck && meetings?.feedsConfigured === 0
             ? <span className="text-wall-strip-label text-muted-foreground" role="status" data-status-for="read:calendar">No calendar connected</span>
@@ -276,15 +273,14 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
           data-strip-countdown
           data-countdown-state={reached ? "reached" : "remaining"}
         >
-          <span className="wall-strip-divider border-border/60" aria-hidden data-strip-separator />
+          <span className="wall-strip-divider border-border/60" aria-hidden />
           {emoji ? <span aria-hidden className="shrink-0 select-none text-wall-strip-emoji" data-strip-countdown-emoji>{emoji}</span> : null}
-          <span className="min-w-0 truncate text-muted-foreground" title={countdown.label} data-strip-countdown-label data-strip-baseline="countdown-label">{countdown.label}</span>
+          <span className="min-w-0 truncate text-muted-foreground" title={countdown.label} data-strip-countdown-label>{countdown.label}</span>
           <span
             className={cn("shrink-0 whitespace-nowrap font-semibold tabular-nums", reached && "text-muted-foreground")}
             data-strip-countdown-days
-            data-strip-primary
           >
-            <span data-strip-countdown-value data-strip-baseline="countdown">{count}</span>{unit ? <> <span data-strip-countdown-unit>{unit}</span></> : null}
+            <span data-strip-countdown-value>{count}</span>{unit ? <> <span data-strip-countdown-unit>{unit}</span></> : null}
           </span>
         </div>
       ) : null}

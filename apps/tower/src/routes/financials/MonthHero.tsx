@@ -50,7 +50,7 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
           </h2>
           <Equation equation={equation} />
           {context.length > 0 ? (
-            <p className="m-0 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground" data-money-context="">
+            <p className="m-0 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
               {context.map((part, index) => (
                 <span key={index} className="whitespace-nowrap">
                   {index > 0 ? "· " : null}

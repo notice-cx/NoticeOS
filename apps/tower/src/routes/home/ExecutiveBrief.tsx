@@ -98,7 +98,7 @@ function BriefingFindings({ brief, assets, warning, failed, refresh }: { brief: 
     {warning ? <div className="mb-4"><BriefNotice message={warning} failed={failed} /></div> : null}
     <div className="flex items-start gap-3 sm:gap-5">
       <div className="min-w-0 flex-1" aria-live={cycling ? 'off' : 'polite'} aria-atomic="true">
-        <div key={index} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${count}`} data-brief-finding={index}
+        <div key={index} role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${count}`}
           className="viz-arrive flex min-h-48 flex-col gap-4 sm:min-h-40">
           <div className="flex items-start gap-3">
             {identities.length ? <span role="img" aria-label={`About ${identities.map(asset => asset.displayName).join(', ')}`} title={identities.map(asset => asset.displayName).join(', ')} className="flex shrink-0 flex-wrap items-center gap-1">

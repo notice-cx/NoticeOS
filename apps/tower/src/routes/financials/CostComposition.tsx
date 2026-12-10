@@ -64,7 +64,7 @@ export function CostComposition({
           const family = costFamilyLabel(line.family);
           const label = named ?? family;
           return (
-            <li key={`${line.family}:${line.source ?? "none"}:${line.currency}`} className="flex min-w-0 flex-col gap-1.5" data-cost-line={line.source ?? ""} data-cost-line-family={line.family}>
+            <li key={`${line.family}:${line.source ?? "none"}:${line.currency}`} className="flex min-w-0 flex-col gap-1.5" data-cost-line-family={line.family}>
               <div className="flex min-w-0 items-baseline justify-between gap-3">
                 <span className="min-w-0 break-words text-sm font-medium text-foreground" title={label} data-cost-source={line.source ?? ""}>
                   {label}

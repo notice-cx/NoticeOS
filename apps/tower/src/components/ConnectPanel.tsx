@@ -284,7 +284,7 @@ export function ConnectPanel({
     next ? next(null, onClose) : null
   ) : accepted ? (
     <>
-      <div aria-live="polite" className="flex flex-col gap-3 empty:hidden" data-connect-facts>
+      <div aria-live="polite" className="flex flex-col gap-3 empty:hidden">
         {/* With the site list following, the list IS the sites: only the
             facts it cannot show (DataForSEO's credit) stay here. */}
         <AcceptedFacts provider={provider} facts={next && !rotated ? { ...accepted.facts, sites: undefined, projects: undefined, databases: undefined } : accepted.facts} />
@@ -361,7 +361,6 @@ export function ConnectPanel({
         type="submit"
         className={cn("w-full", provider.test?.cost === "side-effect" ? null : "mt-auto")}
         disabled={!complete || checking || !canConnect}
-        data-connect-submit
       >
         {checking ? (
           <>
@@ -443,7 +442,7 @@ function KeyField({
       </div>
       {/* The access the key must carry, as chips. */}
       {field.grants && field.grants.length > 0 ? (
-        <ul className="flex flex-wrap items-center gap-1.5" aria-label={`${field.label} access`} data-field-grants={field.name}>
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label={`${field.label} access`}>
           {field.grants.map((grant) => (
             <li key={grant}>
               <StateChip tone="neutral" label={grant} glyph={<KeyRound className="size-3" />} subject={`access:${field.name}`} />
@@ -507,7 +506,7 @@ function FeedListField({
   const set = (index: number, patch: Partial<(typeof rows)[number]>) =>
     onChange(JSON.stringify(rows.map((row, at) => (at === index ? { ...row, ...patch } : row))));
   return (
-    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5" data-feed-list={field.name}>
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
       <div className="flex items-baseline gap-3">
         <span id={id} className="text-sm font-medium">{field.label}</span>
         {field.link ? (
@@ -523,7 +522,7 @@ function FeedListField({
         ) : null}
       </div>
       {rows.map((row, index) => (
-        <div key={index} className="flex gap-2" data-feed-row={index + 1}>
+        <div key={index} className="flex gap-2">
           <input
             type="text"
             value={row.name}

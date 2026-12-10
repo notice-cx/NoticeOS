@@ -69,7 +69,7 @@ export function WallTvPresets({ value, onChange, onValidityChange, disabled = fa
     if (!presets.length) return;
     onChange({ selectedId: presets[Math.min(value.presets.findIndex(preset => preset.id === selected.id), presets.length - 1)]!.id, presets });
   };
-  return <section className="flex min-w-0 flex-col gap-2 text-sm" data-wall-tv-presets>
+  return <section className="flex min-w-0 flex-col gap-2 text-sm">
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex min-w-0 max-w-full items-center gap-2">
       <label htmlFor="wall-tv-preset" className="font-medium">TV preset</label>
@@ -92,7 +92,7 @@ export function WallTvPresets({ value, onChange, onValidityChange, disabled = fa
         update({ scale: event.target.value });
       }}>{SCALES.map(scale => <option key={scale} value={String(scale)}>{scale}%</option>)}<option value="custom">Custom</option></select>
       </div>
-      <output className="text-xs tabular-nums text-muted-foreground" aria-live="polite" data-wall-tv-summary>{selected.width} × {selected.height} · {selected.scale}% scaling · {viewport.width} × {viewport.height} preview</output>
+      <output className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{selected.width} × {selected.height} · {selected.scale}% scaling · {viewport.width} × {viewport.height} preview</output>
     </div>
     {!showScalingInput && errors.scale ? <p id="wall-tv-scale-error" className="text-xs text-error" role="alert">{errors.scale}</p> : null}
     {showResolutionInputs || showScalingInput ? <fieldset disabled={disabled} className="flex flex-wrap gap-3" aria-label="Custom display settings">

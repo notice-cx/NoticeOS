@@ -201,7 +201,7 @@ export function MetricComparisonChart({ current, reference = [], forecast = [], 
     <ChartLine runs={runs(reference)} kind="ghost" />
     {previousTotal ? <g data-metric-previous-total><line x1="4" x2="196" y1={y(previousTotal.value)} y2={y(previousTotal.value)} /><title>{previousTotal.label}: {previousTotal.value}</title></g> : null}
   </svg> : <span className="wall-metric-empty">History unavailable</span>}{center}
-    {showLabels ? <div className="wall-metric-axis"><span>{startLabel}</span><span>{endLabel}</span></div> : null}{showLabels && forecast.length ? <div className="wall-metric-series-key" data-metric-series-key><span>Current</span><span>Projected</span></div> : null}</div>
+    {showLabels ? <div className="wall-metric-axis"><span>{startLabel}</span><span>{endLabel}</span></div> : null}{showLabels && forecast.length ? <div className="wall-metric-series-key"><span>Current</span><span>Projected</span></div> : null}</div>
     {sources.length ? <ul className="wall-metric-source-key" aria-label="Revenue sources">
       {sources.map(source => <li key={source.id}><i aria-hidden className={source.tone} />{source.name}</li>)}
       {forecast.length ? <li><i aria-hidden className="wall-metric-source-forecast" />Forecast</li> : null}

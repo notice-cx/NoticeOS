@@ -34,7 +34,7 @@ export function WhereItShowsCard({ assetId }: { assetId: string }) {
             label="Place"
             value={
               <span className="inline-flex items-center gap-2">
-                <span data-where-it-shows-place>
+                <span>
                   {formatOrdinal(index + 1)} of {formatInt(sites.length)}
                 </span>
                 <Button
@@ -75,7 +75,6 @@ export function WhereItShowsCard({ assetId }: { assetId: string }) {
           <Link
             to={SITES_ARRANGE_ITEM.to}
             className="inline-flex min-h-11 items-center gap-1 self-start text-xs font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
-            data-where-it-shows-arrange
           >
             {SITES_ARRANGE_ITEM.label}
             <ArrowRight aria-hidden className="size-3 text-muted-foreground" />

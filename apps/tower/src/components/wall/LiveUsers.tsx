@@ -122,14 +122,14 @@ export function LiveUsers({ asset, snapshot, reconnecting, nowMs, connections = 
         <LiveCount value={shown.activeUsers30m} face={face} dimmed={dimmed} />
         {/* Said once in the table's header (`LIVE_HEADING`); a phone's
             stacked row and the one-site tile have none. */}
-        <span className={`${unit} text-muted-foreground ${cell ? "sites:hidden" : ""}`} data-live-unit>
+        <span className={`${unit} text-muted-foreground ${cell ? "sites:hidden" : ""}`}>
           {`${DOT}30 min`}
         </span>
         {stacked ? null : end}
       </span>
       {stacked ? <span className="flex whitespace-nowrap">{end}</span> : null}
       {minutes ? (
-        <span className="flex justify-end" data-live-recent>
+        <span className="flex justify-end">
           <MinutePulse minutes={minutes} size={pulse} dimmed={dimmed} />
         </span>
       ) : null}

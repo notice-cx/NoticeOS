@@ -160,7 +160,7 @@ export function AddSitePanel({
       </div>
 
       {preview ? (
-        <p className="m-0 flex min-w-0 items-center gap-2.5" data-add-site-preview={preview.id}>
+        <p className="m-0 flex min-w-0 items-center gap-2.5">
           <SiteMark id={preview.mark} name={preview.name} />
           <span className="min-w-0 truncate text-[15px] font-medium text-foreground" data-add-site-name>
             {preview.name}
@@ -172,7 +172,7 @@ export function AddSitePanel({
       ) : null}
 
       {blocked || failed ? (
-        <p className="m-0 flex items-center gap-2 text-sm text-error" aria-live="polite" data-add-site-state={blocked ? "blocked" : "failed"}>
+        <p className="m-0 flex items-center gap-2 text-sm text-error" aria-live="polite">
           <TriangleAlert className="size-4 shrink-0" aria-hidden />
           {blocked ?? failed}
         </p>
@@ -182,7 +182,7 @@ export function AddSitePanel({
         {/* Offered as soon as anything is typed: a malformed domain is refused
             when Add is pressed, beside the field, never by an Add that is
             silently unavailable. */}
-        <Button type="submit" disabled={adding || blocked !== null || domain.trim() === "" || issue !== null} data-add-site-submit>
+        <Button type="submit" disabled={adding || blocked !== null || domain.trim() === "" || issue !== null}>
           {adding ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {adding ? "Adding" : "Add asset"}
         </Button>
@@ -192,7 +192,6 @@ export function AddSitePanel({
           disabled={adding}
           onClick={() => onPrelaunchChange(!prelaunch)}
           className={cn(pillChoiceClass, pillChoiceStateClass(prelaunch), "ms-auto inline-flex items-center gap-1.5")}
-          data-add-site-prelaunch
         >
           {prelaunch ? <Check className="size-3.5" aria-hidden /> : null}
           Not launched yet
@@ -248,7 +247,7 @@ function IncompleteBody({
 }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex flex-col gap-4" data-add-site-state="incomplete">
+    <div className="flex flex-col gap-4">
       <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
         <li className="flex items-center gap-2" data-status-for={`asset:${state.id}`}>
           <Check className="size-4 shrink-0 text-connected" aria-hidden />

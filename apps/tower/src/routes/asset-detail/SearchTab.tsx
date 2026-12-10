@@ -361,7 +361,7 @@ function SearchContext({
         <summary className="flex min-h-11 cursor-pointer list-none items-center px-5 text-xs text-muted-foreground hover:text-foreground">
           More context · links, AI mentions, competitors
         </summary>
-        <div data-context-more className="flex flex-col gap-5 px-5 pb-5">
+        <div className="flex flex-col gap-5 px-5 pb-5">
           <div className="grid gap-x-10 gap-y-6 @3xl:grid-cols-2">
             <ContextGroup title="Links" figure={links ? formatInt(links.referringDomains) : "—"} caption={links ? "linking domains point here" : "no link report"} marks={cell("linking-domains")}>
               <FunnelBars

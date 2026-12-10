@@ -129,7 +129,6 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
                 bucket.count > 0 ? (
                   <span
                     key={bucket.key}
-                    data-age-bucket={bucket.key}
                     className={cn("viz-grow-x h-full min-w-1 first:rounded-s-full last:rounded-e-full", BUCKETS[index]!.fill)}
                     style={{ flexGrow: bucket.count, ["--viz-i" as string]: index }}
                   />

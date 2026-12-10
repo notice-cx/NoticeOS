@@ -38,7 +38,7 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
   const health = techHealth(card, issues, nowMs);
   return (
     <div className="flex flex-col gap-5" data-health-tab={health.key} data-surface-hero="">
-      {health.report ? <p className="m-0 text-sm text-warn" data-health-report="">
+      {health.report ? <p className="m-0 text-sm text-warn">
         {health.report.note} · the readings below may be older
       </p> : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -104,9 +104,9 @@ function Lines({ lines }: { lines: readonly (ReactNode | null)[] }) {
 
 function NotMeasured({ to, action }: { to: string; action: string }) {
   return (
-    <p className="m-0 flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground" data-health-not-measured="">
+    <p className="m-0 flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
       <span>Not measured yet</span>
-      <Link to={to} className="font-medium text-foreground underline-offset-4 hover:underline" data-health-connect="">
+      <Link to={to} className="font-medium text-foreground underline-offset-4 hover:underline">
         {action}
       </Link>
     </p>
@@ -141,7 +141,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
           lines={[
             card.product?.worstSpeed ? `Slowest group of visitors: ${SPEED_WORD[card.product.worstSpeed]}` : null,
             ...segments.map((segment) => (
-              <span key={`${segment.path}-${segmentName(segment)}`} data-health-vital="">
+              <span key={`${segment.path}-${segmentName(segment)}`}>
                 {segmentName(segment)} on {segment.path}
                 {segment.lcpP75 !== null ? ` · main content in ${(segment.lcpP75 / 1000).toFixed(1)} s` : ""}
                 {segment.lcpRating ? ` · ${segment.lcpRating === "needs-improvement" ? "needs improvement" : segment.lcpRating}` : ""}
@@ -160,7 +160,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
           lines={[
             people !== null ? `${formatInt(people)} ${people === 1 ? "person" : "people"} hit an error` : "People who hit an error: not counted",
             ...top.map((error, index) => (
-              <span key={index} className="break-words" data-health-error="">
+              <span key={index} className="break-words">
                 {error.message ?? error.type ?? "An error"} · {formatInt(error.people)} {error.people === 1 ? "person" : "people"}
               </span>
             )),

@@ -221,7 +221,6 @@ function Bar({ kind, currency, segments, sourceById, at }: {
     {segments.map(segment => (
       <span
         key={`${segment.source.id}-${segment.forecast}`}
-        data-ledger-source={segment.source.id}
         title={describe(segment)}
         className={cn("absolute inset-y-0 rounded-xs",
           sourceById.get(segment.source.id)?.tone, segment.forecast ? "border border-dashed border-current bg-current/20" : "bg-current")}

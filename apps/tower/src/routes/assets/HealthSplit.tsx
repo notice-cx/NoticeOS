@@ -50,7 +50,7 @@ export function HealthSplit({
           fill: cn(FILL[part.key], "first:rounded-s-sm last:rounded-e-sm motion-safe:transition-opacity", value !== "all" && value !== part.key && "opacity-25"),
         }))}
       />
-      <div role="group" aria-label="Health" className="flex flex-wrap items-center gap-1.5" data-assets-filter="health">
+      <div role="group" aria-label="Health" className="flex flex-wrap items-center gap-1.5">
         {parts.map((part) => {
           const picked = value === part.key;
           return (
@@ -60,7 +60,6 @@ export function HealthSplit({
               aria-pressed={picked}
               onClick={() => onPick(picked ? "all" : part.key)}
               className={cn(pillChoiceClass, pillChoiceStateClass(picked), "gap-2")}
-              data-health-part={part.key}
             >
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", FILL[part.key])} />
               <span className={cn("tabular-nums", !picked && "text-foreground")}>{formatInt(part.count)}</span>{" "}

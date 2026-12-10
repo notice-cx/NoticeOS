@@ -85,7 +85,7 @@ function StartFrom({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" aria-haspopup="menu" disabled={disabled} data-wall-start-from="">
+        <Button type="button" variant="outline" size="sm" aria-haspopup="menu" disabled={disabled}>
           <LayoutTemplate className="size-4" />
           Start from
           <ChevronDown className="size-4 text-muted-foreground" />
@@ -98,7 +98,6 @@ function StartFrom({
         className="w-60 p-1.5"
         onKeyDown={roveMenuFocus}
         onOpenAutoFocus={focusFirstMenuItem}
-        data-wall-start-menu=""
       >
         {wallPresetOptions().map((option) => {
           const current = sameWallLayout(option.layout, layout);
@@ -109,7 +108,6 @@ function StartFrom({
               role="menuitem"
               disabled={current}
               aria-current={current ? "true" : undefined}
-              data-wall-preset={option.view}
               onClick={() => {
                 setOpen(false);
                 onStart(option.layout, option.label);
@@ -193,7 +191,7 @@ function LibraryItem({
         )}
       </div>
       {/* What is on the widget, as facets — never a sentence. */}
-      <ul className="flex flex-wrap gap-x-1.5 text-xs leading-snug text-muted-foreground" data-wall-library-shows>
+      <ul className="flex flex-wrap gap-x-1.5 text-xs leading-snug text-muted-foreground">
         {spec.shows.map((facet, index) => (
           <li key={facet} className="whitespace-nowrap">
             {facet}

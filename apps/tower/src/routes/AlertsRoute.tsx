@@ -579,7 +579,7 @@ function MalformedPage({
   onFirstPage: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3" data-history-page-malformed={refusal.param}>
+    <div className="flex flex-col gap-3">
       {/* The heading quotes what the link carried; the hint is the archive's
           size in figures, which is all a reader needs to see why the value is
           not a page — then the one way out. */}

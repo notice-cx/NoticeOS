@@ -260,7 +260,7 @@ function IconRow({
         )}
         <Swatches address={address} />
       </div>
-      <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground" data-site-icon-address>
+      <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
         {address === null ? (
           "None"
         ) : (

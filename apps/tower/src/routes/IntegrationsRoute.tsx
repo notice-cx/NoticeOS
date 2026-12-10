@@ -533,7 +533,7 @@ function ProviderStatus({ status, items }: { status: IntegrationProviderStatus; 
   const shown = connectionStatus(status.provider.id, status.credential, items);
   const subject: StatusSubject = `integration:${status.provider.id}`;
   return (
-    <span className="flex flex-wrap items-center gap-1.5 text-sm font-normal tracking-normal" data-provider-status={shown.kind}>
+    <span className="flex flex-wrap items-center gap-1.5 text-sm font-normal tracking-normal">
       <IntegrationStateChip state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
       <ConnectionFacts status={shown} subject={subject} />
     </span>

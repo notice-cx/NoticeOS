@@ -18,20 +18,20 @@ export function WallAgents({ agents }: { agents: WallAgentsData | null | undefin
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className={eyebrow}>Agents · 7 days</h2>
         {agents ? (
-          <span className="text-wall-micro tabular-nums text-muted-foreground" data-wall-agents-meta="">
+          <span className="text-wall-micro tabular-nums text-muted-foreground">
             {formatInt(agents.closed)} closed · {formatInt(agents.inProgress)} in progress
           </span>
         ) : null}
       </div>
       {standings.length === 0 ? (
-        <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground" data-wall-agents-calm="">
+        <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground">
           <Bot className="size-6 shrink-0" aria-hidden />
           No agent has named its model yet
         </div>
       ) : (
         <ol className="flex min-w-0 flex-col gap-2">
           {standings.map((entry, index) => (
-            <li key={`${entry.id}-${entry.model ?? ""}`} data-wall-agent={entry.id}
+            <li key={`${entry.id}-${entry.model ?? ""}`}
               className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg bg-muted/60 px-4 py-2.5">
               <span className={cn("grid size-7 place-items-center rounded-md text-wall-list-meta font-bold tabular-nums",
                 index === 0 ? "bg-milestone text-milestone-foreground" : "bg-background/60 text-foreground")}>{index + 1}</span>

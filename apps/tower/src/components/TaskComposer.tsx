@@ -447,7 +447,7 @@ export function TaskComposer({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end" data-task-composer>
+    <div className="fixed inset-0 z-50 flex justify-end">
       <button
         type="button"
         aria-label="Close the task composer"
@@ -512,7 +512,6 @@ export function TaskComposer({
                 void file();
               }}
               placeholder="What should be true when this is done"
-              data-composer-title
             />
           </Field>
 
@@ -531,7 +530,6 @@ export function TaskComposer({
                   className={FIELD}
                   value={project}
                   onChange={(event) => setProject(event.target.value)}
-                  data-composer-project
                 >
                   <option value="">Choose a project…</option>
                   {spokes.map((entry) => (
@@ -548,7 +546,6 @@ export function TaskComposer({
                 className={FIELD}
                 value={String(priority)}
                 onChange={(event) => setPriority(Number(event.target.value))}
-                data-composer-priority
               >
                 {PRIORITY_BANDS.map((band, index) => (
                   <option key={band} value={String(index)}>
@@ -560,7 +557,7 @@ export function TaskComposer({
           </div>
 
           {lockedLabels.length > 0 || labels.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5" data-composer-labels>
+            <div className="flex flex-wrap items-center gap-1.5">
               {lockedLabels.map((label) => (
                 <Badge
                   key={label}
@@ -578,7 +575,6 @@ export function TaskComposer({
                   key={label}
                   variant="outline"
                   className="gap-1 pr-1 font-mono text-[11px]"
-                  data-composer-label={label}
                 >
                   {label}
                   <button
@@ -605,14 +601,13 @@ export function TaskComposer({
             className="w-fit px-1.5 text-muted-foreground"
             aria-expanded={more}
             onClick={() => setMore((current) => !current)}
-            data-composer-more
           >
             <ChevronDown className={cn("motion-safe:transition-transform", more && "rotate-180")} aria-hidden />
             More
           </Button>
 
           {more ? (
-            <div className="flex flex-col gap-3" data-composer-more-fields>
+            <div className="flex flex-col gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field id={`${fieldId}-type`} label="Type">
                   <select
@@ -620,7 +615,6 @@ export function TaskComposer({
                     className={FIELD}
                     value={type}
                     onChange={(event) => setType(event.target.value)}
-                    data-composer-type
                   >
                     {TASK_TYPES.map((value) => (
                       <option key={value} value={value}>
@@ -636,7 +630,6 @@ export function TaskComposer({
                     value={parent}
                     onChange={(event) => setParent(event.target.value)}
                     placeholder={spoke ? `${spoke.prefix}-…` : "epic id"}
-                    data-composer-parent
                     disabled={hostedFields}
                   />
                 </Field>
@@ -650,7 +643,6 @@ export function TaskComposer({
                   role="group"
                   aria-labelledby={`${fieldId}-class`}
                   className="inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-md border border-border p-0.5"
-                  data-composer-change-class={changeClass ?? ""}
                 >
                   {[null, ...TASK_CHANGE_CLASSES].map((value) => (
                     <button
@@ -679,7 +671,6 @@ export function TaskComposer({
                       addLabel();
                     }}
                     placeholder="Add a label"
-                    data-composer-label-draft
                     disabled={hostedFields}
                   />
                   <Button
@@ -706,7 +697,6 @@ export function TaskComposer({
                         aria-pressed={previewing === preview}
                         onClick={() => setPreviewing(preview)}
                         className={cn("inline-flex items-center rounded-sm border px-2 py-0.5 text-xs", pillControlClass, pillPickerStateClass(previewing === preview))}
-                        data-composer-description-mode={preview ? "preview" : "write"}
                       >
                         {preview ? "Preview" : "Write"}
                       </button>
@@ -730,7 +720,6 @@ export function TaskComposer({
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                     placeholder="What, why with the numbers, where"
-                    data-composer-description
                   />
                 )}
               </Field>
@@ -764,7 +753,6 @@ export function TaskComposer({
                           }
                         }}
                         placeholder={index === 0 ? "The proof that it is done" : undefined}
-                        data-composer-acceptance-line={index}
                         disabled={hostedFields}
                       />
                     </div>
@@ -776,7 +764,6 @@ export function TaskComposer({
                     className="w-fit px-1.5 text-muted-foreground"
                     onClick={() => insertLine(lines.length)}
                     disabled={hostedFields}
-                    data-composer-acceptance-add
                   >
                     <Plus aria-hidden /> Another line
                   </Button>
@@ -807,7 +794,6 @@ export function TaskComposer({
                         value={why.valuePerMonth}
                         onChange={(event) => setWhyField("valuePerMonth", event.target.value)}
                         aria-invalid={whyError("valuePerMonth") ? true : undefined}
-                        data-composer-why-field="valuePerMonth"
                       />
                     </Affixed>
                   </Field>
@@ -822,7 +808,6 @@ export function TaskComposer({
                         value={why.reviewMinutes}
                         onChange={(event) => setWhyField("reviewMinutes", event.target.value)}
                         aria-invalid={whyError("reviewMinutes") ? true : undefined}
-                        data-composer-why-field="reviewMinutes"
                       />
                     </Affixed>
                   </Field>
@@ -855,7 +840,6 @@ export function TaskComposer({
                         value={why.likelihood}
                         onChange={(event) => setWhyField("likelihood", event.target.value)}
                         aria-invalid={whyError("likelihood") ? true : undefined}
-                        data-composer-why-field="likelihood"
                       />
                     </Affixed>
                   </div>
@@ -888,7 +872,6 @@ export function TaskComposer({
                         value={why.daysToSignal}
                         onChange={(event) => setWhyField("daysToSignal", event.target.value)}
                         aria-invalid={whyError("daysToSignal") ? true : undefined}
-                        data-composer-why-field="daysToSignal"
                       />
                     </Affixed>
                   </div>
@@ -905,7 +888,6 @@ export function TaskComposer({
                         setWhyField("measurability", isTaskMeasurability(value) ? value : "");
                       }}
                       aria-invalid={whyError("measurability") ? true : undefined}
-                      data-composer-why-field="measurability"
                     >
                       <option value="">Choose…</option>
                       {TASK_MEASURABILITIES.map((value) => (
@@ -924,7 +906,6 @@ export function TaskComposer({
                         const value = event.target.value;
                         setWhyField("revenueFamily", isTaskRevenueFamily(value) ? value : "");
                       }}
-                      data-composer-why-field="revenueFamily"
                     >
                       <option value="">Not recorded</option>
                       {TASK_REVENUE_FAMILIES.map((value) => (
@@ -945,7 +926,6 @@ export function TaskComposer({
                       onChange={(event) => setWhyField("killState", event.target.value)}
                       placeholder="a state"
                       aria-invalid={whyError("killState") ? true : undefined}
-                      data-composer-why-field="killState"
                     />
                     <input
                       type="date"
@@ -954,7 +934,6 @@ export function TaskComposer({
                       value={why.killDate}
                       onChange={(event) => setWhyField("killDate", event.target.value)}
                       aria-invalid={whyError("killDate") ? true : undefined}
-                      data-composer-why-field="killDate"
                     />
                   </div>
                 </Field>
@@ -967,11 +946,10 @@ export function TaskComposer({
                     onChange={(event) => setWhyField("note", event.target.value)}
                     placeholder="why the money moves"
                     aria-invalid={whyError("note") ? true : undefined}
-                    data-composer-why-field="note"
                   />
                 </Field>
 
-                <div className="flex flex-col gap-2" data-composer-score={score ? SCORE.format(score.score) : ""}>
+                <div className="flex flex-col gap-2">
                   {card && score ? (
                     <>
                       <span className="text-xs font-medium tabular-nums text-foreground">
@@ -993,7 +971,7 @@ export function TaskComposer({
             Connect Ntasks in <Link to={TASK_PROJECTS_PATH} className="font-medium underline underline-offset-2">Settings → Task projects</Link> to file this task.
           </p> : null}
           {errors.form ? (
-            <p className="text-xs text-error" role="alert" data-composer-error>
+            <p className="text-xs text-error" role="alert">
               {errors.form}
             </p>
           ) : null}
