@@ -16,7 +16,7 @@
     "@noticeos/contract": "workspace:*",
     "@noticeos/mediavine": "workspace:*",
     "@noticeos/postgres": "workspace:*",
-    "mppx": "0.22.1"
+    "mppx": "0.22.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.23.0",
