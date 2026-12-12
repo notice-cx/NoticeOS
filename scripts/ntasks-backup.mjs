@@ -8,7 +8,20 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export const NTASKS_BACKUP_FORMAT = 'ntasks-backup-v1';
+export const NTASKS_BACKUP_FORMAT = 'ntasks-backup-v3';
+const AREA_FORMAT = 'ntasks-backup-v2';
+const LEGACY_FORMAT = 'ntasks-backup-v1';
+// The route sends a page even for an empty table. Synthesizing a missing
+// table as [] would turn an interrupted export into apparent data loss.
+const COMMON_TABLES = [
+  'repositories', 'custom_fields', 'tasks', 'task_labels', 'task_edges', 'task_external_links',
+  'task_comments', 'task_events', 'task_aliases', 'write_receipts',
+];
+const REQUIRED_TABLES = new Map([
+  [NTASKS_BACKUP_FORMAT, ['areas', 'goals', 'goal_criteria', 'goal_observations', 'projects', 'goal_placements', 'maintenance_reviews', ...COMMON_TABLES]],
+  [AREA_FORMAT, ['areas', ...COMMON_TABLES]],
+  [LEGACY_FORMAT, ['projects', ...COMMON_TABLES]],
+]);
 /** How many times an export starts again when Ntasks is written to while it is read. */
 export const EXPORT_ATTEMPTS = 3;
 /** At most this many pages in one export; Ntasks hands out at most 500 rows a page. */
@@ -29,22 +42,48 @@ function refused(status, body) {
   return new Error(`Ntasks's backup route answered HTTP ${status}${typeof body?.error === 'string' ? ` ${body.error}` : ''}${detail}`);
 }
 
+function requireTables(format, tables) {
+  const missing = REQUIRED_TABLES.get(format).filter(table => !Object.hasOwn(tables, table));
+  if (missing.length) throw new Error(`the ${format} export is missing tables: ${missing.join(', ')}`);
+}
+
+async function readPage(service, format, token) {
+  const query = new URLSearchParams();
+  if (format !== LEGACY_FORMAT) query.set('format', format);
+  if (token !== null) query.set('page', token);
+  const { status, body } = await service.call({ method: 'GET', path: '/api/backup' + (query.size ? `?${query}` : '') });
+  // Only the two explicit first-page refusals from older servers permit
+  // another format. Never downgrade a current store or switch mid-export.
+  if (token === null && format === NTASKS_BACKUP_FORMAT && status === 400 && body?.error === 'invalid_request') {
+    if (body.detail === 'unknown parameter format; this route takes page') return readPage(service, LEGACY_FORMAT, null);
+    if (body.detail === 'unknown backup format') return readPage(service, AREA_FORMAT, null);
+  }
+  if (status === 409 && body?.error === 'store_changed') throw new StoreChanged();
+  if (status !== 200) throw refused(status, body);
+  if (body?.format !== format || typeof body.takenAt !== 'string' || !Number.isFinite(Date.parse(body.takenAt))
+    || !Array.isArray(body.migrations) || !body.migrations.every((name) => typeof name === 'string')
+    || typeof body.table !== 'string' || !TABLE.test(body.table)
+    || !Array.isArray(body.rows) || !body.rows.every(isRow)
+    || (body.next !== null && (typeof body.next !== 'string' || !body.next.length))) {
+    throw new Error('the response is not a page of an Ntasks backup');
+  }
+  return body;
+}
+
+/** Probe the same first page and format that the nightly export will use. */
+export function firstNtasksBackupPage(service) {
+  return readPage(service, NTASKS_BACKUP_FORMAT, null);
+}
+
 async function collect(service, maxBytes) {
-  const tables = {};
-  let first = null;
-  let token = null;
+  const tables = Object.create(null);
+  const first = await firstNtasksBackupPage(service);
+  let body = first;
   let bytes = 0;
   for (let pages = 1; pages <= EXPORT_PAGES; pages += 1) {
-    const { status, body } = await service.call({ method: 'GET', path: token === null ? '/api/backup' : `/api/backup?page=${encodeURIComponent(token)}` });
-    if (status === 409 && body?.error === 'store_changed') throw new StoreChanged();
-    if (status !== 200) throw refused(status, body);
-    if (body?.format !== NTASKS_BACKUP_FORMAT || typeof body.takenAt !== 'string' || !Array.isArray(body.migrations)
-      || !body.migrations.every((name) => typeof name === 'string') || typeof body.table !== 'string' || !TABLE.test(body.table)
-      || !Array.isArray(body.rows) || !body.rows.every(isRow) || !(body.next === null || typeof body.next === 'string')) {
-      throw new Error(`page ${pages} of Ntasks's backup is not a page of an Ntasks backup`);
-    }
-    first ??= body;
-    if (body.takenAt !== first.takenAt || body.migrations.join() !== first.migrations.join()) {
+    if (pages > 1) body = await readPage(service, first.format, body.next);
+    if (body.takenAt !== first.takenAt || body.migrations.length !== first.migrations.length
+      || body.migrations.some((name, index) => name !== first.migrations[index])) {
       throw new Error(`page ${pages} of Ntasks's backup is from another export than the first`);
     }
     // The file holds at least these bytes (a page's rows without its brackets,
@@ -54,8 +93,10 @@ async function collect(service, maxBytes) {
     if (bytes > maxBytes) throw new Error(`Ntasks's backup is larger than ${maxBytes} bytes`);
     const rows = tables[body.table] ??= [];
     for (const row of body.rows) rows.push(row);
-    if (body.next === null) return { format: NTASKS_BACKUP_FORMAT, takenAt: first.takenAt, migrations: [...first.migrations], tables };
-    token = body.next;
+    if (body.next === null) {
+      requireTables(first.format, tables);
+      return { format: first.format, takenAt: first.takenAt, migrations: [...first.migrations], tables };
+    }
   }
   throw new Error(`Ntasks's backup runs past ${EXPORT_PAGES} pages`);
 }
@@ -149,13 +190,15 @@ export function parseNtasksBackup(bytes) {
   try { value = JSON.parse(bytes.toString('utf8')); }
   catch { throw new Error('the Ntasks export is not JSON'); }
   const tables = value?.tables;
-  if (value?.format !== NTASKS_BACKUP_FORMAT || typeof value.takenAt !== 'string' || !Number.isFinite(Date.parse(value.takenAt))
+  if (!REQUIRED_TABLES.has(value?.format) || typeof value.takenAt !== 'string' || !Number.isFinite(Date.parse(value.takenAt))
     || !Array.isArray(value.migrations) || !value.migrations.every((name) => typeof name === 'string')
     || !isRow(tables) || Object.keys(tables).length === 0
     || !Object.entries(tables).every(([table, rows]) => TABLE.test(table) && Array.isArray(rows) && rows.every(isRow))) {
-    throw new Error(`the Ntasks export is not a whole ${NTASKS_BACKUP_FORMAT} backup`);
+    throw new Error('the Ntasks export is not a whole supported Ntasks backup');
   }
-  return { takenAt: value.takenAt, migrations: value.migrations, rows: rowCounts(tables), bytes: bytes.length };
+  // Older saved sets may predate tables added during their format's lifetime.
+  if (value.format === NTASKS_BACKUP_FORMAT) requireTables(value.format, tables);
+  return { format: value.format, takenAt: value.takenAt, migrations: value.migrations, rows: rowCounts(tables), bytes: bytes.length };
 }
 
 /** readPrivateExport, then parseNtasksBackup. */

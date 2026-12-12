@@ -11,7 +11,7 @@ import { redactLogText } from './os-log.mjs';
 import { HOST_BACKUP_FILE, checkoutRelative, readablePath, installationDir } from './installation.mjs';
 import { assertOffsiteOutsideInstallation } from './installation-path-guard.mjs';
 import { dumpPostgres, POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
-import { NTASKS_BACKUP_FORMAT, parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
+import { parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
 import { backupAsset, validateAssetBackups } from './asset-backup.mjs';
 import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1FileStem, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
 import { backupDate, backupReportComplete, retainedBackupDates, validateBackupRetention } from './backup-retention.mjs';
@@ -529,6 +529,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             const kept = parseNtasksBackup(bytes);
             await io.writeFile(output, bytes, { flag: 'wx', mode: 0o600 });
             result.takenAt = kept.takenAt;
+            result.format = kept.format;
             result.rows = kept.rows;
           });
           return;
@@ -751,7 +752,7 @@ the synchronization folder does not establish completed remote synchronization.
   SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`. It unpacks to \`${REPORT_FILES}/\`.
   \`backup.json\` records its file count, size and SHA-256.
 ${tasksInNtasks
-    ? `- \`${TASKS_FILE}\`: every row of the Ntasks task store, as its backup route hands them out (${NTASKS_BACKUP_FORMAT}).`
+    ? `- \`${TASKS_FILE}\`: every row of the Ntasks task store, as its backup route hands them out (${stages.taskHub.format}).`
     : '- No tasks: no task service was connected when the set was taken.'}
 - \`${ASSET_DATABASES_DIR}/<asset>/\`: each asset's database exports, in a folder named by the asset's id.
   - \`<database>.sql.gz\` and \`<database>.receipt.json\`, for a Cloudflare D1 database selected in
