@@ -12,12 +12,20 @@ import { EXPORT_ATTEMPTS, NTASKS_BACKUP_FORMAT, pullNtasksBackup, readNtasksBack
 const TAKEN = '2026-11-07T04:00:00.000Z';
 const MIGRATIONS = ['0001_tasks.sql', '0002_history.sql'];
 const page = (table, rows, next) => ({ format: NTASKS_BACKUP_FORMAT, takenAt: TAKEN, migrations: MIGRATIONS, table, rows, next });
-const PAGES = {
-  '': page('projects', [{ id: 'p1', prefix: 'ex' }], 'b'),
-  b: page('tasks', [{ id: 'ex-1' }, { id: 'ex-2' }], 'c'),
-  c: page('tasks', [{ id: 'ex-3' }], 'd'),
-  d: page('write_receipts', [], null),
+const TABLES = {
+  areas: [{ id: 'a1', prefix: 'ex' }], goals: [{ id: 'g1', area_id: 'a1' }],
+  goal_criteria: [{ goal_id: 'g1', criterion_version: 1 }], goal_observations: [{ goal_id: 'g1', version: 2 }],
+  repositories: [], custom_fields: [], tasks: [{ id: 'ex-1' }, { id: 'ex-2' }, { id: 'ex-3' }],
+  projects: [{ root_task_id: 'ex-1' }], goal_placements: [{ root_task_id: 'ex-1', goal_id: 'g1' }],
+  task_labels: [], task_edges: [], task_external_links: [], task_comments: [], task_events: [],
+  maintenance_reviews: [], task_aliases: [], write_receipts: [],
 };
+const COUNTS = Object.fromEntries(Object.entries(TABLES).map(([name, rows]) => [name, rows.length]));
+const entries = Object.entries(TABLES).flatMap(([name, rows]) => name === 'tasks'
+  ? [[name, rows.slice(0, 2)], [name, rows.slice(2)]] : [[name, rows]]);
+const tokens = entries.map((_, index) => index === 0 ? null : `page-${index}`);
+const PAGES = Object.fromEntries(entries.map(([name, rows], index) =>
+  [tokens[index] ?? '', page(name, rows, tokens[index + 1] ?? null)]));
 
 function ntasks(answer = (token) => ({ status: 200, body: PAGES[token ?? ''] })) {
   const asked = [];
@@ -25,6 +33,7 @@ function ntasks(answer = (token) => ({ status: 200, body: PAGES[token ?? ''] }))
     assert.equal(method, 'GET');
     const url = new URL(target, 'https://ntasks.example.com');
     assert.equal(url.pathname, '/api/backup');
+    assert.equal(url.searchParams.get('format'), 'ntasks-backup-v3');
     asked.push(url.searchParams.get('page'));
     return answer(url.searchParams.get('page'));
   } } };
@@ -40,14 +49,38 @@ test('every page of the store is put together in one private file Ntasks\'s rest
   const dir = await scratch(t);
   const { service, asked } = ntasks();
   const file = path.join(dir, 'backup.json');
-  assert.deepEqual(await pullNtasksBackup(service, file), { takenAt: TAKEN, rows: { projects: 1, tasks: 3, write_receipts: 0 }, attempts: 1 });
-  assert.deepEqual(asked, [null, 'b', 'c', 'd']);
+  assert.deepEqual(await pullNtasksBackup(service, file), { takenAt: TAKEN, rows: COUNTS, attempts: 1 });
+  assert.deepEqual(asked, tokens);
   assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
-  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), { format: NTASKS_BACKUP_FORMAT, takenAt: TAKEN, migrations: MIGRATIONS,
-    tables: { projects: [{ id: 'p1', prefix: 'ex' }], tasks: [{ id: 'ex-1' }, { id: 'ex-2' }, { id: 'ex-3' }], write_receipts: [] } });
-  assert.deepEqual(await readNtasksBackup(file), { takenAt: TAKEN, migrations: MIGRATIONS, rows: { projects: 1, tasks: 3, write_receipts: 0 },
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), { format: 'ntasks-backup-v3', takenAt: TAKEN, migrations: MIGRATIONS, tables: TABLES });
+  assert.deepEqual(await readNtasksBackup(file), { format: 'ntasks-backup-v3', takenAt: TAKEN, migrations: MIGRATIONS, rows: COUNTS,
     bytes: (await fs.stat(file)).size });
   await assert.rejects(pullNtasksBackup(service, file), { code: 'EEXIST' }, 'an export never writes over a file');
+});
+
+test('an older server can select only its own format before the first page, kept through restore', async t => {
+  const dir = await scratch(t);
+  for (const [format, detail, table] of [
+    ['ntasks-backup-v1', 'unknown parameter format; this route takes page', 'projects'],
+    ['ntasks-backup-v2', 'unknown backup format', 'areas'],
+  ]) {
+    const file = path.join(dir, format);
+    const names = [table, 'repositories', 'custom_fields', 'tasks', 'task_labels', 'task_edges', 'task_external_links',
+      'task_comments', 'task_events', 'task_aliases', 'write_receipts'];
+    const service = { call: async ({ path: target }) => {
+      const query = new URL(target, 'https://ntasks.example.com').searchParams;
+      if (query.get('format') === 'ntasks-backup-v3') {
+        assert.equal(query.has('page'), false);
+        return { status: 400, body: { error: 'invalid_request', detail } };
+      }
+      assert.equal(query.get('format'), table === 'projects' ? null : format);
+      const index = Number(query.get('page'));
+      const body = page(names[index], [], index === names.length - 1 ? null : String(index + 1));
+      return { status: 200, body: { ...body, format } };
+    } };
+    await pullNtasksBackup(service, file);
+    assert.equal((await readNtasksBackup(file)).format, format);
+  }
 });
 
 test('the size bound counts a table\'s rows once across its pages, and the file holds at least that', async (t) => {
@@ -62,7 +95,7 @@ test('the size bound counts a table\'s rows once across its pages, and the file 
 test('a store written to while it is read is read again, and refused after the last attempt', async (t) => {
   const dir = await scratch(t);
   let changes = 1;
-  const changing = ntasks((token) => token === 'b' && changes-- > 0
+  const changing = ntasks((token) => token === tokens[1] && changes-- > 0
     ? { status: 409, body: { error: 'store_changed' } } : { status: 200, body: PAGES[token ?? ''] });
   assert.equal((await pullNtasksBackup(changing.service, path.join(dir, 'once.json'))).attempts, 2);
   const busy = ntasks((token) => token === null ? { status: 200, body: PAGES[''] } : { status: 409, body: { error: 'store_changed' } });
@@ -75,7 +108,10 @@ test('a refused or malformed export says why and leaves no file', async (t) => {
   for (const [answer, reason] of [
     [() => ({ status: 403, body: { error: 'insufficient_scope' } }), /cannot read backups: make a service credential with backup/u],
     [() => ({ status: 500, body: { error: 'internal', detail: 'boom' } }), /answered HTTP 500 internal: boom/u],
-    [(token) => ({ status: 200, body: token === null ? PAGES[''] : { ...PAGES.b, takenAt: '2026-11-07T05:00:00.000Z' } }), /from another export/u],
+    [() => ({ status: 409, body: { error: 'backup_format_upgrade_required' } }), /409 backup_format_upgrade_required/u],
+    [(token) => ({ status: 200, body: token === null ? PAGES[''] : { ...PAGES[token], takenAt: '2026-11-07T05:00:00.000Z' } }), /from another export/u],
+    [(token) => ({ status: 200, body: token === null ? PAGES[''] : { ...PAGES[token], format: 'ntasks-backup-v1' } }), /not a page/u],
+    [() => ({ status: 200, body: { ...PAGES[''], next: null } }), /missing tables: goals/u],
     [() => ({ status: 200, body: { ...PAGES[''], table: '../etc' } }), /not a page of an Ntasks backup/u],
   ]) {
     const exported = await takeNtasksExport(ntasks(answer).service, dir);
@@ -111,10 +147,13 @@ test('a backup keeps only a private file holding one whole export', async (t) =>
     await fs.chmod(file, mode);
     return file;
   };
-  const whole = { format: NTASKS_BACKUP_FORMAT, takenAt: TAKEN, migrations: MIGRATIONS, tables: { tasks: [{ id: 'ex-1' }] } };
+  const whole = { format: NTASKS_BACKUP_FORMAT, takenAt: TAKEN, migrations: MIGRATIONS, tables: TABLES };
   await assert.rejects(readNtasksBackup(await write('shared.json', whole, 0o644)), /not a private file/u);
   await assert.rejects(readNtasksBackup(await write('text.json', 'not json')), /not JSON/u);
-  await assert.rejects(readNtasksBackup(await write('other.json', { ...whole, format: 'other' })), /not a whole ntasks-backup-v1 backup/u);
+  await assert.rejects(readNtasksBackup(await write('other.json', { ...whole, format: 'other' })), /not a whole/u);
+  const partial = { ...TABLES };
+  delete partial.goal_placements;
+  await assert.rejects(readNtasksBackup(await write('partial.json', { ...whole, tables: partial })), /missing tables: goal_placements/u);
   await assert.rejects(readNtasksBackup(await write('empty.json', { ...whole, tables: {} })), /not a whole/u);
   await assert.rejects(readNtasksBackup(await write('big.json', whole), { maxBytes: 10 }), /larger than 10 bytes/u);
   const link = path.join(dir, 'link.json');

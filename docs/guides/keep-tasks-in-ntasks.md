@@ -84,10 +84,13 @@ The copies are kept under `.local/task-cache` in the installation's home folder.
 
 While Ntasks is connected, the nightly backup and `pnpm os:backup` export the connected Ntasks workspace and keep it in the backup set as `ntasks-tasks.json` (`ntasks/backup.json` in a set saved before that name). The set's `RESTORE.md` and the backup report list the rows of each table.
 
-The backup is incomplete, with its **Task hub** part failed, when:
+NoticeOS requests `ntasks-backup-v3` on every page so the backup includes Goals, Projects and their links. It uses an older format only when an older server explicitly rejects the format parameter or value on the first request. The set's `RESTORE.md` names the format it received.
 
-- Ntasks does not answer;
-- the credential was not made with the backup choice;
+If **Task hub** fails, NoticeOS saves no new local set and copies nothing to the sync folder. This happens when any of the following conditions applies.
+
+- Ntasks does not answer.
+- Ntasks requires a newer backup format or the export omits a required table.
+- The credential was not made with the backup choice.
 - Ntasks was written to during each of three reads of the store. Run `pnpm os:backup` again when agents are quiet.
 
 The backup's line in the runner's log, and its record on the Tower, name the reason.

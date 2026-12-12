@@ -861,12 +861,13 @@ async function ntasksExport(f, tables = { projects: [{ id: 'p1' }], tasks: [{ id
     assert.equal(await fs.readFile(kept, 'utf8'), await fs.readFile(tasksExport, 'utf8'));
     assert.equal((await fs.stat(kept)).mode & 0o777, 0o600);
     assert.deepEqual({ ...result.stages.taskHub, errors: undefined }, { status: 'completed', expected: 1, copied: 1, failureCount: 0, errors: undefined,
-      targets: ['ntasks'], takenAt: '2026-11-07T03:59:00.000Z', rows: { projects: 1, tasks: 2, write_receipts: 0 } });
+      targets: ['ntasks'], format: 'ntasks-backup-v1', takenAt: '2026-11-07T03:59:00.000Z', rows: { projects: 1, tasks: 2, write_receipts: 0 } });
     const report = JSON.parse(await fs.readFile(path.join(f.repoRoot, '.local/backup-report.json'), 'utf8'));
     assert.deepEqual(report.stages.taskHub.rows, { projects: 1, tasks: 2, write_receipts: 0 });
     const restore = await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8');
     assert.match(restore, /Task hub: completed; 1\/1 copied; rows: projects 1, tasks 2, write_receipts 0/u);
     assert.match(restore, /`ntasks-tasks\.json`: every row of the Ntasks task store/u);
+    assert.match(restore, /ntasks-backup-v1/u);
     assert.match(restore, /Task hub: in an Ntasks checkout .*\n.*restore --from <this-dir>\/ntasks-tasks\.json/u);
   });
 }

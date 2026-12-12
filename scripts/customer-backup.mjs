@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { cloudflareAccountId, storedD1Selection, CLOUDFLARE_D1_TARGETS } from '../packages/contract/src/cloudflare-d1.mjs';
 import { containerBackupStatus, requestContainerBackup } from './container-backup-channel.mjs';
 import { ntasksBackupAccess, ntasksBackupCredential, ntasksEndpoint, NTASKS_BACKUP_SCOPE_QUERY } from './ntasks-backup-access.mjs';
-import { takeNtasksExport } from './ntasks-backup.mjs';
+import { firstNtasksBackupPage, takeNtasksExport } from './ntasks-backup.mjs';
 import { readCustomerConnection, customerCredentialFields } from './customer-stored-connection.mjs';
 
 export const CUSTOMER_BACKUP_PATH = '/_noticeos/backup';
@@ -59,6 +59,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
       let value;
       try { value = await readJson(response, 65536, stop); } catch { /* The status is already a failure. */ }
       const error = value?.error;
+      if (response.status === 400 && error === 'invalid_request') return { status: 400, body: { error, detail: value.detail } };
       return { status: response.status, body: ['insufficient_scope', 'store_changed'].includes(error) ? { error } : null };
     };
     const access = await call('/api/mcp', NTASKS_BACKUP_SCOPE_QUERY);
@@ -90,10 +91,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
       try {
         if (!(await backupStatus(client)).available) return 'The configured backup worker is unavailable.';
         const source = await taskSource(signal);
-        if (source.service) {
-          const page = await source.service.call({ path: '/api/backup' });
-          if (page.status !== 200 || page.body?.format !== 'ntasks-backup-v1') throw new Error('Backup route unavailable.');
-        }
+        if (source.service) await firstNtasksBackupPage(source.service);
       } catch { return 'Verify the saved workspace connection and its separate backup-only Ntasks credential.'; }
       try {
         await inventory();
