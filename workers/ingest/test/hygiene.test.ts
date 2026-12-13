@@ -367,6 +367,20 @@ describe('hasAdScript', () => {
     expect(hasAdScript(unclosed + '</textarea>' + tag)).toBe(true);
   });
 
+  it('distinguishes a self-closing SVG title from an HTML title', () => {
+    expect(hasAdScript('<svg><title/></svg>' + tag)).toBe(true);
+    expect(hasAdScript('<title/>' + tag)).toBe(false);
+    expect(hasAdScript(`<svg><foreignObject><title/>${tag}</title></foreignObject></svg>`)).toBe(false);
+    expect(hasAdScript(`<svg><foreignObject>${tag}</foreignObject></svg>`)).toBe(true);
+  });
+
+  it('keeps the first script source even after many unrelated attributes', () => {
+    const attributes = Array.from({ length: 2048 }, (_, i) => `a${i}="1"`).join(' ');
+    expect(hasAdScript(`<div ${attributes}></div>${tag}`)).toBe(true);
+    expect(hasAdScript(`<script ${attributes} src="other.js" SRC="${src}"></script>`)).toBe(false);
+    expect(hasAdScript(`<script ${attributes} src="${src}" SRC="other.js"></script>`)).toBe(true);
+  });
+
   it('recognizes legacy JavaScript types and inline AdSense only in executable scripts', () => {
     for (const type of ['text/javascript1.0', 'text/javascript1.5', 'text/jscript', 'text/livescript']) {
       expect(hasAdScript(`<script type="${type}">window.adsbygoogle = []</script>`)).toBe(true);

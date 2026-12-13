@@ -8,7 +8,7 @@
 import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
-import { Token, Tokenizer, TokenizerMode } from 'parse5';
+import { foreignContent, html as htmlNames, Token, Tokenizer, TokenizerMode } from 'parse5';
 import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
@@ -606,16 +606,75 @@ const JAVASCRIPT_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)sc
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
 const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
+/** Keep the first occurrence of each attribute without parse5's repeated linear searches.
+ * Only scripts and the elements that change foreign-content parsing need their attributes. */
+class AdScriptTokenizer extends Tokenizer {
+  private readonly boundaries: { tag: string; namespace: htmlNames.NS }[] = [];
+  private readonly names = new Set<string>();
+
+  protected override _leaveAttrName(): void {
+    const tag = this.currentToken;
+    if (tag?.type !== Token.TokenType.START_TAG) return;
+    if (tag.tagName !== 'script' && tag.tagName !== 'font' && tag.tagName !== 'annotation-xml') return;
+    if (tag.attrs.length === 0) this.names.clear();
+    if (this.names.has(this.currentAttr.name)) return;
+    this.names.add(this.currentAttr.name);
+    tag.attrs.push(this.currentAttr);
+  }
+
+  private namespace(): htmlNames.NS {
+    return this.boundaries.at(-1)?.namespace ?? htmlNames.NS.HTML;
+  }
+
+  opensHtmlElement(token: Token.TagToken): boolean {
+    const { NS } = htmlNames;
+    const { tagName } = token;
+    // SVG and MathML can contain HTML again. A self-closing SVG title
+    // finishes immediately, whereas an HTML title always consumes text.
+    if (this.inForeignNode && foreignContent.causesExit(token)) {
+      while (this.namespace() !== NS.HTML) this.boundaries.pop();
+      this.inForeignNode = false;
+    }
+    if (tagName === 'svg' || tagName === 'math') {
+      if (!token.selfClosing) {
+        this.boundaries.push({ tag: tagName, namespace: tagName === 'svg' ? NS.SVG : NS.MATHML });
+        this.inForeignNode = true;
+      }
+      return false;
+    }
+    if (this.inForeignNode) {
+      const id = tagName === 'foreignobject' ? htmlNames.TAG_ID.FOREIGN_OBJECT : token.tagID;
+      if (!token.selfClosing && foreignContent.isIntegrationPoint(id, this.namespace(), token.attrs)) {
+        this.boundaries.push({ tag: tagName, namespace: NS.HTML });
+        this.inForeignNode = false;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  closesHtmlElement(tagName: string): boolean {
+    if (this.boundaries.at(-1)?.tag === tagName) {
+      this.boundaries.pop();
+      this.inForeignNode = this.namespace() !== htmlNames.NS.HTML;
+      return false;
+    }
+    return !this.inForeignNode;
+  }
+}
+
 /** Journey uses a separate loader URL with no Mediavine token. Only its script src counts. */
 export function hasAdScript(html: string): boolean {
   let templateDepth = 0;
   let activeScript = false;
   let matches = false;
   let found = false;
+
   // Tokenize once without building a DOM. Text modes consume even an unclosed
   // textarea or script through EOF without treating its contents as new tags.
-  const tokenizer = new Tokenizer({}, {
+  const tokenizer = new AdScriptTokenizer({}, {
     onStartTag(token) {
+      if (!tokenizer.opensHtmlElement(token)) return;
       const { tagName } = token;
       if (tagName === 'template') templateDepth++;
       else if (tagName === 'textarea' || tagName === 'title') tokenizer.state = TokenizerMode.RCDATA;
@@ -632,6 +691,7 @@ export function hasAdScript(html: string): boolean {
       }
     },
     onEndTag({ tagName }) {
+      if (!tokenizer.closesHtmlElement(tagName)) return;
       if (tagName === 'template' && templateDepth > 0) templateDepth--;
       if (tagName !== 'script') return;
       // A truncated script does not run. Wait for the end tag before accepting it.
