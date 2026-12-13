@@ -5,6 +5,7 @@ import { EGRESS_BEACONS, EGRESS_DOWN_RULE_ID, EGRESS_USER_AGENT } from '../src/e
 import {
   blockingDirectives,
   countVisibleWords,
+  hasAdScript,
   HOME_CONFIRM_WAIT_MS,
   HOME_UNREACHABLE_RULE_ID,
   HYGIENE_CHECKS,
@@ -326,6 +327,30 @@ describe('countVisibleWords', () => {
       '<html><head><title>Meadow Board</title></head><body><div id="root"></div>' +
       '<script>const app = { boot() { renderEverything(); } };</script></body></html>';
     expect(countVisibleWords(shell)).toBe(0);
+  });
+});
+
+describe('hasAdScript', () => {
+  const src = '//scripts.scriptwrapper.com/tags/test.js';
+  const tag = `<script src="${src}"></script>`;
+
+  it('ignores inactive Journey tags and still finds an active tag after them', () => {
+    const inactive = [
+      `<!-- ${tag} -->`,
+      `<template><template></template>${tag}</template>`,
+      `<noscript>${tag}</noscript>`,
+      `<textarea>${tag}</textarea>`,
+      `<script type="text/plain" src="${src}"></script>`,
+    ].join('');
+    expect(hasAdScript(inactive)).toBe(false);
+    expect(hasAdScript(inactive + '<script>const markup = "<template>";</script>' + tag)).toBe(true);
+  });
+
+  it('handles invalid character references without losing valid encoded script sources', () => {
+    const malformed = '<script data-value="&#1114112;" src="//scripts.scriptwrapper.com/tags/&#x110000;test.js"></script>';
+    expect(hasAdScript(malformed)).toBe(false);
+    const encoded = '<script src="&#47;&#x2f;scripts.scriptwrapper.com/tags/test.js"></script>';
+    expect(hasAdScript(malformed + encoded)).toBe(true);
   });
 });
 

@@ -318,11 +318,13 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g, (_match, ref: string) => {
-    if (ref.startsWith('#x') || ref.startsWith('#X')) {
-      return String.fromCodePoint(Number.parseInt(ref.slice(2), 16) || 32);
+  return text.replace(/&(#(?:[xX][0-9a-fA-F]+|\d+)|[a-zA-Z][a-zA-Z0-9]*);/g, (_match, ref: string) => {
+    if (ref.startsWith('#')) {
+      const hex = ref[1] === 'x' || ref[1] === 'X';
+      const point = Number.parseInt(ref.slice(hex ? 2 : 1), hex ? 16 : 10);
+      if (point === 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) return '\ufffd';
+      return String.fromCodePoint(point);
     }
-    if (ref.startsWith('#')) return String.fromCodePoint(Number.parseInt(ref.slice(1), 10) || 32);
     // Dropping an unknown entity cannot invent a word; a space could split one in two.
     return NAMED_ENTITIES[ref.toLowerCase()] ?? '';
   });
@@ -597,18 +599,30 @@ export function stableSample(urls: string[], size: number): string[] {
 const TITLE_TAG = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
-const SCRIPT_TAG = /<script\b([^>]*)(?:>([\s\S]*?)<\/script\s*>|\/>)/gi;
+// Scan in document order so a tag inside a comment or a script string cannot hide a later loader.
+const SCRIPT_REGIONS = new RegExp([
+  /<!--[\s\S]*?(?:-->|$)/.source,
+  /<(?<template>\/?template)(?=[\s>])[^>]*>/.source,
+  /<(?<tag>script|noscript|textarea|title|style|iframe|noembed|noframes|xmp)(?=[\s/>])(?<attrs>[^>]*)(?:>(?<body>[\s\S]*?)<\/\k<tag>\s*>|\/>)/.source,
+].join('|'), 'gi');
+const JAVASCRIPT_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
 const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
 /** Journey uses a separate loader URL with no Mediavine token. Only its script src counts. */
 export function hasAdScript(html: string): boolean {
-  SCRIPT_TAG.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = SCRIPT_TAG.exec(html)) !== null) {
-    const attributes = match[1] ?? '';
-    if (AD_SCRIPT_TOKEN.test(attributes) || AD_SCRIPT_TOKEN.test(match[2] ?? '')) return true;
-    if (JOURNEY_SCRIPT_SRC.test(metaAttributes(attributes).src?.trim() ?? '')) return true;
+  let templateDepth = 0;
+  for (const match of html.matchAll(SCRIPT_REGIONS)) {
+    const { template, tag, attrs: attributes = '', body = '' } = match.groups!;
+    if (template) {
+      templateDepth = template.startsWith('/') ? Math.max(0, templateDepth - 1) : templateDepth + 1;
+      continue;
+    }
+    if (templateDepth || tag?.toLowerCase() !== 'script') continue;
+    const { type, src } = metaAttributes(attributes);
+    if (type?.trim() && !JAVASCRIPT_TYPE.test(type.trim())) continue;
+    if (AD_SCRIPT_TOKEN.test(attributes) || AD_SCRIPT_TOKEN.test(body)) return true;
+    if (JOURNEY_SCRIPT_SRC.test(src?.trim() ?? '')) return true;
   }
   return false;
 }
