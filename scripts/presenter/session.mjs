@@ -1,0 +1,120 @@
+import { randomUUID } from 'node:crypto';
+import { evaluate, visits } from './observations.mjs';
+import { products, guides } from './products.mjs';
+
+export class Conflict extends Error {}
+const control = new Set(['pause', 'resume', 'pausePinwell', 'resumePinwell', 'revoke']);
+const stages = {
+  hold: 'ask', reconsider: 'held', approve: 'ask', week: 'running', finish: 'early',
+};
+
+export function rehearsal(root, workspace, agent, changed = () => {}) {
+  const copies = products(root);
+  const state = {
+    revision: randomUUID(), assets: workspace.assets, stage: 'ask', result: null, trailTask: null, pinwellTask: null,
+    paused: false, pinwellPaused: false, allowed: false, fixed: false, model: agent?.name ?? null,
+    working: null, issue: null, receipt: null,
+  };
+  let flight = null;
+  function refresh() { state.revision = randomUUID(); changed(state); }
+  function requireState(condition) {
+    if (!condition) throw new Conflict('This decision has changed. Check the latest version.');
+  }
+  async function record(id, text, done) {
+    state.receipt = { id, text, done };
+    await workspace.record(id, text, done);
+    state.receipt = null;
+  }
+  async function perform(action, signal) {
+    // Pausing or revocation invalidates this attempt even if the owner
+    // resumes while an earlier model call or task handoff is finishing.
+    const check = () => {
+      signal.throwIfAborted();
+      requireState(!state.paused && (action !== 'repair' || (state.allowed && !state.pinwellPaused)));
+    };
+    if (action === 'sync') {
+      const { id, text, done } = state.receipt;
+      return record(id, text, done);
+    }
+    if (action === 'repair') {
+      check();
+      state.pinwellTask ??= await workspace.start('pw', 'Repair the missing browser guide',
+        'People saving a paper from their browser reach a missing guide. Only replace that help link.',
+        'The new guide opens and explains how to save from a browser.');
+      check();
+      const candidate = await agent.choose(guides.map(({ id, title }) => ({ id, title })), signal);
+      check();
+      copies.repair(candidate);
+      state.fixed = true;
+      state.allowed = false;
+      return record(state.pinwellTask, 'Replaced the broken help link. The original returned 404. The new guide returned 200 and describes saving papers from the browser. No signup pages changed.', true);
+    }
+    if (action === 'approve') {
+      state.trailTask ??= await workspace.start('tn', 'Put the map above the directions',
+        'Owner approved a local map test. Visits fell from 8,000 to 6,000. Compare the next 28 days with the previous 28.',
+        'Check map order, then compare observed visits with the goal of 6,600.');
+      check();
+      copies.moveMap();
+      state.stage = 'running';
+      return record(state.trailTask, 'Moved the map above the directions on the local trail page. Checked the rendered order. The 28-day test has started.', false);
+    }
+    const result = evaluate(action === 'week' ? visits.slice(0, 7) : visits);
+    state.result = result;
+    const verdict = result.verdict === 'early' ? 'Too soon to decide. Wait for all 28 days.'
+      : result.verdict === 'met' ? 'Goal met. Check comparable routes before expanding.'
+      : 'Goal missed. Inspect routes still losing visits before another change.';
+    state.stage = result.verdict === 'early' ? 'early' : 'complete';
+    return record(state.trailTask, `Day ${result.days} · ${result.total.toLocaleString('en-US')} sample visits (${result.change}% change). ${verdict} A before-and-after comparison alone cannot prove the effect of the map.`, state.stage === 'complete');
+  }
+
+  function act(action, version) {
+    requireState(version === state.revision);
+    if (control.has(action)) {
+      if (action === 'revoke') {
+        requireState(state.allowed);
+        state.allowed = false;
+      } else if (action.endsWith('Pinwell')) {
+        state.pinwellPaused = action.startsWith('pause');
+      } else state.paused = action === 'pause';
+      if (action === 'pause' || (state.working === 'repair' && !state.allowed) ||
+          (state.working === 'repair' && state.pinwellPaused)) flight?.abort();
+      refresh();
+      return;
+    }
+    requireState(!flight && (!state.receipt || action === 'sync'));
+    if (action === 'hold' || action === 'reconsider') {
+      requireState(stages[action] === state.stage);
+      state.stage = action === 'hold' ? 'held' : 'ask';
+      state.issue = null;
+      refresh();
+      return;
+    }
+    requireState(!state.paused);
+    if (action === 'repair') {
+      requireState(agent && !state.pinwellPaused && !state.fixed);
+      state.allowed = true;
+    } else if (action === 'sync') requireState(state.receipt);
+    else requireState(Object.hasOwn(stages, action) && stages[action] === state.stage);
+
+    state.issue = null;
+    state.working = action;
+    const controller = new AbortController();
+    flight = controller;
+    refresh();
+    void perform(action, controller.signal).catch(() => {
+      if (state.receipt) state.issue = 'The change was saved, but Ntasks has not confirmed the update.';
+      else if (controller.signal.aborted) state.issue = 'Work stopped before the page changed. Review it before trying again.';
+      else if (action === 'repair') state.issue = 'The agent could not verify the repair. The original link is still in place.';
+      else state.issue = 'Could not complete the check. Try again.';
+    }).finally(() => {
+      flight = null;
+      state.working = null;
+      state.allowed = false;
+      refresh();
+    });
+  }
+  return {
+    state, act, page: copies.page, read: workspace.read,
+    close() { flight?.abort(); return workspace.close(); },
+  };
+}

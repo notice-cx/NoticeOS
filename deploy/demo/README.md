@@ -1,4 +1,57 @@
-# Run the public demo with Docker Compose
+# Notice demo
+
+## Rehearse Trail Notes and Pinwell
+
+Run the hosted app locally with three workspaces in one disposable PostgreSQL
+database. The root page introduces Notice and offers email sign-in for
+the two customer fixtures. The demo workspace at `/demo` allows public
+reading. A private link opens the presenter view at `/demo/present`.
+The presenter and visitors see the same five example products. The presenter
+has one private run per server, shared by anyone with that link.
+
+Use the repository's Node and pnpm versions, PostgreSQL 18 on PATH, and
+installed workspace dependencies. Before going offline, prepare the pinned
+Ntasks build in a new folder and have Ollama and a local model available.
+Run from the root of the checkout.
+
+```sh
+node scripts/demo-ntasks-build.mjs --out "$HOME/notice-event-ntasks"
+export NOTICEOS_NTASKS_ROOT="$HOME/notice-event-ntasks"
+node scripts/presenter/start.mjs --models "$HOME/.ollama/models" --model qwen3.6:35b
+```
+
+Use a cached model tag from the local library. The launcher starts its own
+loopback Ollama process with cloud access disabled. Omit both model arguments
+to show the unavailable state. Open the private URL saved in the file named
+in the terminal before sharing your screen. The address bar drops the key
+after opening. Keep that file private. `--port` changes the default 6860.
+PostgreSQL uses the port two above it.
+
+1. On “Today”, open “Pinwell” to see why the signup test needs more time.
+   Open “Open Pinwell help” and follow the broken link. Choose “Allow one
+   repair”. The local model selects a guide from three choices. Notice can
+   change only that one link on an example page. Check the old and new links.
+2. Open “Trail Notes”. Choose “Hold off”, reload, then “Review again”.
+   Inspect the trail page and choose “Approve 28-day test”. Compare the two
+   layouts. Expand the Ntasks record to inspect the real local task.
+3. Choose “Load day 7” and “Load day 28”. Notice sums sample daily visits,
+   compares them with the previous 28 days and records the result in the
+   demo’s Ntasks. This comparison does not establish causation.
+4. Choose “Reset demo”, then “Reset now”. Both example pages and the private
+   task board start over. Either product can go first. Control+C stops the
+   app and discards the temporary database.
+
+“Pause agents”, “Pause Pinwell” and “Withdraw permission” stop an unfinished
+repair. After resuming, allow a new attempt. If Ntasks could not confirm a
+saved change, use “Retry Ntasks” to record it without changing the page again.
+
+To verify, run the same command with `--check` and a matching Playwright
+Chromium installation. It starts a fresh instance, rehearses both orders,
+checks visitor restrictions and customer data, then shuts down.
+`node --test scripts/presenter.test.mjs` covers failed checks and retries.
+This local rehearsal changes no hosted service or customer product.
+
+## Run the existing public demo with Docker Compose
 
 This stack runs the compiled, read-only NoticeOS demo on a Linux server or VM,
 including a Proxmox VM. PostgreSQL and the demo's own Ntasks store its

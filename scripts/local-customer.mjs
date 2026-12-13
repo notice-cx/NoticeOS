@@ -132,7 +132,7 @@ async function requestBody(request) {
   return Buffer.concat(chunks);
 }
 
-function customerServer(publicOrigin, runtime, peerProof, admits, { release, bridgePeer, ready, localTowerOrigin, backup }) {
+function customerServer(publicOrigin, runtime, peerProof, admits, { release, bridgePeer, ready, localTowerOrigin, backup, demo }) {
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30000);
@@ -203,8 +203,14 @@ function customerServer(publicOrigin, runtime, peerProof, admits, { release, bri
       if (url.pathname.startsWith('/cdn-cgi/')) throw new Error('Internal runtime path.');
       const input = { method: request.method, redirect: 'manual',
         headers: gatewayHeaders(request, peerProof), body: await requestBody(request), signal: abort.signal };
-      const response = !admits || await admits(new Request(url.href, input)) ? await runtime.dispatchFetch(url.href, input)
-        : new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
+      const response = admits && !await admits(new Request(url.href, input))
+        ? new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
+        : demo
+          ? await demo.serve(new Request(url, { ...input, headers: {
+            origin: request.headers.origin ?? '', 'x-notice-demo': request.headers['x-notice-demo'] ?? '', cookie: request.headers.cookie ?? '',
+            'content-type': request.headers['content-type'] ?? '',
+          } }), () => runtime.dispatchFetch(url.href, input))
+          : await runtime.dispatchFetch(url.href, input);
       for (const [name, value] of response.headers) {
         if (!['set-cookie', 'connection', 'transfer-encoding'].includes(name)) reply.setHeader(name, value);
       }
@@ -290,7 +296,7 @@ export function buildCustomer(state, artifactRoot, { signal, developmentRelease 
 }
 
 /** Starts the released Tower and private ingest binding with the hosted profile. */
-export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider } = {}) {
+export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider, demo } = {}) {
   const publicOrigin = new URL(plan.url).origin;
   if (publicOrigin !== `http://${HOST}:${plan.port}` || !development.cluster) throw new Error('Local customer fixture requires its own loopback database.');
   const requestedNtasks = selectedNtasks === undefined ? null : localNtasksOrigin(selectedNtasks);
@@ -311,13 +317,14 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
   const resumeSince = development.fresh ? undefined : lstatSync(file).mtimeMs;
   return startCustomerRuntime(plan, { ...settings, customer, outbox, deliver, connectionString, identityDatabase, resumeSince,
     workerState: privateDirectory(path.join(customer, 'worker-state'), development.fresh),
-    grantConnectionString, startSchedules, fixtureProvider });
+    grantConnectionString, startSchedules, fixtureProvider, demo });
 }
 
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
 export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
-  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment }) {
+  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo }) {
+  if (demo && (deployment || operating || shadowAdmission)) throw new Error('Presenter mode requires a disposable server.');
   const localTowerOrigin = deployment && plan.localTowerOrigin;
   if (localTowerOrigin && !isPrivateTowerOrigin(localTowerOrigin)) throw new Error('Invalid private Tower origin.');
   if (plan.googleSetup && (!deployment?.bridgePeer || localTowerOrigin)) throw new Error('Google setup requires the loopback Compose Tower.');
@@ -452,7 +459,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backupTrigger = backup ? await runtime.getWorker('customer-backup-trigger') : undefined;
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
-        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin,
+        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo,
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
             cloudflare(request) {
               request.headers.set(BACKUP_HEADER, backupProof);

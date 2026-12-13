@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'rea
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { toast } from 'sonner';
+import cloudWordmark from './notice-wordmark.svg';
 import { BrandLockup } from '@/components/BrandLockup';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
@@ -137,7 +138,12 @@ function EntryView({ entry }: { entry: Entry }) {
   const holdSplash = release === 'current' && (state.phase === 'checking' || state.phase === 'signed-out' || state.phase === 'agent');
   return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
     {holdSplash ? null : <BootSplashDismiss />}
-    <BrandLockup />
+    {state.phase === 'signed-out' && typeof document !== 'undefined' && document.querySelector('meta[name="notice-cloud"][content="demo"]') ?
+      <div className="space-y-4">
+        <img className="w-32 invert brightness-0 [.light_&]:invert-0" src={cloudWordmark} alt="Notice" />
+        <p className="text-base leading-relaxed">Notice runs your products with AI agents. See what changed, what worked and which decisions need you.</p>
+        <a className="inline-flex text-sm font-medium text-primary underline underline-offset-4" href="/demo">Explore the demo</a>
+      </div> : <BrandLockup />}
     {release !== 'current' ? <EmptyState title="Waiting for app update…" /> : null}
     {state.phase === 'checking' && release === 'current' ? <EmptyState title="Checking your session…" /> : null}
     {state.phase === 'unavailable' && release === 'current' ? <><EmptyState title="Workspace unavailable" /><Button onClick={() => void entry.refresh()}>Retry</Button></> : null}
