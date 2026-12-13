@@ -387,6 +387,9 @@ importers:
       mppx:
         specifier: 0.22.1
         version: 0.22.1(typescript@6.0.3)(viem@2.57.19)
+      parse5:
+        specifier: 8.1.0
+        version: 8.1.0
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: 0.23.0

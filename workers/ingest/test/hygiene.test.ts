@@ -343,6 +343,7 @@ describe('hasAdScript', () => {
       `<script type="text/plain" src="${src}"></script>`,
     ].join('');
     expect(hasAdScript(inactive)).toBe(false);
+    expect(hasAdScript(`<script src="${src}">`)).toBe(false);
     expect(hasAdScript(inactive + '<script>const markup = "<template>";</script>' + tag)).toBe(true);
   });
 
@@ -351,6 +352,26 @@ describe('hasAdScript', () => {
     expect(hasAdScript(malformed)).toBe(false);
     const encoded = '<script src="&#47;&#x2f;scripts.scriptwrapper.com/tags/test.js"></script>';
     expect(hasAdScript(malformed + encoded)).toBe(true);
+    expect(parsePageStructure('<title>&#1114112;&#x110000;&#65;</title>', HOME).title).toBe('\ufffd\ufffdA');
+  });
+
+  it('keeps tag-like attribute text separate from real tags', () => {
+    const label = '<div data-label="<template>"></div>';
+    expect(hasAdScript(`<div data-label='${tag}'></div>`)).toBe(false);
+    expect(hasAdScript(label + '<script src="https://scripts.mediavine.com/tags/test.js"></script>')).toBe(true);
+  });
+
+  it('treats textarea contents as text until the closing tag or end of the document', () => {
+    const unclosed = '<textarea>'.repeat(1024);
+    expect(hasAdScript(unclosed + tag)).toBe(false);
+    expect(hasAdScript(unclosed + '</textarea>' + tag)).toBe(true);
+  });
+
+  it('recognizes legacy JavaScript types and inline AdSense only in executable scripts', () => {
+    for (const type of ['text/javascript1.0', 'text/javascript1.5', 'text/jscript', 'text/livescript']) {
+      expect(hasAdScript(`<script type="${type}">window.adsbygoogle = []</script>`)).toBe(true);
+    }
+    expect(hasAdScript('<script type="text/plain">window.adsbygoogle = []</script>')).toBe(false);
   });
 });
 

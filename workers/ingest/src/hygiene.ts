@@ -8,6 +8,7 @@
 import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
+import { Token, Tokenizer, TokenizerMode } from 'parse5';
 import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
@@ -599,32 +600,58 @@ export function stableSample(urls: string[], size: number): string[] {
 const TITLE_TAG = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
-// Scan in document order so a tag inside a comment or a script string cannot hide a later loader.
-const SCRIPT_REGIONS = new RegExp([
-  /<!--[\s\S]*?(?:-->|$)/.source,
-  /<(?<template>\/?template)(?=[\s>])[^>]*>/.source,
-  /<(?<tag>script|noscript|textarea|title|style|iframe|noembed|noframes|xmp)(?=[\s/>])(?<attrs>[^>]*)(?:>(?<body>[\s\S]*?)<\/\k<tag>\s*>|\/>)/.source,
-].join('|'), 'gi');
-const JAVASCRIPT_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
+const RAW_TEXT_TAGS = new Set(['noscript', 'style', 'iframe', 'noembed', 'noframes', 'xmp']);
+// Classic script types include the legacy aliases in https://mimesniff.spec.whatwg.org/#javascript-mime-type
+const JAVASCRIPT_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
 const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
 /** Journey uses a separate loader URL with no Mediavine token. Only its script src counts. */
 export function hasAdScript(html: string): boolean {
   let templateDepth = 0;
-  for (const match of html.matchAll(SCRIPT_REGIONS)) {
-    const { template, tag, attrs: attributes = '', body = '' } = match.groups!;
-    if (template) {
-      templateDepth = template.startsWith('/') ? Math.max(0, templateDepth - 1) : templateDepth + 1;
-      continue;
-    }
-    if (templateDepth || tag?.toLowerCase() !== 'script') continue;
-    const { type, src } = metaAttributes(attributes);
-    if (type?.trim() && !JAVASCRIPT_TYPE.test(type.trim())) continue;
-    if (AD_SCRIPT_TOKEN.test(attributes) || AD_SCRIPT_TOKEN.test(body)) return true;
-    if (JOURNEY_SCRIPT_SRC.test(src?.trim() ?? '')) return true;
-  }
-  return false;
+  let activeScript = false;
+  let matches = false;
+  let found = false;
+  // Tokenize once without building a DOM. Text modes consume even an unclosed
+  // textarea or script through EOF without treating its contents as new tags.
+  const tokenizer = new Tokenizer({}, {
+    onStartTag(token) {
+      const { tagName } = token;
+      if (tagName === 'template') templateDepth++;
+      else if (tagName === 'textarea' || tagName === 'title') tokenizer.state = TokenizerMode.RCDATA;
+      else if (RAW_TEXT_TAGS.has(tagName)) tokenizer.state = TokenizerMode.RAWTEXT;
+      else if (tagName === 'plaintext') tokenizer.state = TokenizerMode.PLAINTEXT;
+      else if (tagName === 'script') {
+        tokenizer.state = TokenizerMode.SCRIPT_DATA;
+        const type = Token.getTokenAttr(token, 'type')?.trim();
+        activeScript = templateDepth === 0 && (!type || JAVASCRIPT_TYPE.test(type));
+        matches = activeScript && (
+          JOURNEY_SCRIPT_SRC.test(Token.getTokenAttr(token, 'src')?.trim() ?? '') ||
+          token.attrs.some(({ name, value }) => AD_SCRIPT_TOKEN.test(name) || AD_SCRIPT_TOKEN.test(value))
+        );
+      }
+    },
+    onEndTag({ tagName }) {
+      if (tagName === 'template' && templateDepth > 0) templateDepth--;
+      if (tagName !== 'script') return;
+      // A truncated script does not run. Wait for the end tag before accepting it.
+      if (activeScript && matches) {
+        found = true;
+        tokenizer.pause();
+      }
+      activeScript = false;
+    },
+    onCharacter({ chars }) {
+      if (activeScript && AD_SCRIPT_TOKEN.test(chars)) matches = true;
+    },
+    onWhitespaceCharacter() {},
+    onNullCharacter() {},
+    onComment() {},
+    onDoctype() {},
+    onEof() {},
+  });
+  tokenizer.write(html, true);
+  return found;
 }
 
 /** What one page says about itself, structurally. */
