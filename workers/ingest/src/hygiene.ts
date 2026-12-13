@@ -8,7 +8,7 @@
 import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
-import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer } from 'parse5';
+import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer, type TreeAdapter } from 'parse5';
 import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
@@ -601,7 +601,7 @@ const TITLE_TAG = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
 // Classic script types include the legacy aliases in https://mimesniff.spec.whatwg.org/#javascript-mime-type
-const JAVASCRIPT_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
+const JAVASCRIPT_TYPE = /^(?:(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
 const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
@@ -645,18 +645,55 @@ class AdScriptTokenizer extends Tokenizer {
   }
 }
 
+// Only the parser's nesting state and script text matter. Keep parent links for
+// table handling, but avoid sibling scans and repeated merges into html and body.
+const scriptTreeAdapter: TreeAdapter<DefaultTreeAdapterMap> = {
+  ...defaultTreeAdapter,
+  adoptAttributes() {},
+  appendChild(parent, child) { child.parentNode = parent; },
+  insertBefore(parent, child) { child.parentNode = parent; },
+  detachNode(child) { child.parentNode = null; },
+  insertText(parent, text) {
+    if (parent.nodeName === 'script') defaultTreeAdapter.insertText(parent, text);
+  },
+  insertTextBefore() {},
+};
+
+function trimAscii(value: string): string {
+  let start = 0;
+  let end = value.length;
+  const space = /[\t\n\f\r ]/;
+  while (start < end && space.test(value[start]!)) start++;
+  while (end > start && space.test(value[end - 1]!)) end--;
+  return value.slice(start, end);
+}
+
+// https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+function isJavaScript(attrs: Token.Attribute[]): boolean {
+  const attribute = (key: string) => attrs.find(({ name }) => name === key)?.value;
+  const type = attribute('type');
+  if (type?.toLowerCase() === 'module') return true;
+  if (type === undefined) {
+    const language = attribute('language');
+    if (language && !JAVASCRIPT_TYPE.test('text/' + language)) return false;
+  } else if (type !== '' && !JAVASCRIPT_TYPE.test(trimAscii(type))) return false;
+  if (attribute('nomodule') !== undefined) return false;
+  const target = attribute('for');
+  const event = attribute('event');
+  return target === undefined || event === undefined ||
+    (trimAscii(target).toLowerCase() === 'window' && /^onload(?:\(\))?$/i.test(trimAscii(event)));
+}
+
 /** Only complete HTML scripts outside inert templates can provide a loader. */
 export function hasAdScript(html: string): boolean | null {
   if (!/<script[\s/>]/i.test(html)) return false;
   let found = false;
   // The parser handles text modes and HTML, SVG and MathML namespace changes.
   // The script callback runs on the closing tag and never executes the script.
-  const parser = new Parser<DefaultTreeAdapterMap>({}, undefined, null, (script) => {
-    if (parser.tmplInsertionModeStack.length > 0) return;
-    const type = script.attrs.find(({ name }) => name === 'type')?.value.trim();
-    if (type && !JAVASCRIPT_TYPE.test(type)) return;
+  const parser = new Parser<DefaultTreeAdapterMap>({ treeAdapter: scriptTreeAdapter }, undefined, null, (script) => {
+    if (parser.tmplInsertionModeStack.length > 0 || !isJavaScript(script.attrs)) return;
     found = script.attrs.some(({ name, value }) =>
-      (name === 'src' && JOURNEY_SCRIPT_SRC.test(value.trim())) ||
+      (name === 'src' && JOURNEY_SCRIPT_SRC.test(trimAscii(value))) ||
       AD_SCRIPT_TOKEN.test(name) || AD_SCRIPT_TOKEN.test(value)
     ) || script.childNodes.some((node) => defaultTreeAdapter.isTextNode(node) && AD_SCRIPT_TOKEN.test(node.value));
     if (found) parser.tokenizer.pause();

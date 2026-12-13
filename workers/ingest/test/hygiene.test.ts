@@ -397,6 +397,26 @@ describe('hasAdScript', () => {
     }
     expect(hasAdScript('<script type="text/plain">window.adsbygoogle = []</script>')).toBe(false);
   });
+
+  it('uses the legacy language only when no explicit script type is present', () => {
+    const loader = (attrs: string) => hasAdScript(`<script ${attrs} src="${src}"></script>`);
+    expect(loader('language="vbscript"')).toBe(false);
+    expect(loader('language="JavaScript"')).toBe(true);
+    expect(loader('type="" language="vbscript"')).toBe(true);
+    expect(loader('type=" text/javascript " language="vbscript"')).toBe(true);
+    expect(loader('type="text/plain" language="javascript"')).toBe(false);
+    expect(loader('nomodule')).toBe(false);
+    expect(loader('nomodule type="module"')).toBe(true);
+    expect(loader('for="window" event="onload()"')).toBe(true);
+    expect(loader('for="window" event="onclick"')).toBe(false);
+  });
+
+  it('finds a loader after repeated document elements and misplaced table content', () => {
+    const roots = Array.from({ length: 2048 }, (_, i) => `<html a${i}><body b${i}>`).join('');
+    expect(hasAdScript(roots + '<table>text<div></div></table>' + tag)).toBe(true);
+    expect(hasAdScript(roots + '<table><script>adsbygoogle</script></table>')).toBe(true);
+    expect(hasAdScript(roots + `<template>${tag}</template>`)).toBe(false);
+  });
 });
 
 describe('median', () => {
