@@ -8,7 +8,7 @@
 import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
-import { foreignContent, html as htmlNames, Token, Tokenizer, TokenizerMode } from 'parse5';
+import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer } from 'parse5';
 import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
@@ -600,118 +600,71 @@ export function stableSample(urls: string[], size: number): string[] {
 const TITLE_TAG = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
-const RAW_TEXT_TAGS = new Set(['noscript', 'style', 'iframe', 'noembed', 'noframes', 'xmp']);
 // Classic script types include the legacy aliases in https://mimesniff.spec.whatwg.org/#javascript-mime-type
 const JAVASCRIPT_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
 const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
-/** Keep the first occurrence of each attribute without parse5's repeated linear searches.
- * Only scripts and the elements that change foreign-content parsing need their attributes. */
-class AdScriptTokenizer extends Tokenizer {
-  private readonly boundaries: { tag: string; namespace: htmlNames.NS }[] = [];
-  private readonly names = new Set<string>();
+// The byte ceiling alone permits millions of tiny elements. Stop before the
+// parsed tree can exhaust the Worker and leave the ad check unmeasured.
+const HTML_PARSE_LIMIT = 100_000;
+const HTML_DEPTH_LIMIT = 512;
 
+class AdScriptTokenizer extends Tokenizer {
+  private readonly names = new Set<string>();
+  private readonly parser: Parser<DefaultTreeAdapterMap>;
+  private remaining = HTML_PARSE_LIMIT;
+  limited = false;
+
+  constructor(parser: Parser<DefaultTreeAdapterMap>) {
+    super({}, parser);
+    this.parser = parser;
+  }
+
+  protected override prepareToken(token: Token.Token): void {
+    if (--this.remaining < 0 || this.parser.openElements.stackTop >= HTML_DEPTH_LIMIT) {
+      this.limited = true;
+      this.pause();
+    }
+    super.prepareToken(token);
+  }
+
+  // Keep the first value without a linear search per attribute on large tags.
   protected override _leaveAttrName(): void {
     const tag = this.currentToken;
     if (tag?.type !== Token.TokenType.START_TAG) return;
-    if (tag.tagName !== 'script' && tag.tagName !== 'font' && tag.tagName !== 'annotation-xml') return;
+    if (--this.remaining < 0) {
+      this.limited = true;
+      this.pause();
+      return;
+    }
     if (tag.attrs.length === 0) this.names.clear();
     if (this.names.has(this.currentAttr.name)) return;
     this.names.add(this.currentAttr.name);
     tag.attrs.push(this.currentAttr);
   }
-
-  private namespace(): htmlNames.NS {
-    return this.boundaries.at(-1)?.namespace ?? htmlNames.NS.HTML;
-  }
-
-  opensHtmlElement(token: Token.TagToken): boolean {
-    const { NS } = htmlNames;
-    const { tagName } = token;
-    // SVG and MathML can contain HTML again. A self-closing SVG title
-    // finishes immediately, whereas an HTML title always consumes text.
-    if (this.inForeignNode && foreignContent.causesExit(token)) {
-      while (this.namespace() !== NS.HTML) this.boundaries.pop();
-      this.inForeignNode = false;
-    }
-    if (tagName === 'svg' || tagName === 'math') {
-      if (!token.selfClosing) {
-        this.boundaries.push({ tag: tagName, namespace: tagName === 'svg' ? NS.SVG : NS.MATHML });
-        this.inForeignNode = true;
-      }
-      return false;
-    }
-    if (this.inForeignNode) {
-      const id = tagName === 'foreignobject' ? htmlNames.TAG_ID.FOREIGN_OBJECT : token.tagID;
-      if (!token.selfClosing && foreignContent.isIntegrationPoint(id, this.namespace(), token.attrs)) {
-        this.boundaries.push({ tag: tagName, namespace: NS.HTML });
-        this.inForeignNode = false;
-      }
-      return false;
-    }
-    return true;
-  }
-
-  closesHtmlElement(tagName: string): boolean {
-    if (this.boundaries.at(-1)?.tag === tagName) {
-      this.boundaries.pop();
-      this.inForeignNode = this.namespace() !== htmlNames.NS.HTML;
-      return false;
-    }
-    return !this.inForeignNode;
-  }
 }
 
-/** Journey uses a separate loader URL with no Mediavine token. Only its script src counts. */
-export function hasAdScript(html: string): boolean {
-  let templateDepth = 0;
-  let activeScript = false;
-  let matches = false;
+/** Only complete HTML scripts outside inert templates can provide a loader. */
+export function hasAdScript(html: string): boolean | null {
+  if (!/<script[\s/>]/i.test(html)) return false;
   let found = false;
-
-  // Tokenize once without building a DOM. Text modes consume even an unclosed
-  // textarea or script through EOF without treating its contents as new tags.
-  const tokenizer = new AdScriptTokenizer({}, {
-    onStartTag(token) {
-      if (!tokenizer.opensHtmlElement(token)) return;
-      const { tagName } = token;
-      if (tagName === 'template') templateDepth++;
-      else if (tagName === 'textarea' || tagName === 'title') tokenizer.state = TokenizerMode.RCDATA;
-      else if (RAW_TEXT_TAGS.has(tagName)) tokenizer.state = TokenizerMode.RAWTEXT;
-      else if (tagName === 'plaintext') tokenizer.state = TokenizerMode.PLAINTEXT;
-      else if (tagName === 'script') {
-        tokenizer.state = TokenizerMode.SCRIPT_DATA;
-        const type = Token.getTokenAttr(token, 'type')?.trim();
-        activeScript = templateDepth === 0 && (!type || JAVASCRIPT_TYPE.test(type));
-        matches = activeScript && (
-          JOURNEY_SCRIPT_SRC.test(Token.getTokenAttr(token, 'src')?.trim() ?? '') ||
-          token.attrs.some(({ name, value }) => AD_SCRIPT_TOKEN.test(name) || AD_SCRIPT_TOKEN.test(value))
-        );
-      }
-    },
-    onEndTag({ tagName }) {
-      if (!tokenizer.closesHtmlElement(tagName)) return;
-      if (tagName === 'template' && templateDepth > 0) templateDepth--;
-      if (tagName !== 'script') return;
-      // A truncated script does not run. Wait for the end tag before accepting it.
-      if (activeScript && matches) {
-        found = true;
-        tokenizer.pause();
-      }
-      activeScript = false;
-    },
-    onCharacter({ chars }) {
-      if (activeScript && AD_SCRIPT_TOKEN.test(chars)) matches = true;
-    },
-    onWhitespaceCharacter() {},
-    onNullCharacter() {},
-    onComment() {},
-    onDoctype() {},
-    onEof() {},
+  // The parser handles text modes and HTML, SVG and MathML namespace changes.
+  // The script callback runs on the closing tag and never executes the script.
+  const parser = new Parser<DefaultTreeAdapterMap>({}, undefined, null, (script) => {
+    if (parser.tmplInsertionModeStack.length > 0) return;
+    const type = script.attrs.find(({ name }) => name === 'type')?.value.trim();
+    if (type && !JAVASCRIPT_TYPE.test(type)) return;
+    found = script.attrs.some(({ name, value }) =>
+      (name === 'src' && JOURNEY_SCRIPT_SRC.test(value.trim())) ||
+      AD_SCRIPT_TOKEN.test(name) || AD_SCRIPT_TOKEN.test(value)
+    ) || script.childNodes.some((node) => defaultTreeAdapter.isTextNode(node) && AD_SCRIPT_TOKEN.test(node.value));
+    if (found) parser.tokenizer.pause();
   });
+  const tokenizer = new AdScriptTokenizer(parser);
+  parser.tokenizer = tokenizer;
   tokenizer.write(html, true);
-  return found;
+  return tokenizer.limited ? null : found;
 }
 
 /** What one page says about itself, structurally. */
@@ -1478,8 +1431,8 @@ interface PageReading {
   oursNotTheirs?: boolean;
   /** True when `<meta name="robots">` or `X-Robots-Tag` carries `noindex` or `none`. */
   noindex?: boolean;
-  /** True when a `<script>` references Mediavine or AdSense. */
-  adScriptPresent?: boolean;
+  /** Null when parsing stopped before the presence of a loader could be determined. */
+  adScriptPresent?: boolean | null;
   error?: string;
   /** The structural facts from the same bytes. Present only when the page was
    * read: a page we could not fetch has no structure, as opposed to none. */
@@ -2249,7 +2202,8 @@ function evaluatePageFailures(page: PageReading, adConnected: boolean): PageChec
     failures.push('no-canonical');
     labels.push('missing canonical');
   }
-  if (adConnected && !page.adScriptPresent) {
+  if (adConnected && page.adScriptPresent === null && failures.length === 0) return null;
+  if (adConnected && page.adScriptPresent === false) {
     failures.push('no-ad-script');
     labels.push('missing ad script');
   }
@@ -2383,9 +2337,9 @@ async function checkPageStructure(
   const status: HygieneStatus =
     measurable && failingPages.length > 0
       ? (worstSeverity ?? 'warn')
-      : readable.length > 0
+      : readable.some((page) => !adConnected || page.adScriptPresent !== null)
         ? 'ok'
-        : // Nothing to read is unknown, not clean.
+        : // No complete reading is unknown, including an exhausted ad check.
           'unreachable';
 
   await writeReading(env, entry.asset, 'page-structure', at, status, readable.length, {

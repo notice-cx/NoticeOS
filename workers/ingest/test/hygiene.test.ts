@@ -374,6 +374,16 @@ describe('hasAdScript', () => {
     expect(hasAdScript(`<svg><foreignObject>${tag}</foreignObject></svg>`)).toBe(true);
   });
 
+  it('distinguishes HTML scripts from MathML children and resumes after foreign content', () => {
+    for (const child of ['mglyph', 'malignmark']) {
+      expect(hasAdScript(`<math><mtext><${child}>${tag}</${child}></mtext></math>`)).toBe(false);
+    }
+    expect(hasAdScript(`<math><mtext><span>${tag}</span></mtext></math>`)).toBe(true);
+    for (const prefix of ['<svg><foreignObject><math></foreignObject></svg>', '<svg></p>', '<svg></br>']) {
+      expect(hasAdScript(prefix + tag)).toBe(true);
+    }
+  });
+
   it('keeps the first script source even after many unrelated attributes', () => {
     const attributes = Array.from({ length: 2048 }, (_, i) => `a${i}="1"`).join(' ');
     expect(hasAdScript(`<div ${attributes}></div>${tag}`)).toBe(true);
@@ -1972,6 +1982,26 @@ describe('hygiene: page-structure', () => {
     for (const { url } of [...first.calls, ...second.calls]) {
       expect([HOME, ROBOTS, SITEMAP, P(0), P(1), P(2), ...EGRESS_BEACONS]).toContain(url);
     }
+  });
+
+  it('neither raises nor clears missing ad alerts when the parser reaches a limit', async () => {
+    const first = structuralOrigin({ [P(0)]: cleanPage(P(0)), [P(1)]: adCleanPage(P(1)) });
+    await runHygieneChecks(env, { assets: ASSETS, fetchImpl: first.fetchImpl, nowMs: NOW });
+    const second = structuralOrigin({
+      [P(0)]: cleanPage(P(0), '<div>'.repeat(600) + '<script>adsbygoogle</script>'),
+      [P(1)]: cleanPage(P(1), `<div ${'a '.repeat(100_001)}></div><script>other()</script>`),
+    });
+    const result = await runHygieneChecks(env, {
+      assets: ASSETS,
+      fetchImpl: second.fetchImpl,
+      nowMs: NOW + DAY_MS,
+    });
+    expect(result).toMatchObject({ fired: 0, resolved: 0 });
+    const reading = await readingFor('page-structure', TOMORROW);
+    expect(reading?.status).toBe('unreachable');
+    expect(detailOf(reading).pages).toMatchObject([{ adScriptPresent: null }, { adScriptPresent: null }]);
+    const open = await flagRows('asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL', [DOMAIN, PAGE_STRUCTURE_RULE_ID]);
+    expect(open.map((row) => row.metric)).toEqual(['/p/0']);
   });
 
   it('raises per-page alerts for missing title, missing canonical, noindex, HTTP 500, and missing ad script, and auto-resolves each passing page', async () => {
