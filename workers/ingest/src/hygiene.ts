@@ -599,15 +599,16 @@ const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
 const SCRIPT_TAG = /<script\b([^>]*)(?:>([\s\S]*?)<\/script\s*>|\/>)/gi;
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
+const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
-/** True when any `<script>` tag attributes or inline body reference Mediavine or AdSense. */
+/** Journey uses a separate loader URL with no Mediavine token. Only its script src counts. */
 export function hasAdScript(html: string): boolean {
   SCRIPT_TAG.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = SCRIPT_TAG.exec(html)) !== null) {
-    if (AD_SCRIPT_TOKEN.test(match[1] ?? '') || AD_SCRIPT_TOKEN.test(match[2] ?? '')) {
-      return true;
-    }
+    const attributes = match[1] ?? '';
+    if (AD_SCRIPT_TOKEN.test(attributes) || AD_SCRIPT_TOKEN.test(match[2] ?? '')) return true;
+    if (JOURNEY_SCRIPT_SRC.test(metaAttributes(attributes).src?.trim() ?? '')) return true;
   }
   return false;
 }

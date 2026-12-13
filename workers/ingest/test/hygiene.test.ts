@@ -1818,10 +1818,8 @@ describe('sameCanonicalTarget', () => {
 });
 
 describe('hygiene: page-structure', () => {
-  /** A property whose sitemap names `count` pages, each served by `body`. */
-  function structuralOrigin(
-    pages: Record<string, string>,
-  ): { fetchImpl: typeof fetch } {
+  /** Serve the supplied HTML and list those same URLs in the sitemap. */
+  function structuralOrigin(pages: Record<string, string>): ReturnType<typeof stubOrigin> {
     const routes: Record<string, () => Response> = {
       [HOME]: () => html(page(800)),
       [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
@@ -1876,6 +1874,44 @@ describe('hygiene: page-structure', () => {
     const reading = await readingFor('page-structure');
     expect(reading).toMatchObject({ status: 'ok', value_num: 3 });
     expect(result.fired).toBe(0);
+  });
+
+  it('clears missing ad alerts only for pages that add a Journey loader, without fetching scripts', async () => {
+    const path = '/tags/00000000-0000-4000-8000-000000000000.js';
+    const src = `//scripts.scriptwrapper.com${path}`;
+    const first = structuralOrigin({
+      [P(0)]: cleanPage(P(0)),
+      [P(1)]: adCleanPage(P(1), 'https://faves.grow.me/main.js'),
+      [P(2)]: adCleanPage(P(2), `https://scripts.scriptwrapper.com.example.com${path}`),
+    });
+    await runHygieneChecks(env, { assets: ASSETS, fetchImpl: first.fetchImpl, nowMs: NOW });
+
+    const openAlerts = () =>
+      flagRows('asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL', [DOMAIN, PAGE_STRUCTURE_RULE_ID]);
+    const alerts = await openAlerts();
+    expect(alerts.map((row) => row.metric).sort()).toEqual(['/p/0', '/p/1', '/p/2']);
+    for (const row of alerts) {
+      expect(JSON.parse(row.rule_inputs!)).toMatchObject({ failures: ['no-ad-script'] });
+    }
+
+    const second = structuralOrigin({
+      [P(0)]: cleanPage(P(0)).replace(
+        '</head>',
+        `<script type="text/javascript" async="async" data-noptimize="1" data-cfasync="false" src="${src}"></script></head>`,
+      ),
+      [P(1)]: adCleanPage(P(1), `https:${src}`),
+      [P(2)]: cleanPage(P(2), `<script data-src="${src}" src="//scripts.scriptwrapper.com/other.js"></script>`),
+    });
+    const result = await runHygieneChecks(env, {
+      assets: ASSETS,
+      fetchImpl: second.fetchImpl,
+      nowMs: NOW + DAY_MS,
+    });
+    expect(result.resolved).toBe(2);
+    expect((await openAlerts()).map((row) => row.metric)).toEqual(['/p/2']);
+    for (const { url } of [...first.calls, ...second.calls]) {
+      expect([HOME, ROBOTS, SITEMAP, P(0), P(1), P(2), ...EGRESS_BEACONS]).toContain(url);
+    }
   });
 
   it('raises per-page alerts for missing title, missing canonical, noindex, HTTP 500, and missing ad script, and auto-resolves each passing page', async () => {
