@@ -5,6 +5,7 @@ import { EGRESS_BEACONS, EGRESS_DOWN_RULE_ID, EGRESS_USER_AGENT } from '../src/e
 import {
   blockingDirectives,
   countVisibleWords,
+  hasAdScript,
   HOME_CONFIRM_WAIT_MS,
   HOME_UNREACHABLE_RULE_ID,
   HYGIENE_CHECKS,
@@ -326,6 +327,95 @@ describe('countVisibleWords', () => {
       '<html><head><title>Meadow Board</title></head><body><div id="root"></div>' +
       '<script>const app = { boot() { renderEverything(); } };</script></body></html>';
     expect(countVisibleWords(shell)).toBe(0);
+  });
+});
+
+describe('hasAdScript', () => {
+  const src = '//scripts.scriptwrapper.com/tags/test.js';
+  const tag = `<script src="${src}"></script>`;
+
+  it('ignores inactive Journey tags and still finds an active tag after them', () => {
+    const inactive = [
+      `<!-- ${tag} -->`,
+      `<template><template></template>${tag}</template>`,
+      `<noscript>${tag}</noscript>`,
+      `<textarea>${tag}</textarea>`,
+      `<script type="text/plain" src="${src}"></script>`,
+    ].join('');
+    expect(hasAdScript(inactive)).toBe(false);
+    expect(hasAdScript(`<script src="${src}">`)).toBe(false);
+    expect(hasAdScript(inactive + '<script>const markup = "<template>";</script>' + tag)).toBe(true);
+  });
+
+  it('handles invalid character references without losing valid encoded script sources', () => {
+    const malformed = '<script data-value="&#1114112;" src="//scripts.scriptwrapper.com/tags/&#x110000;test.js"></script>';
+    expect(hasAdScript(malformed)).toBe(false);
+    const encoded = '<script src="&#47;&#x2f;scripts.scriptwrapper.com/tags/test.js"></script>';
+    expect(hasAdScript(malformed + encoded)).toBe(true);
+    expect(parsePageStructure('<title>&#1114112;&#x110000;&#65;</title>', HOME).title).toBe('\ufffd\ufffdA');
+  });
+
+  it('keeps tag-like attribute text separate from real tags', () => {
+    const label = '<div data-label="<template>"></div>';
+    expect(hasAdScript(`<div data-label='${tag}'></div>`)).toBe(false);
+    expect(hasAdScript(label + '<script src="https://scripts.mediavine.com/tags/test.js"></script>')).toBe(true);
+  });
+
+  it('treats textarea contents as text until the closing tag or end of the document', () => {
+    const unclosed = '<textarea>'.repeat(1024);
+    expect(hasAdScript(unclosed + tag)).toBe(false);
+    expect(hasAdScript(unclosed + '</textarea>' + tag)).toBe(true);
+  });
+
+  it('distinguishes a self-closing SVG title from an HTML title', () => {
+    expect(hasAdScript('<svg><title/></svg>' + tag)).toBe(true);
+    expect(hasAdScript('<title/>' + tag)).toBe(false);
+    expect(hasAdScript(`<svg><foreignObject><title/>${tag}</title></foreignObject></svg>`)).toBe(false);
+    expect(hasAdScript(`<svg><foreignObject>${tag}</foreignObject></svg>`)).toBe(true);
+  });
+
+  it('distinguishes HTML scripts from MathML children and resumes after foreign content', () => {
+    for (const child of ['mglyph', 'malignmark']) {
+      expect(hasAdScript(`<math><mtext><${child}>${tag}</${child}></mtext></math>`)).toBe(false);
+    }
+    expect(hasAdScript(`<math><mtext><span>${tag}</span></mtext></math>`)).toBe(true);
+    for (const prefix of ['<svg><foreignObject><math></foreignObject></svg>', '<svg></p>', '<svg></br>']) {
+      expect(hasAdScript(prefix + tag)).toBe(true);
+    }
+  });
+
+  it('keeps the first script source even after many unrelated attributes', () => {
+    const attributes = Array.from({ length: 2048 }, (_, i) => `a${i}="1"`).join(' ');
+    expect(hasAdScript(`<div ${attributes}></div>${tag}`)).toBe(true);
+    expect(hasAdScript(`<script ${attributes} src="other.js" SRC="${src}"></script>`)).toBe(false);
+    expect(hasAdScript(`<script ${attributes} src="${src}" SRC="other.js"></script>`)).toBe(true);
+  });
+
+  it('recognizes legacy JavaScript types and inline AdSense only in executable scripts', () => {
+    for (const type of ['text/javascript1.0', 'text/javascript1.5', 'text/jscript', 'text/livescript']) {
+      expect(hasAdScript(`<script type="${type}">window.adsbygoogle = []</script>`)).toBe(true);
+    }
+    expect(hasAdScript('<script type="text/plain">window.adsbygoogle = []</script>')).toBe(false);
+  });
+
+  it('uses the legacy language only when no explicit script type is present', () => {
+    const loader = (attrs: string) => hasAdScript(`<script ${attrs} src="${src}"></script>`);
+    expect(loader('language="vbscript"')).toBe(false);
+    expect(loader('language="JavaScript"')).toBe(true);
+    expect(loader('type="" language="vbscript"')).toBe(true);
+    expect(loader('type=" text/javascript " language="vbscript"')).toBe(true);
+    expect(loader('type="text/plain" language="javascript"')).toBe(false);
+    expect(loader('nomodule')).toBe(false);
+    expect(loader('nomodule type="module"')).toBe(true);
+    expect(loader('for="window" event="onload()"')).toBe(true);
+    expect(loader('for="window" event="onclick"')).toBe(false);
+  });
+
+  it('finds a loader after repeated document elements and misplaced table content', () => {
+    const roots = Array.from({ length: 2048 }, (_, i) => `<html a${i}><body b${i}>`).join('');
+    expect(hasAdScript(roots + '<table>text<div></div></table>' + tag)).toBe(true);
+    expect(hasAdScript(roots + '<table><script>adsbygoogle</script></table>')).toBe(true);
+    expect(hasAdScript(roots + `<template>${tag}</template>`)).toBe(false);
   });
 });
 
@@ -1818,10 +1908,8 @@ describe('sameCanonicalTarget', () => {
 });
 
 describe('hygiene: page-structure', () => {
-  /** A property whose sitemap names `count` pages, each served by `body`. */
-  function structuralOrigin(
-    pages: Record<string, string>,
-  ): { fetchImpl: typeof fetch } {
+  /** Serve the supplied HTML and list those same URLs in the sitemap. */
+  function structuralOrigin(pages: Record<string, string>): ReturnType<typeof stubOrigin> {
     const routes: Record<string, () => Response> = {
       [HOME]: () => html(page(800)),
       [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
@@ -1876,6 +1964,64 @@ describe('hygiene: page-structure', () => {
     const reading = await readingFor('page-structure');
     expect(reading).toMatchObject({ status: 'ok', value_num: 3 });
     expect(result.fired).toBe(0);
+  });
+
+  it('clears missing ad alerts only for pages that add a Journey loader, without fetching scripts', async () => {
+    const path = '/tags/00000000-0000-4000-8000-000000000000.js';
+    const src = `//scripts.scriptwrapper.com${path}`;
+    const first = structuralOrigin({
+      [P(0)]: cleanPage(P(0)),
+      [P(1)]: adCleanPage(P(1), 'https://faves.grow.me/main.js'),
+      [P(2)]: adCleanPage(P(2), `https://scripts.scriptwrapper.com.example.com${path}`),
+    });
+    await runHygieneChecks(env, { assets: ASSETS, fetchImpl: first.fetchImpl, nowMs: NOW });
+
+    const openAlerts = () =>
+      flagRows('asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL', [DOMAIN, PAGE_STRUCTURE_RULE_ID]);
+    const alerts = await openAlerts();
+    expect(alerts.map((row) => row.metric).sort()).toEqual(['/p/0', '/p/1', '/p/2']);
+    for (const row of alerts) {
+      expect(JSON.parse(row.rule_inputs!)).toMatchObject({ failures: ['no-ad-script'] });
+    }
+
+    const second = structuralOrigin({
+      [P(0)]: cleanPage(P(0)).replace(
+        '</head>',
+        `<script type="text/javascript" async="async" data-noptimize="1" data-cfasync="false" src="${src}"></script></head>`,
+      ),
+      [P(1)]: adCleanPage(P(1), `https:${src}`),
+      [P(2)]: cleanPage(P(2), `<script data-src="${src}" src="//scripts.scriptwrapper.com/other.js"></script>`),
+    });
+    const result = await runHygieneChecks(env, {
+      assets: ASSETS,
+      fetchImpl: second.fetchImpl,
+      nowMs: NOW + DAY_MS,
+    });
+    expect(result.resolved).toBe(2);
+    expect((await openAlerts()).map((row) => row.metric)).toEqual(['/p/2']);
+    for (const { url } of [...first.calls, ...second.calls]) {
+      expect([HOME, ROBOTS, SITEMAP, P(0), P(1), P(2), ...EGRESS_BEACONS]).toContain(url);
+    }
+  });
+
+  it('neither raises nor clears missing ad alerts when the parser reaches a limit', async () => {
+    const first = structuralOrigin({ [P(0)]: cleanPage(P(0)), [P(1)]: adCleanPage(P(1)) });
+    await runHygieneChecks(env, { assets: ASSETS, fetchImpl: first.fetchImpl, nowMs: NOW });
+    const second = structuralOrigin({
+      [P(0)]: cleanPage(P(0), '<div>'.repeat(600) + '<script>adsbygoogle</script>'),
+      [P(1)]: cleanPage(P(1), `<div ${'a '.repeat(100_001)}></div><script>other()</script>`),
+    });
+    const result = await runHygieneChecks(env, {
+      assets: ASSETS,
+      fetchImpl: second.fetchImpl,
+      nowMs: NOW + DAY_MS,
+    });
+    expect(result).toMatchObject({ fired: 0, resolved: 0 });
+    const reading = await readingFor('page-structure', TOMORROW);
+    expect(reading?.status).toBe('unreachable');
+    expect(detailOf(reading).pages).toMatchObject([{ adScriptPresent: null }, { adScriptPresent: null }]);
+    const open = await flagRows('asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL', [DOMAIN, PAGE_STRUCTURE_RULE_ID]);
+    expect(open.map((row) => row.metric)).toEqual(['/p/0']);
   });
 
   it('raises per-page alerts for missing title, missing canonical, noindex, HTTP 500, and missing ad script, and auto-resolves each passing page', async () => {

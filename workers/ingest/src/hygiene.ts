@@ -8,6 +8,7 @@
 import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
+import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer, type TreeAdapter } from 'parse5';
 import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
@@ -318,11 +319,13 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z][a-zA-Z0-9]*);/g, (_match, ref: string) => {
-    if (ref.startsWith('#x') || ref.startsWith('#X')) {
-      return String.fromCodePoint(Number.parseInt(ref.slice(2), 16) || 32);
+  return text.replace(/&(#(?:[xX][0-9a-fA-F]+|\d+)|[a-zA-Z][a-zA-Z0-9]*);/g, (_match, ref: string) => {
+    if (ref.startsWith('#')) {
+      const hex = ref[1] === 'x' || ref[1] === 'X';
+      const point = Number.parseInt(ref.slice(hex ? 2 : 1), hex ? 16 : 10);
+      if (point === 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) return '\ufffd';
+      return String.fromCodePoint(point);
     }
-    if (ref.startsWith('#')) return String.fromCodePoint(Number.parseInt(ref.slice(1), 10) || 32);
     // Dropping an unknown entity cannot invent a word; a space could split one in two.
     return NAMED_ENTITIES[ref.toLowerCase()] ?? '';
   });
@@ -597,19 +600,108 @@ export function stableSample(urls: string[], size: number): string[] {
 const TITLE_TAG = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i;
 const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
-const SCRIPT_TAG = /<script\b([^>]*)(?:>([\s\S]*?)<\/script\s*>|\/>)/gi;
+// Classic script types include the legacy aliases in https://mimesniff.spec.whatwg.org/#javascript-mime-type
+const JAVASCRIPT_TYPE = /^(?:(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
 const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
+const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
 
-/** True when any `<script>` tag attributes or inline body reference Mediavine or AdSense. */
-export function hasAdScript(html: string): boolean {
-  SCRIPT_TAG.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = SCRIPT_TAG.exec(html)) !== null) {
-    if (AD_SCRIPT_TOKEN.test(match[1] ?? '') || AD_SCRIPT_TOKEN.test(match[2] ?? '')) {
-      return true;
-    }
+// The byte ceiling alone permits millions of tiny elements. Stop before the
+// parsed tree can exhaust the Worker and leave the ad check unmeasured.
+const HTML_PARSE_LIMIT = 100_000;
+const HTML_DEPTH_LIMIT = 512;
+
+class AdScriptTokenizer extends Tokenizer {
+  private readonly names = new Set<string>();
+  private readonly parser: Parser<DefaultTreeAdapterMap>;
+  private remaining = HTML_PARSE_LIMIT;
+  limited = false;
+
+  constructor(parser: Parser<DefaultTreeAdapterMap>) {
+    super({}, parser);
+    this.parser = parser;
   }
-  return false;
+
+  protected override prepareToken(token: Token.Token): void {
+    if (--this.remaining < 0 || this.parser.openElements.stackTop >= HTML_DEPTH_LIMIT) {
+      this.limited = true;
+      this.pause();
+    }
+    super.prepareToken(token);
+  }
+
+  // Keep the first value without a linear search per attribute on large tags.
+  protected override _leaveAttrName(): void {
+    const tag = this.currentToken;
+    if (tag?.type !== Token.TokenType.START_TAG) return;
+    if (--this.remaining < 0) {
+      this.limited = true;
+      this.pause();
+      return;
+    }
+    if (tag.attrs.length === 0) this.names.clear();
+    if (this.names.has(this.currentAttr.name)) return;
+    this.names.add(this.currentAttr.name);
+    tag.attrs.push(this.currentAttr);
+  }
+}
+
+// Only the parser's nesting state and script text matter. Keep parent links for
+// table handling, but avoid sibling scans and repeated merges into html and body.
+const scriptTreeAdapter: TreeAdapter<DefaultTreeAdapterMap> = {
+  ...defaultTreeAdapter,
+  adoptAttributes() {},
+  appendChild(parent, child) { child.parentNode = parent; },
+  insertBefore(parent, child) { child.parentNode = parent; },
+  detachNode(child) { child.parentNode = null; },
+  insertText(parent, text) {
+    if (parent.nodeName === 'script') defaultTreeAdapter.insertText(parent, text);
+  },
+  insertTextBefore() {},
+};
+
+function trimAscii(value: string): string {
+  let start = 0;
+  let end = value.length;
+  const space = /[\t\n\f\r ]/;
+  while (start < end && space.test(value[start]!)) start++;
+  while (end > start && space.test(value[end - 1]!)) end--;
+  return value.slice(start, end);
+}
+
+// https://html.spec.whatwg.org/multipage/scripting.html#prepare-the-script-element
+function isJavaScript(attrs: Token.Attribute[]): boolean {
+  const attribute = (key: string) => attrs.find(({ name }) => name === key)?.value;
+  const type = attribute('type');
+  if (type?.toLowerCase() === 'module') return true;
+  if (type === undefined) {
+    const language = attribute('language');
+    if (language && !JAVASCRIPT_TYPE.test('text/' + language)) return false;
+  } else if (type !== '' && !JAVASCRIPT_TYPE.test(trimAscii(type))) return false;
+  if (attribute('nomodule') !== undefined) return false;
+  const target = attribute('for');
+  const event = attribute('event');
+  return target === undefined || event === undefined ||
+    (trimAscii(target).toLowerCase() === 'window' && /^onload(?:\(\))?$/i.test(trimAscii(event)));
+}
+
+/** Only complete HTML scripts outside inert templates can provide a loader. */
+export function hasAdScript(html: string): boolean | null {
+  if (!/<script[\s/>]/i.test(html)) return false;
+  let found = false;
+  // The parser handles text modes and HTML, SVG and MathML namespace changes.
+  // The script callback runs on the closing tag and never executes the script.
+  const parser = new Parser<DefaultTreeAdapterMap>({ treeAdapter: scriptTreeAdapter }, undefined, null, (script) => {
+    if (parser.tmplInsertionModeStack.length > 0 || !isJavaScript(script.attrs)) return;
+    found = script.attrs.some(({ name, value }) =>
+      (name === 'src' && JOURNEY_SCRIPT_SRC.test(trimAscii(value))) ||
+      AD_SCRIPT_TOKEN.test(name) || AD_SCRIPT_TOKEN.test(value)
+    ) || script.childNodes.some((node) => defaultTreeAdapter.isTextNode(node) && AD_SCRIPT_TOKEN.test(node.value));
+    if (found) parser.tokenizer.pause();
+  });
+  const tokenizer = new AdScriptTokenizer(parser);
+  parser.tokenizer = tokenizer;
+  tokenizer.write(html, true);
+  return tokenizer.limited ? null : found;
 }
 
 /** What one page says about itself, structurally. */
@@ -1376,8 +1468,8 @@ interface PageReading {
   oursNotTheirs?: boolean;
   /** True when `<meta name="robots">` or `X-Robots-Tag` carries `noindex` or `none`. */
   noindex?: boolean;
-  /** True when a `<script>` references Mediavine or AdSense. */
-  adScriptPresent?: boolean;
+  /** Null when parsing stopped before the presence of a loader could be determined. */
+  adScriptPresent?: boolean | null;
   error?: string;
   /** The structural facts from the same bytes. Present only when the page was
    * read: a page we could not fetch has no structure, as opposed to none. */
@@ -2147,7 +2239,8 @@ function evaluatePageFailures(page: PageReading, adConnected: boolean): PageChec
     failures.push('no-canonical');
     labels.push('missing canonical');
   }
-  if (adConnected && !page.adScriptPresent) {
+  if (adConnected && page.adScriptPresent === null && failures.length === 0) return null;
+  if (adConnected && page.adScriptPresent === false) {
     failures.push('no-ad-script');
     labels.push('missing ad script');
   }
@@ -2281,9 +2374,9 @@ async function checkPageStructure(
   const status: HygieneStatus =
     measurable && failingPages.length > 0
       ? (worstSeverity ?? 'warn')
-      : readable.length > 0
+      : readable.some((page) => !adConnected || page.adScriptPresent !== null)
         ? 'ok'
-        : // Nothing to read is unknown, not clean.
+        : // No complete reading is unknown, including an exhausted ad check.
           'unreachable';
 
   await writeReading(env, entry.asset, 'page-structure', at, status, readable.length, {
