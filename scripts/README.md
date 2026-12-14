@@ -1587,6 +1587,34 @@ documented reporting zone, `reportingTimeZones` in
 There is no baseline and no allowance file: a name that must appear is read
 from the store with a generic default.
 
+## Estimate direct service costs
+
+Run `node scripts/service-economics.mjs` for one synthetic month per customer.
+Use `--json` for measured counts of simulated activities, estimated amounts in
+USD cents, missing costs and the next review date for queued work. To change
+unit costs, edit a copy of [the rate sheet](service-economics.rates.json) and
+pass `--rates FILE`. A zero is a known free unit. A `null` price is unknown.
+
+The model compares hypothetical subscriptions for one product ($19 or $49)
+and five products ($49 or $129). It assumes processing costs 3% of the
+subscription. Hosting, three support minutes, one storage allowance per
+product, monitoring and standby recovery capacity count even with no work.
+The customer pays a separate external tool whose bill is unknown by default.
+No actual customer records, invoices, payments or queues are used.
+
+Each group of four synthetic problems includes one failed first attempt and
+retry, one inconclusive comparison and one harmful change that needs
+restoration and another check. Only the two improvements confirmed by the
+simulated comparison count toward cost per result. The model also reports
+the cost of the same work with zero improvements.
+
+The pilot starts up to four or twelve jobs, one at a time. It first reserves
+the cost of a full attempt, retry, two checks and restoration within a target
+of 40% of the price for direct costs. Unknown managed costs or insufficient
+room defer new work until the next review. The final two columns instead
+show the amount left at both prices if every requested job runs. These
+estimates exclude development, acquisition and company overhead.
+
 ## One bounded local demo replay
 
 `scripts/demo-replay.mjs` serves one completed synthetic installation while it
