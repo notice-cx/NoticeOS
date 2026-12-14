@@ -195,18 +195,56 @@ async function rehearse(link, cluster, app, beforeDemo) {
       await tab.getByRole('button', { name: 'Undo', exact: true }).first().waitFor();
       await tab.getByRole('button', { name: 'Undo', exact: true }).first().waitFor({ state: 'hidden', timeout: 12000 });
     };
-    await decision(publicPage).click();
-    await publicPage.waitForURL(home + '/tasks/tn-map1?project=trailnotes.example');
+    const started = tab => tab.locator('a[href^="/demo/tasks/tn-test"]').filter({ hasText: 'In progress' });
+    async function tour(tab, restart) {
+      const guide = tab.getByRole('region', { name: 'Demo tour', exact: true });
+      const press = (name, scope = guide) => scope.getByRole('button', { name, exact: true }).click();
+      if (restart) await press('Skip tour', tab);
+      await press(restart ? 'Take a tour' : 'Start tour', tab);
+      await guide.waitFor();
+      if (restart) {
+        await press('Open navigation', tab);
+        const drawer = tab.getByRole('dialog', { name: 'Navigation' });
+        await drawer.waitFor();
+        await tab.keyboard.press('Escape');
+        await drawer.waitFor({ state: 'hidden' });
+        assert.ok(await guide.isVisible());
+      }
+      const box = await guide.boundingBox();
+      const { width, height } = tab.viewportSize();
+      assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
+      const choice = tab.getByRole('radio', { name: /Test the map first/u });
+      const task = home + '/tasks/tn-map1?project=trailnotes.example';
+      if (!restart) {
+        await press('Next');
+        await tab.waitForURL(task);
+        await choice.waitFor();
+        await press('Back');
+        await tab.waitForURL(home);
+      }
+      await tab.getByRole('link', { name: 'Review decision', exact: true }).click();
+      await tab.waitForURL(task);
+      await choice.waitFor();
+      await press('Next');
+      await tab.waitForURL(home + '/agents');
+      await tab.getByRole('region', { name: 'Connected agents' }).waitFor();
+      assert.equal(await started(tab).count(), 0);
+      await press('Back');
+      await tab.waitForURL(task);
+      await choice.waitFor();
+      await press('End tour');
+      await guide.waitFor({ state: 'hidden' });
+    }
+    await tour(publicPage, false);
     await publicPage.reload();
     await answer(publicPage, /Test the map first/u);
     await publicPage.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Agents' }).click();
-    const started = tab => tab.locator('a[href^="/demo/tasks/tn-test"]').filter({ hasText: 'In progress' });
     await started(publicPage).waitFor();
     await publicPage.reload();
     await started(publicPage).waitFor();
     await other.setViewportSize({ width: 390, height: 844 });
     await other.reload();
-    await decision(other).click();
+    await tour(other, true);
     await answer(other, /Keep directions first/u);
     await other.goto(home + '/agents');
     await other.getByRole('region', { name: 'Connected agents' }).waitFor();
@@ -223,7 +261,7 @@ async function rehearse(link, cluster, app, beforeDemo) {
     await started(publicPage).waitFor();
     assert.deepEqual(escaped, []);
     assert.deepEqual(await publicState(), initial);
-    console.log('Shared Notice pages, alternative decisions, agent handoff and isolated reset verified.');
+    console.log('Guided tour, alternative decisions, agent handoff and isolated reset verified.');
     await page.goto(link);
     await button('Hold off').waitFor();
     assert.equal(new URL(page.url()).hash, '');

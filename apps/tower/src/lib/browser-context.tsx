@@ -1,6 +1,6 @@
 import type { NtasksAppProps } from '@notice-cx/ntasks-ui';
 import { toast } from 'sonner';
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { NO_CHANGE_STREAM } from './change-stream';
 
 import type { BrowserEntry, BrowserUiRuntime } from './browser-entry';
@@ -40,6 +40,7 @@ export function useBrowserContext(): BrowserContextValue {
 }
 export function useBrowserRuntime() { return useBrowserContext().runtime; }
 /** Presentation facts only; the gallery can render without an entry context. */
+export const SampleTour = createContext<ComponentType<{ paused: boolean }> | null>(null);
 export function useSampleReset() { return useContext(BrowserContext)?.resetSample; }
 export function useVerifiedDemoMode() { return useContext(BrowserContext)?.runtime.owner.mode === 'demo'; }
 export function useBackupPreview() { return useContext(BrowserContext)?.backupPreview === true; }

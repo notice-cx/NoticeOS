@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { demoViewer, type DemoViewerDescriptor } from '@shared/demo-viewer';
 import { ageMs, formatAge } from '@shared/freshness';
 import { useNow } from '@/hooks/useNow';
 import { formatCalendarDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { useBackupPreview, useTowerApi, useVerifiedDemoMode, useSampleReset } from '@/lib/browser-context';
+import { SampleTour, useBackupPreview, useTowerApi, useVerifiedDemoMode, useSampleReset } from '@/lib/browser-context';
 import { useQuery } from '@tanstack/react-query';
 
 const STATUS_CLASS = 'flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 text-xs text-muted-foreground';
@@ -33,10 +33,12 @@ export function DemoViewerStatus({ className, viewer = demoViewer(), nowMs }: {
 }
 function SampleStatus({ className, reset }: { className?: string; reset: () => void }) {
   const [confirm, setConfirm] = useState(false);
-  return <div role="region" aria-label="Demo workspace" className={cn(STATUS_CLASS, 'gap-x-2 py-1.5 bg-accent-soft/40', className)}>
-    <span className="mr-auto text-pretty" aria-live="polite">
+  const Tour = useContext(SampleTour);
+  return <div role="region" aria-label="Demo workspace" className={cn(STATUS_CLASS, 'gap-x-2 py-1.5 bg-accent-soft/40 max-sm:justify-between', className)}>
+    <span className="mr-auto text-pretty max-sm:basis-full" aria-live="polite">
       {confirm ? 'Clear your choices in this tab?' : <><strong className="mr-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent-text">Demo</strong>Sample data and simulated agents</>}
     </span>
+    {Tour && <Tour paused={confirm} />}
     {confirm ? <>
       <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Cancel</Button>
       <Button size="sm" onClick={reset}>Reset now</Button>

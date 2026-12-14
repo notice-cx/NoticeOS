@@ -7,7 +7,9 @@ description: "Open a decision in the Notice demo workspace and see how your answ
 
 [Open the demo workspace](https://cloud.notice.cx/demo). You use the same pages as in your own Notice workspace. Reports use sample data and agents are simulated. Your choices stay in this browser tab.
 
-On **Home**, open a decision. Read the proposal in **Tasks** and choose an answer.
+On **Home**, select **Start tour** to follow a decision from Trail Notes to **Agents** and try another one for Pinwell. Use the highlighted controls or select **Next** to look around without answering. Close the guide with **Esc** or **End tour**. Select **Take a tour** to start again with your answers intact.
+
+To explore on your own, open a decision on **Home**. Read the proposal in **Tasks** and choose an answer.
 
 - [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) asks whether hikers should see the map before the directions. Try the new order or keep the directions first.
 - [Pinwell](https://cloud.notice.cx/demo/tasks/pw-help?project=pinwell.example) has a broken help link. Decide whether to replace it with a new guide.
