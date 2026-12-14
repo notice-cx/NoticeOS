@@ -184,7 +184,7 @@ export async function fillDemo(tx: Transaction, scenario: DemoScenario, { evalua
   // the outdoor guide's redesign, whose comparison the evaluator reads at seed.
   const { ship, slide, fix, dependencyCleanup } = scenario.manifest;
   const thresholds = JSON.stringify({ ship: { direction: 'up', min_delta_pct: 10 }, kill: { direction: 'down', min_delta_pct: 10 } });
-  for (const change of [{ ...ship, note: 'Synthetic faster recipe pages; no live deployment.', bet: 'Faster recipe pages' }, { ...slide, checkOffsets: [28], note: 'Synthetic trail page redesign; no live deployment.', bet: 'Trail page redesign' }]) {
+  for (const change of [{ ...ship, note: 'Made recipe pages load faster.', bet: 'Faster recipe pages' }, { ...slide, checkOffsets: [28], note: 'Moved directions above the map on trail pages.', bet: 'Trail page redesign' }]) {
     await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
       VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, $5, $3::timestamptz)`, [ws, change.asset, change.annotationAt, change.ref, change.note]);
     await tx.execute(`INSERT INTO noticeos.watch_windows (workspace_id, window_id, asset_id, ref_kind, ref, metric_integration, metric, registered_at, baseline_start, baseline_end, check_offsets, thresholds, note, created_at, readback_bead)
@@ -193,8 +193,8 @@ export async function fillDemo(tx: Transaction, scenario: DemoScenario, { evalua
   // Pinwell's save repair shipped hours ago; no comparison is registered on
   // visits for a fix to saving.
   await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
-    VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, 'Synthetic source-saving repair; no live deployment.', $3::timestamptz)`, [ws, fix.asset, fix.annotationAt, fix.ref]);
+    VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, 'Fixed the error when saving a source.', $3::timestamptz)`, [ws, fix.asset, fix.annotationAt, fix.ref]);
   await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
-    VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', NULL, 'Synthetic removal of unused files left by a library swap; no live deployment.', $3::timestamptz)`, [ws, dependencyCleanup.asset, dependencyCleanup.annotationAt]);
+    VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', NULL, 'Removed unused files after a library update.', $3::timestamptz)`, [ws, dependencyCleanup.asset, dependencyCleanup.annotationAt]);
   return { bankingReadings: 1, assets: scenario.assets.length, daily: scenario.daily.length, pulses: scenario.pulses.length, codebaseReports: codebaseReports.length, codebaseFlags: codebaseFlags.length, ledger: scenario.ledger.length, adDays: scenario.adRevenue.length, subscriptionDays: scenario.subscriptionDays.length, watchStatus: 'registered' };
 }

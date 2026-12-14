@@ -19,11 +19,11 @@ This is stricter than most tools, on purpose. A system that credits every change
 
 ## The outcome check
 
-The tool Notice gives you today is the **outcome check**, registered from an asset's **Activity** tab. You set it up before, or right after, a change ships, and Notice reads it on fixed days afterwards.
+On the product’s **Results** tab, choose **Log a change** and then **Watch an outcome**. Register the check before or just after the change ships. Notice reads the metric on the days you set.
 
 An outcome check records:
 
-- **The change** it belongs to: a change you logged on the Activity tab, or a short name for something else.
+- **The change** can be an event logged on **Results** or a short name you enter.
 - **The metric**: a series from Google Analytics, Search Console or Bing, such as Search Console clicks.
 - **The scope**: the whole asset, one search query, or one page. An average such as search position must be scoped, because an asset-wide average moves whenever the mix of queries moves.
 - **The baseline**: how many days before the change to compare against.
@@ -67,8 +67,8 @@ Notice does not assign cohorts today. If you split pages yourself, register one 
 ## Compare a release in the local Trail Notes example
 
 Run the example from the repository root with the project’s Node version.
-It uses fictional visitors and disposable files. The release check in the
-Activity tab still compares an observed metric with its previous value.
+It uses fictional visitors and disposable files. An outcome check on
+**Results** compares the observed metric with its baseline.
 
 ```sh
 node scripts/trail-notes-impact.mjs
@@ -99,13 +99,16 @@ A verdict of "could not be measured" means the data was not enough to reach a re
 
 ## Your part in it
 
-Four things on your side make a measurement possible: the change is logged on the asset's Activity tab the day it ships, with a reference such as the commit or the task id; an outcome check is registered against it, with its metric, scope, baseline, check days, thresholds and the task that receives the result; the surfaces stay untouched until the final check day; and the verdict is read on the task, or on the Alerts page if it was a decline.
+1. Log the change on **Results** with the date it shipped and a reference such as the task ID.
+2. Register the metric, scope, baseline, check days, thresholds and the task that should receive the result.
+3. Leave the measured part of the product unchanged through the final check.
+4. On **Results**, look above **Timeline** for **Outcome checks**. An overdue check is still waiting for a reading. Once the check closes, review its verdict. A confirmed decline also appears in **Alerts**.
 
 Without the logged change there is nothing to attribute to; Notice does not add a cause after the fact.
 
 ## Related
 
-- [Portfolio](/tower/sites), where the Activity tab is
+- [Portfolio](/tower/sites), where you can open a product’s **Results**
 - [Tasks and agents](/concepts/tasks-and-agents)
 - [How Notice works](/concepts/how-noticeos-thinks)
 - [Alerts](/concepts/alerts)

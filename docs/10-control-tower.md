@@ -495,9 +495,9 @@ accounting. Its 7/28/90-day selector applies to daily earnings; monthly booked
 net, separate forecasts and the entry audit remain independent of that range.
 Daily bars use current saved Mediavine revisions and preserve calendar gaps;
 missing dates never become zero. Exact amounts are available by pointer,
-keyboard and the date table. Overview keeps its brief financial snapshot
-and links here. Activity shows event history; the ledger it used to show is on
-the Money tab. Existing `#pnl` and `#ledger` links select that tab.
+keyboard and the date table. The financial summary on **Overview** links to **Money**.
+Existing `#pnl` and `#ledger` links also open **Money**. The history of changes
+is on **Results**.
 
 `/financials`, the **Money** page, is the portfolio's accounting, for an operator who is **reading** in
 detail rather than scanning: the month-by-month trajectory, the per-asset split, where each
@@ -797,27 +797,29 @@ in [the Tower's README](../apps/tower/README.md).
 
 ### The page is tabbed, and each tab has its own URL
 
-`/assets/:id` is **Overview**, and `/assets/:id/growth`, `/financials`,
-`/search`, `/codebase`, `/health`, `/alerts`, `/tasks`, `/activity`, `/sources`, `/settings` are the
-other ten (`apps/tower/src/routes/asset-detail/AssetTabs.tsx`; Tasks only once
-a task source is connected). The person's view chooses which of them the bar
-shows (`siteTabs` in `VIEW_LIBRARY`); a link to a tab the view leaves out still
-opens it, drawn last in the bar. Above the bar, on every tab: the page header
-(identity, source marks, the page-wide range). Below it, **only the active tab's
-sections are mounted**, each tab reading its own view.
+`/assets/:id` opens **Overview**. The tab bar always includes **Overview**,
+**Growth**, **Money**, **Tasks** and **Results**. **All sections** lists all
+12 sections. Opening a section from the menu or a direct link also selects
+it in the tab bar. Only the selected panel is mounted.
+
+The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
+`/codebase`, `/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
+after the product ID. **Results** keeps the `/activity` address. The range
+picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
 
 | Tab | What it holds |
 |---|---|
 | **Overview** | The data-setup banner with its ring while the asset is being set up, the lead numbers, the financial snapshot, open alerts, *What matters* (top three) and the asset's totals |
 | **Growth** | Audience and search charts over the range, what else is collected, and product use |
+| **Journeys** | The steps people take through the product and where they stop |
 | **Money** | This asset's ledger and P&L |
 | **Search** | The tracked-panel board, query decisions, page decisions and the search context |
 | **Codebase** | One sentence on how the code changed in 30 days beside the asset's visitors, five figures (lines of code, repeated code, unused code, hard-to-change functions, test coverage by size), a row of three checks the asset's own workflow sends (**Build**, **Tests**, **Vulnerable packages**), lines of code over time with deploys marked, the languages, and the latest report's findings (repeated blocks, hard-to-change functions, unused, vulnerable packages), each with **Make a task**; before the first report, the ways to send one ([doc 27](27-codebase-health.md)) |
 | **Health** | The five facts of Home's Asset health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
-| **Activity** | The timeline with its event composer and outcome-check composer, the Watches strip, link outreach — what happened on this asset |
-| **Sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, asset health |
+| **Results** | **Outcome checks** before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
+| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, asset health |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
 **Why tabs**: grouping sections by question (*"Where is growth moving?"*, *"What
@@ -826,11 +828,10 @@ scroll of collapsed disclosures under a sticky navigator a new reader cannot
 tell where they are, and a deep link into a collapsed section has to open
 it programmatically before it can scroll. "Trust" is not used as a heading.
 
-**A tab label shows the tab's state** (doc 14's visuals rule): Alerts
-shows the open count beside a severity dot for the worst one, Activity the
-number of outcome checks still running, Sources a severity dot for its worst
-source (failing red, overdue amber) with the tally on hover. A tab
-with no state to show has only its name.
+**Results** shows the number of open outcome checks. **Alerts** appears
+when alerts are open and shows their count and highest severity. **Data sources**
+appears when a source fails or falls behind. Its dot is red for failure and
+amber for a late report. Both sections remain available in **All sections**.
 
 ### The Settings tab manages the tracked panels
 
@@ -916,8 +917,8 @@ why the Wall does not draw the ring are specified in
 selects the tab (a `replace` navigation, so Back still leaves the page), then
 scrolls to the section where a section still has that id (`#alerts`, `#alert-history`
 and `#details` only select their tab). A hash the page does not recognise is left unchanged. The
-outcome-check composer opened from a Growth row switches to Activity and is
-prefilled there; the prefill state is held at the route, so it is kept across the switch.
+outcome-check form opens on **Results** with details from the selected finding
+or search query. Links ending in `#timeline` scroll to **Timeline** on that tab.
 
 ### The Settings tab is asset management
 
@@ -1003,7 +1004,7 @@ config write path with an Undo, and a stale write rejected with a visible messag
   human decisions as `config` annotations with `lifecycle:<from>><to>` refs.
   Restore reads the most recent archive to preserve a pre-launch hold;
   otherwise the active stage is computed again from collection history.
-  Historical stage annotations remain on Activity.
+  Earlier stage changes remain on **Results**.
 - **No Delete** — no asset row is deleted, a mistaken add included: the store
   is history, and the Postgres model gives the application no DELETE on an asset
   ([`db/postgres/README.md`](../db/postgres/README.md)). Archive takes an asset
@@ -1252,29 +1253,23 @@ Build notes).
 
 ### Timeline: recording a change, and watching what it did
 
-The Timeline's **Record** action opens one form with two choices, **Something
-happened** and **Watch an outcome**. Something happened has three fields: what happened (the
-six schema kinds, in doc 14's words), when, and a description. Backdating is
-expected, not an edge case — a title batch is annotated on
-the day it shipped even when it is written down a month later — so the time
-field is prefilled
-with the current time and stays editable, and a time in the future is rejected, because an
-event cannot be recorded as happening after the outcomes it explains. Posting
-an identical event again does not create a second event.
+On **Results**, **Outcome checks** appears before **Timeline** when the
+product has at least one check. Open checks show the metric, progress and
+next scheduled date when available. A late check stays open and is marked
+overdue. Closed checks show the verdict and any supporting figures. See
+[doc 03](03-attribution.md).
 
-Below the timeline, a **Watches** strip lists the pre-registered outcome checks
-running against this asset ([doc 03](03-attribution.md)): the measured series,
-the next due check date, and how many of the registered checks have been read;
-then the recently closed ones with their results. It is read-only — registration
-and evaluation both run in the ingest worker — and
-it renders nothing at all when no outcome check exists, because an empty section
-with no way to create a check would give the operator nothing to do.
+Choose **Log a change** on **Timeline**. **Something happened** records the
+type, date and description of a change. If tasks are available, **Which task**
+links the change to its task. Use the actual date of the change, even when
+logging it later. Future dates are rejected. **Watch an outcome** registers
+a check.
 
 ### Link outreach: the reclamation pipeline as state
 
 An asset that has run a broken-link reclamation campaign (find the lost link,
 pitch the linking page, track the reply) gets a **Link outreach**
-panel on its Activity tab: a single funnel line — *to pitch → sent → opened →
+panel on **Results**. It shows the stages *to pitch → sent → opened →
 clicked → replied → link updated* — followed by the ten targets that moved most
 recently, each with its domain, stage, and the date it reached it. A stage with
 no rows is omitted rather than printed as a zero, because an unstarted stage is
@@ -1293,8 +1288,7 @@ never by a rule. `scripts/signal-insights.mjs`'s `reclamation-match` rule can de
 that an open target has started sending referral traffic and show it as a
 discovery for the operator to check; the rule marks nothing. If a campaign counted
 its own wins, its results could not be fairly compared with the conversion band
-that determines whether to run the next wave. As with
-the Watches strip, the section renders nothing for an asset with no campaign.
+that determines whether to run the next wave. The panel is hidden for products without a campaign.
 
 Planned asset-page additions: context-pack
 status, concentration risk, and queue/registry slices.

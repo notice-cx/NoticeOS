@@ -40,7 +40,7 @@ At the bottom of the sidebar, **TV dashboard** opens the Wall, and the pencil be
 
 ## An asset's own page
 
-An **asset** is one website or product you added. Its name on Home or Portfolio opens its own page, with tabs: **Overview**, **Growth**, **Journeys**, **Money**, **Search**, **Codebase**, **Health**, **Alerts**, **Tasks**, **Activity**, **Data sources** and **Settings**. Most of what concerns one asset happens there: you connect its data on **Data sources**, log a change on **Activity** and rename it on **Settings**. See [Portfolio](/tower/sites).
+Select a product on Home or [Portfolio](/tower/sites) to open **Overview**. The tab bar also includes **Growth**, **Money**, **Tasks** and **Results**. Open **Results** to log a change and check its outcome. Use **All sections** to find **Data sources** for connections or **Settings** to rename the product.
 
 ## How to read a page
 

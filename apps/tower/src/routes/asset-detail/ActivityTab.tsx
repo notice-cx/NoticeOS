@@ -1,8 +1,9 @@
-import { useDemoReadonly } from '@/lib/browser-context';
-import { useOwnerToast } from '@/lib/browser-context';
+import { useDemoReadonly, useOwnerToast } from "@/lib/browser-context";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import {
   Ban,
+  ChartNoAxesCombined,
+  Clock3,
   Check,
   Inbox,
   MailOpen,
@@ -24,12 +25,12 @@ import { lifecycleMoveSentence, parseLifecycleMoveRef } from "@shared/asset-deta
 import { ANNOTATION_NOTE_MAX } from "@shared/annotations";
 import { ageMs, formatAge } from "@shared/freshness";
 import { isTaskId } from "@shared/tasks";
-import { type WatchSeed } from "@shared/watch-windows";
+import { watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
+import { watchOutcome } from "@/components/watch-outcome";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { PanelReviewLine } from "@/components/PanelReviewLine";
 import { TaskIdLink } from "@/components/TaskIdLink";
 import { SegmentBar } from "@/components/SegmentBar";
-import { eyebrowClass } from "@/components/surface/SectionLabel";
 import { EventTimeline } from "@/components/viz/EventTimeline";
 import { ACTIVITY_LANES, ACTIVITY_WINDOW_DAYS, activityEvents } from "@/routes/asset-detail/activity-timeline";
 import { ANNOTATION_KIND } from "@/components/annotation-kind";
@@ -39,19 +40,14 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { pillChoiceClass, pillChoiceStateClass } from "@/components/ui/pill";
 import { toLocalDateTimeInput } from "@/lib/countdown";
-import { formatCalendarDate, formatInt } from "@/lib/format";
+import { formatCalendarDate, formatInt, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProductTaskPath } from "@/lib/product-task-links";
-import { Hero, Panel, betsFact } from "@/routes/asset-detail/shared";
+import { Hero, Panel, daysUntil } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
-/**
- * The Activity tab: what has already happened to this asset. The timeline is
- * the hero. The composers are behind the header action: one "Record →" opens
- * one composer, and the choice of which is inside it, so only one form is
- * ever open.
- */
+/** Keep the activity URL and history anchors for links from alerts and reports. */
 export function ActivityTab({
   data,
   nowMs,
@@ -111,17 +107,26 @@ function TimelineSection({
   const [composing, setComposing] = useState<null | "event" | "watch">(null);
   const writable = !demoReadonly;
   const anchor = useRef<HTMLDivElement | null>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!seed || !writable) return;
     setComposing("watch");
-    anchor.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }, [seed, writable]);
+
+  const editing = writable && composing !== null;
+  useEffect(() => {
+    if (!editing) return;
+    anchor.current?.focus({ preventScroll: true });
+    anchor.current?.scrollIntoView?.({ block: "nearest" });
+  }, [editing]);
 
   /** Closing the composer clears the seed too, so the next click from a row
    * counts as a new request rather than being swallowed as "already open". */
   function close() {
     setComposing(null);
+    returnTo.current?.focus();
+    returnTo.current = null;
     onSeedDone();
   }
 
@@ -133,99 +138,127 @@ function TimelineSection({
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
-  // One answer first: when this site last changed, and its bets in the
-  // Overview's own words (`betsFact`).
   const lastChange = data.freshness.annotationAt ? ageMs(nowMs, data.freshness.annotationAt) : null;
-  // The age of the newest recorded change rides in the header beside the
-  // count, including the word it prints when nothing has ever been recorded,
-  // because an em dash there reads as a rendering failure rather than "never".
-  const count = counted || undefined;
+  const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
+    : data.freshness.annotationAt ? "Last change date unreadable" : "No changes logged yet";
+  const latest = data.watches.closed[0];
+  const late = data.watches.open.filter(w => w.nextCheckDate && daysUntil(w.nextCheckDate, nowMs) < 0).length;
+  const status = watching > 0 ? "pending" : latest ? "closed" : items.length ? "unmeasured" : "empty";
+  let answer = last;
+  let detail: string | undefined;
+  if (watching > 0) {
+    answer = late
+      ? `${late} ${late === 1 ? "check" : "checks"} overdue`
+      : `${watching} ${watching === 1 ? "result" : "results"} pending`;
+    detail = last;
+  } else if (latest) {
+    answer = `Latest result · ${watchOutcome(latest.outcome)?.label ?? "No conclusion recorded"}`;
+    detail = [watchSeriesLabel(latest.metricIntegration, latest.metric), latest.note,
+      latest.closedAt && formatCalendarDate(latest.closedAt.slice(0, 10))].filter(Boolean).join(" · ");
+  } else if (items.length) {
+    answer = "No measured result yet";
+    detail = last;
+  }
+  const Icon = watching > 0 ? Clock3 : ChartNoAxesCombined;
 
   return (
     <>
       <PageAnswer
-        answer={lastChange !== null ? `Last change ${formatAge(lastChange)} ago` : data.freshness.annotationAt ? "Last change date unreadable" : "No changes logged yet"}
-        detail={watching > 0 ? betsFact(data.watches, nowMs) : undefined}
-        marks={{ "data-activity-answer": lastChange !== null ? "logged" : data.freshness.annotationAt ? "unreadable" : "none" }}
+        answer={answer}
+        detail={detail}
+        mark={status === "empty" ? undefined : (
+          <span aria-hidden className={cn("inline-grid size-10 shrink-0 place-items-center rounded-2xl",
+            late ? "bg-warn/10 text-warn" : "bg-accent-soft text-accent-text")}>
+            <Icon size={21} />
+          </span>
+        )}
+        marks={{ "data-activity-answer": lastChange !== null ? "logged" : data.freshness.annotationAt ? "unreadable" : "none", "data-results": status }}
       />
-      <div ref={anchor} />
-      {composing && writable ? (
-        <Panel
-          title="Record"
-          action={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              onClick={close}
-            >
-              Cancel
-            </Button>
-          }
-        >
-          {/* WHICH composer is a choice INSIDE the one open form, not two
-              buttons on the page. Both write to the same timeline and only one
-              may be open, so they are two answers to one question. */}
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              className={cn(pillChoiceClass, pillChoiceStateClass(composing === "event"))}
-              aria-pressed={composing === "event"}
-              onClick={() => setComposing("event")}
-            >
-              Something happened
-            </button>
-            <button
-              type="button"
-              className={cn(pillChoiceClass, pillChoiceStateClass(composing === "watch"))}
-              aria-pressed={composing === "watch"}
-              onClick={() => setComposing("watch")}
-            >
-              Watch an outcome
-            </button>
-          </div>
-          {composing === "event" ? (
-            <AnnotationComposer
-              assetId={data.asset.id}
-              handoffs={data.handoffTasks}
-              onDone={() => setComposing(null)}
-            />
-          ) : (
-            <WatchComposer
-              // A second click from a different row is a different question, so
-              // it gets a fresh form rather than a stale one with one field
-              // changed.
-              key={
-                seed
-                  ? `${seed.subject}:${seed.series.integration}:${seed.series.metric}`
-                  : "timeline"
-              }
-              assetId={data.asset.id}
-              changes={data.annotations.items}
-              lanes={data.integrations.lanes}
-              history={data.watches.history}
-              seed={seed}
-              nowMs={nowMs}
-              onDone={close}
-            />
-          )}
-        </Panel>
+      <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
+      {editing ? (
+        <div ref={anchor} tabIndex={-1} role="region" aria-label="Record a change or outcome check">
+          <Panel
+            title="Record"
+            action={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={close}
+              >
+                Cancel
+              </Button>
+            }
+          >
+            {/* WHICH composer is a choice INSIDE the one open form, not two
+                buttons on the page. Both write to the same timeline and only one
+                may be open, so they are two answers to one question. */}
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                className={cn(pillChoiceClass, pillChoiceStateClass(composing === "event"))}
+                aria-pressed={composing === "event"}
+                onClick={() => setComposing("event")}
+              >
+                Something happened
+              </button>
+              <button
+                type="button"
+                className={cn(pillChoiceClass, pillChoiceStateClass(composing === "watch"))}
+                aria-pressed={composing === "watch"}
+                onClick={() => setComposing("watch")}
+              >
+                Watch an outcome
+              </button>
+            </div>
+            {composing === "event" ? (
+              <AnnotationComposer
+                assetId={data.asset.id}
+                handoffs={data.handoffTasks}
+                onDone={() => setComposing(null)}
+              />
+            ) : (
+              <WatchComposer
+                // A second click from a different row is a different question, so
+                // it gets a fresh form rather than a stale one with one field
+                // changed.
+                key={
+                  seed
+                    ? `${seed.subject}:${seed.series.integration}:${seed.series.metric}`
+                    : "timeline"
+                }
+                assetId={data.asset.id}
+                changes={data.annotations.items}
+                lanes={data.integrations.lanes}
+                history={data.watches.history}
+                seed={seed}
+                nowMs={nowMs}
+                onDone={close}
+              />
+            )}
+          </Panel>
+        </div>
       ) : null}
 
       {/* `#timeline` is a live deep link: an alert's change chip points at it,
           and `HASH_TAB` brings the page to this tab to land on it. */}
       <Hero id="timeline">
         <div className="flex flex-col gap-3.5">
-          <ActivityPicture data={data} nowMs={nowMs} />
           <ListPanel
             title="Timeline"
-            count={count}
-            action={writable ? { label: "Log a change", onClick: () => setComposing("event") } : undefined}
+            count={counted || undefined}
+            action={writable ? {
+              label: "Log a change",
+              onClick: () => {
+                returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setComposing("event");
+              },
+            } : undefined}
             limit={3}
             // The answer above already says there are none; the panel says
             // what comes next.
-            empty="Log the first change to see it here"
+            empty={writable ? "Log the first change to see it here" : "No entries"}
           >
             {items.map((item) => (
               <TimelineRow
@@ -248,40 +281,33 @@ function TimelineSection({
               />
             ) : null}
           </ListPanel>
+          <ActivityPicture data={data} nowMs={nowMs} />
         </div>
       </Hero>
-
-      {/* The strip is its own `ListPanel`, so it needs no `Panel` around it to
-          carry a heading. */}
-      <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} />
     </>
   );
 }
 
-/**
- * The last ninety days on one axis that ends at now: every recorded change a
- * mark on the Changes row, every bet a mark where it was registered and
- * another where its verdict came in. Nothing to mark draws nothing: the
- * answer above already says no change was logged.
- */
+/** The timeline stays available on sparse histories, below the actual checks. */
 function ActivityPicture({ data, nowMs }: { data: AssetDetailFor<"activity">; nowMs: number }) {
   const taskPath = useProductTaskPath();
   const events = activityEvents(data.annotations.items, data.watches, nowMs, taskPath);
-  if (events.length === 0) return null;
+  // A single marker repeats the entry above and has no interval to show.
+  if (events.length < 2) return null;
   const lanes = ACTIVITY_LANES.filter((lane) => events.some((event) => event.lane === lane.id));
   return (
-    <section aria-label={`The last ${ACTIVITY_WINDOW_DAYS} days`} className="rounded-xl bg-card px-5 pb-3 pt-4 ring-1 ring-inset ring-border">
-      <h2 className={cn("m-0 pb-1", eyebrowClass)}>Last {ACTIVITY_WINDOW_DAYS} days</h2>
+    <details open={events.length > 2} className="rounded-panel bg-card px-5 py-4 ring-1 ring-inset ring-border">
+      <summary className="cursor-pointer text-sm font-medium">Changes over the last {ACTIVITY_WINDOW_DAYS} days</summary>
       <EventTimeline
         lanes={lanes}
         events={events}
         window={{ from: new Date(nowMs - ACTIVITY_WINDOW_DAYS * 86_400_000).toISOString(), to: new Date(nowMs).toISOString() }}
         nowMs={nowMs}
         timeZone={data.osTimeZone}
-        ariaLabel={`Changes and bets on ${data.asset.displayName} over the last ${ACTIVITY_WINDOW_DAYS} days`}
+        ariaLabel={`Changes and outcome checks on ${data.asset.displayName} over the last ${ACTIVITY_WINDOW_DAYS} days`}
         className="[--timeline-name:6rem]"
       />
-    </section>
+    </details>
   );
 }
 
@@ -306,6 +332,7 @@ function TimelineRow({
 }) {
   const meta = ANNOTATION_KIND[item.kind];
   const Icon = meta.icon;
+  const age = ageMs(nowMs, item.at);
   // A lifecycle move stores the two stages in its `ref`, because that is the
   // row's identity and the field Restore reads. The ref is machine text, so
   // the row renders the sentence instead of it.
@@ -333,8 +360,7 @@ function TimelineRow({
       glyph={<Icon className="size-2.5" />}
       title={headline}
       caption={item.note || move ? meta.label : undefined}
-      value={formatAge(ageMs(nowMs, item.at))}
-      valueLabel="ago"
+      value={age === null ? "Time unknown" : `${formatAge(age)} ago`}
     >
       {rest ? <p className="m-0 max-w-[68ch]">{rest}</p> : null}
       {/* One representation of the ref: a resolved task is the ref rendered
@@ -354,7 +380,7 @@ function TimelineRow({
           )}
         </span>
       ) : null}
-      <span className="tabular-nums">{new Date(item.at).toISOString()}</span>
+      <time className="tabular-nums" dateTime={item.at}>{formatTimestamp(item.at)}</time>
     </ListRow>
   );
 }

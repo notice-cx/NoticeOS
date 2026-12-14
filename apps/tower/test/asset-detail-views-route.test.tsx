@@ -218,11 +218,11 @@ describe("the asset page reads one view per tab", () => {
     await waitFor(() => expect(showing()).toBe("asset-tab-overview"));
     expect(stub.views()).not.toContain("activity");
 
-    fireEvent.pointerEnter(tab("Activity"));
+    fireEvent.pointerEnter(tab("Results"));
     await waitFor(() => expect(stub.views()).toContain("activity"));
     expect(showing()).toBe("asset-tab-overview");
 
-    fireEvent.click(tab("Activity"));
+    fireEvent.click(tab("Results"));
     await waitFor(() => expect(showing()).toBe("asset-tab-activity"));
     expect(loadingFrame()).toBeNull();
   });

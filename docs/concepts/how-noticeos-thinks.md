@@ -30,7 +30,7 @@ The full design is in [doc 01, Architecture](../01-architecture.md) and the mone
 Each step appears in the Tower, Notice's web app.
 
 - **Sense** is the **Portfolio** list, an asset's **Overview**, **Growth** and **Search** tabs, and **Alerts**.
-- **Attribute** is an asset's **Activity** tab, where you log a change and register an outcome check against it.
+- **Attribute** uses the change and outcome check you register on a product’s **Results** tab.
 - **Decide** and **Act** are **Tasks**: one shared board where you, your team and your AI agents see the same work.
 - **Learn** is the verdict on each outcome check, posted back to the task that caused the change.
 - **Money** is the ledger, the record everything else is measured against.

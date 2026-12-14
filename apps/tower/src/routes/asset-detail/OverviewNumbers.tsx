@@ -196,7 +196,7 @@ function chartWatches(data: AssetDetailFor<"overview">, key: MeasureKey | null, 
     const watch = open[index]!;
     return {
       ...span,
-      label: `Watching ${watch.note ?? watchSeriesLabel(watch.metricIntegration, watch.metric)}${watch.nextCheckDate ? ` · verdict ${formatSeriesDate(watch.nextCheckDate)}` : ""}`,
+      label: `Watching ${watch.note ?? watchSeriesLabel(watch.metricIntegration, watch.metric)}${watch.nextCheckDate ? ` · check due ${formatSeriesDate(watch.nextCheckDate)}` : ""}`,
     };
   });
 }

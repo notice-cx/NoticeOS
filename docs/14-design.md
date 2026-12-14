@@ -166,9 +166,10 @@ redirect intact.
   loop `FlowGraph` and 7-day scheduled job status; Workflows shows analysis
   runs; Integrations manages encrypted credentials and connection tests;
   Settings arranges workspace configuration in single-column panels.
-- **Asset page (12 tabs):** `AssetTabs` renders `Overview`, `Growth`,
-  `Journeys`, `Money`, `Search`, `Codebase`, `Health`, `Alerts`, `Tasks`,
-  `Activity`, `Data sources` and `Settings`, with `HASH_TAB` routing deep links.
+- **Product page** (`AssetTabs`) always shows **Overview**, **Growth**, **Money**,
+  **Tasks** and **Results**. **All sections** also lists **Journeys**, **Search**,
+  **Codebase**, **Health**, **Alerts**, **Data sources** and **Settings**.
+  `HASH_TAB` routes `#timeline` to **Results** at `/activity`.
 
 ## The Wall
 
@@ -184,11 +185,10 @@ changes with `apps/tower/e2e/wall.spec.ts` and `pnpm tower:verify /wall`.
 
 ## Lexicon
 
-Use plain English scoped to the surface level: **business** (Home, Portfolio,
-Money, Asset Overview, TV Wall: money, people, bets, verdicts), **operational**
-(Alerts, Tasks, Workflows, Activity/Alerts tabs: alerts, changes, runs), and
-**technical** (Data sources, System health, Integrations, Settings: providers,
-jobs, credentials, freshness). Replace internal terms with plain UI nouns
+Use plain English throughout. **Business** pages cover money, people,
+outcome checks and verdicts. **Operational** pages such as **Alerts**,
+**Tasks**, **Workflows** and **Results** describe alerts, changes and runs.
+**Technical** pages cover providers, jobs, credentials and data freshness. Replace internal terms with plain UI nouns
 (`bead` → `task`, `bd` → labelled command, `spoke` → `project`, `task hub` →
 `the task database` or `Tasks`, `lane` → `data source` / `scheduled job` /
 `write path`, `pulse` → `nightly report`, `asset #0` → `the System`, `poller` →

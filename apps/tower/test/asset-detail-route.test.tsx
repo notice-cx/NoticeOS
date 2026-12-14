@@ -899,7 +899,7 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     expect(preview).not.toHaveTextContent("0 urgent");
   });
 
-  it("shows the latest change and the next outcome check directly on Activity", async () => {
+  it("shows the latest change and the next outcome check directly on Results", async () => {
     const data = payload();
     data.annotations.items = [{ id: 42, at: "2026-08-01T12:00:00.000Z", kind: "deploy", ref: "abc123", note: "Homepage answer-card experiment" }];
     data.freshness.annotationAt = data.annotations.items[0]!.at;
@@ -916,9 +916,10 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     expect(timeline).toHaveTextContent("1 logged");
     expect(timeline).toHaveTextContent("Homepage answer-card experiment");
     const watches = materialAsset(container, "outcome-watches");
-    expect(watches).toHaveTextContent("1 being watched");
+    expect(watches).toHaveTextContent("1 open");
     expect(watches).toHaveTextContent("Aug 6, 2026");
-    expect(watches).toHaveTextContent("next check");
+    expect(watches.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-results="pending"]')).toBeInTheDocument();
     expect(watches.querySelector('[data-watch-progress] [title="1 of 3 checks read"]')).not.toBeNull();
   });
 
@@ -1231,7 +1232,7 @@ describe("AssetDetailRoute — executive page identity", () => {
       ["Search", "search"],
       ["Alerts", "alerts"],
       ["Tasks", "tasks"],
-      ["Activity", "activity"],
+      ["Results", "activity"],
       ["Data sources", "sources"],
       ["Settings", "settings"],
     ] as const) {
@@ -1330,7 +1331,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(sources.textContent).toBe("Data sources");
     expect(sources.querySelector('[role="img"]')).toHaveAttribute("aria-label", "Error");
     expect(sources).toHaveAttribute("title", "1 working · 1 failing");
-    expect(tabs.map(t => t.textContent)).toEqual(["Overview", "Growth", "Money", "Alerts1", "Tasks", "Activity", "Data sources"]);
+    expect(tabs.map(t => t.textContent)).toEqual(["Overview", "Growth", "Money", "Alerts1", "Tasks", "Results", "Data sources"]);
   });
 
   it.each([undefined, null, "not-a-date"])("never shows a provider's source Working in the header before its reads answer (observation: %s)", async (observedAt) => {
@@ -1910,14 +1911,14 @@ describe("AssetDetailRoute — inbound deep links", () => {
     expect(selectedTab(container)).toBe("Data sources");
   });
 
-  it("selects Activity for the timeline anchor an alert's change chip links at", async () => {
+  it("selects Results for the timeline anchor an alert's change chip links at", async () => {
     const scrolled = captureScrollTargets();
     stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example", "#timeline");
 
     await findByText("Timeline");
     await waitFor(() => expect(scrolled).toEqual(["timeline"]));
-    expect(selectedTab(container)).toBe("Activity");
+    expect(selectedTab(container)).toBe("Results");
   });
 
   it.each(["#pnl", "#ledger"])("opens asset Money for %s", async (hash) => {
@@ -3645,10 +3646,10 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     );
     const { container } = renderRoute("meadow.example", "", "activity");
 
-    await screen.findByRole("heading", { name: "Bets" });
+    await screen.findByRole("heading", { name: "Outcome checks" });
     expect(container.textContent).toContain("Google clicks");
     expect(container.textContent).toContain("Jul 4, 2026");
-    expect(container.textContent).toContain("next check");
+    expect(container.querySelector('[data-results="pending"]')).toBeInTheDocument();
     expect(container.textContent).toContain("Analytics active users");
     expect(container.textContent).toContain("No clear change");
     const ring = container.querySelector("[data-watch-progress] [data-progress-ring]");
@@ -3701,7 +3702,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     );
     const { container } = renderRoute("meadow.example", "", "activity");
 
-    await screen.findByRole("heading", { name: "Bets" });
+    await screen.findByRole("heading", { name: "Outcome checks" });
     expect(container.querySelector("[data-watch-scope-subject]")?.textContent).toBe(
       "“high protein meal plan”",
     );
@@ -3750,7 +3751,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       }),
     );
     const { container } = renderRoute("meadow.example", "", "activity");
-    await screen.findByRole("heading", { name: "Bets" });
+    await screen.findByRole("heading", { name: "Outcome checks" });
 
     openRow("Google clicks");
     const row = container.querySelector('[data-watch-id="watch-for-mp-1w2"]');
@@ -3788,7 +3789,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     const { container, findByText } = renderRoute("meadow.example", "", "activity");
 
     await findByText("Timeline");
-    expect(container.textContent).not.toContain("Bets");
+    expect(container.textContent).not.toContain("Outcome checks");
   });
 
   it("reads the link-outreach campaign as a funnel and the targets that moved", async () => {
@@ -4130,7 +4131,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     expect(plan.textContent).toContain("Win▲ +10%");
     expect(plan.textContent).toContain("Loss▼ −10%");
     expect(plan.textContent).toContain(`Checks${formatSeriesDate(on(7))} · ${formatSeriesDate(on(14))}`);
-    expect(plan.textContent).toContain(`Verdict${formatCalendarDate(on(28))}`);
+    expect(plan.textContent).toContain(`Final check${formatCalendarDate(on(28))}`);
   });
 
   it("refuses a baseline overlapping the registration in the UI, not only at the route", async () => {
@@ -4442,7 +4443,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     ).toHaveLength(1);
     expect(
       container.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Activity");
+    ).toBe("Results");
     fireEvent.click(await findByRole("button", { name: "Register" }));
 
     await waitFor(() => {
