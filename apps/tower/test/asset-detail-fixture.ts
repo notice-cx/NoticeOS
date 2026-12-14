@@ -435,6 +435,7 @@ export function everyTabPayload(): AssetDetailPayload {
       methodology: ["Missing rows remain unknown."],
     },
     counters: null,
+    productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [
       {
         name: "signups",
