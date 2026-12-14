@@ -69,13 +69,13 @@ export function WallHealth({ assets, issues, nowMs = null, snapshot, timeZone }:
   const summary = techHealthSummary(assets, issues, nowMs);
   return (
     <section
-      aria-label="Asset health"
+      aria-label="Product health"
       className="flex h-full min-h-0 min-w-0 flex-col gap-3"
       style={{ "--health-rows": Math.max(rows.length, 1) } as CSSProperties}
       data-wall-health={rows.length > 0 ? "rows" : "calm"}
     >
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 className={eyebrow}>Asset health</h2>
+        <h2 className={eyebrow}>Product health</h2>
         {snapshot ? <WallHealthStamp snapshot={snapshot} timeZone={timeZone} /> : null}
         {summary.measured > 0 ? (
           <span className="text-wall-micro tabular-nums text-muted-foreground">
@@ -91,7 +91,7 @@ export function WallHealth({ assets, issues, nowMs = null, snapshot, timeZone }:
       ) : (
         <div
           role="table"
-          aria-label="Asset health"
+          aria-label="Product health"
           className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(8rem,1fr)_repeat(5,3.75rem)_minmax(0,1.3fr)] content-start gap-x-2 tv:grid-rows-[auto] tv:auto-rows-[minmax(min-content,1fr)] tv:content-stretch tv:overflow-y-auto"
           data-wall-health-table=""
         >

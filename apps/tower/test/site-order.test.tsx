@@ -47,7 +47,7 @@ describe('asset ordering from the Wall editor', () => {
     act(undo());
     await waitFor(() => expect(f.fetch).toHaveBeenCalledTimes(2));
     expect(JSON.parse(String(f.fetch.mock.calls[1]?.[1]?.body))).toEqual({ to: 'second.test', expectRevision: moved.revision });
-    await waitFor(() => expect(toasts.success).toHaveBeenLastCalledWith('Asset order restored', {}));
+    await waitFor(() => expect(toasts.success).toHaveBeenLastCalledWith('Product order restored', {}));
   });
   it('refuses read-only controls and an Undo captured by a retired browser context', async () => {
     const disabled = setup(true);
@@ -63,7 +63,7 @@ describe('asset ordering from the Wall editor', () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalled());
     f.fetch.mockResolvedValueOnce(Response.json({ error: 'expect_mismatch' }, { status: 409 }));
     act(undo());
-    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Asset order changed elsewhere. Refresh before moving again.'));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Product order changed elsewhere. Refresh before moving again.'));
     expect(toasts.success).toHaveBeenCalledTimes(1); expect(f.invalidate).toHaveBeenCalledTimes(2);
   });
 });

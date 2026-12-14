@@ -779,7 +779,7 @@ describe("Home — one asset leads with its own numbers", () => {
     expect(hero.closest("[data-home-brief]")).not.toBeNull();
     const lead = container.querySelector<HTMLElement>('[data-one-site-lead="meadow.example"]')!;
     expect(hero.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    const numbers = within(lead).getByRole("region", { name: "The asset's numbers · last 28 days" });
+    const numbers = within(lead).getByRole("region", { name: "Product metrics · last 28 days" });
     fireEvent.click(numbers.querySelector<HTMLButtonElement>('[data-measure="people"]')!);
     expect(numbers.querySelector('[data-measure="people"]')).toHaveAttribute("aria-pressed", "true");
     expect(numbers.querySelector('[data-overview-chart="people"]')).not.toBeNull();

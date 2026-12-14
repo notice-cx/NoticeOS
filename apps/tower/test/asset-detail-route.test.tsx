@@ -1182,7 +1182,7 @@ describe("AssetDetailRoute — executive page identity", () => {
 
     await findByText("What matters");
     const bar = container.querySelector('[role="tablist"]')!;
-    expect(bar.getAttribute("aria-label")).toBe("Asset sections");
+    expect(bar.getAttribute("aria-label")).toBe("Product sections");
     const tabs = [...bar.querySelectorAll('[role="tab"]')];
     expect(tabs.map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual([
       "Overview",
@@ -3300,7 +3300,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     ).toEqual(["2026-06-16", "2026-06-16"]);
   });
 
-  it("waits for the nightly sweep: the hourly home-page check alone draws no Asset health", async () => {
+  it("waits for the nightly sweep: the hourly home-page check alone draws no Product health", async () => {
     const reading = { date: "2026-07-05", observedAt: "2026-07-05T11:00:00.000Z", status: "ok" as const, value: 120 };
     stubFetch(200, payload({ hygiene: {
       windowDays: 90,
@@ -3311,7 +3311,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     } }));
     const { findAllByText, queryByText } = renderRoute("meadow.example", "", "sources");
     await findAllByText("Data sources");
-    expect(queryByText("Asset health")).toBeNull();
+    expect(queryByText("Product health")).toBeNull();
   });
 
   describe("Failed fetches — each failed nightly fetch, one line", () => {
@@ -3384,7 +3384,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       bots: [],
     } }));
     const { container, findByText } = renderRoute("meadow.example", "", "sources");
-    await findByText("Asset health");
+    await findByText("Product health");
     const card = container.querySelector<HTMLElement>('[data-hygiene-check="html-depth"]')!;
     const chart = within(card).queryByRole("img");
     if (count === 2) {
@@ -3490,7 +3490,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "sources");
-    await findByText("Asset health");
+    await findByText("Product health");
 
     expect(container.textContent).toContain("88");
     expect(container.textContent).toContain("words of visible text");
@@ -3544,7 +3544,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
       }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "sources");
-    await findByText("Asset health");
+    await findByText("Product health");
 
     const fresh = container.querySelector('[data-hygiene-check="html-depth"]');
     const stale = container.querySelector('[data-hygiene-check="robots-ai-access"]');
@@ -3561,11 +3561,11 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     stubFetch(200, payload({ hygiene: null }));
     const { container, findByText, queryByRole } = renderRoute("meadow.example", "", "sources");
     await findByText("Daily metrics");
-    expect(queryByRole("region", { name: "Asset health" })).toBeNull();
+    expect(queryByRole("region", { name: "Product health" })).toBeNull();
     expect(container.querySelector("[data-hygiene-check]")).toBeNull();
   });
 
-  describe("Asset health: security headers and page speed", () => {
+  describe("Product health: security headers and page speed", () => {
     const at = "2026-07-05T04:00:00.000Z";
     const reading = { date: "2026-07-05", observedAt: at, status: "ok" as const, value: 4 };
     const history = (check: "security-headers" | "crux-vitals", value: number | null) => {
@@ -3594,7 +3594,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         pageSpeed: null,
       } }));
       const { container, findByText } = renderRoute("meadow.example", "", "sources");
-      await findByText("Asset health");
+      await findByText("Product health");
       const tile = container.querySelector<HTMLElement>('[data-hygiene-check="security-headers"]')!;
       expect(tile).toHaveTextContent("Security headers");
       expect(tile).toHaveTextContent("4 of 6");
@@ -3617,7 +3617,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         },
       } }));
       const { container, findByText } = renderRoute("meadow.example", "", "sources");
-      await findByText("Asset health");
+      await findByText("Product health");
       const tile = container.querySelector<HTMLElement>('[data-hygiene-check="crux-vitals"]')!;
       const row = (metric: string) => tile.querySelector<HTMLElement>(`[data-hygiene-vital="${metric}"]`)!;
       expect(row("lcp")).toHaveTextContent("3.1 s");
@@ -3637,7 +3637,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         pageSpeed: { observedAt: at, formFactor: null, vitals: null, collectionPeriod: null },
       } }));
       const { container, findByText } = renderRoute("meadow.example", "", "sources");
-      await findByText("Asset health");
+      await findByText("Product health");
       expect(container.querySelector('[data-hygiene-check="crux-vitals"]')).toHaveTextContent("Too few Chrome visits to measure");
     });
   });
@@ -4555,7 +4555,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
     const scope = container.querySelector("[data-watch-scope]");
     expect(scope?.getAttribute("data-watch-scope")).toBe("widened");
-    expect(scope?.textContent).toContain("Whole asset");
+    expect(scope?.textContent).toContain("Whole product");
     fireEvent.click(await findByRole("button", { name: "Follow “tornado kit specs”" }));
     expect(container.querySelector("[data-watch-scope]")?.getAttribute("data-watch-scope")).toBe("query");
     fireEvent.click(await findByRole("button", { name: "Register" }));

@@ -184,7 +184,7 @@ describe("alertBoard — by asset, the long-standing apart", () => {
         { id: 8, asset: "acorn.example", assetDisplayName: "Acorn Atlas", firedAt: ago(DAY) },
       ],
     });
-    expect(alertBoard([grouped], NOW).sites).toMatchObject([{ key: SEVERAL_SITES, asset: null, name: "Several assets" }]);
+    expect(alertBoard([grouped], NOW).sites).toMatchObject([{ key: SEVERAL_SITES, asset: null, name: "Several products" }]);
   });
 });
 

@@ -527,7 +527,7 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   expect(changed.ok()).toBe(true);
   const latest = ((await changed.json()).order as string[]).filter(id => initial.includes(id));
   await page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('Asset order changed elsewhere. Refresh before moving again.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Product order changed elsewhere. Refresh before moving again.', { exact: true })).toBeVisible();
   await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(latest);
   expect((await (await request.get('/api/wall')).json()).assets.map((asset: { id: string }) => asset.id)).toEqual(latest);
 });
@@ -2120,7 +2120,7 @@ test("empty install → saved asset → fake connection and mapping → real met
   await expect(matched.locator("[data-site-detail]")).toHaveText(JOURNEY_SITE);
   await expect(panel.locator('[data-other-site="https://blog.journey.example/"]')).toContainText("Not verified");
   const startButton = panel.getByRole("button", { name: /^Start collecting/ });
-  await expect(startButton).toHaveText("Start collecting · 1 asset");
+  await expect(startButton).toHaveText("Start collecting · 1 product");
   await expect(startButton).toBeFocused();
   const connected = await (await page.request.get("/__journey/status")).json();
   expect(connected.connected).toBe(true);
@@ -3691,7 +3691,7 @@ test("navigation tabs stay readable and contained while moving keyboard focus", 
   await addAssetByApi(page);
   const base = `/assets/${JOURNEY_ASSET}`;
   await page.goto(base);
-  const list = page.getByRole("tablist", { name: "Asset sections" });
+  const list = page.getByRole("tablist", { name: "Product sections" });
   const overview = list.getByRole("tab", { name: "Overview", exact: true });
   await expect(overview).toHaveAttribute("aria-selected", "true");
   const tabs = list.getByRole("tab");

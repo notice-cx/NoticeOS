@@ -42,8 +42,8 @@ export function useSiteMove(): {
         return true;
       } catch (error) {
         toast.error(error instanceof ApiError && error.code === "expect_mismatch"
-          ? "Asset order changed elsewhere. Refresh before moving again."
-          : "Asset order could not be confirmed. Refresh before retrying.");
+          ? "Product order changed elsewhere. Refresh before moving again."
+          : "Product order could not be confirmed. Refresh before retrying.");
         await queryClient.invalidateQueries({ queryKey: ["wall"] });
         return false;
       } finally {

@@ -91,7 +91,7 @@ describe("WallHealth", () => {
 
   it("puts each header over its own dots: every header cell is a grid cell in the rows' columns", () => {
     render(<WallHealth assets={[SLOW, FINE]} issues={[]} />);
-    const table = screen.getByRole("table", { name: "Asset health" });
+    const table = screen.getByRole("table", { name: "Product health" });
     const [header, ...rows] = within(table).getAllByRole("row");
     const headers = within(header!).getAllByRole("columnheader");
     // An `sr-only` cell is positioned out of the grid's flow and would shift
@@ -112,7 +112,7 @@ describe("WallHealth", () => {
 
   it("lets the rows share the widget's height on the TV, and keeps the +N note", () => {
     render(<WallHealth assets={[SLOW, FINE]} issues={[]} />);
-    const section = screen.getByRole("region", { name: "Asset health" });
+    const section = screen.getByRole("region", { name: "Product health" });
     expect(section.style.getPropertyValue("--health-rows")).toBe("2");
     const table = section.querySelector("[data-wall-health-table]")!;
     expect(table.className).toContain("tv:auto-rows-[minmax(min-content,1fr)]");

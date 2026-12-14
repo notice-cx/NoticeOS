@@ -389,7 +389,7 @@ function VitalReading({
 /** A group's heading: the page, or where a finding with no page belongs. */
 function groupTitle(group: ProductIssueGroup): string {
   if (group.place.kind === "page") return group.place.path;
-  return group.place.kind === "site" ? "Whole asset" : "Probably third-party";
+  return group.place.kind === "site" ? "Whole product" : "Probably third-party";
 }
 
 function IssueRow({ issue, product }: { issue: ProductIssue; product: ProductSnapshot }) {

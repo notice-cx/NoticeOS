@@ -158,7 +158,7 @@ describe("ProductJourney", () => {
     expect(groupsOf()).toEqual([
       { place: "/calculator", heading: "/calculator 6 found", rows: ["speed"] },
       { place: "/", heading: "/ 2 found", rows: ["error"] },
-      { place: "site", heading: "Whole asset 1 found", rows: ["once"] },
+      { place: "site", heading: "Whole product 1 found", rows: ["once"] },
     ]);
     expect(list.textContent).toContain("Chrome OS Desktop");
     expect(list.textContent).not.toContain("/calculator · Chrome OS Desktop");
@@ -171,7 +171,7 @@ describe("ProductJourney", () => {
     expect(groupsOf()).toEqual([
       { place: "/calculator", heading: "/calculator 6 found", rows: ["speed", "rage", "speed", "rage", "error", "rage"] },
       { place: "/", heading: "/ 2 found", rows: ["error", "speed"] },
-      { place: "site", heading: "Whole asset 1 found", rows: ["once"] },
+      { place: "site", heading: "Whole product 1 found", rows: ["once"] },
       { place: "/my", heading: "/my 1 found", rows: ["error"] },
       { place: "third-party", heading: "Probably third-party 1 found", rows: ["noise"] },
     ]);
