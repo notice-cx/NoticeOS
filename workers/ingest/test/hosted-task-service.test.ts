@@ -31,6 +31,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
   ] as const;
   const actors = [north, south];
   const workspaces = stores.map(STORE => ({ ...env, STORE, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_NTASKS_ORIGIN: NTASKS }));
+  let answerStatus: 200 | 409 | null = null;
   let seq = 1, interruptedBoard = false, removeGrant = false;
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
@@ -68,6 +69,9 @@ it('uses separate project grants for the same Tower and saves only complete obse
       }
       if (captureFailure === 'board-refused') return Response.json({ error: 'refused' }, { status: 403 });
       if (captureFailure === 'board-unavailable') return Response.json(null, { status: 503 });
+    }
+    if (method === 'POST' && answerStatus !== null && url.pathname.endsWith('/choose')) {
+      return Response.json({ task: { id: `${actor.prefix}-one`, answer: { option: 'a' } } }, { status: answerStatus });
     }
     if (method === 'POST') return Response.json({ id: `${actor.prefix}-new` }, { status: 201 });
     return Response.json({ readAt: new Date(clock).toISOString(), tasks: url.searchParams.has('label') || url.searchParams.has('status')
@@ -131,6 +135,25 @@ it('uses separate project grants for the same Tower and saves only complete obse
     await refresh(1);
     expect((await read(0))[0]?.payload.projects.map(project => project.asset)).toEqual(['north.example']);
     expect((await read(1))[0]?.payload.projects.map(project => project.asset)).toEqual(['south.example']);
+    // Returning to Home after a decision is usually faster than the next
+    // scheduled read. Rejections never force a fresh capture.
+    const other = (await read(1))[0]!;
+    const chooseHere = () => request(0, choose, { ...decision, token: north.token });
+    const before = cursors.length;
+    answerStatus = 409;
+    expect((await chooseHere()).status).toBe(409);
+    expect(cursors).toHaveLength(before);
+    answerStatus = 200;
+    seq++;
+    expect((await chooseHere()).status).toBe(200);
+    expect((await read(0))[0]!.payload.ntasks.cursor).toBe(seq);
+    expect((await read(1))[0]!).toEqual(other);
+    interruptedBoard = true;
+    seq++;
+    expect((await chooseHere()).status).toBe(200);
+    expect((await read(0))[0]!.payload.ntasks.cursor).toBe(seq - 1);
+    interruptedBoard = false;
+    seq--;
     let previous = (await read(0))[0]!.payload;
     const callsAfterPublish = sends.length;
     await refresh(0);
