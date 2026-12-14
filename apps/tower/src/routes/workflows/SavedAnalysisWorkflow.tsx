@@ -2,7 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { AnalysisFinding, AnalysisResult, AnalysisRun, AnalysisRunbook } from '@shared/analysis-workflows';
+import { useCachedSite } from '@/hooks/useSiteIcons';
+import { PropertyFavicon } from '@/components/PropertyFavicon';
 import { ReadFailed } from '@/components/ReadFailed';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
 import { useOwnerMutation, useTowerApi } from '@/lib/browser-context';
@@ -15,14 +18,15 @@ const OUTCOME = { findings: 'Findings recorded', 'no-action': 'No action recomme
 export function RunbookSteps({ book, collapsed }: { book: AnalysisRunbook; collapsed?: boolean }) {
   const contents = <>
     <p className="text-sm">{book.question}</p>
+    {book.inputs?.length ? <p className="text-sm text-muted-foreground">Reports used · {book.inputs.join(' · ')}</p> : null}
     <ol className="list-decimal space-y-2 pl-5 text-sm">{book.steps.map(step => <li key={step.id}>
       <strong>{step.title}</strong><p className="text-muted-foreground">{step.instruction}</p>
     </li>)}</ol>
     <p className="text-sm text-muted-foreground">{book.output}</p>
   </>;
   return collapsed ? <details className="rounded-md border border-border p-3">
-    <summary className="cursor-pointer text-sm font-medium">Review template steps</summary><div className="mt-3 space-y-3">{contents}</div>
-  </details> : <section aria-label="Runbook steps" className="space-y-3 rounded-lg border border-border p-4">
+    <summary className="cursor-pointer text-sm font-medium max-sm:min-h-11 max-sm:py-3">Review template steps</summary><div className="mt-3 space-y-3">{contents}</div>
+  </details> : <section aria-label="Runbook steps" className="space-y-3 rounded-xl border border-border bg-card p-5">
     <h3 className="font-semibold">{book.title} steps <span className="text-sm font-normal text-muted-foreground">· Version {book.version}</span></h3>{contents}
   </section>;
 }
@@ -34,6 +38,7 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
   writable: boolean;
   open: (id: string, run?: string) => void;
 }) {
+  const siteFor = useCachedSite();
   const api = useTowerApi();
   const cache = useQueryClient();
   const queryKey = [...ANALYSIS_QUERY, id];
@@ -63,7 +68,7 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
 
   return <article aria-labelledby="workflow-name" className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="space-y-1"><h2 id="workflow-name" className="text-xl font-semibold">{workflow.name}</h2>
+      <div className="space-y-1"><h2 id="workflow-name" className="text-xl font-semibold tracking-tight wrap-anywhere">{workflow.name}</h2>
         <p className="text-sm text-muted-foreground">{triggerLabel(workflow.trigger)} · {workflow.enabled ? 'Enabled' : 'Paused'}</p></div>
       {writable ? <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={() => start.mutate(undefined)} disabled={!workflow.enabled || start.isPending || pause.isPending}>{start.isPending ? 'Starting…' : 'Start run'}</Button>
@@ -71,8 +76,15 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
           onClick={() => pause.mutate({ enabled: !workflow.enabled, expectedVersion: workflow.version })}>{workflow.enabled ? 'Pause workflow' : 'Resume workflow'}</Button>
       </div> : null}
     </div>
-    <ul aria-label="Selected assets" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-      {workflow.assetIds.map(asset => <li key={asset}><Link to={`/assets/${encodeURIComponent(asset)}`} className="underline underline-offset-4">{asset}</Link></li>)}
+    <ul aria-label="Selected products" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {workflow.assetIds.map(asset => {
+        const site = siteFor(asset);
+        return <li key={asset} className="min-w-0">
+          <Link to={`/assets/${encodeURIComponent(asset)}`} className="inline-flex min-h-8 items-center gap-2 rounded-lg bg-muted px-3 font-medium wrap-anywhere underline-offset-4 hover:underline max-sm:min-h-11">
+            <PropertyFavicon domain={asset} displayName={site?.displayName ?? asset} icons={site?.icons} />{site?.displayName ?? asset}
+          </Link>
+        </li>;
+      })}
     </ul>
     {error ? <p role="alert" className="text-sm text-error">{error.message}</p> : null}
     {runId ? <AnalysisRunDetails key={runId} id={id} runId={runId} writable={writable}
@@ -82,9 +94,9 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
         <h3 id="workflow-run-history" className="font-semibold">Run history</h3>
         {runId ? <Link className="text-sm underline underline-offset-4" to={analysisWorkflowHref(id)}>View workflow</Link> : null}
       </div>
-      {runs.length ? <ul className="divide-y divide-border rounded-md border border-border bg-card">
+      {runs.length ? <ul className="divide-y divide-border rounded-xl border border-border bg-card">
         {runs.map(run => <li key={run.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
-          <Link className="font-medium underline-offset-4 hover:underline" aria-current={runId === run.id ? 'page' : undefined} to={analysisWorkflowHref(id, run.id)}>
+          <Link className="inline-flex min-h-8 flex-wrap items-center gap-x-1 font-medium underline-offset-4 hover:underline max-sm:min-h-11" aria-current={runId === run.id ? 'page' : undefined} to={analysisWorkflowHref(id, run.id)}>
             <time dateTime={run.createdAt}>{formatTimestamp(run.createdAt)}</time> · {run.source === 'weekly' ? 'Scheduled' : run.source === 'retry' ? 'Retry' : 'Manual'}</Link>
           <span className="text-muted-foreground">{run.outcome ? OUTCOME[run.outcome] : 'Awaiting result'}</span>
         </li>)}
@@ -129,18 +141,18 @@ function AnalysisRunDetails({ id, runId, writable, retry, starting }: { id: stri
 
 function RunEvidence({ run }: { run: AnalysisRun }) {
   const { evidence } = run;
-  return <section aria-label="Run evidence" className="space-y-3 rounded-lg border border-border p-4">
+  return <section aria-label="Run evidence" className="space-y-3 rounded-xl border border-border bg-card p-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Evidence saved with this run</h3>
       <time className="text-sm text-muted-foreground" dateTime={evidence.asOf}>{formatTimestamp(evidence.asOf)}</time></div>
     {evidence.coverage.length ? <ul className="space-y-2 text-sm">{evidence.coverage.map((item, index) => <li key={`${item.assetId}:${item.source}:${index}`}>
       <strong>{item.assetId} · {item.source}</strong> <span className="text-muted-foreground">· {item.status === 'available' ? 'Available' : item.status === 'limited' ? 'Limited' : 'Unavailable'}</span>
       {item.detail ? <p>{item.detail}</p> : null}</li>)}</ul> : null}
-    {evidence.citations.length ? <ul className="divide-y divide-border rounded-md border border-border">{evidence.citations.map(citation => <li key={citation.id} className="space-y-1 px-3 py-2 text-sm">
+    {evidence.citations.length ? <ul className="divide-y divide-border rounded-xl border border-border">{evidence.citations.map(citation => <li key={citation.id} className="space-y-1 px-3 py-2 text-sm">
       <p className="font-medium">{citation.label} · {citation.assetId}</p>
       <p className="text-muted-foreground">{citation.source} · <time dateTime={citation.observedAt}>{citation.observedAt.length === 10 ? citation.observedAt : formatTimestamp(citation.observedAt)}</time></p>
       <dl className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">{citation.readings.map(({ label, value }, index) => <div key={`${label}:${index}`} className="flex gap-1"><dt>{label}</dt><dd className="font-medium">{value === null ? 'Unavailable' : typeof value === 'boolean' ? value ? 'Yes' : 'No' : value}</dd></div>)}</dl>
       {citation.note ? <p className="text-muted-foreground">{citation.note}</p> : null}
-      {citation.href.startsWith('/assets/') && !citation.href.includes('\\') ? <Link className="underline underline-offset-4" to={citation.href}>Open asset report</Link> : null}
+      {citation.href.startsWith('/assets/') && !citation.href.includes('\\') ? <Link className="underline underline-offset-4" to={citation.href}>Open product report</Link> : null}
     </li>)}</ul> : <p className="text-sm text-muted-foreground">This run has no saved report evidence.</p>}
     <Link className="inline-flex min-h-8 items-center text-sm underline underline-offset-4" to="/health/operations">Check background operations</Link>
   </section>;
@@ -148,7 +160,7 @@ function RunEvidence({ run }: { run: AnalysisRun }) {
 
 function RecordedResult({ run, result }: { run: AnalysisRun; result: AnalysisResult }) {
   const citations = new Map(run.evidence.citations.map(citation => [citation.id, `${citation.label} · ${citation.assetId}`]));
-  return <section aria-label="Recorded result" className="space-y-2 rounded-lg border border-border bg-card p-4">
+  return <section aria-label="Recorded result" className="space-y-2 rounded-xl border border-border bg-card p-5">
     <h3 className="font-semibold">{OUTCOME[result.outcome]}</h3>
     <p className="whitespace-pre-wrap text-sm">{result.summary}</p>
     {result.findings.length ? <ul className="space-y-2">{result.findings.map((finding, index) => <li key={index} className="border-t border-border pt-2 text-sm">
@@ -177,7 +189,7 @@ function ResultForm({ run, pending, error, save }: { run: AnalysisRun; pending: 
     setFindings(items => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...change } : item));
   }
 
-  return <form aria-label="Record result" className="space-y-3 rounded-lg border border-border bg-card p-4" onSubmit={submit}>
+  return <form aria-label="Record result" className="space-y-3 rounded-xl border border-border bg-card p-5" onSubmit={submit}>
     <h3 className="font-semibold">Record result</h3>
     <label className="grid gap-1 text-sm">Outcome * <select required className={fieldClass} value={outcome} onChange={event => setOutcome(event.target.value as AnalysisResult['outcome'] | '')}>
       <option value="">Choose a result</option>
@@ -189,8 +201,8 @@ function ResultForm({ run, pending, error, save }: { run: AnalysisRun; pending: 
       <legend className="text-sm font-medium">Finding {index + 1}</legend>
       <label className="grid gap-1 text-sm">Title * <input required maxLength={160} className={fieldClass} value={finding.title} onChange={event => updateFinding(index, { title: event.target.value })} /></label>
       <label className="grid gap-1 text-sm">Finding and next step * <textarea required rows={3} maxLength={1000} className={fieldClass} value={finding.detail} onChange={event => updateFinding(index, { detail: event.target.value })} /></label>
-      <fieldset className="grid gap-1"><legend className="text-sm font-medium">Evidence</legend>{citations.map(citation => <label key={citation.id} className="flex min-h-8 items-center gap-2 text-sm">
-        <input type="checkbox" checked={finding.citationIds.includes(citation.id)} disabled={finding.citationIds.length >= 12 && !finding.citationIds.includes(citation.id)}
+      <fieldset className="grid gap-1"><legend className="text-sm font-medium">Evidence</legend>{citations.map(citation => <label key={citation.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm wrap-anywhere hover:bg-muted has-checked:bg-accent-soft has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:ring-2 has-focus-visible:ring-ring">
+        <Checkbox checked={finding.citationIds.includes(citation.id)} disabled={finding.citationIds.length >= 12 && !finding.citationIds.includes(citation.id)}
           onChange={event => updateFinding(index, { citationIds: event.target.checked ? [...finding.citationIds, citation.id] : finding.citationIds.filter(id => id !== citation.id) })} />{citation.label} · {citation.assetId}</label>)}</fieldset>
       {findings.length > 1 ? <Button type="button" variant="ghost" size="sm" onClick={() => setFindings(current => current.filter((_, itemIndex) => itemIndex !== index))}>Remove finding {index + 1}</Button> : null}
     </fieldset>)}{findings.length < 3 ? <Button type="button" variant="outline" size="sm" onClick={() => setFindings(current => [...current, blankFinding()])}>Add finding</Button> : null}</div> : null}

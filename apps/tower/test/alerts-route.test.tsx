@@ -220,7 +220,7 @@ function figure(container: HTMLElement, mark: string): string | null {
   return container.querySelector<HTMLElement>(`[data-${mark}] dd`)?.textContent ?? null;
 }
 
-/** The board of open rows. The week's timeline above it names the same
+/** The board of open rows. The week's timeline below it names the same
  * alerts on its bars, so a headline is looked for here. */
 function board(): HTMLElement {
   const found = document.querySelector<HTMLElement>("[data-alert-board]");
@@ -759,7 +759,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
         alert({ id: 2, asset: "acorn.example", assetDisplayName: "Areas", severity: "error", message: "Clicks fell off a cliff" }),
       ], "/alerts?severity=error");
       const week = container.querySelector<HTMLElement>("[data-alert-week]")!;
-      // The portfolio's week, whatever the filters narrow below it.
+      // The portfolio's week, whatever the filters narrow above it.
       expect(week.querySelector('[data-lane="acorn.example"] [data-state="open"]')).not.toBeNull();
       expect(week.querySelector('[data-lane="meadow.example"] [data-state="open"]')).not.toBeNull();
       // A bar keeps the narrowing when its row survives it, and drops it when not.
@@ -774,6 +774,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
       ], "/alerts#alert-2");
       const row = board().querySelector<HTMLElement>('[data-alert-row="2"]')!;
       expect(row.querySelector("button[aria-expanded]")).toHaveAttribute("aria-expanded", "true");
+      expect(row.querySelector("button[aria-expanded]")).toHaveFocus();
       expect(within(row).getByRole("button", { name: "Mark alert read" })).toBeInTheDocument();
       expect(within(board()).getByRole("button", { name: /Signups well below normal/ })).toHaveAttribute("aria-expanded", "false");
     });

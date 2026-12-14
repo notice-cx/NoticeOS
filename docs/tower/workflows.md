@@ -11,7 +11,7 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 
 ## Saved analysis workflows
 
-- Select **Create workflow**, choose **Weekly search review** or **SEO & AI search visibility**, then choose the assets and a manual or weekly trigger. The template lists its steps and the reports it uses. Weekly runs use the workspace time zone.
+- Select **Create workflow**, choose **Weekly search review** or **SEO & AI search visibility**, then select products and a manual or weekly trigger. With more than eight products, use **Find products** to narrow the list. Your selections stay in place as you search. **Review template steps** lists the steps and reports used. Weekly runs use the workspace time zone.
 - **Start run** saves the template version and the evidence available for those assets. Open a run to read its steps, source dates and coverage. Follow **Check background operations** to investigate a missing report.
 - Select **Assign analysis** to create a review task in a connected task project. The task and its run stay linked. Record findings with citations from the run, a reason to take no action, insufficient evidence, or the reason the analysis could not complete.
 - Workspace owners and operators create, pause and run analyses, assign reviews and record results. Viewers can open saved workflows and runs.

@@ -15,9 +15,9 @@ The Alerts page shows what needs attention right now, and how serious it is.
 
 The page starts with a one-line summary and a severity dot: **2 open alerts, both warnings**, or **All clear.** Beside it, **Oldest** shows how long the oldest open alert has been open and **Settled this week** counts what was resolved or acknowledged in the last seven days.
 
-Under the summary, **Last 7 days** draws the same alerts on a time axis that ends at **Now**: one row per asset, every open alert a bar from when it was first detected to now, and what settled this week a pale closed bar with a green tick. A bar that started more than a week ago is cut at the left edge with its age on it (**since 37d**). The newest open error has a faint red glow. Press an open bar to jump to its row below, expanded; press a closed bar to see that asset's settled alerts. Like the summary, the chart covers every asset: the filters narrow the list, not the chart.
+Below the selected list, **Last 7 days** draws the same alerts on a time axis that ends at **Now**: one row per asset, every open alert a bar from when it was first detected to now, and what settled this week a pale closed bar with a green tick. A bar that started more than a week ago is cut at the left edge with its age on it (**since 37d**). The newest open error has a faint red glow. Press an open bar to expand its row. Press a closed bar to see that asset’s settled alerts. Like the summary, the chart covers every asset: the filters narrow the list, not the chart.
 
-**Daily open-alert snapshots** charts the stored warning and error counts by UTC date. It excludes informational notices. **Now** repeats the current total and its observation time from the page heading. Each historical count records the individual alerts open at that daily observation; the current total groups repeats and includes later resolutions. Missing days remain gaps; an observed zero means no warnings or errors were open. **View data** lists every date, its count and the recorded observation time. An empty history and a failed read have separate messages. The chart covers every asset, independently of the list filters.
+**Open alerts by day** charts the stored warning and error counts by UTC date. It excludes informational notices. **Now** repeats the current total and its observation time from the page heading. Each historical count records the individual alerts open at that daily observation; the current total groups repeats and includes later resolutions. Missing days remain gaps; an observed zero means no warnings or errors were open. **View data** lists every date, its count and the recorded observation time. An empty history and a failed read have separate messages. The chart covers every asset, independently of the list filters.
 
 Two tabs follow: **Open** and **History**. Open lists the alerts still open; History lists every settled alert.
 
@@ -39,7 +39,7 @@ Every alert has two separate fields. **Severity** is how urgent: **error**, **wa
 
 ## What you can do
 
-Each action is on the row it applies to. On a computer with a mouse, **Snooze** and **Resolve** appear at the end of a row when you point at it or move to it with the keyboard; on a phone or a touch screen they are under each row.
+Each action is on the row it applies to. On a computer with a mouse, **Snooze** and **Resolve** appear at the end of a row when you point at it or move to it with the keyboard. On a phone, expand the row to see both actions.
 
 - **Snooze** moves the alert to the Snoozed panel for a few days or until a date (**Snooze until date**). It returns to the Open list automatically.
 - **Unsnooze**, in the Snoozed panel, returns a snoozed alert to the Open list early.

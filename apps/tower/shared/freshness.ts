@@ -41,6 +41,11 @@ export function formatAge(ms: number | null): string {
   return `${d}d`;
 }
 
+/** Event labels describe recency. Leave measured durations in seconds. */
+export function firstSeenAge(ms: number | null): string {
+  return ms !== null && ms >= 0 && ms < 60_000 ? "Just now" : formatAge(ms);
+}
+
 /** Convenience for the pulse lane (nightly cadence). */
 export function pulseAmber(nowMs: number, iso: string | null | undefined): boolean {
   return isAmber(nowMs, iso, CADENCE_HOURS.pulse);

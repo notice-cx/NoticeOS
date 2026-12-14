@@ -41,6 +41,7 @@ function fixture(prepared = false, loseFirstStartResponse = false) {
     if (path === '/api/wall') return Response.json(wallMoneyResponse({ osTimeZone: 'Etc/UTC', assets: [
       { id: ASSET, displayName: 'Meadow', status: 'live', ...assetMoney },
       { id: OTHER_ASSET, displayName: 'Grove', status: 'live', ...assetMoney },
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `extra-${i}.example`, displayName: `Extra ${i}`, status: 'live', ...assetMoney })),
       { id: 'retired.example', displayName: 'Retired', status: 'retired', ...assetMoney },
     ] }));
     if (path === '/api/workflows') return Response.json(legacy);
@@ -151,8 +152,12 @@ describe('customer analysis workflows', () => {
     const asset = await within(form).findByRole('checkbox', { name: 'Meadow' });
     expect(within(form).queryByRole('checkbox', { name: 'Retired' })).toBeNull();
     fireEvent.click(asset);
+    const search = within(form).getByRole('searchbox', { name: 'Find products' });
+    fireEvent.change(search, { target: { value: 'Grove' } });
+    expect(within(form).queryByRole('checkbox', { name: 'Meadow' })).toBeNull();
+    expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false);
     fireEvent.click(within(form).getByRole('checkbox', { name: 'Grove' }));
-    fireEvent.change(within(form).getByLabelText('Template'), { target: { value: 'seo-ai-visibility' } });
+    fireEvent.change(within(form).getByRole('combobox', { name: /Template/ }), { target: { value: 'seo-ai-visibility' } });
     fireEvent.change(within(form).getByLabelText('Workflow name *'), { target: { value: 'Discovery review' } });
     fireEvent.change(within(form).getByLabelText('Trigger'), { target: { value: 'weekly' } });
     fireEvent.change(within(form).getByLabelText('Day'), { target: { value: '4' } });

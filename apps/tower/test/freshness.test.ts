@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ageMs, formatAge, isAmber } from "@shared/freshness";
+import { ageMs, firstSeenAge, formatAge, isAmber } from "@shared/freshness";
 
 const NOW = Date.parse("2026-07-05T12:00:00.000Z");
 const HOUR = 3_600_000;
@@ -33,6 +33,14 @@ describe("isAmber (amber past 2× cadence)", () => {
   it("treats missing data as amber (an absent age is never fresh)", () => {
     expect(isAmber(NOW, null, 24)).toBe(true);
   });
+});
+
+it("distinguishes a recent event from an unknown age and a measured duration", () => {
+  expect(firstSeenAge(null)).toBe("—");
+  expect(firstSeenAge(0)).toBe("Just now");
+  expect(firstSeenAge(59_999)).toBe("Just now");
+  expect(firstSeenAge(60_000)).toBe("1m");
+  expect(formatAge(0)).toBe("0s");
 });
 
 describe("formatAge", () => {

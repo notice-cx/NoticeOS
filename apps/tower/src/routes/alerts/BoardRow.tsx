@@ -17,7 +17,7 @@ export const ROW_GRID =
 
 /** A wide board under a pointer: the verbs float over the row's end while it
  * is pointed at or focused, so no column is spent on buttons nobody is
- * pressing. Everywhere else they are a line of their own under the row. */
+ * pressing. On phones the expanded row includes these actions. */
 const FLOAT =
   "@2xl:[@media(hover:hover)]:pointer-events-none @2xl:[@media(hover:hover)]:absolute @2xl:[@media(hover:hover)]:inset-y-px @2xl:[@media(hover:hover)]:end-px @2xl:[@media(hover:hover)]:w-auto @2xl:[@media(hover:hover)]:max-w-full @2xl:[@media(hover:hover)]:justify-end @2xl:[@media(hover:hover)]:rounded-e-lg @2xl:[@media(hover:hover)]:bg-card @2xl:[@media(hover:hover)]:p-0 @2xl:[@media(hover:hover)]:pe-3 @2xl:[@media(hover:hover)]:ps-2 @2xl:[@media(hover:hover)]:opacity-0 @2xl:[@media(hover:hover)]:shadow-[-1.5rem_0_1rem_-0.5rem_var(--color-card)]";
 
@@ -85,10 +85,12 @@ export function BoardRow({
 }: BoardRowProps) {
   const [open, setOpen] = useState(focused);
   const ref = useRef<HTMLLIElement>(null);
+  const disclosure = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!focused) return;
     setOpen(true);
     ref.current?.scrollIntoView?.({ block: "center" });
+    disclosure.current?.focus({ preventScroll: true });
   }, [focused]);
 
   return (
@@ -100,12 +102,13 @@ export function BoardRow({
       <div className="relative flex flex-wrap items-center">
         <button
           type="button"
+          ref={disclosure}
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
           className={cn(ROW_GRID, "w-full min-w-0 rounded-lg px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring")}
         >
           <span className="col-start-1 row-start-1">{mark}</span>
-          <span className="col-start-2 row-start-1 grid min-w-0 gap-0.5">
+          <span className="col-start-2 row-start-1 grid min-w-0 gap-0.5 @max-xs:col-span-2">
             <span className={cn("text-sm font-medium whitespace-normal wrap-anywhere", quiet ? "text-muted-foreground" : "text-foreground")}>
               {title}
             </span>
@@ -119,20 +122,21 @@ export function BoardRow({
               {evidence}
             </span>
           ) : null}
-          <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 @2xl:col-start-4">
+          <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 @max-xs:col-span-2 @max-xs:col-start-2 @max-xs:row-start-3 @max-xs:flex-row-reverse @max-xs:items-baseline @max-xs:justify-end @max-xs:gap-1 @2xl:col-start-4">
             <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", quiet ? "text-muted-foreground" : "text-foreground")}>{age}</span>
             <span className={cn("whitespace-nowrap text-micro text-muted-foreground", !ageLabelAlways && "@2xl:sr-only")}>{ageLabel}</span>
           </span>
           <ChevronDown
             aria-hidden
             data-row-affordance="expand"
-            className={cn("col-start-4 row-start-1 size-4 text-muted-foreground motion-safe:transition-transform @2xl:col-start-5", open && "rotate-180")}
+            className={cn("col-start-4 row-start-1 size-5 text-muted-foreground motion-safe:transition-transform @2xl:col-start-5", open && "rotate-180")}
           />
         </button>
         {rowActions ? (
           <span
             className={cn(
               "flex w-full flex-wrap items-center gap-1 pb-2 pe-2 ps-11",
+              !open && "max-sm:hidden",
               FLOAT,
               "motion-safe:transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100 has-[[data-snooze-picker]]:pointer-events-auto has-[[data-snooze-picker]]:opacity-100",
             )}

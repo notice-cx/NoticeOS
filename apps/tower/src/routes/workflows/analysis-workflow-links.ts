@@ -14,7 +14,8 @@ export function triggerLabel(trigger: AnalysisWorkflow['trigger']): string {
   if (trigger.kind === 'manual') return 'Manual';
   const hour = String(trigger.hour).padStart(2, '0');
   const minute = String(trigger.minute).padStart(2, '0');
-  return `${WEEKDAYS[trigger.weekday]} · ${hour}:${minute} ${trigger.timeZone}`;
+  const zone = trigger.timeZone === 'Etc/UTC' ? 'UTC' : trigger.timeZone;
+  return `${WEEKDAYS[trigger.weekday]} · ${hour}:${minute} ${zone}`;
 }
 
 /** Keep a retry on the same server receipt until the submitted inputs change. */
