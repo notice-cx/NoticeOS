@@ -759,7 +759,6 @@ describe("AssetDetailRoute — Alerts speak the same language as the portfolio b
     const { findByRole } = renderRoute("meadow.example", "", "alerts");
 
     const snoozed = await findByRole("region", { name: "Snoozed" });
-    expect(snoozed).toHaveTextContent("1 parked");
     const row = within(snoozed).getByRole("listitem");
     expect(row).toHaveAttribute("data-visual-state", "snoozed");
     expect(row).not.toHaveTextContent("✓");
@@ -913,11 +912,10 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     const { container, findByText } = renderRoute("meadow.example", "", "activity");
     await findByText("Timeline");
     const timeline = materialAsset(container, "active-changes");
-    expect(timeline).toHaveTextContent("1 logged");
-    expect(timeline).toHaveTextContent("Homepage answer-card experiment");
+    const changes = within(timeline).getByRole("region", { name: "Timeline" });
+    expect(within(changes).getByRole("listitem")).toHaveTextContent("Homepage answer-card experiment");
     const watches = materialAsset(container, "outcome-watches");
-    expect(watches).toHaveTextContent("1 open");
-    expect(watches).toHaveTextContent("Aug 6, 2026");
+    expect(within(watches).getByRole("listitem")).toHaveTextContent("Aug 6, 2026");
     expect(watches.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector('[data-results="pending"]')).toBeInTheDocument();
     expect(watches.querySelector('[data-watch-progress] [title="1 of 3 checks read"]')).not.toBeNull();
@@ -2029,6 +2027,19 @@ describe("AssetDetailRoute — data sources are not a dead end", () => {
     connections.credentials = new Map();
     connections.items = [];
   }
+
+  it("keeps setup available without an automatic uptime status before its first check", async () => {
+    const data = withLane();
+    data.integrations.lanes.push({
+      ...gscLane, catalog: { ...gscLane.catalog, id: "uptime", label: "Uptime monitoring" },
+      cell: { ...gscLane.cell, laneId: "uptime", declared: "live", effective: "live", note: null },
+    });
+    stubFetch(200, data);
+    nothingConnected();
+    const view = renderRoute("meadow.example", "", "sources");
+    await view.findByRole("link", { name: /Connect Google/u });
+    expect(view.queryByText("Uptime monitoring")).toBeNull();
+  });
 
   it("gives a not-set-up source one action, Connect, and no setup pointer or checklist", async () => {
     stubFetch(200, withLane());
@@ -5040,16 +5051,14 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     });
   });
 
-  it("marks the domain and the asset id as fixed, as a state rather than a sentence", async () => {
+  it("shows a shared domain and product ID as one fixed value", async () => {
     stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Identity");
     const fixed = [...container.querySelectorAll("[data-fixed-value]")];
-    expect(fixed.map((node) => node.textContent)).toEqual([
-      "meadow.exampleFixed once added",
-      "meadow.exampleFixed once added",
-    ]);
+    expect(container).toHaveTextContent("Domain and product ID");
+    expect(fixed.map((node) => node.textContent)).toEqual(["meadow.exampleFixed once added"]);
     for (const node of fixed) expect(node.querySelector("input, select, button")).toBeNull();
   });
 
@@ -5285,11 +5294,11 @@ describe("AssetDetailRoute — Tasks tab", () => {
     );
     const { container, findByText } = renderRoute("meadow.example", "", "tasks");
 
-    await findByText("3 open tasks, 2 for you to decide.");
+    await findByText("Fix the recipe schema");
     const links = [...container.querySelectorAll("[data-asset-tasks] a")].map((a) => [a.textContent, a.getAttribute("href")]);
     expect(links).toEqual([
       ["Fix the recipe schema", "/tasks/md-1w2"],
-      ["Decide", "/tasks?view=waiting"],
+      ["Review all 2 decisions", "/tasks?view=waiting"],
       ["Open in Tasks", "/tasks"],
     ]);
   });
@@ -5313,7 +5322,7 @@ describe("AssetDetailRoute — Tasks tab", () => {
     stubFetchWithWork(payload(), workPayload([]));
     const { container, findByText } = renderRoute("meadow.example", "", "tasks");
 
-    await findByText("No task project for this asset");
+    await findByText("No task project for this product");
     expect(container.querySelector("[data-tasks-unwired]")).not.toBeNull();
     const door = [...container.querySelectorAll("a")].find((a) => a.textContent?.startsWith("Add a task project"))!;
     expect(door.getAttribute("href")).toBe("/settings/task-projects");
@@ -5625,11 +5634,11 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     expect(settings.textContent).toContain("$0.02 a week");
     const queries = settings.querySelector<HTMLDetailsElement>("details")!;
     expect(queries.open).toBe(false);
-    expect(queries.querySelector("summary")!.textContent).toContain("Tracked queries");
+    expect(queries.querySelector("summary")!.textContent).toContain("Manage search terms");
     const spend = container.querySelector("[data-panel-spend]")!;
     expect(spend.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("2");
     const bill = spend.querySelector("[data-panel-bill]")!;
-    expect(bill.textContent).toContain("Weekly · Mondays");
+    expect(bill.textContent).toContain("Mondays");
     expect(bill.textContent).toContain("2 devices");
     expect(bill.querySelector('a[href="/settings#budget"]')!.textContent).toContain(
       "Data cap $25 / month",

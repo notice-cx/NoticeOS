@@ -22,7 +22,11 @@ function card(id: string, over: Partial<AssetCard> = {}): AssetCard {
   };
 }
 
-const uptime = (state: CardDataSource["state"]): CardDataSource => ({ id: "uptime", label: "Uptime", state });
+const NOW = Date.parse("2026-10-19T12:00:00.000Z");
+const uptime = (state: CardDataSource["state"]): CardDataSource => ({
+  id: "uptime", label: "Uptime", state, observedAt: "2026-10-19T11:50:00.000Z",
+  verification: { kind: "collection-success", laneId: "uptime" },
+});
 
 function product(over: Partial<CardProduct> = {}): CardProduct {
   return {
@@ -52,11 +56,11 @@ function issue(asset: string, key: string, mark: string, severity: WallIssue["se
 const healthy = (id: string, over: Partial<AssetCard> = {}) =>
   card(id, { dataSources: [uptime("live")], product: product(), searchClicks: clicks(100, 100), codebase: codebase(4), ...over });
 
-const fact = (c: AssetCard, key: TechFactKey, issues: WallIssue[] = []) => techHealth(c, issues).facts.find((f) => f.key === key)!;
+const fact = (c: AssetCard, key: TechFactKey, issues: WallIssue[] = []) => techHealth(c, issues, NOW).facts.find((f) => f.key === key)!;
 
 describe("techHealth facts", () => {
   it("reads every fact as fine on a healthy asset", () => {
-    const health = techHealth(healthy("meadow.example.com"), []);
+    const health = techHealth(healthy("meadow.example.com"), [], NOW);
     expect(health).toMatchObject({ key: "fine", word: "Fine", tone: "affirmative" });
     expect(health.facts.map((f) => [f.key, f.state, f.word, f.note])).toEqual([
       ["reachable", "ok", "Up", null],
@@ -69,6 +73,9 @@ describe("techHealth facts", () => {
 
   it("reads reachability from the uptime slot and an open home-page alert", () => {
     const site = healthy("meadow.example.com");
+    for (const missing of [{ verification: undefined }, { observedAt: null }, { observedAt: "2026-10-18T11:50:00Z" }]) {
+      expect(fact({ ...site, dataSources: [{ ...uptime("live"), ...missing }] }, "reachable").state).toBe("unknown");
+    }
     expect(fact(site, "reachable", [issue(site.id, "alert-1", "Home page down")])).toMatchObject({
       state: "bad", word: "Down", note: "The home page did not load",
     });
@@ -139,7 +146,7 @@ describe("techHealth's one word", () => {
     expect(techHealth({ ...site, codebase: codebase(40) }, [])).toMatchObject({ key: "watch", word: "Worth a look", tone: "caution" });
     expect(techHealth(card("acorn.example.com"), [])).toMatchObject({ key: "unknown", word: "Not measured yet", tone: "na" });
     // One measured fact and four unknown is still fine.
-    expect(techHealth(card("acorn.example.com", { dataSources: [uptime("live")] }), []).key).toBe("fine");
+    expect(techHealth(card("acorn.example.com", { dataSources: [uptime("live")] }), [], NOW).key).toBe("fine");
   });
 
   it("measures nothing on a retired or pre-launch asset", () => {
@@ -153,7 +160,6 @@ describe("techHealth's one word", () => {
 });
 
 describe("a late or missing nightly report", () => {
-  const NOW = Date.parse("2026-10-19T12:00:00.000Z");
   const HOUR = 3_600_000;
   const late = (hours: number) => healthy("brief.example.com", { pulseReceivedAt: new Date(NOW - hours * HOUR).toISOString() });
   const issuesFor = (site: AssetCard) => wallIssues({ assets: [site], attention: [], connections: NO_READS, nowMs: NOW });

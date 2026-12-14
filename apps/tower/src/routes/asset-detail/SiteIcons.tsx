@@ -1,4 +1,4 @@
-import { useDemoReadonly, useOwnerMutation, useTowerApi } from "@/lib/browser-context";
+import { useCanEditWorkspace, useOwnerMutation, useTowerApi } from "@/lib/browser-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import type {
@@ -85,7 +85,7 @@ function pressedState(card: ReadState, answer: SiteIconsReadResult | null): Read
 export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string; siteName: string; nowMs: number }) {
   const { data } = useWall();
   const { writable } = useConfigWritable();
-  const demoReadonly = useDemoReadonly();
+  const canEdit = useCanEditWorkspace();
   const { readSiteIcons } = useTowerApi();
   const cache = useQueryClient();
   const save = useStructuralSave();
@@ -111,6 +111,7 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
   // may carry no site list, and a card that threw would take the tab with it.
   const card = readStateOf((data.assets ?? []).find((site) => site.id === assetId)?.icons);
   const shown = pressedState(card, answer) ?? card;
+  if (!canEdit && shown.status === "never" && !SCHEMES.some(scheme => set[scheme])) return null;
   const status = READ_STATUS[shown.status];
   const register = configRegister("site-display");
 
@@ -138,11 +139,11 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
             Read {formatAge(ageMs(nowMs, shown.at))} ago
           </span>
         ) : null}
-        <Button
+        {canEdit && <Button
           type="button"
           size="sm"
           variant="outline"
-          disabled={demoReadonly || readAgain.isPending}
+          disabled={readAgain.isPending}
           onClick={() => {
             setAnswer(null);
             readAgain.reset();
@@ -150,7 +151,7 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
           }}
         >
           {readAgain.isPending ? "Reading…" : "Read again"}
-        </Button>
+        </Button>}
         <ReadAnswer assetId={assetId} answer={answer} failed={readAgain.isError} />
       </div>
       <div>

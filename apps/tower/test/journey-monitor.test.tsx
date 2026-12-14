@@ -151,7 +151,8 @@ describe("JourneyMonitor", () => {
     fireEvent.click(screen.getByRole("button", { name: `${days} days` }));
     expect(screen.getByText(`No current ${days}-day report is available. Weekly reports are collected separately.`)).toBeInTheDocument();
     expect(container.querySelectorAll(".journey-step")).toHaveLength(0);
-    expect(screen.getByText(/Complete weeks are ready for collection on Tuesday/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Data coverage"));
+    expect(screen.getByText(/Complete weeks are ready for collection on Tuesday/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "View week · Oct 12–18, 2026" }));
     expect(screen.getByText("Viewing week · Oct 12–18, 2026")).toBeInTheDocument();
     expect(container.querySelectorAll(".journey-step")).toHaveLength(account.steps.length);

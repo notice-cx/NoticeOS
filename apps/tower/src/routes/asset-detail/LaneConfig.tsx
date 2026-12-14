@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import type { AssetGa4Config } from "@shared/asset-detail";
 import { integrationLabel, type AssetIntegrationLane } from "@shared/integrations";
 import { DATAFORSEO_BASELINE, DATAFORSEO_MARKETS, marketLabel } from "@shared/site-markets";
@@ -10,8 +10,6 @@ import { LANE_REGISTER, laneFieldOp, laneFieldUnsetOp } from "@shared/lane-mappi
 import { declineOps, resumeOps, undeclineOps } from "@shared/lane-decline";
 import { CollectionEditor } from "@/components/CollectionEditor";
 import { DeclineReasons } from "@/components/DeclineReasons";
-import { IntegrationStateChip } from "@/components/IntegrationStateChip";
-import { StateChip } from "@/components/StateChip";
 import { KnobEditor, type KnobControl } from "@/components/KnobEditor";
 import { type FieldUndoOutcome, useConfigSave, useFieldConfigSave } from "@/hooks/useConfigSave";
 import { Button } from "@/components/ui/button";
@@ -255,61 +253,20 @@ export function Ga4LaneConfig({ asset, config }: { asset: string; config: AssetG
   );
 }
 
-/**
- * Why a source does not apply, as a state. A cell the scope rule answers
- * (`since` empty) wears the rule as a chip, one nobody has decided says so,
- * and a decided one shows its one-line reason.
- */
-function notApplicableWhy(lane: AssetIntegrationLane, asset: string, isOs: boolean): ReactNode {
-  const { cell, catalog } = lane;
-  if (cell.since !== "") {
-    return cell.note ? <span className="block break-words">{cell.note}</span> : null;
-  }
-  const ruled =
-    catalog.scope === "portfolio" && !isOs
-      ? "System only"
-      : catalog.scope === "property" && isOs
-        ? "Content assets only"
-        : null;
-  return ruled === null ? (
-    <StateChip tone="caution" label="Not decided yet" subject={`source:${asset}:${cell.laneId}`} />
-  ) : (
-    <StateChip tone="na" label={ruled} subject={`source:${asset}:${cell.laneId}`} />
-  );
-}
-
-export function NotApplicableLanes({
-  lanes,
-  asset,
-  isOs,
-}: {
-  lanes: AssetIntegrationLane[];
-  asset: string;
-  isOs: boolean;
-}) {
+export function NotApplicableLanes({ lanes }: { lanes: AssetIntegrationLane[] }) {
   return (
-    <details className="rounded-md border border-dashed border-border p-3">
-      <summary className="cursor-pointer text-xs text-muted-foreground marker:text-muted-foreground max-sm:flex max-sm:min-h-11 max-sm:items-center max-sm:gap-x-1">
-        <span className="font-medium text-foreground">
-          {lanes.length === 1
-            ? "1 data source doesn't apply here:"
-            : `${lanes.length} data sources don't apply here:`}
-        </span>{" "}
-        {lanes.map((l) => l.catalog.label).join(", ")}
+    <details className="w-full rounded-panel border bg-card px-4">
+      <summary className="cursor-pointer py-3 text-sm font-medium focus-visible:outline-ring">
+        Why other sources don’t apply
       </summary>
-      <div className="mt-3 flex flex-col gap-3">
-        {lanes.map((l) => (
-          <div key={l.cell.laneId} className="flex flex-col gap-1.5 border-t border-border pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium text-foreground">{l.catalog.label}</span>
-              <IntegrationStateChip state={l.cell.effective} subject={`source:${asset}:${l.cell.laneId}`} />
-            </div>
-            <div className="min-w-0 text-xs text-muted-foreground">
-              {notApplicableWhy(l, asset, isOs)}
-            </div>
+      <dl className="m-0">
+        {lanes.map(({ cell, catalog }) => (
+          <div key={cell.laneId} className="border-t border-border py-3">
+            <dt className="text-sm font-medium">{integrationLabel(catalog.id, catalog.label)}</dt>
+            <dd className="m-0 break-words text-sm text-muted-foreground">{cell.note}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </details>
   );
 }

@@ -43,7 +43,7 @@ import { useConnections } from "@/hooks/useConnections";
 import { ScheduledLanesPanel } from "@/components/ScheduledLanes";
 import { StateChip, type StateTone, type StatusSubject } from "@/components/StateChip";
 import { Sparkline } from "@/components/surface/Sparkline";
-import { ListPanel, ListRow, type ListRowTone } from "@/components/surface/ListPanel";
+import { ListPanel, ListRow } from "@/components/surface/ListPanel";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -98,7 +98,6 @@ export function SourcesTab({
     <IntegrationsSection
       integrations={data.integrations}
       asset={data.asset.id}
-      isOs={data.asset.isOs}
       ga4Config={data.ga4Config}
       nowMs={nowMs}
     />
@@ -147,13 +146,6 @@ const KIND_RANK: Record<ConnectionKind | "not-applicable", number> = {
   "not-connected": 7, "not-using": 8, "not-applicable": 9,
 };
 
-/** The row's mark, from the same status its chip shows. */
-const KIND_TONE: Record<ConnectionKind | "not-applicable", ListRowTone> = {
-  reconnecting: "info",
-  failing: "error", overdue: "warn", working: "ok", "key-accepted": "ok", collecting: "info", "not-checked": "info",
-  unknown: "info", "not-connected": "info", "not-using": "info", "not-applicable": "info",
-};
-
 type LaneReading = ReturnType<typeof laneStatus>;
 
 /**
@@ -166,15 +158,12 @@ type LaneReading = ReturnType<typeof laneStatus>;
 function IntegrationsSection({
   integrations,
   asset,
-  isOs,
   ga4Config,
   nowMs,
 }: {
   integrations: AssetIntegrations;
   /** Whose page this is — the `{asset}` a per-asset config register is scoped to. */
   asset: string;
-  /** The System's own page — which scope rule makes a source not apply. */
-  isOs: boolean;
   ga4Config: AssetGa4Config;
   nowMs: number;
 }) {
@@ -207,11 +196,19 @@ function IntegrationsSection({
   const read = (lane: AssetIntegrationLane) => laneStatus({
     laneId: lane.catalog.id, assetId: asset, cell: lane.cell, scope: lane.catalog.scope, credentials, items, nowMs,
   });
-  const applicable = integrations.lanes
+  const entries = integrations.lanes
     .filter((l) => l.cell.declared !== "not-applicable")
     .map((lane) => ({ lane, reading: read(lane) }))
     .sort((a, b) => KIND_RANK[a.reading.kind] - KIND_RANK[b.reading.kind] || a.lane.catalog.label.localeCompare(b.lane.catalog.label));
-  const notApplicable = integrations.lanes.filter((l) => l.cell.declared === "not-applicable");
+  const applicable = entries.filter(({ lane: { cell }, reading }) => {
+    if (reading.kind === "not-using" || reading.kind === "not-applicable") return false;
+    // The automatic uptime slot may be declared before the first check.
+    if (cell.laneId === UPTIME_LANE_ID && reading.kind === "not-checked" &&
+      !cell.evidence.some(item => item.at) && !cell.note?.trim()) return false;
+    return reading.kind !== "not-connected" || canEdit || cell.mapped || cell.evidence.length > 0;
+  });
+  const skipped = entries.filter(({ reading }) => reading.kind === "not-using");
+  const notApplicable = integrations.lanes.filter((l) => l.cell.declared === "not-applicable" && l.cell.note?.trim());
   const direct = applicable.filter(({ lane }) => PROPERTY_DATA_SOURCE_IDS.has(lane.catalog.id) || lane.catalog.id === NIGHTLY_REPORT_LANE_ID);
   const optional = applicable.filter((entry) => !direct.includes(entry));
   // The first source still to connect carries the page's one primary action;
@@ -225,7 +222,7 @@ function IntegrationsSection({
       <ListPanel
         title="Data sources"
         limit={7}
-        empty="No data source applies to this product yet."
+        empty="No active sources yet."
         // Every row carries its own Connect; this is the way to all of them.
         action={{ label: "All integrations", to: "/integrations" }}
       >
@@ -240,13 +237,15 @@ function IntegrationsSection({
           {optional.map(({ lane, reading }) => <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} onConnect={openPanel} />)}
         </ListPanel>
       ) : null}
-      {/* No file name here: a site's sources are set in the Tower and kept in
-          the store. */}
-      {notApplicable.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-          <NotApplicableLanes lanes={notApplicable} asset={asset} isOs={isOs} />
-        </div>
-      ) : null}
+      {skipped.length > 0 && (
+        <details className="rounded-panel border bg-card px-4">
+          <summary className="cursor-pointer py-3 text-sm font-medium focus-visible:outline-ring">Sources turned off</summary>
+          <ul className="divide-y divide-border pb-2">
+            {skipped.map(({ lane, reading }) => <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} />)}
+          </ul>
+        </details>
+      )}
+      {notApplicable.length > 0 && <NotApplicableLanes lanes={notApplicable} />}
       {canEdit && panel && connecting ? (
         <ProviderConnectPanel
           status={panel}
@@ -368,7 +367,7 @@ function LaneRow({
     : null;
   return (
     <ListRow
-      tone={KIND_TONE[kind]}
+      hideMarker
       marks={{ "data-subject": subject }}
       rowActions={details || action ? <>{details}{action}</> : undefined}
       rowActionsInline={!stripe}
@@ -380,7 +379,7 @@ function LaneRow({
               : kind === "collecting" && site === null && provider ? <NextRun provider={provider} nowMs={nowMs} />
                 : undefined
       }
-      value={connect ? undefined : <IntegrationStateChip state={kind === "not-applicable" ? "not-applicable" : kind} subject={subject} lane={catalog.id} />}
+      value={connect || kind === "not-using" ? undefined : <IntegrationStateChip state={kind} subject={subject} lane={catalog.id} />}
       // The one decision the file owns, in use or Not using with a reason
       // chip, as the expanded row's action. A derived source has no cell to
       // decide on.

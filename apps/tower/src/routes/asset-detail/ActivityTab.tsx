@@ -1,4 +1,4 @@
-import { useDemoReadonly, useOwnerToast } from "@/lib/browser-context";
+import { useCanEditWorkspace, useOwnerToast } from "@/lib/browser-context";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import {
   Ban,
@@ -101,12 +101,11 @@ function TimelineSection({
   seed: WatchSeed | null;
   onSeedDone: () => void;
 }) {
-  const demoReadonly = useDemoReadonly();
+  const writable = useCanEditWorkspace();
   // ONE composer at a time. Recording what happened and pre-registering how it
   // will be judged are two different sentences, and two open forms on one
   // section is two half-finished thoughts.
   const [composing, setComposing] = useState<null | "event" | "watch">(null);
-  const writable = !demoReadonly;
   const anchor = useRef<HTMLDivElement | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
 
@@ -133,12 +132,6 @@ function TimelineSection({
 
   const items = data.annotations.items;
   const watching = data.watches.open.length;
-  const counted = [
-    items.length > 0 ? `${items.length} logged` : null,
-    data.annotations.olderCount > 0 ? `${data.annotations.olderCount} older` : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
   const lastChange = data.freshness.annotationAt ? ageMs(nowMs, data.freshness.annotationAt) : null;
   const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
     : data.freshness.annotationAt ? "Last change date unreadable" : "No changes logged yet";
@@ -151,7 +144,6 @@ function TimelineSection({
     answer = late
       ? `${late} ${late === 1 ? "check" : "checks"} overdue`
       : `${watching} ${watching === 1 ? "result" : "results"} pending`;
-    detail = last;
   } else if (latest) {
     const progress = latest.goalComparison && goalProgress(latest.goalComparison);
     answer = `Latest result · ${progress?.label ?? watchOutcome(latest.outcome)?.label ?? "No conclusion recorded"}`;
@@ -218,7 +210,7 @@ function TimelineSection({
               <AnnotationComposer
                 assetId={data.asset.id}
                 handoffs={data.handoffTasks}
-                onDone={() => setComposing(null)}
+                onDone={close}
               />
             ) : (
               <WatchComposer
@@ -247,12 +239,12 @@ function TimelineSection({
           and `HASH_TAB` brings the page to this tab to land on it. */}
       <Hero id="timeline">
         <div className="flex flex-col gap-3.5">
-          <ListPanel
+          {writable || items.length > 0 || data.annotations.olderCount > 0 ? <ListPanel
             title="Timeline"
-            count={counted || undefined}
             action={writable ? {
-              label: "Log a change",
+              label: editing ? "Back to form" : "Log a change",
               onClick: () => {
+                if (editing) return anchor.current?.focus();
                 returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 setComposing("event");
               },
@@ -282,7 +274,7 @@ function TimelineSection({
                 } not shown`}
               />
             ) : null}
-          </ListPanel>
+          </ListPanel> : null}
           <ActivityPicture data={data} nowMs={nowMs} />
         </div>
       </Hero>
@@ -299,7 +291,7 @@ function ActivityPicture({ data, nowMs }: { data: AssetDetailFor<"activity">; no
   const lanes = ACTIVITY_LANES.filter((lane) => events.some((event) => event.lane === lane.id));
   return (
     <details open={events.length > 2} className="rounded-panel bg-card px-5 py-4 ring-1 ring-inset ring-border">
-      <summary className="cursor-pointer text-sm font-medium">Changes over the last {ACTIVITY_WINDOW_DAYS} days</summary>
+      <summary className="cursor-pointer rounded-control py-2 text-sm font-medium focus-visible:outline-ring">Changes over the last {ACTIVITY_WINDOW_DAYS} days</summary>
       <EventTimeline
         lanes={lanes}
         events={events}
