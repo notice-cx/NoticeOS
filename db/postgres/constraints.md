@@ -1245,6 +1245,7 @@ END`; `((lease_id IS NULL) = (lease_until IS NULL))`; `((state = 'pending') = (f
 | `status` | text | yes | `(status IN ('active', 'provisioning', 'suspended'))` |
 
 - **Keys:** primary (workspace_id); unique (slug)
+- **Triggers:** `reserve_workspace_address` (after insert or update of workspace_id, slug)
 
 ## `noticeos_ref.check_kinds`
 

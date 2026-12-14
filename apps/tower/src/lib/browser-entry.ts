@@ -147,7 +147,7 @@ export function createBrowserEntry(options: {
         return;
       }
       const slug = session.selectedWorkspace.slug;
-      if (options.workspacePaths && slug) {
+      if (options.workspacePaths) {
         if (!customerAddress(slug)) throw new Error('Reserved workspace address.');
         const { pathname, search, hash } = options.page.location;
         if (namedWorkspace(pathname) !== slug) {

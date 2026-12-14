@@ -133,7 +133,13 @@ test('platform preparation is inactive and activation checks locked current evid
     }
     let prepared;
     await t.test('complete generic documents and seed audits commit without membership', async () => {
-      prepared = await prepare();
+      prepared = await prepare('river');
+      const read = 'SELECT noticeos_identity.workspace_address($1::uuid) AS address';
+      assert.equal((await identity.pool.query(read, [prepared.workspaceId])).rows[0].address, 'fixture-river');
+      assert.equal((await admin.query('SELECT slug FROM noticeos_identity.auth_organization WHERE id=$1', [prepared.workspaceId])).rows[0].slug,
+        'workspace-' + prepared.workspaceId);
+      for (const denied of [platform, app]) await assert.rejects(denied.pool.query(read, [prepared.workspaceId]), { code: '42501' });
+      await assert.rejects(identity.pool.query('SELECT * FROM noticeos_identity.workspace_address_claims'), { code: '42501' });
       assert.deepEqual((await admin.query('SELECT workspace_id,display_name,status FROM noticeos.workspaces WHERE workspace_id=$1', [prepared.workspaceId])).rows,
         [{ workspace_id: prepared.workspaceId, display_name: 'Canonical fixture', status: 'provisioning' }]);
       const stored = (await admin.query('SELECT document_key,body,version,updated_by FROM noticeos.config_documents WHERE workspace_id=$1 ORDER BY document_key', [prepared.workspaceId])).rows;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,7 @@ import { WORKSPACE_SELECTION_HEADER } from './workspace-entry.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
-import { applyMigrations } from './postgres-migrate.mjs';
+import { applyMigrations, readMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
 
@@ -31,7 +31,11 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
   try {
     const tower = await bundle(root, 'session-tower', path.join(REPO_ROOT, 'apps/tower/worker/index.ts'));
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
-    applyMigrations(owner);
+    const earlier = mkdtempSync(path.join(root, 'previous-'));
+    for (const { version, file } of readMigrations()) {
+      if (version < 40) copyFileSync(file, path.join(earlier, path.basename(file)));
+    }
+    applyMigrations(owner, { dir: earlier });
     const postmaster = Number(readFileSync(path.join(owner.root, 'data/postmaster.pid'), 'utf8').split('\n')[0]);
     admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
     const password = randomBytes(32).toString('base64url');
@@ -69,7 +73,7 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
     // each person. Canonical workspaces and identity organizations share IDs.
     for (const target of [ids, [demoId, foreignId]]) {
       await admin.query("INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) SELECT id,'fixture-'||id,'Workspace '||id,'active' FROM unnest($1::uuid[]) id", [target]);
-      await admin.query("INSERT INTO noticeos_identity.auth_organization(id,name,slug,created_at) SELECT id,'Workspace '||id,'fixture-'||id,now() FROM unnest($1::uuid[]) id", [target]);
+      await admin.query("INSERT INTO noticeos_identity.auth_organization(id,name,slug,created_at) SELECT id,'Workspace '||id,'workspace-'||id,now() FROM unnest($1::uuid[]) id", [target]);
     }
     await admin.query("INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) SELECT gen_random_uuid(),id,$2::uuid,'owner',now() FROM unnest($1::uuid[]) id", [ids, personA.principalId]);
     const first = ids[0], selected = ids.at(-1);
@@ -111,6 +115,20 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
     };
     const read = (person, selectedId = null, after = null) => readBrowserSession(options, new Headers({ cookie: person.cookie }), selectedId, after);
 
+    await t.test('an older session schema supports explicit selection without inventing a public address', async () => {
+      const prior = await read(personA, selected);
+      assert.equal(prior.selectedWorkspace.workspaceId, selected);
+      assert.equal(Object.hasOwn(prior.selectedWorkspace, 'slug'), false);
+      assert.ok(prior.workspaces.every(item => !Object.hasOwn(item, 'slug')));
+    });
+    await t.test('a conflicting legacy link stops migration before it can point to another customer', async () => {
+      const assign = 'UPDATE noticeos_identity.auth_organization SET slug=$1 WHERE id=$2';
+      await admin.query(assign, ['fixture-' + selected, first]);
+      assert.throws(() => applyMigrations(owner), /workspace_address_claims/u);
+      assert.equal((await read(personA, first)).selectedWorkspace.slug, undefined);
+      await admin.query(assign, ['workspace-' + first, first]);
+    });
+    applyMigrations(owner);
     await t.test('101 choices paginate deterministically and selection outside the page is independent', async () => {
       const native = await read(personA, selected);
       assert.equal(WORKSPACE_CHOICES_PAGE_SIZE, 100); assert.equal(native.workspaces.length, 100);
@@ -127,6 +145,23 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
       const last = await read(personA, first, native.nextCursor);
       assert.deepEqual(last.workspaces.map(row => row.workspaceId), [selected]); assert.equal(last.nextCursor, null); assert.equal(last.selectedWorkspace.workspaceId, first);
       assert.deepEqual((await request(personA, first, native.nextCursor)).body, { mode: 'hosted', ...last });
+    });
+    await t.test('membership in both customers cannot transfer a current or former address', async () => {
+      await admin.query("UPDATE noticeos_identity.auth_organization SET slug = 'renamed-alias' WHERE id=$1", [first]);
+      await admin.query("UPDATE noticeos.workspaces SET display_name = 'Renamed team' WHERE workspace_id=$1", [first]);
+      const choice = (await read(personA, first)).selectedWorkspace;
+      assert.equal(choice.displayName, 'Renamed team');
+      assert.equal(choice.slug, 'fixture-' + first);
+      await assert.rejects(admin.query("UPDATE noticeos.workspaces SET slug='another-address' WHERE workspace_id=$1", [first]), { code: '23514' });
+      await assert.rejects(admin.query("UPDATE noticeos_identity.auth_organization SET slug=$1 WHERE id=$2", [choice.slug, selected]), { code: '23505' });
+      const insert = "INSERT INTO noticeos.workspaces(slug,display_name) VALUES ($1,'Other team')";
+      await assert.rejects(admin.query(insert, ['workspace-' + first]), { code: '23505' });
+      const { rows: [removed] } = await admin.query(insert + ' RETURNING workspace_id', ['old-address']);
+      await admin.query("DELETE FROM noticeos.workspaces WHERE slug = 'old-address'");
+      await assert.rejects(admin.query(insert, ['old-address']), { code: '23505' });
+      await assert.rejects(admin.query("INSERT INTO noticeos.workspaces(workspace_id,slug,display_name) VALUES ($1,'new-address','Another team')",
+        [removed.workspace_id]), { code: '23505' });
+      assert.equal((await request(personA, selected)).body.selectedWorkspace.slug, 'fixture-' + selected);
     });
     await t.test('each tab selects explicitly; sole membership and engine active organization never become a default', async () => {
       await admin.query('UPDATE noticeos_identity.auth_session SET active_organization_id=$1 WHERE id=$2', [selected, personA.sessionId]);
