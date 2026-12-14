@@ -70,7 +70,7 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
     gaps.push({
       key: `no-data-feeds:${card.id}`,
       siteId: card.id,
-      title: `Analytics setup is incomplete for ${card.displayName}`,
+      title: `Analytics reports unavailable for ${card.displayName}`,
       detail: null,
     });
   }

@@ -58,7 +58,7 @@ describe("businessGaps", () => {
     ]);
   });
 
-  it("names products with incomplete analytics setup, unavailable task data or no code report", () => {
+  it("names products missing analytics reports, task data or a code report", () => {
     const unfed = [source("nightly-report", "live"), source("ga4", "needs-setup"), source("gsc", "needs-setup"), source("uptime", "live")];
     const { codebase: _absent, ...older } = card("e.example.com");
     const gaps = businessGaps([
@@ -71,7 +71,7 @@ describe("businessGaps", () => {
       older,
     ]);
     expect(gaps.map((gap) => [gap.key, gap.title])).toEqual([
-      ["no-data-feeds:a.example.com", "Analytics setup is incomplete for a.example.com"],
+      ["no-data-feeds:a.example.com", "Analytics reports unavailable for a.example.com"],
       ["no-task-project:b.example.com", "Task data unavailable for b.example.com"],
       ["no-code-report:c.example.com", "c.example.com sends no code report"],
     ]);
