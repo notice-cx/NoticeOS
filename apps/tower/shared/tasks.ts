@@ -288,7 +288,7 @@ export const TASK_PROJECTS_PATH = "/settings/task-projects";
 
 /** The one line a read-only task surface shows beside its Read-only chip —
  * what to do, since the chip already says what happened. */
-export const READ_ONLY_TASKS_HINT = "Make changes from the local NoticeOS.";
+export const READ_ONLY_TASKS_HINT = "Open your local Notice installation to make changes.";
 /** Why a control is off on a page showing the task service's kept copy. */
 export const TASK_SERVICE_OFFLINE_HINT = "Changes can be sent when Ntasks answers.";
 

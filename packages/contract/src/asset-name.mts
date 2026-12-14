@@ -5,7 +5,7 @@
 // `assetDisplayName`. The OS is known by `is_os`, never by its id.
 
 /** The product's name. */
-export const PRODUCT_NAME = 'NoticeOS';
+export const PRODUCT_NAME = 'Notice';
 
 /** The name a person reads for the OS's own row. */
 export const SYSTEM_NAME = 'System';

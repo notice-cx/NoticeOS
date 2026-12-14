@@ -67,7 +67,7 @@ export function GoogleSignIn({
       ) : (
         <>
           {card.state === "app-missing" ? (
-            <p className="text-xs font-medium text-foreground">Register NoticeOS with Google · once</p>
+            <p className="text-xs font-medium text-foreground">Register Notice with Google · once</p>
           ) : (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck className="size-3.5 shrink-0" aria-hidden />

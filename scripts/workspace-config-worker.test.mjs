@@ -186,7 +186,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         const slug = discordHooks.get(url.href);
         assert.equal(request.method, 'POST');
         const body = await request.json();
-        assert.equal(body.content, 'NoticeOS connection test — nothing is wrong, you can ignore this.');
+        assert.equal(body.content, 'Notice connection test');
         assert.deepEqual(Object.keys(body), ['content']);
         providerCalls.push({ slug, family: 'discord-labelled-message' });
         return new Response(null, { status: 204 });

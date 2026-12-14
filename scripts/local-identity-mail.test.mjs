@@ -38,7 +38,7 @@ test('SMTP delivery authenticates over TLS, limits the recipient and reports ref
   relay = await identitySmtpFixture(root);
   const { from } = relay.declaration;
   const recipient = 'owner@example.test';
-  const message = { from, to: recipient, subject: 'Your NoticeOS sign-in code', text: 'Your NoticeOS sign-in code is 123456.' };
+  const message = { from, to: recipient, subject: 'Your Notice sign-in code', text: 'Your Notice sign-in code is 123456.' };
   await assert.rejects(smtpIdentityMail(relay.declaration, email => email === recipient)(message), /unavailable/u);
   assert.deepEqual(relay.recipients, []);
   const delivery = smtpIdentityMail(relay.declaration, email => email === recipient, { launch(executable, args, options) {
@@ -52,7 +52,7 @@ test('SMTP delivery authenticates over TLS, limits the recipient and reports ref
   assert.deepEqual(relay.recipients, [recipient]);
   assert.equal(relay.inbox.length, 1);
   assert.equal(relay.inbox[0].sender, from);
-  assert.deepEqual(relay.inbox[0].from, { name: 'NoticeOS', address: from });
+  assert.deepEqual(relay.inbox[0].from, { name: 'Notice', address: from });
   assert.ok(relay.inbox[0].wire.includes(`Message-ID: <${id}@example.test>`));
   assert.equal(relay.inbox[0].wire.split('\r\n\r\n')[1], message.text);
   relay.reject();

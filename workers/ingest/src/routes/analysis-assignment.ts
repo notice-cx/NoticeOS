@@ -85,12 +85,12 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     const assignment = await reserveAnalysisAssignment(store, workflowId, runId, projectId, context.principalId);
     if (assignment.deliveryStartedAt || !await connection.stillCurrent()) return assignmentReply(assignment);
     const description = [
-      'Open the saved analysis run in NoticeOS.',
+      'Open the saved analysis run in Notice.',
       url,
       `Review ${input.title} for ${input.assetIds.join(', ')}.`,
-      `NoticeOS workspace ${context.workspaceId}. Runbook ${input.template} version ${input.version}. Saved inputs through ${input.asOf}.`,
+      `Notice workspace ${context.workspaceId}. Runbook ${input.template} version ${input.version}. Saved inputs through ${input.asOf}.`,
       input.output,
-      'Submit the sourced result in NoticeOS. This task tracks the handoff.',
+      'Submit the sourced result in Notice. This task tracks the handoff.',
     ].join('\n\n');
     const delivery = await startAnalysisAssignmentDelivery(store, workflowId, runId, projectId);
     if (!delivery) return assignmentReply((await readAnalysisAssignment(store, workflowId, runId)) ?? assignment);

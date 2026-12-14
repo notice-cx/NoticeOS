@@ -4,7 +4,7 @@ export const MODEL_GENERATION_TIMEOUT_MS = 10 * 60_000;
 export const PORTFOLIO_BRIEF_FAILURES = {
     'briefing-format': {
         summary: 'The model answer was missing a briefing section.',
-        action: 'Retry the briefing. NoticeOS needs a takeaway, observation, reason and next step for each card.',
+        action: 'Retry the briefing. Notice needs a takeaway, observation, reason and next step for each card.',
     },
     'briefing-sources': {
         summary: 'The model cited unknown sources or only background context.',
@@ -43,8 +43,8 @@ export const PORTFOLIO_BRIEF_FAILURES = {
         action: 'Check whether the model is still loading or serving other requests. Retry when it is ready.',
     },
     network: {
-        summary: 'NoticeOS could not complete the request to the model server.',
-        action: 'Check that the model server is running and reachable from NoticeOS, then retry.',
+        summary: 'Notice could not complete the request to the model server.',
+        action: 'Check that the model server is running and reachable from Notice, then retry.',
     },
     access: {
         summary: 'The model server refused access.',

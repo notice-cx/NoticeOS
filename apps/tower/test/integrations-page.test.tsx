@@ -592,7 +592,7 @@ describe("the notification card says what will land in the channel", () => {
         el.getAttribute("data-notified-condition"),
       ),
     ).toEqual(["open-error", "source-failing"]);
-    expect(block).toHaveTextContent("What NoticeOS sends here");
+    expect(block).toHaveTextContent("What Notice sends here");
     expect(document.querySelector("[data-notifications-blocked]")).toBeNull();
     expect(document.querySelector("[data-notifications-command]")).toBeNull();
   });

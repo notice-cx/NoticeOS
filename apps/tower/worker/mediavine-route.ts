@@ -53,6 +53,6 @@ export async function handleMediavineRequest(request: Request, url: URL,
     }
     return Response.json(result, { status: result.ok ? 200 : 422, headers: JSON_HEADERS });
   } catch {
-    return jsonError('mediavine_unavailable', 503, { message: 'Mediavine settings are unavailable. Check NoticeOS’s database migrations and try again.' });
+    return jsonError('mediavine_unavailable', 503, { message: 'Mediavine settings are unavailable. Check the database updates for Notice and try again.' });
   }
 }

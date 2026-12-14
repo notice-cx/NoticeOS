@@ -1208,7 +1208,7 @@ export async function setCredentialExpiry(
         ok: false,
         error: 'validation',
         issues: [
-          issue('expiresAt', 'invalid_date', 'The expiry has to be a date NoticeOS can read.'),
+          issue('expiresAt', 'invalid_date', 'Enter a valid expiration date.'),
         ],
       };
     }

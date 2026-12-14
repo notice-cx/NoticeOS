@@ -55,7 +55,7 @@ export function alertTaskHandoff(item: AttentionItem): TaskHandoff {
     rule: item.ruleId,
     title: alert.headline,
     summary:
-      `From the NoticeOS alert for ${item.asset} (${kindLabel(item)}, ${item.severity}, rule ${item.ruleId}): ` +
+      `From the Notice alert for ${item.asset} (${kindLabel(item)}, ${item.severity}, rule ${item.ruleId}): ` +
       `${alert.headline}${alert.hint ? ` ${alert.hint}` : ""}`,
     // An error is ground already being lost; a warning is a condition to look
     // at. The same reading `ExecutiveInsightRow` gives its two loudest kinds.

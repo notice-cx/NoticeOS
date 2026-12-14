@@ -67,8 +67,8 @@ export async function handleMembershipRequest(request: Request, env: Bindings,
       deliver: async message => {
         if (!send) refuse();
         const link = emailEnrollmentUrl(origin, { kind: 'invitation', id: message.invitationId });
-        await send({ to: message.email, subject: 'Join your NoticeOS workspace', text: `Join your workspace: ${link}`,
-          html: `<p><a href="${html(link)}">Join your NoticeOS workspace</a></p>` });
+        await send({ to: message.email, subject: 'Join your Notice workspace', text: `Join your workspace: ${link}`,
+          html: `<p><a href="${html(link)}">Join your Notice workspace</a></p>` });
       },
     });
     const response = accept ? await client.accept(proof, input.invitationId as string)

@@ -169,7 +169,7 @@ async function exerciseSignInDelivery(app, relay, email, workspaceId, db) {
   assert.deepEqual(await request.json(), { ok: true });
   assert.deepEqual(relay.recipients, [email]);
   assert.equal(relay.inbox[0]?.sender, relay.declaration.from);
-  assert.deepEqual(relay.inbox[0]?.from, { name: 'NoticeOS', address: relay.declaration.from });
+  assert.deepEqual(relay.inbox[0]?.from, { name: 'Notice', address: relay.declaration.from });
   const otp = relay.inbox[0]?.wire.match(/\b(\d{6})\./u)?.[1];
   assert.ok(otp, 'the code is addressed to the configured owner');
   assert.equal(app.outbox, undefined);
@@ -216,7 +216,7 @@ async function exerciseMembershipMail(app, relay, db, { owner, otherOwner, other
     const invitation = relay.inbox.at(-1);
     assert.equal(invitation?.recipient, email);
     assert.equal(invitation.sender, relay.declaration.from);
-    assert.deepEqual(invitation.from, { name: 'NoticeOS', address: relay.declaration.from });
+    assert.deepEqual(invitation.from, { name: 'Notice', address: relay.declaration.from });
     assert.ok(invitation.wire.includes(`${origin}/sign-in#invitation=${invitationId}`));
     return invitationId;
   };

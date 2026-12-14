@@ -61,7 +61,7 @@ export const WHATS_CHANGED = Object.freeze([
     '2026-11-03: reconcile_task supports answer_mode relayed for local Claude Code sessions and quoted task comments, owner_performed for the owner’s completed action, and no-longer-needed for retirement. Relayed approvals close immediately and can be disputed on Tasks.',
 ]);
 /** How a session starts, said in every session's instructions. */
-export const TASK_START = 'NoticeOS tasks and asset reports across your workspaces. Start with list_workspaces; every other tool takes a workspace from it. A tool that takes an idempotency_key: reuse the key when retrying it. On every create_task, create_tasks, claim_task and close_task, pass model: the name of the model you run as. The task records it beside your name, and the Agents page groups work by model; missing or unrecognized models share Other. Use get_agent_stats for activity statistics without individual task details.';
+export const TASK_START = 'Notice tasks and asset reports across your workspaces. Start with list_workspaces; every other tool takes a workspace from it. A tool that takes an idempotency_key: reuse the key when retrying it. On every create_task, create_tasks, claim_task and close_task, pass model: the name of the model you run as. The task records it beside your name, and the Agents page groups work by model; missing or unrecognized models share Other. Use get_agent_stats for activity statistics without individual task details.';
 /** Said only where the panel tools are offered. */
 export const PANEL_RULE = 'For an asset\'s search, traffic and product data, use get_panel then query_panel, never a provider\'s API, and cite the panel version you read.';
 /** The order of task work, in the tools' own names. */
@@ -96,7 +96,7 @@ function versionedGuide(title, lines) {
  * text does (list_workspaces returns it too). The server's instructions are a
  * part of it (taskInstructions). */
 export function taskGuide(panels) {
-    return versionedGuide('Working with NoticeOS tasks', ['## What changed', '', ...WHATS_CHANGED.map(entry => `- ${entry}`), '', '## Start', '', TASK_START, '',
+    return versionedGuide('Working with Notice tasks', ['## What changed', '', ...WHATS_CHANGED.map(entry => `- ${entry}`), '', '## Start', '', TASK_START, '',
         '## Workflow', '', ...TASK_WORKFLOW, '', '## Writing a task', '', ...TASK_QUALITY,
         ...(panels ? ['', '## Asset data', '', PANEL_RULE] : [])]);
 }
@@ -110,7 +110,7 @@ export function taskInstructions(panels) {
 /** Where Ntasks serves its MCP endpoint, under its address. */
 export const NTASKS_MCP_PATH = '/api/mcp';
 const INSTALLATION_RULES_INTRO = 'Ntasks\'s guide holds the rules for writing a task. Tasks for this installation also follow these:';
-const ASSET_START = 'NoticeOS asset reports for this installation. Start with list_workspaces; every other tool here takes a workspace from it.';
+const ASSET_START = 'Notice asset reports for this installation. Start with list_workspaces; every other tool here takes a workspace from it.';
 /** Where the tasks are while they live in Ntasks at `origin` (null while the
  * ingest cannot say), said in place of the task rules, which Ntasks's own guide holds. */
 export function ntasksTaskHome(origin) {
@@ -127,7 +127,7 @@ export const TASK_HOME_UNKNOWN = 'The installation\'s ingest did not answer, so 
     + 'get_task_guide returns where they live once the ingest answers.';
 /** The guide while no task service is connected, or `tasks` says why there are no tasks here. */
 export function noTasksGuide(panels, tasks = NO_TASK_SERVICE) {
-    return versionedGuide('Working with NoticeOS', ['## Start', '', ASSET_START, '', '## Tasks', '', tasks,
+    return versionedGuide('Working with Notice', ['## Start', '', ASSET_START, '', '## Tasks', '', tasks,
         ...(panels ? ['', '## Asset data', '', PANEL_RULE] : [])]);
 }
 /** Every session's instructions while no task service is connected, or `tasks` says why there are no tasks here. */
@@ -142,7 +142,7 @@ export function noTasksInstructions(panels, tasks = NO_TASK_SERVICE) {
 const PLAIN_ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?$/u;
 /** The guide while the tasks live in Ntasks: where they are, how to connect, and the rules this installation adds to Ntasks's. */
 export function ntasksGuide(origin, panels) {
-    return versionedGuide('Working with NoticeOS', ['## Start', '', ASSET_START, '', '## Tasks', '', ntasksTaskHome(origin),
+    return versionedGuide('Working with Notice', ['## Start', '', ASSET_START, '', '## Tasks', '', ntasksTaskHome(origin),
         ...(origin === null || !PLAIN_ORIGIN.test(origin) ? [] : ['', `With Claude Code: \`claude mcp add --scope user --transport http ntasks ${origin}${NTASKS_MCP_PATH}\`. `
                 + 'On first use, a person must allow the agent in Ntasks.']),
         '', INSTALLATION_RULES_INTRO, ...INSTALLATION_TASK_RULES,
@@ -221,7 +221,7 @@ const NEW_TASK = Object.freeze({ title: { type: 'string', maxLength: TASK_LIMITS
         description: 'What a person must approve before it proceeds. Opens a gate that holds it out of ready work, as request_human_approval does.' },
     choices: CHOICES, card: CARD, change_class: CHANGE_CLASS,
     metadata: { type: 'object', additionalProperties: false, required: TASK_HANDOFF_METADATA_FIELDS,
-        description: 'The complete source identity from a copied NoticeOS handoff. Only these five fields are accepted; they grant no authority.',
+        description: 'The complete source identity from a copied Notice handoff. Only these five fields are accepted; they grant no authority.',
         properties: {
             noticeos_source: { type: 'string', const: HANDOFF_LABEL },
             noticeos_asset: { type: 'string', maxLength: TASK_HANDOFF_METADATA_LIMITS.asset, pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' },

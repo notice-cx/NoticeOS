@@ -1234,7 +1234,7 @@ describe("/financials — where a cost figure came from", () => {
 
     const families = [...panel.querySelectorAll("[data-cost-family]")];
     expect(families.map((cell) => cell.textContent)).toEqual([
-      "Hosting and infrastructure", "Running NoticeOS", "Search data", "People's time", "Model usage",
+      "Hosting and infrastructure", "Running Notice", "Search data", "People's time", "Model usage",
     ]);
     expect(families.map((cell) => cell.getAttribute("data-cost-family"))).toEqual(["infra", "os-overhead", "api", "operator", "inference"]);
     expect([...panel.querySelectorAll("[data-cost-line-family]")].map((line) => line.getAttribute("data-cost-line-family")))
