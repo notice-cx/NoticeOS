@@ -9,7 +9,7 @@ import pinwell from "../pinwell.webp";
 type Product = { id: string; name: string; prefix: string };
 type Snapshot = {
   visit: string; example: { scenario: string; summary: string; next: string } | null;
-  visitor?: boolean; revision: string; assets: Product[];
+  revision: string; assets: Product[];
   stage: "ask" | "held" | "running" | "early" | "complete";
   result: null | { total: number; days: number; change: number; target: number; verdict: "early" | "met" | "missed" };
   fixed: boolean; allowed: boolean; paused: boolean; pinwellPaused: boolean;
@@ -22,7 +22,7 @@ type Work = { id: string; title: string; description: string; status: string; ac
 type Screen = "today" | "products" | "activity" | "trail" | "pinwell";
 const prefix = "/demo/data/p/";
 const isPresenter = /^\/demo\/present(?:\/|$)/u.test(location.pathname);
-const base = isPresenter ? "/demo/present" : "/demo";
+const base = "/demo/present";
 const paths = { today: "", products: "/products", activity: "/activity", trail: "/products/trail-notes", pinwell: "/products/pinwell" };
 function screen(): Screen {
   return (Object.keys(paths) as Screen[]).find(key => base + paths[key] === location.pathname) ?? "today";
@@ -69,7 +69,7 @@ export function NoticeDemo() {
   const load = useCallback(async () => {
     const n = ++serial.current;
     try {
-      const data = await read(isPresenter ? prefix + "state" : "/demo/data/public");
+      const data = await read(prefix + "state");
       if (n === serial.current) { set(data); warnRead(""); }
     } catch (cause) { if (n === serial.current && cause instanceof Error) warnRead(cause.message); }
   }, []);

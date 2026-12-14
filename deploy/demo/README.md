@@ -6,18 +6,14 @@ Run the hosted app locally with three workspaces in one disposable PostgreSQL
 database. The root page introduces Notice and offers email sign-in for
 the two customer fixtures. Their pages use addresses such as
 `/east/agents` and `/west/settings`. Changing the address cannot grant
-membership. `/system` is reserved for the instance. Open `/demo` to try the interactive visitor workspace. A private link
-opens the local presenter view at `/demo/present`.
-The presenter and visitors see the same five example products. In the
-visitor view, compare map layouts, select stops, approve a sample test and
-load its results. Open Pinwell to follow the broken link, interrupt a
-simulated repair, check the replacement and save a paper. “Activity” shows
-both outcomes and a weekly draft. Test and repair progress stays in the tab
-across reloads when session storage is available. “Reset demo” starts over
-in that tab. The shared workspace remains read-only.
+membership. `/system` is reserved for the instance. Open `/demo` to use the Notice
+workspace with sample reports and a task board for this tab. Open a
+decision on “Home” and choose an answer in “Tasks”. Check which work
+can proceed on “Agents”. “Reset demo” clears this tab’s choices. Other
+visitors and the two customer workspaces keep their own data.
 
-The presenter
-has one private run per server, shared by anyone with that link.
+A private link opens a separate local rehearsal at `/demo/present`.
+It has one private run per server, shared by anyone with that link.
 
 Use the repository's Node and pnpm versions, PostgreSQL 18 on PATH, and
 installed workspace dependencies. Before going offline, prepare the pinned

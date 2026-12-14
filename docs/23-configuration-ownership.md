@@ -396,23 +396,27 @@ Work reads performs no scheduled summary refresh.
 ## Public demo and simulator
 
 The demo uses the same released application and Postgres schema as an ordinary
-workspace. Its tasks live in its own Ntasks, run inside the demo stack
-([demo profile](../deploy/demo/README.md)). The demo's workspace is that
-Ntasks's public workspace: a visitor reads it with no credential, and Ntasks
-stops every change a visitor sends. The public entry resolves a configured
-demo workspace on the server and **always** grants demo-reader authority, even
-when the browser also holds a customer session. A selector cannot turn it into
-a customer request. The UI always labels synthetic data as synthetic.
+workspace. The public entry verifies the configured demo workspace and grants
+only demo-reader authority, even when the browser holds a customer session.
+A selector cannot turn a demo request into a customer request. The UI labels
+the sample data and simulated agents.
+
+The [Cloud preview](../deploy/cloud/README.md) loads the workspace catalog,
+reports generated in an isolated database at build time and an embedded
+Ntasks board scoped to one browser tab. A visitor can try answers and see
+their effect on sample work. Those changes never reach a server. The
+[legacy demo stack](../deploy/demo/README.md) runs its own read-only Ntasks
+service.
 
 Visitors may explore approved views, filters, charts, task details and sanitized
-settings/provider summaries. They cannot edit settings/tasks, reveal secrets,
-approve work, run arbitrary queries, trigger collection or perform outward
+settings/provider summaries. They cannot edit stored settings or tasks, reveal
+secrets, approve real work, run arbitrary queries, trigger collection or perform outward
 actions. Enforce capabilities at the service/executor boundary, not only in the
 UI or by HTTP method: a POST may be a read; a GET may trigger an external call.
 External realtime/calendar/discovery reads must use persisted synthetic evidence
 or be unavailable; they never contact a real provider.
 
-A separate demo-bound service principal supplies simulated observations and
+In the legacy stack, a demo service supplies simulated observations and
 scenario task transitions through ordinary writers. Ordinary jobs and the
 evaluator derive alerts, financial views and outcomes. The simulator cannot
 access customer credentials, provision workspaces or invoke real deployment,

@@ -1,3 +1,4 @@
+import { namedWorkspace, usesWorkspacePaths } from './workspace-path';
 import { demoViewer } from '@shared/demo-viewer';
 
 /** Ordinary installs and the standalone viewer keep their existing URLs.
@@ -8,7 +9,20 @@ export function demoVisitBase(pathname = typeof window === 'undefined' ? '/' : w
   return match ? `/visit/${match[1]}` : '/';
 }
 
-export function demoDocumentUrl(input: string, base = demoVisitBase()): string {
+// The TV uses document anchors, outside the desk's router links. Keep its
+// destinations under the workspace without changing the API base.
+function documentBase() {
+  if (typeof document !== 'undefined' && usesWorkspacePaths()) {
+    const path = document.location.pathname;
+    if (/^\/demo(?:\/|$)/u.test(path)) return '/demo';
+    const slug = namedWorkspace(path);
+    if (slug) return '/' + slug;
+  }
+  return demoVisitBase();
+}
+
+export function demoDocumentUrl(input: string, base = documentBase()): string {
+  if (input === '/' && base !== '/' && !base.startsWith('/visit/')) return base;
   if (base === '/' || !input.startsWith('/') || input.startsWith('//')) return input;
   return `${base}${input}`;
 }

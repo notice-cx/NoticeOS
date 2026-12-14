@@ -144,7 +144,7 @@ function listenCustomer(server, plan, deployment) {
 }
 
 function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor, previewOnly }) {
+  { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor, previewOnly, samples }) {
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30000);
@@ -203,13 +203,13 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       }
       const rawPath = request.url.split('?', 1)[0];
       const demoPath = url.pathname === '/demo' || url.pathname.startsWith('/demo/');
-      if (previewOnly && (!['GET', 'HEAD'].includes(request.method) || url.search || rawPath !== url.pathname
-        || (!demoPath && !runtime.serves(url.pathname)))) {
+      if (previewOnly && (!['GET', 'HEAD'].includes(request.method) || rawPath !== url.pathname
+        || (!demoPath && (url.search || !runtime.serves(url.pathname))))) {
         reply.writeHead(404, { 'cache-control': 'no-store', connection: 'close' }).end();
         return;
       }
-      if (!demo && (demoPath || /^demo(?:\/|$)/u.test(decodeURIComponent(rawPath.split('/')[1])))
-          && (!visitor || !demoPath || rawPath !== url.pathname)) {
+      if ((demoPath || /^demo(?:\/|$)/u.test(decodeURIComponent(rawPath.split('/')[1])))
+          && ((!visitor && !demo) || !demoPath || rawPath !== url.pathname)) {
         reply.writeHead(404, { 'cache-control': 'no-store' }).end();
         return;
       }
@@ -231,9 +231,11 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       if (url.pathname.startsWith('/cdn-cgi/')) throw new Error('Internal runtime path.');
       const input = { method: request.method, redirect: 'manual',
         headers: gatewayHeaders(request, peerProof), body: await requestBody(request), signal: abort.signal };
-      const dispatch = ({ anonymous } = {}) => anonymous
-        ? runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal })
-        : runtime.dispatchFetch(url.href, input);
+      const dispatch = ({ anonymous, sample } = {}) => {
+        if (sample) return (previewOnly ? runtime : samples).dispatchFetch(url.href);
+        if (anonymous) return runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal });
+        return runtime.dispatchFetch(url.href, input);
+      };
       let response;
       if (admits && !await admits(new Request(url.href, input))) {
         response = new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
@@ -302,7 +304,7 @@ function readSettings(file, publicOrigin, requestedNtasks) {
   return settings;
 }
 
-export function buildCustomer(state, artifactRoot, { signal, developmentRelease } = {}) {
+export function buildCustomer(state, artifactRoot, { signal, developmentRelease, sampleWorkspace } = {}) {
   signal?.throwIfAborted();
   const script = fileURLToPath(new URL('./hosted-demo-build.mjs', import.meta.url));
   const home = path.join(state, 'build-home');
@@ -312,6 +314,7 @@ export function buildCustomer(state, artifactRoot, { signal, developmentRelease 
     GIT_CONFIG_NOSYSTEM: '1', DO_NOT_TRACK: '1', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false' };
   return new Promise((resolve, reject) => {
     const args = [script, '--out', artifactRoot, '--profile', 'hosted'];
+    if (sampleWorkspace) args.push('--sample-workspace');
     if (developmentRelease) args.push('--development-release', developmentRelease);
     const build = spawn(process.execPath, args, { env, detached: Boolean(signal), stdio: ['ignore', 'ignore', 'inherit'] });
     const stop = () => {
@@ -405,7 +408,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       visitor = await openCustomerDemo({ address: connectionString, demoWorkspaceId: operating.demoWorkspaceId,
         workspaces, identityAddress: identityDatabase, identitySecret, previewOnly }, publicOrigin, localTowerOrigin);
     }
-    if (state) await buildCustomer(state, artifactRoot);
+    if (state) await buildCustomer(state, artifactRoot, { sampleWorkspace: Boolean(demo || visitor) });
     if (!previewOnly) operating?.signal.throwIfAborted();
     const artifact = readHostedArtifact(artifactRoot);
     const peerProof = randomBytes(32).toString('base64url');
@@ -516,6 +519,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
         { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor,
+          samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
             cloudflare(request) {
               request.headers.set(BACKUP_HEADER, backupProof);

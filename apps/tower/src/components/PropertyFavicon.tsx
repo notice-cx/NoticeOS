@@ -110,5 +110,6 @@ export function propertyFaviconUrl(domain: string): string {
 /** A synthetic demo site's icon, served by the Tower itself
  * (`public/demo/favicons`): a demo page never requests another origin. */
 export function demoFaviconUrl(domain: string): string {
+  if (/^os-[0-9a-f]{16}$/u.test(domain)) return "/brand/notice-icon-32.png";
   return `/demo/favicons/${encodeURIComponent(domain)}.svg`;
 }

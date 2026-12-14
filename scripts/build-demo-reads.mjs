@@ -6,6 +6,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import integrations from '../config/integrations.json' with { type: 'json' };
+import { createDemoCalendar } from './demo-calendar.mjs';
+import { createDemoRealtime } from './demo-realtime.mjs';
 import { createDemoActivity } from './demo-activity.mjs';
 import { demoIntegrationAssets, demoSchedules, generateDemoDisplay } from './demo-display.mjs';
 import { generateDemoScenario } from './demo-scenario.mjs';
@@ -81,6 +83,8 @@ async function sample(store, scenario, readers, developmentProfile) {
   });
   if (!config.storeAvailable) throw new Error('The sample settings could not be read.');
   const reads = {
+    '/api/calendar/upcoming': createDemoCalendar(scenario).read(now.getTime()),
+    '/api/ga4/realtime': createDemoRealtime(scenario).read(now.getTime()),
     '/api/portfolio-brief': await readers.readPortfolioBrief(env),
     '/api/config': { writable: false, reason: null, sources: config.sources },
   };

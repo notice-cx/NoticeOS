@@ -115,7 +115,17 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
     if (tab) revealTab(strip, tab);
     scrollEdges(strip);
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => scrollEdges(strip));
+    let width = strip.clientWidth;
+    const observer = new ResizeObserver(() => {
+      // A narrower workspace can clip a tab without changing the route.
+      if (strip.clientWidth !== width) {
+        width = strip.clientWidth;
+        const current = strip.querySelector<HTMLElement>('[role="tab"]:focus')
+          ?? strip.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (current) revealTab(strip, current);
+      }
+      scrollEdges(strip);
+    });
     observer.observe(strip);
     return () => observer.unobserve(strip);
   }, [pathname, measure, vertical]);

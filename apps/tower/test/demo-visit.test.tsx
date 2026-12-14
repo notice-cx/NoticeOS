@@ -32,6 +32,17 @@ describe('local replay document transport', () => {
     const expired = Response.json({ error: 'demo_visit_expired' }, { status: 410 }); const fetch = vi.fn(async () => expired); vi.stubGlobal('fetch', fetch);
     expect(await demoFetch('/api/wall')).toBe(expired); expect(fetch).toHaveBeenCalledTimes(1); expect(fetch).toHaveBeenCalledWith(`/visit/${A}/api/wall`, undefined);
   });
+  it.each(['/demo', '/east'])('keeps Wall document links inside %s without rewriting API paths', base => {
+    const marker = document.createElement('meta');
+    marker.name = 'notice-cloud';
+    document.head.append(marker);
+    try {
+      window.history.replaceState(null, '', base + '/wall');
+      expect(demoDocumentUrl('/')).toBe(base);
+      expect(demoDocumentUrl('/assets/example.com')).toBe(base + '/assets/example.com');
+      expect(demoVisitUrl('/api/wall')).toBe('/api/wall');
+    } finally { marker.remove(); }
+  });
   it('the actual Wall Home anchor retains its document visit while ordinary Home remains unchanged', () => {
     const props = { system: {} as SystemBand, assets: [], nowMs: Date.parse('2026-10-01T00:00:00.000Z') };
     const view = render(<WallStrip {...props} />); expect(screen.getByRole('link', { name: 'Notice home' })).toHaveAttribute('href', '/');

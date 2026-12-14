@@ -3678,6 +3678,32 @@ describe("phone mode — the tab strip scrolls, the page does not", () => {
     </MemoryRouter>
   );
 
+  it("keeps the selected tab visible when the workspace narrows without navigation", () => {
+    let resize: (() => void) | undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      render(strip("/assets/a/settings"));
+      const list = screen.getByRole("tablist", { name: "Asset sections" });
+      const selected = screen.getByRole("tab", { selected: true });
+      let width = 800;
+      Object.defineProperty(list, "clientWidth", { get: () => width });
+      Object.defineProperties(selected, { offsetLeft: { value: 600 }, offsetWidth: { value: 100 } });
+      resize!();
+      expect(list.scrollLeft).toBe(0);
+      width = 250;
+      resize!();
+      expect(list.scrollLeft).toBe(450);
+      expect(selected).not.toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("reveals the selected or keyboard-focused tab inside the strip", () => {
     const path = "/assets/a/settings";
     const view = render(strip(path));

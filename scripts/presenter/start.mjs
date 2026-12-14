@@ -58,7 +58,7 @@ try {
   app = await startLocalCustomer(plan, db, { demo });
   stop.signal.throwIfAborted();
   const link = origin + '/demo/present#key=' + demo.key;
-  console.log('Read-only workspace  ' + origin + '/demo');
+  console.log('Demo workspace       ' + origin + '/demo');
   if (values.check) {
     const { checkWorkspace } = await import('./rehearse.mjs');
     await checkWorkspace(link, db.cluster, app);
