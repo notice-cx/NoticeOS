@@ -246,7 +246,7 @@ was built:
   may be deliberately off the roster, and the entry records why. The operator can
   read the same row — and turn it on — from the Tower, on that asset's
   **Growth** tab (`/assets/<id>/growth`, section *Tracked panels*); see
-  [Who edits the roster](#who-edits-the-roster-the-towers-growth-tab) below.
+  [Who edits the roster](#who-edits-the-roster-the-tower-s-growth-tab) below.
 
 If the panel is stale, say so in whatever you produce. A conclusion drawn from a
 three-week-old panel and labeled as this week's is worse than no conclusion.

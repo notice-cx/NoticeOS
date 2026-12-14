@@ -1,6 +1,6 @@
 ---
 title: "Alerts"
-description: "What an alert is, why NoticeOS raises so few, and what each button on an alert does."
+description: "What an alert is, why Notice raises so few, and what each button on an alert does."
 ---
 
 # Alerts
@@ -13,7 +13,7 @@ An alert is a record that a number on an asset is unlikely to be normal, with th
 
 On `example.com`, an alert might read: "Recipes saved: 0 in the last 24 hours (average 6.2 a day)". The evidence shows the week it was compared against and how unlikely a zero day was.
 
-Alerts come from the nightly reports an asset sends about itself, from the data sources NoticeOS collects centrally, and from NoticeOS's checks on its own collection. A nightly report that stops arriving raises an alert too.
+Alerts come from the nightly reports an asset sends about itself, from the data sources Notice collects centrally, and from Notice's checks on its own collection. A nightly report that stops arriving raises an alert too.
 
 ## Severity and kind
 
@@ -35,12 +35,12 @@ The two labels are kept separate so you can filter by each one on its own. The *
 
 ## When an alert fires
 
-NoticeOS does not use fixed thresholds like "warn when sign-ups drop 50%". On a small asset a 50% drop happens on an ordinary low-traffic Tuesday. After a stream of false alarms, people stop reading the page, which is worse than having no page.
+Notice does not use fixed thresholds like "warn when sign-ups drop 50%". On a small asset a 50% drop happens on an ordinary low-traffic Tuesday. After a stream of false alarms, people stop reading the page, which is worse than having no page.
 
 Instead, a count-type metric is tested over a window of whole days, and fires when the count in that window is unlikely:
 
-1. **The window is as short as the volume allows.** NoticeOS uses the fewest whole days in which a run of zeros would be unlikely enough to alert on. A metric that averages 4.6 or more a day is tested one day at a time. Quieter metrics are tested over more days: 3 a day over two days, 1.5 a day over four, 1 a day over five, 0.5 a day over ten. The longest window is 14 days, so a metric under 0.33 a day is not tested.
-2. **The count in the window is unlikely given the recent past.** NoticeOS compares the window with four earlier windows of the same length that end on the same weekday, and calculates how probable a count this low would be if nothing had changed. If that probability is under the sensitivity setting (1 in 100 by default), the alert fires. If there is not enough history to compare against yet, NoticeOS raises no alert instead of guessing.
+1. **The window is as short as the volume allows.** Notice uses the fewest whole days in which a run of zeros would be unlikely enough to alert on. A metric that averages 4.6 or more a day is tested one day at a time. Quieter metrics are tested over more days: 3 a day over two days, 1.5 a day over four, 1 a day over five, 0.5 a day over ten. The longest window is 14 days, so a metric under 0.33 a day is not tested.
+2. **The count in the window is unlikely given the recent past.** Notice compares the window with four earlier windows of the same length that end on the same weekday, and calculates how probable a count this low would be if nothing had changed. If that probability is under the sensitivity setting (1 in 100 by default), the alert fires. If there is not enough history to compare against yet, Notice raises no alert instead of guessing.
 
 So on `example.com`, recipes saved at 6.2 a day falling to 0 fires on the first day: a zero day there has a probability of about 1 in 500. Newsletter sign-ups at 1.5 a day are tested over four days. Four days with no sign-ups fire: at that rate they have a probability of about 1 in 400. One, two or three empty days do not.
 
@@ -73,7 +73,7 @@ Settled alerts are listed in **History** with the decision you made and when.
 
 ## Recovery
 
-When a number returns to normal on its own, the alert for it closes and the asset stops showing the old warning. NoticeOS never reopens a decision you made. If the condition returns, that is a new alert.
+When a number returns to normal on its own, the alert for it closes and the asset stops showing the old warning. Notice never reopens a decision you made. If the condition returns, that is a new alert.
 
 ## Two settings, on purpose
 
@@ -87,6 +87,6 @@ There are no per-metric thresholds to maintain. If the page shows too many alert
 ## Related
 
 - [Alerts](/tower/alerts), the screen
-- [How NoticeOS works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-noticeos-thinks)
 - [Send your own report](/guides/send-your-own-report)
 - [Settings](/tower/settings)

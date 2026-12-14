@@ -1,6 +1,6 @@
 ---
 title: "Install from source"
-description: "Set up a new NoticeOS installation on any Docker host with one command, and learn what that command creates."
+description: "Set up a new Notice installation on any Docker host with one command, and learn what that command creates."
 ---
 
 # Install from source
@@ -19,7 +19,7 @@ You need three things on the machine, and nothing else:
 - pnpm 12.8.1
 - Docker: a running local engine with Docker Compose, on `linux/arm64` or `linux/amd64`
 
-The steps that need the PostgreSQL client run inside the app's own image. To run NoticeOS without a checkout, [install with Docker](/start/install-with-docker) instead.
+The steps that need the PostgreSQL client run inside the app's own image. To run Notice without a checkout, [install with Docker](/start/install-with-docker) instead.
 
 ## Set up and start
 
@@ -37,7 +37,7 @@ The steps that need the PostgreSQL client run inside the app's own image. To run
 
 3. In your browser, open **http://127.0.0.1:5173/**.
 
-Setup fetches the app image CI published for `main`, or builds it here when none is published yet; a build takes a few minutes. When it prints **NoticeOS is running**, the stack keeps running: its services start again when Docker starts, and the `pnpm os:*` commands control it from this checkout. See [Daily operations](/operate/daily-operations).
+Setup fetches the app image published for `main` or builds it locally if needed. The message `NoticeOS is running` means setup finished. Docker starts these services again after a restart. Use `pnpm os:*` from this checkout to control them. See [Daily operations](/operate/daily-operations).
 
 ::: warning Keep it private
 A standalone installation has no login. It listens on `127.0.0.1`, so nothing outside your machine can reach it. Before you [open it to a network](/start/run-with-docker#open-the-tower-to-your-network), make sure that network is one you trust, or put a VPN or an access proxy in front of it.

@@ -1,11 +1,11 @@
 ---
 title: "Measure your codebase"
-description: "Send a weekly measurement of an asset's code to NoticeOS and read the Codebase tab: size, repeated code, unused code, hard-to-change functions and tests, beside the asset's visitors."
+description: "Send a weekly measurement of an asset's code to Notice and read the Codebase tab: size, repeated code, unused code, hard-to-change functions and tests, beside the asset's visitors."
 ---
 
 # Measure your codebase
 
-This page shows how to have NoticeOS measure an asset's code each week and what the asset's **Codebase** tab shows once it does. It is written for the person who runs the asset, not only for the person who writes its code.
+This page shows how to have Notice measure an asset's code each week and what the asset's **Codebase** tab shows once it does. It is written for the person who runs the asset, not only for the person who writes its code.
 
 A product built quickly, often with AI coding tools, can grow faster than anyone reads it: the same component copied into several pages, old files nobody uses, functions that only get longer. The **Codebase** tab shows those trends over time, next to the asset's visitors, so a change in the code can be compared with a change in use.
 
@@ -43,7 +43,7 @@ The figures are counts of the code, not a grade. An asset with 2% repeated code 
 
 ## Before you begin
 
-You need three things. Whoever runs your NoticeOS installation has the last two.
+You need three things. Whoever runs your Notice installation has the last two.
 
 - **The asset id.** On the asset's **Settings** tab, under **Identity**, it is the **Asset id**, such as `example.com`.
 - **The asset's token.** Each asset has one secret that the installation checks on every report the asset sends; the nightly report and the codebase report use the same one. The installation keeps it in its bootstrap secrets as the asset's entry in `ASSET_TOKENS` ([Secrets and credentials](/operate/secrets-and-credentials)). The Tower never shows its value.
@@ -114,10 +114,10 @@ The measurement reads files and never builds the code, runs its tests or audits 
           vulnerable-dependencies: ${{ steps.audit.outputs.count }}
 ```
 
-### From the computer that runs NoticeOS
+### From the computer that runs Notice {#from-the-computer-that-runs-noticeos}
 
 1. Check that the installation is running: `pnpm os:status`.
-2. In the NoticeOS folder, run, with the asset id and the folder that holds the asset's code:
+2. In your Notice checkout, run, with the asset id and the folder that holds the asset's code:
 
    ```sh
    pnpm os:codebase-report -- --asset example.com --repo /path/to/your/code
@@ -143,7 +143,7 @@ Its default mode reads local Git history and writes a preview. It does not read
 the running installation, fetch Git history, execute asset code or contact providers.
 
 Use a complete local clone and a measurement image pinned to its published digest.
-Use that same image and these NoticeOS scripts for the current report and the
+Use that same image and these Notice scripts for the current report and the
 historical measurements. Keep `--paths` identical. The preview freezes the
 exclusion and test patterns from `.noticeos-codebase.json` at the selected ref.
 
@@ -276,7 +276,7 @@ The growth and hard-to-change alerts need a compatible report from 28 to 45 days
 - The workflow run succeeds but nothing arrives: one of the two secrets is missing, and the report was kept as the artifact `noticeos-codebase-report` on the run.
 - The local command stops with `The app is not running`: start the installation, then run the command again.
 
-Why NoticeOS measures these figures, and the rules behind them: [doc 27, Codebase health](../27-codebase-health.md). The report's exact shape: [doc 02, Signal contract](../02-signal-contract.md#codebase-report).
+Why Notice measures these figures, and the rules behind them: [doc 27, Codebase health](../27-codebase-health.md). The report's exact shape: [doc 02, Signal contract](../02-signal-contract.md#codebase-report).
 
 ## Next steps
 

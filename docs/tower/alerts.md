@@ -5,7 +5,7 @@ description: "What fired, how serious it is, what kind of thing it is, and what 
 
 # Alerts
 
-An **alert** is a record NoticeOS raises when a number on an asset, or in NoticeOS's own collection, is unlikely to be normal, with the evidence attached. The **Alerts** page lists every open alert until it is fixed, snoozed or marked read. Why one fires is in [Alerts](/concepts/alerts).
+An **alert** is a record Notice raises when a number on an asset, or in Notice's own collection, is unlikely to be normal, with the evidence attached. The **Alerts** page lists every open alert until it is fixed, snoozed or marked read. Why one fires is in [Alerts](/concepts/alerts).
 
 The Alerts page shows what needs attention right now, and how serious it is.
 

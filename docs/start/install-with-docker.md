@@ -1,13 +1,13 @@
 ---
 title: "Install with Docker"
-description: "Set up NoticeOS with one Docker command, with no checkout, Node or pnpm, and run, update and roll it back through its folder's launcher."
+description: "Set up Notice with one Docker command, with no checkout, Node or pnpm, and run, update and roll it back through its folder's launcher."
 ---
 
 # Install with Docker
 
 Follow this page to go from a machine with Docker to the Tower open in your browser, with no checkout of the repository.
 
-Setup makes an **installation**: a folder on your machine, `~/noticeos`, and a set of Docker containers, the **stack**, that keeps running in the background. One container serves the **Tower**, the NoticeOS web app you open in your browser; Postgres keeps your data, and another container takes backups. A small **launcher** script in the folder checks, restarts and updates them. You never need a copy of NoticeOS's source code, a checkout, on this path.
+Setup makes an **installation**: a folder on your machine, `~/noticeos`, and a set of Docker containers, the **stack**, that keeps running in the background. One container serves the **Tower**, the Notice web app you open in your browser; Postgres keeps your data, and another container takes backups. A small **launcher** script in the folder checks, restarts and updates them. You never need a copy of Notice's source code, a checkout, on this path.
 
 ## Before you begin
 
@@ -82,7 +82,7 @@ Before it makes anything, setup checks that the folder, the Compose project and 
 
 ### How the launcher runs
 
-Each command runs in a short-lived container from the NoticeOS image. That container mounts the Docker socket and the installation folder, at the same path as on this machine, and nothing else; setup also mounts the offsite folder. It writes files as your user.
+Each command runs in a short-lived container from the Notice image. That container mounts the Docker socket and the installation folder, at the same path as on this machine, and nothing else; setup also mounts the offsite folder. It writes files as your user.
 
 | Variable | What it changes |
 | --- | --- |

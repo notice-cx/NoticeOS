@@ -12,7 +12,7 @@ This page shows how to start collecting Google Search Console and Google Analyti
 - A Google account that can read the asset's GA4 property and Search Console site.
 - On a self-hosted installation, access to the Google Cloud console to register your own sign-in app once.
 
-The sign-in requests two read-only permissions and your email address. The panel shows them as **Analytics · read only** and **Search Console · read only**. Nothing can be written, verified or deleted at Google with them. If a sign-in returns with either permission missing, NoticeOS rejects it and stores nothing.
+The sign-in requests two read-only permissions and your email address. The panel shows them as **Analytics · read only** and **Search Console · read only**. Nothing can be written, verified or deleted at Google with them. If a sign-in returns with either permission missing, Notice rejects it and stores nothing.
 
 ### Which panel you will see
 
@@ -58,9 +58,9 @@ The panel shows two numbered steps with links into the Google Cloud console, the
 
 ## If you opened the Tower from another computer
 
-Google accepts a plain `http://` return address only on the computer running NoticeOS itself (`127.0.0.1` or `localhost`). If you opened the Tower by its network address, the panel shows **Open on 127.0.0.1** instead of **Continue with Google**.
+Google accepts a plain `http://` return address only on the computer running Notice itself (`127.0.0.1` or `localhost`). If you opened the Tower by its network address, the panel shows **Open on 127.0.0.1** instead of **Continue with Google**.
 
-1. On the computer running NoticeOS, select **Open on 127.0.0.1**, or open the Tower at `http://127.0.0.1` with its usual port.
+1. On the computer running Notice, select **Open on 127.0.0.1**, or open the Tower at `http://127.0.0.1` with its usual port.
 2. Make sure the redirect address the panel shows there is in the web client's redirect list.
 3. Sign in. Every other device then shows the Google row as connected; only starting a sign-in needs the local address.
 
@@ -71,7 +71,7 @@ An installation served over `https://` needs none of this: register that address
 A new consent screen in the Google Cloud console starts in Testing. While it stays there, Google ends the sign-in seven days after it is granted, and the row shows **Expires in 7d** from the start.
 
 1. In the Google Cloud console, open the OAuth consent screen and select **Publish app**.
-2. On the Google row, select **it does not expire**. Google provides no way for NoticeOS to check whether you published, so the row shows the chip until you record that you did. NoticeOS keeps that setting through later sign-ins.
+2. On the Google row, select **it does not expire**. Google provides no way for Notice to check whether you published, so the row shows the chip until you record that you did. Notice keeps that setting through later sign-ins.
 
 ## Change an asset’s Google mapping {#change-an-asset-s-google-mapping}
 

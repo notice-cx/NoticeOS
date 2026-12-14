@@ -7,7 +7,7 @@ description: "Where revenue is collected automatically, and how to declare the s
 
 This page shows how to make your money figures complete: revenue that is collected automatically, and costs you declare once so that they are booked every month.
 
-NoticeOS keeps money in one **ledger**: revenue and cost rows per asset, per month, which the **Money** page and each asset's **Money** tab show. Revenue from a connected ad network is collected automatically. You declare costs that no service reports, such as a hosting plan or a domain order, here.
+Notice keeps money in one **ledger**: revenue and cost rows per asset, per month, which the **Money** page and each asset's **Money** tab show. Revenue from a connected ad network is collected automatically. You declare costs that no service reports, such as a hosting plan or a domain order, here.
 
 ## Before you begin
 
@@ -24,7 +24,7 @@ Ad revenue from Mediavine is collected automatically once Mediavine is connected
 
 Open **Integrations → Stripe**, connect the restricted key, then select **Map products**. Choose the asset that earns each product’s revenue and select **Save mappings**. The asset’s **Money** tab shows receipts after refunds and Stripe fees, including one-time contributions. See [Stripe setup](../11-integrations.md#stripe).
 
-For other networks, NoticeOS’s data receiver has an import route for revenue rows, but it requires the installation's operator token, so only whoever runs the installation can use it.
+For other networks, Notice’s data receiver has an import route for revenue rows, but it requires the installation's operator token, so only whoever runs the installation can use it.
 
 ### Where the tables are
 
@@ -34,11 +34,11 @@ Under the summary, each panel opens when you select it: **Daily revenue**, **Mon
 
 ### Currencies
 
-Declared costs are entered in USD. Collected revenue is recorded in the currency the provider reported. NoticeOS does no exchange-rate conversion: figures in one currency are added, and a month with more than one currency shows each figure with its own currency code. The month-by-month trend is then left empty, because amounts in different currencies cannot be added.
+Declared costs are entered in USD. Collected revenue is recorded in the currency the provider reported. Notice does no exchange-rate conversion: figures in one currency are added, and a month with more than one currency shows each figure with its own currency code. The month-by-month trend is then left empty, because amounts in different currencies cannot be added.
 
 ## Add a recurring cost
 
-A recurring cost is a fixed monthly subscription that no service reports to NoticeOS, such as hosting or a tool. Each row is booked for every month from its start month to its end month.
+A recurring cost is a fixed monthly subscription that no service reports to Notice, such as hosting or a tool. Each row is booked for every month from its start month to its end month.
 
 1. Open **Money** and open **Declared costs**.
 2. In **Recurring costs**, select **Add**.
@@ -59,7 +59,7 @@ Add renewals as new orders from their receipts; a registration price is not a re
 
 ## Import inference costs
 
-Model usage by agents is billed by the model provider, not metered by NoticeOS. `pnpm cost:import-inference` books a provider's usage export as `inference` costs. Only whoever runs the installation can use it, because it requires the operator token.
+Model usage by agents is billed by the model provider, not metered by Notice. `pnpm cost:import-inference` books a provider's usage export as `inference` costs. Only whoever runs the installation can use it, because it requires the operator token.
 
 The export is a CSV file with a header row and these columns, in any order:
 
@@ -86,7 +86,7 @@ The monthly amount of a recurring cost cannot be changed once saved, because eve
 Other cells (label, asset, note, dates) save in place. **Remove** deletes a row with **Undo**.
 
 ::: warning
-Do not edit a past month's figure to "fix" history. A booked month is never changed: NoticeOS rejects a new booking of that month with a different figure as a conflicting replay.
+Do not edit a past month's figure to "fix" history. A booked month is never changed: Notice rejects a new booking of that month with a different figure as a conflicting replay.
 :::
 
 ## Verify
@@ -97,7 +97,7 @@ Do not edit a past month's figure to "fix" history. A booked month is never chan
 
 ## If it didn't work
 
-- NoticeOS rejects the row as a conflicting replay: a booked month is never rewritten. Set **To** on the old row and add a new one.
+- Notice rejects the row as a conflicting replay: a booked month is never rewritten. Set **To** on the old row and add a new one.
 - A declared cost shows in **Declared, by asset** but not in **Direct cost**: the two differ until the month's cost import runs.
 - An asset row shows a **No trend** dash: the months mix currencies or one month has no figure. See [Troubleshooting](/operate/troubleshooting).
 
@@ -107,7 +107,7 @@ Recurring costs, their fields and booking rules are on GitHub: https://github.co
 
 - [Money](/tower/financials)
 - [Connect data sources](/guides/connect-data-sources)
-- [How NoticeOS works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-noticeos-thinks)
 
 ## Bank balances and activity
 

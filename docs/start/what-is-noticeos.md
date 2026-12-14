@@ -1,24 +1,26 @@
 ---
-title: "What is NoticeOS"
-description: "A self-hosted app that shows traffic, revenue, costs, alerts and work for your websites and software products in one place."
+title: "What is Notice?"
+description: "How the Notice Product Harness connects your products, goals and agents on a self-hosted installation."
 ---
 
-# What is NoticeOS
+# What is Notice? {#what-is-noticeos}
 
-This page describes what NoticeOS does, who it is for, and what it does not do yet.
+Notice is a **Product Harness**. It connects your goals, product data and AI agents so you can decide what matters and check whether a change helped.
 
 ## One screen for your whole portfolio
 
-NoticeOS is a self-hosted web app you run for your own websites and software products. You install it on your own machine or server, connect the services that already hold your data, and see everything in one place.
+On a self-hosted installation, connect your websites and apps to Notice. Your agents can use reports to suggest improvements. You run the agents and control what they can release through your repository and deployment service.
 
 ![The Tower's Home page on a desktop browser and on a phone, with the synthetic demo's assets.](../images/tower-devices.webp)
 
+*Some screenshots show an earlier release under the name NoticeOS.*
+
 It shows four things:
 
-- **What needs attention.** Collection failures, unusual traffic and missing evidence show up as alerts.
+- **What needs attention.** Start on [Home](/tower/home) with the most urgent problem or decision.
 - **What makes money.** Recorded revenue and costs are shown side by side, with their dates and coverage kept visible.
-- **What is in progress.** Tasks have owners, blockers, approvals and completion evidence across your projects.
-- **What changed.** NoticeOS records the follow-up evidence for each shipped change, so you can check whether the outcome improved, not only whether the work is done.
+- **What is in progress.** Connect Ntasks to see what your agents are working on and what needs your approval.
+- **What changed.** Register an outcome check to compare the result of a release with your target.
 
 ## The Tower and the Wall
 
@@ -32,7 +34,7 @@ Both show the same data. You make changes on the Tower's pages; the Wall only di
 
 ## Missing data is never shown as zero
 
-NoticeOS never turns missing data into a zero.
+Notice never turns missing data into a zero.
 
 When a collector fails, a provider is late, or a day is not yet final, the number stays **unknown** and the screen marks it as unknown. A chart stops at the last reported hour instead of drawing a flat line at zero. A revenue estimate is labelled an estimate until it is reconciled.
 
@@ -40,9 +42,9 @@ For you this means two things. A zero on a card is a real zero that a source rep
 
 ## Who it is for
 
-NoticeOS is for a founder or a small team running several websites or products who wants to see everything in one app instead of a tab per provider. You need to be comfortable with a terminal for installation and upkeep, and with a browser for everything else.
+Notice is for people running one or more products with AI agents. Install and update the self-hosted version from a terminal. Open the app in a browser for everyday work.
 
-It is **not** a public hosted service. A standalone installation has no user login: anyone who can reach it can read and change its data. Keep it on a private network, behind a VPN, or behind an access proxy of your own.
+**Keep your standalone installation private.** It has no user login. Anyone who can reach it can read and change its data. Use a private network, a VPN or an access proxy.
 
 ## What you get today
 
@@ -56,8 +58,8 @@ It is **not** a public hosted service. A standalone installation has no user log
 
 ## What is not available yet
 
-- NoticeOS does not offer **customer account hosting** or invitation-based onboarding in this preview release.
-- NoticeOS does not have installable agent skills and hooks, or connections to tools such as Jira or Linear, yet. Agents use MCP. People sign in to Ntasks on the Tasks page.
+- Notice does not offer **customer account hosting** or invitation-based onboarding in this preview release.
+- Notice does not have installable agent skills and hooks, or connections to tools such as Jira or Linear, yet. Agents use MCP. People sign in to Ntasks on the Tasks page.
 - You run and stop your own agents. Your repository and deployment service control what they can publish. The Product Harness design also includes Notice running agents to maintain products and ship approved kinds of changes. That capability is planned for live products. See [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today).
 
 ## Where to go next

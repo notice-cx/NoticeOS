@@ -1,6 +1,6 @@
 ---
 title: "Secrets and credentials"
-description: "Which four secrets start NoticeOS, where every provider credential is stored, how to check them, and how to rotate the encryption key."
+description: "Which four secrets start Notice, where every provider credential is stored, how to check them, and how to rotate the encryption key."
 ---
 
 # Secrets and credentials
@@ -15,7 +15,7 @@ This page covers the difference between the secrets that start the installation 
 
 ### Four bootstrap secrets stay in the environment
 
-NoticeOS needs four secrets before it can read its own store. They cannot be stored in the product, because the product is not running yet.
+Notice needs four secrets before it can read its own store. They cannot be stored in the product, because the product is not running yet.
 
 | Secret | What it does |
 | --- | --- |

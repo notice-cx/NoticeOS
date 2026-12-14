@@ -41,7 +41,7 @@ Each part is consistent on its own, not as one transaction across all of them. O
 
 ### Asset database file names
 
-A Cloudflare D1 database's export is `<database>.sql.gz`. NoticeOS makes `<database>` from the name it saved for the database:
+A Cloudflare D1 database's export is `<database>.sql.gz`. Notice makes `<database>` from the name it saved for the database:
 
 1. Each run of characters other than the letters A to Z and a to z, digits, dots, hyphens and underscores becomes one hyphen, and repeated hyphens become one. `Blog posts (prod)` becomes `Blog-posts-prod`, `a--b` becomes `a-b`, and `café` becomes `caf`.
 2. Hyphens and dots at the start and the end are removed.
@@ -54,7 +54,7 @@ The file is named by the database's id instead in each of these cases:
 - Another selected database of the same asset gets the same file name, compared without case. `a b` and `a-b` both become `a-b`, so both files are named by id.
 - The file name is the id of a selected database.
 
-NoticeOS reads a database's name from Cloudflare's database list after an export of that database completes with no name saved, and saves it. A backup run reads the saved names before it exports any database, so a database's first export is named by its id. A read that fails, is cancelled or does not list the database leaves the name unsaved: the next export is also named by the id, and NoticeOS reads the name again after it. Once a name is saved, NoticeOS does not read it from Cloudflare again, so a database renamed at Cloudflare keeps its file name. A database with a saved name is still named by its id in the last three cases above.
+Notice reads a database's name from Cloudflare's database list after an export of that database completes with no name saved, and saves it. A backup run reads the saved names before it exports any database, so a database's first export is named by its id. A read that fails, is cancelled or does not list the database leaves the name unsaved: the next export is also named by the id, and Notice reads the name again after it. Once a name is saved, Notice does not read it from Cloudflare again, so a database renamed at Cloudflare keeps its file name. A database with a saved name is still named by its id in the last three cases above.
 
 `<database>.receipt.json` identifies the export whatever its file name: `receipt.databaseId` holds the database's id, `receipt.asset` the asset's id, `gzip.file` the export's file name, and `databaseName` the saved name as Cloudflare gave it.
 
@@ -102,7 +102,7 @@ Old sets are removed only after every stage, including the offsite copy, succeed
 
 Adding a repository to Tasks never authorizes a production export; only this file or that page does. Review the impact on the live database before enabling either.
 
-**Back up selected** stores an on-demand D1 export in NoticeOS object storage. It does not immediately copy that export to the sync folder. A full backup creates fresh exports for the saved selection under `asset-databases/`, then copies the completed set to the configured sync folder.
+**Back up selected** stores an on-demand D1 export in Notice object storage. It does not immediately copy that export to the sync folder. A full backup creates fresh exports for the saved selection under `asset-databases/`, then copies the completed set to the configured sync folder.
 
 ## Rehearse a restore
 

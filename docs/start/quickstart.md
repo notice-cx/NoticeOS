@@ -7,7 +7,7 @@ description: "Go from a machine with Docker to the first number on an asset's Ov
 
 Follow this page to go from a machine with Docker to the first number on an asset's Overview.
 
-NoticeOS runs on your own machine as a few Docker containers, and you use it through the **Tower**, its web app, in your browser. There you add an **asset**, one of your websites or products; connect a **data source**, a service that already holds the asset's numbers, such as Google Analytics; and read the asset's first figures on its **Overview**, the first tab of the asset's own page. Other terms are defined in the [Glossary](/concepts/glossary).
+Notice runs on your own machine as a few Docker containers, and you use it through the **Tower**, its web app, in your browser. There you add an **asset**, one of your websites or products; connect a **data source**, a service that already holds the asset's numbers, such as Google Analytics; and read the asset's first figures on its **Overview**, the first tab of the asset's own page. Other terms are defined in the [Glossary](/concepts/glossary).
 
 ## Before you begin
 
@@ -15,7 +15,7 @@ You need one thing on the machine:
 
 - Docker: Docker Desktop or Docker Engine, running
 
-To work on NoticeOS itself or build its image yourself, [install from source](/start/install-from-source) instead.
+To work on Notice itself or build its image yourself, [install from source](/start/install-from-source) instead.
 
 ## Steps
 

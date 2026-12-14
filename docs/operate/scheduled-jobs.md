@@ -1,6 +1,6 @@
 ---
 title: "Scheduled jobs"
-description: "What NoticeOS collects and checks on a schedule, where you change those schedules, and what happens after downtime."
+description: "What Notice collects and checks on a schedule, where you change those schedules, and what happens after downtime."
 ---
 
 # Scheduled jobs
@@ -26,7 +26,7 @@ Times are the product defaults, in UTC. Your installation shows the saved schedu
 | Data freshness checks | every hour | Flags an asset whose report is late or whose connection stopped |
 | Operator notification recovery | 5 past each hour | Retries pending notifications and recovers missed events; new conditions trigger delivery immediately |
 | Nightly reports | 02:30 | Collects the daily provider reports, including Bing Webmaster |
-| NoticeOS report | 03:00 | The installation's own report about itself |
+| Notice report | 03:00 | The installation's own report about itself |
 | Outcome checks | 03:30 | Reads the follow-up window of each shipped change |
 | Search accessibility checks | 04:00 | Robots, sitemap, indexing and security-header checks, and a read of the light and dark icons each asset's home page declares |
 | Backups | 04:00 | The nightly backup; see [Backups and restore](/operate/backups-and-restore) |

@@ -13,9 +13,11 @@ import './custom.css';
 export default {
   extends: DefaultTheme,
   Layout: () => h(DefaultTheme.Layout, null, {
-    'nav-bar-title-after': () => h('span', { class: 'notice-wordmark', role: 'img', 'aria-label': 'NoticeOS' }, [
-      h('span', { class: 'notice-wordmark-mark', 'aria-hidden': 'true' }),
-      h('span', ['otice', h('span', { class: 'notice-wordmark-os' }, 'OS')]),
+    'nav-bar-title-after': () => h('span', { class: 'notice-wordmark', role: 'img', 'aria-label': 'Notice' }, [
+      h('svg', { class: 'notice-wordmark-mark', 'aria-hidden': 'true', viewBox: '0 0 308 394' }, [
+        h('path', { fill: 'currentColor', 'fill-rule': 'evenodd', d: 'M0 0H308V394H0ZM77 0H214V137ZM94 137H214V257H94ZM94 257V394H231Z' }),
+      ]),
+      h('span', 'Notice'),
     ]),
     'doc-footer-before': () => h(PageFeedback),
   }),

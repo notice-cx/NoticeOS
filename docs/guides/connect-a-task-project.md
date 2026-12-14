@@ -11,7 +11,7 @@ A project has two names: the asset's asset id and its task prefix, such as `exam
 
 ## Before you begin
 
-- Add the asset in NoticeOS. See [Add your first asset](/guides/add-your-first-site).
+- Add the asset in Notice. See [Add your first asset](/guides/add-your-first-site).
 - Connect Ntasks in **Settings** > **Task projects**. See [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
 
 A fresh installation has no connected task service. A task prefix in settings does not create a project in Ntasks.
@@ -32,7 +32,7 @@ Settings saves the register in the configuration store. Exports are copies for b
 
 ## Optional project instructions
 
-A checkout may contain an instruction pointer to the installation's MCP task guide. From a NoticeOS source checkout, preview it with:
+A checkout may contain an instruction pointer to the installation's MCP task guide. From a Notice source checkout, preview it with:
 
 ```sh
 pnpm project:prepare -- --repo /absolute/project-checkout --check
@@ -40,9 +40,9 @@ pnpm project:prepare -- --repo /absolute/project-checkout --check
 
 Review the proposed instructions, then use `--write` to apply them. The command writes a marked section in `AGENTS.md` and in `CLAUDE.md` when that file already exists. It preserves existing project instructions and stops on conflicting task rules or tracked task connection files.
 
-Preparation contacts no provider or task service. It creates no task files or task-related ignore entries. The pointer uses the MCP guide and contains no dependency on the NoticeOS source checkout's location.
+Preparation contacts no provider or task service. It creates no task files or task-related ignore entries. The pointer uses the MCP guide and contains no dependency on the Notice source checkout's location.
 
-Add the project's goal, architecture, verification commands, protected operations and dated state following the [asset context mapping](../09-onboarding-a-site.md#agentsmd-mapping-before-a-builder-touches-the-asset). Commit instructions under that repository's own Git policy.
+Add the project's goal, architecture, verification commands, protected operations and dated state following the [asset context mapping](../09-onboarding-a-site.md#agents-md-mapping-before-a-builder-touches-the-asset). Commit instructions under that repository's own Git policy.
 
 ## Verify the connection
 

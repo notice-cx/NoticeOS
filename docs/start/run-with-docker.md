@@ -1,6 +1,6 @@
 ---
 title: "Run with Docker"
-description: "How a NoticeOS installation runs as its Docker Compose stack: the installation folder, moving an existing installation into it, controlling the stack and moving the app to new code from main."
+description: "How a Notice installation runs as its Docker Compose stack: the installation folder, moving an existing installation into it, controlling the stack and moving the app to new code from main."
 ---
 
 # Run with Docker

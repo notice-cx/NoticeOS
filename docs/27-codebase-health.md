@@ -216,7 +216,7 @@ bounded however large the repository is.
 The same image produces the same envelope in each case; only the way it
 reaches the store differs. Each sends it to `POST /api/codebase-report` with the
 asset's token from `ASSET_TOKENS`, the same token and route checks as the nightly
-report ([doc 11](11-integrations.md#credential-naming--the-asset_token-convention)).
+report ([doc 11](11-integrations.md#credential-naming-—-the-asset-token-convention)).
 
 | Way | Runs where | How it reaches the store |
 |---|---|---|
