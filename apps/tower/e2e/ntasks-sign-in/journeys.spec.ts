@@ -73,6 +73,13 @@ test("a pick made on a task's page in the Tower is recorded by Ntasks under the 
   await signIn(page);
   const decision = page.locator("[data-task-decision]");
   await expect(page.locator("[data-ntasks]").getByRole("heading", { name: JOURNEY_CHOICES.question, exact: true })).toBeVisible();
+  const activity = page.locator("[data-task-activity]");
+  await expect(activity).toBeVisible();
+  await expect.poll(async () => {
+    const [choices, history] = await Promise.all([decision.boundingBox(), activity.boundingBox()]);
+    return choices && history && history.y >= choices.y + choices.height;
+  }).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await decision.getByRole("radio", { name: /Redirect to the new page/u }).click();
   await decision.getByRole("button", { name: "Answer" }).click();
   // The answer waits out its Undo window before it is sent.
