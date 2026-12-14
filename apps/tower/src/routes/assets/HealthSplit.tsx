@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 const FILL: Record<SiteHealthKey, string> = {
   "off-track": "bg-error",
   "at-risk": "bg-warn",
-  "monitor-only": "bg-muted-foreground/45",
-  "on-track": "bg-muted-foreground/45",
+  "monitor-only": "bg-muted-foreground/65",
+  "on-track": "bg-muted-foreground/30",
   // Never a part of the bar (`healthSplit`); declared so a picked filter word
   // still has a fill.
   retired: "bg-muted-foreground/25",
@@ -41,8 +41,8 @@ export function HealthSplit({
   return (
     <div className="flex min-w-0 flex-col gap-2.5" data-health-split="">
       <SegmentBar
-        ariaLabel={`Asset health: ${parts.map((part) => `${part.count} ${part.word.toLowerCase()}`).join(", ")}`}
-        className="h-2 gap-0.5 rounded-sm bg-transparent"
+        ariaLabel={`Product health: ${parts.map((part) => `${part.count} ${part.word.toLowerCase()}`).join(", ")}`}
+        className="h-1.5 gap-0.5 rounded-sm bg-transparent"
         minWidth="6px"
         segments={parts.map((part) => ({
           name: part.key,
@@ -59,7 +59,8 @@ export function HealthSplit({
               type="button"
               aria-pressed={picked}
               onClick={() => onPick(picked ? "all" : part.key)}
-              className={cn(pillChoiceClass, pillChoiceStateClass(picked), "gap-2")}
+              className={cn(pillChoiceClass, pillChoiceStateClass(picked), "gap-1.5 max-sm:px-1 hover:bg-muted",
+                picked && "border-primary/30 bg-accent-soft text-accent-text hover:bg-accent-soft")}
             >
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", FILL[part.key])} />
               <span className={cn("tabular-nums", !picked && "text-foreground")}>{formatInt(part.count)}</span>{" "}

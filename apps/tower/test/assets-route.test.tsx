@@ -161,8 +161,8 @@ function payload(assets: AssetCard[]): WallPayload {
   };
 }
 
-function renderAssets(url = "/assets", assets: AssetCard[] = ASSETS, sites?: SiteDisplay, controls = false) {
-  const read = payload(assets);
+function renderAssets(url = "/assets", assets: AssetCard[] = ASSETS, sites?: SiteDisplay, controls = false, next?: WallPayload["next"]) {
+  const read = { ...payload(assets), next };
   state.data = sites === undefined ? read : { ...read, dashboard: { ...read.dashboard, sites } };
   return render(
     <QueryClientProvider client={new QueryClient()}>
@@ -223,6 +223,7 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     // A source the site does not use is not owed; the reads have not answered,
     // so the one owed source is not counted live.
     expect(within(row(container, "meadow.example")).getByText("0 of 1 data sources live")).toBeInTheDocument();
+    expect(row(container, "ferns.example")).toHaveTextContent("No data sources listed for use");
   });
 
   it("offers Add a product as the page's one primary action, opened over the page", () => {
@@ -235,13 +236,33 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(screen.getAllByRole("button", { name: "Add a product" })).toHaveLength(1);
   });
 
+  it("leads with the first listed decision and keeps its project on the review link", () => {
+    const decision = { ask: "approve" as const, title: "Try a shorter form?", ageDays: 1, releases: 2 };
+    const next = { capturedAt: "2026-08-01T11:59:30.000Z", oldestAgeDays: 1, working: [], decisions: [
+      { ...decision, asset: "meadow.example", id: "hidden" },
+      { ...decision, asset: "northwind.example", id: "review/me" },
+      { ...decision, asset: "acorn.example", id: "later" },
+    ] };
+    const hidden = { "meadow.example": { list: false } };
+    const { unmount } = renderAssets("/assets", ASSETS, hidden, false, next);
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/tasks/review%2Fme?project=northwind.example");
+    expect(screen.getByRole("link", { name: "All decisions" })).toHaveAttribute("href", "/tasks?view=waiting");
+    unmount();
+
+    const urgent = renderAssets("/assets", ASSETS, undefined, false, next);
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+    urgent.unmount();
+    renderAssets("/assets", ASSETS, hidden, false, { ...next, capturedAt: "2026-07-20T12:00:00Z" });
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+  });
+
   it("opens with one answer: which assets need attention, each named a way in", () => {
     const { container } = renderAssets();
 
     const answer = container.querySelector<HTMLElement>("[data-sites-answer]")!;
     expect(answer).toHaveAttribute("data-surface-hero");
     expect(answer).toHaveAttribute("data-sites-answer", "needs-you");
-    expect(within(answer).getByRole("heading", { level: 2 })).toHaveTextContent("2 of 4 assets need attention");
+    expect(within(answer).getByRole("heading", { level: 2 })).toHaveTextContent("2 of 4 need attention");
     expect([...answer.querySelectorAll("a[data-sites-answer-site]")].map((link) => link.textContent)).toEqual(["Meadow Board", "Northwind"]);
     expect(answer.querySelector("[data-visitors-figure]")).toHaveTextContent("1,500");
   });
@@ -249,26 +270,26 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
   it("says All on track when no asset needs attention, regardless of manual stage", () => {
     const calm = [assetCard({ id: "one.example" }), assetCard({ id: "two.example" })];
     const { container, unmount } = renderAssets("/assets", calm);
-    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("All 2 assets on track");
+    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("All 2 on track");
     unmount();
     const young = [assetCard({ id: "one.example" }), assetCard({ id: "two.example", status: "baselining" })];
     const second = renderAssets("/assets", young);
-    expect(second.container.querySelector("[data-sites-answer]")).toHaveTextContent("All 2 assets on track");
+    expect(second.container.querySelector("[data-sites-answer]")).toHaveTextContent("All 2 on track");
   });
 
   it("includes a late reporting asset in attention counts during baselining", () => {
     const late = assetCard({ id: "late.example", status: "baselining", pulseReceivedAt: "2026-07-30T10:00:00.000Z" });
     const { container } = renderAssets("/assets", [late, assetCard({ id: "fine.example" })]);
     expect(row(container, late.id)).toHaveTextContent("At risk");
-    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("1 of 2 assets at risk");
+    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("1 of 2 at risk");
     expect(screen.queryByRole("button", { name: /setting up/i })).toBeNull();
   });
 
   it("answers for the portfolio, not the narrowed view", () => {
     const { container } = renderAssets("/assets?status=live");
 
-    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("2 of 4 assets need attention");
-    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent("2 of 4 assets · stage: live");
+    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("2 of 4 need attention");
+    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent("2 of 4 · stage: live");
   });
 
   it("leaves tasks, search clicks, the ledger and the traffic period to each asset's own page", () => {
@@ -284,7 +305,7 @@ describe("/assets — the health split is the Health filter", () => {
   it("splits the whole portfolio by health word, worst first, with each count in its legend", () => {
     const { container } = renderAssets();
 
-    const bar = screen.getByRole("img", { name: "Asset health: 1 off track, 1 at risk, 2 on track" });
+    const bar = screen.getByRole("img", { name: "Product health: 1 off track, 1 at risk, 2 on track" });
     expect([...bar.querySelectorAll("[data-segment]")].map((segment) => segment.getAttribute("data-segment"))).toEqual([
       "off-track", "at-risk", "on-track",
     ]);
@@ -304,7 +325,7 @@ describe("/assets — the health split is the Health filter", () => {
     expect(shown(container)).toEqual(["acorn.example", "ferns.example"]);
     expect(pressed("Health")).toEqual(["2 on track"]);
     expect(container.querySelector('[data-segment="off-track"]')!.className).toContain("opacity-25");
-    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent("2 of 4 assets · health: on track");
+    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent("2 of 4 · health: on track");
 
     fireEvent.click(screen.getByRole("button", { name: "2 on track" }));
     expect(shown(container)).toHaveLength(4);
@@ -316,12 +337,12 @@ describe("/assets — the health split is the Health filter", () => {
     expect(shown(container)).toEqual(["northwind.example"]);
     expect(screen.getByLabelText("Stage")).toHaveValue("live");
     expect(pressed("Health")).toEqual(["1 at risk"]);
-    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent("1 of 4 assets · stage: live · health: at risk");
+    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent("1 of 4 · stage: live · health: at risk");
 
     const nobody = renderAssets("/assets?health=monitor-only");
     expect(within(nobody.container.querySelector<HTMLElement>("[data-health-split]")!).getByRole("button", { name: "0 monitor only" }))
       .toHaveAttribute("aria-pressed", "true");
-    expect(nobody.container.querySelector("[data-assets-summary]")).toHaveTextContent("0 of 4 assets · health: monitor only");
+    expect(nobody.container.querySelector("[data-assets-summary]")).toHaveTextContent("0 of 4 · health: monitor only");
   });
 });
 
@@ -341,12 +362,27 @@ describe("/assets — the stage", () => {
   it("says nothing matches, and never calls it an empty portfolio", () => {
     const { container } = renderAssets("/assets?status=retired");
 
-    expect(screen.getByText("No assets match these filters")).toBeInTheDocument();
+    expect(screen.getByText("No products match these filters")).toBeInTheDocument();
     expect(screen.queryByText("No products yet")).toBeNull();
     expect(shown(container)).toEqual([]);
     const summary = container.querySelector<HTMLElement>("[data-assets-summary]")!;
-    expect(summary).toHaveTextContent("0 of 4 assets · stage: retired");
+    expect(summary).toHaveTextContent("0 of 4 · stage: retired");
     expect(within(summary).getByRole("link", { name: "Clear" })).toBeInTheDocument();
+  });
+
+  it("combines name or domain search with stage, remembers it by URL, and clears only filters", () => {
+    const { container } = renderAssets("/assets?product=BOARD&status=live&sort=name", ASSETS, undefined, true);
+    expect(shown(container)).toEqual(["meadow.example"]);
+    const search = screen.getByRole("searchbox", { name: "Find a product" });
+    fireEvent.change(search, { target: { value: "northwind.example" } });
+    expect(shown(container)).toEqual(["northwind.example"]);
+    expect(screen.getByTestId("portfolio-path")).toHaveTextContent("product=northwind.example");
+    fireEvent.change(search, { target: { value: "all" } });
+    expect(shown(container)).toEqual([]);
+    fireEvent.click(screen.getByRole("link", { name: "Clear" }));
+    expect(screen.getByTestId("portfolio-path")).toHaveTextContent("/assets?sort=name");
+    expect(search).toHaveValue("");
+    expect(shown(container)).toHaveLength(4);
   });
 
   it("clears both filters at once and keeps the order", () => {
@@ -357,7 +393,7 @@ describe("/assets — the stage", () => {
 
     expect(shown(container)).toEqual(["acorn.example", "ferns.example", "meadow.example", "northwind.example"]);
     expect(screen.getByLabelText("Stage")).toHaveValue("all");
-    expect(pressed("Order")).toEqual(["A–Z"]);
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveDisplayValue("A–Z");
     expect(container.querySelector("[data-assets-summary]")).toBeNull();
   });
 
@@ -369,7 +405,7 @@ describe("/assets — the stage", () => {
     expect(control).toHaveClass("sm:hidden");
     const filters = container.querySelector("[data-assets-filters]")!;
     expect(filters).toHaveClass("max-sm:hidden");
-    expect(filters).toContainElement(screen.getByRole("group", { name: "Order" }));
+    expect(filters).toContainElement(screen.getByRole("combobox", { name: "Sort by" }));
     expect(filters).not.toContainElement(screen.getByRole("group", { name: "Health" }));
     fireEvent.click(control);
     expect(filters).not.toHaveClass("max-sm:hidden");
@@ -379,14 +415,14 @@ describe("/assets — the stage", () => {
 describe("/assets — the orderings", () => {
   it("keeps the saved order by default, with nothing to clear", () => {
     renderAssets();
-    expect(pressed("Order")).toEqual(["Your order"]);
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveDisplayValue("Your order");
     expect(screen.queryByRole("link", { name: "Clear" })).toBeNull();
   });
 
   it("orders from the URL: who needs attention, people and name", () => {
     const byHealth = renderAssets("/assets?sort=health");
     expect(shown(byHealth.container)).toEqual(["meadow.example", "northwind.example", "acorn.example", "ferns.example"]);
-    expect(pressed("Order")).toEqual(["Needs attention"]);
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveDisplayValue("Needs attention");
     byHealth.unmount();
 
     // A site with no finished day sinks below every measured one.
@@ -402,17 +438,17 @@ describe("/assets — the orderings", () => {
     for (const old of ["whatever-an-old-bookmark-said", "work", "trend", "net"]) {
       const { container, unmount } = renderAssets(`/assets?sort=${old}`);
       expect(shown(container)).toEqual(["meadow.example", "northwind.example", "acorn.example", "ferns.example"]);
-      expect(pressed("Order")).toEqual(["Your order"]);
+      expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveDisplayValue("Your order");
       unmount();
     }
   });
 
-  it("orders on one press, and the saved order is one press back", () => {
+  it("switches between name and saved order", () => {
     const { container } = renderAssets();
 
-    fireEvent.click(within(screen.getByRole("group", { name: "Order" })).getByRole("button", { name: "A–Z" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "name" } });
     expect(shown(container)).toEqual(["acorn.example", "ferns.example", "meadow.example", "northwind.example"]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Order" })).getByRole("button", { name: "Your order" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "seed" } });
     expect(shown(container)).toEqual(["meadow.example", "northwind.example", "acorn.example", "ferns.example"]);
   });
 });
@@ -423,8 +459,8 @@ describe("/assets — assets hidden by their own switch", () => {
   it("leaves a list-off asset out of the rows, the answer and the stage counts, and says how many are hidden", () => {
     const { container } = renderAssets("/assets", ASSETS, { "northwind.example": { list: false } });
     expect(shown(container)).toEqual(["meadow.example", "acorn.example", "ferns.example"]);
-    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("1 of 3 assets off track");
-    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent(/^3 assets\s*·\s*1 hidden$/u);
+    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("1 of 3 off track");
+    expect(container.querySelector("[data-assets-summary]")).toHaveTextContent(/^3 shown\s*·\s*1 hidden$/u);
     expect(container.querySelector("[data-assets-hidden]")).toHaveAttribute("data-assets-hidden", "1");
     expect(screen.getByRole("option", { name: "Live · 1" })).toBeInTheDocument();
   });
@@ -445,13 +481,13 @@ describe("/assets — assets hidden by their own switch", () => {
     const { container } = renderAssets("/assets", retired, { "meadow.example": { list: true } });
     expect(row(container, "meadow.example")).toBeNull();
     // Northwind at risk, of the three watched sites.
-    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("1 of 3 assets at risk");
+    expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("1 of 3 at risk");
     expect(container.querySelector("[data-health-split]")).not.toHaveTextContent("Retired");
   });
 
   it("says every asset is hidden rather than that there are none", () => {
     const { container } = renderAssets("/assets", ASSETS.slice(0, 2), { "meadow.example": { list: false }, "northwind.example": { list: false } });
-    expect(screen.getByText("Every asset is hidden")).toBeInTheDocument();
+    expect(screen.getByText("Every product is hidden")).toBeInTheDocument();
     expect(screen.queryByText("No products yet")).toBeNull();
     expect(container.querySelector("[data-assets-hidden]")).toHaveTextContent("2 hidden");
   });
@@ -465,7 +501,7 @@ describe("/assets — the comparison arrives with a second site", () => {
       answer: container.querySelector("[data-sites-answer]"),
       split: container.querySelector("[data-health-split]"),
       filters: container.querySelector("[data-assets-filters]"),
-      order: screen.queryByRole("group", { name: "Order" }),
+      order: screen.queryByRole("combobox", { name: "Sort by" }),
       stage: screen.queryByLabelText("Stage"),
       summary: container.querySelector("[data-assets-summary]"),
     };
@@ -485,14 +521,14 @@ describe("/assets — the comparison arrives with a second site", () => {
     const { container } = renderAssets("/assets?status=retired&health=at-risk", [ASSETS[0]!]);
     expect(machinery(container)).toEqual(none);
     expect(shown(container)).toEqual(["meadow.example"]);
-    expect(screen.queryByText("No assets match these filters")).toBeNull();
+    expect(screen.queryByText("No products match these filters")).toBeNull();
     expect(container.querySelector("[data-assets-age]")).toHaveTextContent("updated");
   });
 
   it("with two assets, compares them", () => {
     const { container } = renderAssets("/assets", ASSETS.slice(0, 2));
     const shownMachinery = machinery(container);
-    expect(shownMachinery.answer).toHaveTextContent("2 of 2 assets need attention");
+    expect(shownMachinery.answer).toHaveTextContent("2 of 2 need attention");
     expect(shownMachinery.split).not.toBeNull();
     expect(shownMachinery.order).not.toBeNull();
     expect(shownMachinery.stage).not.toBeNull();
@@ -553,7 +589,7 @@ describe("Portfolio reports", () => {
   it("retains filters, unrelated query state, and an explicit saved order when clearing filters", () => {
     const { container } = renderAssets("/assets?status=live&health=at-risk&sort=seed&range=7#comparison", ASSETS, undefined, true);
     expect(shown(container)).toEqual(["northwind.example"]);
-    expect(pressed("Order")).toEqual(["Your order"]);
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveDisplayValue("Your order");
     expect(screen.getByRole("combobox", { name: "Stage" })).toHaveValue("live");
     expect(screen.getByTestId("portfolio-path")).toHaveTextContent("/assets?status=live&health=at-risk&sort=seed&range=7#comparison");
     fireEvent.click(screen.getByRole("link", { name: "Clear" }));
@@ -561,9 +597,9 @@ describe("Portfolio reports", () => {
     expect(shown(container)).toEqual(ASSETS.map((asset) => asset.id));
   });
 
-  it("records an explicit Your order press in the address", () => {
+  it("records an explicit Your order selection in the address", () => {
     const { container } = renderAssets("/assets", [ASSETS[2]!, ASSETS[0]!, ASSETS[1]!], undefined, true);
-    fireEvent.click(within(screen.getByRole("group", { name: "Order" })).getByRole("button", { name: "Your order" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "seed" } });
     expect(screen.getByTestId("portfolio-path")).toHaveTextContent("sort=seed");
     expect(shown(container)).toEqual(["acorn.example", "meadow.example", "northwind.example"]);
   });

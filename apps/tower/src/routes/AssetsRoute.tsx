@@ -1,10 +1,9 @@
 import { useBackupPreview, useDemoReadonly, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
-import { ArrowDownUp, Plus } from "lucide-react";
+import { ArrowDownUp, ArrowRight, Plus, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ASSET_STATUS_LABEL, assetStatusLabel } from "@shared/asset-detail";
 import { ageMs, formatAge } from "@shared/freshness";
-import { siteNoun } from "@shared/site-noun";
 import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
 import { sitePath } from "@shared/first-run";
 import { AddSiteButton } from "@/components/AddSite";
@@ -16,8 +15,7 @@ import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/Skeleton";
 import { FilterControls, FilterFold, FilterToggle } from "@/components/surface/FilterBar";
 import { PageAnswer } from "@/components/surface/PageAnswer";
-import { fieldClass } from "@/components/ui/field";
-import { pillChoiceClass, pillChoiceStateClass } from "@/components/ui/pill";
+import { fieldClass, fieldIconClass } from "@/components/ui/field";
 import { useConnections } from "@/hooks/useConnections";
 import { useNow } from "@/hooks/useNow";
 import { useSiteIssues } from "@/hooks/useSiteIssues";
@@ -39,19 +37,20 @@ import { cn } from "@/lib/utils";
 import { tabPath } from "@/routes/asset-detail/AssetTabs";
 import { AssetsTable } from "@/routes/assets/AssetsTable";
 import { HealthSplit } from "@/routes/assets/HealthSplit";
+import { PortfolioDecision } from "@/routes/assets/PortfolioDecision";
 import { PortfolioPage } from "@/routes/assets/PortfolioPage";
 import { ChannelsModule } from "@/routes/home/ChannelsModule";
 import { GapsModule } from "@/routes/home/GapsModule";
 
 type HealthFilter = "all" | SiteHealthKey;
 
-/** The orderings, each one press; the first is the default. */
+/** The first ordering is the default. */
 const ORDERS: { value: SitesOrder; label: string }[] = [
   { value: "seed", label: "Your order" },
   { value: "health", label: "Needs attention" },
-  { value: "money", label: "Money" },
-  { value: "users", label: "People" },
-  { value: "delivery", label: "Delivery" },
+  { value: "money", label: "Revenue this month" },
+  { value: "users", label: "Latest visitors" },
+  { value: "delivery", label: "Blocked work" },
   { value: "name", label: "A–Z" },
 ];
 
@@ -68,6 +67,8 @@ export function AssetsRoute() {
   const issues = useSiteIssues();
   const [params, setParams] = useSearchParams();
 
+  const product = params.get("product") ?? "";
+  const query = product.trim().toLowerCase();
   const status = params.get("status") ?? "all";
   const health = readKey<HealthFilter>(params.get("health"), ["all", ...HEALTH_KEYS]);
   const sort = readKey<SitesOrder>(params.get("sort"), ORDERS.map((option) => option.value));
@@ -79,7 +80,7 @@ export function AssetsRoute() {
 
   function setFilter(name: string, value: string) {
     const next = new URLSearchParams(params);
-    if (value === "all") next.delete(name);
+    if (name === "product" ? !value : value === "all") next.delete(name);
     else next.set(name, value);
     // `replace`: Back should leave Sites, not walk every control touched.
     setParams(next, { replace: true });
@@ -102,10 +103,11 @@ export function AssetsRoute() {
   const hidden = all.length - assets.length;
   const lines = data ? siteLines(assets, data.portfolio, issues, connections, now) : [];
   const matches = lines.filter(
-    (line) => (status === "all" || line.card.status === status) && (health === "all" || line.health.key === health),
+    ({ card, health: current }) => (status === "all" || card.status === status) && (health === "all" || current.key === health)
+      && (!query || card.displayName.toLowerCase().includes(query) || card.id.toLowerCase().includes(query)),
   );
   const visible = orderSites(matches, sort);
-  const narrowed = status !== "all" || health !== "all";
+  const narrowed = !!query || status !== "all" || health !== "all";
 
   /** Counts are over every listed site, not over what the other control has
    * already narrowed: "how many sites are live" is a fact about the list. */
@@ -128,6 +130,8 @@ export function AssetsRoute() {
     ? [...split, { key: health, word: SITE_HEALTH[health].word, count: 0 }]
     : split;
   const answer = sitesAnswer(lines);
+  const decision = !readOnly && !demoReadonly && !backupPreview && !lines.some(line => line.health.key === "off-track")
+    ? <PortfolioDecision next={data?.next} lines={lines} now={now} /> : null;
   const figures = data ? [monthFigure(data.portfolio, all), visitorsAnswerFigure(all)].filter((figure) => figure !== null) : [];
   const hasChannels = assets.some((asset) => asset.channels != null);
   const sourcesAsset = hasChannels ? undefined : assets.find((asset) => asset.status !== "retired");
@@ -136,9 +140,9 @@ export function AssetsRoute() {
     <div className="grid gap-4 lg:grid-cols-2">
       {showChannels ? <ChannelsModule cards={assets} missing={sourcesAsset ? (
         <div className="space-y-2 text-sm text-muted-foreground">
-          <p>No channel totals are available for the listed assets.</p>
+          <p>No channel totals are available for the listed products.</p>
           {backupPreview || demoReadonly ? null : readOnly
-            ? <p>An owner or operator can check Google Analytics in the asset’s data sources.</p>
+            ? <p>An owner or operator can check Google Analytics in the product’s data sources.</p>
             : <Link className="font-medium underline underline-offset-4" to={tabPath(sourcesAsset.id, "sources")}>
               Review data sources for {sourcesAsset.displayName}
             </Link>}
@@ -149,9 +153,7 @@ export function AssetsRoute() {
   );
 
   const narrowing = [
-    narrowed
-      ? `${formatInt(visible.length)} of ${formatInt(assets.length)} ${siteNoun(assets.length)}`
-      : `${formatInt(assets.length)} ${siteNoun(assets.length)}`,
+    narrowed ? `Showing ${formatInt(visible.length)} of ${formatInt(assets.length)}` : `${formatInt(assets.length)} shown`,
     ...(status !== "all" ? [`stage: ${assetStatusLabel(status).toLowerCase()}`] : []),
     ...(health !== "all" ? [`health: ${SITE_HEALTH[health].word.toLowerCase()}`] : []),
   ].join(" · ");
@@ -176,7 +178,7 @@ export function AssetsRoute() {
           site and one empty state, and one site is its row. */}
       {!data ? (
         isError ? (
-          <ReadFailed title="Couldn't load your assets" subject="read:sites" error={error} retrying={isFetching} onRetry={() => void refetch()} />
+          <ReadFailed title="Couldn't load your products" subject="read:sites" error={error} retrying={isFetching} onRetry={() => void refetch()} />
         ) : (
           <PageSkeleton subject="read:sites" shape="list" />
         )
@@ -195,16 +197,17 @@ export function AssetsRoute() {
             </Button>
           </div>
           <p className="m-0 text-sm text-muted-foreground">
-            Drag an asset by its grip or move it with its arrows. Home, this page and the TV use this order.
+            Drag a product by its handle or move it with its arrows. Home, this page and the TV use this order.
           </p>
           <LiveSiteArrange />
         </section>
       ) : assets.length === 0 ? (
         <section data-surface-hero className="rounded-xl border border-border bg-card px-4 py-3">
-          <EmptyState title="Every asset is hidden" hint={<HiddenSites count={hidden} to={readOnly ? null : arrangeHref(true)} />} />
+          <EmptyState title="Every product is hidden" hint={<HiddenSites count={hidden} to={readOnly ? null : arrangeHref(true)} />} />
         </section>
       ) : assets.length === 1 ? (
         <div data-surface-hero className="flex flex-col gap-3">
+          {decision}
           <AssetsTable lines={lines} />
           {reports}
           {hidden > 0 ? (
@@ -215,35 +218,38 @@ export function AssetsRoute() {
         </div>
       ) : (
         <>
-          {/* The answer as a sentence and as a picture: which sites need you,
-              by the one health word, and the whole portfolio split by it. The
-              split's legend is the Health filter. */}
-          <div className="flex flex-col gap-4">
-            <PageAnswer
-              answer={answer.line}
-              detail={answer.detail}
-              figures={figures}
-              marks={{ "data-surface-hero": "", "data-sites-answer": answer.key }}
-            />
+          <div className="flex min-w-0 flex-col gap-3" data-surface-hero data-sites-answer={answer.key}>
+            {decision}
+            <PageAnswer answer={answer.line} detail={answer.detail} figures={figures} />
             <HealthSplit parts={parts} value={health} onPick={(value) => setFilter("health", value)} />
           </div>
 
           <div className="flex flex-col gap-3">
             <FilterFold active={status === "all" ? 0 : 1} label="Order & stage">
               <div className="@container flex flex-wrap items-center gap-2" data-assets-controls>
+                <label className="relative min-w-32 flex-1">
+                  <Search aria-hidden className={fieldIconClass} />
+                  <input type="search" aria-label="Find a product" placeholder="Find a product" value={product}
+                    className={cn(fieldClass, "h-9 w-full ps-9")} onChange={event => setFilter("product", event.target.value)} />
+                </label>
                 <FilterToggle />
                 <FilterControls
-                  className="flex w-full flex-wrap items-center gap-x-4 gap-y-2"
+                  className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full"
                   marks={{ "data-assets-filters": "" }}
                 >
-                  <OrderChips value={sort} onPick={(value) => setFilter("sort", value)} />
+                  <label className="inline-flex min-w-0 items-center gap-2 text-label text-muted-foreground max-sm:w-full sm:ms-2">
+                    Sort by
+                    <select aria-label="Sort by" className={cn(fieldClass, "h-9 min-w-0 max-sm:flex-1")} value={sort}
+                      onChange={event => setFilter("sort", event.target.value)}>
+                      {ORDERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
                   <label className="sr-only" htmlFor="assets-status">
                     Stage
                   </label>
                   <select
                     id="assets-status"
-                    // Beside the order while the row has room for both, under it after.
-                    className={cn(fieldClass, "@2xl:ml-auto")}
+                    className={cn(fieldClass, "h-9 min-w-0 max-w-full max-sm:flex-1")}
                     value={status}
                     onChange={(event) => setFilter("status", event.target.value)}
                   >
@@ -254,7 +260,7 @@ export function AssetsRoute() {
                       </option>
                     ))}
                   </select>
-                  {readOnly ? null : <Button asChild variant="outline" size="sm">
+                  {readOnly ? null : <Button asChild variant="outline" className="h-9">
                     <Link to={arrangeHref(true)} replace data-assets-arrange-open>
                       <ArrowDownUp aria-hidden /> Arrange
                     </Link>
@@ -264,8 +270,8 @@ export function AssetsRoute() {
             </FilterFold>
 
             {narrowed || hidden > 0 ? (
-              <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground" data-assets-summary>
-                <span>{narrowing}</span>
+              <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground [overflow-wrap:anywhere]" data-assets-summary>
+                <span role="status">{narrowing}</span>
                 {hidden > 0 ? <span aria-hidden>·</span> : null}
                 {hidden > 0 ? <HiddenSites count={hidden} to={readOnly ? null : arrangeHref(true)} /> : null}
                 {narrowed ? <Link
@@ -282,7 +288,7 @@ export function AssetsRoute() {
               // Not "No sites yet": a control hides them, and the line above
               // names the controls and holds Clear.
               <section className="rounded-xl border border-border bg-card px-4 py-3">
-                <EmptyState title="No assets match these filters" />
+                <EmptyState title="No products match these filters" />
               </section>
             ) : (
               <AssetsTable lines={visible} />
@@ -299,9 +305,8 @@ export function AssetsRoute() {
  * word, and which ones. A retired site is counted in neither part. */
 function sitesAnswer(listed: readonly SiteLine[]): { key: string; line: string; detail: ReactNode } {
   const lines = watchedLines(listed);
-  const noun = siteNoun(lines.length);
   if (lines.length === 0) {
-    return { key: "retired", line: `${formatInt(listed.length)} ${siteNoun(listed.length)} retired`, detail: undefined };
+    return { key: "retired", line: `All ${formatInt(listed.length)} retired`, detail: undefined };
   }
   const offTrack = lines.filter((line) => line.health.key === "off-track");
   const atRisk = lines.filter((line) => line.health.key === "at-risk");
@@ -311,23 +316,23 @@ function sitesAnswer(listed: readonly SiteLine[]): { key: string; line: string; 
     // Each named site is its own way in: the answer's one action.
     return {
       key: "needs-you",
-      line: `${formatInt(needs.length)} of ${formatInt(lines.length)} ${noun} ${word}`,
+      line: `${formatInt(needs.length)} of ${formatInt(lines.length)} ${word}`,
       detail: (
-        <span className="inline-flex flex-wrap items-center gap-x-1">
-          {needs.slice(0, 3).map((line, index) => (
-            <span key={line.card.id} className="whitespace-nowrap">
-              {index > 0 ? "· " : null}
-              <Link to={sitePath(line.card)} className="font-medium text-foreground underline-offset-4 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center" data-sites-answer-site={line.card.id}>
-                {line.card.displayName}
-              </Link>
-            </span>
+        <span className="inline-flex max-w-full flex-wrap items-center gap-x-3">
+          {needs.slice(0, 3).map(line => (
+            <Link key={line.card.id} to={sitePath(line.card)} data-sites-answer-site={line.card.id}
+              className="inline-flex min-w-0 items-center gap-1 font-medium text-accent-text underline-offset-4 hover:underline max-sm:min-h-11">
+              <span className="[overflow-wrap:anywhere]">{line.card.displayName}</span>
+              <ArrowRight className="size-3.5 shrink-0" aria-hidden />
+            </Link>
           ))}
           {needs.length > 3 ? <span className="whitespace-nowrap">· {formatInt(needs.length - 3)} more</span> : null}
         </span>
       ),
     };
   }
-  return { key: "on-track", line: `All ${formatInt(lines.length)} ${noun} on track`, detail: undefined };
+  const monitoring = lines.some(line => line.health.key === "monitor-only");
+  return { key: "on-track", line: monitoring ? "No problems reported" : `All ${formatInt(lines.length)} on track`, detail: undefined };
 }
 
 /** How many sites the list leaves out because their Home and Sites list
@@ -350,35 +355,12 @@ function readKey<K extends string>(value: string | null, allowed: readonly K[]):
   return allowed.includes(value as K) ? (value as K) : (allowed[0] as K);
 }
 
-/** The orderings as one row of choices, each one press, the picked one filled.
- * Route layout over the page's own URL state, not a registry component. */
-function OrderChips({ value, onPick }: { value: SitesOrder; onPick: (value: SitesOrder) => void }) {
-  return (
-    <div role="group" aria-label="Order" className="inline-flex flex-wrap items-center gap-1.5">
-      <span aria-hidden className="me-1 text-xs font-medium text-muted-foreground">Order</span>
-      {ORDERS.map((option) => {
-        const active = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onPick(option.value)}
-            className={cn(pillChoiceClass, pillChoiceStateClass(active))}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 export default AssetsRoute;
 
 /** Clear only the filters this page owns, retaining the explicit order and other URL state. */
 function clearedFilters(params: URLSearchParams): string {
   const next = new URLSearchParams(params);
+  next.delete("product");
   next.delete("health");
   next.delete("status");
   return next.size > 0 ? `?${next}` : "";
