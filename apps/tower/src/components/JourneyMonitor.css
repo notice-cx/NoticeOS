@@ -52,7 +52,7 @@
   width: 100%;
   text-align: left;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--brand-radius-control);
   font-size: .75rem;
 }
 
@@ -101,7 +101,7 @@
   font-size: .6875rem;
   padding: 5px 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--brand-radius-tag);
   color: var(--muted-foreground);
 }
 
@@ -118,7 +118,7 @@
   align-items: center;
   gap: 3px;
   background: var(--muted);
-  border-radius: 6px;
+  border-radius: calc(var(--brand-radius-control) + 3px);
   padding: 3px;
   width: max-content;
 }
@@ -127,7 +127,7 @@
   font-size: .6875rem;
   padding: 5px 12px;
   min-height: 30px;
-  border-radius: 4px;
+  border-radius: var(--brand-radius-control);
 }
 
 .journey-period button[aria-pressed=true] {
@@ -227,7 +227,7 @@
 .journey-chart {
   padding: 20px 18px 15px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--brand-radius-panel);
   background: var(--card);
 }
 
@@ -270,7 +270,7 @@
   right: 0;
   top: 0;
   background: var(--accent-soft);
-  border-radius: 6px;
+  border-radius: var(--brand-radius-control);
   transition: transform .38s cubic-bezier(.22,1,.36,1),height .38s;
   pointer-events: none;
 }
@@ -293,7 +293,7 @@
   text-align: left;
   min-height: var(--journey-row-height);
   padding: 10px 6px;
-  border-radius: 5px;
+  border-radius: var(--brand-radius-control);
   width: 100%;
 }
 
@@ -544,7 +544,7 @@
   font-size: .6875rem;
   padding: 4px 7px;
   background: var(--muted);
-  border-radius: 4px;
+  border-radius: var(--brand-radius-tag);
   color: var(--muted-foreground);
 }
 
@@ -614,7 +614,7 @@
   border: 1px solid transparent;
   min-height: 44px;
   padding: 8px 3px;
-  border-radius: 5px;
+  border-radius: var(--brand-radius-control);
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -680,7 +680,7 @@
   width: 100%;
   min-height: 39px;
   padding: 7px 0;
-  border-radius: 5px;
+  border-radius: var(--brand-radius-control);
   font-size: .6875rem;
   font-variant-numeric: tabular-nums;
   background: var(--muted);
@@ -751,7 +751,7 @@
   padding: 18px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--brand-radius-panel);
   margin-top: 13px;
 }
 
@@ -875,7 +875,7 @@
 .journey-kpi {
   min-width: 0;
   padding: 15px;
-  border-radius: 8px;
+  border-radius: var(--brand-radius-panel);
   border: 1px solid var(--border);
   background: var(--card);
 }

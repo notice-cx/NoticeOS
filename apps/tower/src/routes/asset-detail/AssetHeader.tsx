@@ -124,13 +124,13 @@ export function Header({
     />
   );
   return <div className="@container/product">
-    <div className="grid overflow-hidden rounded-2xl border border-border bg-card @3xl/product:grid-cols-[24%_minmax(0,1fr)]">
+    <div className="grid overflow-hidden rounded-panel border border-border bg-card @3xl/product:grid-cols-[24%_minmax(0,1fr)]">
       <ProductCover id={asset.id} name={asset.displayName} className="h-20 @sm/product:h-28 @3xl/product:h-auto">
         <PropertyFavicon
           domain={asset.domain || asset.id}
           icons={iconsOf(asset.id)}
           displayName={asset.displayName}
-          className="relative size-14 rounded-xl bg-card text-3xl shadow-raise"
+          className="relative size-14 rounded-control bg-card text-3xl shadow-raise"
         />
       </ProductCover>
       {header}

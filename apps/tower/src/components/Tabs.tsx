@@ -184,7 +184,7 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
               {tab.count === undefined ? null : (
                 <span
                   className={cn(
-                    "rounded-control px-1.5 text-xs tabular-nums",
+                    "rounded-tag px-1.5 text-xs tabular-nums",
                     selected
                       ? "bg-muted text-foreground"
                       : "bg-muted text-muted-foreground",

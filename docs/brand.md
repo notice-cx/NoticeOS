@@ -82,10 +82,11 @@ tabular numerals for metrics. The reference shows the display and interface
 ramps separately.
 
 Use spacing in steps of 4px, including 4, 8, 12, 16, 24, 32 and 40px.
-Controls, fields, logo tiles and status labels share 8px corners. Panels,
-menus, popovers and dialogs use 12px corners. A control inside a panel keeps
-its 8px corners. Status dots, avatars, switches and map pins keep their
-recognizable shapes. Dense TV layouts keep their own dimensions.
+Compact status labels, counters and 20–24px icons use 8px corners. Controls,
+fields and larger logo tiles use 12px corners, including inside panels. Panels,
+menus, popovers and dialogs use 20px corners. Status dots, avatars, switches
+and map pins keep their recognizable shapes. Dense TV layouts keep their
+own dimensions.
 
 Use 44px touch targets and a clear keyboard focus ring. Feedback animations
 take 150ms and panel animations take 220ms. Respect the reduced-motion

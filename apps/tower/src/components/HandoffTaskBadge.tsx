@@ -48,7 +48,7 @@ export function HandoffTaskBadge({ handoff, className }: HandoffTaskBadgeProps) 
       data-handoff-task={handoff.status}
       data-handoff-task-id={handoff.taskId}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-control px-1.5 py-0.5 font-mono text-[11px] font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex shrink-0 items-center gap-1 rounded-tag px-1.5 py-0.5 font-mono text-[11px] font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
         face.tone,
         className,
       )}

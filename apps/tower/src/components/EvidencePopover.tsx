@@ -49,7 +49,7 @@ export function EvidencePopover({
         aria-label={`${question} — ${evidence.length} evidence ${evidence.length === 1 ? "note" : "notes"}`}
         className={cn(
           triggerLabel
-            ? cn("inline-flex items-center gap-1 rounded-control border border-border px-2 py-0.5 text-xs transition-colors hover:border-foreground/30", pillControlClass)
+            ? cn("inline-flex items-center gap-1 rounded-tag border border-border px-2 py-0.5 text-xs transition-colors hover:border-foreground/30", pillControlClass)
             : "inline-grid size-4 place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
           hasAgainst ? "text-warn hover:text-warn" : triggerLabel ? "text-muted-foreground hover:text-foreground" : "text-info hover:text-foreground",
           className,

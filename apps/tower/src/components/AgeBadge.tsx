@@ -30,7 +30,7 @@ export function AgeBadge({ iso, cadenceHours, nowMs = Date.now(), lastGood = fal
     <span
       data-age-state={state}
       className={cn(
-        "inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-xs font-medium tabular-nums",
+        "inline-flex items-center gap-1 rounded-tag px-1.5 py-0.5 text-xs font-medium tabular-nums",
         amber ? "bg-warn-soft text-warn" : "bg-muted text-muted-foreground",
         className,
       )}

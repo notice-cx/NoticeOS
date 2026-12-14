@@ -69,7 +69,7 @@ export function FilterToggle({ className }: { className?: string }) {
       <SlidersHorizontal aria-hidden />
       {label}
       {active > 0 ? (
-        <span aria-hidden className="rounded-control bg-foreground px-1.5 text-[11px] font-semibold tabular-nums leading-5 text-background">
+        <span aria-hidden className="rounded-tag bg-foreground px-1.5 text-[11px] font-semibold tabular-nums leading-5 text-background">
           {active}
         </span>
       ) : null}

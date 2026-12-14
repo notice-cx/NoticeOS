@@ -4,7 +4,7 @@
 .session-exploration p { color: var(--muted-foreground); font-size: .75rem; line-height: 1.6; }
 .session-heading, .session-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .session-heading p { margin-top: .25rem; }
-.session-unit { border: 1px solid var(--border); border-radius: .4rem; padding: .3rem .65rem; font-size: .6875rem; color: var(--muted-foreground); }
+.session-unit { border: 1px solid var(--border); border-radius: var(--brand-radius-tag); padding: .3rem .65rem; font-size: .6875rem; color: var(--muted-foreground); }
 .session-summary { display: grid; grid-template-columns: .8fr 1.2fr 1fr 1fr; gap: 1.5rem; margin: 1.8rem 0 1rem; }
 .session-summary > div { min-width: 0; }
 .session-summary span { display: block; color: var(--muted-foreground); font-size: .6875rem; }
@@ -16,7 +16,7 @@
 .session-counting { color: var(--muted-foreground); font-size: .6875rem; }
 .session-counting summary { cursor: pointer; min-height: 2.75rem; padding-top: .8rem; }
 .session-counting p { max-width: 48rem; }
-.session-exit-insight { margin-top: 1rem; padding: .8rem 1rem; border-left: .2rem solid var(--journey-loss); background: color-mix(in oklab, var(--journey-loss) 7%, transparent); border-radius: 0 .5rem .5rem 0; }
+.session-exit-insight { margin-top: 1rem; padding: .8rem 1rem; border-left: .2rem solid var(--journey-loss); background: color-mix(in oklab, var(--journey-loss) 7%, transparent); border-radius: 0 var(--brand-radius-panel) var(--brand-radius-panel) 0; }
 .session-exit-insight span { display: block; font-weight: 600; font-size: .6875rem; color: var(--journey-loss); margin-bottom: .2rem; }
 .session-change[data-trend=positive] strong { color: var(--trend-positive); }
 .session-change[data-trend=negative] strong { color: var(--trend-negative); }
@@ -45,12 +45,12 @@
 .session-node .session-node-rate { font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .session-scroll-hint { display: none; }
 .session-surface-controls { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .25rem; }
-.session-surface-controls button { display: flex; gap: .65rem; align-items: baseline; padding: .6rem .75rem; min-height: 2.75rem; font-size: .75rem; border: 1px solid var(--border); border-radius: .4rem; }
+.session-surface-controls button { display: flex; gap: .65rem; align-items: baseline; padding: .6rem .75rem; min-height: 2.75rem; font-size: .75rem; border: 1px solid var(--border); border-radius: var(--brand-radius-control); }
 .session-surface-controls button::before { content: ""; width: .45rem; height: .45rem; align-self: center; border-radius: 50%; background: var(--session-tone); flex-shrink: 0; }
 .session-surface-controls strong { font-variant-numeric: tabular-nums; font-weight: 600; }
 .session-surface-controls button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); }
 .session-exploration button:focus-visible, .session-graph-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.session-inspection { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding: 1.2rem; margin-top: 1.2rem; border-radius: .6rem; background: var(--muted); }
+.session-inspection { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding: 1.2rem; margin-top: 1.2rem; border-radius: var(--brand-radius-panel); background: var(--muted); }
 .session-eyebrow { font-size: .625rem; letter-spacing: .08em; color: var(--muted-foreground); }
 .session-inspection h3 { margin: .2rem 0; }
 .session-inspection strong { font-size: 1.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }

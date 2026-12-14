@@ -613,7 +613,7 @@ function PanelCoverage({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-control border px-2 py-0.5 text-micro font-semibold tabular-nums",
+        "inline-flex items-center gap-1.5 rounded-tag border px-2 py-0.5 text-micro font-semibold tabular-nums",
         settled
           ? "border-warn/30 bg-warn-soft text-warn"
           : "border-warn/55 bg-warn-soft text-warn",

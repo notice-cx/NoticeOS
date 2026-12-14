@@ -32,9 +32,11 @@ durations ([brand](brand.md)). `apps/tower/src/index.css` maps both into
 `@theme inline` and enables Inter's `cv05` and `cv08` on `body`.
 The signed-in workspace and navigation drawer use warmer neutrals.
 
-- **Controls and labels** use `rounded-control` (8 px) on buttons, fields,
-  status labels and logo tiles. The `md` and `lg` aliases share this radius.
-- **Containers** use `rounded-panel` (12 px) on panels, menus, dialogs and
+- **Compact labels** use `rounded-tag` (8 px) on status labels, counters and
+  small icons 20 to 24 px tall.
+- **Controls** use `rounded-control` (12 px) on buttons, fields and logo
+  tiles. The `md` and `lg` aliases share this radius.
+- **Containers** use `rounded-panel` (20 px) on panels, menus, dialogs and
   popovers. The `xl` and `2xl` aliases share this radius. A nested action
   keeps its control corners. Adjoining segments can share straight edges.
 - **Small marks** use `rounded-sm` (4 px) on keyboard hints and chart details.

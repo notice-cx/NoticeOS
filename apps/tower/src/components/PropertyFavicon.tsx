@@ -52,6 +52,7 @@ export function PropertyFavicon({
     <span
       className={cn(
         "grid size-5 shrink-0 place-items-center overflow-hidden text-[10px] font-semibold text-muted-foreground",
+        cover && "rounded-tag",
         className,
       )}
       aria-hidden
@@ -65,7 +66,7 @@ export function PropertyFavicon({
         <span
           aria-hidden
           data-initial={initial}
-          className="grid size-full place-items-center rounded-[22%] bg-muted [grid-area:1/1] before:content-[attr(data-initial)]"
+          className="grid size-full place-items-center rounded-tag bg-muted [grid-area:1/1] before:content-[attr(data-initial)]"
         />
       ) : null}
       {src !== undefined ? (
@@ -74,7 +75,7 @@ export function PropertyFavicon({
           src={src}
           alt=""
           aria-hidden
-          className={cn("size-full [grid-area:1/1]", cover ? "rounded-[22%] object-cover" : "object-contain", !loaded && "opacity-0")}
+          className={cn("size-full [grid-area:1/1]", cover ? "object-cover" : "object-contain", !loaded && "opacity-0")}
           decoding="async"
           loading="lazy"
           referrerPolicy="no-referrer"

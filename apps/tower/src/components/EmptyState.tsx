@@ -15,7 +15,7 @@ export function EmptyState({ title, hint, size = "default", className }: EmptySt
   const small = size === "sm";
   return (
     <div className={cn("flex items-start", small ? "py-1" : "gap-3 py-4", className)}>
-      {!small && <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
+      {!small && <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-control bg-muted text-muted-foreground">
         <Inbox size={20} strokeWidth={1.6} />
       </span>}
       <div className="flex min-w-0 flex-col gap-1">

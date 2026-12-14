@@ -542,6 +542,7 @@
   --font-sans: var(--brand-font);
   /* Existing size utilities and new role names resolve to the same corners. */
   --radius-sm: 4px;
+  --radius-tag: var(--brand-radius-tag);
   --radius-control: var(--brand-radius-control);
   --radius-panel: var(--brand-radius-panel);
   --radius-md: var(--brand-radius-control);
@@ -1018,6 +1019,7 @@
   background: var(--brand-provider-surface);
 }
 .agent-mark[data-size="small"] {
+  border-radius: var(--brand-radius-tag);
   width: 20px;
   height: 20px;
   font-size: var(--text-micro);
@@ -1367,7 +1369,7 @@
 .nd .nd-bar nav { gap:24px }
 .nd nav button { font-weight:550; color:var(--muted); padding:8px 2px; border-bottom:2px solid transparent }
 .nd nav [aria-current] { color:var(--accent); border-color:currentColor }
-.nd .nd-flag { margin-left:auto; border-radius:var(--brand-radius-control); background:var(--tint); padding:4px 10px; color:var(--accent); font-size:13px; font-weight:550 }
+.nd .nd-flag { margin-left:auto; border-radius:var(--brand-radius-tag); background:var(--tint); padding:4px 10px; color:var(--accent); font-size:13px; font-weight:550 }
 .nd .nd-title,.nd footer { justify-content:space-between; color:var(--muted); font-size:14px; flex-wrap:wrap }
 .nd .nd-title { padding:34px 0 20px }
 .nd h1,.nd h2,.nd h3 { font-weight:650; line-height:1.15; color:var(--text); text-wrap:balance }
@@ -1379,7 +1381,7 @@
 .nd .nd-story img { position:absolute; right:0; width:49%; height:100%; object-fit:cover; mask-image:linear-gradient(to right,transparent 0%,black 40%) }
 .nd .nd-story-copy { padding:34px; width:62%; position:relative }
 .nd .nd-mark { color:var(--muted); font-weight:550; font-size:14px; margin-bottom:15px; gap:12px }
-.nd .nd-mark span { font-size:13px; color:var(--accent); background:var(--tint); padding:3px 9px; border-radius:var(--brand-radius-control) }
+.nd .nd-mark span { font-size:13px; color:var(--accent); background:var(--tint); padding:3px 9px; border-radius:var(--brand-radius-tag) }
 .nd .nd-story h2 { font-size:clamp(27px,3.15vw,40px); letter-spacing:-.045em; max-width:21ch }
 .nd p { color:var(--muted); margin-top:12px; max-width:69ch; text-wrap:pretty }
 .nd .nd-story p { font-size:16px; max-width:46ch }
