@@ -17,6 +17,7 @@ import { useNeedsNtasks } from "@/hooks/useTaskService";
 import { type AgentStats } from "@noticeos/contract/agent-stats";
 import { Link } from "react-router-dom";
 import { formatInt } from "@/lib/format";
+import { useVerifiedDemoMode } from "@/lib/browser-context";
 import { cn } from "@/lib/utils";
 import { ConnectedAgentWork } from "./agents/ConnectedAgentWork";
 import { PANEL, WorkerRows } from "./agents/agent-panels";
@@ -26,7 +27,7 @@ export function AgentsRoute() {
   const read = useAgentWork();
   const needsNtasks = useNeedsNtasks();
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
       <PageHeader title="Agents" actions={read.live && !needsNtasks && read.work ? (
         <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
       ) : null} />
@@ -53,8 +54,11 @@ function AgentsBoard({ work, broken, complete, failed }: {
   const snapshot = useWork({ watch: false });
   const presentation = agentReport(work);
   const outcome = agentOutcome(work);
-  const change = outcome.count - outcome.before;
-  const weekly = work.velocity.weeks.some(week => week.total > 0);
+  // The sample includes only seven days. Empty earlier buckets from the
+  // statistics calculation do not establish that nobody closed a task.
+  const sample = useVerifiedDemoMode();
+  const change = !sample && complete && outcome.before !== null ? outcome.count - outcome.before : null;
+  const weekly = !sample && work.velocity.weeks.some(week => week.total > 0);
   return (
     <>
       <StatusBanner open={broken.length > 0} severity="warn" subject="agents:projects"
@@ -65,32 +69,33 @@ function AgentsBoard({ work, broken, complete, failed }: {
         Showing the last successful read.
       </StatusBanner>
       <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} />
-      <div data-surface-hero="" className="mt-2 border-t border-border pt-5">
+      <div data-surface-hero="" className="rounded-panel bg-accent-soft/50 p-5">
         <PageAnswer
-          className="items-center [&_h2]:text-lg [&_dt]:text-xs [&_dd]:text-base"
+          className="items-center [&_h2]:text-xl [&_dt]:text-xs [&_dd]:text-lg"
           answer={presentation.answer}
-          detail={complete ? change === 0 ? "Unchanged from the previous week"
+          detail={change !== null && outcome.before !== null ? change === 0 ? "Unchanged from the previous week"
             : `${formatInt(Math.abs(change))} ${change > 0 ? "more" : "fewer"} than the previous week (${formatInt(outcome.before)})` : undefined}
           figures={presentation.figures}
           marks={{ "data-agents-answer": "" }}
         />
       </div>
-      <div className="@container flex flex-col gap-4">
-        <div className={cn("grid gap-4 empty:hidden", weekly && work.workers.length > 0 && "@min-[68rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]")}>
-          {weekly ? (
-            <section aria-label="Velocity" className={PANEL}>
-              <header className="flex flex-wrap items-baseline justify-between gap-3">
-                <h2 className={cn("m-0", eyebrowClass)}>Tasks closed each week</h2>
-                <span className="text-xs text-muted-foreground">{broken.length > 0 ? "last 8 weeks · some projects are missing" : "last 8 weeks"}</span>
-              </header>
-              <StackedWeeks weeks={work.velocity.weeks} keys={work.velocity.keys} names={work.velocity.names} unit="tasks"
-                ariaLabel="Tasks closed a week, by model" className="min-h-44" />
-            </section>
-          ) : null}
-          {work.workers.length > 0 ? <WorkerRows workers={work.workers} /> : null}
-        </div>
-        <FactoryModule cards={wall.data?.assets ?? []} work={snapshot.data ?? null} nowMs={now} />
-      </div>
+      <FactoryModule cards={wall.data?.assets ?? []} work={snapshot.data ?? null} nowMs={now} />
+      {weekly && (
+        <section aria-label="Velocity" className={PANEL}>
+          <header className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className={cn("m-0", eyebrowClass)}>Tasks closed each week</h2>
+            <span className="text-xs text-muted-foreground">{broken.length > 0 ? "last 8 weeks · some projects are missing" : "last 8 weeks"}</span>
+          </header>
+          <StackedWeeks weeks={work.velocity.weeks} keys={work.velocity.keys} names={work.velocity.names} unit="tasks"
+            ariaLabel="Tasks closed a week, by model" className="min-h-44" />
+        </section>
+      )}
+      {work.workers.length > 0 && <details className="rounded-panel bg-card ring-1 ring-inset ring-border">
+        <summary className="cursor-pointer rounded-panel px-5 py-4 text-sm font-semibold hover:bg-muted">
+          Model details <span className="ml-1 text-muted-foreground tabular-nums">{formatInt(work.workers.length)}</span>
+        </summary>
+        <WorkerRows workers={work.workers} className="bg-transparent ring-0 [&>h2]:sr-only" />
+      </details>}
     </>
   );
 }

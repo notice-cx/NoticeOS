@@ -238,7 +238,9 @@ export function useRulePreview({
   const { data, error } = useRuleBacktest(
     config === null ? null : { asset, ruleId, metric, config },
   );
-  if (config === null) return { state: "invalid" };
+  if (config === null) return ruleConfig(knobs, {}) === null
+    ? { state: "unavailable", message: "Replay needs both saved alert thresholds." }
+    : { state: "invalid" };
   if (data) return { state: "ready", backtest: data };
   if (error) return { state: "failed", message: previewRefusal(error) };
   return { state: "loading" };
@@ -247,7 +249,7 @@ export function useRulePreview({
 export type RuleTunePreview =
   | { state: "loading" }
   | { state: "ready"; backtest: RuleBacktest }
-  | { state: "failed"; message: string }
+  | { state: "failed" | "unavailable"; message: string }
   /** A field holds a value the detector would refuse; the field says why. */
   | { state: "invalid" };
 

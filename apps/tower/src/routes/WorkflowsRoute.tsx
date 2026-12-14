@@ -63,15 +63,15 @@ function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
 
 
 
-function NextRun({ workflow, data, showCadence = true }: { workflow: WorkflowDefinition; data: WorkflowsPayload; showCadence?: boolean }) {
+function NextRun({ now, workflow, data, showCadence = true }: { now: number; workflow: WorkflowDefinition; data: WorkflowsPayload; showCadence?: boolean }) {
   if (workflow.manualOnly) return <span className="text-xs text-muted-foreground">Manual</span>;
   const saved = scheduleFor(workflow, data.overrides ?? {});
   const active = data.runtimeFresh ? data.runtime?.jobs.find((j) => j.id === workflow.id) : undefined;
   const pending = active && (saved.enabled !== active.enabled || saved.cron !== active.cron || scheduleTimezone(saved) !== scheduleTimezone(active));
-  if (workflow.triggerKind === 'event') return <div className="space-y-1 text-xs"><span className="block">{!active ? 'Unconfirmed' : active.enabled ? 'On new alerts' : 'Delivery paused'}</span>{showCadence && <span className="block text-muted-foreground">{pending ? 'Saved change pending' : active?.enabled ? `Recovery: ${scheduleLabel(active.cron, scheduleTimezone(active))}` : '—'}</span>}</div>;
+  if (workflow.triggerKind === 'event') return <div className="space-y-1 text-xs"><span className="block">{!active ? 'Unconfirmed' : active.enabled ? 'On new alerts' : 'Delivery paused'}</span>{showCadence && <span className="block text-muted-foreground">{pending ? 'Saved change pending' : active?.enabled ? `Recovery: ${scheduleLabel(active.cron, scheduleTimezone(active), now)}` : '—'}</span>}</div>;
   return <div className="space-y-1 text-xs tabular-nums">
     <span title={active?.nextRun ? utcRunReference(active.nextRun) : undefined} className={cn('block', !active && 'text-muted-foreground')}>{!active ? 'Unconfirmed' : !active.enabled ? 'No upcoming run' : active.nextRun ? formatNextRun(active.nextRun) : 'Not scheduled'}</span>
-    {(pending || showCadence) && <span className={cn('block', pending ? 'text-warn' : 'text-muted-foreground')}>{pending ? 'Saved change pending' : active?.enabled ? scheduleLabel(active.cron, scheduleTimezone(active)) : '—'}</span>}
+    {(pending || showCadence) && <span className={cn('block', pending ? 'text-warn' : 'text-muted-foreground')}>{pending ? 'Saved change pending' : active?.enabled ? scheduleLabel(active.cron, scheduleTimezone(active), now) : '—'}</span>}
   </div>;
 }
 
@@ -155,10 +155,11 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
     {/* A failed first read is the desk's one failure state, never the read's
         own sentence. */}
     {!data ? query.isError ? <ReadFailed title={`Couldn't load ${noun}`} subject={`read:${noun}`} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} /> : <div className="py-12 text-sm text-muted-foreground">Loading workflows…</div> : <>
-      {definitions.length === 0 && !schedule ? <>
-        <WorkflowLead mark="empty" answer={data.runtimeFresh ? `No ${noun} run here yet.` : `No recorded ${noun}`}
+      {definitions.length === 0 ? <>
+        <WorkflowLead mark="empty" answer={schedule ? (data.runtimeFresh ? `No scheduled ${noun}` : 'Schedule unavailable') : data.runtimeFresh ? `No ${noun} run here yet.` : `No recorded ${noun}`}
           detail={system ? 'Background operations collect reports and check your products.' : 'Workflows run repeated checks and report the results.'}
-          action={!system && installedWorkflows(data).some(workflow => workflow.surface === 'system') &&
+          action={schedule ? <Button asChild className="min-h-11" variant="outline"><Link to={`${base}${suffix}`}>View activity</Link></Button>
+            : !system && installedWorkflows(data).some(workflow => workflow.surface === 'system') &&
             <Button asChild className="min-h-11" variant="outline">
               <Link to={workflowBasePath('system')}>Background operations <ArrowUpRight aria-hidden /></Link>
             </Button>} />
@@ -202,13 +203,9 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link to={`${base}/${workflow.id}`} className="inline-flex min-h-7 items-center gap-2 text-sm font-semibold max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"><GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{workflow.label}</Link>{workflow.source && <Badge variant="outline" className="font-normal">{workflow.source}</Badge>}</div>
                 {!schedule && <WorkflowStateLabel state={state} />}
                 {schedule && workflow.triggerKind === 'event' ? <div className="text-sm text-muted-foreground">Event-triggered delivery</div> : schedule ? <WorkflowScheduleTimeline timezone={data.runtime?.jobs.find((j) => j.id === workflow.id)?.timezone} cron={data.runtime?.jobs.find((j) => j.id === workflow.id)?.cron ?? workflow.cron} enabled={Boolean(data.runtimeFresh && data.runtime?.jobs.find((j) => j.id === workflow.id)?.enabled)} now={now} name={workflow.label} /> : <div className="min-w-0"><WorkflowActivity history={summary.history} name={workflow.label} /><p className="text-xs text-muted-foreground tabular-nums">{summary.latest ? <Link to={`${base}/${workflow.id}?run=${encodeURIComponent(summary.latest.id)}`} title={utcRunReference(summary.latest.startedAt)} className="underline-offset-4 hover:underline"><time dateTime={summary.latest.startedAt}>{workflowRunAge(summary.latest.startedAt, now)}</time></Link> : 'No recorded runs'}</p></div>}
-                <NextRun workflow={workflow} data={data} />
+                <NextRun now={now} workflow={workflow} data={data} />
               </div>)}</div></section>)}
-              {/* Nothing installed here is not a filter result: say so, and
-                  lead to the operations that do run. */}
-              {!rows.length && (definitions.length ? <p className="p-8 text-center text-sm text-muted-foreground">No {noun} match these filters.</p>
-                : <div className="flex flex-col items-center gap-2 p-8 text-sm"><p className="text-muted-foreground">No {noun} run here yet.</p>
-                  {!system && installedWorkflows(data).some((workflow) => workflow.surface === 'system') && <Link className="inline-flex min-h-8 items-center gap-1 font-medium underline underline-offset-4" to={workflowBasePath('system')}>Background operations <ArrowUpRight className="size-3.5" aria-hidden /></Link>}</div>)}
+              {!rows.length && <p className="p-8 text-center text-sm text-muted-foreground">No {noun} match these filters.</p>}
             </div>
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">{rows.length} of {definitions.length} {noun}</p>
@@ -322,7 +319,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
       {id === 'backup' && <BackupRunDetails run={selected} captured={data.backup} pending={query.isPlaceholderData || Boolean(defaultRun && !runId)} />}
       {!definition.manualOnly ? <RunSettings collapsed={failed} expanded={Boolean(editing)}>
       <div className="flex flex-wrap items-start justify-between gap-4 border-y border-border py-4">
-        <div className="flex flex-wrap gap-x-10 gap-y-3"><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Recovery check · Local time' : 'Schedule · Local time'}</p><p className="text-sm font-medium tabular-nums">{saved?.enabled ? scheduleLabel(saved.cron, scheduleTimezone(saved)) : 'Paused'}</p></div><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Trigger' : 'Next execution'}</p><NextRun workflow={definition} data={data} showCadence={false} /></div><div><p className="mb-1 text-xs text-muted-foreground">Category</p><p className="text-sm">{definition.group}</p></div></div>
+        <div className="flex flex-wrap gap-x-10 gap-y-3"><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Recovery check · Local time' : 'Schedule · Local time'}</p><p className="text-sm font-medium tabular-nums">{saved?.enabled ? scheduleLabel(saved.cron, scheduleTimezone(saved), now) : 'Paused'}</p></div><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Trigger' : 'Next execution'}</p><NextRun now={now} workflow={definition} data={data} showCadence={false} /></div><div><p className="mb-1 text-xs text-muted-foreground">Category</p><p className="text-sm">{definition.group}</p></div></div>
         {/* A collection's schedule is edited with the collection: on the
             Manage panel of a connection that feeds it, or in Settings → Data
             collection for one no connection feeds (`scheduleHref`). This page

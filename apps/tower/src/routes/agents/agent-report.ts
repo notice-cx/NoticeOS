@@ -10,11 +10,11 @@ export function shippedOf(work: AgentStats): number | null {
 
 /** The week's outcome and the week before's: changes shipped where the task
  * source records merges, else tasks closed. */
-export function agentOutcome(work: AgentStats): { count: number; before: number; noun: [string, string] } {
+export function agentOutcome(work: AgentStats): { count: number; before: number | null; noun: [string, string] } {
   const shipped = shippedOf(work);
   return shipped === null
     ? { count: work.week, before: work.lastWeek, noun: ['task closed', 'tasks closed'] }
-    : { count: shipped, before: work.shippedLastWeek ?? 0, noun: ['change shipped', 'changes shipped'] };
+    : { count: shipped, before: work.shippedLastWeek ?? null, noun: ['change shipped', 'changes shipped'] };
 }
 
 export function agentReport(work: AgentStats): { answer: string; figures: AnswerFigure[] } {

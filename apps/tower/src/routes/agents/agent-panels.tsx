@@ -16,8 +16,8 @@ export function WorkerRows({ workers, className }: { workers: readonly ModelStat
   // An Ntasks older than the shipped counts leaves the field out.
   const shipped = workers.some(worker => (worker.shipped ?? null) !== null);
   return (
-    <section aria-label="Who's working" data-agent-rows="" className={cn(PANEL, className)}>
-      <h2 className={cn("m-0", eyebrowClass)}>Who's working</h2>
+    <section aria-label="Work by model" data-agent-rows="" className={cn(PANEL, className)}>
+      <h2 className={cn("m-0", eyebrowClass)}>Work by model</h2>
       {workers.length === 0 ? <EmptyState size="sm" title="No work in progress or closed in the last 7 days" /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm max-sm:table-fixed">

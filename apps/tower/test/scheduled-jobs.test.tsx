@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, cleanup } from './render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScheduleEditor } from '@/routes/workflows/ScheduleEditor';
+import { ObservationTime } from '@/hooks/useNow';
+import { formatClock } from '@shared/scheduled-jobs';
 import { SCHEDULED_JOBS, type ScheduledJobsPayload, type ScheduleStatus } from '@shared/scheduled-jobs';
 import { handleScheduledJobsRequest } from '../vite/scheduled-jobs-lane';
 
@@ -29,6 +31,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); client.clear(); vi.unstubAllGlobals(); });
 
 describe('scheduled job editing', () => {
+  it('uses the observation date for the local time and next run across time zones', () => {
+    const schedule = { backup: { enabled: true, cron: '0 4 * * *', timezone: 'America/Los_Angeles' } };
+    const { container } = mount(<ObservationTime.Provider value={Date.parse('2026-10-16T12:00:00Z')}>
+      <ScheduleEditor job={backup} overrides={schedule} writable onClose={() => {}} />
+    </ObservationTime.Provider>);
+    const next = '2026-10-17T11:00:00.000Z';
+    expect(screen.getByLabelText(/^Local time/)).toHaveValue(formatClock(next));
+    expect(container.querySelector('time')).toHaveAttribute('datetime', next);
+    expect(mock.save).not.toHaveBeenCalled();
+  });
+
   it('saves the first weekly schedule through the guarded document insert and offers exact Undo', async () => {
     const close = vi.fn();
     mount(<ScheduleEditor job={backup} overrides={null} writable onClose={close} />);

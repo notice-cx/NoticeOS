@@ -243,6 +243,14 @@ describe('workflow operating surface', () => {
     expect(screen.getByRole('link', { name: 'Search accessibility checks' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
   });
+  it.each(['/workflows', '/health/operations'])('keeps the way back to activity without controls for an empty %s schedule', async base => {
+    data.runtime = { ...data.runtime!, onlyListedJobs: true, registeredJobs: [], jobs: [] };
+    mount(`${base}/schedule?q=reports`);
+    expect(await screen.findByRole('link', { name: 'View activity' })).toHaveAttribute('href', `${base}?q=reports`);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
   it('renders a confirmed schedule timeline with neutral future executions', async () => {
     mount('/health/operations/schedule');
     const timeline = await screen.findByLabelText('Backups: next 24 hours');

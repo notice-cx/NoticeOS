@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readAgentStats, type ModelStats } from '@noticeos/contract/agent-stats';
+import { BrowserRuntimeProvider } from '@/lib/browser-context';
+import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { ConnectedAgentWork } from '@/routes/agents/ConnectedAgentWork';
+import { item, project, NOW_ISO, NOW_MS } from './tasks-next-fixtures';
 import type { WorkItem, WorkProject } from '@shared/work';
 import { AgentsRoute } from '@/routes/AgentsRoute';
 import type { AssetCard } from '@shared/wall';
@@ -83,12 +86,60 @@ it('leads with changes shipped against the 7 days before, and falls back to task
   const answer = () => page.container.querySelector('[data-agents-answer]')!;
   expect(answer()).toHaveTextContent(/^3 /u);
   expect(answer()).toHaveTextContent('(1)');
+  stats.work.shippedLastWeek = null;
+  page.rerender(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  expect(answer()).not.toHaveTextContent('previous week');
   // An Ntasks older than the shipped counts answers none of them.
   const { shipped: _shipped, shippedLastWeek: _before, ...older } = stats.work;
   state.read.mockReturnValue({ ...stats, work: older });
   page.rerender(<MemoryRouter><AgentsRoute /></MemoryRouter>);
   expect(answer()).toHaveTextContent(/^12 /u);
   expect(answer()).toHaveTextContent('(4)');
+});
+
+it('limits sample history to the known week and offers model details on demand', () => {
+  const stats = empty();
+  stats.work.week = 3;
+  stats.work.workers = [row()];
+  stats.work.velocity.weeks.at(-1)!.total = 3;
+  state.read.mockReturnValue(stats);
+  const runtime = createBrowserRuntime({ mode: 'demo', workspaceId: crypto.randomUUID(), clientGeneration: 1 },
+    { origin: location.origin, fetch: vi.fn(), sendAnswer: async () => {} });
+  const page = render(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Example' }}>
+    <MemoryRouter><AgentsRoute /></MemoryRouter>
+  </BrowserRuntimeProvider>);
+  try {
+    const report = page.container.querySelector('[data-agents-answer]');
+    expect(report).toHaveTextContent(/^3 /);
+    expect(report).not.toHaveTextContent('previous week');
+    expect(screen.queryByRole('region', { name: 'Velocity' })).toBeNull();
+    const models = page.container.querySelector('[data-agent-rows]')!;
+    expect(models).not.toBeVisible();
+    fireEvent.click(screen.getByText('Model details'));
+    expect(models).toBeVisible();
+  } finally { page.unmount(); runtime.retire(); }
+});
+
+it('groups an agent across products with active work ahead of decisions holding other tasks', () => {
+  const waiting = item({ id: 'me-request' });
+  const held = item({ id: 'me-task', assignee: 'agent:Codex', status: 'blocked', dependencies: [{ id: waiting.id, type: 'blocks' }] });
+  const working = item({ id: 'pi-task', assignee: 'agent:Codex', status: 'in_progress', title: 'Check the export' });
+  const projects = [
+    project({ blocked: [held], waiting: [waiting] }),
+    project({ asset: 'pine.example', name: 'Pine', inProgress: [working] }),
+  ];
+  const board = () => <MemoryRouter><ConnectedAgentWork nowMs={NOW_MS} work={{ capturedAt: NOW_ISO, projects }} failed={false} /></MemoryRouter>;
+  const page = render(board());
+  const agent = within(screen.getByRole('article', { name: 'Codex' }));
+  expect(agent.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+    '/tasks/pi-task?project=pine.example', '/tasks/me-task?project=meadow.example', '/tasks/me-request?project=meadow.example',
+  ]);
+  expect(agent.getByRole('link', { name: /Check the export/ })).toHaveTextContent('In progress');
+  projects[1]!.inProgress = Array.from({ length: 5 }, (_, i) => ({ ...working, id: 'pi-' + i }));
+  page.rerender(board());
+  expect(agent.getByRole('link', { name: 'Review decision' })).toBeVisible();
+  fireEvent.click(agent.getByText('View 2 more tasks'));
+  expect(agent.getAllByRole('link')).toHaveLength(7);
 });
 
 it('places model activity and measured work outcomes on the Agents report', () => {

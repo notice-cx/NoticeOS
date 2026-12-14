@@ -29,6 +29,7 @@ import type {
 } from "@shared/settings";
 import { localTimezone, localTimezoneLabel, settingsCollections } from "@shared/scheduled-jobs";
 import { installationCommand, updateState, type InstallationFacts } from "@shared/installation";
+import type { IntegrationAssetRef } from "@shared/integrations";
 import type { AssetCard } from "@shared/wall";
 import { CollectionEditor } from "@/components/CollectionEditor";
 import { CountdownEditor, CountdownWidget } from "@/components/DashboardWidgets";
@@ -583,28 +584,6 @@ function AlertRulesSection({ settings }: { settings: SettingsPayload }) {
 
   return (
     <>
-      {/* The evidence leads the fields it is about, exactly as it does in the
-          panel these same three settings open from an alert row. */}
-      <SettingsPanel title="Replay">
-        {assets.length === 0 ? (
-          <p
-            className="flex items-center gap-1.5 text-xs text-muted-foreground"
-            data-alert-rule-preview-empty
-          >
-            <CircleDashed className="size-3.5 shrink-0" aria-hidden />
-            No reports to replay yet
-          </p>
-        ) : (
-          <AlertRulePreview
-            assets={assets}
-            knobs={backtestableKnobs(alertRules.knobs)}
-            drafts={drafts}
-          />
-        )}
-      </SettingsPanel>
-
-      <AlertRuleRecord />
-
       {alertRules.knobs.length === 0 ? null : (
         <SettingsPanel
           title="Thresholds"
@@ -634,6 +613,26 @@ function AlertRulesSection({ settings }: { settings: SettingsPayload }) {
           ))}
         </SettingsPanel>
       )}
+
+      <SettingsPanel title="Replay">
+        {assets.length === 0 ? (
+          <p
+            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            data-alert-rule-preview-empty
+          >
+            <CircleDashed className="size-3.5 shrink-0" aria-hidden />
+            No reports to replay yet
+          </p>
+        ) : (
+          <AlertRulePreview
+            assets={assets}
+            knobs={backtestableKnobs(alertRules.knobs)}
+            drafts={drafts}
+          />
+        )}
+      </SettingsPanel>
+
+      <AlertRuleRecord />
     </>
   );
 }
@@ -734,6 +733,7 @@ function AlertRulePreview({
     drafts,
   });
 
+  if (preview.state === "unavailable") return <RulePreview preview={preview} />;
   return (
     <div className="flex flex-col gap-2" data-alert-rule-preview>
       <div role="group" aria-label="Replay against" className="flex flex-wrap items-center gap-1">
@@ -787,7 +787,7 @@ function AlertRulePreview({
       <RulePreview preview={preview} />
 
       {/* The values the strip above is a picture OF. Without it the reader has
-          to trust that the fields below are what was replayed — and after one
+          to trust that the fields above are what was replayed — and after one
           edit and no Save, they would be trusting the wrong ones. That the
           settings judge every site is the Thresholds panel's "All sites" chip. */}
       <p className="text-[11px] leading-snug text-muted-foreground" data-replay-caption>
@@ -891,6 +891,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
   const historyWindow = byKey.get("panel-refresh-window");
   const { knobs } = collection;
   const [zone] = useState(localTimezone);
+  const now = useNow(60_000);
   const iconsOf = useSiteIcons();
 
   return (
@@ -903,7 +904,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
           one editor is (`scheduleHref`). */}
       <SettingsPanel
         title="Schedule"
-        caption={`Local time · ${localTimezoneLabel(Date.now(), zone)}`}
+        caption={`Local time · ${localTimezoneLabel(now, zone)}`}
         aside={writable ? undefined : <PanelLock data-schedules-locked />}
       >
         {/* The rows sit on the panel's own rhythm: no extra gap under the
@@ -1091,8 +1092,7 @@ function EntitiesSection({ settings }: { settings: SettingsPayload }) {
   const { entities } = settings;
   const { data: matrix } = useIntegrations();
   const { writable } = useConfigWritable();
-  const known = (matrix?.assets ?? []).map((asset) => asset.id);
-  const unowned = known.filter((id) => entityOfAsset(entities.rows, id) === null);
+  const products = new Map(matrix?.assets.map((asset) => [asset.id, asset]));
 
   return (
     <>
@@ -1110,7 +1110,7 @@ function EntitiesSection({ settings }: { settings: SettingsPayload }) {
           commit="auto"
         />
       </SettingsPanel>
-      <EntityOwnership rows={entities.rows} unowned={unowned} />
+      <EntityOwnership rows={entities.rows} products={products} />
     </>
   );
 }
@@ -1124,24 +1124,25 @@ function EntitiesSection({ settings }: { settings: SettingsPayload }) {
  */
 function EntityOwnership({
   rows,
-  unowned,
+  products,
 }: {
   rows: EntityRow[];
-  unowned: string[];
+  products: ReadonlyMap<string, IntegrationAssetRef>;
 }) {
+  const unowned = [...products.keys()].filter((id) => !products.get(id)?.isOs && entityOfAsset(rows, id) === null);
   if (rows.length === 0 && unowned.length === 0) return null;
   return (
     <SettingsPanel title="Products by owner" data-entity-ownership={rows.length}>
       <div className="flex flex-col gap-2">
         {rows.map((row) => {
-          const owned = entityAssets(row);
+          const owned = entityAssets(row).filter((id) => !products.get(id)?.isOs);
           return (
             <div key={row.slug} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               <span className="font-medium text-foreground">{row.name}</span>
               {owned.length === 0 ? (
                 <span className="text-muted-foreground">has no products yet</span>
               ) : (
-                <AssetLinks ids={owned} />
+                <AssetLinks ids={owned} products={products} />
               )}
             </div>
           );
@@ -1153,7 +1154,7 @@ function EntityOwnership({
         {unowned.length > 0 ? (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-entity-unowned={unowned.length}>
             <StateChip tone="caution" label="No owner" subject="entity:unowned" />
-            <AssetLinks ids={unowned} />
+            <AssetLinks ids={unowned} products={products} />
           </div>
         ) : null}
       </div>
@@ -1162,7 +1163,7 @@ function EntityOwnership({
 }
 
 /** The assets on one line, each a link to the Identity card that changes it. */
-function AssetLinks({ ids }: { ids: string[] }) {
+function AssetLinks({ ids, products }: { ids: string[]; products: ReadonlyMap<string, IntegrationAssetRef> }) {
   const iconsOf = useSiteIcons();
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1172,8 +1173,8 @@ function AssetLinks({ ids }: { ids: string[] }) {
           to={`/assets/${encodeURIComponent(id)}/settings`}
           className="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
         >
-          <PropertyFavicon domain={id} icons={iconsOf(id)} displayName={id} />
-          {id}
+          <PropertyFavicon domain={id} icons={iconsOf(id)} displayName={products.get(id)?.displayName || id} />
+          <span className="wrap-anywhere">{products.get(id)?.displayName || id}</span>
         </Link>
       ))}
     </span>
