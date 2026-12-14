@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates
     && gcc -O2 -DSQLITE_THREADSAFE=1 -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE \
        /tmp/sqlite-autoconf-3530400/shell.c /tmp/sqlite-autoconf-3530400/sqlite3.c -o /usr/local/bin/sqlite3 -ldl -lpthread -lm \
     && sqlite3 --version
-FROM node:26.13.0-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68
+FROM node:26.13.0-bookworm-slim@sha256:add5c17c14752c54d2f3d519ec46a3815684d41c33f198bcb09fb998f7dcbf68 AS installed
 ARG TARGETARCH
 COPY --from=sqlite-build /usr/local/bin/sqlite3 /usr/local/bin/sqlite3
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates curl git lsof \
@@ -41,8 +41,22 @@ COPY . .
 # The built app a production installation serves (apps/tower/vite/built-client.ts),
 # built before /state exists so the build reads the image's defaults only.
 RUN pnpm install --frozen-lockfile \
-    && pnpm --filter @noticeos/tower run build \
-    && DO_NOT_TRACK=1 WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false node scripts/hosted-demo-build.mjs --out /opt/noticeos/customer-artifacts --profile hosted \
+    && pnpm --filter @noticeos/tower run build
+
+# Query only a throwaway sample database. Its server, files and credentials
+# stay in the build stage. Package just the generated public reads.
+FROM postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722 AS sample
+COPY --from=installed /usr/local/bin/node /usr/local/bin/node
+COPY --from=installed /usr/lib/*-linux-gnu/libatomic.so.1* /usr/local/lib/
+ENV LD_LIBRARY_PATH=/usr/local/lib
+WORKDIR /opt/noticeos
+USER postgres
+RUN --network=none --mount=type=bind,from=installed,source=/opt/noticeos,target=/opt/noticeos \
+    node scripts/build-demo-reads.mjs /tmp/sample-reports.json
+
+FROM installed
+COPY --from=sample /tmp/sample-reports.json /opt/noticeos/apps/tower/public/assets/sample-reports.json
+RUN DO_NOT_TRACK=1 WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false node scripts/hosted-demo-build.mjs --out /opt/noticeos/customer-artifacts --profile hosted \
     && rm -r customer-artifacts/build-config \
     && chmod -R a+rX customer-artifacts \
     && chmod 644 node_modules/.pnpm-workspace-state-v1.json \

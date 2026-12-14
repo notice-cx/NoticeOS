@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { CLUSTER_MARKER, LOOPBACK_HBA, openThrowaway } from './postgres-dev.mjs';
+import { CLUSTER_MARKER, LOOPBACK_HBA, openThrowaway, DEVELOPMENT, DEV_DATABASE, PROFILE_SETTING, findPostgres, withDisposablePostgres } from './postgres-dev.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
 import { applyMigrations, bootstrapWorkspace, frozenMigrationProblems, migrationStatus, readMigrations } from './postgres-migrate.mjs';
 import { readFrozenMarker } from './postgres-apply.mjs';
@@ -41,6 +41,30 @@ export function developmentRefusal(plan) {
   return null;
 }
 
+function frozenSchema(root) {
+  const dir = path.join(root, 'db', 'postgres', 'migrations');
+  const frozen = readFrozenMarker(path.join(root, 'db', 'postgres', 'frozen-migrations.sha256'));
+  if (frozenMigrationProblems(frozen, { dir }).length || frozen.split('\n').filter(line => line.trim()).length !== readMigrations(dir).length) {
+    throw new Error('development startup requires the complete committed frozen migration set.');
+  }
+  return dir;
+}
+
+/** Only the freshly allocated socket and its restricted app login leave this
+ * initializer. Callers cannot supply a database, migration directory or port. */
+export async function withSampleWorkspace(workspaceId, run) {
+  const tools = findPostgres();
+  if (tools?.major !== 18) throw new Error('The demo artifact requires PostgreSQL 18.');
+  const dir = frozenSchema(path.resolve(import.meta.dirname, '..'));
+  return withDisposablePostgres(async dev => {
+    applyMigrations(dev, { dir });
+    bootstrapWorkspace(dev, { slug: 'demo', workspaceId, dir });
+    dev.run('ALTER ROLE noticeos_app LOGIN;\n');
+    const address = `postgresql:///${DEV_DATABASE}?user=noticeos_app&host=${encodeURIComponent(dev.socketDir)}&port=5432&sslmode=disable&options=-c%20TimeZone%3DUTC`;
+    return run({ address, root: dev.root, developmentProfile: { setting: PROFILE_SETTING, value: DEVELOPMENT } });
+  }, { ...tools, ipcs: null, ipcrm: null, segmentsFile: null });
+}
+
 /** Hosted mode reopens its own cluster. Standalone removes its data on close. */
 export function openDevelopmentStart(plan, { profile = 'standalone', tools } = {}) {
   const refusal = developmentRefusal(plan);
@@ -49,11 +73,7 @@ export function openDevelopmentStart(plan, { profile = 'standalone', tools } = {
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || MANAGED_START_PORTS.includes(port)) {
     throw new Error('the development Postgres port (--port + 2) is invalid or reserved.');
   }
-  const dir = path.join(plan.root, 'db', 'postgres', 'migrations');
-  const frozen = readFrozenMarker(path.join(plan.root, 'db', 'postgres', 'frozen-migrations.sha256'));
-  if (frozenMigrationProblems(frozen, { dir }).length || frozen.split('\n').filter(line => line.trim()).length !== readMigrations(dir).length) {
-    throw new Error('development startup requires the complete committed frozen migration set.');
-  }
+  const dir = frozenSchema(plan.root);
   const hosted = profile === 'hosted';
   const state = path.join(plan.home, '.local');
   const customer = path.join(state, 'customer');
