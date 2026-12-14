@@ -137,7 +137,7 @@ it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i a
   try {
     await elapsed(100);
     expect(screen.getByRole('heading', { name: 'Home' })).toBeVisible();
-    expect(screen.getByText('Private decision before action')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Private decision before action' })).toBeVisible();
     expect(ui.container.querySelector('[data-app-sidebar]')).not.toBeNull();
     expect(ui.container.querySelector('[data-nav-alarm]')).toHaveAttribute('data-nav-alarm', 'warn');
     expect(ui.container.querySelector('[data-health-snapshot] time')).toHaveAttribute('datetime', initialTime);
@@ -166,7 +166,8 @@ it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i a
     if (sites === 1) {
       fireEvent.click(screen.getByRole('button', { name: 'File fixture task' }));
       await elapsed(100);
-      expect(screen.getByText('Task after action')).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Task after action' })).toBeVisible();
+      expect(screen.queryByText('Private decision before action')).toBeNull();
       expect(f.count(work)).toBe(3);
       expect(f.count(detail)).toBe(3);
     }
@@ -179,7 +180,7 @@ it('drops only refused Home data when the same workspace returns without access 
   const ui = home(f);
   try {
     await elapsed(100);
-    expect(screen.getByText('Private decision before action')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Private decision before action' })).toBeVisible();
     expect(ui.container.querySelector('[data-overview-numbers]')).not.toBeNull();
     focusManager.setFocused(false);
     await elapsed(windowMs);
