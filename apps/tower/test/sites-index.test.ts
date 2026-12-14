@@ -113,6 +113,16 @@ describe("the Assets rows", () => {
     expect(siteLines([card({ id: "b.example" })], PORTFOLIO, [], NO_READS, NOW)[0]!.row.peopleLatest).toBeNull();
   });
 
+  it("matches signed-in activity to the settled visitor day without filling gaps", () => {
+    const series = [{ t: "2026-08-09", v: 77 }, { t: "2026-08-10", v: 5 }];
+    const row = (signedInUsers: typeof series) => siteLines([
+      card({ id: "a.example", activeUsers: { ...people(3, 0), series }, signedInUsers }),
+    ], PORTFOLIO, [], NO_READS, NOW)[0]!.row;
+    const zero = { t: "2026-08-09", v: 0 };
+    expect(row([zero, series[1]!])).toMatchObject({ peopleLatest: 77, signedIn: zero });
+    expect(row([{ t: "2026-08-08", v: 11 }, series[1]!]).signedIn).toBeUndefined();
+  });
+
   it("colours only the two problem words", () => {
     const lines = siteLines(
       [card({ id: "off.example", openError: 1 }), card({ id: "risk.example" }), card({ id: "young.example", status: "onboarding" }), card({ id: "calm.example" })],

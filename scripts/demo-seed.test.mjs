@@ -249,6 +249,10 @@ test('hosted reports, money and task history use the same two products', () => {
   assert.notEqual(hosted.manifest.workspaceId, full.manifest.workspaceId);
   const products = hosted.assets.filter(asset => !asset.isOs).map(asset => asset.id);
   assert.deepEqual(products, ['trailnotes.example', 'pinwell.example']);
+  const accounts = hosted.pulses.filter(p => p.metrics.signed_in_users);
+  assert.ok(accounts.length > 28);
+  assert.ok(accounts.every(p => p.asset === 'pinwell.example' && p.capabilities.includes('signed_in_users')
+    && p.metrics.source_saves && p.metrics.signed_in_users.last24h > 0));
   const system = hosted.assets.find(asset => asset.isOs);
   assert.ok(system);
   const allowed = new Set([...products, system.id]);

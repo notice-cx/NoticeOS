@@ -181,14 +181,16 @@ async function rehearse(link, cluster, app, beforeDemo) {
     });
     await publicPage.getByRole('link', { name: 'Explore the demo' }).click();
     await publicPage.waitForURL(home);
-    const decision = tab => tab.locator('a[href^="/demo/tasks/tn-map1"]').first();
-    await decision(publicPage).waitFor();
+    const welcome = tab => tab.getByRole('dialog', { name: 'Welcome to Notice', exact: true });
+    const decision = tab => tab.getByRole('link', { name: 'Review decision', exact: true });
+    await welcome(publicPage).waitFor();
     for (const path of ['p/state', 'p/example/pinwell', 'p/state?workspace=east']) {
       assert.equal((await get(visitor, path)).status(), 403);
     }
     const other = await visitor.newPage();
+    await other.setViewportSize({ width: 390, height: 844 });
     await other.goto(home);
-    await decision(other).waitFor();
+    await welcome(other).waitFor();
     const answer = async (tab, option) => {
       await tab.getByRole('radio', { name: option }).click();
       await tab.getByRole('button', { name: 'Answer', exact: true }).click();
@@ -197,10 +199,23 @@ async function rehearse(link, cluster, app, beforeDemo) {
     };
     const started = tab => tab.locator('a[href^="/demo/tasks/tn-test"]').filter({ hasText: 'In progress' });
     async function tour(tab, restart) {
+      const intro = welcome(tab);
       const guide = tab.getByRole('region', { name: 'Demo tour', exact: true });
       const press = (name, scope = guide) => scope.getByRole('button', { name, exact: true }).click();
-      if (restart) await press('Skip tour', tab);
-      await press(restart ? 'Take a tour' : 'Start tour', tab);
+      const explanation = await intro.innerText();
+      assert.match(explanation, /Trail Notes/u);
+      assert.match(explanation, /Pinwell/u);
+      await press(restart ? 'Explore on my own' : 'Start tour', intro);
+      await intro.waitFor({ state: 'hidden' });
+      if (restart) {
+        await decision(tab).waitFor();
+        assert.equal(await guide.isVisible(), false);
+        await tab.reload();
+        await tab.getByRole('button', { name: 'Take a tour', exact: true }).waitFor();
+        assert.equal(await intro.isVisible(), false);
+        assert.equal(await guide.isVisible(), false);
+        await press('Take a tour', tab);
+      }
       await guide.waitFor();
       if (restart) {
         await press('Open navigation', tab);
@@ -221,8 +236,11 @@ async function rehearse(link, cluster, app, beforeDemo) {
         await choice.waitFor();
         await press('Back');
         await tab.waitForURL(home);
+        await tab.reload();
+        await guide.waitFor();
+        assert.equal(await intro.isVisible(), false);
       }
-      await tab.getByRole('link', { name: 'Review decision', exact: true }).click();
+      await decision(tab).click();
       await tab.waitForURL(task);
       await choice.waitFor();
       await press('Next');
@@ -242,8 +260,6 @@ async function rehearse(link, cluster, app, beforeDemo) {
     await started(publicPage).waitFor();
     await publicPage.reload();
     await started(publicPage).waitFor();
-    await other.setViewportSize({ width: 390, height: 844 });
-    await other.reload();
     await tour(other, true);
     await answer(other, /Keep directions first/u);
     await other.goto(home + '/agents');
@@ -256,7 +272,11 @@ async function rehearse(link, cluster, app, beforeDemo) {
     await other.locator('a[href*="/tasks/pw-help"]').first().waitFor();
     await other.getByRole('button', { name: 'Reset demo' }).click();
     await other.getByRole('button', { name: 'Reset now' }).click();
+    await other.waitForURL(home);
+    await welcome(other).getByRole('button', { name: 'Explore on my own', exact: true }).click();
+    await welcome(other).waitFor({ state: 'hidden' });
     await decision(other).waitFor();
+    assert.equal(await decision(other).getAttribute('href'), '/demo/tasks/tn-map1?project=trailnotes.example');
     await publicPage.reload();
     await started(publicPage).waitFor();
     assert.deepEqual(escaped, []);

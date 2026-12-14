@@ -706,7 +706,19 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC', 
       total += row.events;
       if (row.pulseMissing) return;
       const recent = rows.slice(Math.max(0, i - 6), i + 1);
-      pulses.push({ asset: asset.id, date: row.date, generatedAt: `${row.date}T23:30:00.000Z`, capabilities: [asset.event!], metrics: { [asset.event!]: { last24h: row.events, avg7d: recent.reduce((sum, r) => sum + r.events, 0) / recent.length, total } } });
+      const metrics: DemoPulse['metrics'] = {
+        [asset.event!]: { last24h: row.events, avg7d: recent.reduce((sum, r) => sum + r.events, 0) / recent.length, total },
+      };
+      // Pinwell reports distinct active accounts separately from web traffic.
+      // Returning accounts count once per day and only once in the lifetime total.
+      if (portfolio === 'hosted' && asset.prefix === 'pw') {
+        const accounts = (date: string) => 128 + Math.floor(draw(seed, `pinwell/${date}/accounts`) * 40);
+        metrics.signed_in_users = {
+          last24h: accounts(row.date), avg7d: recent.reduce((sum, day) => sum + accounts(day.date), 0) / recent.length,
+          total: 980 + 4 * i,
+        };
+      }
+      pulses.push({ asset: asset.id, date: row.date, generatedAt: `${row.date}T23:30:00.000Z`, capabilities: Object.keys(metrics), metrics });
     });
   }
   // Each reporting site's weekly measurement over its whole history, and the

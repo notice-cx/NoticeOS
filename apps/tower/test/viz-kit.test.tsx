@@ -274,7 +274,7 @@ describe("PortfolioRows", () => {
     );
     const dates = [...container.querySelectorAll("[data-portfolio-dates]")].map((el) => el.textContent);
     expect(dates[0]).toBe("Aug 26Sep 22");
-    expect(screen.getAllByRole("img", { name: "Lantern Works: people a day, Aug 26 to Sep 22" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("img", { name: "Lantern Works: daily visitors, Aug 26 to Sep 22" }).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Down less than 0.1% from the same day last week")).toHaveTextContent("<0.1%");
     expect(screen.getAllByLabelText("Unchanged from the same day last week")[0]).toHaveTextContent("0%");
     expect(screen.getByText("1 of 3 data sources live; Bing failing, Uptime late")).toBeTruthy();

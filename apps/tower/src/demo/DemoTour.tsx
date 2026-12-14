@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Route, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useWork } from '@/hooks/useWork';
+import { ProductCover } from '@/components/ProductCover';
 import { TourTip } from './TourTip';
 
 const visits = ['/', '/tasks/tn-map1?project=trailnotes.example', '/agents', '/tasks/pw-help?project=pinwell.example'];
@@ -49,13 +50,45 @@ export function DemoTour({ paused }: { paused: boolean }) {
 
   if (active) return <Walkthrough checking={checking} step={step} end={end} go={go} />;
   const resume = typeof visit === 'number';
-  return <div className="flex items-center gap-1">
-    {offer && <span className="mr-2 hidden font-medium text-foreground lg:inline">See a decision in action</span>}
-    <Button ref={launch} size="sm" variant={offer ? 'default' : 'outline'} onClick={() => go(resume ? visit : 0)}>
-      <Route aria-hidden />{offer ? 'Start tour' : resume ? 'Resume tour' : 'Take a tour'}
-    </Button>
-    {offer && <Button size="sm" variant="ghost" onClick={end}>Skip tour</Button>}
-  </div>;
+  if (offer) return <Welcome start={() => go(0)} explore={end} />;
+  return <Button ref={launch} size="sm" variant="outline" onClick={() => go(resume ? visit : 0)}>
+    <Route aria-hidden />{resume ? 'Resume tour' : 'Take a tour'}
+  </Button>;
+}
+
+function Welcome({ start, explore }: { start: () => void; explore: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
+  return <dialog ref={dialog} aria-labelledby="demo-welcome" aria-describedby="demo-intro" onCancel={explore}
+    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(39rem,calc(100vw-2rem))] max-w-none overflow-auto overscroll-contain rounded-panel border bg-card p-4 min-[360px]:p-5 text-foreground shadow-pop backdrop:bg-black/55 backdrop:backdrop-blur-sm sm:p-8">
+    <h1 id="demo-welcome" className="pr-7 text-2xl font-semibold tracking-tight sm:text-3xl">Welcome to Notice</h1>
+    <p id="demo-intro" className="mt-2 text-sm leading-relaxed text-secondary-foreground sm:text-base">
+      Run two products with AI agents. See how a decision changes their work in four steps.
+    </p>
+    <div className="my-4 grid gap-3 sm:my-6 sm:grid-cols-2 sm:gap-4">
+      {([
+        ['trailnotes.example', 'Trail Notes', 'A hiking guide lost visitors. Should the map come first?'],
+        ['pinwell.example', 'Pinwell', 'A research library has a broken link. Should the agent fix it?'],
+      ] as const).map(([id, name, summary]) => <div key={id} className="grid grid-cols-[5rem_1fr] items-center gap-3 sm:block">
+        <ProductCover id={id} name={name} className="h-full rounded-control sm:h-32 sm:rounded-panel" />
+        <div className="sm:mt-3">
+          <h2 className="text-base font-semibold tracking-tight">{name}</h2>
+          <p className="mt-1 text-sm leading-5 text-secondary-foreground">{summary}</p>
+        </div>
+      </div>)}
+    </div>
+    <p className="mb-3 text-xs text-muted-foreground">Sample data and simulated agents. Your choices stay in this tab.</p>
+    <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row-reverse sm:justify-between">
+      <Button onClick={start} className="sm:h-11 sm:px-5">Start tour <ArrowRight aria-hidden /></Button>
+      <Button variant="ghost" onClick={explore} className="sm:h-11">Explore on my own</Button>
+    </div>
+    <Button onClick={explore} variant="ghost" size="icon" className="absolute right-2 top-2 sm:right-4 sm:top-4" aria-label="Close welcome"><X aria-hidden /></Button>
+  </dialog>;
 }
 
 function Walkthrough({ step, end, go, checking }: { checking: boolean; step: number; end: () => void; go: (index: number) => void }) {

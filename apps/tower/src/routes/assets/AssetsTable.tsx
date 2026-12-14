@@ -8,7 +8,7 @@ const cents = (value: number) => formatUsd(value, { cents: true });
 
 /**
  * The Sites comparison: one ruled row per site in the caller's order, each
- * with its health word, people a day over the last four weeks, yesterday's
+ * with its health word, daily visitors over the last four weeks, yesterday's
  * money against the same weekday a week before, its share of the month and
  * its data sources live of owed. Tasks, search and the ledger are a site's
  * own tabs. Raised, because it is the page's one hero.

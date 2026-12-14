@@ -48,6 +48,19 @@ database; assets with D1 keep using D1.
 }
 ```
 
+### Signed-in users
+
+A product can report `signed_in_users` when it can count distinct accounts
+that were active while signed in. Count an account once in `last24h` even
+if it used multiple devices or stayed signed in across visits. Use the mean
+of daily counts for `avg7d` and the number of distinct accounts active to
+date for `total`. Omit the metric when the count is unknown.
+
+The product page shows the report date. Home and Portfolio match that date
+to the visitor chart’s latest finished day. The two counts may overlap and
+can use different reporting windows. Notice never derives a signed-out
+count by subtraction.
+
 ### Volume-aware anomaly rules
 
 Central business-count alerts use eight complete, weekday-aligned historical

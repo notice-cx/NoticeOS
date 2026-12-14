@@ -668,6 +668,10 @@ export interface AssetCard {
   /** GA4 daily active users, reconstructed from the latest values in the
    * append-only observation log. */
   activeUsers: SignalTrend;
+  /** Distinct signed-in accounts active on each completed report date, up to
+   * 28 UTC days. Missing dates are unknown. This product-reported series can
+   * overlap with GA4 visitors and uses a different identity source. */
+  signedInUsers?: SeriesPoint[];
   reportedGa4Day?: ReportedGa4Day;
   /** Future earnings estimate derived from stored daily revenue and traffic. */
   revenueProjection?: RevenueProjection;

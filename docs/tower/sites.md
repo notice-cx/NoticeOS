@@ -21,11 +21,13 @@ With two or more products listed, the summary shows how many need attention. The
 | Column | What it holds |
 |---|---|
 | **Product** | Its name and current health. Select the name to open its page. |
-| **People a day** | The latest finished day's count and up to four weeks of history. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
+| **Daily visitors** | The latest finished day's count and up to four weeks of history. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
 | **Revenue yesterday** | Yesterday's revenue and its change from the same day a week before. |
 | **Share of month** | The product’s share of this month’s revenue to date. |
 | **Sources** | A mark for each data source and the count of live sources. **None** means no sources are listed for use. |
 | **Delivery** | Work in progress, any blocked tasks and recent completions, when a task report is available. |
+
+**Daily visitors** counts visitors whether or not they signed in. **Signed-in users** counts distinct accounts active while signed in during the product’s 24-hour report. These counts can overlap. When a product reports both, the row pairs the latest finished visitor day with the matching report date. A missing count stays blank and a measured zero appears as **0**.
 
 On a phone, visitor history and any available share and work figures appear below the product name. Yesterday’s revenue stays on the right.
 

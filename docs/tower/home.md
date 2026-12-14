@@ -33,7 +33,7 @@ When two products share a color, the chart shows one total per day. A dashed out
 
 Choose **Recent activity** at the top of Home to see these details.
 
-- **Visitors in the last 28 days** sums daily visitor counts through the latest settled day. Missing days remain gaps.
+- **Visitors in the last 28 days** sums daily visitor counts through the latest settled day. Someone who visits on two days counts on both. The product rows show **Signed-in users** separately when reported. Missing days remain gaps.
 - **Agents** shows **Closed in 7 days** and **In progress** across connected task projects. Partial or outdated reports are labelled.
 - **Problems and activity** shows the last 24 hours. Bars show how long problems have been open. Marks show changes, wins and recoveries. Select a completed task to open it.
 

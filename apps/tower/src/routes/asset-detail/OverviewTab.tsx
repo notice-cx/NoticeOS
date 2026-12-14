@@ -75,6 +75,7 @@ import {
   sourceHistory,
 } from "@/routes/asset-detail/overview-measures";
 import { ProductGoal } from "./ProductGoal";
+import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
 import { SourceHistory } from "@/components/viz/SourceHistory";
@@ -245,7 +246,7 @@ export function OverviewTab({
 
       {/* The product figure the hero row leads with is not stated twice. */}
       <ProductUse assetId={data.asset.id}
-        metrics={data.metrics.filter((metric) => metric.name !== product?.metric)}
+        metrics={reportMetrics(data).filter((metric) => metric.name !== product?.metric)}
         reportDate={data.wiring.lastPulseDate} receivedAt={data.wiring.lastPulseReceivedAt} nowMs={nowMs} />
 
       <SiteTotals counters={data.counters} nowMs={nowMs} />
@@ -738,6 +739,7 @@ function FullFindings({
  * the case boundary is the space, so it becomes one.
  */
 function metricLabel(name: string): string {
+  if (name === SIGNED_IN_USERS) return "Signed-in users";
   const words = name
     .replace(/[_-]+/g, " ")
     .replace(/([a-z\d])([A-Z])/g, "$1 $2")
@@ -826,7 +828,7 @@ export function ProductUse({
             key={metric.name}
             label={label}
             value={metric.last24h === null ? "—" : formatInt(metric.last24h)}
-            valueCaption="in 24h"
+            valueCaption={metric.name === SIGNED_IN_USERS && reportDate ? signedInCaption(reportDate) : "in 24h"}
             secondaryBelow
             secondary={
               summary.previousMean === null
