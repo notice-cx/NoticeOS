@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
@@ -57,7 +57,9 @@ it("runs the real sample decision page without sending requests or selecting a s
     expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
     fireEvent.click(await screen.findByRole("radio", { name: /Keep directions first/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
-    fireEvent.click((await screen.findAllByRole("button", { name: "Undo" }))[0]!);
+    const answer = await screen.findByText(/^Chose .*Keep directions first/u, { selector: "[data-sonner-toast] [data-title]" });
+    const toastItem = answer.closest<HTMLElement>("[data-sonner-toast]")!;
+    fireEvent.click(within(toastItem).getByRole("button", { name: "Undo" }));
     fireEvent(window, new Event("pagehide"));
     expect((await work.api.task("tn-test", trail)).task.status).toBe("blocked");
     expect(changed).not.toHaveBeenCalled();
