@@ -27,7 +27,7 @@ it('directs an installation without Ntasks to its task-project settings', () => 
     <Route path="/settings/*" element={<SettingsLocation />} />
   </Routes></MemoryRouter>);
   expect(screen.queryByText("Couldn't read any task project")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('link', { name: 'Go to Task projects →' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Set up Ntasks' }));
   expect(screen.getByRole('status')).toHaveTextContent('/settings/task-projects');
 });
 

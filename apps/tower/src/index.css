@@ -789,6 +789,23 @@
   line-height: 1.2;
   font-size: 1.3125rem;
 }
+/* Phone text inflation scales the text line but leaves SVG em lengths
+   unchanged. Size the N against that line, keeping the name selectable. */
+.brand-lockup:not(.brand-lockup--text) {
+  position: relative;
+}
+.brand-lockup:not(.brand-lockup--text) > .brand-wordmark::first-letter {
+  font-size: inherit;
+  letter-spacing: -0.02em;
+  color: transparent;
+}
+.brand-lockup:not(.brand-lockup--text) > .notice-wordmark-mark {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(100% / 6);
+  height: calc(100% * 2 / 3);
+  pointer-events: none;
+}
 .brand-lockup--compact {
   font-size: 1.125rem;
 }

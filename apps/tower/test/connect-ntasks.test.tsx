@@ -89,7 +89,7 @@ describe("the Tasks pages of an installation with no task service connected", ()
   it.each(["/tasks", "/tasks/focus", "/tasks/md-c1"])("lead from %s to Settings → Task projects", async (entry) => {
     state.service = NOT_CONNECTED;
     const router = renderAt(entry);
-    const step = await screen.findByRole("link", { name: /Task projects/u });
+    const step = await screen.findByRole("link", { name: "Set up Ntasks" });
     expect(document.querySelector("[data-ntasks]")).toBeNull();
     fireEvent.click(step);
     expect(await screen.findByTestId("task-projects")).toBeInTheDocument();

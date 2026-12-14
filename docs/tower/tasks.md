@@ -35,9 +35,9 @@ While no Tower client ID is saved, **Sign in** opens **Settings** > **Task proje
 
 ## States
 
-- While this installation has no task service connected, the page shows **Connect Ntasks** with a link to **Settings** > **Task projects**.
+- If Ntasks is disconnected, select **Set up Ntasks** to open **Settings** > **Task projects**.
 - When the connected Ntasks is older than the Tower's task pages need, the page shows one sentence in place of them: **This Ntasks is older than the Tower's task pages need; update it.** When it no longer answers the version the pages read, it shows **This Ntasks no longer answers the Tower's task pages; update Notice.**
-- A Tower with no Ntasks of its own shows **No task projects available**, with **Manage task projects →**.
+- If the page shows **No task projects available**, select **Manage task projects** to check the connection and product assignments.
 - An asset with no project of its own shows **No task project for this asset** on its Tasks tab, with **Add a task project**.
 
 ## Related guides

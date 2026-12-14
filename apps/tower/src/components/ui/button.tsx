@@ -4,8 +4,8 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Precise's button (Ntasks docs/design.md, Button): 30px, 26px small, 6px
- * corners, the label at 13px. `default` is the view's one primary action in
+ * Buttons use the shared control radius. Standard buttons are 30px tall,
+ * small buttons 26px. `default` is the view's one primary action in
  * the accent, `outline` the raised secondary on Background, `ghost` a bare
  * label in Text 2. Below `sm` every size grows to the 44px thumb target.
  */
