@@ -41,6 +41,7 @@ import { TaskIdLink } from "@/components/TaskIdLink";
 import { ListPanel, ListRow } from "@/components/surface/ListPanel";
 import { ANNOTATION_KIND } from "@/components/annotation-kind";
 import { WATCH_OUTCOME } from "@/components/watch-outcome";
+import { watchNextStep } from "@noticeos/contract/release-impact";
 import { useWatchQueryHistory } from "@/hooks/useWatchQueryHistory";
 import { useWatchWindowWriter } from "@/hooks/useWatchWindowWriter";
 import { Button } from "@/components/ui/button";
@@ -750,6 +751,7 @@ export function WatchesStrip({
             {/* The evaluator's own figure for the verdict — the evidence behind
                 the chip. */}
             {watch.outcomeNote ? <span className="tabular-nums">{watch.outcomeNote}</span> : null}
+            {watch.outcome && <span className="block">{watchNextStep[watch.outcome]}</span>}
             <ReadbackLink id={watch.readbackTaskId} />
           </ListRow>
         );

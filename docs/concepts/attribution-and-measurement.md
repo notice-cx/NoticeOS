@@ -64,6 +64,31 @@ A cohort is a group of comparable pages treated as one unit, so that a change ap
 
 NoticeOS does not assign cohorts today. If you split pages yourself, register one outcome check per group and read them side by side.
 
+## Compare a release in the local Trail Notes example
+
+Run the example from the repository root with the project’s Node version.
+It uses fictional visitors and disposable files. The release check in the
+Activity tab still compares an observed metric with its previous value.
+
+```sh
+node scripts/trail-notes-impact.mjs
+```
+
+In three trials, 660 of 6,000 hikers save a route. Each trial reaches 11%.
+The two randomly assigned groups tell different stories. When 390 hikers
+save with the original layout and 270 with the new one, the new layout is
+four percentage points behind. Notice recommends holding the rollout.
+
+The plan sets a minimum difference of two percentage points. After 84 days
+and one day for final saves, the example checks whether the approximate
+95% range for the difference clears that minimum in either direction.
+Missing days or changed groups leave the effect unknown.
+
+A broken Directions link can stop the trial earlier. Two failed checks
+can trigger a previously authorized restoration on the local copy.
+The example checks the running version before replacing it and verifies
+the destination again afterward. A failed check keeps releases paused.
+
 ## Why some things stay unmeasured
 
 Most single changes on an asset under 100,000 visits a month are too small to measure on their own. A new paragraph, a fixed link, a nicer button: each may help, and none will move a chart beyond its normal variation. NoticeOS records these as shipped and unmeasured, with no value claimed.
