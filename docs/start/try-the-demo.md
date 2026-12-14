@@ -7,7 +7,7 @@ description: "Open a decision in the Notice demo workspace and see how your answ
 
 [Open the demo workspace](https://cloud.notice.cx/demo). In this demo, you’re the founder of two fictional products. You decide which changes the simulated agents can make. The demo uses the same Notice pages with sample reports. Your choices stay in this browser tab.
 
-In **Welcome to Notice**, select **Start tour** to follow a decision from Trail Notes to **Agents** and try another one for Pinwell. Use the highlighted controls or select **Next** to look around without answering. Close the guide with **Esc** or **End tour**. Select **Take a tour** to start again with your answers intact.
+In **Welcome to Notice**, select **Start tour** to follow a decision from Trail Notes to **Agents** and try another one for Pinwell. Each step dims the rest of the page. Use the highlighted controls or select **Next** to look around without answering. Close the guide with **Esc** or **End tour**. Select **Take a tour** to start again with your answers intact.
 
 Select **Explore on my own** to go straight to **Home**. Open a decision there. Read the proposal in **Tasks** and choose an answer.
 
@@ -16,7 +16,7 @@ Select **Explore on my own** to go straight to **Home**. Open a decision there. 
 
 Open [Agents](https://cloud.notice.cx/demo/agents) to see which work can proceed and which decisions still block an agent. Explore [both products](https://cloud.notice.cx/demo/assets) to check their reports. Choose **Reset demo** and then **Reset now** to clear this tab’s choices and see the welcome screen again.
 
-The demo-only welcome page opens the examples directly. On a host that also serves customer workspaces, sign in from the home page to work on your own products. The public demo stays separate.
+The [Notice Cloud welcome](https://cloud.notice.cx/) introduces Notice. **Explore the demo** opens the sample workspace at `/demo`. When a server also hosts member workspaces, the welcome page includes email sign-in. A demo-only server explains that sign-in is unavailable.
 
 ## Present a change locally
 

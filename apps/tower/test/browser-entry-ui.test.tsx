@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { createBrowserRouter } from 'react-router-dom';
 import { BrowserEntry } from '@/BrowserEntry';
+import { CloudWelcome } from '@/CloudWelcome';
 import { WorkspaceDataStatus } from '@/components/DemoViewerStatus';
 import { captureBrowserLanding, createBrowserEntry } from '@/lib/browser-entry';
 import type { BrowserEntry as Entry } from '@/lib/browser-entry';
@@ -60,6 +61,30 @@ it('StrictMode preserves captured enrollment after fragment removal and first ef
   expect(controllers).toHaveLength(2);
   expect(controllers[1]?.enrollment).toEqual({ kind: 'invitation', id });
   expect(window.location.hash).toBe(''); rendered.unmount();
+});
+it('keeps the demo behind a workspace link when the host has no member access', () => {
+  const preview = render(<CloudWelcome />);
+  try {
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/demo');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(window.location.pathname).toBe('/');
+  } finally { preview.unmount(); }
+});
+it('keeps member sign-in and the public demo separate on the Cloud welcome', async () => {
+  const marker = document.createElement('meta');
+  marker.name = 'notice-cloud';
+  marker.content = 'demo';
+  document.head.append(marker);
+  const create = () => createBrowserEntry({
+    origin: window.location.origin, page: window, landing: { kind: 'none' },
+    fetch: async () => Response.json({ mode: 'hosted', session: null, workspaces: [], selectedWorkspace: null, nextCursor: null }),
+  });
+  const view = render(<BrowserEntry createEntry={create} />);
+  try {
+    expect(await screen.findByRole('textbox')).toHaveAttribute('type', 'email');
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/demo');
+    expect(window.location.pathname).toBe('/');
+  } finally { view.unmount(); marker.remove(); }
 });
 it('focuses the code, selects a refused value and clears it when changing email', async () => {
   const fetch: ApiTransport = async (_input, init) => {

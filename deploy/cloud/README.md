@@ -11,7 +11,9 @@ This workspace has no members, invitations, service grants or email enrollment.
 ## Start a demo-only preview
 
 This profile uses the hosted client, server and Postgres schema. With only
-the demo present, the welcome page links to both examples. Member sign-in,
+the demo present, the Notice Cloud welcome at `/` explains that workspace
+sign-in is unavailable and links to `/demo`. The two example products and
+walkthrough appear inside that workspace. Member sign-in,
 outgoing mail, agent execution and collection stay off. Adding another
 workspace makes the preview fail its readiness check. Use the customer
 profile for an installation with members.
