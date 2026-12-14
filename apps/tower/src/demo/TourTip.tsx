@@ -16,6 +16,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
   useLayoutEffect(() => {
     const card = tip.current!, frame = ring.current!, arrow = pointer.current!;
     let anchor: HTMLElement | null = null;
+    let clipped = false;
     let pending = 0;
     let shown = false;
     function position() {
@@ -23,7 +24,8 @@ export function TourTip({ target, children, end }: { target: string; children: R
       const width = document.documentElement.clientWidth, height = window.innerHeight;
       const { offsetWidth: w, offsetHeight: h } = card;
       const rect = anchor?.getBoundingClientRect();
-      const visible = rect && rect.width > 0 && rect.bottom > 0 && rect.top < height;
+      const visible = !clipped && rect && rect.width > 0 && rect.height > 0 &&
+        rect.right > 0 && rect.left < width && rect.bottom > 0 && rect.top < height;
       frame.hidden = arrow.hidden = !visible;
       let top = height - h - margin, left = (width - w) / 2;
       if (visible) {
@@ -46,6 +48,13 @@ export function TourTip({ target, children, end }: { target: string; children: R
     }
     const resize = new ResizeObserver(schedule);
     resize.observe(card);
+    // An embedded task can scroll out of its pane while still inside the viewport.
+    const visibility = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === anchor) clipped = !entry.isIntersecting;
+      }
+      schedule();
+    });
     // Collapsing the sidebar moves fixed-size controls without resizing them.
     const main = document.querySelector('main');
     if (main) resize.observe(main);
@@ -56,9 +65,12 @@ export function TourTip({ target, children, end }: { target: string; children: R
       card.hidden = !next && !!document.querySelector('main [data-choice-chosen]');
       if (next === anchor) return;
       if (anchor) resize.unobserve(anchor);
+      visibility.disconnect();
+      clipped = false;
       anchor = next;
       if (anchor) {
         resize.observe(anchor);
+        visibility.observe(anchor);
         const { top, bottom, height } = anchor.getBoundingClientRect();
         const room = card.offsetHeight + gap + margin;
         if (top < 64 || window.innerHeight - bottom < room) {
@@ -95,6 +107,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
       cancelAnimationFrame(pending);
       changes.disconnect();
       resize.disconnect();
+      visibility.disconnect();
       window.removeEventListener('scroll', schedule, true);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('keydown', onKey);
@@ -102,7 +115,10 @@ export function TourTip({ target, children, end }: { target: string; children: R
   }, [target]);
 
   return createPortal(<>
-    <div ref={ring} aria-hidden className="pointer-events-none fixed z-30 rounded-panel ring-2 ring-accent-text shadow-[0_0_0_6px_var(--accent-soft),0_0_0_200vmax_#070c211f]" />
+    <div ref={ring} aria-hidden className="pointer-events-none fixed z-[35] rounded-panel outline-2 outline-accent-text">
+      {/* Only the surrounding shadow fades. The target and its outline stay clear. */}
+      <div className="size-full rounded-panel shadow-[0_0_0_200vmax_black] opacity-55 motion-safe:starting:opacity-75 motion-safe:transition-opacity motion-safe:delay-700 motion-safe:duration-700" />
+    </div>
     <section ref={tip} aria-label="Demo tour" tabIndex={-1}
       className="fixed z-40 w-[min(22rem,calc(100vw-24px))] rounded-panel bg-card text-foreground shadow-pop ring-1 ring-accent-text/30 outline-none">
       <div ref={pointer} aria-hidden className="pointer-events-none absolute size-3.5 rotate-45 bg-accent-soft" />

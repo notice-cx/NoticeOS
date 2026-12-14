@@ -2,9 +2,9 @@ import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'rea
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { toast } from 'sonner';
-import cloudWordmark from './notice-wordmark.svg';
+import { CloudWelcome } from './CloudWelcome';
 import sampleRoute from './trail.webp';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BrandLockup } from '@/components/BrandLockup';
 import { Button } from '@/components/ui/button';
@@ -142,28 +142,9 @@ function EntryView({ entry }: { entry: Entry }) {
   // every other screen here dismisses it at once.
   if (release === 'current' && state.phase === 'signed-out' && typeof document !== 'undefined' &&
     document.location.pathname === '/' && document.querySelector('meta[name="notice-cloud"][content="demo"]')) {
-    return <main className="mx-auto grid min-h-dvh w-full max-w-5xl content-center items-center gap-8 p-6 sm:p-10 md:grid-cols-2 md:gap-12 lg:gap-20">
-      <div className="space-y-8 [&_input]:min-h-11 [&_button]:min-h-11">
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <img className="w-28 min-[360px]:w-32 invert brightness-0 [.light_&]:invert-0" src={cloudWordmark} alt="Notice" />
-            <span className="border-l pl-3 text-sm font-medium text-muted-foreground">Product Harness</span>
-          </div>
-          <p className="max-w-md text-pretty text-base leading-relaxed">Notice shows what your AI agents are working on, what changed and which decisions need you.</p>
-        </div>
-        <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense>
-      </div>
-      <a href="/demo" aria-label="Explore the demo" className="group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-        <img className="h-28 w-full rounded-panel object-cover sm:h-44 md:h-72 lg:h-80" src={sampleRoute} alt="" />
-        <div className="flex items-center justify-between gap-4 pt-4">
-          <div>
-            <div className="text-lg font-semibold group-hover:underline">Explore the demo</div>
-            <div className="mt-1 text-sm text-muted-foreground">Two fictional products, Trail Notes and Pinwell, have decisions waiting for you.</div>
-          </div>
-          <ArrowRight aria-hidden className="size-5 shrink-0 text-accent-text" />
-        </div>
-      </a>
-    </main>;
+    return <CloudWelcome>
+      <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense>
+    </CloudWelcome>;
   }
   const holdSplash = release === 'current' && (state.phase === 'checking' || state.phase === 'signed-out' || state.phase === 'agent');
   const welcome = release === 'current' && state.phase !== 'checking' && state.phase !== 'agent';
