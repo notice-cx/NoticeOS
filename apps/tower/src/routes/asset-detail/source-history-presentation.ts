@@ -39,5 +39,8 @@ export function sourceHistoryHeadline(rows: readonly SourceDays[], nowMs: number
     const count = worst.missed.length;
     return { tone: "gap", text: `${worst.row.name} missed ${count} ${count === 1 ? "day" : "days"} · ${range(worst.missed)}` };
   }
-  return rows.some((row) => row.days) ? { tone: "clear", text: "Every source reported every day" } : null;
+  const complete = rows.length > 0 && rows.every((row) =>
+    (row.state === "working" || row.state === null) && row.days?.length && row.days.every((day) => day.state === "reported"),
+  );
+  return complete ? { tone: "clear", text: "Every source reported every day" } : null;
 }

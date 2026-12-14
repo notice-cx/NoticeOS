@@ -1,22 +1,20 @@
 import {
   Activity,
   ChartNoAxesCombined,
-  Check,
   CircleDashed,
-  CircleSlash2,
   Clock3,
   Database,
   Funnel,
   HeartPulse,
-  Minus,
   MousePointerClick,
   Radar,
   ScanSearch,
-  SearchCheck,
+  Search,
   type LucideIcon,
 } from "lucide-react";
 import { integrationFailureMessage } from "@noticeos/contract/integration-health";
 import { connectionFacts, type SourceKind, type SourceReading } from "@shared/connection-status";
+import { showSourceStatus } from "@/components/viz/source-history";
 import { connectionTone, connectionWord } from "@/components/IntegrationStateChip";
 import type { StateTone } from "@/components/StateChip";
 import { cn } from "@/lib/utils";
@@ -24,7 +22,7 @@ import { InfoTooltip } from "@/components/InfoTooltip";
 
 const SOURCE_ICONS: Record<string, LucideIcon> = {
   "nightly-report": Activity,
-  gsc: SearchCheck,
+  gsc: Search,
   "bing-webmaster": Radar,
   ga4: ChartNoAxesCombined,
   clarity: MousePointerClick,
@@ -46,15 +44,14 @@ const TONE_BOX: Record<StateTone, string> = {
 };
 
 /** Nothing proves these yet, so their box is dashed. */
-const UNPROVEN: ReadonlySet<SourceKind> = new Set(["not-connected", "not-checked", "unknown"]);
+const UNPROVEN: ReadonlySet<SourceKind> = new Set(["not-checked", "unknown"]);
 
-type Mark = "check" | "bang" | "clock" | "pending" | "unknown" | "slash" | "bar";
+type Mark = "bang" | "clock" | "pending" | "unknown";
 
-/** The corner mark per status, so a status never depends on colour alone.
- * Not connected is the dashed box with no mark. */
+/** A plain source icon means working. Reserve corner marks for exceptions. */
 const MARK: Record<SourceKind, Mark | null> = {
-  working: "check",
-  "key-accepted": "check",
+  working: null,
+  "key-accepted": "pending",
   failing: "bang",
   overdue: "clock",
   collecting: "pending",
@@ -62,8 +59,8 @@ const MARK: Record<SourceKind, Mark | null> = {
   "not-checked": "unknown",
   unknown: "unknown",
   "not-connected": null,
-  "not-using": "slash",
-  "not-applicable": "bar",
+  "not-using": null,
+  "not-applicable": null,
 };
 
 export interface DataSourceIconsProps {
@@ -93,7 +90,8 @@ function sourceFacts(source: SourceReading): string[] {
  * and tone as `IntegrationStateChip`. The corner mark keeps the status readable
  * without colour.
  */
-export function DataSourceIcons({ sources, className }: DataSourceIconsProps) {
+export function DataSourceIcons({ sources: readings, className }: DataSourceIconsProps) {
+  const sources = readings.filter(showSourceStatus);
   if (sources.length === 0) return null;
   /* One chassis for every corner mark, so statuses differ by glyph, never geometry. */
   const stateMark = "absolute -right-0.5 -top-0.5 size-2 rounded-full bg-background";
@@ -121,10 +119,8 @@ export function DataSourceIcons({ sources, className }: DataSourceIconsProps) {
               UNPROVEN.has(source.kind) && "border-dashed",
             )}
           >
-            <Icon className="size-2" aria-hidden />
-            {mark === "check" ? (
-              <Check data-state-mark="check" className={cn(stateMark, "stroke-[3]")} aria-hidden />
-            ) : mark === "bang" ? (
+            <Icon className="size-2.5" aria-hidden />
+            {mark === "bang" ? (
               <span data-state-mark="bang" className={textMark} aria-hidden>!</span>
             ) : mark === "clock" ? (
               <Clock3 data-state-mark="clock" className={cn(stateMark, "stroke-[2.5]")} aria-hidden />
@@ -132,12 +128,6 @@ export function DataSourceIcons({ sources, className }: DataSourceIconsProps) {
               <CircleDashed data-state-mark="pending" className={cn(stateMark, "stroke-[2.5]")} aria-hidden />
             ) : mark === "unknown" ? (
               <span data-state-mark="unknown" className={textMark} aria-hidden>?</span>
-            ) : mark === "slash" ? (
-              <CircleSlash2 data-state-mark="slash" className={cn(stateMark, "stroke-[2.5]")} aria-hidden />
-            ) : mark === "bar" ? (
-              /* A different mark from Not using: a slash is a source somebody
-                 turned off; a bar is one that was never in play. */
-              <Minus data-state-mark="bar" className={cn(stateMark, "stroke-[3]")} aria-hidden />
             ) : null}
           </span>
         );

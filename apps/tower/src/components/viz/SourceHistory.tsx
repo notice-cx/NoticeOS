@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, CircleAlert, CircleDashed, Clock3 } from "lucide-react";
+import { CircleAlert, Clock3 } from "lucide-react";
 import { CONNECTION_LABELS } from "@shared/connection-status";
 import { ageMs, formatAge } from "@shared/freshness";
 import type { HealthState } from "@/components/viz/HealthGrid";
@@ -15,15 +15,11 @@ import type { SourceDayState, SourceHistoryRow, SourceHistoryHeadline } from "./
 // source that is late now owes its last days in its own state's ink.
 
 const STATE_INK: Partial<Record<HealthState, string>> = {
-  working: "text-healthy",
-  collecting: "text-healthy",
   failing: "text-error",
   overdue: "text-warn",
 };
 
-const STATE_GLYPH: Partial<Record<HealthState, typeof Check>> = {
-  working: Check,
-  collecting: CircleDashed,
+const STATE_GLYPH: Partial<Record<HealthState, typeof Clock3>> = {
   failing: CircleAlert,
   overdue: Clock3,
 };
@@ -58,7 +54,6 @@ function dayWords(row: SourceHistoryRow, state: SourceDayState): string {
 
 export interface SourceHistoryProps {
   rows: readonly SourceHistoryRow[];
-  notConnected: readonly string[];
   domain: readonly string[];
   nowMs: number;
   headline: SourceHistoryHeadline | null;
@@ -67,12 +62,23 @@ export interface SourceHistoryProps {
   className?: string;
 }
 
-export function SourceHistory({ rows, notConnected, domain, nowMs, headline, action, className }: SourceHistoryProps) {
+export function SourceHistory({ rows, domain, nowMs, headline, action, className }: SourceHistoryProps) {
   const titleId = useId();
   const [active, setActive] = useState<{ r: number; c: number } | null>(null);
   const length = domain.length;
   const daily = rows.map((row, r) => ({ row, r })).filter(({ row }) => row.days !== null && row.days.length > 0 && length > 0);
   const undaily = rows.filter((row) => row.days === null);
+  // A late day on a failing or overdue source reads as a missed report.
+  // Group those marks by the same words the keyboard readout uses.
+  const legend = new Map<string, Set<string>>();
+  for (const { row } of daily) {
+    for (const { state } of row.days!) {
+      const label = dayWords(row, state);
+      const marks = legend.get(label) ?? new Set<string>();
+      marks.add(cellClass(state, row.state, false));
+      legend.set(label, marks);
+    }
+  }
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Escape"].includes(event.key)) return;
@@ -96,14 +102,12 @@ export function SourceHistory({ rows, notConnected, domain, nowMs, headline, act
           <h2 id={titleId} className={cn("m-0", eyebrowClass)}>Data sources · last {length} days</h2>
           {headline ? (
             <div data-source-history-headline={headline.tone} className="flex min-w-0 items-start gap-2 text-sm font-semibold text-foreground">
-              {headline.tone === "clear" ? (
-                <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-healthy" strokeWidth={2.75} />
-              ) : headline.tone === "warn" ? (
+              {headline.tone === "warn" ? (
                 <Clock3 aria-hidden className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2.5} />
-              ) : (
+              ) : headline.tone === "clear" ? null : (
                 <CircleAlert aria-hidden className={cn("mt-0.5 size-4 shrink-0", headline.tone === "error" ? "text-error" : "text-error/70")} strokeWidth={2.5} />
               )}
-              <span className="min-w-0">{headline.text}</span>
+              <span className={cn("min-w-0", headline.tone === "clear" && "text-healthy")}>{headline.text}</span>
             </div>
           ) : null}
         </div>
@@ -122,12 +126,12 @@ export function SourceHistory({ rows, notConnected, domain, nowMs, headline, act
           onKeyDown={move}
           onFocus={(event) => { if (event.target === event.currentTarget) setActive((current) => current ?? { r: daily[0]!.r, c: length - 1 }); }}
           onBlur={() => setActive(null)}
-          className="grid grid-cols-[fit-content(7rem)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring @xl:grid-cols-[fit-content(10rem)_minmax(0,1fr)_auto]"
+          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring @md:grid-cols-[fit-content(10rem)_minmax(0,1fr)_auto]"
         >
           {daily.map(({ row, r }) => (
-            <div key={row.id} data-source-row={row.id} data-state={row.state ?? "derived"} className="col-span-full grid grid-cols-subgrid items-center">
+            <div key={row.id} data-source-row={row.id} data-state={row.state ?? "derived"} className="col-span-full grid grid-cols-subgrid items-center gap-y-1">
               <span title={row.label} className="break-words text-xs font-medium leading-snug text-foreground">{row.name}</span>
-              <div role="img" aria-label={row.summary} className="relative grid h-4 gap-[2px]" style={{ gridTemplateColumns: `repeat(${length}, minmax(0,1fr))` }}
+              <div role="img" aria-label={row.summary} className="relative col-span-full row-start-2 grid h-4 gap-[2px] @md:col-auto @md:row-auto" style={{ gridTemplateColumns: `repeat(${length}, minmax(0,1fr))` }}
                 onPointerLeave={() => setActive(null)}>
                 {row.days!.map((day, c) => (
                   <span key={day.t} aria-hidden data-source-day={day.t} data-state={day.state}
@@ -144,23 +148,22 @@ export function SourceHistory({ rows, notConnected, domain, nowMs, headline, act
               <StateNow row={row} nowMs={nowMs} />
             </div>
           ))}
-          <span aria-hidden />
-          <span aria-hidden className="flex justify-between text-micro tabular-nums text-muted-foreground">
+          <span aria-hidden className="hidden @md:block" />
+          <span aria-hidden className="col-span-full flex justify-between text-micro tabular-nums text-muted-foreground @md:col-auto">
             <time dateTime={domain[0]!}>{formatSeriesDate(domain[0]!)}</time>
             <time dateTime={domain.at(-1)!}>{formatSeriesDate(domain.at(-1)!)}</time>
           </span>
-          <span aria-hidden />
+          <span aria-hidden className="hidden @md:block" />
         </div>
       ) : null}
 
       <div id={`${titleId}-keys`} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-micro text-muted-foreground">
-        {daily.length > 0 ? (
-          <>
-            <Key className="bg-muted-foreground/30">reported</Key>
-            <Key className="viz-hatch border border-error/60 text-error">not reported</Key>
-            <Key className="border border-dashed border-muted-foreground/45">not in yet</Key>
-          </>
-        ) : null}
+        {Array.from(legend, ([label, marks]) => (
+          <span key={label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            {Array.from(marks, (mark) => <span key={mark} aria-hidden className={cn("size-2.5 rounded-[2px]", mark)} />)}
+            {label}
+          </span>
+        ))}
         {/* Sources this read holds no day-by-day record for keep their state
             now, on one line, rather than a row of nothing each. */}
         {undaily.length > 0 ? (
@@ -174,7 +177,6 @@ export function SourceHistory({ rows, notConnected, domain, nowMs, headline, act
             ))}
           </span>
         ) : null}
-        {notConnected.length > 0 ? <span className="whitespace-nowrap">Not connected: {notConnected.join(" · ")}</span> : null}
       </div>
     </section>
   );
@@ -183,31 +185,21 @@ export function SourceHistory({ rows, notConnected, domain, nowMs, headline, act
 /** A source's state now: quiet while it works, in its own ink when it fails
  * or is late, with how long. */
 function StateNow({ row, nowMs, compact = false }: { row: SourceHistoryRow; nowMs: number; compact?: boolean }) {
+  // The daily chart's accessible summary already includes its status. Keep
+  // its last column aligned without repeating the same word down the chart.
+  if (row.state === "working") {
+    return compact ? <span className="sr-only">{row.stateLabel ?? CONNECTION_LABELS.working}</span> : <span aria-hidden />;
+  }
   if (!row.state) {
     return row.through ? <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">through {formatSeriesDate(row.through)}</span> : null;
   }
   const Glyph = STATE_GLYPH[row.state];
   const age = row.state === "failing" || row.state === "overdue" ? ageMs(nowMs, row.since) : null;
   const words = `${row.stateLabel ?? CONNECTION_LABELS[row.state]}${age !== null ? ` ${formatAge(age)}` : ""}`;
-  const trouble = row.state === "failing" || row.state === "overdue";
   return (
-    <span className={cn("inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums", compact ? "text-micro" : "text-xs", trouble ? STATE_INK[row.state] : "text-muted-foreground")}>
-      {Glyph ? <Glyph aria-hidden className={cn("size-3.5 shrink-0", trouble ? undefined : STATE_INK[row.state])} strokeWidth={2.5} /> : null}
-      {compact && !trouble ? <span className="sr-only">{words}</span> : (
-        <>
-          <span className={trouble ? undefined : "hidden @md:inline"}>{words}</span>
-          {trouble ? null : <span className="sr-only @md:hidden">{words}</span>}
-        </>
-      )}
-    </span>
-  );
-}
-
-function Key({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <span aria-hidden className={cn("size-2.5 rounded-[2px]", className)} />
-      {children}
+    <span className={cn("inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums", compact ? "text-micro" : "text-xs", STATE_INK[row.state] ?? "text-muted-foreground")}>
+      {Glyph ? <Glyph aria-hidden className="size-3.5 shrink-0" strokeWidth={2.5} /> : null}
+      {words}
     </span>
   );
 }

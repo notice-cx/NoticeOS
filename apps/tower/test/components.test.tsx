@@ -2367,26 +2367,23 @@ describe("DataSourceIcons — one status per source, told apart by glyph", () =>
     expect(classNames(container).join(" ")).toContain("text-mark-degraded");
   });
 
-  it("tells every status apart by glyph, not by opacity", () => {
+  it("keeps active sources and marks only the ones that are waiting or need attention", () => {
     const { container } = render(<DataSourceIcons sources={everyState} />);
     const marks = [...container.querySelectorAll("[role='img']")];
-    expect(marks).toHaveLength(8);
+    expect(marks).toHaveLength(5);
     expect(marks.map((m) => m.getAttribute("aria-label"))).toEqual([
       "Nightly report: Working",
       "Google Search Console: Failing",
       "Bing Webmaster Tools: Overdue",
       "PostHog: Collecting",
       "Uptime: Unknown",
-      "Google Analytics 4: Not connected",
-      "Microsoft Clarity: Not using",
-      "DataForSEO: Doesn't apply",
     ]);
     const shapes = marks.map(
       (mark) =>
         mark.querySelector("[data-state-mark]")?.getAttribute("data-state-mark") ??
-        "dashed-box",
+        null,
     );
-    expect(shapes).toEqual(["check", "bang", "clock", "pending", "unknown", "dashed-box", "slash", "bar"]);
+    expect(shapes).toEqual([null, "bang", "clock", "pending", "unknown"]);
     expect(new Set(shapes).size).toBe(shapes.length);
   });
 
@@ -2396,7 +2393,7 @@ describe("DataSourceIcons — one status per source, told apart by glyph", () =>
     expect(box("nightly-report")).toHaveClass("text-connected");
     expect(box("gsc")).toHaveClass("text-error");
     expect(box("bing-webmaster")).toHaveClass("text-warn");
-    expect(box("ga4")).toHaveClass("border-dashed");
+    expect(box("uptime")).toHaveClass("border-dashed");
     expect(box("gsc")).toHaveAttribute("data-connection", "failing");
   });
 });

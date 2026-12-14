@@ -28,7 +28,10 @@ describe("Overview source-history evidence", () => {
 
   it("uses a historical gap, a complete window or no daily evidence for the remaining headlines", () => {
     expect(sourceHistoryHeadline([source()], now)?.tone).toBe("gap");
-    expect(sourceHistoryHeadline([source({ days: [{ t: "2026-09-14", state: "reported" }] })], now)?.tone).toBe("clear");
+    const complete = source({ days: [{ t: "2026-09-14", state: "reported" }] });
+    expect(sourceHistoryHeadline([complete], now)?.tone).toBe("clear");
+    expect(sourceHistoryHeadline([complete, source({ days: null, state: "unknown" })], now)).toBeNull();
+    expect(sourceHistoryHeadline([source({ days: [{ t: "2026-09-14", state: "late" }] })], now)).toBeNull();
     expect(sourceHistoryHeadline([source({ days: null })], now)).toBeNull();
     expect(sourceHistoryHeadline([], now)).toBeNull();
   });

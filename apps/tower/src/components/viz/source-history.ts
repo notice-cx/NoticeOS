@@ -1,4 +1,12 @@
+import { isUnusedSource, type SourceReading } from "@shared/connection-status";
 import type { HealthState } from "./HealthGrid";
+
+/** Uptime is automatic. An empty slot before the first check has no status
+ * to show. Retain earlier checks, including stale or offline readings. */
+export function showSourceStatus(source: SourceReading): boolean {
+  if (isUnusedSource(source.kind)) return false;
+  return source.id !== "uptime" || source.kind !== "not-checked" || !!source.observedAt || !!source.detail?.trim();
+}
 
 export type SourceDayState = "reported" | "counting" | "missed" | "late" | "before";
 

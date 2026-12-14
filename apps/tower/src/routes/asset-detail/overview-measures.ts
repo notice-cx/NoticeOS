@@ -576,17 +576,12 @@ export function sourceHistory(
   columns: readonly HealthColumn[],
   today: string,
   length = 30,
-): { rows: SourceDays[]; notConnected: string[]; domain: string[] } {
+): { rows: SourceDays[]; domain: string[] } {
   const domain = calendarDays(today, length);
   const rows: SourceDays[] = [];
-  const notConnected: string[] = [];
   for (const column of columns) {
     const cell = row.cells.find((one) => one.column === column.id);
-    if (!cell || cell.state === "not-using") continue;
-    if (cell.state === "not-connected") {
-      notConnected.push(column.short);
-      continue;
-    }
+    if (!cell || cell.state === "not-using" || cell.state === "not-connected") continue;
     const read = sourceDates(data, column.id);
     const days = read ? dayStates(read.dates, read.provisionalFrom, domain) : null;
     rows.push({
@@ -618,7 +613,7 @@ export function sourceHistory(
       through: [...dates].sort().at(-1) ?? null,
     });
   }
-  return { rows, notConnected, domain };
+  return { rows, domain };
 }
 
 /** The open alerts a source's row already draws: the nightly report that

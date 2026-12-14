@@ -13,7 +13,7 @@ const chart = (over: Partial<ComponentProps<typeof DailyMeasureChart>> = {}) => 
     alertTo="/alerts" {...over} /></MemoryRouter>,
 );
 const sources = () => render(<SourceHistory rows={SOURCE_HISTORY_ROWS} headline={SOURCE_HISTORY_HEADLINE}
-  domain={SOURCE_HISTORY_DOMAIN} nowMs={SOURCE_HISTORY_NOW} notConnected={["Product analytics"]} />);
+  domain={SOURCE_HISTORY_DOMAIN} nowMs={SOURCE_HISTORY_NOW} />);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -74,7 +74,23 @@ describe("SourceHistory presentation", () => {
     expect(container.querySelector('[data-source-row="Analytics"] [data-state="late"]')).toHaveClass("bg-warn");
     expect(container.querySelector('[data-source-row="Revenue"] [data-state="late"]')).toHaveClass("border-dashed");
     expect(container.querySelector('[data-source-row="Uptime"] [data-source-day]')).toBeNull();
-    expect(screen.getByText("Not connected: Product analytics")).toBeInTheDocument();
+    expect(screen.getByText("Working")).toHaveClass("sr-only");
+    expect(screen.getByText("still counting")).toBeInTheDocument();
+    expect(screen.getByText("not reported")).toBeInTheDocument();
+  });
+
+  it("keeps a healthy status accessible and limits the key to reported days and the final day still due", () => {
+    const row = {
+      ...SOURCE_HISTORY_ROWS[0]!, state: "working" as const, summary: "Search, one day reported, working",
+      days: [{ t: "2026-09-13", state: "reported" as const }, { t: "2026-09-14", state: "late" as const }],
+    };
+    render(<SourceHistory rows={[row]} headline={null} domain={row.days.map(day => day.t)} nowMs={SOURCE_HISTORY_NOW} />);
+    expect(screen.getByRole("img")).toHaveAccessibleName(row.summary);
+    expect(screen.queryByText("Working")).toBeNull();
+    expect(screen.getByText("reported")).toBeInTheDocument();
+    expect(screen.getByText("not in yet")).toBeInTheDocument();
+    expect(screen.queryByText("not reported")).toBeNull();
+    expect(screen.queryByText("still counting")).toBeNull();
   });
 
   it("navigates dates and source rows, skips no-record rows, and clears the readout", () => {
