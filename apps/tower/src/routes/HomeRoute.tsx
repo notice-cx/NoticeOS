@@ -36,6 +36,7 @@ import { useFirstDraw } from "@/hooks/useFirstDraw";
 import { useNow } from "@/hooks/useNow";
 import { usePortfolioBrief } from '@/hooks/usePortfolioBrief';
 import { Today, type WaitingRow } from "@/routes/home/Today";
+import { HomeWeeklyReview } from "@/routes/home/HomeWeeklyReview";
 import { ExecutiveBrief } from '@/routes/home/ExecutiveBrief';
 import { useWall } from "@/hooks/useWall";
 import { useWallFeed } from "@/hooks/useWallFeed";
@@ -161,6 +162,8 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     <div className="@container flex flex-col gap-5" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
       <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
         destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} />
+      <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
+        work={work.isError ? undefined : work.data} nowMs={nowMs} />
       <div className="grid gap-5 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
