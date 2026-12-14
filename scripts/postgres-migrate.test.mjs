@@ -241,6 +241,7 @@ const ENGINE = 'scripts/postgres-apply.mjs';
 const FIRST_START = 'scripts/start-postgres.mjs';
 const DEVELOPMENT_START = 'scripts/start-development.mjs';
 const SHADOW_TARGET = 'scripts/customer-shadow-target.mjs';
+const PREVIEW_INSTALL = 'scripts/cloud-install.mjs';
 const HOSTED_DEMO_SETUP = new Set(['scripts/hosted-demo-setup.mts', 'scripts/hosted-demo-setup.mjs']);
 /** The config guard's allow-list key for the demo setup test: it names the test and loads nothing. Any other mention, there or elsewhere, still counts. */
 const CONFIG_GUARD = new Set(['scripts/test-config-isolation.mts', 'scripts/test-config-isolation.mjs']);
@@ -269,6 +270,7 @@ function operatorOnlyReach(root) {
     SHADOW_TARGET,
     // Exact operator-only fresh synthetic demo setup; never a runtime loader.
     ...HOSTED_DEMO_SETUP,
+    PREVIEW_INSTALL,
   ]);
   // A test is never runtime; every other file may not even mention the runner.
   const isTest = (relative) => /(^|\/)(test|e2e)\//u.test(relative) || /\.(test|spec)\.[a-z]+$/u.test(relative);
@@ -296,6 +298,7 @@ function operatorOnlyReach(root) {
         if (!FRESH_USERS.has(relative) && /start-postgres/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         const demoSetupText = CONFIG_GUARD.has(relative) ? codeOnly(text).split('\n').filter((line) => !CONFIG_GUARD_KEY.test(line)).join('\n') : codeOnly(text);
         if (!HOSTED_DEMO_SETUP.has(relative) && /hosted-demo-setup/u.test(demoSetupText)) found.freshLoaders.push(relative);
+        if (relative !== PREVIEW_INSTALL && /cloud-install/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== SHADOW_TARGET && /customer-shadow-target\.mjs|db:shadow-target/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== OPERATOR_COMMAND && !COMMAND_USERS.has(relative) && reachesCommand(relative, text)) found.commandLoaders.push(relative);
         if (/postgres-import/u.test(text)) found.importerLoaders.push(relative);
@@ -314,7 +317,7 @@ function operatorOnlyReach(root) {
     for (const name of readdirSync(dir)) {
       const hook = readFileSync(path.join(dir, name), 'utf8');
       if (/postgres-apply|(?<![a-z-])os-migrate|os:migrate/u.test(hook)) found.commandLoaders.push(path.join(hooks, name));
-      if (/hosted-demo-setup|customer-shadow-target\.mjs|db:shadow-target/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
+      if (/cloud-install|hosted-demo-setup|customer-shadow-target\.mjs|db:shadow-target/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
     }
   }
   const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
@@ -326,7 +329,7 @@ function operatorOnlyReach(root) {
     for (const [pattern, only] of runs) if (pattern.test(command) && !only.includes(name)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-apply/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-import/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
-    if (/hosted-demo-setup/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
+    if (/cloud-install|hosted-demo-setup/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/customer-shadow-target|db:shadow-target/u.test(command) && (name !== 'db:shadow-target' || command !== `node ${SHADOW_TARGET}`)) {
       found.packageScripts.push(`${name}: ${command}`);
     }
@@ -338,7 +341,7 @@ function operatorOnlyReach(root) {
 
 test('only approved fresh startup can additionally reach migrations; the runtime, restart and update cannot', () => {
   const found = operatorOnlyReach(REPO_ROOT);
-  assert.deepEqual(found.offenders, [], 'only the runner command and the docs generator may load the Postgres runner');
+  assert.deepEqual(found.offenders, [], 'only the explicit setup, operator, test and documentation entries may load the Postgres runner');
   assert.deepEqual(found.clusterLoaders, [], 'only a Vitest config or a test may load the test-run Postgres cluster');
   assert.deepEqual(found.freshLoaders, [], 'only the approved start and demo commands may load the new-empty setup helper; the runtime, restart and update may not');
   assert.deepEqual(found.importerLoaders, [], 'the retired importer is not a product dependency');
@@ -400,7 +403,9 @@ test('the guard catches runtime migration reach and retired importer commands in
   plant(FIRST_START, "import { main } from './postgres-apply.mjs';\nimport { readMigrations } from './postgres-migrate.mjs';\n");
   plant('scripts/os-update.mjs', "// Its migrations go in with pnpm os:migrate, typed by the operator.\nconsole.log('run pnpm os:migrate -- --apply yourself');\n");
   plant('scripts/test-config-isolation.mts', 'export const SEED_VALIDATION_TESTS = Object.freeze({\n  "scripts/hosted-demo-setup.test.mjs": Object.freeze({\n    files: Object.freeze(["config/*.json"]),\n  }),\n});\n');
+  plant(PREVIEW_INSTALL, "import { applyMigrations } from './postgres-migrate.mjs';\n");
   // Each way in, planted once.
+  plant('scripts/cloud-entry.mjs', "import './cloud-install.mjs';\n");
   plant('scripts/os-status.mjs', "import './hosted-demo-setup.test.mjs';\n");
   plant('scripts/test-config-isolation.mjs', 'import { setupHostedDemo } from "./hosted-demo-setup.mjs";\nexport const SEED_VALIDATION_TESTS = Object.freeze({\n  "scripts/hosted-demo-setup.test.mjs": Object.freeze({\n    files: Object.freeze(["config/*.json"]),\n  }),\n});\n');
   plant('scripts/runner/lifecycle.mjs', "import { runImport } from '../postgres-import.mjs';\nimport { prepareFreshPostgres } from '../start-postgres.mjs';\n");
@@ -422,13 +427,14 @@ test('the guard catches runtime migration reach and retired importer commands in
         'postgres:import': 'node scripts/postgres-import.mjs',
         'os:restore': 'node scripts/postgres-import.mjs --backup latest',
         'os:schema': 'pnpm os:migrate -- --apply',
+        'os:cloud': 'node scripts/cloud-install.mjs initialize',
         'os:demo': 'node scripts/hosted-demo-setup.mjs --request private.json',
       },
     })}\n`,
   );
 
   const found = operatorOnlyReach(root);
-  assert.deepEqual(found.freshLoaders.sort(), ['.githooks/post-commit', 'scripts/os-restart.mjs', 'scripts/os-status.mjs', 'scripts/runner/lifecycle.mjs', 'scripts/test-config-isolation.mjs', 'workers/ingest/src/index.ts'], 'hooks, the runtime and Workers cannot load either fresh setup entry, even through its test or beside the guard\'s key');
+  assert.deepEqual(found.freshLoaders.sort(), ['.githooks/post-commit', 'scripts/cloud-entry.mjs', 'scripts/os-restart.mjs', 'scripts/os-status.mjs', 'scripts/runner/lifecycle.mjs', 'scripts/test-config-isolation.mjs', 'workers/ingest/src/index.ts'], 'hooks, the runtime and Workers cannot load either fresh setup entry, even through its test or beside the guard\'s key');
   assert.deepEqual(found.importerLoaders.sort(), ['scripts/runner/lifecycle.mjs'], 'loading the importer, and through it the operator’s command, is caught');
   assert.deepEqual(
     found.commandLoaders.sort(),
@@ -437,6 +443,7 @@ test('the guard catches runtime migration reach and retired importer commands in
   );
   assert.deepEqual(found.offenders.sort(), ['apps/tower/server/store.ts', 'packages/postgres/src/boot.mjs']);
   assert.deepEqual(found.packageScripts.sort(), [
+    'os:cloud: node scripts/cloud-install.mjs initialize',
     'os:demo: node scripts/hosted-demo-setup.mjs --request private.json',
     'os:restore: node scripts/postgres-import.mjs --backup latest',
     'os:schema: pnpm os:migrate -- --apply',
