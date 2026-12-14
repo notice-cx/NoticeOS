@@ -40,6 +40,7 @@ export function useBrowserContext(): BrowserContextValue {
 }
 export function useBrowserRuntime() { return useBrowserContext().runtime; }
 /** Presentation facts only; the gallery can render without an entry context. */
+export const SampleTour = createContext<ReactNode>(null);
 export function useSampleReset() { return useContext(BrowserContext)?.resetSample; }
 export function useVerifiedDemoMode() { return useContext(BrowserContext)?.runtime.owner.mode === 'demo'; }
 export function useBackupPreview() { return useContext(BrowserContext)?.backupPreview === true; }

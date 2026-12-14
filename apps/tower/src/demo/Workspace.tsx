@@ -10,6 +10,8 @@ import { parseAlertHistoryQuery, type AlertHistoryPayload } from '@shared/alert-
 import type { FinancialsPayload } from '@shared/financials';
 import { withBoard } from './reports';
 import { createSampleWork } from './work';
+import { SampleTour } from '@/lib/browser-context';
+import { clearTour, DemoTour } from './DemoTour';
 
 interface Reports {
   cutoff: string;
@@ -101,11 +103,14 @@ export function DemoWorkspace() {
   </main>;
   if (!sample) return null;
   return <ObservationTime.Provider value={sample.now}>
-    <OwnedDesk runtime={sample.runtime} label="Notice demo" slug="demo" sampleTasks={sample.work.api}
-      resetSample={() => {
-        sample.runtime.retire();
-        sample.work.reset();
-        location.replace('/demo');
-      }} />
+    <SampleTour.Provider value={<DemoTour />}>
+      <OwnedDesk runtime={sample.runtime} label="Notice demo" slug="demo" sampleTasks={sample.work.api}
+        resetSample={() => {
+          sample.runtime.retire();
+          sample.work.reset();
+          clearTour();
+          location.replace('/demo');
+        }} />
+    </SampleTour.Provider>
   </ObservationTime.Provider>;
 }
