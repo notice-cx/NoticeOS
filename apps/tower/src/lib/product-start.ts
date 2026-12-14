@@ -110,7 +110,7 @@ export function productStart(data: Snapshot, readings: SourceReading[], nowMs: n
   if (saved && saved !== proposal) return { ...plan, evidence: basedOn,
     next: /\bbookings?\b/iu.test(saved)
       ? "Check the booking form on a phone. Is anything missing before the confirmation step?"
-      : `Start on ${start}. Find the first action that counts toward this goal and check whether it’s recorded.` };
+      : `Try the action once from ${start}. Does it appear exactly once in the next report?` };
   if (journey && journey.steps.length > 1) return { ...plan, evidence: basedOn,
     next: `Check how many people reached “${purpose}” after “${journey.steps.at(-2)?.label}” in the last 28 days.` };
   if (metric && metric.avg7d !== null && metric.last24h !== null && metric.last24h < metric.avg7d) {

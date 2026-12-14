@@ -238,7 +238,7 @@ function renderPage(data: IntegrationCredentialsPayload, at = "/integrations", w
   return render(<HostedFixture />);
 }
 
-it("keeps provider coverage and every catalog group reachable with observed failures first", () => {
+it("keeps catalog groups searchable and the summary independent of the filter", () => {
   const { container } = renderPage(page([
     status("dataforseo", DATAFORSEO_FIELDS, {}),
     status("mediavine", [], {}, [], { lanes: ["ad-network"] }),
@@ -247,7 +247,20 @@ it("keeps provider coverage and every catalog group reachable with observed fail
   const providerIds = [...container.querySelectorAll("[data-integration-tile]")].map((row) => row.getAttribute("data-integration-tile"));
   expect(providerIds[0]).toBe("discord");
   expect(providerIds).toEqual(expect.arrayContaining(["dataforseo", "mediavine"]));
-  expect(container.querySelector("[data-integrations-answer]")).toHaveTextContent("0 / 3");
+  const summary = container.querySelector("[data-integrations-answer]")!;
+  expect(summary).toHaveAttribute("data-integrations-answer", "problem");
+  expect(summary).toHaveTextContent("discord");
+  fireEvent.click(screen.getByRole("button", { name: /Needs attention/ }));
+  expect(container.querySelectorAll("[data-integration-tile]")).toHaveLength(1);
+  expect(container.querySelector("[data-integration-tile]")).toHaveAttribute("data-integration-tile", "discord");
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "banking" } });
+  expect(container.querySelector("[data-integration-tile]")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(container.querySelectorAll("[data-integration-tile]")).toHaveLength(providerIds.length);
+  fireEvent.change(search, { target: { value: "MeDiaViNe" } });
+  expect(container.querySelector("[data-integration-tile]")).toHaveAttribute("data-integration-tile", "mediavine");
+  expect(summary).toHaveTextContent("discord");
 });
 
 /** The address the route leaves the browser at, for the deep-link cases. */
@@ -1620,7 +1633,7 @@ describe("the page", () => {
       .toEqual(["mediavine", "tempo-mpp"]);
   });
 
-  it("gives each row a name, one status and one action — no explanation", () => {
+  it("keeps a single action per row and shows what an available service offers", () => {
     renderPage(page([
       status("dataforseo", DATAFORSEO_FIELDS, { source: "store", fields: ["DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"], lastOkAt: iso(HOUR), lastUsedAt: iso(HOUR) }),
       status("bing-webmaster", [field({ name: "BING_WEBMASTER_API_KEY" })], {}),
@@ -1628,9 +1641,13 @@ describe("the page", () => {
 
     const accepted = document.querySelector<HTMLElement>('[data-integration-tile="dataforseo"]')!;
     expect(accepted).toHaveAttribute("data-integration-status", "key-accepted");
-    expect(accepted.textContent).toBe("dataforseoKey acceptedManage");
+    expect(accepted.querySelectorAll("a, button")).toHaveLength(1);
+    expect(accepted.querySelector("[aria-label='Manage dataforseo']")).not.toBeNull();
     const fresh = document.querySelector<HTMLElement>('[data-integration-tile="bing-webmaster"]')!;
-    expect(fresh.textContent).toBe("bing-webmasterNot connectedConnect");
+    expect(fresh).toHaveAttribute("data-integration-status", "not-connected");
+    expect(fresh.querySelectorAll("a, button")).toHaveLength(1);
+    expect(fresh.querySelector("[aria-label='Connect bing-webmaster']")).not.toBeNull();
+    expect(fresh).toHaveTextContent("Bing search results");
   });
 
   it("asks once whether this deployment can import, and offers the button on every legacy card", async () => {

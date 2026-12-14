@@ -472,6 +472,15 @@ describe("/settings", () => {
     await waitFor(() => expect(within(panel).getByRole("button", { name: "Off" })).toHaveAttribute("aria-pressed", "true"));
   });
 
+  it("uses the same visible settings and addresses in the compact selector", () => {
+    stubFetch();
+    renderPage();
+    const picker = screen.getByRole("combobox", { name: "Settings section" });
+    expect(within(picker).getAllByRole("option").map(o => o.getAttribute("value"))).toEqual(tabHrefs());
+    fireEvent.change(picker, { target: { value: "/settings/notifications" } });
+    expect(selectedTabHref()).toBe("/settings/notifications");
+  });
+
   it("moves between tabs from the keyboard: arrows move focus, Enter opens", () => {
     stubFetch();
     const { container } = renderPage();
@@ -479,6 +488,10 @@ describe("/settings", () => {
     expect(tabs[0]).toHaveAttribute("tabindex", "0");
     expect(tabs.slice(1).every(tab => tab.getAttribute("tabindex") === "-1")).toBe(true);
     tabs[0]!.focus();
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(tabs[1]);
+    fireEvent.keyDown(tabs[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(tabs[0]);
     fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
     expect(document.activeElement).toBe(tabs[1]);
     fireEvent.keyDown(tabs[1]!, { key: "End" });

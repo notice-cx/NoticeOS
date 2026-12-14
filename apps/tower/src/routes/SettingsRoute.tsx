@@ -159,20 +159,20 @@ export function SettingsRoute() {
     );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
+    <div className="@container mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
       <PageHeader title="Settings" description={runtime.owner.mode === 'hosted'
         ? 'Customer workspace' : showsInstallation ? 'Standalone installation' : undefined} />
       {/* When saves are paused the page says so once: every editor below shows
           only its lock (`statesReadOnly={false}`). */}
       <SavesPaused />
-      <SettingsTabs shown={shown} />
-      {/* A form reads down one column of a readable width, so a field and the
-          value beside it stay one glance apart on a wide screen. */}
-      <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full max-w-4xl">
-        <div id={tab} className="flex min-w-0 flex-col gap-4" data-settings-tab={tab}>
-          {body}
-        </div>
-      </TabPanel>
+      <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[12rem_minmax(0,1fr)] @5xl:gap-9">
+        <SettingsTabs shown={shown} current={tab} />
+        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0 max-w-4xl">
+          <div id={tab} className="flex min-w-0 flex-col gap-4" data-settings-tab={tab}>
+            {body}
+          </div>
+        </TabPanel>
+      </div>
     </div>
   );
 }
@@ -231,9 +231,10 @@ function GeneralSection({
       <SettingsPanel id="clock" title="Clock">
         <ClockField settings={settings} />
       </SettingsPanel>
-      <SettingsPanel id="budget" title="Budget">
-        <BudgetFields settings={settings} />
-      </SettingsPanel>
+      <details id="budget" open={anchor === "budget" || undefined} className="rounded-xl border border-border bg-card px-5">
+        <summary className="cursor-pointer py-4 text-sm font-semibold">Data costs and review time</summary>
+        <div className="space-y-4 border-t py-4"><BudgetFields settings={settings} /></div>
+      </details>
     </>
   );
 }
@@ -455,7 +456,7 @@ function BudgetFields({ settings }: { settings: SettingsPayload }) {
             statesReadOnly={false}
             className="border-0 py-0"
             label={knob.label}
-            explain={knob.unit === "usd_per_min" ? "USD per minute · prices review time in ROI" : "USD per month · all assets"}
+            explain={knob.unit === "usd_per_min" ? "USD per minute of your review time" : "USD per month across all products"}
             current={knob.value}
             format={(v) => formatKnobValue(v, knob.unit)}
             makeOp={fileOp("config/constants.json", knob.pointer, knob.value)}

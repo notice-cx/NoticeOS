@@ -99,7 +99,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
     </section>
   );
   return (
-    <form aria-labelledby={input + "-title"} className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5"
+    <form aria-labelledby={input + "-title"} className="@container min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6"
       onSubmit={event => {
         event.preventDefault();
         if (!goal.trim() || goal.length > MAX_GOAL) return;
@@ -116,23 +116,27 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
           edit(null);
         }
       }}>
+      <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[1fr_1fr] @3xl:gap-x-7">
       <div>
-        <h2 id={input + "-title"} className="text-lg font-semibold">What should improve first?</h2>
+        <h2 id={input + "-title"} className="text-xl font-semibold tracking-tight">What should improve first?</h2>
         {result.purpose && !draft && <p className="break-words text-sm text-muted-foreground">Likely customer goal · {result.purpose}</p>}
       </div>
       <div className="max-w-2xl space-y-1.5">
         <label htmlFor={input} className="text-sm font-medium">Product goal *</label>
-        <textarea id={input} required rows={2} className={fieldClass + " h-auto w-full resize-y py-2"} maxLength={MAX_GOAL}
+        <textarea id={input} required rows={3} className={fieldClass + " h-auto w-full resize-y rounded-lg py-2"} maxLength={MAX_GOAL}
           value={goal} disabled={update.isPending} onChange={event => { edit(event.target.value); setFailed(false); }} />
       </div>
-      <NextCheck {...(draft !== null && goal.trim() !== saved
-        ? understandProduct(data, readings, nowMs, goal.trim() || null, []).plan : result)} />
+      <div className="min-w-0 rounded-xl bg-accent-soft p-4 @3xl:col-start-2 @3xl:row-span-3 @3xl:row-start-1">
+        <NextCheck {...(draft !== null && goal.trim() !== saved
+          ? understandProduct(data, readings, nowMs, goal.trim() || null, []).plan : result)} />
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="submit" disabled={update.isPending || !goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
+        <Button type="submit" className="min-h-10 rounded-lg px-4" disabled={update.isPending || !goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
         {saved && <Button type="button" disabled={update.isPending} variant="ghost" onClick={() => { edit(null); setFailed(false); }}>Cancel</Button>}
         <span className="text-xs text-muted-foreground">{hosted ? "Shared with this workspace." : "Saves in this browser for this sign-in."} Publishing needs separate approval.</span>
       </div>
-      {failed && <p role="alert" className="text-sm text-error">{hosted
+      </div>
+      {failed && <p role="alert" className="mt-3 text-sm text-error">{hosted
         ? "Couldn’t save the goal. Reload to check for changes." : "Couldn’t save the goal. Allow browser storage and try again."}</p>}
     </form>
   );

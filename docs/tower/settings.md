@@ -9,15 +9,17 @@ The Settings page shows the settings that apply to the whole installation, and w
 
 ## What you see
 
-Tabs across the top, the same as on an asset's page, open on **General**. Each tab has its own address (`/settings/alert-rules`, `/settings/task-projects`), so a link opens it; an older link such as `/settings#task-hub` still opens its tab. Assets have their own Settings tab; this page holds the settings that apply to all of them.
+Settings opens on **General**. Choose a section under **Workspace**, **Monitoring** or **Administration** on the left. On a phone, use the picker at the top. Each section has its own address, such as `/settings/alert-rules`. Older links such as `/settings#task-hub` still open the matching section. Individual products have a separate Settings tab.
 
 ### General
 
 **Time zone.** Every daily figure is calculated in one zone, including which date is yesterday's revenue and which month is current. Your device's zone is first in the list, marked **· this device**. The preview shows **Now**, **Yesterday's revenue** and **Current month** in the chosen zone.
 
-**Monthly data cap** (USD per month · all assets) is the spending limit for metered collection. A meter shows **Spent in October** against it, and **Stops at the budget** shows what happens when spend reaches the cap. It counts scheduled DataForSEO collection and one-off research on the same account. The product ships with $25.
+Open **Data costs and review time** to adjust how Notice values review time or limits spending.
 
-**Value of your time** (USD per minute · prices review time in ROI), shown **Per hour** beside it, prices your review time when work is ranked by return.
+**Monthly data cap** is the spending limit for metered collection across all products. The meter shows this month’s spending against the cap. It counts scheduled DataForSEO collection and one-off research on the same account. The product ships with $25.
+
+**Value of your time** sets a dollar amount per minute for ranking work by its expected return. The hourly equivalent appears beside it.
 
 ### Alert rules
 
