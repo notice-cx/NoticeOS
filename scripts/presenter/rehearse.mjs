@@ -130,7 +130,7 @@ async function checkSpotlight(tab, target) {
     bitmap.close();
     return [ctx.getImageData(2, 2, 1, 1), ctx.getImageData(x, y, 1, 1)].map(p => p.data[0]);
   }, { png: image.toString('base64'), x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  assert.ok(corner < 100 && control > 240, `Expected a dim backdrop and clear control, got ${corner} and ${control}`);
+  assert.ok(corner >= 110 && corner <= 160 && control > 240, `Expected a half-lit page and clear control, got ${corner} and ${control}`);
 }
 
 async function rehearse(link, cluster, app, beforeDemo) {

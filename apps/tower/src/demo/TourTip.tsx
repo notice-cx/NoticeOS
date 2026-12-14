@@ -127,7 +127,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
 
   return createPortal(<>
     <svg aria-hidden className="pointer-events-none fixed inset-0 z-[35] size-full text-accent-text">
-      <path ref={shade} fill="black" fillOpacity="0.8" fillRule="evenodd" stroke="currentColor" strokeWidth="2" />
+      <path ref={shade} fill="black" fillOpacity="0.5" fillRule="evenodd" stroke="currentColor" strokeWidth="2" />
     </svg>
     <section ref={tip} aria-label="Demo tour" tabIndex={-1}
       className="fixed z-40 w-[min(22rem,calc(100vw-24px))] rounded-panel bg-card text-foreground shadow-pop ring-1 ring-accent-text/30 outline-none">
