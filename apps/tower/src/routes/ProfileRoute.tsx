@@ -76,16 +76,16 @@ function PersonalProfile() {
           <dd className="font-medium wrap-anywhere">{profile.displayName || 'No display name'}</dd>
         </dl>}
       </section>
-      {(workspaceLabel || workspaceRole) && <div className="flex items-center gap-3 px-2">
+      {(workspaceLabel || workspaceRole) && <section aria-labelledby="current-workspace" className="flex items-center gap-3 px-2">
         <PanelsTopLeft aria-hidden className="size-5 shrink-0 text-muted-foreground" />
         <dl className="min-w-0 flex-1">
-          <dt className="text-sm text-muted-foreground">Current workspace</dt>
+          <dt id="current-workspace" className="text-sm text-muted-foreground">Current workspace</dt>
           <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium wrap-anywhere">
-            {workspaceLabel}
+            {workspaceLabel && <span>{workspaceLabel}</span>}
             {workspaceRole && <span className="rounded-tag bg-muted px-2 py-0.5 text-xs capitalize text-muted-foreground">{workspaceRole}</span>}
           </dd>
         </dl>
-      </div>}
+      </section>}
     </> : <div role="status" data-status-for="read:profile" className="text-sm text-muted-foreground">Loading profile…</div>}
   </div>;
 }

@@ -230,7 +230,7 @@ export function AssetTabs({
       />
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" className="min-h-11 bg-muted text-sm">
+          <Button variant="ghost" aria-label="All sections" className="min-h-11 bg-muted text-sm">
             <span>All<span className="max-sm:sr-only"> sections</span></span> <ChevronDown aria-hidden />
           </Button>
         </PopoverTrigger>
