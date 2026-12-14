@@ -1,0 +1,25 @@
+[data-app-sidebar] {
+  background: linear-gradient(172deg, color-mix(in oklab, var(--brand-accent) 5%, var(--sidebar)), var(--sidebar) 24rem);
+
+  nav > a > svg { width: 1.125rem; height: 1.125rem; }
+  nav > a:not(.notice-nav-active) > svg { color: var(--brand-ink-2); }
+  .notice-nav-active {
+    background: linear-gradient(112deg, color-mix(in oklab, var(--brand-accent) 10%, var(--brand-accent-soft)), var(--brand-accent-soft));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--brand-accent) 16%, transparent);
+  }
+  .notice-nav-active > svg { stroke-width: 2; }
+  nav > a:hover, nav > a:focus-visible { color: var(--brand-accent-text); }
+  nav > a:hover > svg { color: inherit; }
+  nav ul img { border-radius: var(--brand-radius-tag); }
+  [aria-keyshortcuts] { color: var(--brand-ink-2); }
+}
+
+[data-app-sidebar]:not([data-sidebar-compact]) > div:nth-child(2) button {
+  background: var(--brand-panel);
+  color: var(--brand-ink-2);
+  box-shadow: inset 0 0 0 1px var(--brand-line);
+  &:hover { box-shadow: inset 0 0 0 1px var(--brand-accent-text); }
+}
+
+[data-notice-desk] [data-page-header] nav a { color: var(--brand-accent-text); }
+[data-notice-desk] [data-page-header] h1 { text-wrap: balance; }

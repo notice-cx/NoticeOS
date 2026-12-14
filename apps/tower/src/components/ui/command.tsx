@@ -117,12 +117,12 @@ export const CommandInput = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Input>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Input>
 >(({ className, ...props }, ref) => (
-  <div className="flex items-center gap-2 border-b border-border px-3">
-    <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+  <div className="flex items-center gap-3 border-b border-border px-5">
+    <Search className="size-5 shrink-0 text-accent-text" aria-hidden />
     <CommandPrimitive.Input
       ref={ref}
       className={cn(
-        "flex h-11 w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-15 w-full bg-transparent py-3 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -178,7 +178,7 @@ export const CommandItem = React.forwardRef<
     ref={ref}
     className={cn(
       // The palette is a touch surface on a phone: rows meet the thumb floor.
-      "relative flex cursor-default select-none items-center gap-2.5 rounded-control px-2.5 py-2 text-sm text-muted-foreground outline-none max-sm:min-h-11 data-[selected=true]:bg-muted data-[selected=true]:text-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+      "relative flex cursor-default select-none items-center gap-3 rounded-control px-3 py-2.5 text-sm text-muted-foreground outline-none max-sm:min-h-11 data-[selected=true]:bg-accent-soft data-[selected=true]:text-accent-text data-[selected=true]:[&_svg]:text-accent-text data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
       className,
     )}
     {...props}

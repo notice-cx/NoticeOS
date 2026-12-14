@@ -4,8 +4,8 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Buttons use the shared control radius. Standard buttons are 30px tall,
- * small buttons 26px. `default` is the view's one primary action in
+ * Buttons use the shared control radius. Standard buttons are 36px tall,
+ * small buttons 30px. `default` is the view's one primary action in
  * the accent, `outline` the raised secondary on Background, `ghost` a bare
  * label in Text 2. Below `sm` every size grows to the 44px thumb target.
  */
@@ -14,14 +14,14 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover shadow-[inset_0_1px_0_#ffffff24,0_2px_4px_#16278c12]",
         outline: "bg-background text-foreground shadow-raise ring-1 ring-inset ring-border hover:bg-muted [&_svg]:text-muted-foreground",
         ghost: "text-secondary-foreground hover:bg-muted hover:text-foreground [&_svg]:text-muted-foreground",
       },
       size: {
-        default: "h-7.5 gap-1.5 px-2.5 text-label max-sm:min-h-11 max-sm:min-w-11 [&_svg]:size-3.75",
-        sm: "h-6.5 gap-1.25 px-2 text-meta max-sm:min-h-11 max-sm:min-w-11 [&_svg]:size-3.5",
-        icon: "size-7.5 max-sm:size-11 [&_svg]:size-4",
+        default: "h-9 gap-2 px-3.5 text-sm max-sm:min-h-11 max-sm:min-w-11 [&_svg]:size-3.75",
+        sm: "h-7.5 gap-1.5 px-2.5 text-label max-sm:min-h-11 max-sm:min-w-11 [&_svg]:size-3.5",
+        icon: "size-9 max-sm:size-11 [&_svg]:size-4",
       },
     },
     defaultVariants: {
