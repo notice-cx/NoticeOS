@@ -9,6 +9,7 @@ import { AppToaster } from '@/lib/toaster';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { captureBrowserLanding, createBrowserEntry, type BrowserEntry as Entry } from '@/lib/browser-entry';
 import { demoVisitBase } from '@/lib/demo-visit';
+import { usesWorkspacePaths } from '@/lib/workspace-path';
 import { demoViewer } from '@shared/demo-viewer';
 import { createTowerRouter } from '@/App';
 import { StatusBanner } from '@/components/surface/StatusBanner';
@@ -198,7 +199,7 @@ export function createPageEntryFactory() {
   const agent = parseAgentAccessLanding(window.location.href);
   return () => createBrowserEntry({ origin: window.location.origin, fetch: window.fetch.bind(window), page: window, landing, agent,
     base: base === '/' ? undefined : base,
-    workspacePaths: !!document.querySelector('meta[name="notice-cloud"]'),
+    workspacePaths: usesWorkspacePaths(),
     compiledDemoWorkspace: demoViewer()?.workspaceId,
     onRetire: () => toast.dismiss(),
   });

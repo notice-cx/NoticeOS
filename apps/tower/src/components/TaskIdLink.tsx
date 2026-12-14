@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { taskPath } from "@/lib/task-path";
+import { useProductTaskPath } from "@/lib/product-task-links";
 import { cn } from "@/lib/utils";
 
 export interface TaskIdLinkProps {
@@ -14,6 +14,7 @@ export interface TaskIdLinkProps {
  * task, HandoffTaskBadge draws it with its open or closed glyph instead.
  */
 export function TaskIdLink({ id, className }: TaskIdLinkProps) {
+  const taskPath = useProductTaskPath();
   return (
     <Link
       to={taskPath(id)}

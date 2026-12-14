@@ -7,7 +7,12 @@ import { shiftLabel } from "@shared/surface";
 import type { SeriesPoint } from "@shared/wall";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
 import { leadMetric } from "@/routes/asset-detail/overview-metrics";
-import { everyTabPayload } from "./asset-detail-fixture";
+import { everyTabPayload, viewOf } from "./asset-detail-fixture";
+import { render as renderHosted } from "@testing-library/react";
+import { BrowserRuntimeProvider } from "@/lib/browser-context";
+import { createBrowserRuntime } from "@/lib/browser-runtime";
+import { TASK_SERVICE_KEY } from "@/hooks/useTaskService";
+import { assetDetailKey } from "@/hooks/useAssetDetail";
 import { loadAssetTabs } from "./lazy-code";
 import { resetTaskSourceMock, taskSourceMock } from "./task-source-mock";
 import { stubJsonFetch } from "./stub-fetch";
@@ -893,6 +898,48 @@ describe("Asset Overview — the setup banner", () => {
 });
 
 describe("Asset Overview — the two lists", () => {
+  it("keeps named workspace and mapped project on a recommendation, a decision and its measurement", async () => {
+    const id = crypto.randomUUID();
+    const runtime = createBrowserRuntime({ mode: "hosted", workspaceId: id, principalId: id,
+      sessionId: crypto.randomUUID(), clientGeneration: 1 }, {
+      origin: window.location.origin, fetch: vi.fn(async () => Response.json({})), sendAnswer: async () => {},
+    });
+    const data = payload();
+    data.productGoal = { version: 1, goal: "More signups", history: [], active: null, mayPublish: false };
+    data.flags.open = [{ ...signupsAlert("2026-07-06T11:00:00.000Z"), severity: "error" }];
+    data.operator.capturedAt = new Date(NOW).toISOString();
+    data.handoffTasks = [{ kind: "alert", key: "71", taskId: "md-42", status: "open", closedAt: null }];
+    data.watches.closed = [{
+      id: "change", metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "decision", ref: "md-14",
+      registeredAt: "2026-06-02T12:00:00.000Z", nextCheckDate: null, readings: 2, checks: 2, status: "closed",
+      outcome: "inconclusive", outcomeNote: null, closedAt: "2026-07-01T04:00:00.000Z", note: "Title change", readbackTaskId: "md-14.1",
+    }];
+    runtime.queries.setQueryData(assetDetailKey(data.asset.id, "overview"), viewOf(data, "overview"));
+    runtime.queries.setQueryData(TASK_SERVICE_KEY, { connected: true, projects: [
+      { asset: "other.example", project: { logicalKey: "other" } },
+      { asset: data.asset.id, project: { logicalKey: "meadow-web" } },
+    ] });
+    const view = renderHosted(<BrowserRuntimeProvider value={{ runtime, workspaceLabel: "East", workspaceRole: "operator" }}>
+      <QueryClientProvider client={runtime.queries}>
+        <MemoryRouter basename="/east" initialEntries={["/east/assets/meadow.example"]}>
+          <Routes><Route path="/assets/:id/:tab?" element={<AssetDetailRoute />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </BrowserRuntimeProvider>);
+    try {
+      await screen.findByRole("tablist");
+      const url = (task: string) => `/east/tasks/${task}?project=meadow-web`;
+      expect(screen.getByRole("link", { name: /Open existing task md-42/ })).toHaveAttribute("href", url("md-42"));
+      expect(screen.getByRole("link", { name: /Move every recurring charge/ })).toHaveAttribute("href", url("md-1"));
+      fireEvent.click(screen.getByRole("button", { name: /Title change/ }));
+      expect(screen.getByRole("link", { name: "Readback md-14.1" })).toHaveAttribute("href", url("md-14.1"));
+      expect(screen.getByRole("link", { name: "md-14" })).toHaveAttribute("href", url("md-14"));
+    } finally {
+      view.unmount();
+      runtime.retire();
+    }
+  });
+
   it("opens the exact waiting task and preserves the asset date range for return", async () => {
     const { container } = renderOverview();
     await screen.findByRole("tablist");

@@ -41,6 +41,7 @@ import { pillChoiceClass, pillChoiceStateClass } from "@/components/ui/pill";
 import { toLocalDateTimeInput } from "@/lib/countdown";
 import { formatCalendarDate, formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useProductTaskPath } from "@/lib/product-task-links";
 import { Hero, Panel, betsFact } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
@@ -264,7 +265,8 @@ function TimelineSection({
  * answer above already says no change was logged.
  */
 function ActivityPicture({ data, nowMs }: { data: AssetDetailFor<"activity">; nowMs: number }) {
-  const events = activityEvents(data.annotations.items, data.watches, nowMs);
+  const taskPath = useProductTaskPath();
+  const events = activityEvents(data.annotations.items, data.watches, nowMs, taskPath);
   if (events.length === 0) return null;
   const lanes = ACTIVITY_LANES.filter((lane) => events.some((event) => event.lane === lane.id));
   return (

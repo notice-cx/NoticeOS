@@ -46,7 +46,7 @@ import { useWatchQueryHistory } from "@/hooks/useWatchQueryHistory";
 import { useWatchWindowWriter } from "@/hooks/useWatchWindowWriter";
 import { Button } from "@/components/ui/button";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatSeriesDate } from "@/lib/format";
-import { taskPath } from "@/lib/task-path";
+import { useProductTaskPath } from "@/lib/product-task-links";
 
 // --- the outcome check an operator opens on a change -----------------------
 // The Activity tab's composer and the strip of checks it files.
@@ -653,6 +653,7 @@ export function watchRef(
 
 /** A closed bet's readback task: the next step once its verdict is in. */
 export function ReadbackLink({ id }: { id: string | null | undefined }) {
+  const taskPath = useProductTaskPath();
   if (!isTaskId(id)) return null;
   return (
     <Button asChild variant="ghost" className="h-11 justify-start">

@@ -144,6 +144,40 @@ it("refuses a project removed from the roster while its task form is open", asyn
 });
 
 describe('hosted composer fields', () => {
+  it('waits for the mapped project, preserves typing and never guesses from a matching product name', async () => {
+    lane.capability = { live: true, writable: true, reason: null, projectSelection: true, operations: ['create'] };
+    const client = new QueryClient();
+    const asset = 'meadow';
+    const mapped = { logicalKey: 'meadow-web', prefix: 'md', displayName: 'Meadow', projectId: crypto.randomUUID() };
+    const other = { logicalKey: asset, prefix: 'ot', displayName: 'Different product', projectId: crypto.randomUUID() };
+    client.setQueryData(['task-projects'], [other, mapped]);
+    const metadata = { noticeos_source: 'noticeos-handoff', noticeos_kind: 'finding', noticeos_asset: asset, noticeos_key: 'observed' };
+    const prefill = { project: asset, title: 'Check the change', metadata };
+    const view = render(<QueryClientProvider client={client}><MemoryRouter>
+      <TaskComposer open onClose={vi.fn()} prefill={prefill} />
+    </MemoryRouter></QueryClientProvider>);
+    try {
+      await waitFor(() => expect(lane.serviceReads).toBeGreaterThan(0));
+      expect(field('Project').value).toBe('');
+      fireEvent.change(field('Title'), { target: { value: 'Recheck this change' } });
+      const setMapping = (project: typeof mapped | null) =>
+        client.setQueryData(['task-service'], { ...lane.service, projects: [{ asset, prefix: 'md', project }] });
+      await act(async () => { setMapping(mapped); });
+      await waitFor(() => expect(field('Project').value).toBe(mapped.logicalKey));
+      expect(field('Title').value).toBe('Recheck this change');
+      await act(async () => { setMapping(null); });
+      await waitFor(() => expect(field('Project').value).toBe(''));
+      fireEvent.change(field('Project'), { target: { value: mapped.logicalKey } });
+      await act(async () => { setMapping(other); });
+      expect(field('Project').value).toBe(mapped.logicalKey);
+      fireEvent.click(fileTask());
+      await waitFor(() => expect(lane.calls).toHaveLength(1));
+      expect(lane.calls[0]).toMatchObject({ project: mapped.logicalKey, title: 'Recheck this change', metadata });
+    } finally {
+      view.unmount();
+      client.clear();
+    }
+  });
   it('retains linked labels/metadata and ordinary fields in a selected hosted project', async () => {
     lane.capability = { live: true, writable: true, reason: null, projectSelection: true, operations: ['create', 'update', 'comment', 'close'] };
     const metadata = { noticeos_source: 'noticeos-handoff', noticeos_kind: 'finding', noticeos_asset: 'meadow.example', noticeos_key: 'observed' };
@@ -289,6 +323,27 @@ describe("the composer's prefill is the copied MCP task", () => {
       const linked = { ...handoff, evidenceUrl };
       expect(taskHandoffPrefill(linked)!.description).toContain(`Evidence: ${evidenceUrl}`);
       expect(parseCommand(taskHandoffSection(linked).join("\n")).description).toBe(taskHandoffPrefill(linked)!.description);
+    }
+  });
+
+  it("copies evidence into the current Cloud workspace without carrying the current page parameters", () => {
+    const meta = document.createElement("meta");
+    meta.name = "notice-cloud";
+    document.head.append(meta);
+    const original = window.location.href;
+    try {
+      const handoff = cases[0]!.handoff;
+      window.history.replaceState(null, "", "/east/alerts?filter=latest#report");
+      const copied = parseCommand(taskHandoffSection(handoff).join("\n"));
+      expect(copied.description).toContain(`Evidence: ${window.location.origin}/east/assets/meadow.example`);
+      expect(copied.description).not.toContain("filter=latest");
+      for (const path of ["/system", "/demo", "/tasks/signed-in", "/"]) {
+        window.history.replaceState(null, "", path);
+        expect(taskHandoffPrefill(handoff)!.description).not.toContain("Evidence:");
+      }
+    } finally {
+      meta.remove();
+      window.history.replaceState(null, "", original);
     }
   });
 

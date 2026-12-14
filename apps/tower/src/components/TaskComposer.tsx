@@ -45,7 +45,8 @@ import { fieldClass } from "@/components/ui/field";
 import { pillChoiceClass, pillChoiceStateClass, pillControlClass, pillPickerStateClass } from "@/components/ui/pill";
 import { WhyItRanks } from "@/components/viz/WhyItRanks";
 import { useCreateTask, useTasksLive, useTaskProjects } from "@/hooks/useTasks";
-import { useNeedsNtasks } from "@/hooks/useTaskService";
+import { needsNtasks, useNeedsNtasks, useTaskService } from "@/hooks/useTaskService";
+import { mappedTaskProject } from "@/lib/product-task-links";
 import { taskPath } from '@/lib/task-path';
 import { operatorRateOf } from "@/hooks/useOperatorRate";
 import { useSettings } from "@/hooks/useSettings";
@@ -272,8 +273,8 @@ export function TaskComposer({
   const lane = useTasksLive();
   const capability = capabilities ?? lane;
   const checksService = !demoReadonly && capabilities === undefined && !onFile && taskWritesAvailable(capability);
-  const needsNtasks = useNeedsNtasks(open && checksService);
-  const needsConnection = checksService && needsNtasks;
+  const service = useTaskService(open && checksService);
+  const needsConnection = checksService && needsNtasks(service.data);
   const catalog = useTaskProjects();
   const iconsOf = useSiteIcons();
   const hostedFields = capability.projectSelection === true && !onFile;
@@ -285,7 +286,15 @@ export function TaskComposer({
   const lockedLabels = useMemo(() => prefill?.labels ?? [], [prefill]);
   const linkedKind = readKind(prefill?.metadata);
 
-  const [project, setProject] = useState(prefill?.project ?? "");
+  const [seedProject, setSeedProject] = useState(prefill?.project ?? "");
+  const [selection, setSelection] = useState<string | null>(null);
+  // A product ID can match an unrelated project's key. Only preselect the
+  // product's mapping if the current catalog still has that exact project.
+  const handoff = hostedFields && projects === undefined && linkedKind !== null && !!seedProject;
+  const mapped = handoff ? mappedTaskProject(service.data, seedProject) : null;
+  const confirmed = mapped && catalog.data?.some(row =>
+    row.projectId === mapped.projectId && row.logicalKey === mapped.logicalKey);
+  const project = selection ?? (handoff ? (confirmed ? mapped.logicalKey : "") : seedProject);
   const [title, setTitle] = useState(prefill?.title ?? "");
   const [type, setType] = useState(prefill?.type ?? "task");
   const [priority, setPriority] = useState(prefill?.priority ?? 2);
@@ -317,7 +326,8 @@ export function TaskComposer({
     }
     if (seeded.current) return;
     seeded.current = true;
-    setProject(prefill?.project ?? (spokes.length === 1 ? spokes[0]!.asset : ""));
+    setSeedProject(prefill?.project ?? (spokes.length === 1 ? spokes[0]!.asset : ""));
+    setSelection(null);
     setTitle(prefill?.title ?? "");
     setType(prefill?.type ?? "task");
     setPriority(prefill?.priority ?? 2);
@@ -529,7 +539,7 @@ export function TaskComposer({
                   id={`${fieldId}-project`}
                   className={FIELD}
                   value={project}
-                  onChange={(event) => setProject(event.target.value)}
+                  onChange={(event) => setSelection(event.target.value)}
                 >
                   <option value="">Choose a project…</option>
                   {spokes.map((entry) => (
@@ -1105,8 +1115,8 @@ export function FileTaskButton({
   const capability =
     capabilities ?? (onFile ? { live: true, reason: null } : lane);
   const checksService = !demoReadonly && capabilities === undefined && !onFile && taskWritesAvailable(capability);
-  const needsNtasks = useNeedsNtasks(checksService);
-  const needsConnection = checksService && needsNtasks;
+  const missing = useNeedsNtasks(checksService);
+  const needsConnection = checksService && missing;
   const enabled = !demoReadonly && !needsConnection && taskWritesAvailable(capability);
 
   return (

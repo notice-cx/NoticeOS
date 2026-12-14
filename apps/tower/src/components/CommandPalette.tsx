@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/command";
 import { useWall } from "@/hooks/useWall";
 import { storageKey } from "@/lib/browser-storage";
+import { taskPath } from "@/lib/task-path";
 
 /** Where the palette remembers what the operator jumped to last. */
 const PALETTE_RECENT_NAME = "palette-recent";
@@ -29,11 +30,8 @@ export const PALETTE_RECENT_KEY = storageKey(PALETTE_RECENT_NAME);
 /** Five is the list you can take in without reading it — the point of recents. */
 const RECENT_LIMIT = 5;
 
-/**
- * A task id as the operator types it, e.g. `abc-12x` or `abc-12x.1`: two to
- * four letters of prefix, then digits, letters and dots.
- */
-const TASK_ID_PATTERN = /^[a-z]{2,4}-[a-z0-9.]+$/;
+/** Ntasks uses a lowercase alphanumeric prefix and key, then numeric child IDs. */
+const TASK_ID_PATTERN = /^[a-z0-9]+-[a-z0-9]+(?:\.[0-9]+)*$/u;
 
 /** cmdk needs one stable, unique string per row; these are also what recents
  * store, so the prefix is what tells a remembered page from a remembered asset. */
@@ -276,7 +274,7 @@ function PaletteBody({
             <CommandItem
               forceMount
               value={`task:${taskId}`}
-              onSelect={() => go(`task:${taskId}`, `/tasks/${taskId}`, false)}
+              onSelect={() => go(`task:${taskId}`, taskPath(taskId), false)}
             >
               <ListTodo className="size-4" />
               <span className="text-foreground">

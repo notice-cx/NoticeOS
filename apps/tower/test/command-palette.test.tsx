@@ -283,19 +283,19 @@ describe("navigating", () => {
     expect(screen.getByTestId("search")).toHaveTextContent("?arrange=1");
   });
 
-  it("offers a task id as a task, and lands it on the task's page", () => {
+  it.each(["ro-d298", "river7-z9.12.3"])("opens task %s from the keyboard", id => {
     renderShell();
     openWithShortcut();
 
-    fireEvent.change(paletteInput(), { target: { value: "ro-d298" } });
+    fireEvent.change(paletteInput(), { target: { value: id } });
 
-    expect(rows()).toEqual(["Open task ro-d298Enter"]);
+    expect(rows()).toEqual([`Open task ${id}Enter`]);
     // A force-mounted row is the only thing left on screen, so the empty
     // state must not be here.
     expect(screen.queryByText("No page or asset matches.")).toBeNull();
 
     fireEvent.keyDown(paletteInput(), { key: "Enter" });
-    expect(screen.getByTestId("path")).toHaveTextContent("/tasks/ro-d298");
+    expect(screen.getByTestId("path")).toHaveTextContent(`/tasks/${id}`);
   });
 
   it("offers Tasks and task IDs even before the core hub has been read", () => {
