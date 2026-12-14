@@ -67,11 +67,12 @@ usage when reported. The demo has no price for the local model.
 repair. After resuming, allow a new attempt. If Ntasks could not confirm a
 saved change, use “Retry Ntasks” to record it without changing the page again.
 
-The local rehearsal allows eight public demo page requests and eight
-public snapshot reads per second, each with a burst of eight. Excess requests
-receive a 429 response with a one-second retry interval. The allowance is
-separate from customer and presenter requests. It applies to this local
-server only.
+The local rehearsal and shared customer server each allow an initial group
+of eight public demo visits. The isolated demo-only preview allows 48 after
+six idle seconds or on startup. Each server replenishes its allowance at
+eight visits per second, counting page and public snapshot requests
+separately. Excess requests receive a 429 response with a one-second retry
+interval. Only visitor requests count toward these limits.
 
 To verify, install Chromium once with `pnpm --dir apps/tower run journey:install`.
 Run the same demo command with `--check`. It starts a fresh instance, rehearses both orders,
