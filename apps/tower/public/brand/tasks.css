@@ -1,4 +1,4 @@
-/* Keep Ntasks in charge of the board, filters and decisions. These host
+/* Keep Ntasks in charge of the board, filters and decisions. These brand
    styles apply to its published UI inside the signed-in workspace only. */
 [data-notice-desk] [data-ntasks] {
   --canvas: color-mix(in oklab, var(--brand-canvas), var(--desk-paper) 4%);
