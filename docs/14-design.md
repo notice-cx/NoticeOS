@@ -31,7 +31,8 @@ defines neutrals, brand accent, semantic hues, 6 px control and 12 px panel
 radii, and motion durations ([brand](brand.md)). `apps/tower/src/index.css`
 maps both into `@theme inline` (`THEME_TEXT_SIZES` in `lib/utils.ts`),
 defines the 4 px (`--radius-sm`) and 8 px (`--radius-lg`) radii, and enables
-Inter's `cv05` and `cv08` feature settings on `body`.
+Inter's `cv05` and `cv08` feature settings on `body`. The signed-in workspace
+and navigation drawer use warmer neutrals with 8 px controls and 14 px panels.
 
 - **Attention (`error` / `warn` / `info`):** Flag severities only (red, amber,
   slate grey), always paired with a word or glyph. `urgent` sits between `warn`
@@ -54,8 +55,8 @@ Inter's `cv05` and `cv08` feature settings on `body`.
   (10–25% drop via `text-urgent`) and red (>=25% drop), with zero and
   unavailable readings neutral.
 - **Surfaces & chart marks:** Cards are flat (`Background`, 1 px inset border,
-  12 px radius; `shadow-pop` for popovers, `shadow-raise` for secondary
-  buttons, `glass` for chrome only). Charts use `chart-week-band`,
+  panel radius). Use `shadow-pop` for popovers, `shadow-raise` for secondary
+  buttons and `glass` for chrome only. Charts use `chart-week-band`,
   `chart-distorted` (estimated timezone boundary), `spark`, `viz-track`,
   `viz-grid`, `viz-hatch` (unmeasured, never low), `swatch-light`/`swatch-dark`
   (icon preview only), and `text-wall-*` / `spacing-wall-*` on the TV. Brand
@@ -118,7 +119,8 @@ Every screen is checked at desktop and phone widths against eight questions:
 `AppShell` renders **8 sidebar destinations** (`Home`, `Portfolio`, `Alerts`,
 `Tasks`, `Workflows`, `Agents`, `System health`, `Integrations`), plus
 **Settings** and **TV dashboard** (`/wall`), with Search (`⌘K`) and theme
-toggle; **Money** (`/financials`) opens from the Portfolio tab and command
+toggle. The expandable Assets list below the main links shows up to 12 active
+assets in stored order. **Money** (`/financials`) opens from the Portfolio tab and command
 palette. Legacy routes (`/properties`, `/properties/:id`) and deep-link hashes
 redirect intact.
 

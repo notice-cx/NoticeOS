@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface EmptyStateProps {
@@ -13,9 +14,14 @@ export interface EmptyStateProps {
 export function EmptyState({ title, hint, size = "default", className }: EmptyStateProps) {
   const small = size === "sm";
   return (
-    <div className={cn("flex flex-col items-start justify-center gap-1", small ? "py-1" : "py-2", className)}>
-      <span className={cn("font-medium text-foreground", small ? "text-sm" : "text-base")}>{title}</span>
-      {hint ? <span className={cn("text-muted-foreground", small ? "text-xs" : "text-sm")}>{hint}</span> : null}
+    <div className={cn("flex items-start", small ? "py-1" : "gap-3 py-4", className)}>
+      {!small && <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
+        <Inbox size={20} strokeWidth={1.6} />
+      </span>}
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className={cn("font-semibold text-foreground", small ? "text-sm" : "text-base tracking-tight")}>{title}</span>
+        {hint ? <span className={cn("max-w-prose leading-relaxed text-muted-foreground", small ? "text-xs" : "text-sm")}>{hint}</span> : null}
+      </div>
     </div>
   );
 }

@@ -246,7 +246,7 @@
   --background: oklch(0 0 0);
   --card: oklch(0 0 0);
 
-  /* The floors of the scaled TV layout (§ The TV layout, scaled, below): each
+  /* The floors of the scaled TV layout (` The TV layout, scaled, below): each
      small step's boost, max(1, its floor ÷ (its TV size × the scale)). On the
      TV and off the scaled layout `--wall-scale` is unset, so every boost is 1. */
   --wall-boost-axis: max(1, 11 / 13 / var(--wall-scale, 1));
@@ -331,7 +331,7 @@
   }
 }
 
-/* The TV's layout drawn smaller than the TV (§ The TV layout, scaled): a
+/* The TV's layout drawn smaller than the TV (` The TV layout, scaled): a
    laptop or a landscape tablet, never the TV itself, whose scale is 1. Where
    the floored small type needs room the TV's boxes do not give it, the scaled
    layout makes it here, and the TV stays exactly as it is. */
@@ -395,7 +395,7 @@
     --timeline-name: 11rem;
   }
 
-  /* Each with its floor on a scaled Wall (§ The TV layout, scaled). */
+  /* Each with its floor on a scaled Wall (` The TV layout, scaled). */
   .wall-root .text-xs {
     font-size: calc(var(--wall-detail-size) * var(--wall-boost-detail));
     line-height: calc(var(--wall-detail-line) * var(--wall-boost-detail));
@@ -643,7 +643,7 @@
   --text-meta--line-height: 1rem;
 
   /* TV type scale: tokens, not per-component choices. The small steps carry
-     their floor on a scaled Wall (§ The TV layout, scaled); the boost is 1
+     their floor on a scaled Wall (` The TV layout, scaled); the boost is 1
      everywhere else. */
   --text-wall-label: calc(var(--wall-label-size) * var(--wall-boost-label, 1));
   --text-wall-label--line-height: calc(var(--wall-label-line) * var(--wall-boost-label, 1));
@@ -756,6 +756,31 @@
     padding-inline-end: 2.25rem;
   }
 }
+
+/* Keep the warmer paper and raised surfaces inside the workspace and
+   its portaled drawer. The TV, sign-in page and event retain their themes. */
+[data-notice-desk],
+[data-app-sidebar] {
+  --desk-paper: oklch(78% 0.075 78);
+  --background: color-mix(in oklab, var(--brand-canvas), var(--desk-paper) 4%);
+  --sidebar: color-mix(in oklab, var(--brand-sidebar), var(--desk-paper) 9%);
+  --border: color-mix(in oklab, var(--brand-line), var(--desk-paper) 10%);
+  --muted: color-mix(in oklab, var(--brand-raised), var(--desk-paper) 9%);
+  --brand-radius-panel: 14px;
+  --brand-radius-control: 8px;
+}
+:root:not(.light) :is([data-notice-desk], [data-app-sidebar]) {
+  --card: var(--brand-panel);
+  --background: color-mix(in oklab, var(--brand-sidebar), var(--desk-paper) 3%);
+  --sidebar: color-mix(in oklab, var(--brand-sidebar), var(--desk-paper) 7%);
+}
+[data-notice-desk] {
+  background: var(--background);
+}
+[data-app-sidebar] .brand-lockup { font-size: 1.5rem; }
+[data-app-sidebar] > nav { scrollbar-width: thin; }
+[data-app-sidebar] :is(a, button) { cursor: pointer; }
+[data-sidebar-compact] :is(a, button) { padding-inline: 0; }
 
 .brand-lockup {
   color: var(--foreground);

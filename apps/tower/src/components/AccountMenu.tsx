@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowLeftRight, CircleUserRound, LogOut, UserRound } from 'lucide-react';
+import { ArrowLeftRight, ChevronsUpDown, LogOut, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -20,11 +20,13 @@ export function AccountMenu({ className, align, compact = false }: { className?:
   const item = 'min-h-11 w-full justify-start gap-2';
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" aria-label="Account menu" aria-description={compact ? workspaceLabel : undefined} title={compact ? undefined : workspaceLabel}
-        className={cn('min-h-11 min-w-0 gap-2', className)}>
-        <CircleUserRound aria-hidden className="size-5 shrink-0" />
-        <span data-sidebar-label>{compact ? `Account · ${workspaceLabel}` : 'Account'}</span>
-        {!compact && <span className="ml-auto hidden min-w-0 truncate text-xs text-muted-foreground md:block">{workspaceLabel}</span>}
+      <Button type="button" variant="ghost" aria-label="Account menu" aria-description={workspaceLabel} title={compact ? undefined : workspaceLabel}
+        className={cn('min-h-11 min-w-0 gap-2 rounded-lg px-2', className)}>
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold uppercase text-accent-text">
+          {Array.from(workspaceLabel.trim())[0]}
+        </span>
+        <span data-sidebar-label className="min-w-0 truncate">{compact ? `Account · ${workspaceLabel}` : workspaceLabel}</span>
+        {!compact && <ChevronsUpDown aria-hidden className="ml-auto size-4"/>}
       </Button>
     </PopoverTrigger>
     <PopoverContent align={align} aria-label="Account" className="w-56 p-1"

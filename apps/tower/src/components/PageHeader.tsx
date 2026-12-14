@@ -51,7 +51,7 @@ export function PageHeader({
 }: PageHeaderProps) {
   useDocumentTitle(documentTitle !== undefined ? documentTitle : typeof title === "string" ? title : null);
   return (
-    <header className={cn("flex flex-col gap-2", className)} data-page-header>
+    <header className={cn("flex flex-col gap-3", className)} data-page-header>
       {breadcrumb && breadcrumb.length > 0 ? (
         <nav
           aria-label="Breadcrumb"
@@ -77,23 +77,23 @@ export function PageHeader({
         </nav>
       ) : null}
 
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
         <div className="flex min-w-0 flex-col gap-1">
           {eyebrow ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1">{eyebrow}</div> : null}
-          <h1 className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xl font-semibold">
+          <h1 className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-2xl leading-tight font-semibold tracking-[-0.035em] wrap-anywhere md:text-[1.75rem]">
             {title}
           </h1>
           {description || meta ? (
             <div className="flex flex-wrap items-center gap-2">
               {description ? (
-                <p className="text-sm text-muted-foreground">{description}</p>
+                <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{description}</p>
               ) : null}
               {meta}
             </div>
           ) : null}
         </div>
         {actions ? (
-          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>
         ) : null}
       </div>
 
