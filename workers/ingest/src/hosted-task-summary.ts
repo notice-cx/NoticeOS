@@ -3,7 +3,7 @@ import { isolateState } from './isolate-state.js';
 import { assertHostedTaskReadAccess, hostedTaskChanges, readHostedTaskBoards } from '../../../scripts/hosted-task-summary.mjs';
 import { TaskServiceUnavailable } from '../../../scripts/task-records.mjs';
 import { callNtasks, TaskServiceError } from './ntasks.js';
-import { readHostedTaskConnection } from './routes/hosted-task-service.js';
+import { readHostedTaskConnection } from './hosted-task-connection.js';
 import { isRecord } from './shared.js';
 import { writeTaskSnapshot, type HostedTaskSnapshotSource } from './task-snapshots.js';
 
@@ -24,13 +24,19 @@ function sourceOf(raw: string | null | undefined): HostedTaskSnapshotSource | nu
   return { mapping: value.mapping, checkedAt: value.checkedAt, boardReadAt: value.boardReadAt, cursor: value.cursor };
 }
 
-/** Only a Wall or Work read can request this refresh. A weak network keeps
- * the last published summary and its date. Task service reads share one deadline. */
-export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fetch, now = Date.now } = {}): Promise<boolean> {
+type RefreshOptions = {
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+  afterAnswer?: NonNullable<Awaited<ReturnType<typeof readHostedTaskConnection>>>;
+};
+
+/** Passive reads share one polling interval. An accepted answer can arrive
+ * seconds after the last read and must be visible on return to Home. */
+export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fetch, now = Date.now, afterAnswer }: RefreshOptions = {}): Promise<boolean> {
   if (!env.NOTICEOS_NTASKS_ORIGIN) return false;
   const workspace = await env.STORE.workspaceId();
   const started = now();
-  if (started - (attempts.get(workspace) ?? -Infinity) < CHECK_INTERVAL_MS) return false;
+  if (!afterAnswer && started - (attempts.get(workspace) ?? -Infinity) < CHECK_INTERVAL_MS) return false;
   attempts.delete(workspace);
   if (attempts.size >= RECENT_ATTEMPTS) attempts.delete(attempts.keys().next().value!);
   attempts.set(workspace, started);
@@ -38,9 +44,9 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     `SELECT snapshot_id, captured_at, (payload -> 'ntasks')::text AS source FROM noticeos.task_snapshots
       ORDER BY captured_at DESC, snapshot_id DESC LIMIT 1`));
   const prior = sourceOf(latest?.source);
-  if (prior && started - Date.parse(prior.checkedAt) < CHECK_INTERVAL_MS) return false;
+  if (!afterAnswer && prior && started - Date.parse(prior.checkedAt) < CHECK_INTERVAL_MS) return false;
 
-  const deadline = started + REFRESH_DEADLINE_MS;
+  const deadline = started + (afterAnswer ? 5_000 : REFRESH_DEADLINE_MS);
   const boundedFetch: typeof fetch = (input, init) => {
     const remaining = deadline - now();
     if (remaining <= 0) return Promise.reject(new Error('Task summary deadline reached.'));
@@ -56,7 +62,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
       { mapping: 'unavailable', cursor: 0, checkedAt: at, boardReadAt: at });
   };
   try {
-    const connection = await readHostedTaskConnection(env, boundedFetch);
+    const connection = afterAnswer ?? await readHostedTaskConnection(env, boundedFetch);
     if (connection === null) { await retire(); return false; }
     const { credential, workspaceId } = connection;
     const mapping = JSON.stringify([credential.connectionId, credential.secretVersion, workspaceId,
@@ -74,7 +80,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     const feed = await hostedTaskChanges(service, previous?.cursor ?? 0);
     const checkedAt = new Date(now()).toISOString();
     if (!await connection.stillCurrent() || now() >= deadline) return false;
-    if (latest && previous && feed.complete && !feed.reset && started - Date.parse(previous.boardReadAt) < BOARD_MAX_AGE_MS
+    if (!afterAnswer && latest && previous && feed.complete && !feed.reset && started - Date.parse(previous.boardReadAt) < BOARD_MAX_AGE_MS
       && ![...feed.changed].some(project => connection.selectedIds.has(project))) {
       // An interrupted or concurrent capture cannot move a newer row's cursor.
       await env.STORE.write(async tx => {

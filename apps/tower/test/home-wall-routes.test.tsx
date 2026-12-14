@@ -1125,6 +1125,34 @@ describe("Home — Today", () => {
     });
     return projects;
   }
+  it("keeps approvals and maintenance out of the weekly draft and uses only recent measured results", () => {
+    withSecondSite();
+    const projects = portfolio();
+    projects[0]!.ready = [
+      waiting({ title: "Keep backups running", issueType: "chore" }),
+      waiting({ title: "Rebuild search", issueType: "feature", assignee: "agent" }),
+      waiting({ title: "Try a saved map", issueType: "feature", id: "md-saved" }),
+    ];
+    const latest = { id: "watch-1", ref: "Save a paper", outcome: "inconclusive" as const,
+      closedAt: "2026-07-27T10:00:00Z", nextCheckDate: null };
+    payload.assets[1]!.watches = { open: 0, latest };
+    payload.assets[2]!.watches = { open: 0, latest: { ...latest, id: "watch-2", ref: "Earlier trial", closedAt: "2026-06-20T10:00:00Z" } };
+    workState.data = workPayload(projects);
+    const home = renderHome();
+    const summary = screen.getByText("Weekly review");
+    fireEvent.click(summary);
+    const review = summary.closest("details")!;
+    expect(within(review).getByRole("link", { name: "Try a saved map" })).toHaveAttribute("href", "/tasks/md-saved");
+    expect(review).toHaveTextContent("No clear result");
+    expect(review).not.toHaveTextContent(/Earlier trial|Move the map|Keep backups|Rebuild search/u);
+    home.unmount();
+    workState.data = workPayload(projects, null);
+    renderHome();
+    const stale = screen.getByText("Weekly review").closest("details")!;
+    expect(stale).toHaveTextContent("No clear result");
+    expect(stale.querySelector("button")).toBeNull();
+  });
+
   it("shows one request, groups its siblings and leaves the verified choice on the task", () => {
     withSecondSite();
     payload.attention = [];
@@ -1141,6 +1169,22 @@ describe("Home — Today", () => {
     expect(panelFor("Decisions").querySelector('[data-queue-item="md-change"]')).not.toBeNull();
     fireEvent.click(within(focus).getByRole("button", { name: "Show pending again" }));
     expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change");
+  });
+  it("offers connection and diagnostic links without replacing the current decision", async () => {
+    withSecondSite();
+    payload.attention = [];
+    workState.data = workPayload(portfolio());
+    const { container } = renderHome();
+    const first = () => container.querySelector("section[aria-labelledby='today-title'] a")?.getAttribute("href");
+    const before = first();
+    const help = screen.getByRole("button", { name: "Help" });
+    fireEvent.click(help);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+    expect(within(dialog).getByRole("link", { name: "System health" })).toHaveAttribute("href", "/health");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(help).toHaveFocus());
+    expect(first()).toBe(before);
   });
   it("distinguishes a quiet portfolio from a partly observed one", () => {
     withSecondSite();

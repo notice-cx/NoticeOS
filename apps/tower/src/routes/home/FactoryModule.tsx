@@ -21,7 +21,7 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
           {week.latest.map((line, index) => (
             <li key={`${line.title}-${index}`} className="flex flex-wrap items-baseline gap-x-2 text-sm" data-factory-task={line.task}>
               {line.task ? (
-                <Link to={taskPath(line.task)} className="text-foreground underline-offset-4 hover:underline">{line.title}</Link>
+                <Link to={taskPath(line.task, line.project)} className="text-foreground underline-offset-4 hover:underline">{line.title}</Link>
               ) : (
                 <span className="text-foreground">{line.title}</span>
               )}

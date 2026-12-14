@@ -92,7 +92,7 @@ export function backupFailureLabel({ stage, cause, provider }: BackupFailure): s
   if (cause === 'worker_busy') return 'A previous backup is still in progress';
   if (cause === 'worker_timeout') return 'Backup worker did not finish in time';
   if (cause.startsWith('d1_http_')) return `Cloudflare check returned HTTP ${cause.slice(8)}`;
-  if (cause === 'd1_unreachable') return 'Cloudflare backup check could not reach NoticeOS';
+  if (cause === 'd1_unreachable') return 'Cloudflare backup check could not reach Notice';
   return `Cloudflare database backup · ${d1FailureLabel(cause.slice(3) as D1Failure, provider)}`;
 }
 export function backupFolder(value: unknown): string | null {

@@ -1,13 +1,11 @@
 ---
 title: "Add your first asset"
-description: "Add a website to Notice from Home in one step, and see what the product sets up for it."
+description: "Connect a website or app to Notice, set its first goal and check the reasoning behind the suggested work."
 ---
 
 # Add your first asset
 
-This page shows how to add your first asset to Notice. You finish on the screen where you connect its data.
-
-An **asset** is one website or product you want Notice to track: its visitors, search, money, alerts and work. You add it by its domain. Everything about it is then shown on the asset's own page in the Tower, with a tab for each part: its data sources, its tasks, its settings and the rest.
+An **asset** is a website or app you want Notice to track. Start with its domain, tell Notice what should improve and review the first suggested check.
 
 Choose **Asset type** when adding the asset: **Website (marketing/landing)** (the default), **Web app (SaaS)**, or **Mobile app**. All three currently use a domain and have the same features. You can change the type later under the asset's **Settings** → **Identity**.
 
@@ -49,10 +47,24 @@ Each asset has its own **Settings** tab with these sections:
 
 Portfolio-wide settings, such as the time zone and budgets, are on the main **Settings** page. See [Settings](/tower/settings). How an asset is onboarded end to end is in [doc 09, Onboarding an asset](../09-onboarding-a-site.md).
 
+## Set a first goal
+
+1. On **Data sources**, review **What should improve first?** Notice uses a saved customer journey, a known action such as a signup, or the product type to suggest a starting point.
+2. Edit **Product goal** to describe what success looks like. For a booking site, try “Help people finish their first booking.”
+3. Select **Save goal**. If reports are missing, select **Continue without more sources** to review the first check on **Overview**.
+
+## Inspect and correct the advice
+
+Open **Why this check?** under **Your goal**. When available, the panel shows dated code checks, usage, customer feedback and a previous decision. **Proposed agent instructions** shows what the agent would check. Saving a goal or a correction does not start an agent or approve publication.
+
+If the advice misses something, choose **Correct this**, select what happened and who it affects, then select **Save correction**. Use **Edit correction** or **Undo correction** to change it. **Correction history** keeps the earlier checks. An urgent customer problem can still take priority.
+
+A correction applies to that goal for seven days. Goals and corrections stay in the current browser and sign-in. Select **Edit goal** to change the goal itself.
+
 ## Verify
 
-- The asset's **Data sources** tab lists every source the product can collect for it. Nothing is connected yet, so each row shows **Not connected**. The first source in the list that is still unconnected has the page's main **Connect** button.
-- **Home** shows the asset's current health. Setup progress is on the asset's **Sources** tab.
+- **Data sources** shows which sources are connected and which need attention.
+- After you save a goal, reload **Overview**. **Your goal** shows the saved wording and a suggested check.
 - After the first source is working, the asset's **Overview** shows its first number.
 
 ## If it didn't work

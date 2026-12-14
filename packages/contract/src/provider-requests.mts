@@ -25,7 +25,5 @@ export function calendarFeedField(value: unknown, field: string): string | null 
   return typeof read === 'string' ? read : null;
 }
 
-/** The line a Discord connection test posts. It says what it is and that
- * nothing is wrong, in that order. */
-export const DISCORD_TEST_MESSAGE =
-  'NoticeOS connection test — nothing is wrong, you can ignore this.';
+/** Identify the Discord test separately from a real alert. */
+export const DISCORD_TEST_MESSAGE = 'Notice connection test';

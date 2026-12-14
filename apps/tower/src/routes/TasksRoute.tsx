@@ -1,3 +1,4 @@
+import { useHref } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { API_VERSION, NtasksApp, type NtasksAppProps, type TokenSource } from "@notice-cx/ntasks-ui";
 import "@notice-cx/ntasks-ui/styles.css";
@@ -19,7 +20,7 @@ const BASE_PATH = "/tasks";
 const NTASKS_TITLE_SUFFIX = " — Ntasks";
 
 export const OLDER_NTASKS = "This Ntasks is older than the Tower's task pages need; update it.";
-export const NEWER_NTASKS = "This Ntasks no longer answers the Tower's task pages; update NoticeOS.";
+export const NEWER_NTASKS = "Update Notice to reopen Tasks with this version of Ntasks.";
 
 /** `GET /api/version`, which an Ntasks answers before anyone signs in. */
 export interface NtasksVersion {
@@ -83,7 +84,7 @@ export function TasksRoute() {
   const onTitle = useCallback((title: string) => {
     document.title = documentTitle(title.endsWith(NTASKS_TITLE_SUFFIX) ? title.slice(0, -NTASKS_TITLE_SUFFIX.length) : title, demo);
   }, [demo]);
-  const app = { basePath: BASE_PATH, theme, onTitle, sidebar: "sheet" } as const;
+  const app = { basePath: useHref(BASE_PATH), theme, onTitle, sidebar: "sheet" } as const;
 
   return hostedDemo ? <NtasksApp {...app} /> : <ConnectedTasks app={app} />;
 }

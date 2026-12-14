@@ -92,9 +92,23 @@ it("moves from a saved goal to one linked task, changing focus as the issue clea
     expect(screen.getByText(goal)).toBeTruthy();
     expect(screen.getByRole("link", { name: /ex-1/ }).getAttribute("href")).toBe("/tasks/ex-1");
     expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
+    const incident = data.flags.open[0]!;
     data.flags.open = [];
     view.rerender(ui(true));
     expect(screen.getByRole("link", { name: /ex-2/ }).getAttribute("href")).toBe("/tasks/ex-2");
+    const panel = screen.getByText("Why this check?");
+    fireEvent.click(panel);
+    fireEvent.click(screen.getByRole("button", { name: "Correct this" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save correction" }));
+    expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
+    data.flags.open = [incident];
+    view.rerender(ui(true));
+    expect(screen.getByRole("link", { name: /ex-1/ })).toBeTruthy();
+    data.flags.open = [];
+    view.rerender(ui(true));
+    expect(screen.queryByRole("link", { name: /ex-2/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Undo correction" }));
+    expect(screen.getByRole("link", { name: /ex-2/ })).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     view.unmount();

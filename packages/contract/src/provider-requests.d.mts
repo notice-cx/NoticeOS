@@ -15,6 +15,5 @@ export declare const CALENDAR_REQUEST_TIMEOUT_MS = 10000;
 export declare const CALENDAR_RESPONSE_BYTE_LIMIT: number;
 /** A string field of an object `CALENDAR_FEEDS` entry, or null. */
 export declare function calendarFeedField(value: unknown, field: string): string | null;
-/** The line a Discord connection test posts. It says what it is and that
- * nothing is wrong, in that order. */
-export declare const DISCORD_TEST_MESSAGE = "NoticeOS connection test \u2014 nothing is wrong, you can ignore this.";
+/** Identify the Discord test separately from a real alert. */
+export declare const DISCORD_TEST_MESSAGE = "Notice connection test";

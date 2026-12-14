@@ -107,7 +107,7 @@ export const REVENUE_FAMILY_LABEL: Readonly<Record<string, string>> = Object.fre
 /** A cost family as the Money page names it; the id stays in the data. */
 export const COST_FAMILY_LABEL: Readonly<Record<string, string>> = Object.freeze({
   infra: "Hosting and infrastructure",
-  "os-overhead": "Running NoticeOS",
+  "os-overhead": "Running Notice",
   api: "Search data",
   operator: "People's time",
   inference: "Model usage",

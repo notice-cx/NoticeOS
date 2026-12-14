@@ -113,8 +113,8 @@ describe("agentsWeek lines", () => {
     const week = agentsWeek(cards, work, NOW);
     // A finished task's line carries its id, which opens its page; a bet's has none.
     expect(week.latest).toEqual([
-      { title: "Dropped idea", site: "Acorn", line: "duplicate of another task", task: "t-Dropped idea" },
-      { title: "Faster sign-up page", site: "Acorn", line: "Sign-up loads in half the time", task: "t-Faster sign-up page" },
+      { title: "Dropped idea", site: "Acorn", line: "duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
+      { title: "Faster sign-up page", site: "Acorn", line: "Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
       { title: "Latest bet", site: "Acorn", line: "Worked" },
     ]);
     expect(agentsWeek(cards, null, NOW).latest).toEqual([
@@ -136,7 +136,7 @@ describe("agentsWeek lines", () => {
       agentsWeek([card("a.example.com", { watches: watches(0, latest) })], null, NOW).latest[0]!.line;
     const closedAt = "2026-10-18T00:00:00.000Z";
     expect(line({ outcome: "kill_confirmed", closedAt })).toBe("Did not help");
-    expect(line({ outcome: "inconclusive", closedAt })).toBe("Changed nothing");
+    expect(line({ outcome: "inconclusive", closedAt })).toBe("No clear result");
     expect(line({ outcome: "unmeasurable", closedAt })).toBe("Could not be measured");
     expect(line({ nextCheckDate: "2026-10-20" })).toBe("We'll know in 1 day");
     expect(line({ nextCheckDate: "2026-10-19" })).toBe("We'll know soon");

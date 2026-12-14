@@ -166,7 +166,7 @@ export function pageTaskHandoff({
     key,
     rule: assessment.kind || assessment.lane,
     title: `${LANE_IMPERATIVE[assessment.lane]} ${row.path}`,
-    summary: `From the NoticeOS saved page decision for ${asset.id}: ${assessment.label}. Original suggested step: ${assessment.action}`,
+    summary: `From the Notice saved page decision for ${asset.id}: ${assessment.label}. Original suggested step: ${assessment.action}`,
     applicabilityReview: recommendationHandoffCaveat(validity),
     priority: LANE_PRIORITY[assessment.lane],
   };

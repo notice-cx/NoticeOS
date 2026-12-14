@@ -20,8 +20,8 @@ const snapshot = (selected: string | null = null, person = A, sessionId = SA, ro
   selectedWorkspace: selected === null ? null : workspace(selected, role),
 });
 const entries: BrowserEntry[] = [];
-function entry(fetch: ApiTransport) {
-  const value = createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing: captureBrowserLanding(window) });
+function entry(fetch: ApiTransport, workspacePaths = false) {
+  const value = createBrowserEntry({ origin: window.location.origin, page: window, fetch, workspacePaths, landing: captureBrowserLanding(window) });
   entries.push(value); return value;
 }
 afterEach(() => {
@@ -29,6 +29,78 @@ afterEach(() => {
   window.sessionStorage.clear(); window.localStorage.clear();
   window.history.replaceState(null, '', '/');
   vi.useRealTimers(); vi.restoreAllMocks();
+});
+
+describe('workspace addresses', () => {
+  const cloud = (fetch: ApiTransport) => entry(fetch, true);
+  const named = (selected: string | null = null) => {
+    const record = (id: string) => ({ ...workspace(id), slug: id === WA ? 'east' : 'the-new-cool-startup' });
+    return { ...snapshot(selected), workspaces: [record(WA), record(WB)], selectedWorkspace: selected ? record(selected) : null };
+  };
+  const respond: ApiTransport = async (_input, init) => Response.json(named(new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER)));
+
+  it('chooses the active member named by a deep link ahead of a tab preference, preserving the page', async () => {
+    window.sessionStorage.setItem(tabSelectionKey({ principalId: A, sessionId: SA }), WA);
+    window.history.replaceState(null, '', '/the-new-cool-startup/settings?range=7#details');
+    const value = cloud(respond);
+    await value.refresh();
+    expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WB });
+    expect(location.pathname + location.search + location.hash).toBe('/the-new-cool-startup/settings?range=7#details');
+    value.switchWorkspace();
+    expect(location.pathname).toBe('/');
+    await value.refresh();
+    await value.choose(WA);
+    expect(location.pathname).toBe('/east');
+    expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WA });
+  });
+  it('preserves existing self-hosted paths with a named session', async () => {
+    window.sessionStorage.setItem(tabSelectionKey({ principalId: A, sessionId: SA }), WA);
+    window.history.replaceState(null, '', '/settings/members');
+    const value = entry(respond);
+    await value.refresh();
+    expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WA });
+    expect(location.pathname).toBe('/settings/members');
+  });
+  it('keeps a named destination through sign-in', async () => {
+    window.history.replaceState(null, '', '/east/agents');
+    const value = cloud(respond);
+    await value.signedIn();
+    expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WA });
+    expect(location.pathname).toBe('/east/agents');
+  });
+  it.each(['/system', '/unknown/agents', '/demo', '/bad%20name', '/East/settings'])('never uses the last workspace for %s', async path => {
+    window.sessionStorage.setItem(tabSelectionKey({ principalId: A, sessionId: SA }), WA);
+    window.history.replaceState(null, '', path);
+    const value = cloud(respond);
+    await value.refresh();
+    expect(value.snapshot().runtime).toBeNull();
+    expect(value.snapshot().phase).toBe('choose');
+  });
+  it('rejects the selection if its address changed after the list was read', async () => {
+    window.history.replaceState(null, '', '/east/settings');
+    const value = cloud(async (_input, init) => {
+      const result = named(new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER));
+      if (result.selectedWorkspace) {
+        result.workspaces[0]!.slug = 'renamed';
+        result.selectedWorkspace.slug = 'renamed';
+      }
+      return Response.json(result);
+    });
+    await value.refresh();
+    expect(value.snapshot().runtime).toBeNull();
+    expect(value.snapshot().phase).toBe('unavailable');
+  });
+  it('reads the next membership page without inventing a selected workspace', async () => {
+    window.history.replaceState(null, '', '/the-new-cool-startup/agents');
+    const value = cloud(async (input, init) => {
+      const selected = new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER);
+      if (selected) return Response.json(named(selected));
+      const after = String(input).includes('?after=');
+      return Response.json({ ...named(), workspaces: [named().workspaces[after ? 1 : 0]], nextCursor: after ? null : WA });
+    });
+    await value.refresh();
+    expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WB });
+  });
 });
 
 describe('verified tab entry', () => {

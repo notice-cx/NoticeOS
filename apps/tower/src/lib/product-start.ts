@@ -17,7 +17,7 @@ export function readProductGoal(preferences: Preferences, asset: Identity) {
   return saved && saved.length <= MAX_GOAL ? saved : null;
 }
 
-type Snapshot = Pick<AssetDetailFor<"sources">, "asset" | "ga4Config" | "metrics" | "freshness" | "watches">;
+type Snapshot = Pick<AssetDetailFor<"sources">, "asset" | "ga4Config" | "metrics" | "freshness" | "watches" | "productEvidence">;
 
 export interface ProductStart {
   purpose: string;
@@ -39,9 +39,14 @@ const actions = [
   { pattern: /^(?:subscriptions?|subscribes?)$/, value: "subscriptions", purpose: "Subscribe" },
 ];
 
+export function deniedSource(readings: SourceReading[]) {
+  return readings.find(row => row.provider && row.kind !== "not-applicable" && row.kind !== "not-using" &&
+    (row.site?.failure?.failure === "access" || row.site?.failure?.code === "google_oauth_revoked"));
+}
+
 function accessState(readings: SourceReading[], hasReport: boolean) {
   const sources = readings.filter(row => row.provider && row.kind !== "not-applicable" && row.kind !== "not-using");
-  const denied = sources.find(row => row.site?.failure?.failure === "access" || row.site?.failure?.code === "google_oauth_revoked");
+  const denied = deniedSource(sources);
   const behind = sources.find(row => row.kind === "overdue");
   const broken = sources.find(row => row.kind === "failing");
   const working = sources.filter(row => row.kind === "working");
@@ -58,18 +63,27 @@ function accessState(readings: SourceReading[], hasReport: boolean) {
   return "No connected reports yet.";
 }
 
-/** An inspection suggestion only. Never creates work, changes tracking, or authorizes a release. */
-export function productStart(data: Snapshot, readings: SourceReading[], nowMs: number, saved: string | null): ProductStart {
-  const { asset, ga4Config, metrics, watches, freshness } = data;
-  const reportTime = freshness.pulseReceivedAt;
+export function productSignals({ ga4Config, metrics, freshness, productEvidence }: Snapshot, nowMs: number) {
+  const reportTime = productEvidence?.reportedAt ?? freshness.pulseReceivedAt;
   const stale = !!reportTime && (pulseAmber(nowMs, reportTime) || Date.parse(reportTime) > nowMs);
   const report = reportTime && !stale ? metrics.filter(m => m.last24h !== null) : [];
   const journey = ga4Config.journeys?.find(item => item.status === "active" && item.kind === "funnel");
   const action = actions.find(item => report.some(m => item.pattern.test(m.name)) ||
     ga4Config.valueEvents?.some(name => item.pattern.test(name)));
   const metric = action && report.find(m => action.pattern.test(m.name));
-  const feedback = report.find(m => /^(?:negative_feedback|complaints)$/.test(m.name) && (m.last24h ?? 0) > 0);
+  const counts = report.filter(m => /^(?:negative_feedback|complaints)$/.test(m.name)).map(m => m.last24h);
+  if (reportTime && !stale && productEvidence?.negativeFeedback != null) counts.push(productEvidence.negativeFeedback);
+  // An aggregate can include the per-page responses. Never add them twice.
+  const feedback = counts.length ? Math.max(...counts.map(n => n ?? 0)) : null;
   const failed = report.find(m => /^(?:tests_failed|failed_builds)$/.test(m.name) && (m.last24h ?? 0) > 0);
+  return { reportTime, stale, journey, action, metric, feedback, failed };
+}
+
+/** An inspection suggestion only. Never creates work, changes tracking, or authorizes a release. */
+export function productStart(data: Snapshot, readings: SourceReading[], nowMs: number, saved: string | null,
+  signals = productSignals(data, nowMs)): ProductStart {
+  const { asset, watches } = data;
+  const { reportTime, stale, journey, action, metric, feedback, failed } = signals;
   const website = assetTypeOf(asset) === "website";
   const purpose = journey?.steps.at(-1)?.label ?? action?.purpose ??
     (website ? "Find what to do next" : "Finish a first session");
@@ -88,7 +102,7 @@ export function productStart(data: Snapshot, readings: SourceReading[], nowMs: n
     next: "Check its result before proposing another change to the same experience." };
   if (failed) return { ...plan, evidence: `The latest daily report counted ${failed.last24h} ${failed.name.replaceAll("_", " ")}.`,
     next: "Check which user actions the failures affect before trying an improvement." };
-  if (feedback) return { ...plan, evidence: `The latest daily report counted ${feedback.last24h} negative responses.`,
+  if (feedback) return { ...plan, evidence: `The latest daily report counted ${feedback} negative responses.`,
     next: "Group those responses by where people got stuck and check the most common problem first." };
   if (stale) return { ...plan, evidence: "The last daily report is out of date.",
     next: "Check the reporting connection before using its numbers to choose a change." };

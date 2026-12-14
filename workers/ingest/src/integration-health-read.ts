@@ -521,7 +521,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       payload.items.splice(providerStart);
       for (const [key, item] of currentItems) if (item.provider === provider) currentItems.delete(key);
       payload.available = false;
-      payload.items.push({ id: `unknown-${provider}`, provider, capability: 'inventory', label: 'Monitoring unavailable', asset: null, detail: null, report: null, reportDate: null, state: 'unknown', lastAttemptAt: null, lastSuccessAt: null, nextAttemptAt: null, failure: 'monitoring', code: 'monitoring', action: 'Check the NoticeOS service and connection settings.', coverage: 'gap' });
+      payload.items.push({ id: `unknown-${provider}`, provider, capability: 'inventory', label: 'Monitoring unavailable', asset: null, detail: null, report: null, reportDate: null, state: 'unknown', lastAttemptAt: null, lastSuccessAt: null, nextAttemptAt: null, failure: 'monitoring', code: 'monitoring', action: 'Check the Notice service and connection settings.', coverage: 'gap' });
     }
   }
   for (const [asset, lanes] of Object.entries(register.assets)) for (const [lane, cell] of Object.entries(lanes ?? {})) {

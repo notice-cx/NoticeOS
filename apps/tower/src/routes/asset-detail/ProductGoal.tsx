@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useCanEditWorkspace, useOwnerPreferences } from "@/lib/browser-context";
 import { MAX_GOAL, productGoalKey, productStart, readProductGoal } from "@/lib/product-start";
+import { correctionKey, readCorrections, understandProduct } from "@/lib/product-understanding";
 import { useAssetTabPath } from "./AssetTabs";
+import { Understanding } from "./Understanding";
 
 interface Props {
   data: AssetDetailFor<"sources"> | AssetDetailFor<"overview">;
@@ -33,13 +35,13 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   const [saved, setSaved] = useState(() => readProductGoal(preferences, asset));
   const [draft, edit] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const result = productStart(data, readings, nowMs, saved);
-  const editing = !overview && (!saved || draft !== null);
-  const goal = draft ?? result.goal;
+  const [history, setHistory] = useState(() => saved ? readCorrections(preferences.read(correctionKey(asset, saved))) : []);
   const assess = useRecommendationAssessor();
   const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
-  const work = suggestion?.mode === "protect" || (!("inspectionOnly" in result) && !result.access) ? suggestion : null;
-  const next = work ? { ...result, next: work.success, evidence: work.evidence } : result;
+  const review = understandProduct(data, readings, nowMs, saved, history, suggestion);
+  const result = review.plan;
+  const editing = !overview && (!saved || draft !== null);
+  const goal = draft ?? result.goal;
   if (overview && !saved) return null;
   if (!editing) return (
     <section className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-4" aria-labelledby={input}>
@@ -49,11 +51,22 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
-      <NextCheck {...next} work={work} />
+      <NextCheck {...result} work={review.work} />
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources
       </Link>}
+      <Understanding key={saved} review={review} history={history} save={(audience, reason) => {
+        if (!saved || readProductGoal(preferences, asset) !== saved) return false;
+        const key = correctionKey(asset, saved);
+        if (JSON.stringify(readCorrections(preferences.read(key))) !== JSON.stringify(history)) return false;
+        const updated = [...history, { audience, reason, at: nowMs, previous: result.next + " " + result.evidence }];
+        const encoded = JSON.stringify(updated);
+        preferences.write(key, encoded);
+        if (preferences.read(key) !== encoded) return false;
+        setHistory(updated);
+        return true;
+      }} />
     </section>
   );
   return (
@@ -64,7 +77,11 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
         preferences.write(productGoalKey(asset), goal.trim());
         const confirmed = readProductGoal(preferences, asset);
         setFailed(confirmed !== goal.trim());
-        if (confirmed === goal.trim()) { setSaved(confirmed); edit(null); }
+        if (confirmed === goal.trim()) {
+          setSaved(confirmed);
+          setHistory(readCorrections(preferences.read(correctionKey(asset, confirmed))));
+          edit(null);
+        }
       }}>
       <div>
         <h2 id={input + "-title"} className="text-lg font-semibold">What should improve first?</h2>
@@ -75,7 +92,8 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
         <textarea id={input} required rows={2} className={fieldClass + " h-auto w-full resize-y py-2"} maxLength={MAX_GOAL}
           value={goal} onChange={event => { edit(event.target.value); setFailed(false); }} />
       </div>
-      <NextCheck {...(draft !== null ? productStart(data, readings, nowMs, goal.trim() || null) : result)} />
+      <NextCheck {...(draft !== null && goal.trim() !== saved
+        ? understandProduct(data, readings, nowMs, goal.trim() || null, []).plan : result)} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="submit" disabled={!goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
         {saved && <Button type="button" variant="ghost" onClick={() => { edit(null); setFailed(false); }}>Cancel</Button>}

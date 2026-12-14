@@ -1633,6 +1633,11 @@ export interface AssetDetailPayload {
   /** The 30 newest nightly reports, per metric. A site's stock totals are
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
+  productEvidence: {
+    code: { generatedAt: string; build: boolean | null; tests: boolean | null } | null;
+    reportedAt: string | null;
+    negativeFeedback: number | null;
+  };
   /** This site's all-time totals and catalog counts (config/counters.json),
    * drawn on its Overview. Null: the site configures none. */
   counters: SiteCounters | null;

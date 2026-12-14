@@ -73,7 +73,7 @@ export function WallFactory({ week }: { week: AgentsWeek }) {
                 >
                   <span className="text-wall-list-line font-semibold [overflow-wrap:anywhere]">
                     {line.task ? (
-                      <Link to={taskPath(line.task)} className="rounded-sm outline-none underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                      <Link to={taskPath(line.task, line.project)} className="rounded-sm outline-none underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                         {line.title}
                       </Link>
                     ) : line.title}

@@ -217,7 +217,7 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
 
 /** Discord limits content to 2,000 characters; keep every claimed item visible. */
 export function composeMessage(fresh: readonly { line: string }[], carried: readonly { line: string }[] = fresh): string {
-  const head = `NoticeOS — ${fresh.length} new ${fresh.length === 1 ? 'alert' : 'alerts'}`;
+  const head = `Notice — ${fresh.length} new ${fresh.length === 1 ? 'alert' : 'alerts'}`;
   const lines = carried.map(candidate => {
     const line = candidate.line.replace(/[\r\n]+/g, ' ');
     return `• ${line.length > 170 ? `${line.slice(0, 169)}…` : line}`;
@@ -232,7 +232,7 @@ function discordMessage(candidates: readonly Candidate[], forecast: DiscordReven
   if (revenue.length === 0) return { content: composeMessage(alerts) };
   const heading = forecast?.total == null ? 'Monthly projection pending'
     : `${projectedDollars.format(forecast.total)} projected for ${projectedMonth.format(new Date(forecast.period + '-01'))}`;
-  const content = `**NoticeOS · Revenue · ${heading}**`;
+  const content = `**Notice · Revenue · ${heading}**`;
   return {
     content: alerts.length > 0 ? `${content}\n\n${composeMessage(alerts)}` : content,
     embeds: revenue.map(candidate => {

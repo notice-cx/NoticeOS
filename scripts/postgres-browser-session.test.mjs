@@ -116,6 +116,8 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
       assert.equal(WORKSPACE_CHOICES_PAGE_SIZE, 100); assert.equal(native.workspaces.length, 100);
       assert.deepEqual(native.workspaces.map(row => row.workspaceId), ids.slice(0, 100));
       assert.equal(native.nextCursor, ids[99]); assert.equal(native.selectedWorkspace.workspaceId, selected);
+      assert.equal(native.workspaces[0].slug, 'fixture-' + first);
+      assert.equal(native.selectedWorkspace.slug, 'fixture-' + selected);
       assert.equal(Object.isFrozen(native), true); assert.equal(Object.isFrozen(native.workspaces), true);
       assert.ok(native.workspaces.every(Object.isFrozen)); assert.equal(Object.isFrozen(native.session), true);
       const proof = new Headers({ cookie: personA.cookie });

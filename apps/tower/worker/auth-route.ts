@@ -53,9 +53,9 @@ function codeSender(env: AuthEntryBindings): EmailCodeOptions['deliver'] {
   const send = captureIdentityMail(env);
   return async message => {
     if (!/^\d{6}$/u.test(message.code)) refuse();
-    await send({ to: message.email, subject: 'Your NoticeOS sign-in code',
-      text: `Your NoticeOS sign-in code is ${message.code}.`,
-      html: `<p>Your NoticeOS sign-in code</p><p><strong>${message.code}</strong></p>` });
+    await send({ to: message.email, subject: 'Your Notice sign-in code',
+      text: `Your Notice sign-in code is ${message.code}.`,
+      html: `<p>Your Notice sign-in code</p><p><strong>${message.code}</strong></p>` });
   };
 }
 

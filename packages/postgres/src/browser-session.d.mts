@@ -5,6 +5,7 @@ import { type PersonalProfile } from '../../../scripts/identity-protocol.mjs';
 export declare const WORKSPACE_CHOICES_PAGE_SIZE = 100;
 export interface BrowserWorkspaceChoice {
     readonly workspaceId: string;
+    readonly slug: string;
     readonly displayName: string;
     readonly status: WorkspaceStatus;
     readonly role: MembershipRole;

@@ -76,7 +76,7 @@ export function backupFailureLabel({ stage, cause, provider }) {
     if (cause.startsWith('d1_http_'))
         return `Cloudflare check returned HTTP ${cause.slice(8)}`;
     if (cause === 'd1_unreachable')
-        return 'Cloudflare backup check could not reach NoticeOS';
+        return 'Cloudflare backup check could not reach Notice';
     return `Cloudflare database backup · ${d1FailureLabel(cause.slice(3), provider)}`;
 }
 export function backupFolder(value) {

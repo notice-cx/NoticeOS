@@ -86,7 +86,7 @@ export function Header({
             </a>
           ) : null}
           {asset.isOs ? (
-            <Badge variant="secondary" title="NoticeOS monitoring itself.">
+            <Badge variant="secondary" title="Notice checks its own health.">
               System
             </Badge>
           ) : null}

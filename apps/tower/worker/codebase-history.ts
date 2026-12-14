@@ -91,6 +91,20 @@ export async function readCodebaseSlice(store: WorkspaceStore, asset: string, no
   };
 }
 
+export function summarizeChecks({ generatedAt, measures }: Pick<CodebaseReport, "generatedAt" | "measures">) {
+  const passed = (value: number | undefined) => value === 1 ? true : value === 0 ? false : null;
+  return { generatedAt, build: passed(measures.build_passed), tests: passed(measures.tests_passed) };
+}
+
+// Overview and Sources need just the checks, without file names, findings or history.
+export async function readLatestChecks(store: WorkspaceStore, asset: string) {
+  const [row] = await store.read(tx => tx.query<Pick<HistoryRow, "generatedAt" | "measures">>(
+    `SELECT envelope->>'generatedAt' AS "generatedAt", (envelope->'measures')::text AS measures
+       FROM noticeos.current_codebase_reports WHERE asset_id = $1 ORDER BY report_date DESC LIMIT 1`, [asset],
+  ));
+  return row?.generatedAt ? summarizeChecks({ generatedAt: row.generatedAt, measures: parseMeasures(parseJson(row.measures)) }) : null;
+}
+
 function parseJson(text: string | null): unknown {
   if (text === null) return null;
   try {

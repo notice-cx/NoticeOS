@@ -22,7 +22,7 @@ const REASONS = {
     stripe_scope_incomplete: 'A site on this Stripe account has collection disabled',
 };
 const REQUEST_FAILURES = {
-    request_timeout: 'Request timed out', request_failed: 'Request failed', os_egress_down: 'NoticeOS could not reach the internet',
+    request_timeout: 'Request timed out', request_failed: 'Request failed', os_egress_down: 'Notice could not reach the internet',
 };
 const DETAILS = ['No Mediavine report is due.', 'Mediavine needs to be reconnected.'];
 const VERDICTS = ['ship_confirmed', 'kill_confirmed', 'inconclusive', 'unmeasurable'];

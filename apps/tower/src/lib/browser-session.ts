@@ -4,6 +4,7 @@ import { responseInstant, responseJson } from './response-value';
 
 export interface WorkspaceChoice {
   readonly workspaceId: string;
+  readonly slug?: string;
   readonly displayName: string;
   readonly status: 'active' | 'provisioning' | 'suspended';
   readonly role: 'owner' | 'operator' | 'viewer';
@@ -21,10 +22,13 @@ const record = (value: unknown): value is Record<string, unknown> => value !== n
 const exact = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 function invalid(): never { throw new Error('Browser session returned an invalid response.'); }
 function choice(value: unknown): WorkspaceChoice {
-  if (!record(value) || !exact(value, ['workspaceId', 'displayName', 'status', 'role']) || !uuid(value.workspaceId)
+  if (!record(value)) invalid();
+  const hasSlug = Object.hasOwn(value, 'slug');
+  if (!exact(value, ['workspaceId', 'displayName', 'status', 'role', ...(hasSlug ? ['slug'] : [])]) || !uuid(value.workspaceId)
+    || (hasSlug && (typeof value.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(value.slug)))
     || typeof value.displayName !== 'string' || value.displayName.trim().length === 0 || value.displayName.length > 200
     || !['active', 'provisioning', 'suspended'].includes(String(value.status)) || !['owner', 'operator', 'viewer'].includes(String(value.role))) invalid();
-  return Object.freeze({ workspaceId: value.workspaceId, displayName: value.displayName,
+  return Object.freeze({ workspaceId: value.workspaceId, ...(hasSlug ? { slug: value.slug as string } : {}), displayName: value.displayName,
     status: value.status as WorkspaceChoice['status'], role: value.role as WorkspaceChoice['role'] });
 }
 

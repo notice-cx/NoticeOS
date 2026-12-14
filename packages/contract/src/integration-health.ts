@@ -298,5 +298,5 @@ export function integrationFailureMessage(item: Pick<IntegrationHealthItem, 'fai
     budget: 'The provider balance or spending allowance is exhausted.', network: 'The provider could not be reached.',
     provider: 'The provider could not complete the request.', 'invalid-report': 'The response could not be used.',
     'incomplete-report': 'The report is incomplete.', configuration: 'The connection or mapping needs attention.',
-    monitoring: 'NoticeOS could not record or coordinate this operation.' } satisfies Record<IntegrationFailureKind, string>)[item.failure];
+    monitoring: 'Notice could not record or coordinate this operation.' } satisfies Record<IntegrationFailureKind, string>)[item.failure];
 }

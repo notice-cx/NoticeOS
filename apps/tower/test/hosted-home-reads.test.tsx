@@ -62,6 +62,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
   const reads: string[] = [];
   const deniedOrUnknown: { path: string; status: number }[] = [];
   let actionSaved = false;
+  let answered = false;
   const runtime = createBrowserRuntime(mode === 'hosted' ? owner : { mode, clientGeneration: 1 }, {
     origin: location.origin,
     fetch: async (input, init) => {
@@ -83,7 +84,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
           assets: [card(primary, 'First portfolio asset'), ...(sites > 1 ? [card('second.example', 'Second portfolio asset')] : [])] }));
         case feed: return Response.json({ generatedAt, since: generatedAt, items: [] });
         case work: {
-          const waiting = [item({ id: 'fixture-decision', title: actionSaved ? 'Task after action' : 'Private decision before action', issueType: 'gate' })];
+          const waiting = answered ? [] : [item({ id: 'fixture-decision', title: actionSaved ? 'Task after action' : 'Private decision before action', issueType: 'gate' })];
           return Response.json({ ...payload([project({ asset: primary, waiting })]), capturedAt: generatedAt });
         }
         case health: return Response.json({ generatedAt, available: true, items: [], events: [] });
@@ -117,7 +118,7 @@ function fixture({ sites = 1, mode = 'hosted' }: { sites?: number; mode?: 'hoste
   const wrapper = ({ children }: { children: ReactNode }) => <BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Synthetic' }}>
     <QueryClientProvider client={runtime.queries}>{children}</QueryClientProvider>
   </BrowserRuntimeProvider>;
-  return { runtime, wrapper, reads, denied, deniedOrUnknown, count: (path: string) => reads.filter(read => read === path).length };
+  return { runtime, wrapper, reads, denied, deniedOrUnknown, answer: () => { answered = true; }, count: (path: string) => reads.filter(read => read === path).length };
 }
 
 function FileFixtureTask() {
@@ -173,6 +174,23 @@ it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i a
     }
     expect(f.deniedOrUnknown).toEqual([]);
   } finally { ui.unmount(); f.runtime.retire(); }
+});
+
+it('clears a decision in both places on a quick return from the embedded task page', async () => {
+  const f = fixture({ sites: 2 });
+  const before = home(f);
+  try {
+    await elapsed(100);
+    expect(before.container.querySelectorAll('a[href="/tasks/fixture-decision"]')).toHaveLength(2);
+  } finally { before.unmount(); }
+  f.answer();
+  const after = home(f);
+  try {
+    await elapsed(100);
+    expect(f.count(work)).toBe(2);
+    expect(after.container.querySelectorAll('a[href="/tasks/fixture-decision"]')).toHaveLength(0);
+    expect(after.container.querySelector('section[aria-labelledby="today-title"] a')).toBeNull();
+  } finally { after.unmount(); f.runtime.retire(); }
 });
 
 it('drops only refused Home data when the same workspace returns without access to those reads', async () => {

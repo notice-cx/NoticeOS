@@ -14,7 +14,7 @@ export function WhatLands({
   return (
     <div className="flex flex-col gap-1" data-what-lands>
       <span className="text-xs font-medium text-foreground">
-        {connected ? "What NoticeOS sends here" : "What NoticeOS will send here"}
+        {connected ? "What Notice sends here" : "What Notice will send here"}
       </span>
       <ul className="flex flex-col gap-0.5">
         {NOTIFIED_CONDITIONS.map((rule) => (

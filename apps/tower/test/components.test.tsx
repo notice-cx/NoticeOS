@@ -1329,6 +1329,7 @@ describe("ScheduledLanesPanel — silence and failure are visible states", () =>
         ]}
         nowMs={NOW}
       />,
+      { wrapper: MemoryRouter },
     );
     const rows = container.querySelectorAll("[data-scheduled-lane]");
     expect(rows).toHaveLength(2);
@@ -1342,6 +1343,7 @@ describe("ScheduledLanesPanel — silence and failure are visible states", () =>
   it("calls an empty record unknown instead of healthy", () => {
     const { container } = render(
       <ScheduledLanesPanel lanes={[]} nowMs={NOW} />,
+      { wrapper: MemoryRouter },
     );
     expect(container.textContent).toContain("Scheduled runs not yet recorded");
     const empty = container.querySelector("[data-scheduled-empty]");
@@ -1359,6 +1361,7 @@ describe("ScheduledLanesPanel — silence and failure are visible states", () =>
         ]}
         nowMs={NOW}
       />,
+      { wrapper: MemoryRouter },
     );
     const rows = container.querySelectorAll("[data-scheduled-lane]");
     expect(rows[0]).toHaveAttribute("data-scheduled-lane", "backup");
@@ -1606,7 +1609,7 @@ describe("the task handoff command", () => {
       metadata: { noticeos_source: "noticeos-handoff", noticeos_asset: "meadow.example",
         noticeos_kind: "query", noticeos_rule: "recover", noticeos_key: "jarra del buen beber" },
     });
-    expect(taskOf(markdown).description).toContain("From the NoticeOS saved query decision for meadow.example: Recover visibility.");
+    expect(taskOf(markdown).description).toContain("From the Notice saved query decision for meadow.example: Recover visibility.");
   });
 
   // What the button files is the same `queryTaskHandoff` the payload above is
@@ -2317,7 +2320,7 @@ describe("lib/attention — one alert's handoff and grouping", () => {
       key: String(signupsDrop.id),
       rule: signupsDrop.ruleId,
       title: "Signups well below normal — 22 vs ~39/day",
-      summary: expect.stringContaining("From the NoticeOS alert for meadow.example"),
+      summary: expect.stringContaining("From the Notice alert for meadow.example"),
       priority: 2,
     });
     expect(alertTaskHandoff({ ...signupsDrop, severity: "error" }).priority).toBe(1);

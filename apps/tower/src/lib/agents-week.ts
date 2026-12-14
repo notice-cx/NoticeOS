@@ -14,6 +14,7 @@ export interface AgentsWeekLine {
   line: string;
   /** A finished task's id: the line opens that task's page. */
   task?: string;
+  project?: string;
 }
 
 export interface AgentsWeek {
@@ -36,7 +37,7 @@ const DAY_MS = 86_400_000;
 export const OUTCOME_WORDS: Readonly<Record<WatchOutcome, string>> = {
   ship_confirmed: "Worked",
   kill_confirmed: "Did not help",
-  inconclusive: "Changed nothing",
+  inconclusive: "No clear result",
   unmeasurable: "Could not be measured",
 };
 
@@ -92,7 +93,7 @@ export function agentsWeek(cards: readonly AssetCard[], work: WorkPayload | null
       const evidence = event.evidence?.trim();
       const at = Date.parse(event.at);
       if (!evidence || !Number.isFinite(at)) continue;
-      dated.push({ title: event.title, site: names.get(project.asset) ?? project.name, line: evidenceLine(evidence), task: event.taskId, at });
+      dated.push({ title: event.title, site: names.get(project.asset) ?? project.name, line: evidenceLine(evidence), task: event.taskId, project: project.asset, at });
     }
   }
 

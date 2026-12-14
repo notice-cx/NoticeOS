@@ -563,7 +563,7 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
     connect: { kind: 'key', credential: 'connection', sites: false },
     fields: [
       { name: 'LOCAL_MODEL_BASE_URL', label: 'API base URL', kind: 'url', secret: false, required: true, placeholder: 'http://host.docker.internal:1234/v1',
-        description: 'Use an API base URL reachable from NoticeOS. The selected provider receives stored portfolio and task summaries. Scheduled briefings may incur provider charges; NoticeOS does not enforce an inference spending cap.' },
+        description: 'Use an API base URL reachable from Notice. The selected provider receives stored portfolio and task summaries. Your provider may charge for scheduled briefings. Notice does not limit those charges.' },
       { name: 'LOCAL_MODEL_ID', label: 'Model', kind: 'text', secret: false, required: true },
       { name: 'LOCAL_MODEL_API_TOKEN', label: 'API token', kind: 'password', secret: true, required: false },
       { name: LOCAL_MODEL_OUTPUT_TOKENS, label: 'Generation budget', kind: 'text', secret: false, required: false, placeholder: String(DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS),

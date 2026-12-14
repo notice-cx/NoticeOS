@@ -1,11 +1,10 @@
-import { TOWER_CONFIG_FILES } from '@noticeos/contract/configuration';
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
 import { hostedTaskRequest } from '../../../../scripts/hosted-task-request.mjs';
-import { mapTaskProjects } from '../../../../scripts/task-projects.mjs';
-import { getConfigDocument } from '../config-store.js';
-import { resolveCredential, saveNtasksAppClientId } from '../credentials.js';
-import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readHostedNtasksProjects, registerNtasksApp, TaskServiceError } from '../ntasks.js';
+import { readHostedTaskConnection } from '../hosted-task-connection.js';
+import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
+import { saveNtasksAppClientId } from '../credentials.js';
+import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, registerNtasksApp } from '../ntasks.js';
 import { json as jsonResponse } from '../responses.js';
 import { isRecord } from '../shared.js';
 
@@ -16,38 +15,7 @@ const DECISIONS = ['respond', 'choose', 'dismiss', 'dispute', 'accept', 'resolve
 const unavailable = 'Ntasks is unavailable. Check the connection in Task projects.';
 const json = (body: unknown, status = 200) => jsonResponse(body, status, { 'cache-control': 'no-store' });
 
-export async function readHostedTaskMapping(env: IngestEnv) {
-  const document = await getConfigDocument(env, TOWER_CONFIG_FILES.beads, { fresh: true });
-  const configured = isRecord(document.body) && Array.isArray(document.body.spokes) ? document.body.spokes : [];
-  const spokes = configured.flatMap(spoke => isRecord(spoke) && typeof spoke.asset === 'string' && typeof spoke.prefix === 'string'
-    ? [{ asset: spoke.asset, prefix: spoke.prefix }] : []);
-  return { document, spokes };
-}
-
-export async function readHostedTaskConnection(env: IngestEnv, fetchImpl: typeof fetch) {
-  const credential = await resolveCredential(env, 'ntasks', 'store-only');
-  if (credential.source !== 'store') {
-    if (credential.connectionId !== null) throw new TaskServiceError({ kind: 'invalid-response' });
-    return null;
-  }
-  const { document, spokes } = await readHostedTaskMapping(env);
-  const connection = await readHostedNtasksProjects(env, credential.fields, fetchImpl);
-  // Workspace-wide reads such as search and the change feed use the provider's
-  // grant boundary. Refuse a credential whose grant includes an unmapped project.
-  const projects = mapTaskProjects(spokes, connection.projects);
-  const selectedIds = new Set(projects.flatMap(entry => entry.project ? [entry.project.projectId] : []));
-  if (selectedIds.size !== connection.projects.length || projects.filter(entry => entry.project).length !== selectedIds.size) {
-    throw new TaskServiceError({ kind: 'configuration' });
-  }
-  return { ...connection, credential, projects, catalog: connection.projects, selectedIds,
-    async stillCurrent() {
-      const [current, currentMap] = await Promise.all([resolveCredential(env, 'ntasks', 'store-only'),
-        getConfigDocument(env, TOWER_CONFIG_FILES.beads, { fresh: true })]);
-      return current.source === 'store' && current.connectionId === credential.connectionId
-        && current.secretVersion === credential.secretVersion && currentMap.version === document.version;
-    },
-  };
-}
+export { readHostedTaskConnection, readHostedTaskMapping } from '../hosted-task-connection.js';
 
 function status(connected: boolean | null, reason?: string) {
   return json({ connected, origin: null, projects: null, required: true, ...(reason ? { reason } : {}) });
@@ -140,6 +108,12 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       ...(key === null ? {} : { idempotencyKey: key }),
       ...(selected.kind === 'write' ? { onBehalfOf: `tower:${context.principalId}` } : {}),
     }, fetchImpl);
+    if (selected.kind === 'decide' && code >= 200 && code < 300 && isRecord(reply) && isRecord(reply.task)
+      && isRecord(reply.task.answer) && reply.task.id === pathname.split('/')[3]) {
+      // The answer is already recorded. A summary failure must never ask
+      // the person to submit it a second time.
+      await refreshHostedTaskSummary(env, { fetchImpl, afterAnswer: connection }).catch(() => false);
+    }
     if (pathname === '/api/tasks/capabilities' && code === 200 && isRecord(reply)) {
       const operations = Array.isArray(reply.operations) ? reply.operations : [];
       return json({ ...reply, writable: canWrite && reply.writable === true,

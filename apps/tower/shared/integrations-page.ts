@@ -474,7 +474,7 @@ function oauthFailureAction(code: string, origin: string, provider: 'google' | '
   return undefined;
 }
 
-export const LOCAL_CUSTOMER_GOOGLE_SIGN_IN_HELP = 'Connect on the Mac running NoticeOS. Open Google setup from the installation commands, then sign in to the Tower at the address it prints. Other devices lose access until you close setup.';
+export const LOCAL_CUSTOMER_GOOGLE_SIGN_IN_HELP = 'Connect on the Mac running Notice. Open Google setup from the installation commands, then sign in to the Tower at the address it prints. Other devices lose access until you close setup.';
 
 export function googleOAuthNotice(value: string | null, origin = '', provider: 'google' | 'adsense' = 'google', offerLoopback = true, googleSetupRequired = false): GoogleOAuthNotice | null {
   if (value === null || value === "") return null;

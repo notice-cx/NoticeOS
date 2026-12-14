@@ -33,7 +33,8 @@ import { readFlagReadings, readingsOf, readSiteFetchFailures } from "./flag-evid
 import { loadNotifiedAt, openFlagsSql, settledAtSql, settledFlagsSql, snoozedFlagsSql } from "./flag-scope";
 import { readWatchWindows } from "./watch-window-reader";
 import { readPulseCoverage } from "./pulse-history";
-import { readCodebaseSlice } from "./codebase-history";
+import { readCodebaseSlice, readLatestChecks, summarizeChecks } from "./codebase-history";
+import { NegativeByPage } from "@noticeos/contract";
 import { effectiveReleaseAnnotations, releaseFromNote, releaseDetail } from '@noticeos/contract/release-annotations';
 import { cents } from "./ledger-history";
 import {
@@ -994,6 +995,21 @@ function parseMetrics(envelope: string): Record<string, MetricEntry> {
   }
 }
 
+// Only the counts and date are needed. Keep page addresses out of the advice.
+function feedbackSummary(envelope?: string) {
+  if (envelope) {
+    try {
+      const { generatedAt, negativeByPage } = JSON.parse(envelope);
+      const rows = NegativeByPage.array().safeParse(negativeByPage);
+      return {
+        reportedAt: typeof generatedAt === "string" ? generatedAt : null,
+        negativeFeedback: rows.success ? rows.data.reduce((sum, row) => sum + row.count, 0) : null,
+      };
+    } catch { /* Incomplete reports leave feedback unknown. */ }
+  }
+  return { reportedAt: null, negativeFeedback: null };
+}
+
 interface LedgerDbRow {
   currency: string;
   id: number;
@@ -1686,6 +1702,7 @@ async function assembleAssetDetail(
     stripeSubscriptions,
     counterReadings,
     codebase,
+    codeChecks,
   ] = await Promise.all([
     // One read and evidence selection supplies both rows and condition counts.
     (async () => {
@@ -1825,6 +1842,7 @@ async function assembleAssetDetail(
       ? readCounterReadings(store, id).then((map) => map.get(id) ?? new Map<string, CounterReading>())
       : null,
     wants("codebase") ? readCodebaseSlice(store, id, now) : null,
+    wants("metrics") && !wants("codebase") ? readLatestChecks(store, id) : null,
   ]);
 
   const { rows: openFlagRows, reviewed } = openRead;
@@ -2025,7 +2043,13 @@ async function assembleAssetDetail(
     portfolio,
     ...(performance ? { performance } : {}),
     ...(executiveRead ? executiveRead : {}),
-    ...(wants("metrics") ? { metrics } : {}),
+    ...(wants("metrics") ? {
+      metrics,
+      productEvidence: {
+        code: codebase?.latest ? summarizeChecks(codebase.latest.report) : codeChecks,
+        ...feedbackSummary(latest?.envelope),
+      },
+    } : {}),
     ...(wants("counters") ? { counters: siteCounters } : {}),
     flags,
     ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
