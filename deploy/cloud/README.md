@@ -4,6 +4,38 @@ The hosted app reads the catalog for `/demo` from a separate, active workspace.
 Visitors can try Trail Notes and Pinwell. Their choices stay in their browser tab.
 This workspace has no members, invitations, service grants or email enrollment.
 
+## Start a demo-only preview
+
+This profile uses the hosted client, server and Postgres schema. With only
+the demo present, the welcome page links to both examples. Member sign-in,
+outgoing mail, agent execution and collection stay off. Adding another
+workspace makes the preview fail its readiness check. Use the customer
+profile for an installation with members.
+
+Build a [public-source image](../compose/README.md) for the host's CPU.
+Load the image on the destination and use its full `sha256:` image ID.
+In a new private directory containing only `compose.yaml` and `install.sh`,
+choose a new project name, the exact external origin and an unused loopback
+port. A live install requires separate approval.
+
+```sh
+sh install.sh notice-preview https://cloud.example.com 16449 "$IMAGE_ID"
+```
+
+The installer records those settings in `.env`. It creates three new volumes.
+Only the initializer and Postgres see the database administrator password.
+The app reads two restricted logins. Preserve partially prepared volumes
+if a step fails. Never rerun the installer on that project. For a normal
+restart, run `docker compose up -d --wait` in the same directory.
+
+Route the full hostname through a tunnel to the loopback HTTP port. Preserve
+the original Host header. After confirming the new address and obtaining
+permission to retire the previous demo, stop its containers and leave its
+volumes intact. To send old links to the new workspace, run
+`docker compose --profile redirect up -d redirect`. This uses the old
+loopback port (16448 by default, configurable with `NOTICE_OLD_PORT`) and
+returns a temporary redirect to `/demo`. It has no volume or database access.
+
 ## Add the demo to an existing owner installation
 
 Use only after the owner has approved the target and the change. The database

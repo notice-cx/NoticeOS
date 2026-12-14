@@ -11,7 +11,9 @@ armBootSplash();
 // No StrictMode: every installation serves this entry through Vite, in React's
 // development build, where StrictMode mounts each page twice and so sends every
 // read twice. The tests that need its rehearsal render with it themselves.
-if (document.querySelector('meta[name="notice-cloud"][content="demo"]') &&
+if (location.pathname === "/" && document.querySelector('meta[name="notice-preview"][content="demo"]')) {
+  void import("@/presenter/PreviewWelcome").then(({ PreviewWelcome }) => root.render(<PreviewWelcome />));
+} else if (document.querySelector('meta[name="notice-cloud"][content="demo"]') &&
   /^\/demo(?:\/|$)/u.test(location.pathname)) {
   if (/^\/demo\/present(?:\/|$)/u.test(location.pathname)) {
     void import("@/presenter/NoticeDemo").then(({ NoticeDemo }) => root.render(<NoticeDemo />));
