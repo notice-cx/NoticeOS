@@ -7,15 +7,13 @@ import type { WallPayload } from "@shared/wall";
 const WALL_KEY = ["wall"] as const;
 
 /**
- * A site's icons by site id (`AssetCard.icons`), for a surface that holds the
- * id rather than the card; `PropertyFavicon` draws `/favicon.ico` for null.
- *
+ * The workspace's own name and artwork for a saved site identifier.
  * It never reads the Wall and never adds a query: it watches the read the
  * desk shell keeps cached (`useWall`) and answers null until that read has
  * landed, for an id the read does not carry, and outside a query client (the
  * component gallery, a unit test).
  */
-export function useSiteIcons(): (site: string) => SiteIcons | null {
+export function useCachedSite() {
   const client = useContext(QueryClientContext);
   const subscribe = useCallback(
     (changed: () => void) =>
@@ -29,7 +27,12 @@ export function useSiteIcons(): (site: string) => SiteIcons | null {
   const cards = useSyncExternalStore(subscribe, () => client?.getQueryData<WallPayload>(WALL_KEY)?.assets);
   return useCallback(
     // A payload held from an older shape may carry no site list.
-    (site: string) => (Array.isArray(cards) ? cards.find((card) => card.id === site)?.icons ?? null : null),
+    (site: string) => (Array.isArray(cards) ? cards.find((card) => card.id === site) ?? null : null),
     [cards],
   );
+}
+
+export function useSiteIcons(): (site: string) => SiteIcons | null {
+  const siteFor = useCachedSite();
+  return useCallback((site: string) => siteFor(site)?.icons ?? null, [siteFor]);
 }

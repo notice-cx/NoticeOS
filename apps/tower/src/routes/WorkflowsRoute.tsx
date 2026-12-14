@@ -6,6 +6,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-r
 import { ArrowUpRight, Clock, GitBranch, Pencil, Search } from 'lucide-react';
 import { WORKFLOW_DEFINITIONS, WORKFLOW_STATE_LABEL, installedWorkflows, workflowBasePath, type WorkflowSurface, workflowState, workflowRunAge, type WorkflowsPayload, type WorkflowDefinition, type WorkflowState, type WorkflowRun } from '@shared/workflows';
 import { SCHEDULES_WAITING, WORKFLOW_GROUPS, formatNextRun, utcRunReference, localTimezone, scheduleTimezone, scheduleFor, scheduleLabel, isCollectionJob, scheduleHref, type ScheduleOverrides } from '@shared/scheduled-jobs';
+import { FilterBar } from '@/components/surface/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Tabs, TabPanel } from '@/components/Tabs';
@@ -178,17 +179,17 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
       <Tabs label={system ? 'Operation views' : 'Workflow views'} idBase="workflow-view" panelId="workflow-view-panel" tabs={[{ key: 'overview', to: `${base}${suffix}`, label: 'Activity', end: true }, { key: 'schedule', to: `${base}/schedule${suffix}`, label: 'Schedule', end: true }]} />
       <TabPanel idBase="workflow-view" id="workflow-view-panel" activeKey={tab}>
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
+          <FilterBar className="flex flex-wrap items-center gap-3" active={[term, filter !== 'all', group !== 'all', sort !== (schedule ? 'next' : 'latest'), !grouped].filter(Boolean).length}>
             <label className="relative flex min-w-48 flex-1 items-center"><Search className={fieldIconClass} aria-hidden /><span className="sr-only">Search {noun}</span><input className={cn(fieldClass, 'w-full ps-9')} value={term} placeholder={`Search ${noun}…`} onChange={(e) => setFilter('q', e.target.value)} /></label>
             <label><span className="sr-only">{system ? 'Operation' : 'Workflow'} state</span><select className={fieldClass} value={filter} onChange={(e) => setFilter('state', e.target.value)}><option value="all">All states</option><option value="attention">Needs attention</option><option value="failed">Failed</option><option value="running">Running</option><option value="succeeded">{WORKFLOW_STATE_LABEL.succeeded}</option><option value="inactive">Inactive</option></select></label>
             <label><span className="sr-only">{system ? 'Operation' : 'Workflow'} category</span><select className={fieldClass} value={group} onChange={(e) => setFilter('group', e.target.value)}><option value="all">All categories</option>{categories.map((g) => <option key={g.label}>{g.label}</option>)}</select></label>
             <label className="flex items-center gap-2 text-xs text-muted-foreground">Sort<select aria-label={`Sort ${noun}`} className={fieldClass} value={sort} onChange={(e) => setFilter('sort', e.target.value)}><option value="latest">Latest run</option><option value="attention">Needs attention</option><option value="next">Next run</option><option value="name">Name</option></select></label>
             <label className="flex items-center gap-2 text-xs text-muted-foreground">Group<select aria-label={`Group ${noun}`} className={fieldClass} value={grouped ? 'category' : 'flat'} onChange={(e) => setFilter('view', e.target.value)}><option value="category">Category</option><option value="flat">None</option></select></label>
-          </div>
+          </FilterBar>
           {/* The key is the legend itself: three states, their glyphs and colours,
               over bars whose column header already says "Hourly activity". */}
           {schedule ? <p className="text-xs text-muted-foreground">Next 24 hours</p> : <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Activity · Last 24 hours</span><span className="flex flex-wrap items-center gap-4"><WorkflowStateLabel state="succeeded" /><WorkflowStateLabel state="failed" /><WorkflowStateLabel state="skipped" label="Skipped / no runs" /></span></div>}
-          <div className="overflow-hidden rounded-lg border border-border">
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
             <div className={cn('hidden items-center gap-5 border-b border-border bg-muted/30 px-4 py-3 text-xs font-medium text-muted-foreground lg:grid', schedule ? 'grid-cols-[minmax(14rem,1.4fr)_minmax(16rem,2fr)_11rem]' : 'grid-cols-[minmax(14rem,1.6fr)_6rem_minmax(10rem,1fr)_11rem]')}>
               <span>{system ? 'Operation' : 'Workflow'}</span>{!schedule && <span>State</span>}{schedule ? <span className="flex justify-between tabular-nums"><span>Now</span><span>+6h</span><span>+12h</span><span>+18h</span><span>+24h</span></span> : <span>Hourly activity</span>}<span>Next run / trigger</span>
             </div>
@@ -202,7 +203,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
                   })}</div>
                 </div>}
                 <div className="divide-y divide-border">{items.map(({ summary, workflow, state }) => <div key={workflow.id} className={cn('grid items-center gap-x-5 gap-y-3 px-4 py-4 transition-colors hover:bg-muted/20 lg:py-5', schedule ? 'lg:grid-cols-[minmax(14rem,1.4fr)_minmax(16rem,2fr)_11rem]' : 'lg:grid-cols-[minmax(14rem,1.6fr)_6rem_minmax(10rem,1fr)_11rem]')}>
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link to={`${base}/${workflow.id}`} className="inline-flex min-h-7 items-center gap-2 text-sm font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"><GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{workflow.label}</Link>{workflow.source && <Badge variant="outline" className="font-normal">{workflow.source}</Badge>}</div>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link to={`${base}/${workflow.id}`} className="inline-flex min-h-7 items-center gap-2 text-sm font-semibold max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"><GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{workflow.label}</Link>{workflow.source && <Badge variant="outline" className="font-normal">{workflow.source}</Badge>}</div>
                 {!schedule && <WorkflowStateLabel state={state} />}
                 {schedule && workflow.triggerKind === 'event' ? <div className="text-sm text-muted-foreground">Event-triggered delivery</div> : schedule ? <WorkflowScheduleTimeline timezone={data.runtime?.jobs.find((j) => j.id === workflow.id)?.timezone} cron={data.runtime?.jobs.find((j) => j.id === workflow.id)?.cron ?? workflow.cron} enabled={Boolean(data.runtimeFresh && data.runtime?.jobs.find((j) => j.id === workflow.id)?.enabled)} now={now} name={workflow.label} /> : <div className="min-w-0"><WorkflowActivity history={summary.history} name={workflow.label} /><p className="text-xs text-muted-foreground tabular-nums">{summary.latest ? <Link to={`${base}/${workflow.id}?run=${encodeURIComponent(summary.latest.id)}`} title={utcRunReference(summary.latest.startedAt)} className="underline-offset-4 hover:underline"><time dateTime={summary.latest.startedAt}>{workflowRunAge(summary.latest.startedAt, now)}</time></Link> : 'No recorded runs'}</p></div>}
                 <NextRun workflow={workflow} data={data} />

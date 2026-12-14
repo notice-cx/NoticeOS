@@ -15,7 +15,7 @@ import {
   parseAlertHistoryQuery,
   groupSettledAlerts,
 } from "@shared/alert-history";
-import { ageMs, formatAge } from "@shared/freshness";
+import { ageMs, firstSeenAge } from "@shared/freshness";
 import { AlertList, AlertRow } from "@/components/AlertRow";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -204,14 +204,7 @@ export function AlertsRoute() {
         )
       ) : (
         <>
-          {/* One answer first, then the same answer drawn: how many are open
-              and how bad, then the week on one axis. Both sit above the tabs
-              because they are true of both. */}
           <AlertsAnswer items={data.attention} settled={settled.data} settledFailed={settled.isError} nowMs={now} />
-          <AlertWeek open={data.attention} settled={settled.data?.rows ?? []} assets={data.assets} nowMs={now} openHref={openHref} />
-
-          <AlertDaily />
-
           <Tabs
             label="Alert views"
             tabs={tabs}
@@ -226,7 +219,10 @@ export function AlertsRoute() {
               <OpenView data={data} nowMs={now} focusId={focusedAlert(hash)} />
             )}
           </TabPanel>
-          {/* No About panel: each fact is shown where it applies. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] items-start gap-4">
+            <AlertWeek open={data.attention} settled={settled.data?.rows ?? []} assets={data.assets} nowMs={now} openHref={openHref} />
+            <AlertDaily />
+          </div>
         </>
       )}
     </div>
@@ -272,10 +268,11 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs }: { items: Attenti
   const ages = items.map((item) => ageMs(nowMs, item.firstFiredAt)).filter((age): age is number => age !== null);
   const week = settledFailed ? null : settledThisWeek(settled, nowMs);
   const figures: AnswerFigure[] = [];
-  if (ages.length > 0) figures.push({ label: "Oldest", value: formatAge(Math.max(...ages)), mark: "alerts-oldest" });
+  if (ages.length > 0) figures.push({ label: "Oldest", value: firstSeenAge(Math.max(...ages)), mark: "alerts-oldest" });
   if (week) figures.push({ label: "Settled this week", value: `${formatInt(week.count)}${week.exact ? "" : "+"}`, mark: "alerts-settled" });
   return (
     <PageAnswer
+      className="items-center [&_h2]:flex-nowrap [&_h2]:text-xl [&_dd]:text-base [&_dt]:text-xs"
       answer={alertsLine(items)}
       mark={severity === null ? null : <SeverityDot severity={severity} />}
       figures={figures}

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { translateAlert } from "@shared/alert-language";
 import { siteAddress } from "@shared/first-run";
-import { ageMs, formatAge } from "@shared/freshness";
+import { ageMs, firstSeenAge, formatAge } from "@shared/freshness";
 import type { AttentionItem } from "@shared/wall";
 import { ALERT_EVIDENCE_QUESTION, Recurrence, alertPopoverEvidence } from "@/components/AlertRow";
 import { AlertVerification } from "@/components/AlertVerification";
@@ -143,11 +143,11 @@ function SiteSection({ site, nowMs, focusId }: { site: BoardSite; nowMs: number;
     .join(" · ");
   return (
     <li className="m-0 border-t border-border/60 first:border-t-0" data-alert-site={site.key}>
-      <h3 className="m-0 flex min-w-0 items-center gap-2 px-5 pb-0.5 pt-3 text-sm">
+      <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2 px-5 pt-3 text-sm">
         {site.asset ? (
           <>
-            <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-4" />
-            <Link to={sitePath(site.asset)} className="min-w-0 font-semibold text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={site.name}>
+            <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-7" />
+            <Link to={sitePath(site.asset)} className="inline-flex min-w-0 items-center font-semibold wrap-anywhere text-foreground underline-offset-4 max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={site.name}>
               {site.name}
             </Link>
           </>
@@ -159,7 +159,7 @@ function SiteSection({ site, nowMs, focusId }: { site: BoardSite; nowMs: number;
         )}
         {/* Read as "Plume Studio 2 warnings"; a flex gap is not a space. */}
         {" "}
-        <span className="whitespace-nowrap text-xs font-normal tabular-nums text-muted-foreground">{counts}</span>
+        <span className={cn("rounded-tag px-2 py-1 text-xs font-medium tabular-nums", errors ? "bg-error-soft text-error" : "bg-warn-soft text-warn")}>{counts}</span>
       </h3>
       <ul className="m-0 list-none px-2 pb-2">
         {site.items.map((item) => (
@@ -257,7 +257,7 @@ function OpenAlertRow({ item, nowMs, focused, quiet = false, showSite = false }:
         </>
       }
       evidence={<Reading item={item} />}
-      age={formatAge(ageMs(nowMs, item.firstFiredAt))}
+      age={firstSeenAge(ageMs(nowMs, item.firstFiredAt))}
       ageLabel="first detected"
       rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} />}
       actions={
@@ -317,7 +317,7 @@ function GroupedAlertRow({ item, nowMs, focused, quiet = false }: { item: Attent
         </>
       }
       evidence={<Reading item={item} />}
-      age={formatAge(ageMs(nowMs, item.firstFiredAt))}
+      age={firstSeenAge(ageMs(nowMs, item.firstFiredAt))}
       ageLabel="first detected"
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

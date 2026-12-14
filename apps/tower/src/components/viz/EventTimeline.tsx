@@ -14,7 +14,7 @@ import {
 import { clsx } from "clsx";
 import { Banknote, ChevronsLeft, CircleAlert, CircleCheck, Trophy, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { formatAge } from "@shared/freshness";
+import { firstSeenAge, formatAge } from "@shared/freshness";
 import { SEVERITY_SHAPE } from "@/components/SeverityDot";
 import { FitLabel } from "@/components/viz/FitLabel";
 import { cn } from "@/lib/utils";
@@ -488,7 +488,7 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
     const state: TimelineSpanState = span.to !== null ? "closed" : unknown ? "unknown-start" : startMs < fromMs ? "long-standing" : "open";
     const x2 = clamp01(scale.x(endMs));
     const x1 = Math.max(0, Math.min(unknown ? 0 : clamp01(scale.x(startMs)), x2 - MIN_BAR_PX / width));
-    const age = state === "open" ? formatAge(nowMs - startMs)
+    const age = state === "open" ? firstSeenAge(nowMs - startMs)
       : state === "long-standing" ? `since ${formatAge(nowMs - startMs)}`
         : state === "unknown-start" ? "start unknown" : "";
     const tail = state === "closed"
@@ -496,7 +496,7 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
       : unknown ? "since an unknown time" : `since ${spokenAge(nowMs - startMs)} ago`;
     const detail = state === "closed"
       ? unknown ? `Resolved ${whenName(endMs, nowMs, timeZone)}` : `${capitalised(whenName(startMs, nowMs, timeZone))} to ${whenName(endMs, nowMs, timeZone)}`
-      : unknown ? "Started at an unknown time" : `Since ${whenName(startMs, nowMs, timeZone)} · ${formatAge(nowMs - startMs)}`;
+      : unknown ? "Started at an unknown time" : `Since ${whenName(startMs, nowMs, timeZone)} · ${firstSeenAge(nowMs - startMs)}`;
     track(bySpan, span.lane).push({
       span, x1, x2, state, age, detail,
       name: `${laneLabel(span.lane)} · ${span.label} · ${tail}`,
