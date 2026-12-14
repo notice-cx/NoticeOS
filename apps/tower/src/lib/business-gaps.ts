@@ -61,8 +61,8 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
     gaps.push({
       key: `earns-nothing:${card.id}`,
       siteId: card.id,
-      title: `${card.displayName} has no connected revenue source`,
-      detail: "Notice can’t tell how much this product earns.",
+      title: `No revenue data for ${card.displayName}`,
+      detail: null,
     });
   }
   for (const card of sites) {
@@ -70,8 +70,8 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
     gaps.push({
       key: `no-data-feeds:${card.id}`,
       siteId: card.id,
-      title: `${card.displayName} has no data feeds`,
-      detail: "Visitor and search reports are missing.",
+      title: `Analytics setup is incomplete for ${card.displayName}`,
+      detail: null,
     });
   }
   for (const card of sites) {
@@ -79,8 +79,8 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
     gaps.push({
       key: `no-task-project:${card.id}`,
       siteId: card.id,
-      title: `${card.displayName} has no task project`,
-      detail: "Work on this product isn’t tracked in Notice.",
+      title: `Task data unavailable for ${card.displayName}`,
+      detail: null,
     });
   }
   for (const card of sites) {

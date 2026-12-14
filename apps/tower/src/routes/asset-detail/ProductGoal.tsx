@@ -142,7 +142,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   );
 }
 
-const headings = { protect: "Immediate risk", check: "What needs checking", prepare: "Proposed test", wait: "Missing evidence" };
+const headings = { protect: "Immediate risk", check: "What needs checking", prepare: "Finding to explore", wait: "Why this can wait" };
 
 function NextCheck({ next, evidence, access, work }: ReturnType<typeof productStart> & {
   work?: ReturnType<typeof nextProductWork>;

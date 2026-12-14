@@ -415,7 +415,7 @@ describe("worth a look", () => {
     expect(within(container).getByRole("region", { name: "Worth a look" })).toHaveTextContent("Worth a look8");
     expect(container.querySelectorAll("[data-business-gap]")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Show 5 more" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Make a task for Asset 0 has no connected revenue source" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make a task for No revenue data for Asset 0" })).toBeInTheDocument();
   });
 
   it("omits the opportunity list on a complete portfolio", () => {
