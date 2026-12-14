@@ -23,7 +23,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 const TAB_LABEL: Record<SettingsTab, string> = {
   general: "General",
-  ai: "AI",
+  ai: "Portfolio review",
   "alert-rules": "Alert rules",
   notifications: "Notifications",
   "data-collection": "Data collection",

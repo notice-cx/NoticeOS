@@ -7,6 +7,7 @@ import { InlineSaveState, type InlineSave } from '@/components/InlineSaveState';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
 import { type FieldUndoOutcome, useConfigSave, useFieldConfigSave, useLandmarkSave } from '@/hooks/useConfigSave';
+import { useNow } from '@/hooks/useNow';
 import { cn } from '@/lib/utils';
 
 function initialFrequency(cron: string): string {
@@ -21,9 +22,9 @@ function initialFrequency(cron: string): string {
  * timing as the fields show it in `displayTimezone`. */
 interface ScheduleFields { enabled: boolean; frequency: string; interval: string; atMinute: string; time: string; weekday: string }
 
-function fieldsOf(current: JobSchedule, displayTimezone: string): ScheduleFields {
+function fieldsOf(current: JobSchedule, displayTimezone: string, now: number): ScheduleFields {
   const [minute] = current.cron.split(' ');
-  const local = localScheduleFields(current.cron, scheduleTimezone(current), displayTimezone);
+  const local = localScheduleFields(current.cron, scheduleTimezone(current), displayTimezone, now);
   return {
     enabled: current.enabled,
     frequency: initialFrequency(current.cron),
@@ -82,15 +83,16 @@ export function ScheduleEditor(props: {
    * is the schedules as they now are, before the page's read catches up. */
   onWritten?: (next: ScheduleOverrides | null) => void;
 }) {
-  if (props.variant === 'row') return <ScheduleRow job={props.job} overrides={props.overrides} writable={props.writable} onWritten={props.onWritten} />;
-  return <ScheduleForm job={props.job} overrides={props.overrides} writable={props.writable} onClose={props.onClose} onReload={props.onReload} />;
+  const now = useNow(60_000);
+  if (props.variant === 'row') return <ScheduleRow now={now} job={props.job} overrides={props.overrides} writable={props.writable} onWritten={props.onWritten} />;
+  return <ScheduleForm now={now} job={props.job} overrides={props.overrides} writable={props.writable} onClose={props.onClose} onReload={props.onReload} />;
 }
 
-function ScheduleForm({ job, overrides, writable, onClose, onReload }: { job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onClose: () => void; onReload?: () => Promise<void> }) {
+function ScheduleForm({ now, job, overrides, writable, onClose, onReload }: { now: number; job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onClose: () => void; onReload?: () => Promise<void> }) {
   const current = scheduleFor(job, overrides ?? {});
   const eventDriven = job.id === 'notifications';
   const [displayTimezone] = useState(localTimezone);
-  const [initial] = useState(() => fieldsOf(current, displayTimezone));
+  const [initial] = useState(() => fieldsOf(current, displayTimezone, now));
   const [enabled, setEnabled] = useState(current.enabled);
   const [frequency, setFrequency] = useState(initial.frequency);
   const [interval, setInterval] = useState(initial.interval);
@@ -106,7 +108,7 @@ function ScheduleForm({ job, overrides, writable, onClose, onReload }: { job: Sc
   let next: string[] = [];
   if (!invalid && enabled) {
     const preview = new Cron(cron, { timezone, paused: true });
-    next = preview.nextRuns(3).map((date) => date.toISOString());
+    next = preview.nextRuns(3, new Date(now)).map((date) => date.toISOString());
     preview.stop();
   }
   async function write(reset = false) {
@@ -138,7 +140,7 @@ function ScheduleForm({ job, overrides, writable, onClose, onReload }: { job: Sc
       {frequency === 'hourly' && <label className="flex flex-col gap-1.5 text-sm">Minute past the hour
         <input className={cn(fieldClass, 'w-24 tabular-nums')} type="number" min="0" max="59" required value={atMinute} onChange={(event) => setAtMinute(event.target.value)} />
       </label>}
-      {(frequency === 'daily' || frequency === 'weekly') && <label className="flex flex-col gap-1.5 text-sm">Local time · {localTimezoneLabel(Date.now(), displayTimezone)}
+      {(frequency === 'daily' || frequency === 'weekly') && <label className="flex flex-col gap-1.5 text-sm">Local time · {localTimezoneLabel(now, displayTimezone)}
         <input className={cn(fieldClass, 'tabular-nums')} type="time" required value={time} onChange={(event) => setTime(event.target.value)} />
       </label>}
       {frequency === 'weekly' && <label className="flex flex-col gap-1.5 text-sm">Day
@@ -175,10 +177,10 @@ function minuteOptions(minute: string): string[] {
  * box). The same write as the form: one `file-json-set` of
  * `config/constants.json` `/schedules`, guarded by the whole saved object.
  */
-function ScheduleRow({ job, overrides, writable, onWritten }: { job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onWritten?: (next: ScheduleOverrides | null) => void }) {
+function ScheduleRow({ now, job, overrides, writable, onWritten }: { now: number; job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onWritten?: (next: ScheduleOverrides | null) => void }) {
   const current = scheduleFor(job, overrides ?? {});
   const [displayTimezone] = useState(localTimezone);
-  const fields = fieldsOf(current, displayTimezone);
+  const fields = fieldsOf(current, displayTimezone, now);
   const saveField = useFieldConfigSave();
   const [saving, setSaving] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -262,7 +264,7 @@ function ScheduleRow({ job, overrides, writable, onWritten }: { job: ScheduledJo
           <option value="hourly">Hourly</option>
           <option value="daily">Daily</option>
           <option value="weekly">Weekly</option>
-          {fields.frequency === 'current' ? <option value="current">{scheduleLabel(current.cron, scheduleTimezone(current), Date.now(), displayTimezone)}</option> : null}
+          {fields.frequency === 'current' ? <option value="current">{scheduleLabel(current.cron, scheduleTimezone(current), now, displayTimezone)}</option> : null}
         </select>
         {how === 'minutes' ? (
           <select aria-label={`${job.label} · every`} className={cn(fieldClass, 'tabular-nums')} value={fields.interval} disabled={disabled} onChange={(event) => void pick({ interval: event.target.value })}>
@@ -310,6 +312,7 @@ export function ScheduleRows({ jobs, overrides, writable, headed = true }: { job
   const read = scheduleKey(overrides);
   const effective = local !== null && local.trail.includes(read) ? local.value : overrides;
   const [zone] = useState(localTimezone);
+  const now = useNow(60_000);
   function written(next: ScheduleOverrides | null) {
     setLocal((was) => {
       const trail = was !== null && was.trail.includes(read) ? was.trail : [read];
@@ -330,9 +333,9 @@ export function ScheduleRows({ jobs, overrides, writable, headed = true }: { job
             </span>
           )}
         </span>
-        <span className="text-xs text-muted-foreground tabular-nums">Local time · {localTimezoneLabel(Date.now(), zone)}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">Local time · {localTimezoneLabel(now, zone)}</span>
       </div> : null}
-      {jobs.map((job) => <ScheduleEditor key={job.id} variant="row" job={job} overrides={effective} writable={writable} onWritten={written} />)}
+      {jobs.map((job) => <ScheduleRow key={job.id} now={now} job={job} overrides={effective} writable={writable} onWritten={written} />)}
     </div>
   );
 }

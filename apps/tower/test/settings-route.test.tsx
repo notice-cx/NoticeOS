@@ -1443,6 +1443,17 @@ describe("/settings/alert-rules — the replay the fields are edited against", (
     }
   });
 
+  it("distinguishes missing saved thresholds from a rejected draft", () => {
+    state.settings = payload({ alertRules: { ...payload().alertRules, knobs: [] } });
+    state.wall = wall([assetCard({ id: "northwind.example", displayName: "Northwind" })]);
+    const asked = stubReplay();
+    const { container } = renderPage();
+
+    expect(container.querySelector('[data-rule-tune-preview="unavailable"]')).toBeVisible();
+    expect(container.querySelector("[data-replay-caption], [data-replay-asset]")).toBeNull();
+    expect(asked).toHaveLength(0);
+  });
+
   it("still shows the preview where nothing can be saved", async () => {
     state.writable = { writable: false, reason: READ_ONLY_REASON };
     state.wall = wall([assetCard({ id: "northwind.example", displayName: "Northwind" })]);
@@ -2007,18 +2018,24 @@ describe("/settings — who owns what", () => {
     state.integrations = matrix(
       11.4,
       "2026-09",
-      assetRefs("meadow.example", "northwind.example", "acorn.example"),
+      [
+        { id: "meadow.example", displayName: "Meadow Board", isOs: false },
+        { id: "northwind.example", displayName: "Northwind", isOs: false },
+        { id: "system.example", displayName: "System", isOs: true },
+        ...assetRefs("acorn.example"),
+      ],
     );
     stubFetch();
     renderPage();
 
     const map = entities().querySelector("[data-entity-ownership]") as HTMLElement;
     expect(within(map).getByText("Example Ventures LLC")).toBeTruthy();
-    expect(within(map).getByText("meadow.example")).toBeTruthy();
+    expect(within(map).getByText("Meadow Board")).toBeTruthy();
+    expect(within(map).getAllByRole("link")).toHaveLength(3);
 
     const unclaimed = map.querySelector("[data-entity-unowned]") as HTMLElement;
     expect(unclaimed.getAttribute("data-entity-unowned")).toBe("2");
-    expect(within(unclaimed).getByText("northwind.example").closest("a")?.getAttribute("href")).toBe(
+    expect(within(unclaimed).getByText("Northwind").closest("a")?.getAttribute("href")).toBe(
       "/assets/northwind.example/settings",
     );
   });
