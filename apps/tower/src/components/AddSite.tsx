@@ -99,7 +99,7 @@ export function AddSitePanel({
   const fieldId = useId();
   const typeId = useId();
   const header = (
-    <h2 id={titleId} className="m-0 text-base font-semibold leading-tight">
+    <h2 id={titleId} className="m-0 text-xl font-semibold leading-tight tracking-tight">
       Add an asset
     </h2>
   );
@@ -134,9 +134,9 @@ export function AddSitePanel({
           aria-invalid={issue ? true : undefined}
           aria-describedby={issue ? `${fieldId}-issue` : `${fieldId}-read`}
           onChange={(event) => onDomainChange(event.target.value)}
-          className={cn(fieldClass, "h-10 w-full px-3 font-mono", issue ? "ring-error" : null)}
+          className={cn(fieldClass, "h-11 w-full rounded-lg px-3 font-mono", issue ? "ring-error" : null)}
         />
-        <p id={`${fieldId}-read`} className="text-xs text-muted-foreground">Notice checks the public home page for a name and icon. You can add reports after saving.</p>
+        <p id={`${fieldId}-read`} className="text-sm text-muted-foreground">Notice checks the public home page for a name and icon.</p>
         {issue ? (
           <p id={`${fieldId}-issue`} className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-error" data-add-site-issue={issue.existing ? "exists" : "invalid"}>
             <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
@@ -155,20 +155,22 @@ export function AddSitePanel({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={typeId} className="text-sm font-medium">Asset type</label>
-        <select id={typeId} className={fieldClass} value={assetType} disabled={adding}
+        <select id={typeId} className={cn(fieldClass, "h-11 rounded-lg")} value={assetType} disabled={adding}
           onChange={(event) => { if (isAssetType(event.target.value)) onAssetTypeChange?.(event.target.value); }}>
           {ASSET_TYPES.map((type) => <option key={type} value={type}>{ASSET_TYPE_LABEL[type]}</option>)}
         </select>
       </div>
 
       {preview ? (
-        <p className="m-0 flex min-w-0 items-center gap-2.5">
+        <p aria-live="polite" className="m-0 flex min-w-0 items-center gap-2.5 rounded-lg bg-accent-soft p-3">
           <SiteMark id={preview.mark} name={preview.name} />
-          <span className="min-w-0 truncate text-[15px] font-medium text-foreground" data-add-site-name>
-            {preview.name}
-          </span>
-          <span className="shrink-0 font-mono text-xs text-muted-foreground" data-add-site-source={preview.source}>
-            {preview.source === "site" ? "from the asset" : "from the domain"}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]" data-add-site-name>
+              {preview.name}
+            </span>
+            <span className="text-xs text-muted-foreground" data-add-site-source={preview.source}>
+              {preview.source === "site" ? "From the home page" : "From the domain"}
+            </span>
           </span>
         </p>
       ) : null}
@@ -180,24 +182,24 @@ export function AddSitePanel({
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Offered as soon as anything is typed: a malformed domain is refused
-            when Add is pressed, beside the field, never by an Add that is
-            silently unavailable. */}
-        <Button type="submit" disabled={adding || blocked !== null || domain.trim() === "" || issue !== null}>
-          {adding ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-          {adding ? "Adding" : "Add asset"}
-        </Button>
+      <div className="flex flex-col items-start gap-4">
         <button
           type="button"
           aria-pressed={prelaunch}
           disabled={adding}
           onClick={() => onPrelaunchChange(!prelaunch)}
-          className={cn(pillChoiceClass, pillChoiceStateClass(prelaunch), "ms-auto inline-flex items-center gap-1.5")}
+          className={cn(pillChoiceClass, pillChoiceStateClass(prelaunch), "min-h-10 gap-2 rounded-lg border-border px-3 text-sm")}
         >
-          {prelaunch ? <Check className="size-3.5" aria-hidden /> : null}
+          <span aria-hidden className={cn("grid size-4 place-items-center rounded-sm border", prelaunch ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground")}>
+            {prelaunch && <Check className="size-3.5" />}
+          </span>
           Not launched yet
         </button>
+        <p className="w-full border-t pt-4 text-sm text-muted-foreground">Next, set a goal and choose which reports to connect.</p>
+        <Button type="submit" className="min-h-11 w-full rounded-lg text-sm" disabled={adding || blocked !== null || domain.trim() === "" || issue !== null}>
+          {adding ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
+          {adding ? "Adding" : "Add asset"}
+        </Button>
       </div>
     </form>
   );
@@ -206,7 +208,7 @@ export function AddSitePanel({
     return (
       <section
         aria-labelledby={titleId}
-        className="flex w-full max-w-[440px] flex-col gap-4 rounded-[14px] border border-border bg-card p-5"
+        className="flex w-full max-w-[440px] flex-col gap-4 rounded-xl border border-border bg-card p-5"
         data-add-site=""
       >
         <header className="flex items-center">{header}</header>
@@ -215,7 +217,7 @@ export function AddSitePanel({
     );
   }
   return (
-    <Sheet placement="center" labelledBy={titleId} onClose={onClose} header={header} data={{ "data-add-site": "" }}>
+    <Sheet placement="center" className="rounded-xl" labelledBy={titleId} onClose={onClose} header={header} data={{ "data-add-site": "" }}>
       {body}
     </Sheet>
   );
@@ -229,7 +231,7 @@ function SiteMark({ id, name }: { id: string | null; name: string }) {
       {id ? (
         <PropertyFavicon domain={id} displayName={name} className="size-5 text-xs text-foreground" />
       ) : (
-        <span className="grid size-5 place-items-center rounded-[22%] bg-muted">{name.trim().charAt(0).toUpperCase() || "?"}</span>
+        <span className="grid size-5 place-items-center rounded-lg bg-muted">{name.trim().charAt(0).toUpperCase() || "?"}</span>
       )}
     </span>
   );
@@ -275,7 +277,7 @@ function IncompleteBody({
       </div>
       <details className="text-xs text-muted-foreground">
         <summary className={cn("cursor-pointer py-2 font-medium", pillControlClass)}>Technical details</summary>
-        <pre className="my-2 max-h-56 overflow-auto rounded-md border border-border bg-background p-3 text-xs">{state.changeset}</pre>
+        <pre className="my-2 max-h-56 overflow-auto rounded-lg border border-border bg-background p-3 text-xs">{state.changeset}</pre>
         <Button
           type="button"
           variant="outline"

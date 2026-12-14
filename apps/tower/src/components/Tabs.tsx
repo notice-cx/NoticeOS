@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { NavLink, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,8 @@ export interface TabSpec {
    * tabs may therefore never differ by query alone: both would light. */
   to: string;
   label: string;
+  /** Named groups form a vertical list, with one heading per group. */
+  group?: string;
   /** Exact-match this path. The index tab needs it, or it matches every tab. */
   end?: boolean;
   /** A number the tab carries. */
@@ -60,6 +62,16 @@ export function isTabActive(pathname: string, to: string, end = false): boolean 
   return end ? here === there : here === there || here.startsWith(`${there}/`);
 }
 
+// Fade a clipped label at either edge, leaving the padding around a fully
+// revealed tab clear. A stationary row never hides its first or last label.
+function scrollEdges(strip: HTMLElement) {
+  const left = strip.scrollLeft > 1;
+  const right = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+  strip.style.maskImage = left || right ? `linear-gradient(to right, ${
+    left ? "transparent 6px, black 12px" : "black"
+  }, ${right ? "black calc(100% - 12px), transparent calc(100% - 6px)" : "black"})` : "";
+}
+
 function revealTab(strip: HTMLElement, tab: HTMLElement) {
   const left = tab.offsetLeft;
   const right = left + tab.offsetWidth;
@@ -80,6 +92,7 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
   const navigationType = useNavigationType();
   const list = useRef<HTMLDivElement | null>(null);
   const revealedPath = useRef<string | null>(null);
+  const vertical = tabs.some(tab => tab.group);
 
   useLayoutEffect(() => {
     if (!retainKeyboardFocus || navigationType !== "PUSH" || document.activeElement !== document.body) return;
@@ -95,15 +108,21 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
   // Reveal selection on navigation and preserve focus during count updates.
   useEffect(() => {
     const strip = list.current;
-    if (!strip) return;
+    if (!strip || vertical) return;
     const focused = revealedPath.current === pathname ? strip.querySelector<HTMLElement>('[role="tab"]:focus') : null;
     const tab = focused ?? strip.querySelector<HTMLElement>('[aria-selected="true"]');
     revealedPath.current = pathname;
     if (tab) revealTab(strip, tab);
-  }, [pathname, measure]);
+    scrollEdges(strip);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => scrollEdges(strip));
+    observer.observe(strip);
+    return () => observer.unobserve(strip);
+  }, [pathname, measure, vertical]);
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    const key = vertical && event.key === "ArrowDown" ? "ArrowRight" : vertical && event.key === "ArrowUp" ? "ArrowLeft" : event.key;
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(key)) return;
     const strip = list.current;
     if (!strip) return;
     const items = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
@@ -117,36 +136,41 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
           )
         : focused;
     const next =
-      event.key === "ArrowRight"
+      key === "ArrowRight"
         ? (from + 1) % items.length
-        : event.key === "ArrowLeft"
+        : key === "ArrowLeft"
           ? (from - 1 + items.length) % items.length
-          : event.key === "Home"
+          : key === "Home"
             ? 0
             : items.length - 1;
     event.preventDefault();
     const tab = items[next];
     if (tab) {
-      tab.focus({ preventScroll: true });
-      revealTab(strip, tab);
+      tab.focus({ preventScroll: !vertical });
+      if (!vertical) revealTab(strip, tab);
     }
   }
 
   return (
-    <div className={cn("min-w-0 border-b border-border", className)}>
+    <div className={cn("min-w-0", !vertical && "border-b border-border", className)}>
       <div
         ref={list}
         role="tablist"
         aria-label={label}
+        aria-orientation={vertical ? "vertical" : "horizontal"}
+        onScroll={vertical ? undefined : event => scrollEdges(event.currentTarget)}
         onKeyDown={move}
         // The positioned scroller is the offset parent for revealTab.
-        className="relative flex min-w-0 items-stretch gap-1 overflow-x-auto overscroll-x-contain"
+        className={cn("relative flex min-w-0 items-stretch gap-1", vertical ? "flex-col" : "overflow-x-auto overscroll-x-contain")}
       >
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const selected = isTabActive(pathname, tab.to, tab.end);
           return (
+            <Fragment key={tab.key}>
+            {tab.group && tab.group !== tabs[index - 1]?.group && (
+              <span aria-hidden className="mt-4 px-3 py-1 text-xs font-semibold text-muted-foreground first:mt-0">{tab.group}</span>
+            )}
             <NavLink
-              key={tab.key}
               id={tabId(idBase, tab.key)}
               to={tab.to}
               end={tab.end}
@@ -172,7 +196,9 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
                 }
               }}
               className={cn(
-                "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-base font-semibold outline-none sm:min-h-12 sm:px-4",
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 outline-none",
+                vertical ? "min-h-10 rounded-lg text-sm font-medium aria-selected:bg-accent-soft aria-selected:text-accent-text hover:bg-muted" :
+                  "min-h-11 border-b-2 text-base font-semibold sm:min-h-12 sm:px-4",
                 "focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-4 focus-visible:outline-ring",
                 selected
                   ? "border-primary text-foreground"
@@ -194,6 +220,7 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
                 </span>
               )}
             </NavLink>
+            </Fragment>
           );
         })}
       </div>

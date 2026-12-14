@@ -371,7 +371,7 @@ function MatrixCell({
         <Link
           to={`/assets/${encodeURIComponent(cell.assetId)}/sources`}
           title={`Open ${cell.assetId} connection details`}
-          className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-1"
+          className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-1"
         >
           <IntegrationStateChip state={kind} lane={cell.laneId} subject={`source:${cell.assetId}:${cell.laneId}`} />
         </Link>

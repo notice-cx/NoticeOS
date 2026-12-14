@@ -1,4 +1,6 @@
+import { useNavigate } from "react-router-dom";
 import { Tabs, type TabSpec } from "@/components/Tabs";
+import { fieldClass } from "@/components/ui/field";
 
 /** The Settings tabs, in reading order: what every installation sets first,
  * then how alerts judge, how data arrives, the TV, who owns what, where tasks
@@ -87,21 +89,34 @@ export function settingsHashDestination(hash: string, tab: SettingsTab): string 
   return row !== undefined && row !== tab ? `${settingsPath(row)}${hash}` : null;
 }
 
-/** The tab bar: the desk's one way of sectioning a page, the same component a
- * site's page uses. */
-export function SettingsTabs({ shown }: { shown: readonly SettingsTab[] }) {
+const GROUP = {
+  general: "Workspace", members: "Workspace", ai: "Workspace",
+  "alert-rules": "Monitoring", notifications: "Monitoring", "data-collection": "Monitoring", "tv-dashboard": "Monitoring",
+  ownership: "Administration", "task-projects": "Administration", installation: "Administration",
+} satisfies Record<SettingsTab, string>;
+
+export function SettingsTabs({ shown, current }: { shown: readonly SettingsTab[]; current: SettingsTab }) {
+  const navigate = useNavigate();
   const tabs: TabSpec[] = shown.map((key) => ({
+    group: GROUP[key],
     key,
     to: settingsPath(key),
     label: TAB_LABEL[key],
     end: key === "general",
   }));
-  return (
+  return <>
+    <select aria-label="Settings section" className={fieldClass + " min-h-11 w-full @4xl:hidden"}
+      value={settingsPath(current)} onChange={event => navigate(event.target.value)}>
+      {[...new Set(tabs.map(tab => tab.group))].map(group => <optgroup key={group} label={group}>
+        {tabs.filter(tab => tab.group === group).map(tab => <option key={tab.key} value={tab.to}>{tab.label}</option>)}
+      </optgroup>)}
+    </select>
     <Tabs
+      className="hidden @4xl:block"
       label="Settings sections"
       tabs={tabs}
       idBase={SETTINGS_TAB_IDS}
       panelId={SETTINGS_TAB_PANEL_ID}
     />
-  );
+  </>;
 }

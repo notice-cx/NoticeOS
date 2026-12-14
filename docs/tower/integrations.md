@@ -11,11 +11,13 @@ The Integrations page shows what you are connected with, and what else you can c
 
 ## What you see
 
-The page starts with a one-line summary: **Nothing connected yet · 8 integrations to choose from**, **5 of 8 integrations connected**, or, when something is wrong, **Bing Webmaster Tools needs attention** with the reason beside it. A connection that is failing or overdue is sorted to the top of its group.
+The page starts with the number of connected services. If a connection is failing or overdue, the page leads with the problem and puts the service at the top of its group.
 
 The catalog groups integrations by what they provide. **Traffic & search** includes Google, Bing Webmaster Tools, DataForSEO, PostHog and Microsoft Clarity. **Revenue** includes AdSense, Mediavine and Stripe. Mercury is in **Banking**. Google Calendar and Discord are in **Coordination**. The remaining integrations are in **Other**.
 
-Each row is the provider's logo, its name, its one status, and one button. A provider that does not connect in the panel opens its own page instead, with **All integrations** to go back.
+Search by name, category or what you want to measure. Use **Needs attention** (**Issues** on small screens) to show only connections with a problem. The summary always covers the whole workspace.
+
+An available provider lists what it offers next to **Connect**. Existing connections show their status. Some providers open a separate page with **All integrations** to go back.
 
 A banner at the top names anything that blocks connecting on this installation, with the one command that fixes it. The connect panel does not repeat it.
 

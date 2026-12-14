@@ -1904,7 +1904,7 @@ test("a setting the saved settings lack saves from the value shown, then saves o
   const constants = async () => (await (await request.get("/__journey/status")).json()).documents["config/constants.json"];
   expect((await constants()).monthly_caps).toBeUndefined();
 
-  await page.goto("/settings");
+  await page.goto("/settings#budget");
   const cap = page.getByLabel("Monthly data cap", { exact: true });
   const row = page.locator("div", { has: cap }).filter({ has: page.getByRole("button", { name: "Save", exact: true }) }).last();
   const saved = page.locator('[data-status-for="field:portfolio:Monthly data cap"][data-save-state="saved"]');

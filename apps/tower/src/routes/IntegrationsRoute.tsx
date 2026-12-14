@@ -1,7 +1,9 @@
 import { useBrowserContext, useCanEditWorkspace } from '@/lib/browser-context';
 import { useOwnerToast } from '@/lib/browser-context';
 import { useTowerApi } from '@/lib/browser-context';
-import { ArrowLeft, Check, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, Search, TriangleAlert } from "lucide-react";
+import { fieldClass, fieldIconClass } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import type { IntegrationProvider } from "@noticeos/contract";
 import { acceptedAs } from "@noticeos/contract/integrations";
@@ -49,7 +51,7 @@ import {
 } from "@/hooks/useIntegrationProviders";
 import { useNow } from "@/hooks/useNow";
 import { useWall } from "@/hooks/useWall";
-import { connectionCoverage, connectionUrgency } from "@/routes/operating-views";
+import { connectionUrgency } from "@/routes/operating-views";
 import { TempoMppIntegration } from '@/routes/integrations/TempoMppIntegration';
 import { useGoogleOAuthStart } from '@/hooks/useGoogleOAuthStart';
 
@@ -73,6 +75,8 @@ export function IntegrationsRoute() {
   const now = useNow();
   const monitoring = useIntegrationHealth();
   const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState("");
+  const [attentionOnly, setAttentionOnly] = useState(false);
   const navigate = useNavigate();
   const returnWorkspaces = params.getAll(REPORT_RETURN_WORKSPACE_PARAM);
   const wrongReturnWorkspace = returnWorkspaces.length !== 0 &&
@@ -180,6 +184,12 @@ export function IntegrationsRoute() {
   // never a row of its own (`companionOf`).
   const cards = (data?.providers ?? []).filter((status) => status.provider.companionOf === undefined);
   const googleApp = data?.providers.find((status) => status.provider.id === "google-oauth-app") ?? null;
+  const term = query.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(term);
+  const issues = new Set(cards.filter(status => needsYou(connectionStatus(status.provider.id, status.credential, monitoring.status.items))));
+  const visible = cards.filter(status => (!attentionOnly || issues.has(status)) &&
+    matches([providerName(status.provider), status.provider.id, groupOf(status), OFFERS[status.provider.id], ...status.provider.lanes].join(" ")));
+  const includeTempo = !readOnly && !attentionOnly && matches("Tempo MPP Revenue");
 
   // A link to connect a panel provider, `?connect=<id>` or an older
   // `?provider=<id>` while it is not connected, opens the panel over the list.
@@ -315,15 +325,30 @@ export function IntegrationsRoute() {
           ) : (
             <>
             <IntegrationsAnswer cards={cards} items={monitoring.status.items} />
-            <section data-surface-hero aria-label="Providers" className="flex flex-col gap-6">
-              {integrationGroups(cards, monitoring.status.items).map((group) => {
+            <section data-surface-hero aria-label="Providers" className="@container flex flex-col gap-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative min-w-0 flex-1">
+                  <Search className={fieldIconClass} aria-hidden />
+                  <input type="search" aria-label="Find an integration" value={query} onChange={event => setQuery(event.target.value)}
+                    placeholder="Find a service" className={cn(fieldClass, "h-11 w-full rounded-lg ps-10 text-sm")} />
+                </div>
+                {(issues.size > 0 || attentionOnly) && <Button variant={attentionOnly ? "default" : "outline"} className="min-h-11 rounded-lg px-3 shadow-none"
+                  aria-label={`Needs attention (${issues.size})`} aria-pressed={attentionOnly} onClick={() => setAttentionOnly(!attentionOnly)}>
+                  <TriangleAlert /> <span className="hidden @md:inline">Needs attention</span><span className="@md:hidden">Issues</span> ({issues.size})
+                </Button>}
+              </div>
+              {!visible.length && !includeTempo && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+                <p className="text-sm">{attentionOnly && !issues.size ? "No integrations need attention." : "No matching integrations."}</p>
+                <Button variant="outline" className="rounded-lg" onClick={() => { setQuery(""); setAttentionOnly(false); }}>Clear filters</Button>
+              </div>}
+              {integrationGroups(visible, monitoring.status.items).map((group) => {
                 // Failures lead each provider group.
-                const members = cards
+                const members = visible
                   .filter((status) => groupOf(status) === group)
                   .map((status, order) => ({ status, order, urgency: providerUrgency(status, monitoring.status.items) }))
                   .sort((a, b) => b.urgency - a.urgency || a.order - b.order)
                   .map(({ status }) => status);
-                const showTempo = group === "Revenue" && !readOnly;
+                const showTempo = group === "Revenue" && includeTempo;
                 if (members.length === 0 && !showTempo) return null;
                 const headingId = `integrations-${group.replace(/\W+/g, "-").toLowerCase()}`;
                 return (
@@ -343,7 +368,7 @@ export function IntegrationsRoute() {
                       ))}
                       {showTempo ? <li data-integration-tile="tempo-mpp" className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
                         <span className="text-sm font-medium">Tempo MPP</span>
-                        <Button asChild variant="outline" size="sm">
+                        <Button asChild variant="ghost" className="min-h-9 rounded-lg" size="sm">
                           <Link aria-label="Manage Tempo MPP" to={`?${withProvider(params, "tempo-mpp")}`}>Manage</Link>
                         </Button>
                       </li> : null}
@@ -409,29 +434,34 @@ export function integrationsAnswer(rows: readonly { name: string; shown: Connect
   const problems = rows.filter(({ shown }) => needsYou(shown));
   if (problems.length > 0) {
     return {
-      answer: problems.length === 1 ? `${problems[0]!.name} needs attention` : `${problems.length} of ${total} integrations need attention`,
-      detail: problems.map(({ name, shown }) => `${name} ${shown.kind === "overdue" ? "overdue" : "failing"}`).join(" · "),
+      answer: problems.length === 1 ? `${problems[0]!.name} needs attention` : `${problems.length} integrations need attention`,
+      detail: problems.length === 1
+        ? (problems[0]!.shown.kind === "overdue" ? "The latest report is late." : "The last check failed.")
+        : problems.map(({ name }) => name).join(" · "),
       mark: "problem",
     };
   }
   const connected = rows.filter(({ shown }) => CONNECTED.has(shown.kind)).length;
   if (connected === 0) return { answer: "Nothing connected yet", detail: `${total} integrations to choose from`, mark: "none" };
-  return { answer: connected === total ? `All ${total} integrations connected` : `${connected} of ${total} integrations connected`, mark: "connected" };
+  return { answer: connected === 1 ? "1 integration connected" : `${connected} integrations connected`, mark: "connected" };
 }
 
 function IntegrationsAnswer({ cards, items }: { cards: readonly IntegrationProviderStatus[]; items: IntegrationHealthItem[] }) {
   const rows = cards.map((status) => ({ name: providerName(status.provider), shown: connectionStatus(status.provider.id, status.credential, items) }));
   const answer = integrationsAnswer(rows);
-  const coverage = connectionCoverage(rows.map(({ shown }) => shown));
-  return <PageAnswer answer={answer.answer} detail={answer.detail} marks={{ "data-integrations-answer": answer.mark }}
-    figures={answer.mark === "none" ? undefined : [
-      { label: "Working", value: `${coverage.working} / ${coverage.total}`, note: "observed collection" },
-      { label: "Unverified", value: String(coverage.unverified) },
-    ]} />;
+  return <PageAnswer answer={answer.answer} detail={answer.detail} marks={{ "data-integrations-answer": answer.mark }} />;
 }
 
 /** The catalog's groups, in the order a founder looks for them. */
 const GROUPS = ["Traffic & search", "Revenue", "Banking", "Coordination", "Other"] as const;
+const OFFERS: Partial<Record<IntegrationProvider["id"], string>> = {
+  google: "Visits and search traffic", "bing-webmaster": "Bing search results", dataforseo: "Keyword rankings",
+  clarity: "Clicks and scrolling", posthog: "Product usage", crux: "Page speed",
+  mediavine: "Ad revenue", adsense: "Ad revenue", stripe: "Payments and subscriptions",
+  calendar: "Upcoming events", discord: "Daily revenue updates", mercury: "Bank transactions",
+  cloudflare: "D1 backups", ntasks: "Tasks and decisions", "local-model": "Portfolio briefings",
+};
+
 const GROUP_OF: Record<string, (typeof GROUPS)[number]> = {
   mercury: 'Banking',
   google: "Traffic & search",
@@ -483,21 +513,23 @@ function IntegrationRow({
   const credentialState = connectionState(status.credential);
   const failing = credentialState === "failing";
   const assignStripe = status.provider.id === "stripe" && credentialState !== "not-connected" && !failing && Object.keys(status.stripeProducts?.products ?? {}).length === 0;
+  const offer = !readOnly && shown.kind === "not-connected" && OFFERS[status.provider.id];
   const verb = shown.kind === "not-connected" ? "Connect" : inPanel && failing ? "Reconnect" : assignStripe ? "Map products" : "Manage";
   const subject: StatusSubject = `integration:${status.provider.id}`;
   return (
     <li
-      className="flex items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
+      className="flex items-center gap-3 border-t border-border/70 px-3 py-3 first:border-t-0 focus-within:bg-accent-soft hover:bg-muted/60 @md:px-5"
       data-subject={subject}
       data-integration-tile={status.provider.id}
       data-integration-status={shown.kind}
     >
-      <IntegrationLogo provider={status.provider.id} size="small" />
-      {/* On a phone the status sits under the name on every row, so the
-          column of chips reads down the list at one rhythm. */}
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
-        <span className="min-w-0 max-w-full truncate font-medium">{name}</span>
-        <span className="flex flex-wrap items-center gap-1.5 sm:ms-auto sm:justify-end">
+      <IntegrationLogo provider={status.provider.id} size="small" className="rounded-lg!" />
+      {/* Connect already signals availability. Keep the explicit state for
+          readers and use that space to explain what the provider offers. */}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-3">
+        <span className="min-w-0 max-w-full text-sm font-semibold [overflow-wrap:anywhere]">{name}</span>
+        {offer && <span className="text-xs text-muted-foreground @2xl:text-sm">{offer}</span>}
+        <span className={cn("flex max-w-full flex-wrap items-center gap-1.5 @2xl:ms-auto @2xl:justify-end", offer && "sr-only")}>
           {shown.kind !== "not-connected" && (expiry.state === "warn" || expiry.state === "expired") ? (
             <StateChip
               label={expiry.state === "expired" ? "Key expired" : `Expires in ${expiry.daysRemaining}d`}
@@ -505,7 +537,7 @@ function IntegrationRow({
               subject={subject}
             />
           ) : null}
-          <IntegrationStateChip state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
+          <IntegrationStateChip className="border-transparent" state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
           <ConnectionFacts status={shown} subject={subject} />
         </span>
       </div>
@@ -513,14 +545,15 @@ function IntegrationRow({
         <Button
           type="button"
           size="sm"
-          variant={verb === "Reconnect" ? "default" : verb === "Connect" ? "outline" : "ghost"}
+          className="min-h-9 rounded-lg px-3 text-sm"
+          variant={verb === "Reconnect" ? "default" : "ghost"}
           aria-label={assignStripe ? "Map Stripe products" : `${verb} ${name}`}
           onClick={() => onOpen(verb === "Manage" || assignStripe ? "sites" : "form")}
         >
           {verb}
         </Button>
       ) : (
-        <Button asChild size="sm" variant={verb === "Connect" ? "outline" : "ghost"}>
+        <Button asChild size="sm" variant="ghost" className="min-h-9 rounded-lg px-3 text-sm">
           <Link to={href} aria-label={`${readOnly ? 'View' : verb} ${name}`}>{readOnly ? 'View' : verb}</Link>
         </Button>
       )}
@@ -534,7 +567,7 @@ function ProviderStatus({ status, items }: { status: IntegrationProviderStatus; 
   const subject: StatusSubject = `integration:${status.provider.id}`;
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-sm font-normal tracking-normal">
-      <IntegrationStateChip state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
+      <IntegrationStateChip className="border-transparent" state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
       <ConnectionFacts status={shown} subject={subject} />
     </span>
   );
