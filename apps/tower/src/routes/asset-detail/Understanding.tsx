@@ -7,17 +7,21 @@ import { audiences, corrections, type Correction, type understandProduct } from 
 interface Props {
   review: ReturnType<typeof understandProduct>;
   history: Correction[];
-  save: (audience: Correction["audience"], reason: Correction["reason"]) => boolean;
+  hosted: boolean;
+  saving: boolean;
+  version: number;
+  save: (audience: Correction["audience"], reason: Correction["reason"], expect: number) => boolean | Promise<boolean>;
 }
 
-export function Understanding({ review, history, save }: Props) {
+export function Understanding({ review, history, save, hosted, saving, version }: Props) {
   const { observations, active, agent, until, plan } = review;
-  const [editing, edit] = useState(false);
+  const [editing, edit] = useState<number | null>(null);
   const [error, setError] = useState(false);
-  function change(audience: Correction["audience"], reason: Correction["reason"]) {
-    const ok = save(audience, reason);
+  async function change(audience: Correction["audience"], reason: Correction["reason"]) {
+    const result = save(audience, reason, editing ?? version);
+    const ok = typeof result === "boolean" ? result : await result;
     setError(!ok);
-    if (ok) edit(false);
+    if (ok) edit(null);
   }
   return <details className="max-w-3xl space-y-3 border-t border-border text-sm">
     <summary className="cursor-pointer py-3 font-medium">Why this check?</summary>
@@ -37,7 +41,7 @@ export function Understanding({ review, history, save }: Props) {
     {active?.reason && until && <p role="status">
       {active.audience} · {corrections[active.reason].label} · Until {formatCalendarDate(until)}
     </p>}
-    {editing ? <form className="space-y-3" onSubmit={event => {
+    {editing !== null ? <form className="space-y-3" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       change(fields.get("audience") as Correction["audience"], fields.get("reason") as Correction["reason"]);
@@ -54,14 +58,15 @@ export function Understanding({ review, history, save }: Props) {
           {audiences.map(audience => <option key={audience}>{audience}</option>)}
         </select>
       </label>
-      <p className="text-xs text-muted-foreground">Applies to this goal for seven days in this browser and sign-in.</p>
-      <Button type="submit">Save correction</Button>
-      <Button variant="ghost" type="button" onClick={() => { edit(false); setError(false); }}>Cancel</Button>
+      <p className="text-xs text-muted-foreground">Applies to this goal for seven days {hosted ? "across this workspace." : "in this browser and sign-in."}</p>
+      <Button type="submit" disabled={saving}>Save correction</Button>
+      <Button variant="ghost" type="button" disabled={saving} onClick={() => { edit(null); setError(false); }}>Cancel</Button>
     </form> : <div className="flex flex-wrap gap-2">
-      <Button variant="outline" onClick={() => edit(true)}>{active ? "Edit correction" : "Correct this"}</Button>
-      {active && <Button variant="ghost" onClick={() => change(active.audience, null)}>Undo correction</Button>}
+      <Button variant="outline" disabled={saving} onClick={() => edit(version)}>{active ? "Edit correction" : "Correct this"}</Button>
+      {active && <Button variant="ghost" disabled={saving} onClick={() => change(active.audience, null)}>Undo correction</Button>}
     </div>}
-    {error && <p role="alert" className="text-error">Couldn’t save. Reload and check browser storage.</p>}
+    {error && <p role="alert" className="text-error">{hosted
+      ? "Couldn’t save. Reload to check for changes." : "Couldn’t save. Reload and check browser storage."}</p>}
     {history.length > 0 && <details>
       <summary className="cursor-pointer py-3 font-medium">Correction history</summary>
       <ol className="space-y-3">{history.slice().reverse().map((entry, index) =>

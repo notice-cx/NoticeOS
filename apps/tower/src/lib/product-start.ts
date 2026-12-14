@@ -2,10 +2,11 @@ import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { SourceReading } from "@shared/connection-status";
 import { pulseAmber } from "@shared/freshness";
+import { MAX_GOAL } from "@shared/product-goal";
 
 type Identity = { id: string; createdAt: string };
 type Preferences = { read(key: string): string | null };
-export const MAX_GOAL = 180;
+export { MAX_GOAL };
 
 /** Scope the draft to an asset lifetime as well as the browser's verified owner. */
 export function productGoalKey({ id, createdAt }: Identity) {

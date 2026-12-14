@@ -228,6 +228,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   recommendationEvidence: { class: "supporting-evidence", placement: "primary-content", destination: "Recommendation applicability review on findings, queries and pages" },
   metrics: { class: "supporting-evidence", placement: "primary-content", destination: "OverviewTab / ProductUse and SourcesTab / PulseMetricsSection" },
   productEvidence: { class: "supporting-evidence", placement: "primary-content", destination: "ProductGoal on Overview and Sources" },
+  productGoal: { class: "configuration", placement: "primary-content", destination: "ProductGoal on Overview and Sources" },
   counters: { class: "supporting-evidence", placement: "primary-content", destination: "Overview tab SiteTotals" },
   flags: { class: "material-current", placement: "primary-content", destination: "Overview open-alert count and AlertsTab queues" },
   stripeSubscriptions: { class: "material-current", placement: "primary-content", destination: "Growth and Money subscription reports" },

@@ -1633,6 +1633,7 @@ export interface AssetDetailPayload {
   /** The 30 newest nightly reports, per metric. A site's stock totals are
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
+  productGoal: import("./product-goal").WorkspaceGoal | null;
   productEvidence: {
     code: { generatedAt: string; build: boolean | null; tests: boolean | null } | null;
     reportedAt: string | null;

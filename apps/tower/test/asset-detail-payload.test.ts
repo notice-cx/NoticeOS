@@ -3361,7 +3361,7 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
   performance: ["performance"],
   executive: ["executive", "recommendationEvidence"],
-  metrics: ["metrics", "productEvidence"],
+  metrics: ["metrics", "productEvidence", "productGoal"],
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],

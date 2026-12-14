@@ -97,6 +97,7 @@ export type AssetMutationRoute =
   | { readonly kind: 'column'; readonly asset: string }
   | { readonly kind: 'order'; readonly asset: string }
   | { readonly kind: 'decision'; readonly asset: string }
+  | { readonly kind: 'goal'; readonly asset: string }
   | { readonly kind: 'annotation'; readonly asset: string }
   | { readonly kind: 'flag'; readonly number: number };
 /** Fixed existing mutation routes. Protected watch registration is deliberately
@@ -109,10 +110,11 @@ export function assetMutationRequest(request: Request): AssetMutationRoute | nul
   const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
   if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
     return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
-  const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|order))?$/u.exec(url.pathname);
+  const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|order|goal))?$/u.exec(url.pathname);
   if (!asset) return null;
   const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
     : asset[2] === 'annotations' && request.method === 'POST' ? 'annotation'
+    : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
     : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
     : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
   return kind ? Object.freeze({ kind, asset: asset[1]! }) : null;
@@ -131,6 +133,7 @@ export async function assetMutationInput(request: Request): Promise<{
     if (!Object.hasOwn(body, 'expect')) refuse();
   }
   else if (route.kind === 'order') onlyKeys(body, ['to', 'expectRevision']);
+  else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
   else if (route.kind === 'annotation') onlyKeys(body, ['kind', 'at', 'ref', 'note']);
   else if (route.kind === 'decision') onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
   else onlyKeys(body, body.action === 'snooze' ? ['action', 'until'] : body.action === 'tune' ? ['action', 'tuned'] : ['action']);
@@ -703,6 +706,7 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     if (mutation.kind === 'create') return operation('assets.write', ['createAsset']);
     if (mutation.kind === 'column') return operation('assets.write', ['readAssetState', 'writeAssetColumn']);
     if (mutation.kind === 'order') return operation('assets.write', ['moveAsset']);
+    if (mutation.kind === 'goal') return operation('assets.write');
     if (mutation.kind === 'annotation') return operation('annotations.write', ['createAnnotation']);
     return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');
   }
