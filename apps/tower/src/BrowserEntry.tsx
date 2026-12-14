@@ -4,7 +4,8 @@ import { RouterProvider } from 'react-router-dom';
 import { toast } from 'sonner';
 import cloudWordmark from './notice-wordmark.svg';
 import sampleRoute from './trail.webp';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { BrandLockup } from '@/components/BrandLockup';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
@@ -165,37 +166,70 @@ function EntryView({ entry }: { entry: Entry }) {
     </main>;
   }
   const holdSplash = release === 'current' && (state.phase === 'checking' || state.phase === 'signed-out' || state.phase === 'agent');
-  return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
+  const welcome = release === 'current' && state.phase !== 'checking' && state.phase !== 'agent';
+  return <main className={cn("mx-auto grid min-h-dvh w-full content-center p-4 sm:p-6", welcome ? "max-w-4xl" : "max-w-md")}>
     {holdSplash ? null : <BootSplashDismiss />}
-    <BrandLockup />
-    {release !== 'current' ? <EmptyState title="Waiting for app update…" /> : null}
-    {state.phase === 'checking' && release === 'current' ? <EmptyState title="Checking your session…" /> : null}
-    {state.phase === 'unavailable' && release === 'current' ? <><EmptyState title="Workspace unavailable" /><Button onClick={() => void entry.refresh()}>Retry</Button></> : null}
-    {state.phase === 'signed-out' ? <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense> : null}
-    {state.phase === 'agent' && release === 'current' ? <Suspense fallback={<RouteLoading />}><AgentAccessRoute entry={entry} state={state} /><BootSplashDismiss /></Suspense> : null}
-    {state.phase === 'invitation' ? <>
-      <h1 className="text-lg font-semibold">Join workspace</h1>
-      {state.label ? <span role="status" data-status-for="invitation" className="text-sm text-error">{state.label}</span> : null}
-      <Button onClick={() => void entry.joinInvitation()}>Accept invitation</Button>
-      <Button variant="ghost" onClick={() => void entry.logout()}>Use another account</Button>
-    </> : null}
-    {state.phase === 'invalid-link' ? <EmptyState title="Sign-in link is invalid" /> : null}
-    {state.phase === 'choose' ? <>
-      <h1 className="text-lg font-semibold">Choose a workspace</h1>
-      {state.choices.length === 0 ? <EmptyState title="No workspaces yet" /> : <ul className="space-y-2">
-        {state.choices.map(workspace => <li key={workspace.workspaceId}>
-          <Button className="h-auto min-h-11 w-full justify-between whitespace-normal text-left" variant="outline"
-            disabled={workspace.status !== 'active'} onClick={() => void entry.choose(workspace.workspaceId)}>
-            <span>{workspace.displayName}</span>
-            <span className="ml-3 text-xs text-muted-foreground">{workspace.status === 'active' ? workspace.role : workspace.status}</span>
-          </Button>
-        </li>)}
-      </ul>}
-      {state.session?.mode === 'hosted' && state.session.nextCursor ? <Button variant="outline" disabled={state.loadingMore} onClick={() => void entry.loadMore()}>
-        {state.loadingMore ? 'Loading…' : 'More workspaces'}
-      </Button> : null}
-      <Button variant="ghost" onClick={() => void entry.logout()}>Sign out</Button>
-    </> : null}
+    <div className={cn(welcome && 'grid overflow-hidden rounded-panel border bg-card md:grid-cols-[minmax(0,1fr)_42%]')}>
+      {welcome && <div className="relative h-28 sm:h-40 md:order-last md:h-auto md:min-h-96">
+        <img src={sampleRoute} alt="" className="absolute inset-0 size-full object-cover object-[56%_50%]" />
+      </div>}
+      <div className={cn("flex min-w-0 flex-col justify-center gap-5", welcome && "p-5 sm:p-9")}>
+        <BrandLockup className="self-start" />
+        {release !== 'current' ? <EmptyState title="Waiting for app update…" /> : null}
+        {state.phase === 'checking' && release === 'current' ? <EmptyState title="Checking your session…" /> : null}
+        {state.phase === 'unavailable' && release === 'current' ? <>
+          <h1 className="text-2xl font-semibold tracking-tight">Workspace unavailable</h1>
+          <Button className="min-h-11 text-sm" onClick={() => void entry.refresh()}>Retry</Button>
+        </> : null}
+        {state.phase === 'signed-out' ? <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense> : null}
+        {state.phase === 'agent' && release === 'current' ? <Suspense fallback={<RouteLoading />}><AgentAccessRoute entry={entry} state={state} /><BootSplashDismiss /></Suspense> : null}
+        {state.phase === 'invitation' ? <>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight">Join workspace</h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">Accept with the account that received the invitation.</p>
+          </div>
+          {state.label ? <span role="status" data-status-for="invitation" className="text-sm text-error">{state.label}</span> : null}
+          <div className="grid gap-2">
+            <Button className="min-h-11 text-sm" onClick={() => void entry.joinInvitation()}>Accept invitation</Button>
+            <Button className="min-h-11 text-sm" variant="ghost" onClick={() => void entry.logout()}>Use another account</Button>
+          </div>
+        </> : null}
+        {state.phase === 'invalid-link' ? <>
+          <h1 className="text-2xl font-semibold tracking-tight">Sign-in link is invalid</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">Open the latest link in your email or ask the sender for a new one.</p>
+          <Button asChild className="min-h-11 text-sm" variant="outline"><a href="/sign-in">Sign in</a></Button>
+        </> : null}
+        {state.phase === 'choose' ? <>
+          <h1 className="text-2xl font-semibold tracking-tight">{state.choices.length ? 'Choose a workspace' : 'No workspaces yet'}</h1>
+          {state.choices.length === 0 ? <p className="text-sm leading-relaxed text-muted-foreground">
+            Ask a workspace owner to invite the email address you used to sign in. Open the link in the invitation to join.
+          </p> : <ul className="space-y-1">
+            {state.choices.map(workspace => <li key={workspace.workspaceId}>
+              <Button className="h-auto min-h-14 w-full gap-3 whitespace-normal px-2 py-2 text-left text-base disabled:opacity-100" variant="ghost"
+                disabled={workspace.status !== 'active'} onClick={() => void entry.choose(workspace.workspaceId)}>
+                <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-control font-semibold uppercase",
+                  workspace.status === 'active' ? "bg-accent-soft text-accent-text" : "bg-muted text-muted-foreground")}>
+                  {Array.from(workspace.displayName.trim())[0]}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className={cn("font-medium wrap-anywhere", workspace.status === 'active' ? "text-foreground" : "text-muted-foreground")}>
+                    {workspace.displayName}
+                  </span>
+                  <span className={cn("text-sm font-normal text-muted-foreground", workspace.status === 'active' && "capitalize")}>
+                    {workspace.status === 'active' ? workspace.role : workspace.status === 'provisioning' ? 'Getting ready' : 'Suspended'}
+                  </span>
+                </span>
+                {workspace.status === 'active' && <ChevronRight aria-hidden />}
+              </Button>
+            </li>)}
+          </ul>}
+          {state.session?.mode === 'hosted' && state.session.nextCursor ? <Button variant="outline" className="min-h-11 text-sm" disabled={state.loadingMore} onClick={() => void entry.loadMore()}>
+            {state.loadingMore ? 'Loading…' : 'More workspaces'}
+          </Button> : null}
+          <Button variant="ghost" className="min-h-11 self-start text-sm" onClick={() => void entry.logout()}>Sign out</Button>
+        </> : null}
+      </div>
+    </div>
   </main>;
 }
 

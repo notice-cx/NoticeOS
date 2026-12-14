@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { createBrowserRouter } from 'react-router-dom';
 import { BrowserEntry } from '@/BrowserEntry';
@@ -60,6 +60,28 @@ it('StrictMode preserves captured enrollment after fragment removal and first ef
   expect(controllers).toHaveLength(2);
   expect(controllers[1]?.enrollment).toEqual({ kind: 'invitation', id });
   expect(window.location.hash).toBe(''); rendered.unmount();
+});
+it('focuses the code, selects a refused value and clears it when changing email', async () => {
+  const fetch: ApiTransport = async (_input, init) => {
+    if (init?.method === 'POST') return new Response(null, { status: String(init.body).includes('"otp"') ? 400 : 204 });
+    return Response.json({ mode: 'hosted', session: null, workspaces: [], selectedWorkspace: null, nextCursor: null });
+  };
+  const create = () => createBrowserEntry({ origin: window.location.origin, page: window, landing: { kind: 'none' }, fetch });
+  const view = render(<BrowserEntry createEntry={create} />);
+  try {
+    const send = await screen.findByRole('button', { name: 'Send code' });
+    fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'reader@example.com' } });
+    fireEvent.click(send);
+    const code = await screen.findByLabelText<HTMLInputElement>('Email code *');
+    await waitFor(() => expect(code).toHaveFocus());
+    fireEvent.change(code, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect([code.selectionStart, code.selectionEnd]).toEqual([0, 6]));
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    expect(screen.getByLabelText('Email *')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByLabelText('Email code *')).toHaveValue('');
+  } finally { view.unmount(); }
 });
 it.each([true, undefined] as const)('shows backup status only when the verified hosted session carries it (%s)', async backup => {
   const workspace = { workspaceId: id, displayName: 'Fixture owner workspace', status: 'active', role: 'owner' };
