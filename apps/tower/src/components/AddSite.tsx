@@ -116,9 +116,9 @@ export function AddSitePanel({
       }}
     >
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={fieldId} className="text-sm font-medium">
-          Domain
-        </label>
+        <div className="text-sm font-medium">
+          <label htmlFor={fieldId}>Domain</label><span aria-hidden="true"> *</span>
+        </div>
         <input
           id={fieldId}
           value={domain}
@@ -128,13 +128,15 @@ export function AddSitePanel({
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
+          required
           placeholder="example.com"
           data-autofocus=""
           aria-invalid={issue ? true : undefined}
-          aria-describedby={issue ? `${fieldId}-issue` : undefined}
+          aria-describedby={issue ? `${fieldId}-issue` : `${fieldId}-read`}
           onChange={(event) => onDomainChange(event.target.value)}
           className={cn(fieldClass, "h-10 w-full px-3 font-mono", issue ? "ring-error" : null)}
         />
+        <p id={`${fieldId}-read`} className="text-xs text-muted-foreground">Notice checks the public home page for a name and icon. You can add reports after saving.</p>
         {issue ? (
           <p id={`${fieldId}-issue`} className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-error" data-add-site-issue={issue.existing ? "exists" : "invalid"}>
             <TriangleAlert className="size-3.5 shrink-0" aria-hidden />

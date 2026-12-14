@@ -1,3 +1,4 @@
+import { ProductGoal } from "./ProductGoal";
 import { useCanEditWorkspace } from '@/lib/browser-context';
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { Ban, Check } from "lucide-react";
@@ -104,6 +105,7 @@ export function SourcesTab({
   return (
     <div className="flex flex-col gap-3.5">
       <SavesPaused />
+      <ProductGoal data={data} readings={readings} nowMs={nowMs} />
       {/* The hero is whichever block answers the tab's question TODAY. While the
           asset is still being set up that is what is still owed; once it is live
           there is no checklist at all, and the question becomes "are my sources
