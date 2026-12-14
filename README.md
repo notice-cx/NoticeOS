@@ -50,8 +50,8 @@ describes the loop that uses those readings.
 
 The **Tower** is the web app. **Wall** is its TV view. **Portfolio** lists your **Assets**: websites, web apps (SaaS), and mobile apps. Each asset defaults to Website; choose its type when adding it or in Settings → Identity.
 
-Every screenshot here is the [demo](docs/start/try-the-demo.md): the real app
-with five invented assets and a simulator that keeps adding activity.
+The [public demo](docs/start/try-the-demo.md) follows Trail Notes and Pinwell.
+The screenshots below show the larger five-product simulator.
 
 <table>
 <tr>

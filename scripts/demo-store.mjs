@@ -148,7 +148,10 @@ export async function fillDemo(tx, scenario, { evaluatePulse, codebaseRules, dev
         reports.set(`${pulse.asset}/${pulse.date}`, written.pulse_id);
     }
     const { stories: { repair, problem }, dip } = scenario.manifest;
+    const included = (id) => scenario.assets.some(asset => asset.id === id);
     for (const story of [{ asset: repair.asset, date: repair.findingDate, resolvedAt: repair.annotationAt }, { asset: problem.asset, date: problem.date, resolvedAt: null }, { asset: dip.asset, date: dip.date, resolvedAt: dip.resolvedAt }]) {
+        if (!included(story.asset))
+            continue;
         const pulse = scenario.pulses.find(p => p.asset === story.asset && p.date === story.date);
         for (const verdict of demoPulseVerdicts(scenario, pulse, evaluatePulse)) {
             if (verdict.outcome !== 'fired' || !verdict.flag)
@@ -172,15 +175,19 @@ export async function fillDemo(tx, scenario, { evaluatePulse, codebaseRules, dev
         await tx.execute(`INSERT INTO noticeos.flags (workspace_id, asset_id, pulse_id, fired_at, severity, kind, metric, message, rule_id, rule_inputs, resolved_at)
       VALUES ($1::uuid, $2, NULL, $3::timestamptz, $4, $5, $6, $7, $8, $9::jsonb, $10::timestamptz)`, [ws, flag.asset, flag.firedAt, flag.severity, flag.kind, flag.metric, flag.message, flag.ruleId, JSON.stringify(flag.inputs), flag.resolvedAt]);
     }
-    await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
-    VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, 'Synthetic navigation repair.', $3::timestamptz)`, [ws, repair.asset, repair.annotationAt, repair.ref]);
-    await tx.execute(`INSERT INTO noticeos.watch_windows (workspace_id, window_id, asset_id, ref_kind, ref, metric_integration, metric, registered_at, baseline_start, baseline_end, check_offsets, thresholds, note, created_at, readback_bead)
-    VALUES ($1::uuid, $2, $3, 'annotation', $4, 'ga4', 'sessions', $5::timestamptz, $6::date, $7::date, ARRAY[28], $8::jsonb, 'Brief navigation repair', $5::timestamptz, $9)`, [ws, repair.watchId, repair.asset, repair.ref, repair.registeredAt, repair.baselineStart, repair.baselineEnd, JSON.stringify({ ship: { direction: 'up', min_delta_pct: 10 }, kill: { direction: 'down', min_delta_pct: 10 } }), repair.readbackTaskId]);
+    if (included(repair.asset)) {
+        await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
+      VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, 'Synthetic navigation repair.', $3::timestamptz)`, [ws, repair.asset, repair.annotationAt, repair.ref]);
+        await tx.execute(`INSERT INTO noticeos.watch_windows (workspace_id, window_id, asset_id, ref_kind, ref, metric_integration, metric, registered_at, baseline_start, baseline_end, check_offsets, thresholds, note, created_at, readback_bead)
+      VALUES ($1::uuid, $2, $3, 'annotation', $4, 'ga4', 'sessions', $5::timestamptz, $6::date, $7::date, ARRAY[28], $8::jsonb, 'Brief navigation repair', $5::timestamptz, $9)`, [ws, repair.watchId, repair.asset, repair.ref, repair.registeredAt, repair.baselineStart, repair.baselineEnd, JSON.stringify({ ship: { direction: 'up', min_delta_pct: 10 }, kill: { direction: 'down', min_delta_pct: 10 } }), repair.readbackTaskId]);
+    }
     // The recipe site's shipped change and its still-counting comparison, and
     // the outdoor guide's redesign, whose comparison the evaluator reads at seed.
     const { ship, slide, fix, dependencyCleanup } = scenario.manifest;
     const thresholds = JSON.stringify({ ship: { direction: 'up', min_delta_pct: 10 }, kill: { direction: 'down', min_delta_pct: 10 } });
     for (const change of [{ ...ship, note: 'Made recipe pages load faster.', bet: 'Faster recipe pages' }, { ...slide, checkOffsets: [28], note: 'Moved directions above the map on trail pages.', bet: 'Trail page redesign' }]) {
+        if (!included(change.asset))
+            continue;
         await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
       VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, $5, $3::timestamptz)`, [ws, change.asset, change.annotationAt, change.ref, change.note]);
         await tx.execute(`INSERT INTO noticeos.watch_windows (workspace_id, window_id, asset_id, ref_kind, ref, metric_integration, metric, registered_at, baseline_start, baseline_end, check_offsets, thresholds, note, created_at, readback_bead)

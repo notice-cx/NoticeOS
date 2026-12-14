@@ -132,7 +132,7 @@ async function sample(store, scenario, readers, developmentProfile) {
 }
 
 export async function buildDemoReads() {
-  const scenario = generateDemoScenario({ seed: 'portfolio-v1', cutoff, release: '1'.repeat(40) });
+  const scenario = generateDemoScenario({ portfolio: 'hosted', seed: 'portfolio-v1', cutoff, release: '1'.repeat(40) });
   const { workspaceId } = scenario.manifest;
   return withSampleWorkspace(workspaceId, async ({ root, address, developmentProfile }) => {
     const readers = await loadReaders(root);

@@ -8,12 +8,14 @@ import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/c
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
 import { previewClient } from './customer-demo.mjs';
+import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
 import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { startPreparedCustomer } from './local-customer-attach.mjs';
 import { openCustomerTarget, readComposeCustomerOperating } from './local-customer-operating.mjs';
 import { buildCustomer } from './local-customer.mjs';
 import { provisionDemo } from './presenter/gateway.mjs';
+import { scenarioForDemo } from './presenter/workspace.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { startPlan } from './start.mjs';
@@ -86,13 +88,29 @@ function localTunnel(port) {
   });
 }
 
+const catalog = [
+  { id: 'trailnotes.example', name: 'Trail Notes', prefix: 'tn' },
+  { id: 'pinwell.example', name: 'Pinwell', prefix: 'pw' },
+];
+
+test('rehearsals start with fresh task boards for exactly the two public products', () => {
+  const scenario = scenarioForDemo();
+  const { projects, tasks } = demoNtasksSeed(scenario);
+  assert.deepEqual(projects.map(({ name, prefix }) => ({ name, prefix })), catalog.map(({ name, prefix }) => ({ name, prefix })));
+  assert.deepEqual(tasks, []);
+});
+
 // Split requests between the two customer fixtures to stay within each
 // server's initial allowance. The preview can accept both sets at once.
 const workspacePages = ['/demo', '/demo/assets?product=Trail+Notes&health=all', '/demo/agents',
   '/demo/tasks?view=waiting', '/demo/tasks/tn-map1?project=trailnotes.example', '/demo/financials?period=2026-10'];
 const productPages = ['/demo/assets/trailnotes.example/growth?range=28', '/demo/assets/pinwell.example',
-  '/demo/assets/lightbrief.example/tasks', '/demo/assets/weeknightpantry.example/settings', '/demo/assets/freshrows.example'];
+  '/demo/assets/pinwell.example/tasks', '/demo/assets/trailnotes.example/settings', '/demo/tasks/pw-help?project=pinwell.example'];
 const unsupportedPages = ['/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
+  '/demo/products/light-brief', '/demo/products/weeknight-pantry', '/demo/products/fresh-rows',
+  '/demo/assets/lightbrief.example/tasks', '/demo/assets/weeknightpantry.example/settings', '/demo/assets/freshrows.example',
+  '/demo/tasks/lb-map1', '/demo/tasks?project=freshrows.example', '/demo/tasks/projects/weeknightpantry.example',
+  '/demo/alerts?asset=lightbrief.example', '/demo/favicons/freshrows.example.svg',
   '/demo/products/private', '/demo/products/fresh-rows/settings', '/demo/assets/private.example', '/demo/assets/pinwell.example/private',
   '/demo/tasks/tn-map1?project=pinwell.example', '/demo/tasks?project=east', '/demo/tasks?view=all&view=all',
   '/demo/tasks?q=' + 'x'.repeat(129), '/demo/tasks?view=waiting&workspace=east', '/demo/tasks/signed-in',
@@ -103,15 +121,13 @@ async function checkSavedLinks(get, headers = {}) {
   for (const [path, destination] of [
     ['/', ''], ['/products', '/assets'], ['/results', '/financials'], ['/activity', '/agents'],
     ['/products/trail-notes', '/assets/trailnotes.example'], ['/products/pinwell', '/assets/pinwell.example'],
-    ['/products/light-brief', '/assets/lightbrief.example'], ['/products/weeknight-pantry', '/assets/weeknightpantry.example'],
-    ['/products/fresh-rows', '/assets/freshrows.example'],
   ]) {
     const response = await get('/demo' + path, headers);
     assert.equal(response.status, 302, path);
     assert.equal(response.headers.get('location'), '/demo' + destination);
     assert.equal(response.headers.get('set-cookie'), null);
   }
-  for (const product of DEMO_ASSETS.filter(item => !item.isOs)) {
+  for (const product of catalog) {
     const icon = await get(`/demo/favicons/${product.id}.svg`, headers);
     assert.equal(icon.status, 200);
     assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
@@ -160,6 +176,7 @@ async function checkPreview(root, artifactRoot) {
   let app;
   try {
     const demoWorkspaceId = randomUUID();
+    // An existing five-product installation serves only the current catalog.
     provisionDemo(db.cluster, { manifest: { workspaceId: demoWorkspaceId }, assets: DEMO_ASSETS });
     const options = { origin, artifactRoot, demoWorkspaceId, listenPort: port, bridgePeer: '127.0.0.1',
       connectionString: db.address, identityDatabase: db.identityDatabase, identitySecret: 'fixture'.repeat(8) };
@@ -186,7 +203,6 @@ async function checkPreview(root, artifactRoot) {
       assert.doesNotMatch(asset.headers.get('content-type'), /text\/html/u);
     }
     const snapshot = '/demo/data/public';
-    const catalog = DEMO_ASSETS.filter(a => !a.isOs).map(({ id, name, prefix }) => ({ id, name, prefix }));
     await Promise.all(Array.from({ length: 32 }, async () => {
       const page = await http('/demo');
       assert.equal(page.status, 200);
@@ -204,6 +220,13 @@ async function checkPreview(root, artifactRoot) {
     }
     assert.deepEqual(db.cluster.sql('SELECT 1 FROM noticeos_identity.auth_session'), []);
     assert.deepEqual(db.cluster.sql('SELECT 1 FROM noticeos.job_runs'), []);
+    const vars = { demo: demoWorkspaceId };
+    db.cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,list_position)
+      VALUES (:'demo','extra.example','Unexpected product','live',6)`, { vars });
+    assert.equal((await health()).status, 404);
+    assert.equal((await http(snapshot)).status, 503);
+    db.cluster.run("DELETE FROM noticeos.assets WHERE workspace_id=:'demo' AND asset_id='extra.example'", { vars });
+    assert.equal((await health()).status, 204);
     prepareCustomer(db.cluster, randomUUID(), randomUUID());
     assert.equal((await health()).status, 404);
     assert.equal((await http(snapshot)).status, 503);
@@ -249,7 +272,8 @@ test('the deployed customer server shares only the configured synthetic catalog 
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(source, { profile: 'hosted' }));
     if (!db) return;
-    const workspaceId = randomUUID(), serviceId = randomUUID(), demoWorkspaceId = randomUUID();
+    const scenario = scenarioForDemo();
+    const workspaceId = randomUUID(), serviceId = randomUUID(), demoWorkspaceId = scenario.manifest.workspaceId;
     prepareCustomer(db.cluster, workspaceId, serviceId);
     const configure = (id, target = plan) => {
       const file = join(root, 'customer.json');
@@ -266,7 +290,7 @@ test('the deployed customer server shares only the configured synthetic catalog 
     const operating = configure(demoWorkspaceId);
     await verifyComposeCustomerWorkspace(url, configure());
     await assert.rejects(verifyComposeCustomerWorkspace(url, operating), /public demo/u);
-    provisionDemo(db.cluster, { manifest: { workspaceId: demoWorkspaceId }, assets: DEMO_ASSETS });
+    provisionDemo(db.cluster, scenario);
     await assert.rejects(verifyComposeCustomerWorkspace(url, configure()), /exactly/u);
     await verifyComposeCustomerWorkspace(url, operating);
 
@@ -285,7 +309,7 @@ test('the deployed customer server shares only the configured synthetic catalog 
     app = await startPreparedCustomer(plan, host, { deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: port } });
     const get = (route, headers, method = 'GET') => fetch(url + route, { headers, method, redirect: 'manual' });
     const snapshot = '/demo/data/public';
-    const expected = { visitor: true, assets: DEMO_ASSETS.filter(a => !a.isOs).map(({ id, name, prefix }) => ({ id, name, prefix })) };
+    const expected = { visitor: true, assets: catalog };
     assert.deepEqual(await (await get(snapshot)).json(), expected);
     const cookie = await customerSession(app);
     const customer = { cookie, [WORKSPACE_SELECTION_HEADER]: workspaceId };

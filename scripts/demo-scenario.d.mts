@@ -110,11 +110,14 @@ export interface DemoInput {
     cutoff: string;
     release: string;
     timeZone?: string;
+    portfolio?: 'hosted';
 }
 /** Five sites with their own shapes: a steady subscription product, a
  * licensed tool, a recipe site growing into its season, an outdoor guide
  * sliding out of its season and a search slump, and a product weeks old. */
 export declare const DEMO_ASSETS: readonly DemoAsset[];
+/** Shared by the public catalog, installation and the sample report builder. */
+export declare const HOSTED_DEMO_ASSETS: readonly DemoAsset[];
 /** The outdoor guide's slide: search visibility lost over its last
  * `DEMO_SLIDE_DAYS` days, to `1 − DEMO_SLIDE_DEPTH` of its level, and the
  * redesign `DEMO_REDESIGN_AGE` days before the reference day cost a further
@@ -282,14 +285,8 @@ export declare function demoCodebaseEnvelope(seed: string, asset: Pick<DemoAsset
     domain?: string | null;
 }, referenceDate: string, date: string): DemoCodebaseEnvelope;
 /** All identities, times, traffic and money originate in this manifest. */
-export declare function generateDemoScenario({ seed, cutoff, release, timeZone }: DemoInput): {
+export declare function generateDemoScenario({ seed, cutoff, release, timeZone, portfolio }: DemoInput): {
     manifest: {
-        synthetic: boolean;
-        scenarioVersion: number;
-        seed: string;
-        cutoff: string;
-        release: string;
-        timeZone: string;
         providerTimeZone: string;
         referenceDate: string;
         referencePeriod: string;
@@ -374,6 +371,13 @@ export declare function generateDemoScenario({ seed, cutoff, release, timeZone }
             asset: string;
             annotationAt: string;
         };
+        portfolio?: "hosted" | undefined;
+        synthetic: boolean;
+        scenarioVersion: number;
+        seed: string;
+        cutoff: string;
+        release: string;
+        timeZone: string;
     };
     assets: {
         id: string;

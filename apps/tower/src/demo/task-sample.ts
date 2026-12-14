@@ -6,9 +6,6 @@ export type Row = Seed["tasks"][number];
 const products = {
   tn: ["trailnotes.example", "Trail Notes"],
   pw: ["pinwell.example", "Pinwell"],
-  lb: ["lightbrief.example", "Light Brief"],
-  wp: ["weeknightpantry.example", "Weeknight Pantry"],
-  fr: ["freshrows.example", "Fresh Rows"],
 } as const;
 
 // The fixture includes every task closed during the last seven days.
@@ -22,7 +19,7 @@ export function sampleTasks(now: number): Seed {
   }));
   const tasks: Row[] = [];
   function task(product: keyof typeof products, key: string, title: string, description: string, rest: Partial<Row> = {}) {
-    const agent = product === "pw" || product === "fr" ? "Claude" : "Codex";
+    const agent = product === "pw" ? "Claude" : "Codex";
     const model = agent === "Claude" ? "Claude Sonnet 4" : "GPT-5";
     const row: Row = {
       id: product + "-" + key, project: products[product][0], title, description, issueType: "task",
@@ -43,7 +40,7 @@ export function sampleTasks(now: number): Seed {
       assignee: null, assigneeModel: null, metadata: null, startedAt: null, proposalVersion: key + "-1",
       choices: { question, options: [{ key: "a", label: approve, detail, recommended: true }, { key: "b", label: hold, detail: holdDetail }] },
     });
-    task(product, "test", followUp, detail, { status: "blocked", priority,
+    task(product, "test", followUp, detail, { status: "blocked", startedAt: null, priority,
       dependencies: [{ id: ask.id, type: "blocks", title: ask.title, status: "open" }] });
   }
 
@@ -53,22 +50,30 @@ export function sampleTasks(now: number): Seed {
     "Test the map first", "Keep directions first", "Test a map above the directions on Bluff Trail", 0);
   decision("pw", "help", "Help new readers find the guide", "Replace the broken help link?",
     "New readers hit a missing page when they open help. The agent checked the replacement guide and confirmed it opens.",
-    "Replace one link and check it again. The signup test keeps running.", "Put the repair on hold. The link will still lead to a missing page.",
+    "Replace the broken link and verify the guide opens from the welcome page.", "Put the repair on hold. The link will still lead to a missing page.",
     "Use the new guide", "Keep the current link", "Repair the welcome page link and check the guide", 1);
-  decision("lb", "pdf1", "Make it easier to export a brief", "Put Export beside the brief title?",
-    "Last month, **42 of 60** people who opened the menu exported a brief. Readers who never opened it couldn’t see Export.",
-    "Test a button beside the title and measure completed exports.", "Keep the current menu and set the test aside.",
-    "Try a visible Export button", "Keep Export in the menu", "Measure exports with the new button", 2);
-  task("wp", "save", "Check where recipe saves fell", "Compare saves per visit across the holiday weeks before changing the button.");
-  task("fr", "grow", "Compare weekend and weekday checklists", "Check how often new growers finish their first checklist.");
-  for (const [product, title, hours, result] of [
-    ["tn", "Compare visits on the three busiest coastal trails", 7, "These routes accounted for 1,400 of the 2,000 lost visits."],
-    ["pw", "Check that the replacement guide opens", 26, "The new link opened the guide on desktop and phone."],
-    ["lb", "Count completed exports from the menu", 48, "42 of the 60 readers who opened the menu exported a brief."],
-    ["wp", "Check the recipe collection for missing images", 78, "All 62 recipe cards loaded their photos."],
-    ["fr", "Verify the first checklist on a phone", 115, "Every step saved after reopening the checklist."],
+  task("tn", "search", "Find which searches lost visitors", "Compare the searches that brought hikers to Bluff Trail before and after the redesign. Check whether other trail guides saw the same drop.", {
+    createdAt: ago(67), startedAt: ago(34), updatedAt: ago(3),
+  });
+  task("pw", "saves", "Check that saved papers reach the library", "Save a paper from the browser, reopen the library on a phone and check that the paper is in the right collection.", {
+    createdAt: ago(51), startedAt: ago(18), updatedAt: ago(2),
+  });
+
+  for (const [product, key, title, hours, minutes, result] of [
+    ["tn", "done", "Compare four weeks of visits to Bluff Trail", 7, 38,
+      "Visits fell from 8,000 before the redesign to 6,000 after it. The figures don’t tell us why."],
+    ["pw", "done", "Check that the replacement guide opens", 26, 12,
+      "The new guide opened on desktop and phone. The welcome page still points to the old address."],
+    ["tn", "phone", "Check where the map appears on a phone", 32, 19,
+      "Hikers have to scroll past the first three stops to see the route."],
+    ["pw", "link", "Reproduce the missing help page", 44, 16,
+      "The welcome page’s link to the browser guide led to a missing page."],
+    ["tn", "route", "Check the stops on the Bluff Trail map", 81, 47,
+      "Every stop in the directions has a matching pin on the map."],
+    ["pw", "guide", "Review the instructions for saving a paper", 121, 24,
+      "The browser guide shows how to choose a collection. The desktop guide covers a different workflow."],
   ] as const) {
-    task(product, "done", title, "", { status: "closed", createdAt: ago(hours * 60 + 90), startedAt: ago(hours * 60 + 50),
+    task(product, key, title, "", { status: "closed", createdAt: ago(hours * 60 + minutes + 30), startedAt: ago(hours * 60 + minutes),
       closedAt: ago(hours * 60), updatedAt: ago(hours * 60), resolution: "done", closeReason: result });
   }
   return { projects, tasks, fields: new Map(), comments: new Map() };

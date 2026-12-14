@@ -1,9 +1,9 @@
 // An operator can inspect and pipe the shared-host SQL into psql. This
 // command never chooses a database or opens a connection on its own.
-import { DEMO_ASSETS } from './demo-scenario.mjs';
+import { HOSTED_DEMO_ASSETS } from './demo-scenario.mjs';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
-const assets = DEMO_ASSETS.filter(asset => !asset.isOs).map(({ id, name }) => ({ id, name }));
+const assets = HOSTED_DEMO_ASSETS.map(({ id, name }) => ({ id, name }));
 
 function transaction(demo, check) {
   if (typeof demo !== 'string' || !uuid.test(demo)) throw new Error('Specify a new demo UUID.');

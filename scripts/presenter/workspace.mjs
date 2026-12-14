@@ -1,10 +1,10 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { generateDemoScenario } from '../demo-scenario.mjs';
+import { HOSTED_DEMO_ASSETS } from '../demo-scenario.mjs';
 import { applyDemoNtasksProvision, createDemoTaskGateway, createDemoTaskService, demoNtasks,
   demoNtasksProvisionRequest, demoNtasksWorker } from '../demo-ntasks.mjs';
 import { demoNtasksSeed } from '../demo-ntasks-seed.mjs';
@@ -17,8 +17,11 @@ const { Miniflare, Log } = v4Miniflare(createRequire(workerRequire.resolve('wran
 // Each rehearsal gets an independent worker and database, never the viewer's
 // task history. Only the server uses the simulator credential.
 export function scenarioForDemo() {
-  return generateDemoScenario({ seed: randomBytes(10).toString('hex'),
-    cutoff: new Date(Date.now() - 1000).toISOString(), release: 'a'.repeat(40) });
+  // The presenter's task boards start empty, with only the public products.
+  const createdAt = new Date().toISOString();
+  const assets = HOSTED_DEMO_ASSETS.map(({ id, name, prefix }) => ({ id, name, prefix, createdAt }));
+  const taskProjects = assets.map(({ id, prefix }) => ({ asset: id, prefix }));
+  return { manifest: { workspaceId: randomUUID(), taskProjects }, assets, tasks: [] };
 }
 
 export async function openWorkspace(root, tools, scenario) {
@@ -30,9 +33,7 @@ export async function openWorkspace(root, tools, scenario) {
   await migrate('provision', '--from', file('request.json'), '--out', file('provision.json'));
   const provision = JSON.parse(readFileSync(file('provision.json'), 'utf8'));
   const seed = demoNtasksSeed(scenario);
-  // These projects share the public scenario's identities. Start with clean
-  // boards so the unrelated simulated history cannot answer this decision.
-  writeFileSync(file('seed.json'), JSON.stringify({ ...seed, tasks: [] }));
+  writeFileSync(file('seed.json'), JSON.stringify(seed));
   writeFileSync(file('seed.token'), provision.tokens.seed + '\n', { mode: 0o600 });
   await migrate('seed', '--from', file('seed.json'), '--out', file('backup.json'));
   const worker = new Miniflare({

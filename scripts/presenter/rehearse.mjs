@@ -171,7 +171,7 @@ async function rehearse(link, cluster, app, beforeDemo) {
     const publicState = async () => (await get(visitor, 'public')).json();
     const initial = await publicState();
     assert.equal(initial.visitor, true);
-    assert.equal(initial.assets.length, 5);
+    assert.deepEqual(initial.assets.map(asset => asset.id), ['trailnotes.example', 'pinwell.example']);
     await publicPage.goto(origin);
     await publicPage.locator('#sign-in-email').waitFor();
     const escaped = [];
@@ -227,7 +227,9 @@ async function rehearse(link, cluster, app, beforeDemo) {
     await page.goto(link);
     await button('Hold off').waitFor();
     assert.equal(new URL(page.url()).hash, '');
-    const initialRevision = (await state()).revision;
+    const initialPresenter = await state();
+    assert.deepEqual(initialPresenter.assets, initial.assets);
+    const initialRevision = initialPresenter.revision;
     assert.equal((await get(presenter, 'p/state?workspace=west')).status(), 403);
     await click('Pause agents');
     await button('Resume agents').waitFor();
