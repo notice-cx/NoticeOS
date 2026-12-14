@@ -33,7 +33,7 @@ export function Understanding({ review, history, save, hosted, saving, version }
       </li>)}
     </ul> : <p className="text-muted-foreground">Waiting for the first reports.</p>}
     {observations.length > 0 && <p className="break-words"><span className="font-medium">Likely customer goal</span> · {plan.purpose}</p>}
-    <details className="rounded-lg bg-muted px-3">
+    <details className="border-t border-border/60">
       <summary className="cursor-pointer py-3 font-medium">Proposed agent instructions</summary>
       <p className="break-words">{agent.instruction}</p>
       <p className="mt-1 pb-3 text-xs text-muted-foreground">Inspect only. Publishing needs separate approval.</p>

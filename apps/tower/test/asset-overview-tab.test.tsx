@@ -877,7 +877,7 @@ describe("Asset Overview — the asset's all-time totals", () => {
     const { container } = renderOverview();
     const section = await screen.findByRole("region", { name: "All-time totals" });
     expect(section).toHaveAttribute("data-site-totals");
-    const cells = [...section.querySelectorAll<HTMLElement>(".bg-card")];
+    const cells = [...section.querySelectorAll<HTMLElement>("[data-measure]")];
     // A stale age says so to a screen reader, not only in amber.
     expect(cells.map((cell) => cell.textContent)).toEqual(["Accounts1,28410m", "Leads31245m · stale", "Orders97"]);
     const age = (index: number) => cells[index]!.querySelector("[data-age-state]")!;

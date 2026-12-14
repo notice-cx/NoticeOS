@@ -38,19 +38,19 @@ export function Panel({
     <section
       id={id}
       aria-labelledby={heading}
-      className={cn("flex scroll-mt-4 flex-col rounded-panel border border-border bg-card", className)}
+      className={cn("flex min-w-0 scroll-mt-4 flex-col py-2", className)}
       {...marks}
     >
       <SectionLabel
         id={heading}
         title={title}
         caption={count}
-        className={cn("px-4 pt-3", children ? "pb-2" : "items-center pb-3")}
+        className={children ? "pb-3" : "items-center"}
       >
         {action}
       </SectionLabel>
       {children ? (
-        <div className={cn("px-4 pb-4", bodyLayout === "stack" && "flex min-w-0 flex-col")}>
+        <div className={cn("min-w-0", bodyLayout === "stack" && "flex flex-col")}>
           {children}
         </div>
       ) : null}

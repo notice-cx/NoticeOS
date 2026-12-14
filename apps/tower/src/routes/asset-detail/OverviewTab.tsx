@@ -162,7 +162,7 @@ export function OverviewTab({
     }));
 
   return (
-    <div className="@container flex flex-col gap-5" data-site-overview="">
+    <div className="@container flex flex-col gap-8" data-site-overview="">
       {leadWithRequests && inbox}
       <ProductGoal data={data} readings={readings} nowMs={nowMs} overview />
       {/* `#setup` lands here (`HASH_TAB`): the checklist is on Sources, so the
@@ -198,7 +198,7 @@ export function OverviewTab({
       ) : null}
       {report.kind === "clarity" || report.kind === "rankings" ? <SiteLead data={data} days={days} nowMs={nowMs} /> : null}
 
-      <div className="grid gap-5 @6xl:grid-cols-12 [&>*]:min-w-0">
+      <div className="grid gap-8 @6xl:grid-cols-12 [&>*]:min-w-0">
         <SourceHistory
           rows={history.rows.map((row) => ({ ...row, summary: sourceHistoryRowSummary(row) }))}
           headline={sourceHistoryHeadline(history.rows, nowMs)}
@@ -219,7 +219,7 @@ export function OverviewTab({
         ) : null}
       </div>
 
-      <div className={cn("grid gap-5 [&>*]:min-w-0", !leadWithRequests && "@4xl:grid-cols-2")}>
+      <div className={cn("grid gap-8 [&>*]:min-w-0", !leadWithRequests && "@4xl:grid-cols-2")}>
         {!leadWithRequests && inbox}
         {/* `#insights` is the findings' saved anchor; it names the panel. */}
         <div id="insights" className="min-w-0 scroll-mt-4">
@@ -257,7 +257,7 @@ export function OverviewTab({
         </details>
       ) : null}
 
-      <div className="grid gap-5 @3xl:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid gap-8 @3xl:grid-cols-2 [&>*]:min-w-0">
         <OutcomeChecks watches={data.watches} handoffs={data.handoffTasks} assetId={data.asset.id} nowMs={nowMs} />
         <SearchMovers trends={data.executive?.searchQueries ?? null} assetId={data.asset.id} />
       </div>
@@ -337,17 +337,17 @@ function SearchMovers({ trends, assetId }: { trends: SearchQueryTrends | null; a
   const falling = [...movers].filter((mover) => mover.positionImprovement < 0).sort((a, b) => a.positionImprovement - b.positionImprovement).slice(0, 3);
   const position = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
   return (
-    <section aria-label="Search movers" className="@container flex flex-col rounded-xl border border-border bg-card">
+    <section aria-label="Search movers" className="@container flex flex-col gap-2 py-2">
       <SectionLabel
         title="Search movers"
         caption={lane ? `${formatCalendarDate(lane.currentStart)} – ${formatCalendarDate(lane.currentEnd)}` : undefined}
         action={{ label: "Search →", to: assetTabPath(assetId, "search") }}
-        className="px-4 pb-2 pt-3"
+        className="min-h-5"
       />
       {rising.length === 0 && falling.length === 0 ? (
-        <div className="px-4 pb-4 text-xs text-muted-foreground">{lane ? "Nothing moved this week" : "No search comparison yet"}</div>
+        <div className="text-xs text-muted-foreground">{lane ? "Nothing moved this week" : "No search comparison yet"}</div>
       ) : (
-        <div className="grid gap-x-6 gap-y-1 px-4 pb-3 @lg:grid-cols-2">
+        <div className="grid gap-x-6 gap-y-1 @lg:grid-cols-2">
           {[{ word: "Rising", rows: rising, tone: "text-trend-positive" }, { word: "Falling", rows: falling, tone: "text-trend-negative" }].map((column) => (
             <ul key={column.word} className="m-0 list-none p-0">
               <li className="m-0 py-1 text-xs font-semibold text-muted-foreground">{column.word}</li>
@@ -419,7 +419,7 @@ export function NeedsYou({
   return (
     <ListPanel
       title="Needs attention"
-      className={lead ? "border-primary/20 bg-accent-soft/40" : undefined}
+      className={lead ? "border-b border-border pb-5" : undefined}
       count={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
         <span>{count}
           {measured && rows.length < operator.waiting! ? ` · ${rows.length} shown` : ""}

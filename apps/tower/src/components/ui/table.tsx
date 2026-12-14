@@ -2,26 +2,26 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A `stacked` table reflows each row into a card whose cells carry their own
+ * A `stacked` table reflows each row into a list whose cells carry their own
  * column label (`<TableCell label="Status">`) when its box, not the viewport,
  * is narrower than 40rem (a container query). The behaviour is CSS on the
  * `<table>`, so rows and cells need no second component. Empty cells drop;
  * chrome cells say `dropWhenStacked`, because a plain `max-sm:hidden` loses to
- * the `[&_td]` rules here. Opening rows say `opens` and the card draws the ›.
+ * the `[&_td]` rules here. Opening rows say `opens` and the row draws the ›.
  */
 const STACKED =
   "@max-[40rem]:block " +
   "@max-[40rem]:[&_thead]:hidden " +
   "@max-[40rem]:[&_tbody]:block " +
-  "@max-[40rem]:[&_tr]:mb-2 @max-[40rem]:[&_tr]:block @max-[40rem]:[&_tr]:rounded-panel @max-[40rem]:[&_tr]:border @max-[40rem]:[&_tr]:border-border " +
+  "@max-[40rem]:[&_tr]:mb-2 @max-[40rem]:[&_tr]:block @max-[40rem]:[&_tr]:pb-2 " +
   "@max-[40rem]:[&_tbody:last-child_tr:last-child]:mb-0 " +
   "@max-[40rem]:[&_td]:flex @max-[40rem]:[&_td]:flex-wrap @max-[40rem]:[&_td]:items-baseline @max-[40rem]:[&_td]:justify-between " +
-  "@max-[40rem]:[&_td]:gap-x-3 @max-[40rem]:[&_td]:gap-y-1 @max-[40rem]:[&_td]:border-0 @max-[40rem]:[&_td]:px-3 @max-[40rem]:[&_td]:py-1.5 @max-[40rem]:[&_td]:text-left " +
+  "@max-[40rem]:[&_td]:gap-x-3 @max-[40rem]:[&_td]:gap-y-1 @max-[40rem]:[&_td]:border-0 @max-[40rem]:[&_td]:px-0 @max-[40rem]:[&_td]:py-1.5 @max-[40rem]:[&_td]:text-left " +
   "@max-[40rem]:[&_td:empty]:hidden " +
   "@max-[40rem]:[&_td[data-stack-drop]]:hidden " +
   // A folded row shows its summary line and nothing else until it is opened.
   "@max-[40rem]:[&_tr[data-stack-fold]_td[data-fold]]:hidden " +
-  // A cell that exists only for the stacked card.
+  // A cell that exists only for the stacked row.
   "@min-[40rem]:[&_td[data-stack-only]]:hidden " +
   // A row that opens draws the › chevron, the mark `ListRow` uses, at its top end.
   "@max-[40rem]:[&_tr[data-row-opens]]:relative " +
@@ -106,11 +106,11 @@ export interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElem
   /** The column this cell is in, painted in front of the value once the row has
    * stacked. Give it the same words the `TableHead` above uses. */
   label?: string;
-  /** Chrome the stacked card has no room for; see the trap noted above. */
+  /** Chrome the stacked row has no room for; see the trap noted above. */
   dropWhenStacked?: boolean;
   /** This cell folds away while its row is `foldedWhenStacked`. */
   foldWhenStacked?: boolean;
-  /** This cell exists ONLY for the stacked card — the summary line a folded row
+  /** This cell exists ONLY for the stacked row — the summary line a folded row
    * shows in place of its fields. Hidden from `sm` up, where the header row and
    * the columns say the same thing. */
   onlyWhenStacked?: boolean;

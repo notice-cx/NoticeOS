@@ -113,8 +113,8 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", showHead
   const columns: PortfolioColumn[] = ["people", "revenue", "share", ...(showSources ? ["sources" as const] : []), ...(showWork ? ["work" as const] : [])];
   const layout = COLUMNS[showWork ? "work" : showSources ? "sources" : "plain"];
   return (
-    <section aria-label={title} data-portfolio-rows="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      {showHeader && <header className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
+    <section aria-label={title} data-portfolio-rows="" className={cn("@container flex min-w-0 flex-col py-2", className)}>
+      {showHeader && <header className="flex items-baseline justify-between gap-3 pb-2">
         <div className="flex items-baseline gap-3">
           <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
           <span className="text-sm tabular-nums text-muted-foreground">{formatInt(rows.length)}</span>
@@ -126,7 +126,7 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", showHead
         ) : null}
       </header>}
       <div role="table" aria-label={title} className={cn("flex flex-col", !showHeader && "pt-4")}>
-        <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 text-micro font-medium text-muted-foreground", layout)}>
+        <div role="row" className={cn("grid gap-x-4 border-b border-border/60 pb-1.5 text-micro font-medium text-muted-foreground", layout)}>
           <span role="columnheader">Product</span>
           {columns.map((key) => (
             <span key={key} role="columnheader" data-portfolio-column={key} className={columnVisibility(key, showWork, true)}>
@@ -300,7 +300,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
     <div
       role="row"
       data-portfolio-row={row.id}
-      className={cn("viz-arrive grid items-center gap-x-4 border-b border-border/40 px-5 py-2.5 last:border-b-0 hover:bg-muted/30", layout)}
+      className={cn("viz-arrive grid items-center gap-x-4 border-b border-border/40 py-2.5 last:border-b-0 hover:bg-muted/30", layout)}
       style={{ ["--viz-i" as string]: index }}
     >
       <span role="cell" className="min-w-0">

@@ -68,7 +68,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   const goal = draft?.value ?? result.goal;
   if (overview && !saved) return null;
   if (!editing) return (
-    <section className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-4" aria-labelledby={input}>
+    <section className="min-w-0 space-y-2" aria-labelledby={input}>
       <div className="flex items-center justify-between gap-3">
         <h2 id={input} className="text-sm font-semibold">Your goal</h2>
         {overview ? <Link className="text-sm font-medium underline underline-offset-4" to={tabPath(asset.id, "sources")}>Edit goal</Link>
@@ -99,7 +99,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
     </section>
   );
   return (
-    <form aria-labelledby={input + "-title"} className="@container min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6"
+    <form aria-labelledby={input + "-title"} className="@container min-w-0"
       onSubmit={event => {
         event.preventDefault();
         if (!goal.trim() || goal.length > MAX_GOAL) return;
@@ -126,7 +126,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
         <textarea id={input} required rows={3} className={fieldClass + " h-auto w-full resize-y rounded-lg py-2"} maxLength={MAX_GOAL}
           value={goal} disabled={update.isPending} onChange={event => { edit(event.target.value); setFailed(false); }} />
       </div>
-      <div className="min-w-0 rounded-xl bg-accent-soft p-4 @3xl:col-start-2 @3xl:row-span-3 @3xl:row-start-1">
+      <div className="min-w-0 border-t border-border pt-3 @3xl:border-s @3xl:border-t-0 @3xl:ps-6 @3xl:pt-0 @3xl:col-start-2 @3xl:row-span-3 @3xl:row-start-1">
         <NextCheck {...(draft !== null && goal.trim() !== saved
           ? understandProduct(data, readings, nowMs, goal.trim() || null, []).plan : result)} />
       </div>

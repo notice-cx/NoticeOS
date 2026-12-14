@@ -19,7 +19,7 @@ import { tabPath } from "./AssetTabs";
 import { alignedSeries, seriesOf } from "./codebase-measures";
 import { Hero } from "./shared";
 
-/** Each health fact owns its status and expandable readings in one card. */
+/** Each health fact owns its status and expandable readings in one disclosure. */
 export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; nowMs: number }) {
   const wall = useWall();
   const issues = useSiteIssues();
@@ -45,9 +45,9 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
       {health.report ? <p className="m-0 text-sm text-warn">
         {health.report.note} · the readings below may be older
       </p> : null}
-      {measured.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{measured.map(render)}</div>}
-      {missing.length > 0 && <section className="divide-y divide-border rounded-panel border bg-card">
-        <h2 className="m-0 px-4 py-3 text-sm font-medium">Missing or incomplete readings</h2>
+      {measured.length > 0 && <div className="grid gap-x-8 gap-y-2 sm:grid-cols-2">{measured.map(render)}</div>}
+      {missing.length > 0 && <section className="divide-y divide-border">
+        <h2 className="m-0 py-3 text-sm font-semibold">Missing or incomplete readings</h2>
         {missing.map(render)}
       </section>}
     </div>
@@ -60,16 +60,16 @@ function FactCard({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
   const observed = asOf(fact.key, card);
   const label = fact.key === 'reachable' ? 'Availability' : FACT_LABEL[fact.key];
   const missing = fact.state === 'unknown';
-  return <section aria-label={label} className={cn('min-w-0 self-start overflow-hidden', !missing && 'rounded-panel border bg-card')} data-health-card={fact.key}>
+  return <section aria-label={label} className="min-w-0 self-start" data-health-card={fact.key}>
     <button type="button" aria-expanded={expanded} aria-controls={evidenceId} onClick={() => setExpanded(open => !open)}
       data-health-fact={fact.key} data-fact-state={fact.state}
-      className="flex w-full flex-col items-start gap-1 px-4 py-3 text-start outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      className="flex w-full flex-col items-start gap-1 rounded-control py-3 text-start outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       <span className="flex w-full items-center justify-between gap-3 text-xs text-muted-foreground">{label}<ChevronRight aria-hidden className={cn('size-3.5 motion-safe:transition-transform', expanded && 'rotate-90')} /></span>
       <span className={cn(missing ? 'sr-only' : 'text-figure-sm', fact.state === 'bad' ? 'text-error' : fact.state === 'warn' ? 'text-warn' : 'text-foreground')}>{fact.word}</span>
       {fact.note ? <span className="text-xs text-foreground">{fact.note}</span> : null}
       {observed ? <span className="text-xs text-muted-foreground">as of {observed}</span> : null}
     </button>
-    <div id={evidenceId} hidden={!expanded} data-health-evidence={expanded ? fact.key : undefined} className="border-t border-border px-4 py-3">
+    <div id={evidenceId} hidden={!expanded} data-health-evidence={expanded ? fact.key : undefined} className="border-t border-border/60 py-3">
       {expanded ? <Evidence fact={fact} card={card} data={data} nowMs={nowMs} /> : null}
     </div>
   </section>;

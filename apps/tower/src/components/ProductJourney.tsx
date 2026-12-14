@@ -84,7 +84,7 @@ function ProductEmpty({ connection }: { connection: ProductConnection }) {
         ? "Product data is not collected for this asset."
         : "Product data is not connected for this asset.";
   return (
-    <p className="m-0 flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground" data-product-empty={connection}>
+    <p className="m-0 flex items-center gap-2 py-3 text-xs text-muted-foreground" data-product-empty={connection}>
       <span aria-hidden className="font-semibold">—</span>
       {line}
     </p>
@@ -200,18 +200,18 @@ function FunnelPanel({ funnels }: { funnels: ProductFunnel[] }) {
   const hidden = funnels.length - FUNNELS_SHOWN;
   return (
     <section
-      className="flex min-w-0 flex-col rounded-xl border border-border bg-card"
+      className="flex min-w-0 flex-col py-2"
       aria-label="Funnels"
     >
       <SectionLabel
         title="Funnels"
         caption={funnels.length === 0 ? undefined : `${formatInt(funnels.length)} tracked`}
-        className="px-4 pb-2 pt-3"
+        className="pb-2"
       />
       {funnels.length === 0 ? (
-        <div className="px-4 pb-4 text-xs text-muted-foreground">No funnel has been collected yet.</div>
+        <div className="text-xs text-muted-foreground">No funnel has been collected yet.</div>
       ) : (
-        <div className="flex flex-col gap-4 px-4 pb-4">
+        <div className="flex flex-col gap-4">
           {visible.map((funnel) => (
             <FunnelBlock key={funnel.id} funnel={funnel} />
           ))}
@@ -222,7 +222,7 @@ function FunnelPanel({ funnels }: { funnels: ProductFunnel[] }) {
           type="button"
           onClick={() => setShowAll((open) => !open)}
           className={cn(
-            "mt-auto border-t border-border/60 px-4 py-2 text-start text-xs text-muted-foreground hover:text-foreground",
+            "mt-auto border-t border-border/60 py-2 text-start text-xs text-muted-foreground hover:text-foreground",
             pillControlClass,
             "motion-safe:transition-colors",
           )}

@@ -132,7 +132,7 @@ export function AssetSettingsPanel({
   // is left is who it is and the way back.
   if (asset.removed === true) {
     return (
-      <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-4">
+      <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-8">
         <SavesPaused />
         <Hero>
           <IdentityCard asset={asset} nowMs={nowMs} />
@@ -144,7 +144,7 @@ export function AssetSettingsPanel({
   return (
     // One column of panels at the width /settings draws its own, so the two
     // settings pages read as one: a form is easier to scan narrow.
-    <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-4">
+    <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-8">
       {/* When saves are paused the tab says so once; each editor below shows
           only its lock. */}
       <SavesPaused />
@@ -525,7 +525,7 @@ function MetricMap({
   map: { metric: string; counter: string }[];
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border p-3">
+    <div className="flex flex-col gap-1.5 border-t border-border pt-3">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-foreground">Metric mapping</span>
       </div>
@@ -833,7 +833,7 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
   const estimateUsd = last?.costUsd ?? null;
   const overCap = budget !== undefined && budget.availableUsd < MAX_REPORT_COST_USD;
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border bg-background/40 p-3" data-collect-estimate>
+    <div className="flex flex-col gap-2 border-t border-border pt-3" data-collect-estimate>
       {spend && budget ? (
         <>
           <Meter

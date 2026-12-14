@@ -42,18 +42,18 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
   const currency = (value: number) => formatMoney(value, chartCurrency, { cents: true });
   const noun = revenueNoun(history.bySource);
   const estimate = `Estimated ${noun.toLowerCase()}`;
-  return <section aria-labelledby={id} className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+  return <section aria-labelledby={id} className="min-w-0 py-2">
     {/* The kind of revenue, not a source's name; the reporting day's clock is one press away. */}
-    <SectionLabel id={id} title={title} caption={<>{noun} · estimates{history.clock ? <> <InfoTooltip label="About the reporting day">{`Days end at midnight ${history.clock.label} time`}</InfoTooltip></> : null}</>} className="px-4 pt-3">{aside}</SectionLabel>
-    <p className="px-4 pt-1 text-xs text-muted-foreground">{range === 0 ? 'Reporting has not started for this period.' : <>{formatCalendarDate(history.from)} – {formatCalendarDate(history.to)}</>}</p>
-    {context ? <div className="px-4 pt-2 text-xs text-muted-foreground">{context}</div> : null}
+    <SectionLabel id={id} title={title} caption={<>{noun} · estimates{history.clock ? <> <InfoTooltip label="About the reporting day">{`Days end at midnight ${history.clock.label} time`}</InfoTooltip></> : null}</>}>{aside}</SectionLabel>
+    <p className="pt-1 text-xs text-muted-foreground">{range === 0 ? 'Reporting has not started for this period.' : <>{formatCalendarDate(history.from)} – {formatCalendarDate(history.to)}</>}</p>
+    {context ? <div className="pt-2 text-xs text-muted-foreground">{context}</div> : null}
     {count > 0 ? <>
-      {totals ? <KpiStrip columns={3} className="border-0 bg-transparent">
+      {totals ? <KpiStrip columns={3}>
         <Kpi label={partialDates.length ? 'Reported subtotal' : 'Reported earnings'} value={currency(major(total))} caption={`${count} of ${range} days reported`} improvement="none" seriesChartId={chartId} />
         <Kpi label="Average / reported day" value={partialDates.length ? '—' : currency(major(total) / count)} caption={partialDates.length ? 'Incomplete asset coverage' : 'Excludes missing days'} improvement="none" seriesChartId={chartId} />
         <Kpi label={partialDates.includes(latest!.date) ? 'Latest day · partial' : 'Latest reported day'} value={currency(major(latest!.amountMinor))} caption={formatCalendarDate(latest!.date)} improvement="none" seriesChartId={chartId} />
       </KpiStrip> : null}
-      <div id={chartId} className="px-4 pb-4">
+      <div id={chartId}>
         <HeroChart variant="bars" range={range} rangeShown end={history.to} height={240}
           seriesLabelShown={sources.length ? undefined : estimate}
           stacked={sources.length > 0}
@@ -63,7 +63,7 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
           format={value => formatMoney(value, chartCurrency)} formatValue={currency} ariaLabel={`${title} by day`}
           footnote={<>Saved estimates may be revised. Missing dates are gaps, not $0.</>} />
       </div>
-    </> : <div className="px-4 py-8">
+    </> : <div className="py-8">
       <p className="text-sm font-medium">{range === 0 ? 'No completed reporting days yet' : 'No daily revenue reports in this period'}</p>
       {history.reportedThrough
         ? <p className="mt-1 text-sm tabular-nums text-muted-foreground">Last report {formatCalendarDate(history.reportedThrough)}</p>

@@ -103,7 +103,7 @@ export function SourcesTab({
     />
   );
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-8">
       <SavesPaused />
       <ProductGoal data={data} readings={readings} nowMs={nowMs} />
       {/* The hero is whichever block answers the tab's question TODAY. While the
@@ -226,7 +226,7 @@ function IntegrationsSection({
     <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} primary={lane.cell.laneId === firstConnect} onConnect={openPanel} />
   );
   return (
-    <div id="integrations" className="flex scroll-mt-4 flex-col gap-2">
+    <div id="integrations" className="flex scroll-mt-4 flex-col gap-3 [&>details+details]:-mt-3">
       <ListPanel
         regionLabel="Data sources"
         title={allWorking ? `${working} ${working === 1 ? "source" : "sources"} working` : "Connections"}
@@ -246,9 +246,9 @@ function IntegrationsSection({
         </ListPanel>
       ) : null}
       {skipped.length > 0 && (
-        <details className="rounded-panel border bg-card px-4">
+        <details className="border-t border-border">
           <summary className="cursor-pointer py-3 text-sm font-medium focus-visible:outline-ring">Sources turned off</summary>
-          <ul className="divide-y divide-border pb-2">
+          <ul className="-mx-2 divide-y divide-border pb-2">
             {skipped.map(({ lane, reading }) => <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} />)}
           </ul>
         </details>
@@ -379,7 +379,7 @@ function LaneRow({
     <ListRow
       hideMarker
       marks={{ "data-subject": subject }}
-      rowActions={details || action ? <>{details}{action}</> : undefined}
+      rowActions={details || action ? <>{action}{details}</> : undefined}
       rowActionsInline={!stripe}
       title={<>
         {stripe ? <span className="inline-flex items-center gap-2"><IntegrationLogo provider="stripe" size="small" />{label}</span> : label}
@@ -616,7 +616,7 @@ function HygieneSeries({
   const state = latest ? HYGIENE_STATE[latest.status] : null;
   return (
     <div
-      className="min-w-0 rounded-md border border-border p-3"
+      className="min-w-0 border-t border-border/60 pt-3"
       data-hygiene-check={history.check}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -688,7 +688,7 @@ function SecurityHeadersTile({
   const sent = headers?.headers.filter((header) => header.present).length ?? 0;
   const missing = headers?.headers.filter((header) => !header.present) ?? [];
   return (
-    <div className="min-w-0 rounded-md border border-border p-3" data-hygiene-check="security-headers">
+    <div className="min-w-0 border-t border-border/60 pt-3" data-hygiene-check="security-headers">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Eyebrow>Security headers</Eyebrow>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -741,7 +741,7 @@ const VITAL_ROWS = [
 function PageSpeedTile({ speed, nowMs }: { speed: HygienePageSpeed | null; nowMs: number }) {
   const vitals = speed?.vitals ?? null;
   return (
-    <div className="min-w-0 rounded-md border border-border p-3" data-hygiene-check="crux-vitals">
+    <div className="min-w-0 border-t border-border/60 pt-3" data-hygiene-check="crux-vitals">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Eyebrow>Page speed</Eyebrow>
         <AgeBadge iso={speed?.observedAt ?? null} cadenceHours={CADENCE_HOURS.hygiene} nowMs={nowMs} />
@@ -798,7 +798,7 @@ function SiteHealthSection({
     : null;
   return (
     <Panel title="Product health" count={`last ${hygiene.windowDays} days`}>
-      <div className="grid gap-3.5 sm:grid-cols-3">
+      <div className="grid gap-6 sm:grid-cols-3">
         <HygieneSeries
           history={hygiene.htmlDepth}
           unit="words of visible text"
@@ -807,7 +807,7 @@ function SiteHealthSection({
         />
 
         <div
-          className="min-w-0 rounded-md border border-border p-3"
+          className="min-w-0 border-t border-border/60 pt-3"
           data-hygiene-check="robots-ai-access"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">

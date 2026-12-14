@@ -37,7 +37,7 @@ export function AlertsTab({
   const assetId = data.asset.id;
   const timeline = siteAlertTimeline(flags, nowMs);
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       {/* One answer first, in /alerts' own words (`alertsLine`). With nothing
           open and nothing settled lately the answer is the whole of it: no
           empty panels saying "nothing" twice more. */}
@@ -46,7 +46,7 @@ export function AlertsTab({
         marks={{ "data-site-alerts-answer": worstSeverity(flags.open.map((flag) => flag.severity)) ?? "clear" }}
       />
       <Hero id="alerts">
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-6">
           {open.length > 0 && (
             <ListPanel title="Open" limit={5}>
               {open.map((flag) => (
@@ -55,7 +55,7 @@ export function AlertsTab({
             </ListPanel>
           )}
           {timeline.spans.length > 0 ? (
-            <section aria-label={`The last ${WINDOW_DAYS} days`} data-site-alert-timeline="" className="rounded-xl bg-card px-5 pb-3 pt-4 ring-1 ring-inset ring-border">
+            <section aria-label={`The last ${WINDOW_DAYS} days`} data-site-alert-timeline="" className="min-w-0">
               <h2 className={cn("m-0 pb-1", eyebrowClass)}>Last {WINDOW_DAYS} days</h2>
               <EventTimeline
                 lanes={timeline.lanes}

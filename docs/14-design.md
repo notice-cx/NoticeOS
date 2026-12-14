@@ -13,7 +13,7 @@ Control Tower and the TV Wall.*
 - **UI primitives & charts.** In-repo shadcn-style primitives in
   `apps/tower/src/components/ui/` (Radix for popover/slot, `cmdk` for the
   command palette), inline SVG marks in `components/surface/ChartMarks.tsx`,
-  and responsive `Table` (reflows into labelled cards on a phone).
+  and responsive `Table` (reflows into labelled rows on a phone).
 - **Queries, icons, toasts & motion.** TanStack Query with polling,
   `lucide-react` icons, Sonner mounted once via `AppToaster`, and CSS
   transitions/keyframes gated by `motion-safe:` / `motion-reduce:`.
@@ -36,7 +36,8 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   small icons 20 to 24 px tall.
 - **Controls** use `rounded-control` (12 px) on buttons, fields and logo
   tiles. The `md` and `lg` aliases share this radius.
-- **Containers** use `rounded-panel` (20 px) on panels, menus, dialogs and
+- **Shared selections** use `rounded-panel` (20 px) around the control and the
+  widgets it changes. Use the same radius for menus, dialogs and
   popovers. The `xl` and `2xl` aliases share this radius. A nested action
   keeps its control corners. Adjoining segments can share straight edges.
 - **Small marks** use `rounded-sm` (4 px) on keyboard hints and chart details.
@@ -62,13 +63,29 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   the Wall colours known traffic deltas green (>0%), yellow (<10% drop), orange
   (10–25% drop via `text-urgent`) and red (>=25% drop), with zero and
   unavailable readings neutral.
-- **Surfaces & chart marks:** Cards are flat (`Background`, 1 px inset border,
-  panel radius). Use `shadow-pop` for popovers, `shadow-raise` for secondary
+- **Surfaces & chart marks** use the page background. Use `shadow-pop` for popovers, `shadow-raise` for secondary
   buttons and `glass` for chrome only. Charts use `chart-week-band`,
   `chart-distorted` (estimated timezone boundary), `spark`, `viz-track`,
   `viz-grid`, `viz-hatch` (unmeasured, never low), `swatch-light`/`swatch-dark`
   (icon preview only), and `text-wall-*` / `spacing-wall-*` on the TV. Brand
   blue marks primary actions, selection and focus only.
+
+### Section boundaries
+
+Ordinary sections, lists, disclosures, and figures sit directly on the page.
+Use a heading, aligned edges, and vertical space to group them. Separate
+repeated rows with a fine rule when needed. This applies to phone layouts too.
+
+Use a single frame when a shared control changes several widgets. Put the
+control and all affected widgets inside it. On **Overview**, the **Traffic
+period** selector groups the traffic readings and chart. Monthly net and the
+fixed reporting history stay outside. Keep individual readings inside the
+group unframed and mark the selected reading. Expanding a list or a single
+row does not add a frame.
+
+Images can have rounded corners. Keep their captions on the page. Inputs,
+buttons, focus outlines, selected options, and floating menus keep visible
+edges for interaction.
 
 ## The acceptance checklist
 
@@ -78,7 +95,7 @@ Every screen is checked at desktop and phone widths against eight questions:
 2. Is the most consequential item the largest and first element on screen?
 3. Does every figure show its baseline/target comparison and recent history?
 4. Is time drawn with visible start and end dates on every series or strip?
-5. Are items of the same kind grouped into one combined view instead of per-item cards?
+5. Does every section frame enclose a shared control and exactly the widgets it changes?
 6. Is every problem drawn directly on the asset, metric or node it affects?
 7. Does every label, figure and sentence fit without clipping or mid-word breaks?
 8. Is colour limited to data, state and one primary action per region?
@@ -165,7 +182,7 @@ redirect intact.
 - **System health, Workflows, Integrations & Settings:** System health draws the
   loop `FlowGraph` and 7-day scheduled job status; Workflows shows analysis
   runs; Integrations manages encrypted credentials and connection tests;
-  Settings arranges workspace configuration in single-column panels.
+  Settings arranges workspace configuration in a single column.
 - **Product page** (`AssetTabs`) always shows **Overview**, **Growth**, **Money**,
   **Tasks** and **Results**. **All sections** also lists **Journeys**, **Search**,
   **Codebase**, **Health**, **Alerts**, **Data sources** and **Settings**.

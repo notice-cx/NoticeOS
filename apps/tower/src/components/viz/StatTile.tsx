@@ -98,14 +98,14 @@ export function StatTile({
   );
 
   const shell = cn(
-    "relative flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-xl bg-card p-4 ring-1 ring-inset ring-border",
+    "relative flex min-w-0 flex-col gap-1.5 py-3",
     "before:absolute before:inset-x-0 before:top-0 before:h-0.5",
     RULE[role],
     className,
   );
   const marks = { "data-stat": label, "data-stat-role": role };
   return to ? (
-    <Link to={to} {...marks} className={cn(shell, "outline-none hover:ring-foreground/30 focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-shadow")}>
+    <Link to={to} {...marks} className={cn(shell, "outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-shadow")}>
       {body}
     </Link>
   ) : (

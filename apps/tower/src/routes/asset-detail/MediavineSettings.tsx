@@ -62,7 +62,7 @@ export function MediavineSettings({ asset }: { asset: string }) {
   const days = status?.daily.length ?? 0;
   // Nothing mapped, or no login: the row's Connect is the one action.
   if (status && (!status.connected || status.siteId === null)) return null;
-  return <section id="mediavine" aria-label="Mediavine revenue" className="flex min-w-0 scroll-mt-6 flex-col gap-3 rounded-xl border border-border bg-card p-4">
+  return <section id="mediavine" aria-label="Mediavine revenue" className="flex min-w-0 scroll-mt-6 flex-col gap-3 border-t border-border pt-5">
     <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-foreground">Mediavine revenue</h3>
       {status ? <InfoTooltip label="Mediavine sync details">
         <span>Daily · 6:10 a.m. PT</span>

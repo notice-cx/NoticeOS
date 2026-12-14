@@ -67,7 +67,7 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
   };
   if (measures.length === 0) {
     return (
-      <section aria-label="Product metrics" data-overview-numbers="empty" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-5 py-4 ring-1 ring-inset ring-border">
+      <section aria-label="Product metrics" data-overview-numbers="empty" className="flex flex-wrap items-center justify-between gap-3 py-2">
         <span className="text-sm text-muted-foreground">No numbers reported yet</span>
         <Link to={assetTabPath(id, "sources")} className={quietLink}>Data sources →</Link>
       </section>
@@ -103,9 +103,9 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
         context={measureContext(measure, data, days)}
         role={role}
         to={measure.days.length === 0 ? link[measure.key].to : undefined}
-        className={cn("h-full gap-2 rounded-control [overflow-wrap:anywhere] motion-safe:transition-colors",
-          SERIES_INK[measure.key], !measure.alert && "before:hidden",
-          charted?.key === measure.key ? "bg-accent-soft ring-1 ring-primary/30" : "bg-muted/45 ring-0 hover:bg-muted")}
+        className={cn("h-full gap-2 [overflow-wrap:anywhere] motion-safe:transition-colors",
+          SERIES_INK[measure.key], grouped && "rounded-control px-3", !measure.alert && "before:hidden",
+          grouped && (charted?.key === measure.key ? "bg-accent-soft ring-1 ring-inset ring-primary/30" : "hover:bg-muted"))}
       />
     );
     return measure.days.length === 0 ? (
@@ -148,13 +148,13 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
   return (
     <section aria-label="Product metrics" data-overview-numbers="" className="flex flex-col gap-4">
       {(fixed.length > 0 || showNet) && (
-        <div className={cn("grid gap-2 @3xl:gap-3", COLUMNS[fixed.length + Number(showNet)])}>
+        <div className={cn("grid gap-x-6 gap-y-2 @3xl:gap-x-8", COLUMNS[fixed.length + Number(showNet)])}>
           {showNet && month && (
             <div data-month-net="">
               <StatTile label={`${formatPeriodMonthLong(month.period)} ${month.booking === "booked" ? "booked net so far" : "net"}`}
                 to={link.money.to} value={month.net} format={(value) => formatSignedMoney(value, month.currency)}
                 note={month.booking === "forecast" ? "est." : undefined}
-                className="h-full gap-2 rounded-control bg-muted/45 ring-0 before:hidden hover:bg-muted" />
+                className="h-full gap-2 before:hidden" />
             </div>
           )}
           {fixed.map(tile)}

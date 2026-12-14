@@ -45,7 +45,7 @@ export function Header({
   // `h1` rather than repeating the name above a separate identity strip.
   const header = (
     <PageHeader
-      className="min-w-0 justify-center gap-4 p-5 [overflow-wrap:anywhere] @3xl/product:px-8 @3xl/product:py-7"
+      className="min-w-0 justify-center gap-4 [overflow-wrap:anywhere] @3xl/product:py-4"
       breadcrumb={[{ label: "Portfolio", to: "/assets" }]}
       documentTitle={asset.displayName}
       title={
@@ -107,9 +107,9 @@ export function Header({
     />
   );
   return <div className="@container/product">
-    <div className="grid overflow-hidden rounded-panel bg-accent-soft/45 @3xl/product:grid-cols-[minmax(0,1fr)_38%]">
+    <div className="grid gap-5 @3xl/product:gap-8 @3xl/product:grid-cols-[minmax(0,1fr)_38%]">
       <ProductCover id={asset.id} name={asset.displayName}
-        className="h-28 @sm/product:h-40 @3xl/product:col-start-2 @3xl/product:row-start-1 @3xl/product:h-auto @3xl/product:min-h-52">
+        className="h-28 rounded-panel @sm/product:h-40 @3xl/product:col-start-2 @3xl/product:row-start-1 @3xl/product:h-auto @3xl/product:min-h-44">
         <PropertyFavicon
           domain={asset.domain || asset.id}
           icons={iconsOf(asset.id)}

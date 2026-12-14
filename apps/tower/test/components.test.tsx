@@ -3003,7 +3003,7 @@ describe("SerpPanelBoard — how the panel is doing, before what each row is", (
     expect(row.textContent).not.toMatch(/0 organic|our slots 0|top three/i);
   });
 
-  it("makes a fresh partial panel amber without hiding its observed calls", () => {
+  it("marks partial coverage on the count while keeping observed calls visible", () => {
     const partial: SerpPanelSnapshot = {
       ...panel,
       queries: [
@@ -3022,8 +3022,8 @@ describe("SerpPanelBoard — how the panel is doing, before what each row is", (
     const { container } = render(<SerpPanelBoard panel={partial} />);
     const board = container.querySelector("[data-serp-panel]")!;
     expect(board).toHaveAttribute("data-serp-panel-degradation", "partial");
-    expect(board.className).toContain("border-warn/65");
-    expect(board.className).toContain("bg-warn/10");
+    expect(board.querySelector("[data-serp-panel-coverage]")).toHaveClass("text-warn");
+    expect(board.querySelector("[data-serp-panel-coverage]")).toHaveAccessibleName(/1 of 2 calls observed/);
     expect(container.querySelector("[data-serp-panel-coverage]")?.textContent).toContain(
       "1/2",
     );
@@ -3031,7 +3031,7 @@ describe("SerpPanelBoard — how the panel is doing, before what each row is", (
     expect(container.querySelector("[data-serp-panel-unread]")?.textContent).toBe("—");
   });
 
-  it("settles to pale yellow when multiple unknown calls exhaust three backed-off attempts", () => {
+  it("keeps settled coverage visible after three attempts", () => {
     const settled: SerpPanelSnapshot = {
       ...panel,
       queries: [
@@ -3059,8 +3059,8 @@ describe("SerpPanelBoard — how the panel is doing, before what each row is", (
     const { container } = render(<SerpPanelBoard panel={settled} />);
     const board = container.querySelector("[data-serp-panel]")!;
     expect(board).toHaveAttribute("data-serp-panel-degradation", "settled");
-    expect(board.className).toContain("border-warn/35");
-    expect(board.className).toContain("bg-warn/5");
+    expect(board.querySelector("[data-serp-panel-coverage]")).toHaveClass("text-warn");
+    expect(board.querySelector("[data-serp-panel-coverage]")).toHaveTextContent("1/3");
     expect(board.textContent).toContain("observed");
     expect(board.textContent).toContain("unknown one");
     expect(board.textContent).toContain("unknown two");

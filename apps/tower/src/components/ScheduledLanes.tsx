@@ -146,7 +146,7 @@ export function ScheduledLanesPanel({
   );
   return (
     <section
-      className="rounded-xl border border-border bg-card p-4"
+      className="min-w-0 py-2"
       aria-label="Scheduled automation"
     >
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -161,7 +161,7 @@ export function ScheduledLanesPanel({
       {ordered.length === 0 ? (
         // Nothing recorded is unknown, never healthy.
         <div
-          className="flex items-center gap-2 rounded-md bg-muted/25 px-4 py-3"
+          className="flex items-center gap-2 py-3"
           data-scheduled-empty
           data-lane-posture={panelPosture}
         >
@@ -169,7 +169,7 @@ export function ScheduledLanesPanel({
           <p className="font-medium">{scheduledLaneHeadline(lanes, nowMs)}</p>
         </div>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
           {ordered.map((lane) => {
             const failed = lane.outcome === "failed";
             const skipped = lane.outcome === "skipped";
@@ -182,14 +182,7 @@ export function ScheduledLanesPanel({
                   : "healthy";
             return (
               <div
-                className={cn(
-                  "grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-3 py-2",
-                  failed
-                    ? "border-error/50 bg-error/5"
-                    : skipped
-                      ? "border-warn/45 bg-warn/5"
-                      : "border-border bg-background/35",
-                )}
+                className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-t border-border/60 py-3"
                 data-scheduled-lane={lane.job}
                 data-lane-posture={lanePosture}
                 data-outcome={lane.outcome}

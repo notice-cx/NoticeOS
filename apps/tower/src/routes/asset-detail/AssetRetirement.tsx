@@ -179,7 +179,7 @@ function RemovePanel({
   return (
     <Panel title="Remove">
       {confirming && writable ? (
-        <div data-remove-confirm className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn/10 p-3">
+        <div data-remove-confirm className="flex flex-col gap-3 border-s-2 border-warn ps-3">
           <RemoveConfirm
             subject={`history:${asset.id}`}
             name={asset.displayName}
@@ -292,7 +292,7 @@ export function ArchiveCard({
       {confirming && writable ? (
         <div
           data-archive-confirm
-          className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn/10 p-3"
+          className="flex flex-col gap-3 border-s-2 border-warn ps-3"
         >
           <ArchiveConfirm subject={`history:${asset.id}`}
             name={asset.displayName}
