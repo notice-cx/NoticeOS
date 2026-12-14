@@ -68,10 +68,10 @@ export function SiteMoneyRows({
   const portfolio = sumMoneyFigures([...owned.map((property) => property.figure), overhead]);
 
   return (
-    <section aria-labelledby={id} data-money-sites="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="px-5 pt-5 pb-3 [&_h2]:text-base" />
+    <section aria-labelledby={id} data-money-sites="" className={cn("@container flex min-w-0 flex-col", className)}>
+      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="pb-4 [&_h2]:text-base" />
       <div role="table" aria-labelledby={id} className="flex flex-col pb-1">
-        <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 @max-lg:gap-x-2 @max-lg:px-4 text-micro font-medium text-muted-foreground", COLUMNS)}>
+        <div role="row" className={cn("grid gap-x-4 border-b border-border/60 pb-1.5 @max-lg:gap-x-2 text-micro font-medium text-muted-foreground", COLUMNS)}>
           <span role="columnheader">Product</span>
           <span role="columnheader" className="hidden @3xl:block">Margin · net by month</span>
           <span role="columnheader" className="text-end">
@@ -111,7 +111,7 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       role="row"
       data-subject={`asset:${property.asset}`}
       data-money-site={property.asset}
-      className={cn("viz-arrive grid items-center gap-x-4 border-b border-border/40 px-5 py-2.5 @max-lg:gap-x-2 @max-lg:px-4 hover:bg-muted/30", COLUMNS)}
+      className={cn("viz-arrive grid items-center gap-x-4 border-b border-border/40 py-2.5 @max-lg:gap-x-2 hover:bg-muted/30", COLUMNS)}
       style={{ "--viz-i": index } as CSSProperties}
     >
       <span role="rowheader" className="flex min-w-0 items-center">
@@ -266,7 +266,7 @@ function SummaryRow({
     <div
       role="row"
       data-money-summary={mark}
-      className={cn("grid items-baseline gap-x-4 px-5 py-2.5", COLUMNS, ruled ? "border-t-2 border-border" : "border-b border-border/40")}
+      className={cn("grid items-baseline gap-x-4 py-2.5 @max-lg:gap-x-2", COLUMNS, ruled ? "border-t-2 border-border" : "border-b border-border/40")}
     >
       <span role="rowheader" className={cn("min-w-0 text-sm", strong ? "font-semibold" : "font-medium")}>
         {label}

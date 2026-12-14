@@ -71,7 +71,7 @@ export function WallToolbar({
   const state = dirty ? "unsaved" : replacing !== null ? "refused" : "saved";
   const toggle = (which: WallEditorPanel) => onPanel(panel === which ? "widget" : which);
   return (
-    <div className="flex flex-col gap-2 rounded-panel border border-border bg-card p-3" data-wall-save-bar data-wall-toolbar>
+    <div className="flex flex-col gap-2 py-1" data-wall-save-bar data-wall-toolbar>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button
           type="button"

@@ -202,16 +202,17 @@ function PropertySources({
 
   return (
     <details
-      className="rounded-lg border border-border bg-background/40"
+      className="border-t border-border"
       open={propertyOpen}
       onToggle={(event) => setPropertyOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer list-none p-3 marker:hidden [&::-webkit-details-marker]:hidden">
+      <summary className="min-h-11 cursor-pointer list-none py-3 marker:hidden [&::-webkit-details-marker]:hidden">
         <div className="flex items-start justify-between gap-3">
-          <span className="font-medium text-foreground">
+          <ChevronRight aria-hidden className={`mt-0.5 size-4 shrink-0 text-muted-foreground ${propertyOpen ? "rotate-90" : ""}`} />
+          <span className="min-w-0 flex-1 font-medium wrap-anywhere text-foreground">
             {asset.displayName}
           </span>
-          <span className="text-right text-xs tabular-nums text-muted-foreground">
+          <span className="max-w-[55%] text-right text-xs tabular-nums text-muted-foreground">
             {summary}
           </span>
         </div>

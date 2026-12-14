@@ -90,7 +90,7 @@ export function ClockProposal() {
   return (
     <div
       data-clock-proposal={zone}
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-4 text-sm"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm"
     >
       <span className="inline-flex items-center gap-2 text-muted-foreground">
         <Clock aria-hidden className="size-4" />

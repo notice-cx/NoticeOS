@@ -89,7 +89,7 @@ export function HealthModule({ cards, issues, nowMs = null }: { cards: readonly 
   const limit = Math.max(5, problems);
 
   return (
-    <section aria-label="Product health" className="flex flex-col gap-3 rounded-xl bg-card p-5 ring-1 ring-inset ring-border">
+    <section aria-label="Product health" className="flex flex-col gap-3">
       <SectionLabel title="Product health" caption={summary} className="items-center">
         {rows.length > limit && (
           <Button variant="outline" aria-controls={listId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>

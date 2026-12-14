@@ -9,7 +9,7 @@ import '../../../public/brand/workspace.css';
 
 export function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
   if (data.runtimeFresh && !data.runtime?.error && data.historyAvailable && data.observationsFresh) return null;
-  return <div role="status" data-status-for="system:scheduler" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-3 text-sm">
+  return <div role="status" data-status-for="system:scheduler" className="flex flex-wrap items-center justify-between gap-3 border-s-2 border-warn ps-4 py-1 text-sm">
     <p>{!data.runtimeFresh ? 'The scheduler hasn’t reported recently, so we can’t confirm what’s running.'
       : !data.historyAvailable ? 'Run history is unavailable, so we can’t confirm which jobs succeeded.'
       : !data.observationsFresh ? 'The last run reports are too old to confirm what’s running.'
@@ -49,7 +49,7 @@ export function WorkflowLead({ answer, detail, mark, action, id }: {
   answer: string; detail?: string; mark?: 'attention' | 'clear' | 'empty'; action?: ReactNode; id?: string;
 }) {
   return <div className="workspace-feature" data-tone={mark === 'attention' ? 'attention' : undefined}>
-    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 p-5 @2xl:p-7">
+    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 py-3 @2xl:py-4">
       <div className="flex min-w-0 flex-1 basis-64 flex-col items-start gap-4">
         <PageAnswer id={id} answer={answer} detail={detail} className="max-w-prose"
           marks={mark ? { 'data-workflows-answer': mark } : {}} />

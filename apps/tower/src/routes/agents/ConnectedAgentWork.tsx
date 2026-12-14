@@ -37,7 +37,7 @@ function AssignmentRow({ row, stale }: { row: Assignment; stale: boolean }) {
   const active = !stale && item.status === "in_progress";
   const StatusIcon = stale ? CircleHelp : active ? Activity : CircleAlert;
   const status = stale ? "Status unknown" : active ? "In progress" : decision ? "Waiting for you" : "Blocked";
-  return <li className={cn("min-w-0 wrap-anywhere", active && "rounded-control bg-healthy-soft/50")}>
+  return <li className="min-w-0 wrap-anywhere">
     <Link to={taskPath(item.id, asset)} aria-label={decision ? "Open task" : undefined}
       aria-describedby={decision ? titleId : undefined}
       className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-control p-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
@@ -122,7 +122,7 @@ export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
   return <section className="@container flex min-w-0 flex-col gap-3" aria-label="Connected agents">
     {stale ? <p role="status" className="text-sm text-warn">Current activity is unknown. Check the agent’s app before starting the same work again.</p>
       : missing && <p role="status" className="text-sm text-warn">Some products could not report their work.</p>}
-    <div className={cn("grid min-w-0 items-start gap-4 empty:hidden",
+    <div className={cn("grid min-w-0 items-start gap-6 @3xl:gap-10 empty:hidden",
       agents.size > 1 && "@3xl:grid-cols-2", agents.size > 2 && "@6xl:grid-cols-3")}>
       {[...agents].map(([name, rows]) => <AgentAssignments key={name} agent={name} rows={rows} stale={stale} />)}
     </div>

@@ -106,7 +106,7 @@ export function ConnectionActions({
     <div
       role="group"
       aria-label={`Disconnect ${name}`}
-      className={cn("flex w-full flex-col gap-3 rounded-lg border border-error/35 bg-error-soft p-3", className)}
+      className={cn("flex w-full flex-col gap-3 border-s-2 border-error ps-3", className)}
       data-disconnect-confirm
     >
       {stops.length > 0 ? (

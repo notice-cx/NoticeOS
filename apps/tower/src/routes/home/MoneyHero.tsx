@@ -36,7 +36,7 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
     <section
       aria-label={label}
       data-money-hero=""
-      className={cn("@container/money relative flex min-w-0 flex-col gap-5 rounded-panel bg-financial-revenue/[0.055] p-5 sm:px-7 sm:py-6", className)}
+      className={cn("@container/money relative flex min-w-0 flex-col gap-5", className)}
     >
       <div className={cn("grid min-w-0 items-center gap-5 @3xl/money:gap-12",
         money.days.length >= 3 && "@3xl/money:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
@@ -91,7 +91,7 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
         ) : null}
       </div>
       {!assetSharesInTable && money.bySite.length >= 2 && total > 0 ? (
-        <div className="flex flex-col gap-2 border-t border-border/60 pt-4" data-money-by-site="">
+        <div className="flex flex-col gap-2" data-money-by-site="">
           <span className="text-xs font-medium text-muted-foreground">Where {month} came from</span>
           <SegmentBar
             ariaLabel={`${month} revenue by product: ${money.bySite.map((site) => `${site.name} ${usd(site.amount)}`).join(", ")}`}

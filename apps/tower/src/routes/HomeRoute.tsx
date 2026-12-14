@@ -201,19 +201,19 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     // Laid out by its own width, not the window's: the sidebar, a portrait
     // monitor or a narrow window all leave Home less than the viewport, and
     // the twelve columns need room to be twelve.
-    <div className="@container flex flex-col gap-5" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
+    <div className="@container flex flex-col gap-6 md:gap-8" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
       <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
         destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} />
       <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
         work={work.isError ? undefined : work.data} nowMs={nowMs} />
-      <div className="grid gap-5 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
+      <div className="grid gap-8 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
             <MoneyHero money={money} yesterday={yesterdayTotal(data.assets, nowMs, data.osTimeZone)}
               assetSharesInTable={money.bySite.every(site => listed.some(asset => asset.id === site.id))} />
           </div>
         ) : null}
-        <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-5 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
+        <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-7 @3xl:gap-10 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
           (issues.length > 0 || linkedModule) && "@3xl:grid-cols-2")} data-home-overview="">
           {timeline && <>
             <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} /></div>
@@ -236,7 +236,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
           {oneSite ? <OneSiteLead site={oneSite} connections={connections} nowMs={nowMs} watch={watch} />
             : <Sites assets={listed} issues={issues} money={money} nowMs={nowMs} />}
         </div>
-        {timeline && <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 rounded-xl bg-card px-5 py-4 outline-none ring-1 ring-inset ring-border @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
+        {timeline && <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 outline-none @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
           <SectionLabel id="home-timeline-title" title="Problems and activity" caption="Last 24 hours" />
           <EventTimeline
             lanes={timeline.lanes}
@@ -342,7 +342,7 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
   const active = agents.reduce((sum, entry) => sum + entry.active, 0);
   const empty = failed ? "Could not read agent activity." : work === undefined ? "Reading agent activity…" : !hasSnapshot ? "No agent activity read yet." : !complete ? "Agent activity not fully read." : "No agent activity reported.";
   return (
-    <section aria-label="Agents" className="flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-inset ring-border" data-home-agents="">
+    <section aria-label="Agents" className="flex min-w-0 flex-col gap-4" data-home-agents="">
       <SectionLabel title="Agent activity" action={{ label: "Agents →", to: AGENTS_ROUTE }} />
       {!hasSnapshot || agents.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{empty}</p> : (
         <>
@@ -463,7 +463,7 @@ function OneSiteLead({ site, connections, nowMs, watch }: {
       ) : (
         // Until the site's read arrives: the site itself, in the place its
         // numbers will take, so nothing below jumps when they land.
-        <div className="flex min-h-[152px] flex-wrap items-start justify-end gap-2 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex min-h-[152px] flex-wrap items-start justify-end gap-2 py-3">
           {aside}
         </div>
       )}
@@ -514,12 +514,12 @@ export function FirstRun({
   const [title, description] = FIRST_RUN_COPY[current];
   const waiting = useWorkspaceReadOnlyReason() !== null && current !== "number";
   return (
-    <Card className="@container overflow-hidden" data-first-run>
-      <div className="grid @3xl:grid-cols-[minmax(0,1fr)_42%]">
-        <div className="relative h-28 @sm:h-40 @3xl:order-last @3xl:h-auto">
+    <Card className="@container" data-first-run>
+      <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1fr)_42%] @3xl:gap-10">
+        <div className="relative h-28 overflow-hidden rounded-panel @sm:h-40 @3xl:order-last @3xl:h-auto">
           <img src={deskArt} alt="" className="absolute inset-0 size-full object-cover" />
         </div>
-        <CardContent className="flex min-w-0 flex-col justify-center gap-6 p-5 @sm:p-8 @5xl:p-12">
+        <CardContent className="flex min-w-0 flex-col justify-center gap-6 p-0 @3xl:py-6">
           <div className="space-y-2">
             <h2 className="text-2xl font-semibold tracking-tight text-pretty @sm:text-3xl">{waiting ? "Waiting for setup" : title}</h2>
             {(waiting || description) && <p className="max-w-md text-sm leading-relaxed text-pretty text-muted-foreground">

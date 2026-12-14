@@ -343,7 +343,7 @@ export function IntegrationsRoute() {
                   <TriangleAlert /> <span className="hidden @md:inline">Needs attention</span><span className="@md:hidden">Issues</span> ({issues.size})
                 </Button>}
               </div>
-              {!visible.length && !includeTempo && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5">
+              {!visible.length && !includeTempo && <div role="status" className="flex flex-wrap items-center justify-between gap-3 py-5">
                 <p className="text-sm">{attentionOnly && !issues.size ? "No integrations need attention." : "No matching integrations."}</p>
                 <Button variant="outline" className="rounded-lg" onClick={() => { setQuery(""); setFilter("all"); }}>Clear filters</Button>
               </div>}
@@ -360,7 +360,7 @@ export function IntegrationsRoute() {
                 return (
                   <section key={group} aria-labelledby={headingId} className="flex flex-col gap-2">
                     <SectionLabel id={headingId} title={group} />
-                    <ul aria-labelledby={headingId} className="overflow-hidden rounded-xl border border-border bg-card">
+                    <ul aria-labelledby={headingId} className="border-t border-border">
                       {members.map((status) => (
                         <IntegrationRow
                           key={status.provider.id}
@@ -372,7 +372,7 @@ export function IntegrationsRoute() {
                           onOpen={(opened) => open(status, opened)}
                         />
                       ))}
-                      {showTempo ? <li data-integration-tile="tempo-mpp" className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
+                      {showTempo ? <li data-integration-tile="tempo-mpp" className="flex items-center justify-between gap-3 border-t border-border py-3 first:border-t-0">
                         <span className="text-sm font-medium">Tempo MPP</span>
                         <Button asChild variant="ghost" className="min-h-9 rounded-lg" size="sm">
                           <Link aria-label="Manage Tempo MPP" to={`?${withProvider(params, "tempo-mpp")}`}>Manage</Link>
@@ -457,7 +457,7 @@ function IntegrationsAnswer({ answer, providers }: {
 }) {
   const shown = providers.slice(0, 4);
   return <div className="workspace-feature" data-tone={answer.mark === "problem" ? "attention" : undefined}>
-    <div className="flex flex-wrap items-center justify-between gap-3 p-5 @2xl:px-7">
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
       <PageAnswer className="min-w-0 flex-1 basis-56" answer={answer.answer} detail={answer.detail}
         marks={{ "data-integrations-answer": answer.mark }} />
       <div aria-hidden className="workspace-drawing h-20 w-[17rem] max-w-full">
@@ -541,7 +541,7 @@ function IntegrationRow({
   const subject: StatusSubject = `integration:${status.provider.id}`;
   return (
     <li
-      className="flex items-center gap-3 border-t border-border/70 px-3 py-3 first:border-t-0 focus-within:bg-accent-soft hover:bg-muted/60 @md:px-5"
+      className="flex items-center gap-3 border-t border-border/70 py-3 first:border-t-0 focus-within:bg-accent-soft hover:bg-muted/60"
       data-subject={subject}
       data-integration-tile={status.provider.id}
       data-integration-status={shown.kind}

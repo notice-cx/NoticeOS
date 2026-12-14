@@ -144,7 +144,7 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
     const label = sites.every(site => site.asset) ? "Products" : "Connections";
     return <section aria-labelledby={headingId} className="flex flex-col gap-2" data-provider-sites={provider}>
       <SectionLabel id={headingId} title={label} caption={<span className="tabular-nums">{sites.length}</span>} />
-      <ul aria-label={label} className="overflow-hidden rounded-xl border border-border bg-card [&>li:first-child]:border-t-0">
+      <ul aria-label={label} className="[&>li]:px-0 [&_summary]:ps-0">
         {sites.map((site) => <Site key={site.key} site={site} provider={provider} nowMs={nowMs} />)}
       </ul>
     </section>;

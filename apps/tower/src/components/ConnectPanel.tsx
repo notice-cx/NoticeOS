@@ -378,7 +378,7 @@ export function ConnectPanel({
     return (
       <section
         aria-labelledby={titleId}
-        className="flex min-h-80 w-full max-w-[430px] flex-col gap-5 rounded-xl border border-border bg-card p-5"
+        className="flex min-h-80 w-full max-w-[430px] flex-col gap-5 py-4"
         data-connect-panel={provider.id}
       >
         <header className="flex min-w-0 items-center gap-3">{header}</header>

@@ -44,22 +44,20 @@ export function ProductRequest({ label, card, question, to, all }: {
   const { pathname, search } = useLocation();
   return (
     <section aria-label={card ? "Your decision" : "Needs attention"} className="@container">
-      <div className="min-w-0 rounded-panel bg-accent-soft/55 ring-1 ring-inset ring-primary/15">
-        <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3", card ? "px-4 py-3" : "p-5 @3xl:px-7")}>
-          {card && <PropertyFavicon domain={card.id} icons={card.icons} displayName={card.displayName} className="hidden size-10 @md:flex" />}
-          <div className="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
-            <p className="text-sm font-medium text-accent-text">{label}{card && ` · ${card.displayName}`}</p>
-            <h2 className={cn("text-pretty font-semibold leading-tight", card ? "mt-0.5 text-base tracking-tight" : "mt-1.5 max-w-xl text-xl tracking-[-0.035em] @3xl:text-[1.625rem]")}>{question}</h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Button asChild className="min-h-11 gap-2 px-4">
-              <Link to={to} state={{ returnTo: pathname + search }}>Review <ArrowRight aria-hidden /></Link>
-            </Button>
-            {all && <Link to={all.to}
-              className="inline-flex min-h-11 items-center text-sm font-medium text-accent-text underline-offset-4 hover:underline">
-              {all.label}
-            </Link>}
-          </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 py-2">
+        {card && <PropertyFavicon domain={card.id} icons={card.icons} displayName={card.displayName} className="hidden size-10 @md:flex" />}
+        <div className="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
+          <p className="text-sm font-medium text-accent-text">{label}{card && ` · ${card.displayName}`}</p>
+          <h2 className={cn("text-pretty font-semibold leading-tight", card ? "mt-0.5 text-base tracking-tight" : "mt-1.5 max-w-xl text-xl tracking-[-0.035em] @3xl:text-[1.625rem]")}>{question}</h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Button asChild className="min-h-11 gap-2 px-4">
+            <Link to={to} state={{ returnTo: pathname + search }}>Review <ArrowRight aria-hidden /></Link>
+          </Button>
+          {all && <Link to={all.to}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-accent-text underline-offset-4 hover:underline">
+            {all.label}
+          </Link>}
         </div>
       </div>
     </section>

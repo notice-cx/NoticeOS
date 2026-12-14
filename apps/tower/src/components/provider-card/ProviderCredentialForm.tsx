@@ -80,7 +80,7 @@ export function ProviderCredentialForm({
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3"
+      className="flex flex-col gap-3 py-1"
       data-connect-form={providerId}
       onSubmit={(event) => {
         event.preventDefault();

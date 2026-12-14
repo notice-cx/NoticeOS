@@ -2,19 +2,12 @@
    so the page can reflow independently at larger type sizes. */
 .workspace-feature {
   --feature: var(--brand-accent);
-  --glint: var(--brand-cyan);
-  background:
-    radial-gradient(ellipse 27rem 18rem at 98% 115%, color-mix(in oklch, var(--glint) 12%, transparent), transparent),
-    linear-gradient(105deg, var(--card) 18%, color-mix(in oklch, var(--feature) 11%, var(--card)));
-  border: 1px solid color-mix(in oklch, var(--feature) 14%, var(--border));
-  border-radius: var(--brand-radius-panel);
   overflow-wrap: anywhere;
   container-type: inline-size;
 }
 
 .workspace-feature[data-tone="attention"] {
   --feature: var(--brand-warning);
-  --glint: var(--brand-danger);
 }
 
 .workspace-feature[data-tone="good"] {
@@ -102,7 +95,6 @@
 }
 
 [data-settings-tab] .workspace-setting {
-  padding: .375rem;
   gap: .5rem;
 }
 
@@ -117,12 +109,6 @@
   letter-spacing: -.025em;
 }
 
-[data-settings-tab] .workspace-setting:first-child > :first-child {
-  background: linear-gradient(105deg, var(--accent-soft), transparent 82%);
-  border-radius: var(--brand-radius-control);
-  border-color: transparent;
-}
-
 [data-settings-tab] .workspace-setting > :last-child:not(:first-child) {
   padding-top: .375rem;
 }
@@ -132,9 +118,6 @@
   --orb: var(--brand-warning);
   position: relative;
   isolation: isolate;
-  background:
-    radial-gradient(ellipse at 78% 90%, color-mix(in oklch, var(--orb) 19%, transparent), transparent 50%),
-    linear-gradient(100deg, var(--card), color-mix(in oklch, var(--sky) 21%, var(--card)));
 }
 
 .workspace-daylight[data-night] {

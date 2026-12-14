@@ -153,9 +153,9 @@ function EntryView({ entry }: { entry: Entry }) {
         </div>
         <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense>
       </div>
-      <a href="/demo" aria-label="Explore the demo" className="group overflow-hidden rounded-2xl border bg-card focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
-        <img className="h-28 w-full object-cover sm:h-44 md:h-72 lg:h-80" src={sampleRoute} alt="" />
-        <div className="flex items-center justify-between gap-4 p-5">
+      <a href="/demo" aria-label="Explore the demo" className="group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        <img className="h-28 w-full rounded-panel object-cover sm:h-44 md:h-72 lg:h-80" src={sampleRoute} alt="" />
+        <div className="flex items-center justify-between gap-4 pt-4">
           <div>
             <div className="text-lg font-semibold group-hover:underline">Explore the demo</div>
             <div className="mt-1 text-sm text-muted-foreground">Trail Notes and Pinwell · <span className="whitespace-nowrap">Sample data</span></div>
@@ -169,8 +169,8 @@ function EntryView({ entry }: { entry: Entry }) {
   const welcome = release === 'current' && state.phase !== 'checking' && state.phase !== 'agent';
   return <main className={cn("mx-auto grid min-h-dvh w-full content-center p-4 sm:p-6", welcome ? "max-w-4xl" : "max-w-md")}>
     {holdSplash ? null : <BootSplashDismiss />}
-    <div className={cn(welcome && 'grid overflow-hidden rounded-panel border bg-card md:grid-cols-[minmax(0,1fr)_42%]')}>
-      {welcome && <div className="relative h-28 sm:h-40 md:order-last md:h-auto md:min-h-96">
+    <div className={cn(welcome && 'grid gap-4 md:grid-cols-[minmax(0,1fr)_42%]')}>
+      {welcome && <div className="relative h-28 overflow-hidden rounded-panel sm:h-40 md:order-last md:h-auto md:min-h-96">
         <img src={sampleRoute} alt="" className="absolute inset-0 size-full object-cover object-[56%_50%]" />
       </div>}
       <div className={cn("flex min-w-0 flex-col justify-center gap-5", welcome && "p-5 sm:p-9")}>

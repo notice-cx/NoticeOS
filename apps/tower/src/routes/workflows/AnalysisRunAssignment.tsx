@@ -46,7 +46,7 @@ export function AnalysisRunAssignment({ run, writable }: { run: AnalysisRun; wri
   });
   if (!assignment && !awaitingResult) return null;
 
-  return <section aria-label="Analysis assignment" className="space-y-2 rounded-lg border border-border p-4">
+  return <section aria-label="Analysis assignment" className="space-y-2 border-t border-border pt-5">
     <h3 className="font-semibold">Analysis assignment</h3>
     {assignment?.taskId ? <AssignedAnalysisTask assignment={{ ...assignment, taskId: assignment.taskId }} />
       : assignment ? <div className="space-y-2">

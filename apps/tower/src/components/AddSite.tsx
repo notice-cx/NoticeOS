@@ -186,7 +186,7 @@ export function AddSitePanel({
       ) : null}
 
       {blocked === DEMO_READ_ONLY ? (
-        <p className="m-0 flex items-center gap-2 rounded-control bg-muted px-3 py-2 text-sm text-secondary-foreground" aria-live="polite">
+        <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
           <Lock className="size-4 shrink-0" aria-hidden />
           {blocked}
         </p>
@@ -222,7 +222,7 @@ export function AddSitePanel({
     return (
       <section
         aria-labelledby={titleId}
-        className="@container/add flex w-full max-w-[440px] flex-col gap-4 rounded-xl border border-border bg-card p-5"
+        className="@container/add flex w-full max-w-[440px] flex-col gap-4 py-4"
         data-add-site=""
       >
         <header className="flex items-center">{header}</header>

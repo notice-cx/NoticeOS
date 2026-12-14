@@ -52,10 +52,10 @@ export function CostComposition({
   const first = ranked[0]?.provenance;
   const shared = ranked.length > 1 && first !== "unclassified" && ranked.every(line => line.provenance === first) ? first : null;
   return (
-    <section aria-labelledby={id} data-cost-composition="" className={cn("@container flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-inset ring-border", className)}>
+    <section aria-labelledby={id} data-cost-composition="" className={cn("@container flex min-w-0 flex-col gap-4", className)}>
       <SectionLabel
         id={id}
-        className="border-b border-border pb-3 [&_h2]:text-base"
+        className="[&_h2]:text-base"
         title="Where the cost goes"
         caption={<span className="tabular-nums">{formatMoney(total.cost, total.currency, { cents: true })} in {formatPeriodMonthLong(period)}</span>}
       >

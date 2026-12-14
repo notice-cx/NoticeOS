@@ -15,7 +15,7 @@ export function SiteOrder({ assets, disabled }: { assets: Pick<AssetCard, 'id' |
     if (disabled) return;
     void move(asset, to);
   };
-  return <section aria-labelledby="site-order-heading" className="flex flex-col rounded-panel border border-border bg-card p-4">
+  return <section aria-labelledby="site-order-heading" className="flex min-w-0 flex-col gap-2 py-2">
     <h2 id="site-order-heading" className="text-base font-semibold">Product order</h2>
     <Link to={SITES_ARRANGE_ITEM.to}
       className="inline-flex min-h-11 items-center gap-1 self-start py-2 text-sm font-medium text-accent-text underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0">

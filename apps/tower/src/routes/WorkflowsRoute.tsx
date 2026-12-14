@@ -177,7 +177,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
           {/* The key is the legend itself: three states, their glyphs and colours,
               over bars whose column header already says "Hourly activity". */}
           {schedule ? <p className="text-xs text-muted-foreground">Next 24 hours</p> : <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Activity · Last 24 hours</span><span className="flex flex-wrap items-center gap-4"><WorkflowStateLabel state="succeeded" /><WorkflowStateLabel state="failed" /><WorkflowStateLabel state="skipped" label="Skipped / no runs" /></span></div>}
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="min-w-0">
             <div className={cn('hidden items-center gap-5 border-b border-border bg-muted/30 px-4 py-3 text-xs font-medium text-muted-foreground lg:grid', schedule ? 'grid-cols-[minmax(14rem,1.4fr)_minmax(16rem,2fr)_11rem]' : 'grid-cols-[minmax(14rem,1.6fr)_6rem_minmax(10rem,1fr)_11rem]')}>
               <span>{system ? 'Operation' : 'Workflow'}</span>{!schedule && <span>State</span>}{schedule ? <span className="flex justify-between tabular-nums"><span>Now</span><span>+6h</span><span>+12h</span><span>+18h</span><span>+24h</span></span> : <span>Hourly activity</span>}<span>Next run / trigger</span>
             </div>
@@ -286,7 +286,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
         {surface === 'system' ? 'No details are available for this operation.' : 'No details are available for this workflow.'}
       </p> : <>
       {!failed && <RuntimeNotice data={data} />}
-      {failed ? <section aria-label="Run failure" className="space-y-3 rounded-lg border border-error/40 p-4">
+      {failed ? <section aria-label="Run failure" className="space-y-3 border-s-2 border-error ps-4">
         <h2 className="text-base font-semibold">{failureLabel}</h2>
         <p className="text-sm">{failedStep?.summary || retainedFailure?.summary || 'No failure reason was recorded for this run.'}</p>
         {retainedFailure?.action && <div className="space-y-1"><p className="text-xs font-medium text-muted-foreground">Next step</p><p className="text-sm">{retainedFailure.action}</p></div>}
@@ -350,7 +350,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
         <WorkflowStages key={selected?.id ?? 'definition'} definition={definition} run={selected ?? null} fresh={data.runtimeFresh && data.observationsFresh} summarizedFailure={failedStep ? { id: failedStep.id, attempt: failedStep.attempt } : undefined} />
       </section></ExecutionContainer>
       {summary.runs.length > 1 ? <details className="space-y-3" aria-label="Recent runs"><summary className="cursor-pointer text-sm text-muted-foreground underline underline-offset-4">Recent runs · {Math.min(10, summary.runs.length)}</summary>
-        <div className="divide-y divide-border rounded-lg border border-border">{summary.runs.slice(0, 10).map((run) => <Link key={run.id} to={`${base}/${id}?run=${encodeURIComponent(run.id)}`} className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto_3.5rem] items-center gap-3 px-4 py-3 outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring', selected?.id === run.id && 'bg-muted/40')}><span className="flex flex-wrap items-center gap-x-3 gap-y-1"><time dateTime={run.startedAt} title={utcRunReference(run.startedAt)} className="text-sm tabular-nums">{formatNextRun(run.startedAt)}</time><WorkflowRunTrigger run={run} /></span><WorkflowStateLabel state={run.state} /><span className="text-right text-xs text-muted-foreground tabular-nums">{workflowDuration(run.startedAt, run.finishedAt)}</span></Link>)}</div>
+        <div className="divide-y divide-border">{summary.runs.slice(0, 10).map((run) => <Link key={run.id} to={`${base}/${id}?run=${encodeURIComponent(run.id)}`} className={cn('grid min-h-14 grid-cols-[minmax(0,1fr)_auto_3.5rem] items-center gap-3 px-4 py-3 outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring', selected?.id === run.id && 'bg-muted/40')}><span className="flex flex-wrap items-center gap-x-3 gap-y-1"><time dateTime={run.startedAt} title={utcRunReference(run.startedAt)} className="text-sm tabular-nums">{formatNextRun(run.startedAt)}</time><WorkflowRunTrigger run={run} /></span><WorkflowStateLabel state={run.state} /><span className="text-right text-xs text-muted-foreground tabular-nums">{workflowDuration(run.startedAt, run.finishedAt)}</span></Link>)}</div>
       </details> : null}
     </>}
   </div>;

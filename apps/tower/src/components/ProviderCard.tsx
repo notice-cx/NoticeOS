@@ -318,7 +318,7 @@ export function ProviderCard({
           </Link>
         )}
         {guided && visible("assets") && rows.length === 0 && (
-          <p className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-2 py-2 text-sm text-muted-foreground">
             {provider.lanes.includes(NOTIFICATION_LANE) || provider.id === "calendar" ? (
               <StateChip tone="neutral" label="Whole workspace" subject={`sites:${provider.id}`} />
             ) : (
@@ -366,8 +366,8 @@ export function ProviderCard({
 
         {visible("connect") && googleConnection ? (
           guided && connected && credential.auth !== "oauth" ?
-            <details className="rounded-lg border border-border p-3">
-              <summary className="cursor-pointer text-sm font-medium">Switch to Google sign-in</summary>
+            <details className="border-t border-border py-3">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Switch to Google sign-in</summary>
               <div className="mt-3">{googleConnection}</div>
             </details> : googleConnection
         ) : null}
@@ -1244,7 +1244,7 @@ function LegacyEnvExplainer({
   const bound = legacyBinding?.asset ? identities.get(legacyBinding.asset) ?? null : null;
   return (
     <div
-      className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
+      className="flex flex-col gap-2 border-t border-border pt-3"
       data-legacy-env
     >
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

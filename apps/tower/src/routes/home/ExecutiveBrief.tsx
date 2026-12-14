@@ -91,7 +91,7 @@ function BriefingFindings({ brief, assets, warning, failed, refresh }: { brief: 
   const identities = [...new Set(insight.evidenceIds.flatMap(id => { const source = sources.get(id); const asset = source && sourceAsset(source); return asset ? [asset] : []; }))]
     .map(id => assets.find(asset => asset.id === id) ?? { id, displayName: id, icons: null });
   const destination = insight.evidenceIds.map(id => sources.get(id)).find(source => source && actionDestination(source.href));
-  return <section aria-label="Portfolio briefing" aria-roledescription="carousel" className="w-full min-w-0 rounded-xl bg-card p-5 ring-1 ring-inset ring-border"
+  return <section aria-label="Portfolio briefing" aria-roledescription="carousel" className="w-full min-w-0"
     data-executive-brief="" data-brief-cycle={cycling ? 'running' : 'paused'}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
@@ -124,7 +124,7 @@ function BriefingFindings({ brief, assets, warning, failed, refresh }: { brief: 
           {findings.map((finding, position) => <Button key={position} type="button" variant="ghost" size="icon"
             aria-label={`Show finding ${position + 1}: ${finding.title}`} aria-current={position === index ? 'true' : undefined}
             onClick={() => { if (position !== index) { setIndex(position); setDetailsOpen(false); } setPaused(true); }}>
-            <span aria-hidden className={cn('size-2 rounded-full motion-safe:transition-colors', position === index ? 'bg-primary ring-2 ring-primary/30 ring-offset-2 ring-offset-card' : 'bg-muted-foreground/40')} />
+            <span aria-hidden className={cn('size-2 rounded-full motion-safe:transition-colors', position === index ? 'bg-primary ring-2 ring-primary/30 ring-offset-2 ring-offset-background' : 'bg-muted-foreground/40')} />
           </Button>)}
         </div> : null}
       </div> : null}

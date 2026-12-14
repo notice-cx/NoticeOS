@@ -60,9 +60,9 @@ function ProjectSetup({ title, detail, projects = false }: {
 }) {
   return (
     <section aria-labelledby="work-setup" data-task-hub-unavailable={projects ? "" : undefined}
-      className="@container/setup mx-auto mt-2 w-full max-w-4xl overflow-hidden rounded-panel border bg-card md:mt-8">
-      <div className="grid @2xl/setup:grid-cols-[1fr_36%]">
-        <div aria-hidden className="relative grid min-h-32 place-items-center overflow-hidden bg-accent-soft text-accent-text @2xl/setup:order-last">
+      className="@container/setup mx-auto mt-2 w-full max-w-4xl md:mt-8">
+      <div className="grid gap-6 @2xl/setup:grid-cols-[1fr_36%] @2xl/setup:gap-10">
+        <div aria-hidden className="relative grid min-h-32 place-items-center overflow-hidden rounded-panel bg-accent-soft text-accent-text @2xl/setup:order-last">
           <svg viewBox="0 0 340 230" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full" fill="none" stroke="currentColor">
             {Array.from({ length: 18 }, (_, i) => (
               <path key={i} opacity=".26" d={`M-20 ${10 + i * 8} C110 ${-22 + i * 18} 111 115 170 115 S221 ${278 - i * 20} 360 ${228 - i * 9}`} />
@@ -72,7 +72,7 @@ function ProjectSetup({ title, detail, projects = false }: {
             {projects ? <FolderOpen className="size-8" /> : <IntegrationLogo provider="ntasks" size="large" />}
           </div>
         </div>
-        <div className="min-w-0 p-6 [overflow-wrap:anywhere] @2xl/setup:p-10">
+        <div className="min-w-0 [overflow-wrap:anywhere] @2xl/setup:py-8">
           <h2 id="work-setup" className="text-balance text-2xl font-semibold leading-tight tracking-tight">{title}</h2>
           <p className="mt-3 max-w-md text-pretty leading-relaxed text-muted-foreground">{detail}</p>
           <Button asChild className="mt-6 h-auto min-h-11 max-w-full whitespace-normal px-4 py-2 text-sm">

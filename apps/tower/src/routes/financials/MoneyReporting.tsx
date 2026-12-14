@@ -17,7 +17,7 @@ export function MoneyReporting({ data, rows }: { data: FinancialsPayload; rows: 
     { label: "Recorded cost groups", value: `${data.costLines.filter((line) => line.provenance === "metered").length} metered · ${data.costLines.filter((line) => line.provenance === "stated" || line.provenance === "amortized").length} declared` },
   ];
   return (
-    <dl className="m-0 grid gap-4 px-5 py-3 sm:grid-cols-2">
+    <dl className="m-0 grid gap-4 sm:grid-cols-2">
       {facts.map(({ label, value }) => (
         <div key={label} className="text-sm">
           <dt className="text-muted-foreground">{label}</dt>
