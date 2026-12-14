@@ -71,7 +71,7 @@ function fixture(t) {
     'scripts/script-tests-setup.mjs', 'apps/tower/package.json', 'workers/ingest/package.json',
     'db/postgres/tables.json', 'deploy/compose/Dockerfile',
     'docs/README.md', 'docs/images/overview.svg', 'dev/cloud/README.md', 'dev/cloud/install.sh',
-    'dev/cloud/codex/setup.sh', 'workers/ingest/src/credentials.ts', 'patches/@notice-cx__ntasks-ui@0.5.0.patch',
+    'dev/cloud/codex/setup.sh', 'workers/ingest/src/credentials.ts',
     'workers/ingest/test/credentials.test.ts', 'apps/tower/public/brand/notice-design-system.zip']) write(file);
   write('scripts/public-source.settings.json', JSON.stringify({ schema: 'noticeos-public-documents/1', files: ['docs/README.md', 'docs/images/overview.svg'] }));
   for (const file of ['installation/beads.json', '.beads/config.yaml', '.dev.vars',
@@ -93,7 +93,7 @@ test('export uses the immutable commit, includes required tests and excludes pri
   assert.equal(fs.readFileSync(path.join(result.directory, 'README.md'), 'utf8'), 'fixture README.md\n');
   const names = result.manifest.files.map(row => row.file);
   for (const wanted of ['.githooks/pre-commit', '.github/workflows/ci.yml', 'docs/images/overview.svg',
-    'workers/ingest/src/credentials.ts', 'workers/ingest/test/credentials.test.ts', 'patches/@notice-cx__ntasks-ui@0.5.0.patch',
+    'workers/ingest/src/credentials.ts', 'workers/ingest/test/credentials.test.ts',
     'dev/cloud/README.md', 'dev/cloud/install.sh', 'dev/cloud/codex/setup.sh',
     'apps/tower/public/brand/notice-design-system.zip']) assert.ok(names.includes(wanted), wanted);
   for (const denied of ['.git', '.beads', 'installation', '.dev.vars', 'scripts/.env',
