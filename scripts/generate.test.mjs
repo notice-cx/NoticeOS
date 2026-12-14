@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
 import { main } from './generate.mjs';
+import { preciseStylesheet } from './precise-tokens.mjs';
+
+test('theme references follow the imported colors without renaming external fallbacks', () => {
+  const css = '[data-ntasks].dark{--done:#123;--text:var(--external,var(--done))}' +
+    '[data-ntasks].light{--done:#456;--text:#789}';
+  const sheet = preciseStylesheet({ css, version: 'fixture' });
+  assert.ok(sheet.includes('--precise-text: var(--external,var(--precise-done));'));
+  assert.ok(sheet.includes('--precise-text: #778899;'));
+});
 
 const ran = (statuses = {}) => {
   const calls = [];
