@@ -61,6 +61,15 @@ describe('workspace addresses', () => {
     expect(value.snapshot().runtime?.owner).toMatchObject({ workspaceId: WA });
     expect(location.pathname).toBe('/settings/members');
   });
+  it('refuses an unverified Cloud address even after an explicit selection on an older schema', async () => {
+    window.history.replaceState(null, '', '/east/agents');
+    const value = cloud(async (_input, init) => Response.json(snapshot(new Headers(init?.headers).get(WORKSPACE_SELECTION_HEADER))));
+    await value.refresh();
+    expect(value.snapshot().phase).toBe('choose');
+    await value.choose(WA);
+    expect(value.snapshot().runtime).toBeNull();
+    expect(value.snapshot().phase).toBe('unavailable');
+  });
   it('keeps a named destination through sign-in', async () => {
     window.history.replaceState(null, '', '/east/agents');
     const value = cloud(respond);

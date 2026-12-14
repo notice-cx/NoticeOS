@@ -17,12 +17,12 @@ function choice(value) {
         refuse();
     const row = value;
     if (typeof row.workspace_id !== 'string' || !UUID.test(row.workspace_id)
-        || typeof row.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(row.slug)
+        || (row.slug !== null && (typeof row.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(row.slug)))
         || typeof row.display_name !== 'string'
         || !['active', 'provisioning', 'suspended'].includes(String(row.status))
         || !['owner', 'operator', 'viewer'].includes(String(row.role)))
         refuse();
-    return Object.freeze({ workspaceId: row.workspace_id, slug: row.slug, displayName: row.display_name,
+    return Object.freeze({ workspaceId: row.workspace_id, ...(row.slug === null ? {} : { slug: row.slug }), displayName: row.display_name,
         status: row.status, role: row.role });
 }
 /** The captured session and its current membership select the verified person. */
@@ -78,7 +78,12 @@ export async function readBrowserSession(input, headers, requestedWorkspaceId = 
             return null;
         const result = await database.transaction().execute(async (trx) => {
             await sql `SET TRANSACTION READ ONLY`.execute(trx);
-            await sql `SELECT set_config('statement_timeout','5000',true), set_config('lock_timeout','5000',true)`.execute(trx);
+            // Older stores still support explicit UUID selection. Never infer a
+            // public address from the identity service's generated organization slug.
+            const { rows: [schema] } = await sql `
+        SELECT set_config('statement_timeout','5000',true), set_config('lock_timeout','5000',true),
+          to_regprocedure('noticeos_identity.workspace_address(uuid)') IS NOT NULL AS addresses`.execute(trx);
+            const address = schema?.addresses ? sql `noticeos_identity.workspace_address(m.organization_id)` : sql `NULL::text`;
             return sql `
         WITH current_person AS (
           SELECT s.user_id, s.id AS session_id, s.expires_at
@@ -87,20 +92,18 @@ export async function readBrowserSession(input, headers, requestedWorkspaceId = 
           WHERE s.id=${verified.session.id}::uuid AND s.user_id=${verified.user.id}::uuid
             AND s.expires_at>clock_timestamp() AND u.email_verified=true
         ), choices AS (
-          SELECT w.workspace_id, o.slug, w.display_name, w.status, m.role
+          SELECT w.workspace_id, ${address} AS slug, w.display_name, w.status, m.role
           FROM current_person p
           JOIN noticeos_identity.auth_member m ON m.user_id=p.user_id
-          JOIN noticeos_identity.auth_organization o ON o.id=m.organization_id
           JOIN LATERAL noticeos_identity.workspace_summary(m.organization_id) w ON true
           WHERE (${after}::uuid IS NULL OR m.organization_id>${after}::uuid)
           ORDER BY m.organization_id LIMIT ${WORKSPACE_CHOICES_PAGE_SIZE + 1}
         )
         SELECT p.user_id, p.session_id, p.expires_at,
           COALESCE((SELECT jsonb_agg(to_jsonb(c) ORDER BY c.workspace_id) FROM choices c),'[]'::jsonb) AS choices,
-          (SELECT jsonb_build_object('workspace_id',w.workspace_id,'slug',o.slug,'display_name',w.display_name,
+          (SELECT jsonb_build_object('workspace_id',w.workspace_id,'slug',${address},'display_name',w.display_name,
               'status',w.status,'role',m.role)
             FROM noticeos_identity.auth_member m
-            JOIN noticeos_identity.auth_organization o ON o.id=m.organization_id
             JOIN LATERAL noticeos_identity.workspace_summary(m.organization_id) w ON true
             WHERE m.user_id=p.user_id AND m.organization_id=${selected}::uuid
               AND w.status='active') AS selected

@@ -49,6 +49,17 @@ current session, membership and canonical state in one SQL observation. The
 older membership method remains compatible with the identity-only schema;
 rolling back to old standalone code does not prove hosted suspension safety.
 
+[`0040_workspace_addresses.sql`](migrations/0040_workspace_addresses.sql) adds
+an identity-only lookup for the permanent address in `noticeos.workspaces.slug`.
+Browser sessions read that address for each membership and the selected
+workspace. An earlier schema still supports explicit selection by UUID and
+omits the address. The existing summary function is unchanged.
+
+Changing the display name leaves the address intact. The private
+`workspace_address_claims` table reserves the canonical address and known
+identity aliases, including after removal. If an existing address identifies
+two workspaces, the migration fails. Review the conflict before activation.
+
 [`0004_email_code.sql`](migrations/0004_email_code.sql) adds the maintained
 database rate-limit schema and one non-revoked platform enrollment per canonical
 workspace. Login can update only the paired verified-person/time columns;
