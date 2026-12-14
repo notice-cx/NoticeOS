@@ -41,6 +41,7 @@ import { TaskIdLink } from "@/components/TaskIdLink";
 import { ListPanel, ListRow } from "@/components/surface/ListPanel";
 import { ANNOTATION_KIND } from "@/components/annotation-kind";
 import { WATCH_OUTCOME } from "@/components/watch-outcome";
+import { GoalResult } from "@/components/GoalResult";
 import { watchNextStep } from "@noticeos/contract/release-impact";
 import { useWatchQueryHistory } from "@/hooks/useWatchQueryHistory";
 import { useWatchWindowWriter } from "@/hooks/useWatchWindowWriter";
@@ -725,7 +726,7 @@ export function WatchesStrip({
             title={
               <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                 {watchSubject(watch)}
-                {outcome ? (
+                {outcome && !watch.goalComparison ? (
                   <StateChip
                     label={outcome.label}
                     tone={outcome.chip}
@@ -736,14 +737,15 @@ export function WatchesStrip({
               </span>
             }
             caption={watch.note ?? undefined}
-            value={watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : "—"}
-            valueLabel="closed"
+            value={watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : "—"}
+            valueLabel={watch.goalComparison && watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : "closed"}
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>
               {watchRef(watch, byId)}
             </span>
             {/* The evaluator's own figure for the verdict — the evidence behind
                 the chip. */}
+            {watch.goalComparison && outcome && <span className="font-medium">{outcome.label}</span>}
             {watch.outcomeNote ? <span className="tabular-nums">{watch.outcomeNote}</span> : null}
             {watch.outcome && <span className="block">{watchNextStep[watch.outcome]}</span>}
             <ReadbackLink id={watch.readbackTaskId} />

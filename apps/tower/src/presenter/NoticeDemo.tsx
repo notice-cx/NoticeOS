@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CirclePause, Clock3, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GoalResult } from "@/components/GoalResult";
 import { WeeklyReview } from "@/routes/home/WeeklyReview";
 import { dismissBootSplash } from "@/lib/boot-splash";
 import trail from "../trail.webp";
@@ -11,7 +12,7 @@ type Snapshot = {
   visit: string; example: { scenario: string; summary: string; next: string } | null;
   revision: string; assets: Product[];
   stage: "ask" | "held" | "running" | "early" | "complete";
-  result: null | { total: number; days: number; change: number; target: number; verdict: "early" | "met" | "missed" };
+  result: null | { total: number; days: number; change: number; goalPct: number; target: number; verdict: "early" | "met" | "missed" };
   fixed: boolean; allowed: boolean; paused: boolean; pinwellPaused: boolean;
   pinwellTask: string | null; trailTask: string | null; model: string | null;
   reviewFirst: boolean; suggestion: "capture" | null; attempts: number;
@@ -132,11 +133,12 @@ export function NoticeDemo() {
   const here = view === "trail" || view === "pinwell";
   const change = result && (result.change > 0 ? "+" : "") + result.change + "%";
   const outcome = stage === "complete";
+  const comparison = outcome && result ? { actualPct: result.change, goalPct: result.goalPct } : undefined;
   const under = result?.verdict === "missed";
   const ask = stage === "ask";
   const first = ask ? "Move the map above the directions?" : stage === "held" ? "The map change is on hold" :
     stage === "running" ? "The map is above the directions" : stage === "early" ? "Visits are up. Give it three more weeks." :
-    under ? "Visits rose " + result?.change + "%, short of the 10% goal" : "Visits reached the goal";
+    <>Visits after 28 days {comparison && <span className="mt-2 block"><GoalResult comparison={comparison} /></span>}</>;
   const why = ask ? "Visits fell from 8,000 to 6,000 after the redesign. Try the old layout for 28 days to see if visits recover to 6,600." :
     stage === "held" ? "Hikers still see directions first. No change has been made." :
     stage === "running" ? "Hikers now see the route before they read the directions. Notice will check visits after one week and again after four weeks." :
@@ -251,7 +253,7 @@ export function NoticeDemo() {
             reason: "Check what researchers are trying to find without changing the signup test.", revisit: "Revisit if more researchers report missing papers." },
         ]} results={[
           ...(result ? [{ id: "visits", product: "Trail Notes", verdict: result.verdict === "early" ? "pending" as const : result.verdict,
-            detail: number(result.total) + " sample visits after " + result.days + " days." }] : []),
+            detail: number(result.total) + " sample visits after " + result.days + " days.", goalComparison: comparison }] : []),
           { id: "signup", product: "Pinwell", verdict: "pending", detail: "One week of signup data is in." },
         ]} />
       </div>

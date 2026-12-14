@@ -15,6 +15,7 @@ import type { AnnotationItem } from "./annotations";
 import type { FlagReading } from "./alert-language";
 import type { CollectionVerification } from "./integrations";
 import type { SignalVerification } from "./signal-liveness";
+import type { GoalComparison } from "./watch-windows";
 // Type-only, and it has to stay that way: `./surface` imports this module's
 // `SeriesPoint`, so a value import either way would close a runtime cycle.
 import type { SeriesPointOrGap } from "./surface";
@@ -817,6 +818,7 @@ export interface CardWatches {
     id: string;
     ref: string;
     outcome: "ship_confirmed" | "kill_confirmed" | "inconclusive" | "unmeasurable" | null;
+    goalComparison?: GoalComparison;
     nextCheckDate: string | null;
     closedAt: string | null;
   } | null;

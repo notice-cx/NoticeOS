@@ -74,6 +74,7 @@ import {
   rankedFlags,
   sourceHistory,
 } from "@/routes/asset-detail/overview-measures";
+import { GoalResult } from "@/components/GoalResult";
 import { ProductGoal } from "./ProductGoal";
 import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
@@ -359,13 +360,14 @@ function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
             key={watch.id}
             marks={{ "data-subject": `watch:${watch.id}`, "data-bet": open ? "open" : "closed" }}
             tone={open ? "info" : (outcome?.tone ?? "info")}
-            glyph={open ? "◦" : (outcome?.glyph ?? "?")}
+            glyph={open ? "◦" : watch.goalComparison ? "✓" : (outcome?.glyph ?? "?")}
             title={watch.note ?? `${series}${scope}`}
             caption={watch.note ? `${series}${scope}` : `registered ${formatCalendarDate(watch.registeredAt.slice(0, 10))}`}
-            value={check?.value ?? outcome?.label ?? "Check closed"}
+            value={!open && watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : check?.value ?? outcome?.label ?? "Check closed"}
             valueLabel={check?.label ?? (watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : undefined)}
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>{watchRef(watch, byId)}</span>
+            {!open && watch.goalComparison && outcome && <span className="font-medium">{outcome.label}</span>}
             {watch.outcomeNote ? <span>{watchVerdictFigures(watch.outcomeNote, watch.metricIntegration, watch.metric)}</span> : null}
             {open ? null : <ReadbackLink id={watch.readbackTaskId} />}
           </ListRow>

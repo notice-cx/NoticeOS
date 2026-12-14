@@ -23,7 +23,7 @@ import type { FlagReading } from "./alert-language";
 import type { RecommendationSourceEvidence } from "./recommendation-validity";
 import type { AssetIntegrations } from "./integrations";
 import type { JsonValue } from "./changeset";
-import type { WatchSeriesHistory } from "./watch-windows";
+import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
 import type { CodebaseSlice } from "./codebase";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
@@ -540,6 +540,7 @@ export interface WatchWindowItem {
   checks: number;
   status: "open" | "closed";
   outcome: WatchOutcome | null;
+  goalComparison?: GoalComparison;
   /** The evaluator's figures for `outcome`, without the series, scope or
    * offset (`watchVerdictFigures`). */
   outcomeNote: string | null;

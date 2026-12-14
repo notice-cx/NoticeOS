@@ -2,6 +2,23 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { WEEK_MS, WeeklyReview, type WeeklyResult } from "@/routes/home/WeeklyReview";
 
+it.each([
+  [4, 10, "partial", "text-warn"], [-4, -10, "partial", "text-warn"],
+  [10, 10, "met", "text-healthy"], [-12, -10, "met", "text-healthy"],
+  [-2, 10, "regressed", "text-error"], [2, -10, "regressed", "text-error"],
+  [0, 10, "flat", "text-muted-foreground"],
+] as const)("distinguishes a change of %s from a goal of %s", (actualPct, goalPct, state, tone) => {
+  const { container } = render(<WeeklyReview {...review} results={[{
+    id: "change", product: "Guide", detail: "Monthly clicks", verdict: "unclear",
+    goalComparison: { actualPct, goalPct },
+  }]} />);
+  open();
+  const result = container.querySelector(`[data-goal-result="${state}"]`)!;
+  expect(result.querySelector("strong")?.parentElement).toHaveClass(tone);
+  expect(result).toHaveTextContent(`${actualPct > 0 ? "+" : ""}${actualPct}%`);
+  expect(result).toHaveTextContent(`${goalPct > 0 ? "+" : ""}${goalPct}%`);
+});
+
 const ideas = [
   { id: "trail", product: "Trail Notes", title: "Make the route easier to find",
     reason: "Hikers miss the map on phones.", revisit: "Revisit if more hikers report missing the map." },

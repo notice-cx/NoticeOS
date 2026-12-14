@@ -36,7 +36,7 @@ import { storeChange, storeWatchWindow } from "./change-rows";
 import { writeArchiveRun, writeInsightSnapshots, writeResearch } from "./provider-reports";
 import { codebaseReport, commitOf, storeCodebaseReports, weeklyStoredReports } from "./codebase-fixture";
 import { CARD_CODEBASE_SQL, CARD_INSIGHTS_SQL } from "../worker/card-readings";
-import { PORTFOLIO_WATCH_WINDOWS_SQL } from "../worker/watch-window-reader";
+import { PORTFOLIO_WATCH_WINDOWS_SQL, readPortfolioWatches, readWatchWindows } from "../worker/watch-window-reader";
 import { bookLedger, writeRevenue } from "./money";
 import { loadDailyRevenue, loadPortfolioDailyRevenue } from "../worker/daily-revenue";
 import { operatorRevenueClock } from "../shared/daily-revenue";
@@ -4061,6 +4061,52 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
     });
     expect(cards.get("northwind.example")!.watches).toEqual({ open: 1, latest: null });
     expect(cards.get("pebble.example")!.watches).toBeNull();
+  });
+
+  it("compares only a measured final change with an unambiguous registered goal in both reads", async () => {
+    const up = { direction: "up", min_delta_pct: 10 };
+    const down = { direction: "down", min_delta_pct: 4 };
+    const meadow = "meadow.example", north = "northwind.example", pebble = "pebble.example";
+    const windows = [
+      [meadow, "down", { ship: down, kill: up }, -2.25, "inconclusive"],
+      [meadow, "open", { ship: up }, 17, null],
+      [north, "zero", { ship: up }, 0, "inconclusive"],
+      [pebble, "no-goal", { kill: down }, 12, "inconclusive"],
+      [pebble, "overlap", { ship: up, kill: up }, 12, "inconclusive"],
+      [pebble, "bad", { ship: { ...up, min_delta_pct: "10" } }, 12, "inconclusive"],
+      [pebble, "zero-goal", { ship: { ...up, min_delta_pct: 0 } }, 12, "inconclusive"],
+      [north, "thin", { ship: up }, 12, "unmeasurable"],
+      [north, "missing", { ship: up }, null, "ship_confirmed"],
+      [north, "interim", { ship: up }, 12, "ship_confirmed"],
+    ] as const;
+    for (const [asset, id, thresholds, delta, outcome] of windows) {
+      await storeWatchWindow(ctx.call, {
+        id, asset, ref: id, offsets: [7, 28], read: [7], thresholds: JSON.stringify(thresholds),
+        baselineStart: "2026-05-01", baselineEnd: "2026-05-28", registeredAt: "2026-05-28T10:00:00Z",
+        closed: outcome && {
+          outcome, at: id === "zero" ? "2026-06-26T04:00:00Z" : "2026-06-25T04:00:00Z",
+          note: "100/day vs baseline 50/day (+100%)",
+        },
+      });
+      await ctx.call.write((tx) => tx.execute(
+        `INSERT INTO noticeos.watch_window_readings
+           (workspace_id, window_id, offset_days, check_date, checked_at, final, delta_pct, pre_change_days)
+         VALUES ($1::uuid, $2, 28, '2026-06-25', '2026-06-25T03:30:00Z', $3, $4, 0)`,
+        [tx.workspaceId, id, id !== "interim", delta],
+      ));
+    }
+    const portfolio = await readPortfolioWatches(ctx.call);
+    const expected = new Map([
+      ["down", { actualPct: -2.25, goalPct: -4 }],
+      ["zero", { actualPct: 0, goalPct: 10 }],
+    ]);
+    for (const asset of [meadow, north, pebble]) {
+      const { open, closed } = await readWatchWindows(ctx.call, asset);
+      const items = [...open, ...closed];
+      expect(items).toHaveLength(windows.filter(([site]) => site === asset).length);
+      for (const item of items) expect(item.goalComparison).toEqual(expected.get(item.id));
+      expect(portfolio.get(asset)?.latest?.goalComparison).toEqual(closed[0]!.goalComparison);
+    }
   });
 
   it("reads each source once for every asset", async () => {

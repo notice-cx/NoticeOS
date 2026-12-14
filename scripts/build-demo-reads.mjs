@@ -10,7 +10,7 @@ import { createDemoCalendar } from './demo-calendar.mjs';
 import { createDemoRealtime } from './demo-realtime.mjs';
 import { createDemoActivity } from './demo-activity.mjs';
 import { demoIntegrationAssets, demoSchedules, generateDemoDisplay } from './demo-display.mjs';
-import { generateDemoScenario } from './demo-scenario.mjs';
+import { generateDemoScenario, shiftDemoDay } from './demo-scenario.mjs';
 import { fillDemo } from './demo-store.mjs';
 import { withSampleWorkspace } from './start-development.mjs';
 
@@ -53,6 +53,36 @@ async function loadReaders(directory) {
   return import(pathToFileURL(outfile).href);
 }
 
+// A past page-level comparison, separate from the decisions visitors can answer.
+async function seedGuideResult(tx, scenario) {
+  const { workspaceId, referenceDate } = scenario.manifest;
+  const { id: asset } = scenario.assets.find(product => product.prefix === 'pw');
+  const id = 'demo-pinwell-collections', ref = 'Google clicks to the collections guide';
+  const change = shiftDemoDay(referenceDate, -32);
+  const registered = change + 'T12:00:00Z', checked = shiftDemoDay(referenceDate, -2) + 'T12:00:00Z';
+  const period = (offset, perDay) => ({
+    start: shiftDemoDay(change, offset), end: shiftDemoDay(change, offset + 27),
+    days: 28, span_days: 28, per_day: perDay, total: perDay * 28,
+  });
+  const before = period(-28, 25), after = period(1, 26);
+  const delta = 100 * (after.per_day - before.per_day) / before.per_day;
+  const thresholds = { ship: { direction: 'up', min_delta_pct: 10 }, kill: { direction: 'down', min_delta_pct: 10 } };
+  await tx.execute(`INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note, created_at)
+    VALUES ($1::uuid, $2, $3::timestamptz, 'deploy', $4, 'Changed the title of the collections guide.', $3::timestamptz)`,
+  [workspaceId, asset, registered, ref]);
+  await tx.execute(`INSERT INTO noticeos.watch_windows (workspace_id, window_id, asset_id, ref_kind, ref,
+    metric_integration, metric, scope, registered_at, baseline_start, baseline_end, check_offsets, thresholds,
+    note, created_at, status, outcome, last_checked_at, closed_at, outcome_note)
+    VALUES ($1::uuid, $2, $3, 'annotation', $4, 'gsc', 'clicks', '{"page":"/guides/collections"}'::jsonb,
+      $5::timestamptz, $6::date, $7::date, ARRAY[28], $8::jsonb, 'Google clicks to the collections guide',
+      $5::timestamptz, 'closed', 'inconclusive', $9::timestamptz, $9::timestamptz, 'Average daily clicks rose from 25 to 26 over 28 days. This comparison can’t tell us whether the new title caused the increase.')`,
+  [workspaceId, id, asset, ref, registered, before.start, before.end, JSON.stringify(thresholds), checked]);
+  await tx.execute(`INSERT INTO noticeos.watch_window_readings (workspace_id, window_id, offset_days, check_date,
+    checked_at, final, baseline, post, delta_pct, pre_change_days)
+    VALUES ($1::uuid, $2, 28, $3::date, $4::timestamptz, true, $5::jsonb, $6::jsonb, $7, 0)`,
+  [workspaceId, id, after.end, checked, JSON.stringify(before), JSON.stringify(after), delta]);
+}
+
 async function sample(store, scenario, readers, developmentProfile) {
   const { workspaceId } = scenario.manifest;
   const env = { STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'demo', NOTICEOS_DEMO_WORKSPACE_ID: workspaceId };
@@ -60,6 +90,7 @@ async function sample(store, scenario, readers, developmentProfile) {
     evaluatePulse: readers.evaluatePulse, codebaseRules: readers,
     developmentProfile,
   }));
+  await store.write(tx => seedGuideResult(tx, scenario));
   for (const report of createDemoActivity(scenario).seededReports()) {
     const result = await readers.writeInsightSnapshot(env, JSON.stringify(report), now.getTime());
     if (!result.ok) throw new Error(`Could not seed a sample report for ${report.asset}.`);

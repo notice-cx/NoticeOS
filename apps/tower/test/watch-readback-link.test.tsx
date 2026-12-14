@@ -37,6 +37,14 @@ function show(watch: WatchWindowItem) {
 }
 
 describe("a closed watch's recorded readback", () => {
+  it("keeps the goal comparison separate from the recorded conclusion", () => {
+    show({ ...closed, goalComparison: { actualPct: 4, goalPct: 10 } });
+    const comparison = document.querySelector('[data-goal-result="partial"]');
+    expect(comparison).toHaveTextContent("+4%");
+    expect(comparison).toHaveTextContent("+10%");
+    expect(screen.getByText(closed.outcomeNote!)).toBeVisible();
+  });
+
   it("opens the existing task without claiming a decision or successful outcome", () => {
     show({ ...closed, readbackTaskId: "task-a2.1" });
     expect(screen.getByText(/another test/i)).toBeVisible();

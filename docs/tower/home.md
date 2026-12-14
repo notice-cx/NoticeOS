@@ -15,7 +15,7 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 If the task list is incomplete or out of date, choose **Check requests**. **Nothing needs your decision** means there is no request to answer. Open **Help** for the order Notice uses.
 
-**Weekly review** appears when there are ready improvements or recent results. Expand it to see up to three suggestions across products and up to three recent checks from the past seven days. An unclear result means there is too little evidence to tell whether the change helped.
+**Weekly review** appears when there are ready improvements or recent results. Expand it to see up to three suggestions across products and up to three recent checks from the past seven days. For completed checks with a numerical goal, the highlighted percentage shows [progress toward the goal](/tower/sites). An unclear result means there is too little evidence to tell whether the change helped.
 
 Choose **Put first** to preview what moves later for a week. **Wait a week** brings the idea back after seven days. **Stop idea** leaves it out until you choose **Bring back**. Confirm with **Update draft** or use **Undo** to reverse your last edit.
 
