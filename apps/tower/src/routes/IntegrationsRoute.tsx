@@ -537,7 +537,7 @@ function IntegrationRow({
               subject={subject}
             />
           ) : null}
-          <IntegrationStateChip className="rounded-lg border-transparent" state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
+          <IntegrationStateChip className="border-transparent" state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
           <ConnectionFacts status={shown} subject={subject} />
         </span>
       </div>
@@ -567,7 +567,7 @@ function ProviderStatus({ status, items }: { status: IntegrationProviderStatus; 
   const subject: StatusSubject = `integration:${status.provider.id}`;
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-sm font-normal tracking-normal">
-      <IntegrationStateChip className="rounded-lg border-transparent" state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
+      <IntegrationStateChip className="border-transparent" state={shown.kind} accepted={acceptedAs(status.provider, status.credential.auth)} subject={subject} />
       <ConnectionFacts status={shown} subject={subject} />
     </span>
   );

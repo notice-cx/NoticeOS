@@ -218,7 +218,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
           href={publish.url}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex w-fit items-center gap-1 rounded-lg border border-warn/40 bg-warn/10 px-2.5 py-1 text-xs text-foreground"
+          className="inline-flex w-fit items-center gap-1 rounded-tag border border-warn/40 bg-warn/10 px-2.5 py-1 text-xs text-foreground"
           data-google-testing
         >
           Testing apps sign out after 7 days · {publish.label}
@@ -237,7 +237,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
 
 function StepNumber({ n }: { n: number }) {
   return (
-    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-[11px] tabular-nums text-muted-foreground">
+    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-tag border border-border text-[11px] tabular-nums text-muted-foreground">
       {n}
     </span>
   );
