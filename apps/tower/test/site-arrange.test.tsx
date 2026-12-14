@@ -146,7 +146,7 @@ describe("Arrange on the Assets page", () => {
     const calls = stubFetch();
     renderSites();
     fireEvent.click(screen.getByRole("button", { name: "Move Northwind up" }));
-    await waitFor(() => expect(lastToast()?.[0]).toBe("Asset order saved"));
+    await waitFor(() => expect(lastToast()?.[0]).toBe("Product order saved"));
     expect(calls[0]).toMatchObject({ url: "/api/assets/northwind.example/order", method: "PATCH", body: { to: "meadow.example" } });
     // Drawn in its new place before the read that follows lands.
     expect(rows(document)).toEqual(["northwind.example", "meadow.example", "ferns.example"]);
@@ -206,7 +206,7 @@ describe("Where it shows, on an asset's Settings tab", () => {
     expect(screen.getByText("2nd of 3")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Home and Portfolio for Northwind" })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByRole("switch", { name: "TV for Northwind" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("link", { name: /Arrange the assets/u })).toHaveAttribute("href", "/assets?arrange=1");
+    expect(screen.getByRole("link", { name: /Arrange products/u })).toHaveAttribute("href", "/assets?arrange=1");
     fireEvent.click(screen.getByRole("button", { name: "Move Northwind down" }));
     await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/assets/northwind.example/order", body: { to: "ferns.example" } }));
     expect(document.querySelector("[data-where-it-shows-retired]")).toBeNull();

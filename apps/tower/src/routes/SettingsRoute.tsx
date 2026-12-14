@@ -376,7 +376,7 @@ function TvDashboardSection({
       />
       {/* The same list as Arrange on the Sites page: the order Home, Sites
           and the TV use, and where each site shows. */}
-      <SettingsPanel id="sites" title="Assets" aside={writable ? undefined : <PanelLock data-sites-locked />} data-settings-sites>
+      <SettingsPanel id="sites" title="Products" aside={writable ? undefined : <PanelLock data-sites-locked />} data-settings-sites>
         <LiveSiteArrange statesReadOnly={false} />
       </SettingsPanel>
       <SettingsPanel title="Countdown">
@@ -586,7 +586,7 @@ function AlertRulesSection({ settings }: { settings: SettingsPayload }) {
         <SettingsPanel
           title="Thresholds"
           // The one fact the fields cannot show: they judge every site.
-          aside={<StateChip tone="neutral" label="All assets" glyph={<Globe className="size-3" />} subject="alert-rules:portfolio" />}
+          aside={<StateChip tone="neutral" label="All products" glyph={<Globe className="size-3" />} subject="alert-rules:portfolio" />}
         >
           {alertRules.knobs.map((knob) => (
             <FieldWithVisual key={knob.key} visual={alertRuleVisual(knob)}>
@@ -928,7 +928,7 @@ function CollectionSection({ settings }: { settings: SettingsPayload }) {
         {collection.pullAssets.length === 0 ? (
           // A state, not a sentence: nothing is fetched, so every asset sends its own.
           <p data-pull-none>
-            <StateChip tone="na" label="None · assets send their own" subject="collection:portfolio" />
+            <StateChip tone="na" label="Products send their own reports" subject="collection:portfolio" />
           </p>
         ) : (
           collection.pullAssets.map((entry) => (
@@ -1083,7 +1083,7 @@ function EntitiesSection({ settings }: { settings: SettingsPayload }) {
           addFields={["slug", "name", "form", "jurisdiction"]}
           headed={false}
           slug="declare-an-entity"
-          emptyHint="Assets have no owner"
+          emptyHint="No products have an owner"
           commit="auto"
         />
       </SettingsPanel>
@@ -1108,7 +1108,7 @@ function EntityOwnership({
 }) {
   if (rows.length === 0 && unowned.length === 0) return null;
   return (
-    <SettingsPanel title="Assets by owner" data-entity-ownership={rows.length}>
+    <SettingsPanel title="Products by owner" data-entity-ownership={rows.length}>
       <div className="flex flex-col gap-2">
         {rows.map((row) => {
           const owned = entityAssets(row);
@@ -1116,7 +1116,7 @@ function EntityOwnership({
             <div key={row.slug} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               <span className="font-medium text-foreground">{row.name}</span>
               {owned.length === 0 ? (
-                <span className="text-muted-foreground">owns no asset yet</span>
+                <span className="text-muted-foreground">has no products yet</span>
               ) : (
                 <AssetLinks ids={owned} />
               )}

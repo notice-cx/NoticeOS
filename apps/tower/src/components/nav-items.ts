@@ -121,7 +121,7 @@ export const SITES_ARRANGE_PARAM = "arrange";
 
 export const SITES_ARRANGE_ITEM: NavItem = {
   to: `${ASSETS_ROUTE}?${SITES_ARRANGE_PARAM}=1`,
-  label: "Arrange the assets",
+  label: "Arrange products",
   icon: ArrowDownUp,
   keywords: ["order", "reorder", "drag", "hide", "show", "sites", "tv"],
 };

@@ -983,7 +983,7 @@ describe("/settings", () => {
     stubFetch();
     renderPage("data-collection");
 
-    expect(document.querySelector("[data-pull-none]")).toHaveTextContent("None · assets send their own");
+    expect(document.querySelector("[data-pull-none]")).toHaveTextContent("Products send their own reports");
     pickSection("task-projects");
     expect(screen.getByText("No task projects configured.")).toBeTruthy();
     expect(within(taskHub()).getByText("Read-only here")).toBeTruthy();

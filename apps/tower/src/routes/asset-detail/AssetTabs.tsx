@@ -189,7 +189,7 @@ export function AssetTabs({
         title:
           waitingOnYou > 0
             ? `${openTasks} open task${openTasks === 1 ? "" : "s"} — ${waitingOnYou} for you to decide`
-            : `${openTasks} open task${openTasks === 1 ? "" : "s"} in this asset's project`,
+            : `${openTasks} open task${openTasks === 1 ? "" : "s"} in this product's project`,
       };
     }
     if (key === "activity" && openWatches > 0) {
@@ -223,7 +223,7 @@ export function AssetTabs({
           @3xl/sections:[&_[role=tab]]:basis-1/6 @4xl/sections:[&_[role=tab]]:basis-1/7
           @5xl/sections:[&_[role=tab]]:basis-1/8 @6xl/sections:[&_[role=tab]]:basis-1/9
           @7xl/sections:[&_[role=tab]]:basis-1/10"
-        label="Asset sections"
+        label="Product sections"
         tabs={groups.flatMap(group => group.tabs)}
         idBase={TAB_IDS}
         panelId={TAB_PANEL_ID}

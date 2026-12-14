@@ -269,7 +269,7 @@ function VisitorsLast28Days({ assets }: { assets: readonly AssetCard[] }) {
       history={people && people.series.length >= 3 ? (
         <BarStrip contributors={people.contributors} partial={people.partial} data={people.series} tone="text-traffic" baseline={usual !== null ? { value: usual, label: `usual ${formatInt(usual)}` } : null} ariaLabel="Visitors a day, last 28 days" className="h-20" />
       ) : null}
-      context={people ? <>as of <b>{formatSeriesDate(people.date)}</b>{reported.length < DEFAULT_RANGE_DAYS ? ` · ${reported.length} of ${DEFAULT_RANGE_DAYS} days reported` : people.partial.length > 0 ? " · some assets have missing days" : null}</> : null}
+      context={people ? <>as of <b>{formatSeriesDate(people.date)}</b>{reported.length < DEFAULT_RANGE_DAYS ? ` · ${reported.length} of ${DEFAULT_RANGE_DAYS} days reported` : people.partial.length > 0 ? " · some products have missing days" : null}</> : null}
     />
   );
 }
@@ -299,7 +299,7 @@ function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[];
       sources: [],
     };
   });
-  return <PortfolioRows rows={rows} formatMoney={cents} showSources={false} action={{ label: "All assets →", to: "/assets" }} className="h-full" />;
+  return <PortfolioRows rows={rows} formatMoney={cents} showSources={false} action={{ label: "All products →", to: "/assets" }} className="h-full" />;
 }
 
 /** A site's visitors on its latest settled day, or null when nothing settled. */

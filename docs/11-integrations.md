@@ -134,9 +134,9 @@ context, raw response and validation error when captured. Diagnostic text is
 bounded and redacted; truncation is marked. Older runs without captured text
 cannot recover their inputs or output.
 
-**Settings → AI → AI portfolio review** selects the assets included in the
-briefing. **All assets** includes future additions; **Choose assets** saves an
-explicit selection. Selecting none stops model generation. Asset records,
+**Settings → AI → AI portfolio review** selects the products included in the
+briefing. **All products** includes future additions. Select **Choose products**
+to save a specific list. Choosing none stops model generation. Product records,
 task context and accounting comparisons follow the selection; global system
 health and operational spending still cover the installation. Changing the
 selection hides guidance generated for the old scope. The list and the

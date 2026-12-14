@@ -214,7 +214,7 @@ export function tuneProposalTask(
       `- Rule: ${facts.ruleId}`,
       `- Answered by tuning: ${facts.tuned} of ${facts.settled} settled (${percent}) in ${windowDays} days`,
       `- Proposal line: ${line}`,
-      "- Settings: config/constants.json → flag_defaults (the default for every asset)",
+      "- Settings: config/constants.json → flag_defaults (the default for every product)",
       "- Preview: the Tune panel on any alert from this rule",
     ].join("\n"),
     acceptance: [

@@ -61,7 +61,7 @@ describe('demo operations stay separate from stored reads', () => {
     expect(test).toBeDisabled(); fireEvent.click(test);
     expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Replace/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose assets' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose products' }));
     expect(screen.getByRole('link', { name: 'Example' })).toHaveAttribute('href', '/assets/example.com/sources');
     fireEvent.click(screen.getByRole('button', { name: /Settings$/ }));
     expect(screen.getByText('No expiry date')).toBeInTheDocument();

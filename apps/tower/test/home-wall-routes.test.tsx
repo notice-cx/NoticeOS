@@ -779,7 +779,7 @@ describe("Home — one asset leads with its own numbers", () => {
     expect(hero.closest("[data-home-brief]")).not.toBeNull();
     const lead = container.querySelector<HTMLElement>('[data-one-site-lead="meadow.example"]')!;
     expect(hero.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    const numbers = within(lead).getByRole("region", { name: "The asset's numbers · last 28 days" });
+    const numbers = within(lead).getByRole("region", { name: "Product metrics · last 28 days" });
     fireEvent.click(numbers.querySelector<HTMLButtonElement>('[data-measure="people"]')!);
     expect(numbers.querySelector('[data-measure="people"]')).toHaveAttribute("aria-pressed", "true");
     expect(numbers.querySelector('[data-overview-chart="people"]')).not.toBeNull();
@@ -790,7 +790,7 @@ describe("Home — one asset leads with its own numbers", () => {
 
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector("[data-portfolio-rows]")).toBeNull();
-    expect(screen.queryByRole("link", { name: "All assets →" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "All products →" })).toBeNull();
     expect(container.querySelector("[data-portfolio-census]")).toBeNull();
     expect(container.textContent).not.toMatch(/portfolio|1 site/i);
     expect(panelFor("Decisions")).toBeInTheDocument();
@@ -884,7 +884,7 @@ describe("Home — the answer, the money and what is broken", () => {
 
     expect(container.querySelector("[data-incident-list]")).toBeNull();
     expect(screen.getByRole("link", { name: "All decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");
-    expect(screen.getByRole("link", { name: "All assets →" })).toHaveAttribute("href", "/assets");
+    expect(screen.getByRole("link", { name: "All products →" })).toHaveAttribute("href", "/assets");
   });
 
   it("opens all retained problems at a bookmarked destination", () => {
@@ -1051,7 +1051,7 @@ describe("Home — the answer, the money and what is broken", () => {
     expect(tile.querySelectorAll('[data-bar="2026-07-28"] [data-contributor]')).toHaveLength(2);
     expect(tile.querySelector("[data-bar-legend]")).toHaveTextContent("Second Site");
     expect(tile).toHaveTextContent(/as of Jul 29/);
-    expect(tile).toHaveTextContent("some assets have missing days");
+    expect(tile).toHaveTextContent("some products have missing days");
     expect(tile).not.toHaveTextContent("vs a week before");
   });
 

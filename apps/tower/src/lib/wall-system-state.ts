@@ -54,7 +54,7 @@ export function wallSystemState(system: SystemBand, sourcesFailing: number, nowM
   // Owed and missing, never merely absent: an installation with no OS row has
   // no OS report to miss, and Home's System tile reads the same rule.
   if (osReportMissing(system)) {
-    return { kind: "os-report-missing", severity: "error", label: "OS report missing", conditions: ["os-runner-health"] };
+    return { kind: "os-report-missing", severity: "error", label: "System report missing", conditions: ["os-runner-health"] };
   }
   if (failedJobs(system.scheduledLanes).length > 0) {
     return { kind: "job-failed", severity: "error", label: "A scheduled job failed", conditions: ["scheduled-lane-health"] };
@@ -116,7 +116,8 @@ export function withSystemIssues(issues: readonly WallIssue[], system: SystemBan
       continue;
     }
     const failed = state.kind === "job-failed" ? failedJobs(system.scheduledLanes) : [];
-    const line = failed.length === 1
+    const line = state.kind === "os-report-missing" ? "Notice hasn’t received its first system report"
+      : failed.length === 1
       ? `${SCHEDULED_JOBS.find(job => jobRunName(job) === failed[0]!.job)?.label ?? failed[0]!.job} failed`
       : failed.length > 1 ? `${failed.length} scheduled jobs failed` : state.label;
     const latest = failed.length > 0 ? failed.reduce((time, lane) => lane.startedAt > time ? lane.startedAt : time, "") : null;

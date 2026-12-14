@@ -21,7 +21,7 @@ Below the selected list, **Last 7 days** draws the same alerts on a time axis th
 
 Two tabs follow: **Open** and **History**. Open lists the alerts still open; History lists every settled alert.
 
-**Filters** are above the list: an asset, a severity (**Any severity**, **Errors**, **Warnings**; History adds **Info**) and a kind (**Any kind**, **Anomalies**, **Opportunities**). When a filter narrows the list, the list shows how many of the open alerts it includes (**3 of 10 open**).
+Use **Filters** to choose a product and severity. Choose **All products** to see the full portfolio again. In **Open**, you can also narrow the list to anomalies or opportunities. When a filter is active, the list shows how many alerts match, such as **3 of 10 open**.
 
 The Open list is one board, grouped by asset, the asset with the worst and newest alert first; each asset's heading names it and counts its errors and warnings. Each row describes what happened, and its verb shows which direction is good, with a shape for severity (a circle for an error, a triangle for a warning) and how long ago it was first detected. Where the rule that fired has a normal range, the row draws the reading against it: the usual range as a shaded band, the reading as a dot, **Below normal** or **Above normal** in words, and the figures under it (**19 in 24h**, **usual 41–77**). A metric's usual range is the counts its own rule would not have fired on; a late nightly report is shown against the hours the rule allows; a GA4 quota against the share below which the rule fires. A rule with no range (a failed fetch, a sitemap check) has none drawn. The statistics are under **Evidence** in the expanded row, and a condition checked on several nights is drawn as one bar per night against its usual level. When an outcome check's verdict fires, **Watched change** names what it watched; a task there is a link to its page.
 
@@ -48,7 +48,7 @@ Each action is on the row it applies to. On a computer with a mouse, **Snooze** 
 - **Tune** adjusts the rule that fired it. Tuning opens the same two settings as **Settings** > **Alert rules** (**Anomaly sensitivity** and **Longest window**), with a replay of what the new value would have fired.
 - **File task**, in the opened row, files a task about the condition; the alert stays open until the condition clears.
 - **Open** the asset, from the opened row or from the asset's heading.
-- The filters narrow the list by asset, severity and kind.
+- The filters narrow the list by product, severity and kind.
 
 A metric is tested against the mean of its four matching prior weekdays, so a Saturday is compared with Saturdays. A metric averaging 4.6 or more a day is tested one day at a time; a quieter one is tested over the fewest whole days in which a run of zeros could fire, up to **Longest window**, against four earlier windows of the same length. It fires only when the count is improbable against that baseline. A new metric raises no alert until four matching weekdays exist, which takes at least 28 days. An alert that persists stays one alert; a new reading resolves the previous open alert for that metric before the new day is tested.
 

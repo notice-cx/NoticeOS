@@ -95,7 +95,7 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
         ) : null}
       </div>
       {sites.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No assets yet</p>
+        <p className="text-sm text-muted-foreground">No products yet</p>
       ) : (
         <ul aria-labelledby={headingId} className="overflow-hidden rounded-xl border border-border">
           {sites.map((site) => {

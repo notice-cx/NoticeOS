@@ -546,7 +546,7 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(initial);
   await page.getByRole('button', { name: `Move ${first.displayName} down`, exact: true }).click();
   await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(reordered);
-  await page.locator('[data-sonner-toast]').filter({ hasText: 'Asset order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(initial);
   await page.getByRole('button', { name: `Move ${first.displayName} down`, exact: true }).click();
   await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(reordered);
@@ -572,8 +572,8 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   const changed = await request.patch(`/api/assets/${initial[2]}/order`, { data: { to: initial[0] } });
   expect(changed.ok()).toBe(true);
   const latest = ((await changed.json()).order as string[]).filter(id => initial.includes(id));
-  await page.locator('[data-sonner-toast]').filter({ hasText: 'Asset order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('Asset order changed elsewhere. Refresh before moving again.', { exact: true })).toBeVisible();
+  await page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByText('Product order changed elsewhere. Refresh before moving again.', { exact: true })).toBeVisible();
   await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(latest);
   expect((await (await request.get('/api/wall')).json()).assets.map((asset: { id: string }) => asset.id)).toEqual(latest);
 });
@@ -624,7 +624,7 @@ test('Arrange on the Assets page drags an asset to the top and switches one off 
     }
   }
   await expect.poll(arranged).toEqual(reordered);
-  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Asset order saved' }).last()).toBeVisible();
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' }).last()).toBeVisible();
 
   // One switch takes the first site off the TV, saved with its own Undo.
   await page.getByRole('switch', { name: `TV for ${first.displayName}`, exact: true }).click();
@@ -835,7 +835,7 @@ test("an empty installation's Wall is calm: the clock, no alarms, and a quiet li
     await wallAt(page, [width, height]);
     await expect(page.locator("[data-wall-strip]")).toBeVisible();
     await expect(page.locator("[data-system-state]")).toHaveCount(0);
-    await expect(page.locator('[data-wall-sites="none"]')).toHaveText("No assets yet");
+    await expect(page.locator('[data-wall-sites="none"]')).toHaveText("No products yet");
     await expect(page.locator("[data-wall-work]")).toContainText("Tasks unknown");
     await expect(page.locator("[data-wall-needs]")).toContainText("Task status unavailable");
     await expect(page.locator("[data-wall-needs]")).not.toContainText("Nothing needs attention");
@@ -2166,7 +2166,7 @@ test("empty install → saved asset → fake connection and mapping → real met
   await expect(matched.locator("[data-site-detail]")).toHaveText(JOURNEY_SITE);
   await expect(panel.locator('[data-other-site="https://blog.journey.example/"]')).toContainText("Not verified");
   const startButton = panel.getByRole("button", { name: /^Start collecting/ });
-  await expect(startButton).toHaveText("Start collecting · 1 asset");
+  await expect(startButton).toHaveText("Start collecting · 1 product");
   await expect(startButton).toBeFocused();
   const connected = await (await page.request.get("/__journey/status")).json();
   expect(connected.connected).toBe(true);
@@ -3686,7 +3686,7 @@ test("each main address loads its own screen and no other", { tag: DEV_SERVER },
   // The synthetic store is empty, so the asset page answers with its own
   // not-found state — which is the asset page's code, loaded and drawing.
   const asset = await openAndList(page, "/assets/plume.example", async (p) => {
-    await expect(p.getByText("No such asset", { exact: true })).toBeVisible();
+    await expect(p.getByText("Product not found", { exact: true })).toBeVisible();
   });
   expect(asset.screens).toEqual(["components/AppShell", "routes/AssetDetailRoute"]);
   // …and none of its tabs' code but the one it was about to show, and no
@@ -3737,7 +3737,7 @@ test("navigation tabs stay readable and contained while moving keyboard focus", 
   await addAssetByApi(page);
   const base = `/assets/${JOURNEY_ASSET}`;
   await page.goto(base);
-  const list = page.getByRole("tablist", { name: "Asset sections" });
+  const list = page.getByRole("tablist", { name: "Product sections" });
   const overview = list.getByRole("tab", { name: "Overview", exact: true });
   await expect(overview).toHaveAttribute("aria-selected", "true");
   const tabs = list.getByRole("tab");
@@ -3826,9 +3826,9 @@ test("an asset's tabs fetch their code when opened, and the palette on its first
 
   // The very first ⌘K opens the palette; its code arrives then.
   await page.keyboard.press("ControlOrMeta+k");
-  const palette = page.getByRole("dialog", { name: "Search pages and assets" });
+  const palette = page.getByRole("dialog", { name: "Search pages and products" });
   await expect(palette).toBeVisible();
-  await expect(palette.getByPlaceholder("Search pages and assets…")).toBeFocused();
+  await expect(palette.getByPlaceholder("Search pages and products…")).toBeFocused();
   expect([...parts].sort()).toEqual(["components/CommandPalette", "npm:cmdk", "routes/asset-detail/GrowthTab"]);
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
@@ -4088,14 +4088,14 @@ test("Settings stays within reach while the portfolio navigation scrolls", { tag
     await expect(opener).toBeFocused();
     await opener.click();
     await dialog.getByRole("button", { name: /Search/ }).click();
-    await expect(page.getByRole("dialog", { name: "Search pages and assets" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Search pages and products" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(opener).toBeFocused();
     await opener.click();
   } else {
     const search = page.locator("[data-app-sidebar]").getByRole("button", { name: /^Search/u });
     await keyboardActivate(page, search);
-    await expect(page.getByRole("dialog", { name: "Search pages and assets" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Search pages and products" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(search).toBeFocused();
   }

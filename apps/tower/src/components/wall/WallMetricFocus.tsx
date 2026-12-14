@@ -41,6 +41,6 @@ export function WallMetricFocus({ widget, metricEditing, onBack, onAsset, tileTr
       <WallCanvas {...canvas} layout={{ version: 1, ...(tileTransparency !== undefined ? { tileTransparency } : {}), ...(tileSurfaces !== undefined ? { tileSurfaces } : {}), rows: [{ id: "focused-row", height: "auto", widgets: [{ ...widget, width: 1, settings: { ...widget.settings, metrics: wallMetricTiles(widget) } }] }] }} metricEditing={{ ...metricEditing, focusAssetId: selectedAsset?.id }} />
     </div>
     </div>
-    <p className="text-xs text-muted-foreground">{widget.type === "sites" ? "One arrangement for every asset. Each row keeps its own values." : "The same tiles appear on the Wall."} Drag tiles to reorder, or use Move left and Move right.</p>
+    <p className="text-xs text-muted-foreground">{widget.type === "sites" ? "One arrangement for every product. Each row keeps its own values." : "The same tiles appear on the Wall."} Drag tiles to reorder, or use Move left and Move right.</p>
   </section>;
 }
