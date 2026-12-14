@@ -1,6 +1,6 @@
 ---
 title: "Workflows"
-description: "What NoticeOS runs on its own for your assets and your work, when each one runs next, and how its runs went."
+description: "What Notice runs on its own for your assets and your work, when each one runs next, and how its runs went."
 ---
 
 # Workflows
@@ -48,11 +48,19 @@ A count under the list shows how many of the installed workflows are listed.
 ## States and labels
 
 - **Succeeded**, **Failed**, **Running**, **Skipped** (it ran and had nothing to do), **Paused** (its schedule is off), **No runs** (it has never run) and **Awaiting approval**.
-- **Unknown** means NoticeOS cannot confirm the state: the scheduler has not reported recently, or the run history could not be read. It counts as needing your attention, because NoticeOS never treats an unconfirmed state as fine.
+- **Unknown** means Notice cannot confirm the state: the scheduler has not reported recently, or the run history could not be read. It counts as needing your attention, because Notice never treats an unconfirmed state as fine.
 - A banner over the list shows why a state is unconfirmed, such as **Live operation is unconfirmed. The scheduler has not reported recently.**, with **Check system health**.
 - **Next run** shows **Unconfirmed** when the scheduler has not confirmed the schedule, **No upcoming run** when the workflow is paused, and **Saved change pending** when a schedule you saved has not reached the scheduler yet.
 - **No workflows run here yet.** means none is installed; **No workflows match these filters.** means your filters hide them.
 - **This run is not in the retained execution history.** means a link pointed to a run old enough to have been dropped from the page's history.
+
+## Portfolio briefing
+
+On a standalone installation, open **Workflows** > **Portfolio briefing** > **View latest briefing**. Reading a saved briefing makes no model request. Choose **Back to Home** to return to your decisions.
+
+The briefing shows up to three findings, one at a time. **Next** shows the suggested action. Open **Details** to see the evidence and reasoning. Select a dot to pause on a finding.
+
+Choose **Refresh AI insights** to request new findings using the model connected on **Integrations**. If needed, choose **Connect a model** first. A remote provider may charge for a refresh. The model can return no findings if the evidence is insufficient. A failed refresh leaves the last useful findings visible with a warning.
 
 ## Weekly search review
 

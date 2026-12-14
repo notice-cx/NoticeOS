@@ -1,4 +1,8 @@
-# NoticeOS Workflows
+---
+title: "Notice Workflows"
+---
+
+# Notice Workflows {#noticeos-workflows}
 
 ## Product decision
 

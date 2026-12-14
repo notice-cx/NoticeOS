@@ -1,6 +1,6 @@
 ---
 title: "Daily operations"
-description: "Check, read, restart and update a running NoticeOS installation with its own commands, from a checkout or through its folder's launcher."
+description: "Check, read, restart and update a running Notice installation with its own commands, from a checkout or through its folder's launcher."
 ---
 
 # Daily operations

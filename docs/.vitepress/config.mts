@@ -5,13 +5,13 @@ import { defineConfig } from 'vitepress';
 import llmstxt, { copyOrDownloadAsMarkdownButtons } from 'vitepress-plugin-llms';
 
 // The documentation site: the guides, screens and operations pages for the
-// person who runs NoticeOS, and the numbered design library beside them. It is served
+// person who runs Notice, and the numbered design library beside them. It is served
 // at the root of its own domain; `DOCS_BASE` and `DOCS_SITE` serve a copy elsewhere.
 
 const repo = 'https://github.com/notice-cx/NoticeOS';
-const base = process.env.DOCS_BASE ?? '/';
-// Where the site is served, for the sitemap and llms.txt links.
-const site = process.env.DOCS_SITE ?? 'https://docs.notice.cx/';
+// The sitemap needs the full URL. The llms plugin adds VitePress's base to the origin itself.
+const site = new URL(process.env.DOCS_SITE ?? 'https://docs.notice.cx/');
+const base = (process.env.DOCS_BASE ?? site.pathname).replace(/\/?$/u, '/');
 const docsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // The design library's sidebar is its index table in README.md, so the two cannot disagree.
@@ -41,10 +41,10 @@ function linksOutOfSite(md: { core: { ruler: { push(name: string, rule: (state: 
 type Token = { type: string; children: Token[] | null; attrGet(name: string): string | null; attrSet(name: string, value: string): void };
 
 export default defineConfig({
-  title: 'NoticeOS',
-  description: 'Install, use and operate NoticeOS: your startup, in clear view.',
+  title: 'Notice',
+  description: 'Install and use Notice, a Product Harness for running your products with AI agents.',
   base,
-  sitemap: { hostname: site },
+  sitemap: { hostname: new URL(base, site).href },
   lang: 'en-US',
   cleanUrls: true,
   lastUpdated: true,
@@ -56,11 +56,12 @@ export default defineConfig({
     ['link', { rel: 'icon', href: `${base}favicon.svg` }],
     ['link', { rel: 'alternate', type: 'text/markdown', href: `${base}llms.txt`, title: 'llms.txt' }],
   ],
-  // Every page has a Markdown twin beside its HTML (the llms plugin writes it);
-  // say so in the head, where an agent looks first.
-  transformHead: ({ pageData }) => [
-    ['link', { rel: 'alternate', type: 'text/markdown', href: `${base}${pageData.relativePath.replace(/index\.md$/u, 'index.md')}` }],
-  ],
+  // The llms plugin uses the home page for llms.txt and writes each section index as <section>.md.
+  transformHead: ({ pageData: { relativePath } }) => {
+    if (relativePath === 'index.md' || relativePath === '404.md') return [];
+    const markdown = relativePath.replace(/\/index\.md$/u, '.md');
+    return [['link', { rel: 'alternate', type: 'text/markdown', href: `${base}${markdown}` }]];
+  },
   markdown: {
     config(md) {
       md.use(copyOrDownloadAsMarkdownButtons);
@@ -68,7 +69,7 @@ export default defineConfig({
     },
   },
   vite: {
-    plugins: [llmstxt({ domain: site.replace(/\/$/u, ''), title: 'NoticeOS', description: 'Install, use and operate NoticeOS, the self-hosted app that shows traffic, revenue, costs, alerts and work for your websites and software products in one place.' })],
+    plugins: [llmstxt({ domain: site.origin, title: 'Notice', description: 'Install the self-hosted Notice Product Harness, connect your products and agents, and check the results of a release.' })],
   },
   themeConfig: {
     siteTitle: false,
@@ -86,7 +87,7 @@ export default defineConfig({
       {
         text: 'Start',
         items: [
-          { text: 'What NoticeOS is', link: '/start/what-is-noticeos' },
+          { text: 'What is Notice?', link: '/start/what-is-noticeos' },
           { text: 'Install in five minutes', link: '/start/quickstart' },
           { text: 'Install with Docker', link: '/start/install-with-docker' },
           { text: 'Install from source', link: '/start/install-from-source' },
@@ -142,7 +143,7 @@ export default defineConfig({
       {
         text: 'Concepts',
         items: [
-          { text: 'How NoticeOS works', link: '/concepts/how-noticeos-thinks' },
+          { text: 'How Notice works', link: '/concepts/how-noticeos-thinks' },
           { text: 'Alerts', link: '/concepts/alerts' },
           { text: 'Attribution and measurement', link: '/concepts/attribution-and-measurement' },
           { text: 'Tasks and agents', link: '/concepts/tasks-and-agents' },

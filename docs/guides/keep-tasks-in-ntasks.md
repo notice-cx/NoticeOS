@@ -18,7 +18,7 @@ A new installation from `pnpm os:setup` has no task service; setup takes no Ntas
 
 - each **Tasks** page shows **Connect Ntasks**, and **Go to Task projects →** opens **Settings** > **Task projects**;
 - the runner files no task snapshot, no panel review and no outcome review;
-- NoticeOS's MCP server lists no task tools, and its instructions and its `get_task_guide` name **Settings** > **Task projects**;
+- Notice's MCP server lists no task tools, and its instructions and its `get_task_guide` name **Settings** > **Task projects**;
 - the nightly backup holds no tasks.
 
 ## Before you begin
@@ -44,7 +44,7 @@ The Notice server (`pnpm os:mcp` or the Tower's `/api/mcp`) provides reports. It
 claude mcp add --scope user --transport http ntasks https://ntasks.example.com/api/mcp
 ```
 
-On first use, a person must allow the agent in Ntasks. NoticeOS's server keeps its asset report, panel and journey tools; its instructions and its `get_task_guide` name the Ntasks endpoint, and a task tool an agent listed before the switch is refused with the same address.
+On first use, a person must allow the agent in Ntasks. Notice's server keeps its asset report, panel and journey tools; its instructions and its `get_task_guide` name the Ntasks endpoint, and a task tool an agent listed before the switch is refused with the same address.
 
 ## Who Ntasks records
 
@@ -84,9 +84,9 @@ The copies are kept under `.local/task-cache` in the installation's home folder.
 
 While Ntasks is connected, the nightly backup and `pnpm os:backup` export the connected Ntasks workspace and keep it in the backup set as `ntasks-tasks.json` (`ntasks/backup.json` in a set saved before that name). The set's `RESTORE.md` and the backup report list the rows of each table.
 
-NoticeOS requests `ntasks-backup-v3` on every page so the backup includes Goals, Projects and their links. It uses an older format only when an older server explicitly rejects the format parameter or value on the first request. The set's `RESTORE.md` names the format it received.
+Notice requests `ntasks-backup-v3` on every page so the backup includes Goals, Projects and their links. It uses an older format only when an older server explicitly rejects the format parameter or value on the first request. The set's `RESTORE.md` names the format it received.
 
-If **Task hub** fails, NoticeOS saves no new local set and copies nothing to the sync folder. This happens when any of the following conditions applies.
+If **Task hub** fails, Notice saves no new local set and copies nothing to the sync folder. This happens when any of the following conditions applies.
 
 - Ntasks does not answer.
 - Ntasks requires a newer backup format or the export omits a required table.

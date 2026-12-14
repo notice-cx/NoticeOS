@@ -7,7 +7,8 @@ description: "Where to find traffic, revenue, delivery and reliability reports a
 
 | What you want to know | Where to look |
 |---|---|
-| What needs attention today? | **Home** shows portfolio totals, open problems and decisions. Open a result for its details. |
+| What needs attention today? | **Home** leads with the most urgent problem or decision. Open the request to review it. |
+| What changed since yesterday? | On **Home**, choose **Recent activity** for the last 24 hours, visitor counts and agent work. |
 | How are people finding and using an asset? | Open the asset in **Portfolio**. **Growth** shows traffic, **Search** shows search performance and **Journeys** shows the steps people complete. |
 | What did we earn and spend? | Open **Money** for the portfolio or an asset’s **Money** tab for that asset. |
 | What shipped and what is waiting? | **Tasks** lists work and decisions. **Agents** shows who delivered it. **Workflows** records automated work. |

@@ -116,7 +116,7 @@ If you leave the page with unsaved changes, you are asked to confirm first.
 The Wall has a fixed height and nobody at the TV can scroll, so check that the layout does not grow taller than the screen. The editor checks the TV as you work and shows a caution chip when a layout would not fit, such as **This layout runs 40 px past the TV.**
 
 1. When the chip appears, make a widget's height **Fill the rest**, give a stacked widget a share of its column, narrow a widget, or remove one.
-2. If you run NoticeOS from source, run `pnpm audit:wall-fit` after adding assets or widgets. It measures the live Wall at the TV's size and reports anything that does not fit, including text that overflows its box.
+2. If you run Notice from source, run `pnpm audit:wall-fit` after adding assets or widgets. It measures the live Wall at the TV's size and reports anything that does not fit, including text that overflows its box.
 
 ::: tip
 On a landscape laptop the Wall shows the TV's layout scaled down; on a portrait tablet or a phone the widgets are stacked in one column. The editor sets the layout for the TV, and the other screens are derived from it. On a phone the copy of the TV screen is too small to drag on: select a section and use **Row settings** for its **Move** menu and sizes. Use **Focus on row** for tile settings; the tiles scroll horizontally inside the preview.

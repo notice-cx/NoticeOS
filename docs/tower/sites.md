@@ -5,7 +5,7 @@ description: "Which assets need your attention, and one asset's own page: its st
 
 # Portfolio
 
-An **asset** is one website or product you added to NoticeOS. The **Assets** tab in **Portfolio** compares them side by side. Select an asset's name to open its own page. Use the [**Money** tab](financials.md) for the portfolio's revenue, costs and net.
+An **asset** is one website or product you added to Notice. The **Assets** tab in **Portfolio** compares them side by side. Select an asset's name to open its own page. Use the [**Money** tab](financials.md) for the portfolio's revenue, costs and net.
 
 The Portfolio page shows which assets need your attention.
 
@@ -45,11 +45,11 @@ The page lists the assets whose **Home and Portfolio** switch is on. The summary
 - **Tasks**: how many open tasks the asset's project has and how many wait on you, with **Decide** and **Open in Tasks**, which open the Tasks board on that project. See [Tasks](/tower/tasks).
 - **Activity**: the last 90 days of changes and bets on one timeline, a bet marked where it was registered and again where its verdict was recorded. A mark whose record names a task opens that task's page: a change by the task id it records, a bet by the task it watches, a verdict by its readback task. Under it, the **Timeline** of recorded changes and the bets still being measured; a task id a change or a bet records is a link to the task's page. Under the timeline, the line for the asset's weekly review ends with the review task's id, a link to its page.
 - **Data sources** shows one row per source, with its current status and available action. A source's info button shows details such as historical gaps or when uptime was checked. **More sources** lists other connections, including revenue. **Asset health** shows the asset's daily checks for its home page, crawler access, sitemap, security headers and page speed.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Asset type** and **Asset id**, then **Icons**: what NoticeOS found the last time it read the asset's home page (**Icons declared**, **Nothing declared**, **Page unreachable** or **Not read yet**), when that was, such as **Read 2h ago**, and **Read again**. Under them, **Light icon** and **Dark icon** each show one icon on a white square and on a black square, its address, and a field for an address of your own. An asset with no domain, a retired asset and the System have no **Icons**: the daily read does not cover them. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange the assets**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Asset type** and **Asset id**, then **Icons**: what Notice found the last time it read the asset's home page (**Icons declared**, **Nothing declared**, **Page unreachable** or **Not read yet**), when that was, such as **Read 2h ago**, and **Read again**. Under them, **Light icon** and **Dark icon** each show one icon on a white square and on a black square, its address, and a field for an address of your own. An asset with no domain, a retired asset and the System have no **Icons**: the daily read does not cover them. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange the assets**, which opens Arrange.
 
 ## The Health tab
 
-The **Health** tab shows the same five facts as the dots in Home's **Asset health** and on the TV, as one row of five buttons. Each button shows the fact's name, its word in large type, its problem when it has one, and **as of** the date of the reading behind it. The word is red when the asset is down, amber when the fact is worth a look and grey when it is fine; a fact that is not measured yet has a dashed border.
+The **Health** tab shows the same five facts as the dots in **Asset health** on the TV, as one row of five buttons. Each button shows the fact's name, its word in large type, its problem when it has one, and **as of** the date of the reading behind it. The word is red when the asset is down, amber when the fact is worth a look and grey when it is fine; a fact that is not measured yet has a dashed border.
 
 ![The Health tab of Pinwell in the synthetic demo: five buttons, Up, Speed Slow for 1 in 4 visitors, Errors Some with 122 people who hit an error, Search Steady and Code Steady, then one panel per fact with the readings behind it.](../images/tower-site-health.webp)
 
@@ -97,7 +97,7 @@ Each asset has three switches:
 
 | Switch | When it is on, the asset shows |
 |---|---|
-| **Home and Portfolio** | as a row on Home (the data sources grid, the assets and the last 24 hours) and on the Portfolio page |
+| **Home and Portfolio** | as a row on Home, in **Recent activity** and on the Portfolio page |
 | **TV** | in asset rows and counts on the TV |
 | **Work in TV Portfolio** | as a Work tile in the asset’s TV Portfolio row, when its **TV** switch is on |
 
@@ -119,7 +119,7 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 - With no assets the page shows **No assets yet**; with one, it is that asset's row.
 - **2 hidden** beside the count is how many assets have their **Home and Portfolio** switch off. **Every asset is hidden** means every asset's switch is off.
 - An asset with no numbers yet opens on **Data sources** instead of an empty Overview.
-- When **Read again** reads nothing, the line beside it says why: **Schedule paused** (the **Search accessibility checks** job is paused on **Settings**), **Not read for this asset** (the asset was retired after the page opened), **Needs a database update** (the store has no table for icon reads yet), **No network · nothing read** (NoticeOS itself could not reach the network) or **Read failed · try again**.
+- When **Read again** reads nothing, the line beside it says why: **Schedule paused** (the **Search accessibility checks** job is paused on **Settings**), **Not read for this asset** (the asset was retired after the page opened), **Needs a database update** (the store has no table for icon reads yet), **No network · nothing read** (Notice itself could not reach the network) or **Read failed · try again**.
 - **Page unreachable** keeps the icons from the last read that reached the page.
 - A **hollow point** is a day still being counted; it fills in once the day is complete.
 - A **dashed line** is a projection or last week's comparison, never a measurement.

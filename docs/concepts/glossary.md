@@ -1,11 +1,11 @@
 ---
 title: "Glossary"
-description: "The words you meet on NoticeOS screens and in these docs, each in a sentence or two."
+description: "The words you meet on Notice screens and in these docs, each in a sentence or two."
 ---
 
 # Glossary
 
-This page defines the words used on NoticeOS screens and in these docs, so other pages do not have to define them again.
+This page defines the words used on Notice screens and in these docs, so other pages do not have to define them again.
 
 **Agent**
 : An AI coding agent, such as Claude Code, connected to your installation. It reads and works the same tasks you see and reads asset reports; approving work stays with you. See [Connect an agent](/guides/connect-an-agent).
@@ -38,10 +38,10 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : An event you log on an asset's Activity tab: a deploy, a config change, an incident, a model change, an autonomy change, or something external like a search engine update. Changes are what outcome checks attach to.
 
 **Checkout**
-: A copy of a code repository on your machine, made with `git clone`. You need NoticeOS's own checkout only to install from source or work on NoticeOS; an asset's checkout is where people and agents work on that asset's code.
+: A copy of a code repository on your machine, made with `git clone`. You need a checkout of Notice only to install from source or work on Notice; an asset's checkout is where people and agents work on that asset's code.
 
 **Cohort**
-: A group of comparable pages treated as one unit so a change to the group can be compared with a group like it. NoticeOS does not assign cohorts today.
+: A group of comparable pages treated as one unit so a change to the group can be compared with a group like it. Notice does not assign cohorts today.
 
 **Connect (an agent)**
 : The page where you allow an AI agent to read tasks and asset reports and to work tasks in your workspaces. Your own role still limits it.
@@ -50,7 +50,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : An outcome check verdict: the data was not enough to reach a result. It never means the change did nothing.
 
 **Data source**
-: Something NoticeOS collects about an asset: Google Analytics, Search Console, Bing, an ad network, or the asset's own nightly report. Listed on an asset's Data sources tab.
+: Something Notice collects about an asset: Google Analytics, Search Console, Bing, an ad network, or the asset's own nightly report. Listed on an asset's Data sources tab.
 
 **Decline confirmed**
 : An outcome check verdict: the decline threshold was met. It raises a warning alert.
@@ -74,7 +74,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : An outcome check verdict: the improvement threshold was met. It raises an opportunity alert.
 
 **Installation**
-: One running copy of NoticeOS, on your machine or server, with its own data and settings. Setup makes a new one; nothing is shared between two installations.
+: One running copy of Notice, on your machine or server, with its own data and settings. Setup makes a new one; nothing is shared between two installations.
 
 **Installation folder**
 : The folder setup makes for an installation, `~/noticeos` by default. It holds the installation's settings, its secrets and its launcher.
@@ -95,7 +95,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : An asset's stage: Onboarding before collection has recorded data, then Live. Pre-launch and Retired record explicit launch-hold and archive decisions. Active stages are computed from stored collection history.
 
 **MCP**
-: The Model Context Protocol, an open standard that lets an AI agent use a service's tools. The Tower serves NoticeOS's tools at `/api/mcp`.
+: The Model Context Protocol, an open standard that lets an AI agent use a service's tools. The Tower serves Notice's tools at `/api/mcp`.
 
 **Measurement window**
 : The baseline days plus the check days of an outcome check. The surfaces it measures should stay unchanged while it is open.
@@ -116,7 +116,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : The TV widget that shows how many decisions wait on you, the first of them, and what the agents hold now. On the Tasks page, the ready tasks with nothing blocking them are listed under **Agents, next up**; an agent asking for ready work gets the same list.
 
 **Nightly report**
-: The counts an asset's own servers recorded, sent to NoticeOS once a day. An asset never queries outside analytics about itself.
+: The counts an asset's own servers recorded, sent to Notice once a day. An asset never queries outside analytics about itself.
 
 **No clear change**
 : An outcome check verdict: neither threshold was met, or none was set. The numbers are shown.
@@ -128,7 +128,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : An alert kind for good news that may deserve action.
 
 **Outcome check**
-: A comparison you register before the numbers exist: a change, a metric, a scope, a baseline, check days and thresholds. NoticeOS reads it on the check days and closes it with a verdict. See [Attribution and measurement](/concepts/attribution-and-measurement).
+: A comparison you register before the numbers exist: a change, a metric, a scope, a baseline, check days and thresholds. Notice reads it on the check days and closes it with a verdict. See [Attribution and measurement](/concepts/attribution-and-measurement).
 
 **Overview**
 : The first tab on an asset's page: the asset's main figures, a chart of the one you pick, its data sources and what needs your attention.
@@ -139,6 +139,9 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 **Portfolio**
 : All the assets in one installation, taken together.
 
+**Product Harness**
+: A way to connect your goals, product data and AI agents so they can identify useful work and check a release against your target. [What is Notice?](/start/what-is-noticeos) explains which parts you control.
+
 **Project**
 : One asset's task list, with its own short prefix on every task id. Added under Settings > Task projects.
 
@@ -146,7 +149,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : Marking an alert as fixed. The alert is settled.
 
 **Scheduled job**
-: Something NoticeOS runs on a timer: collecting reports, running outcome checks, filing review tasks. Shown on the Workflows page and under System health.
+: Something Notice runs on a timer: collecting reports, running outcome checks, filing review tasks. Shown on the Workflows page and under System health.
 
 **Scope**
 : What an outcome check measures: the whole asset, one search query, or one page.
@@ -176,10 +179,10 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : The installation's own database, in Postgres: every report, reading, ledger row and setting. It keeps history; nothing in it is truncated.
 
 **System**
-: The row for this installation's own NoticeOS, listed beside the assets: its scheduled jobs, backups and data spend, the shared costs no asset carries (**Overhead** on the Money page) and its own task project. Every page shows it as System, whatever name the store holds for it.
+: The row for this installation of Notice, listed beside the assets: its scheduled jobs, backups and data spend, the shared costs no asset carries (**Overhead** on the Money page) and its own task project. Every page shows it as System, whatever name the store holds for it.
 
 **System health**
-: The page that shows whether NoticeOS itself is working: each source's collection, the scheduled jobs, expiring credentials and data spend.
+: The page that shows whether Notice itself is working: each source's collection, the scheduled jobs, expiring credentials and data spend.
 
 **Task**
 : A piece of work on the shared board, for an asset or for the System, with status, owner, priority, blockers and the evidence that closed it. Closing a task records a decision, never a business result.
@@ -188,7 +191,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 : The percent change, in a stated direction, that an outcome check must reach to confirm an improvement or a decline.
 
 **Tower**
-: NoticeOS's web app: the pages with the sidebar, and the Wall. See [The Tower](/tower/).
+: Notice's web app: the pages with the sidebar, and the Wall. See [The Tower](/tower/).
 
 **Tune**
 : Changing one of the three alert settings from an alert, with a replay of what would have fired. A tuned alert stays open.
@@ -213,7 +216,7 @@ This page defines the words used on NoticeOS screens and in these docs, so other
 
 ## Related
 
-- [How NoticeOS works](/concepts/how-noticeos-thinks)
+- [How Notice works](/concepts/how-noticeos-thinks)
 - [Alerts](/concepts/alerts)
 - [Attribution and measurement](/concepts/attribution-and-measurement)
 - [Tasks and agents](/concepts/tasks-and-agents)

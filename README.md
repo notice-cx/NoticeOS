@@ -1,13 +1,17 @@
-# NoticeOS
+# Notice
+
+<a id="noticeos"></a>
 
 [![A sunlit desk beside a bay window overlooking the city and water.](docs/images/noticeos-bay-window.png)](https://www.notice.cx/bay-window.webp)
 
 <div align="center">
 
-## Your startup. In clear view.
+<a id="your-startup-in-clear-view"></a>
 
-**NoticeOS shows what your products earn, what broke and what to do next.**<br>
-A self-hosted app for your websites and software products, on your laptop, phone or TV.
+## Product Harness
+
+**Run your products with AI agents.**<br>
+Connect your goals and product data, see which decisions need you and check whether a release helped.
 
 [![CI](https://github.com/notice-cx/NoticeOS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/notice-cx/NoticeOS/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPLv3-blue.svg)](LICENSE)
@@ -17,6 +21,8 @@ A self-hosted app for your websites and software products, on your laptop, phone
 </div>
 
 ![The Tower's Home page on a desktop browser and on a phone, with the synthetic demo's assets: October's revenue against its projection, yesterday's revenue and visitors, the data sources by asset and the open problems.](docs/images/tower-devices.webp)
+
+*Some screenshots show an earlier release under the name NoticeOS.*
 
 - **Know what needs attention.** See collection failures, unusual traffic and missing evidence.
 - **See what makes money.** Compare recorded revenue and costs, with dates and coverage kept visible.
@@ -29,10 +35,10 @@ Missing data is shown as unknown, never as zero.
 
 ![Notice collects reports in Postgres and displays them in the Tower and Wall. Agents read reports through Notice and work on tasks through a separate Ntasks connection.](docs/images/noticeos-how-it-works.svg)
 
-NoticeOS runs on your own machine as one Docker Compose stack. It reads each
+Notice runs on your own machine as one Docker Compose stack. It reads each
 source on a schedule, receives the nightly report your own product sends,
 raises an alert when a day is unlikely to be normal, and keeps every row it
-stores. [How NoticeOS works](https://docs.notice.cx/concepts/how-noticeos-thinks)
+stores. [How Notice works](https://docs.notice.cx/concepts/how-noticeos-thinks)
 describes the loop that uses those readings.
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -82,7 +88,7 @@ the commands and updates.
 
 ## Run from source
 
-To work on NoticeOS or build its image yourself, the machine needs:
+To work on Notice or build its image yourself, the machine needs:
 
 | Requirement | Version or setup |
 | --- | --- |
@@ -123,7 +129,7 @@ and [bootstrap credential setup](docs/06-operations.md#bootstrap-secrets-vs-inte
 ## One shared place for work
 
 **[Ntasks](https://github.com/notice-cx/Ntasks) holds the tasks.** People and
-agents coordinate the same tasks across NoticeOS and the projects it manages,
+agents coordinate the same tasks across Notice and the projects it manages,
 with status, ownership, dependencies, approval gates and evidence. Connect an
 Ntasks in **Settings** > **Task projects**
 ([Keep tasks in Ntasks](docs/guides/keep-tasks-in-ntasks.md)). New installations

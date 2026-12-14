@@ -7,7 +7,7 @@ description: "Connect traffic, search, product and revenue sources once, match t
 
 This page shows how to connect and test a data source and start collecting from it for the assets it covers. It also lists what each status on screen means.
 
-A **data source** is a service that already holds numbers about your asset: Google Analytics for visitors, Search Console for search clicks, an ad network for revenue. You connect your account with each provider once, an **integration**, and NoticeOS then collects from it on a schedule, so the numbers arrive without manual work and appear on the asset's pages.
+A **data source** is a service that already holds numbers about your asset: Google Analytics for visitors, Search Console for search clicks, an ad network for revenue. You connect your account with each provider once, an **integration**, and Notice then collects from it on a schedule, so the numbers arrive without manual work and appear on the asset's pages.
 
 ## Before you begin
 

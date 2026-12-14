@@ -1,11 +1,15 @@
 ---
 title: "Upgrade"
-description: "Move an existing installation to newer NoticeOS code safely, apply database changes as a separate step, and go back if you need to."
+description: "Move an existing installation to newer Notice code safely, apply database changes as a separate step, and go back if you need to."
 ---
 
 # Upgrade
 
 Follow this page to move a running installation to a newer release without losing data.
+
+## Upgrading from NoticeOS
+
+Notice is the new product name. Keep your existing installation folder, settings and connections. Use the same `pnpm os:*` commands or `~/noticeos/noticeos` launcher. The `notice-cx/NoticeOS` repository, `@noticeos/*` packages, Docker image, `NOTICEOS_*` settings and `X-NoticeOS-Actor` header retain their names. Older links still work. Setup and recovery messages can still say `NoticeOS`.
 
 ## Before you begin
 

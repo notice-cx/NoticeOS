@@ -1,7 +1,7 @@
 # Design library
 
 This folder is the documentation site. The guides, screens and operations
-pages are for the person running NoticeOS; the numbered docs below are the
+pages are for the person running Notice; the numbered docs below are the
 design library: why the product works the way it does. Build the asset with `pnpm --filter @noticeos/docs dev`. Start with
 [00](00-objective-and-roi.md) (what the product is for) and
 [01](01-architecture.md) (how it is built).
@@ -14,7 +14,7 @@ design library: why the product works the way it does. Build the asset with `pnp
 | [03 — Attribution & evaluation](03-attribution.md) | Measurability tiers, cohort tests, holdouts, winner's-curse discipline |
 | [04 — Decision policy & context](04-decision-policy.md) | The scoring function, allocation, Goodhart guards, context packs |
 | [05 — Execution, autonomy & accountability](05-execution-and-accountability.md) | Evidence-based completion, the autonomy ladder, canary and revert, incidents |
-| [06 — Operations & self-observability](06-operations.md) | How NoticeOS monitors itself, budget caps, the kill switch, secrets, vendor failure |
+| [06 — Operations & self-observability](06-operations.md) | How Notice monitors itself, budget caps, the kill switch, secrets, vendor failure |
 | [07 — Roadmap](07-roadmap.md) | Phases with numeric exit criteria and standing kill criteria |
 | [08 — SEO/GEO signal reference](08-seo-geo-signals.md) | The search-signal families under the contract |
 | [09 — Onboarding an asset](09-onboarding-a-site.md) | What a new asset's report counts, what its signal panel tracks, what a deploy could break |

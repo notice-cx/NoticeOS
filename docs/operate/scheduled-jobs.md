@@ -1,6 +1,6 @@
 ---
 title: "Scheduled jobs"
-description: "What NoticeOS collects and checks on a schedule, where you change those schedules, and what happens after downtime."
+description: "What Notice collects and checks on a schedule, where you change those schedules, and what happens after downtime."
 ---
 
 # Scheduled jobs
@@ -26,7 +26,7 @@ Times are the product defaults, in UTC. Your installation shows the saved schedu
 | Data freshness checks | every hour | Flags an asset whose report is late or whose connection stopped |
 | Operator notification recovery | 5 past each hour | Retries pending notifications and recovers missed events; new conditions trigger delivery immediately |
 | Nightly reports | 02:30 | Collects the daily provider reports, including Bing Webmaster |
-| NoticeOS report | 03:00 | The installation's own report about itself |
+| Notice report | 03:00 | The installation's own report about itself |
 | Outcome checks | 03:30 | Reads the follow-up window of each shipped change |
 | Search accessibility checks | 04:00 | Robots, sitemap, indexing and security-header checks, and a read of the light and dark icons each asset's home page declares |
 | Backups | 04:00 | The nightly backup; see [Backups and restore](/operate/backups-and-restore) |
@@ -77,7 +77,7 @@ A paused job does not run on its schedule, is not caught up after downtime, and 
 2. Select the job, then **Run now**. The action is available when the installation's runner supports that job and its schedule is enabled.
 3. Review the result and the selected execution. The history marks the run **Manual** and shows its stages, including why work was skipped or failed.
 
-Manual runs use the same job as scheduled runs and do not change the next scheduled time. A job already running cannot start a second time. Provider limits, budgets and freshness checks still apply, so a job may have nothing new to collect. Portfolio briefing runs only on request, including from **Refresh AI insights** on Home. Remote model providers may charge for generation; search-data collection uses the configured budget.
+Manual runs use the same job as scheduled runs and do not change the next scheduled time. A job already running cannot start a second time. Provider limits, budgets and freshness checks still apply, so a job may have nothing new to collect. On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-briefing) runs only on request. **View latest briefing** opens the saved results. **Refresh AI insights** requests a new briefing and may incur provider charges. Search data collection uses the configured budget.
 
 Backups use the installation's existing backup worker and retention settings. A deployment without manual execution support shows a disabled action with its reason.
 

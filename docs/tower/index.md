@@ -9,7 +9,7 @@ This page introduces the Tower: what it is, how to open it, and where to find ea
 
 ## What the Tower is
 
-The **Tower** is NoticeOS's web app: the screens you open in a browser to see how your assets are doing and to act on them. Once an installation is running, it is at the address setup printed, `http://127.0.0.1:5173/` by default. It works on a laptop, a phone and a TV.
+The **Tower** is Notice's web app: the screens you open in a browser to see how your assets are doing and to act on them. Once an installation is running, it is at the address setup printed, `http://127.0.0.1:5173/` by default. It works on a laptop, a phone and a TV.
 
 It has two parts:
 
@@ -26,13 +26,13 @@ On desktop, **Collapse sidebar** gives reports more room. Hover or focus an icon
 
 | Page | What it shows |
 |---|---|
-| [Home](/tower/home) | How the business is doing, what is broken and what needs your attention. The Tower opens here. |
+| [Home](/tower/home) | Your most urgent problem or decision, then weekly priorities and revenue. Open **Recent activity** for visits, agent work and the last 24 hours. |
 | [Portfolio](/tower/sites) | **Assets** compares your assets. [**Money**](/tower/financials) shows their combined revenue, costs and net, including shared costs. |
 | [Alerts](/tower/alerts) | What needs attention right now, and how serious it is. |
 | [Tasks](/tower/tasks) | How big the work queue is, and which tasks in it are waiting for you. |
 | [Workflows](/tower/workflows) | Analysis runbooks and their results. |
 | [Agents](/tower/agents) | What your agents did and how fast they closed tasks. |
-| [System health](/tower/health) | Whether NoticeOS itself is working: each source's collection, the scheduled jobs, expiring credentials and data spend. |
+| [System health](/tower/health) | Whether Notice itself is working: each source's collection, the scheduled jobs, expiring credentials and data spend. |
 | [Integrations](/tower/integrations) | Which provider accounts are connected, and how to connect another. |
 | [Settings](/tower/settings) | The settings that apply to the whole installation. |
 
@@ -46,7 +46,7 @@ An **asset** is one website or product you added. Its name on Home or Portfolio 
 
 Every page starts with a one-line summary, such as **2 open alerts, both warnings**, and the detail follows. A few marks mean the same thing on every page:
 
-- **unknown**, or a dash you can hover for the reason: there is not enough data for a figure. NoticeOS never shows a missing number as zero.
+- **unknown**, or a dash you can hover for the reason: there is not enough data for a figure. Notice never shows a missing number as zero.
 - A **hollow point**: a day still being counted.
 - **est.**: an estimate not yet matched to a payment or receipt.
 - A **dashed line**: a projection or a comparison, never a measurement.
@@ -61,6 +61,6 @@ In a customer workspace, open **Account** in the sidebar or the phone header. **
 
 ## Related
 
-- [What is NoticeOS](/start/what-is-noticeos)
-- [How NoticeOS works](/concepts/how-noticeos-thinks)
+- [What is Notice?](/start/what-is-noticeos)
+- [How Notice works](/concepts/how-noticeos-thinks)
 - [Glossary](/concepts/glossary)

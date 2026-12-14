@@ -1,12 +1,12 @@
 ---
 layout: home
-title: NoticeOS documentation
-description: Install, use and operate NoticeOS, a self-hosted app that shows traffic, revenue, costs, alerts and work for your websites and software products in one place.
+title: Notice documentation
+description: Install the self-hosted Notice Product Harness, connect your products and agents, and check the results of a release.
 
 hero:
-  name: NoticeOS
-  text: Your startup. In clear view.
-  tagline: A self-hosted app that shows traffic, revenue, costs, alerts and work in one place, on your laptop, phone or TV.
+  name: Notice
+  text: Product Harness
+  tagline: Connect your products and AI agents. See what needs your decision and check whether a change helped.
   image:
     light: /notice-mark.svg
     dark: /notice-mark-light.svg
@@ -16,33 +16,33 @@ hero:
       text: Install in five minutes
       link: /start/quickstart
     - theme: alt
-      text: What NoticeOS is
+      text: What is Notice?
       link: /start/what-is-noticeos
     - theme: alt
       text: GitHub
       link: https://github.com/notice-cx/NoticeOS
 
 features:
-  - title: Know what needs attention
-    details: Collection failures, unusual traffic and missing evidence are raised as alerts with a severity and a kind. Missing data stays unknown; it is never shown as zero.
-    link: /tower/alerts
-    linkText: Alerts
+  - title: Decide what's next
+    details: Start on Home to see the most urgent problem or decision across your products.
+    link: /tower/home
+    linkText: Home
   - title: See what makes money
-    details: Recorded revenue and costs side by side, with dates and coverage kept visible, per asset and for the whole portfolio.
+    details: Compare revenue and costs for each product. See which dates the figures cover.
     link: /tower/financials
     linkText: Money
   - title: Keep work moving
     details: Connect Ntasks to share tasks, decisions and evidence with your agents.
     link: /tower/tasks
     linkText: Tasks
-  - title: Check what changed
-    details: Shipping a change does not show that it worked. Open a measurement window, wait, and read what actually happened.
+  - title: Check the result
+    details: Choose a target and a date for a follow-up check. Compare the result with what you expected.
     link: /concepts/attribution-and-measurement
     linkText: Attribution
 ---
 
-## How NoticeOS works
+## How Notice works {#how-noticeos-works}
 
 ![Notice collects reports in Postgres and displays them in the Tower and Wall. Agents read reports through Notice and work on tasks through a separate Ntasks connection.](./images/noticeos-how-it-works.svg)
 
-Every reading is stored by asset and by day. A day a source has not reported stays unknown and is never counted as zero. [How NoticeOS works](/concepts/how-noticeos-thinks) describes the loop that uses these readings.
+Every reading is stored by asset and by day. A day a source has not reported stays unknown and is never counted as zero. [How Notice works](/concepts/how-noticeos-thinks) describes the loop that uses these readings.

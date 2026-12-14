@@ -1,21 +1,21 @@
 ---
 title: "Budgets and the kill switch"
-description: "The one spending cap NoticeOS enforces today, the alert thresholds to tune, and how to stop things when you need to."
+description: "The one spending cap Notice enforces today, the alert thresholds to tune, and how to stop things when you need to."
 ---
 
 # Budgets and the kill switch
 
-This page lists what NoticeOS caps, what it only reports, and what you stop by hand.
+This page lists what Notice caps, what it only reports, and what you stop by hand.
 
 ## What is enforced today
 
-NoticeOS enforces **one hard cap**: the monthly metered data spend.
+Notice enforces **one hard cap**: the monthly metered data spend.
 
 - The setting is **Monthly data cap**, under **Settings** > **General** > **Budget**. The product default is **$25** a month.
 - Before every paid DataForSEO read, the amount is reserved against the cap. If the reservation would cross the cap, the read does not happen and the job records that it paused. The cap fails closed: an unreadable cap means no spend.
 - The Budget section shows a meter of this month's metered spend against the cap, and what happens when it is reached.
 
-Home briefings use the **OpenAI-compatible model** connected on Integrations. Local servers and remote HTTPS providers are supported. Remote requests may incur provider charges; configure a limit with the provider. NoticeOS does not measure these charges or local computing costs. Portfolio briefing runs only on request. Disconnecting the model prevents generation. There is no model gateway or inference spending cap. An agent session's provider bill is outside NoticeOS.
+On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-briefing) uses the **OpenAI-compatible model** connected on **Integrations**. Refreshing the briefing can incur provider charges. Set a limit with the provider. Notice does not cap model use or measure provider bills and local computing costs. Disconnecting the model prevents new briefings.
 
 ## Other budget settings
 
@@ -35,16 +35,16 @@ Alerts are not enforcement. They notify you; they stop nothing.
 Two actions spend money outside the schedule, and both show the cost first:
 
 - **Start collecting** on a connection's panel runs a provider's first collection now. A metered step shows its price before you confirm.
-- In the terminal, `pnpm os:collect -- --asset example.com` (`noticeos collect --asset example.com` when NoticeOS runs from Docker alone) collects one asset now and prints what it cost. `--families` narrows it to the report families named. It goes through the same cap.
+- In the terminal, `pnpm os:collect -- --asset example.com` (`noticeos collect --asset example.com` when Notice runs from Docker alone) collects one asset now and prints what it cost. `--families` narrows it to the report families named. It goes through the same cap.
 
 ## The kill switch
 
-NoticeOS does not have an automated kill switch yet: one rehearsed action that stops every cron, revokes repository access and freezes provider keys. NoticeOS does not execute changes on your assets in this release, so there is nothing of its own to stop. Any agent that acts on your assets is one you started, and you stop it where you started it.
+On a standalone installation, **stop the agent in the tool that runs it**. Notice collects reports and performs scheduled checks. It cannot stop your external agent.
 
-The collection schedule controls are not an agent pause. Pausing a job stops data collection; it does not stop anything outside NoticeOS.
+Pausing a schedule stops that collection job. It leaves external agents running.
 
-::: warning Do not mistake a schedule for a safety control
-An external agent that misbehaves is stopped where it was started, before anyone looks at NoticeOS. The order matters.
+::: info Planned internal agents
+Live maintenance and shipping by agents running inside Notice are planned. A tested way to stop them is required before live execution.
 :::
 
 ## What to stop, and where
@@ -58,8 +58,8 @@ An external agent that misbehaves is stopped where it was started, before anyone
 
 Stopping the installation stops collection and notifications; it does not touch your assets or any external service.
 
-## What NoticeOS will never do by itself
+## What Notice will never do by itself {#what-noticeos-will-never-do-by-itself}
 
-Some settings are permanently yours alone: authentication, billing, security headers, database migrations, consent surfaces, analytics pipelines, holdout assignments and the three alert thresholds. No automation inside NoticeOS changes them, and none can ever be made eligible for automation.
+Some settings are permanently yours alone: authentication, billing, security headers, database migrations, consent surfaces, analytics pipelines, holdout assignments and the three alert thresholds. No automation inside Notice changes them, and none can ever be made eligible for automation.
 
 Related: [Scheduled jobs](/operate/scheduled-jobs), [Settings](/tower/settings), [Tasks and agents](/concepts/tasks-and-agents). The requirements for metered inference and automated execution, including the gateway, loop detectors and velocity limits, are in [doc 06, Operations & self-observability](../06-operations.md#budget-enforcement-hard-caps-alerts-are-not-enforcement).

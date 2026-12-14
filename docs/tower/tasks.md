@@ -5,7 +5,7 @@ description: "The Ntasks web app inside the Tower: the board, each task's page a
 
 # Tasks
 
-A **task** is one piece of work, for an asset or for the **System** (this installation's own NoticeOS), with its status, owner, blockers and the evidence it was closed with. People and AI agents share the same tasks in [Ntasks](https://github.com/notice-cx/Ntasks), each asset in its own project. How tasks connect to changes and outcomes is in [Tasks and agents](/concepts/tasks-and-agents).
+A **task** is one piece of work, for an asset or for the **System** (this installation of Notice), with its status, owner, blockers and the evidence it was closed with. People and AI agents share the same tasks in [Ntasks](https://github.com/notice-cx/Ntasks), each asset in its own project. How tasks connect to changes and outcomes is in [Tasks and agents](/concepts/tasks-and-agents).
 
 The **Tasks** page is the Ntasks web app itself, drawn inside the Tower from the published [`@notice-cx/ntasks-ui`](https://github.com/notice-cx/Ntasks/tree/main/packages/ui#readme) package. It reads and writes the installation's Ntasks as the person signed in to Ntasks in this browser, so every approval, answer and pick is recorded under that person's name.
 
@@ -36,7 +36,7 @@ While no Tower client ID is saved, **Sign in** opens **Settings** > **Task proje
 ## States
 
 - While this installation has no task service connected, the page shows **Connect Ntasks** with a link to **Settings** > **Task projects**.
-- When the connected Ntasks is older than the Tower's task pages need, the page shows one sentence in place of them: **This Ntasks is older than the Tower's task pages need; update it.** When it no longer answers the version the pages read, it shows **This Ntasks no longer answers the Tower's task pages; update NoticeOS.**
+- When the connected Ntasks is older than the Tower's task pages need, the page shows one sentence in place of them: **This Ntasks is older than the Tower's task pages need; update it.** When it no longer answers the version the pages read, it shows **This Ntasks no longer answers the Tower's task pages; update Notice.**
 - A Tower with no Ntasks of its own shows **No task projects available**, with **Manage task projects →**.
 - An asset with no project of its own shows **No task project for this asset** on its Tasks tab, with **Add a task project**.
 

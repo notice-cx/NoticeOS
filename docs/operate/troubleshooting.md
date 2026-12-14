@@ -1,6 +1,6 @@
 ---
 title: "Troubleshooting"
-description: "The states and stop messages you will see while running NoticeOS, what each one means, and what to do about it."
+description: "The states and stop messages you will see while running Notice, what each one means, and what to do about it."
 ---
 
 # Troubleshooting
@@ -86,7 +86,7 @@ Another installation uses that project name. Choose another with `--project`, or
 **"setup needs a local Docker engine on a Unix socket".**
 Start Docker, or select its local context, and run setup again.
 
-**"Docker runs on …; NoticeOS images are built for amd64 and arm64".**
+**"Docker runs on …; Notice images are built for amd64 and arm64".**
 Use a machine whose Docker runs `linux/amd64` or `linux/arm64`.
 
 **"an installation without a checkout runs the image its launcher fetched; --image and --build need a checkout".**
@@ -223,7 +223,7 @@ Expected. Take a backup, run `~/noticeos/noticeos migrate --apply`, then update 
 **"the new version changes the Postgres roles; that is operator maintenance".**
 Follow the Postgres host guide on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md.
 
-**"… carries no commit or schema; it is not a published NoticeOS image."**
+**"… carries no commit or schema; it is not a published Notice image."**
 `NOTICEOS_IMAGE` names an image that was not published from `main`. Unset it to update from the published one.
 
 **"no version before this one is recorded; there is nothing to roll back to."**
@@ -263,7 +263,7 @@ Standalone keeps a hostname allowlist. Add your alias to `TOWER_ALLOWED_HOSTS` i
 **Another device cannot reach the Tower.**
 The Tower listens on `127.0.0.1` unless `NOTICEOS_TOWER_BIND` sets another address. See [Open the Tower to your network](/start/run-with-docker#open-the-tower-to-your-network).
 
-**The Wall shows only the NoticeOS mark.**
+**The Wall shows only the Notice mark.**
 The app's code did not arrive, usually because the stack restarted while the page loaded. The page reloads itself 30 seconds after it opened, and waits longer after each reload in a row, up to 10 minutes.
 
 **After an update, the Wall still shows the old release.**

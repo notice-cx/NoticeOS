@@ -5,7 +5,7 @@ description: "What you are connected with, whether each connection works, and wh
 
 # Integrations
 
-An **integration** is your account with a provider, such as Google or an ad network, connected so NoticeOS can collect from it, usually once for every asset it covers. Credentials are entered here, encrypted in the store, and never written in a file. An asset's own **Data sources** tab shows the same connections for that one asset.
+An **integration** is your account with a provider, such as Google or an ad network, connected so Notice can collect from it, usually once for every asset it covers. Credentials are entered here, encrypted in the store, and never written in a file. An asset's own **Data sources** tab shows the same connections for that one asset.
 
 The Integrations page shows what you are connected with, and what else you can connect.
 

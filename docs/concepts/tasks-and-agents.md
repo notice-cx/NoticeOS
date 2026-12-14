@@ -1,6 +1,6 @@
 ---
 title: "Tasks and agents"
-description: "How the shared task board links a finding to a task, a change and its outcome, and what AI agents may and may not do in NoticeOS today."
+description: "How the shared task board links a finding to a task, a change and its outcome, and what AI agents may and may not do in Notice today."
 ---
 
 # Tasks and agents
@@ -17,7 +17,7 @@ A task can carry a card that records what the work is worth: the predicted chang
 
 An asset's own **Tasks** tab shows how many open tasks the asset's project has and how many wait on you, with **Decide** and **Open in Tasks**, which open the Tasks board on that project.
 
-On `example.com`, the project might hold "Rewrite recipe titles", "Fix broken ingredient links" and a review of last week's search rankings that NoticeOS filed automatically.
+On `example.com`, the project might hold "Rewrite recipe titles", "Fix broken ingredient links" and a review of last week's search rankings that Notice filed automatically.
 
 ## Projects
 
@@ -55,7 +55,7 @@ A task does not close on "done". It closes on something checkable: a commit, a t
 
 This applies to people and agents alike. Saying "I did not finish this part" has no penalty; a false "done" means later reports cannot be trusted.
 
-## What AI agents do in NoticeOS today
+## What AI agents do in Notice today {#what-ai-agents-do-in-noticeos-today}
 
 **On a standalone installation**, you start an external agent such as a coding assistant. [Connect it to Notice](/guides/connect-an-agent) for reports. Connect it separately to Ntasks for the task history. You can use reports before setting up Ntasks.
 

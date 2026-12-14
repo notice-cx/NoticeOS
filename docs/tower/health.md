@@ -1,13 +1,13 @@
 ---
 title: "System health"
-description: "Whether NoticeOS itself is working: its connections, its scheduled jobs, the sources no provider account collects, expiring credentials and data spend."
+description: "Whether Notice itself is working: its connections, its scheduled jobs, the sources no provider account collects, expiring credentials and data spend."
 ---
 
 # System health
 
-**System health** shows the results of NoticeOS's checks on itself. Every other page shows the numbers that arrived; this one shows whether they arrived: whether each connection is collecting, whether the scheduled jobs ran, which credentials are about to expire and how much of the month's data budget is spent. Open it when Home's **System** row is red, or when a number looks stale.
+**System health** shows the results of Notice's checks on itself. Every other page shows the numbers that arrived; this one shows whether they arrived: whether each connection is collecting, whether the scheduled jobs ran, which credentials are about to expire and how much of the month's data budget is spent. Open it when Home's **System** row is red, or when a number looks stale.
 
-The System health page shows whether NoticeOS is working, and if not, what broke and where.
+The System health page shows whether Notice is working, and if not, what broke and where.
 
 ![The System health page in the synthetic demo: failing backups at the top, the integrations summary, and the diagram of how the System runs.](../images/tower-health.webp)
 
@@ -19,7 +19,7 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 **The status.** One line sums up the page: **Checks are reporting normally**, or the most serious system issue, in the same words Home uses: **Needs attention**, **Current health is unconfirmed** or **Some connections need setup**. The line under it lists the rest, and **Updated** shows how recent the data is. Only the checks that are not fine get a cell of their own: **Scheduler**, **Live execution tracking**, **Execution history** and **Integrations**. Up to three failed background operations follow, each opening its run, and the footer lists what runs in the background, with **View background operations**.
 
-**How the System runs.** One diagram of NoticeOS's own parts: the connected providers feeding the **Collectors**, the collectors filling the **Store**, the store serving the **Tower and Wall** and copied by the **Backups**, and the **Scheduled runs** driving the collectors. The broken part is outlined in red; a part that nothing measures yet is shown as idle, not as healthy. **Backups** shows the age of the newest completed backup (**last good copy 12d ago**, or **no good copy yet**), amber after one failed scheduled backup and red after two, dated from the first failure.
+**How the System runs.** One diagram of Notice's own parts: the connected providers feeding the **Collectors**, the collectors filling the **Store**, the store serving the **Tower and Wall** and copied by the **Backups**, and the **Scheduled runs** driving the collectors. The broken part is outlined in red; a part that nothing measures yet is shown as idle, not as healthy. **Backups** shows the age of the newest completed backup (**last good copy 12d ago**, or **no good copy yet**), amber after one failed scheduled backup and red after two, dated from the first failure.
 
 ![How the System runs: Mediavine, Google and Bing feed the collectors, the collectors fill the store, and the store serves the Tower and Wall; moving dashes mark the working connections, and the failing backups and scheduled runs are outlined in red with their age.](../images/health-flow.webp)
 
@@ -39,7 +39,7 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 ### Background operations
 
-The jobs that keep NoticeOS running: collection, freshness checks, the NoticeOS report, task service checks and backups. It works like [Workflows](/tower/workflows): the summary (**No operations need attention**), **Activity** and **Schedule** tabs, the same filters, and a page per job with its stages and recent runs.
+The jobs that keep Notice running: collection, freshness checks, the Notice report, task service checks and backups. It works like [Workflows](/tower/workflows): the summary (**No operations need attention**), **Activity** and **Schedule** tabs, the same filters, and a page per job with its stages and recent runs.
 
 ## What you can do
 
@@ -51,7 +51,7 @@ The jobs that keep NoticeOS running: collection, freshness checks, the NoticeOS 
 
 ## States and labels
 
-- **Unconfirmed** means NoticeOS has no recent enough report from that part to confirm that it works. It is never shown as fine.
+- **Unconfirmed** means Notice has no recent enough report from that part to confirm that it works. It is never shown as fine.
 - **Last recorded snapshot**, with its age, means the page is showing an older reading because the latest could not be fetched.
 - **Monitoring incomplete** on **Connections** means some connections could not be checked.
 - **One connection uses a legacy credential** names a provider whose credential is still stored in the environment rather than in the product; **Manage connection** opens Integrations, and [Secrets and credentials](/operate/secrets-and-credentials#move-credentials-out-of-the-environment) moves it in.
