@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { API_VERSION, NtasksApp, type NtasksAppProps, type TokenSource } from "@notice-cx/ntasks-ui";
 import "@notice-cx/ntasks-ui/styles.css";
 import "../../public/brand/tasks.css";
-import "./tasks/notice-tasks.css";
+import "../../public/brand/task-pages.css";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { ConnectNtasks, TaskHubUnavailable } from "@/components/TaskSourceSection";

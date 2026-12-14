@@ -8,12 +8,12 @@
   --task-hero: var(--task-tint);
 
   &:has(nav a[href$="/tasks/projects/trailnotes.example"][aria-label]) {
-    --task-art: url("../../trail.webp");
+    --task-art: url("../../src/trail.webp");
     --task-hero: color-mix(in oklab, #20898b 16%, var(--brand-panel));
   }
 
   &:has(nav a[href$="/tasks/projects/pinwell.example"][aria-label]) {
-    --task-art: url("../../pinwell.webp");
+    --task-art: url("../../src/pinwell.webp");
     --task-hero: color-mix(in oklab, #c47a2a 16%, var(--brand-panel));
   }
 
@@ -311,6 +311,69 @@
         span:has(svg) { top: 1.15rem; }
       }
       [data-decision-answer] { width: 100%; }
+    }
+  }
+}
+
+/* Notice and Ntasks subscribe to the same Sonner notifications. Keep the
+   host's accessible notification region and its keyboard focus handling. */
+[data-notice-desk] [data-ntasks] > section[data-react-aria-top-layer]:has([data-sonner-toaster]) {
+  display: none;
+}
+
+[data-notice-desk] [data-ntasks] {
+  [data-task-side], [data-task-facts], [data-task-facts] > div { width: 100%; min-width: 0; }
+  [data-task-page] [data-task-facts] dl { min-width: 0; }
+  [data-task-page] [data-fact] { flex-wrap: wrap; height: auto; }
+  [data-decision] [data-decision-answer] { min-width: min(100%, 8.5rem); }
+  [data-decision] [data-choice-option] { overflow-wrap: anywhere; }
+  [data-task-groups] { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+
+[data-notice-desk] [data-ntasks] :has(> :is([data-tasks-board], [data-tasks-focus])) {
+  container-type: inline-size;
+}
+
+@container (width < 38rem) {
+  [data-notice-desk] [data-ntasks] {
+    header:has([data-focus-position]), [data-focus-options] [data-decision] > div:has([data-focus-skip]),
+    [data-tasks-board] > header, [data-group] [data-group-header] {
+      flex-wrap: wrap;
+      height: auto;
+      padding: 0.625rem;
+      gap: 0.5rem;
+      line-height: 1.25;
+    }
+    [data-tasks-board] > header > * { min-width: 0; max-width: 100%; }
+    [data-task-groups] [data-task-row] {
+      height: auto;
+      flex-wrap: wrap;
+      padding: 0.75rem;
+      gap: 0.5rem;
+      > span:has(> a) { flex: 1 1 100%; text-wrap: wrap; overflow-wrap: anywhere; }
+      [data-row-answer], [data-row-answer] > div {
+        max-width: 100%;
+        flex-wrap: wrap;
+        gap: 0.375rem;
+      }
+      [data-row-answer] button { height: auto; white-space: normal; padding-block: 0.5rem; }
+    }
+  }
+}
+
+@container (width < 21rem) {
+  [data-notice-desk] [data-ntasks] {
+    [data-task-page] { padding-inline: 0.625rem; }
+    [data-task-page] > header {
+      padding-top: 4rem;
+      > div:first-child { max-width: 100%; }
+      &::before { background: linear-gradient(0deg, var(--task-hero) calc(100% - 4rem), transparent 100%), var(--task-art) center / cover; }
+    }
+    [data-task-page] [data-task-side], [data-tasks-focus] [data-focus-decision] { padding: 0.625rem; }
+    [data-task-page] [data-fact] dd { flex-basis: 100%; overflow-wrap: anywhere; }
+    [data-decision] [data-choice-option] {
+      padding: 0.75rem;
+      span:has(svg) { position: static; }
     }
   }
 }
