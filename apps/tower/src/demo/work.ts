@@ -11,15 +11,17 @@ type Project = Seed["projects"][number];
 const key = "notice:demo:tasks:1";
 const operations = ["create", "comment", "close", "respond", "choose", "dismiss", "resolve", "decline"];
 
-function restore(seed: Seed, now: number) {
+function restore(seed: Seed, now: number, fixture: Api) {
   try {
     const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
     if (stored?.now !== now || !Array.isArray(stored.tasks) || !Array.isArray(stored.comments)) return;
     const tasks: Row[] = stored.tasks;
-    if (!seed.tasks.every(original => tasks.some(row => row.id === original.id && row.project === original.project))) return;
+    const originals = new Set(seed.tasks.map(row => row.id));
+    if (new Set(tasks.map(row => row.id)).size !== tasks.length ||
+      !seed.tasks.every(original => tasks.some(row => row.id === original.id && row.project === original.project))) return;
     for (const row of tasks) {
       if (!seed.projects.some(p => p.logicalKey === row.project && row.id.startsWith(p.prefix + "-"))
-        || typeof row.title !== "string" || typeof row.description !== "string" || typeof row.status !== "string"
+        || typeof row.title !== "string" || !row.title.trim() || typeof row.description !== "string" || typeof row.status !== "string"
         || !Array.isArray(row.labels) || !row.labels.every(label => typeof label === "string")
         || !Array.isArray(row.dependencies) || !row.dependencies.every(edge => typeof edge?.id === "string")
         || (row.assignee != null && typeof row.assignee !== "string")
@@ -29,13 +31,21 @@ function restore(seed: Seed, now: number) {
     for (const entries of comments.values()) {
       if (!Array.isArray(entries) || !entries.every(comment => typeof comment?.text === "string")) return;
     }
+    // With a fixed clock, the fixture reuses its IDs after a refresh. Its
+    // top-level creates append synchronously and advance a private counter.
+    // Replay those in order, then replace the copies with the saved rows.
+    // Child IDs already count the restored siblings under each parent.
+    const roots = tasks.filter(row => !row.parent && !originals.has(row.id));
+    const replay = Promise.all(roots.map(({ project, title }) => fixture.createTask({ project, title })));
     seed.tasks = tasks;
     seed.comments = comments;
+    return replay.then(created => created.every((row, i) => row.id === roots[i]?.id), () => false);
   } catch { /* Keep the initial board if tab storage is unavailable. */ }
 }
 
 async function projectWork(api: Api, project: Project): Promise<WorkProject> {
-  const { tasks } = await api.board(project.logicalKey);
+  const board = await api.board(project.logicalKey);
+  const tasks = board.tasks.filter(row => row.issueType !== "epic");
   const by = (status: string) => tasks.filter(row => row.status === status);
   const ready = tasks.filter(row => row.ready), waiting = tasks.filter(waitsOnPerson);
   const inProgress = by("in_progress"), blocked = by("blocked"), deferred = by("deferred"), recentlyClosed = by("closed");
@@ -45,7 +55,7 @@ async function projectWork(api: Api, project: Project): Promise<WorkProject> {
     ready, waiting, inProgress, blocked, deferred, recentlyClosed, priorities: null, epics: [], history: emptyWorkHistory(),
     counts: {
       ready: ready.length, waiting: waiting.length, inProgress: inProgress.length, blocked: blocked.length,
-      closedRecent: recentlyClosed.length, open: by("open").length, deferred: deferred.length,
+      closedRecent: recentlyClosed.length, open: by("open").length + blocked.length, deferred: deferred.length,
       highPriority: tasks.filter(task => task.priority <= 1 && task.status !== "closed").length,
     },
     workers: [...agents].flatMap(id => !id ? [] : [{
@@ -66,6 +76,10 @@ function followDecisions(seed: Seed) {
     if (decision?.status !== "closed") continue;
     task.status = decision.choice?.option === "a" ? "in_progress" : "deferred";
     task.updatedAt = decision.closedAt;
+    if (task.status === "in_progress") {
+      task.startedAt = decision.closedAt;
+      task.lastActivityAt = decision.closedAt;
+    }
   }
 }
 
@@ -75,11 +89,11 @@ export function createSampleWork(changed: () => void, nowMs: number) {
   function open(resume: boolean) {
     const version = ++generation;
     const seed = sampleTasks(nowMs);
-    if (resume) restore(seed, nowMs);
     const fixture = createFixtureTasksApi({ now: () => nowMs, workspaces: [{
       workspaceId: "d8daabdb-8f14-48ae-89ec-111111111111", name: "Demo", role: "member",
       seed, members: [], invitations: [],
     }] });
+    const replayed = resume ? restore(seed, nowMs, fixture) : undefined;
     const capabilities = async () => ({ ...(await fixture.capabilities()), operations });
     async function write<T>(perform: () => Promise<T>) {
       if (version !== generation) throw new Error("This demo has been reset.");
@@ -101,7 +115,10 @@ export function createSampleWork(changed: () => void, nowMs: number) {
     // The pinned UI reads these presentation options from the injected API.
     const api: Api & { rememberWorkspace: false; sampleNow: number } = {
       ...fixture, rememberWorkspace: false, sampleNow: nowMs, capabilities,
-      createTask: (...args) => write(() => fixture.createTask(...args)),
+      createTask: (...args) => write(async () => {
+        if (replayed && !await replayed) throw new Error("Reset this demo before adding more tasks.");
+        return fixture.createTask(...args);
+      }),
       comment: (...args) => write(() => fixture.comment(...args)),
       closeTask: (...args) => write(() => fixture.closeTask(...args)),
       choose: (...args) => answer(args[0], args[1], args[4]?.proposalVersion, () => fixture.choose(...args)),
@@ -111,6 +128,7 @@ export function createSampleWork(changed: () => void, nowMs: number) {
       declineGate: (...args) => answer(args[0], args[1], args[2]?.proposalVersion, () => fixture.declineGate!(...args)),
     };
     const catalog = seed.projects;
+    const projects = () => Promise.all(catalog.map(project => projectWork(api, project)));
     const json = Response.json.bind(Response);
     async function request({ pathname, searchParams }: URL, init?: RequestInit): Promise<Response | undefined> {
       if (!/^\/api\/(?:work|tasks|gates)(?:\/|$)/u.test(pathname)) return;
@@ -120,7 +138,7 @@ export function createSampleWork(changed: () => void, nowMs: number) {
         if (method === "GET") {
           if (pathname === "/api/work") return json({
             generatedAt: readAt, capturedAt: readAt, pollCadenceHours: WORK_POLL_CADENCE_HOURS, owner: WORK_OWNER,
-            historyDays: 0, projects: await Promise.all(catalog.map(project => projectWork(api, project))),
+            historyDays: 0, projects: await projects(),
           } satisfies WorkPayload);
           if (pathname === "/api/tasks/capabilities") return json(await capabilities());
           if (pathname === "/api/tasks/projects") return json({ projects: catalog });
@@ -166,11 +184,12 @@ export function createSampleWork(changed: () => void, nowMs: number) {
         return json({ ok: true });
       } catch { return bad(); }
     }
-    return { api, request };
+    return { api, request, projects };
   }
   let active = open(true);
   return {
     get api() { return active.api; },
+    projects: () => active.projects(),
     request: (url: URL, init?: RequestInit) => active.request(url, init),
     reset() {
       try { sessionStorage.removeItem(key); } catch { /* This visit only used memory. */ }

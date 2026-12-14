@@ -11,6 +11,10 @@ const products = {
   fr: ["freshrows.example", "Fresh Rows"],
 } as const;
 
+// The fixture includes every task closed during the last seven days.
+// Nothing in this board establishes earlier history.
+export const SAMPLE_BOARD_DAYS = 7;
+
 export function sampleTasks(now: number): Seed {
   const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
   const projects = Object.entries(products).map(([prefix, [logicalKey, displayName]], index) => ({
@@ -27,28 +31,33 @@ export function sampleTasks(now: number): Seed {
       metadata: { noticeos_claimed_model: model }, createdAt: ago(180), startedAt: ago(42), updatedAt: ago(5),
       deferUntil: null, closedAt: null, closeReason: null, ...rest,
     };
+    if (row.status === "in_progress") row.lastActivityAt = row.updatedAt;
     tasks.push(row);
     return row;
   }
-  function decision(product: keyof typeof products, key: string, title: string, question: string, detail: string,
+  function decision(product: keyof typeof products, key: string, title: string, question: string, context: string,
+    detail: string, holdDetail: string,
     approve: string, hold: string, followUp: string, priority: number) {
-    const ask = task(product, key, title, detail, {
+    const ask = task(product, key, title, context, {
       issueType: "decision", status: "open", labels: ["human"], ready: true, priority,
       assignee: null, assigneeModel: null, metadata: null, startedAt: null, proposalVersion: key + "-1",
-      choices: { question, options: [{ key: "a", label: approve, detail, recommended: true }, { key: "b", label: hold }] },
+      choices: { question, options: [{ key: "a", label: approve, detail, recommended: true }, { key: "b", label: hold, detail: holdDetail }] },
     });
     task(product, "test", followUp, detail, { status: "blocked", priority,
       dependencies: [{ id: ask.id, type: "blocks", title: ask.title, status: "open" }] });
   }
 
   decision("tn", "map1", "Test the route map on Bluff Trail", "Move the map above the directions?",
-    "Visits fell from 8,000 to 6,000 after the redesign. Try the map first on Bluff Trail for 28 days and check whether visits reach 6,600.",
+    "Bluff Trail visits fell from **8,000 to 6,000** after the redesign. Hikers now scroll past three stops to reach the map.",
+    "Run a 28-day test on Bluff Trail. Check whether visits reach 6,600.", "Leave the route as it is and put the test on hold.",
     "Test the map first", "Keep directions first", "Test a map above the directions on Bluff Trail", 0);
   decision("pw", "help", "Help new readers find the guide", "Replace the broken help link?",
-    "The help link on the welcome page leads to a missing page. The new guide opens correctly. The signup test can keep running.",
+    "New readers hit a missing page when they open help. The agent checked the replacement guide and confirmed it opens.",
+    "Replace one link and check it again. The signup test keeps running.", "Put the repair on hold. The link will still lead to a missing page.",
     "Use the new guide", "Keep the current link", "Repair the welcome page link and check the guide", 1);
   decision("lb", "pdf1", "Make it easier to export a brief", "Put Export beside the brief title?",
-    "Only 60 readers opened the menu last month. Of those, 42 exported a brief. Try a visible Export button and track completed exports.",
+    "Last month, **42 of 60** people who opened the menu exported a brief. Readers who never opened it couldn’t see Export.",
+    "Test a button beside the title and measure completed exports.", "Keep the current menu and set the test aside.",
     "Try a visible Export button", "Keep Export in the menu", "Measure exports with the new button", 2);
   task("wp", "save", "Check where recipe saves fell", "Compare saves per visit across the holiday weeks before changing the button.");
   task("fr", "grow", "Compare weekend and weekday checklists", "Check how often new growers finish their first checklist.");

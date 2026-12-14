@@ -71,6 +71,42 @@ it("runs the real sample decision page without sending requests or selecting a s
   }
 });
 
+it("keeps epic containers on the board and out of actionable counts and lists", async () => {
+  const work = createSampleWork(vi.fn(), now);
+  const home = async () => (await (await work.request(request("/api/work")))!.json()).projects[0];
+  try {
+    const before = await home();
+    expect(before.counts).toMatchObject({ open: 2, blocked: 1, ready: 1 });
+    const epic = await work.api.createTask({ project: trail, type: "epic", title: "Plan a new trail", priority: 0, labels: ["human"] });
+    expect((await work.api.board(trail)).tasks.some(task => task.id === epic.id)).toBe(true);
+    expect(await home()).toEqual(before);
+    await work.api.closeTask(epic.id, trail, "Plan finished");
+    expect(await home()).toEqual(before);
+  } finally { work.reset(); }
+});
+
+it("keeps distinct visitor tasks and their comments through refresh, subtask creation and retries", async () => {
+  const first = createSampleWork(vi.fn(), now);
+  try {
+    const original = await first.api.createTask({ project: trail, title: "Survey the route" });
+    await first.api.comment(original.id, trail, "Bring a compass");
+    const child = await first.api.createTask({ project: trail, title: "Check the gate", parent: original.id });
+    const second = createSampleWork(vi.fn(), now);
+    const input = { project: trail, title: "Mark the junction" };
+    const retry = { idempotencyKey: "one-task" };
+    const created = await second.api.createTask(input, retry);
+    expect(created.id).not.toBe(original.id);
+    expect(await second.api.createTask(input, retry)).toEqual(created);
+    const third = createSampleWork(vi.fn(), now);
+    const other = await third.api.createTask({ project: trail, title: "Check the bridge", parent: original.id });
+    expect(other.id).not.toBe(child.id);
+    const board = await third.api.board(trail);
+    expect(new Set(board.tasks.map(task => task.id)).size).toBe(board.tasks.length);
+    expect((await third.api.task(original.id, trail)).comments[0]?.text).toBe("Bring a compass");
+    expect((await third.api.task(created.id, trail)).task.title).toBe(input.title);
+  } finally { first.reset(); }
+});
+
 it("keeps agent work, decisions and the embedded board together across a refresh and reset", async () => {
   const changed = vi.fn();
   const work = createSampleWork(changed, now);
