@@ -89,6 +89,7 @@ const SOURCE_WORD: Record<PortfolioSource["state"], string> = {
 /** "5 of 7 data sources live; Bing failing, GA4 late": what the pips say, in words. */
 export function sourcesSentence(sources: readonly PortfolioSource[]): string {
   const { live, owed } = sourcesLive(sources);
+  if (owed === 0) return "No data sources listed for use";
   const trouble = sources.filter((source) => source.state === "failing" || source.state === "overdue");
   const named = trouble.map((source) => `${source.label} ${SOURCE_WORD[source.state]}`).join(", ");
   return `${live} of ${owed} data sources live${named ? `; ${named}` : ""}`;
@@ -122,7 +123,7 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", action, 
       </header>
       <div role="table" aria-label={title} className="flex flex-col">
         <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 text-micro font-medium text-muted-foreground", layout)}>
-          <span role="columnheader">Asset</span>
+          <span role="columnheader">Product</span>
           {columns.map((key) => (
             <span key={key} role="columnheader" data-portfolio-column={key} className={columnVisibility(key, showWork, true)}>
               {key === "people" ? <><span>People a day</span><span className="w-14 text-end">Latest</span></> : key === "revenue" ? "Revenue yesterday" : key === "share" ? "Share of month" : key === "work" ? "Delivery" : "Sources"}
@@ -162,8 +163,8 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
     <span className="flex min-w-0 items-center gap-2.5">
       {row.icon ? <span className="shrink-0">{row.icon}</span> : null}
       <span className="flex min-w-0 flex-col">
-        <span className="text-sm font-medium text-foreground" title={row.name}>{row.name}</span>
-        <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap text-micro">
+        <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]" title={row.name}>{row.name}</span>
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-micro">
           <span
             className={cn(
               row.health.tone === "error" ? "font-semibold text-error" : row.health.tone === "warn" ? "font-semibold text-warn" : "text-muted-foreground",
@@ -225,7 +226,13 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
     <span className="text-xs text-muted-foreground">no visitors reported</span>
   );
   const work = row.work
-    ? <><span>{formatInt(row.work.inProgress)} in progress</span><span className={cn("text-micro", row.work.blocked > 0 ? "text-warn" : "text-muted-foreground")}>{formatInt(row.work.blocked)} blocked · {formatInt(row.work.closedRecent)} done this week</span></>
+    ? <>
+        <span>{formatInt(row.work.inProgress)} in progress</span>
+        <span className="text-micro text-muted-foreground">
+          {row.work.blocked > 0 && <span className="font-medium text-warn">{formatInt(row.work.blocked)} blocked · </span>}
+          {formatInt(row.work.closedRecent)} done this week
+        </span>
+      </>
     : <span className="text-muted-foreground">not measured</span>;
   const cells: Record<PortfolioColumn, ReactNode> = {
         people: (<span role="cell" key="people" data-portfolio-column="people" className={columnVisibility("people", showWork)}>
@@ -255,18 +262,20 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
           </>
         )}
       </span>),
-        work: (<span role="cell" key="work" data-portfolio-column="work" className={cn(columnVisibility("work", showWork), "flex-col text-xs")}>
+        work: (<span role="cell" key="work" data-portfolio-column="work" className={cn(columnVisibility("work", showWork), "flex-col text-balance text-xs")}>
           {work}
         </span>),
         sources: (<span role="cell" key="sources" data-portfolio-column="sources" className={columnVisibility("sources", showWork)} title={sentence}>
-        <span aria-hidden className="flex gap-0.5">
-          {row.sources.map((source) => (
-            <span key={source.label} title={`${source.label}: ${SOURCE_WORD[source.state]}`} className={cn("h-3 w-1.5 rounded-xs", SOURCE_FILL[source.state])} />
-          ))}
-        </span>
-        <span aria-hidden className={cn("w-8 text-end text-micro tabular-nums", failing ? "font-semibold text-error" : "text-muted-foreground")}>
-          {live}/{owed}
-        </span>
+        {owed === 0 ? <span aria-hidden className="text-xs text-muted-foreground">None</span> : <>
+          <span aria-hidden className="flex flex-wrap gap-0.5">
+            {row.sources.map((source) => (
+              <span key={source.label} title={`${source.label}: ${SOURCE_WORD[source.state]}`} className={cn("h-3 w-1.5 rounded-xs", SOURCE_FILL[source.state])} />
+            ))}
+          </span>
+          <span aria-hidden className={cn("w-8 text-end text-micro tabular-nums", failing ? "font-semibold text-error" : "text-muted-foreground")}>
+            {live}/{owed}
+          </span>
+        </>}
       </span>)
   };
   return (
@@ -278,7 +287,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
     >
       <span role="cell" className="min-w-0">
         {row.to ? (
-          <Link to={row.to} className="block min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">{name}</Link>
+          <Link to={row.to} className="block min-w-0 rounded-control outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{name}</Link>
         ) : name}
         {/* Too narrow for its own column, the people line rides under the name
             rather than leaving the row with no time in it at all. */}

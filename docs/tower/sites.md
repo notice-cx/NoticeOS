@@ -1,13 +1,11 @@
 ---
 title: "Portfolio"
-description: "Which assets need your attention, and one asset's own page: its status, its numbers and its tabs."
+description: "Compare your products, review decisions and open a product’s own reports and settings."
 ---
 
 # Portfolio
 
 The **Products** tab in **Portfolio** compares the websites and apps you added to Notice. Select a name to open that product. Some settings refer to a product as an **asset**. Use the [**Money** tab](financials.md) for revenue, costs and net.
-
-The Portfolio page shows which assets need your attention.
 
 Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
@@ -16,21 +14,24 @@ Choose a **Product type** when adding a product. Notice supports **Website (mark
 
 ## What you see
 
-**The Portfolio page** starts with a one-line summary: **2 of 6 assets need attention**, with their names, or the count of assets that are fine, beside the month's pace and yesterday's visitors against the same day a week before. **Add a product** is in the header. Under the summary, one bar splits the assets by status, worst first: **Off track** in red, **At risk** in amber, the other statuses in grey. Then the assets compared, one row per asset:
+Open **Review** for a pending decision. Notice shows the first request for a listed product from the latest task report when that report is current and you have permission to act. If a product is **Off track**, the problem takes priority. Select its name to investigate.
+
+With two or more products listed, the summary shows how many need attention. The bar shows **Off track** in red, **At risk** in amber and the other states in grey. The table compares products side by side.
 
 | Column | What it holds |
 |---|---|
-| **Asset** | its name, and under it its status: **On track**, **Monitor only**, **At risk**, **Off track**, **Retired**, coloured only when it is a problem |
+| **Product** | Its name and current health. Select the name to open its page. |
 | **People a day** | The latest finished day's count and up to four weeks of history. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
 | **Revenue yesterday** | Yesterday's revenue and its change from the same day a week before. |
-| **Share of month** | the asset's part of the month's revenue so far |
-| **Sources** | one mark per data source, coloured by its state, and how many are live of the ones the asset uses |
+| **Share of month** | The product’s share of this month’s revenue to date. |
+| **Sources** | A mark for each data source and the count of live sources. **None** means no sources are listed for use. |
+| **Delivery** | Work in progress, any blocked tasks and recent completions, when a task report is available. |
 
-An asset's tasks, search clicks and ledger are on its own tabs. Columns are hidden as the window narrows, the name last: on a phone each row shows the asset, its status and yesterday's revenue.
+On a phone, visitor history and any available share and work figures appear below the product name. Yesterday’s revenue stays on the right.
 
-The page lists the assets whose **Home and Portfolio** switch is on. The summary, the status bar and the stage counts count only those; the month's pace and yesterday's visitors stay the whole portfolio's. When an asset is left out, the line above the rows counts it: **6 assets · 2 hidden**.
+The summary and filters cover products with **Home and Portfolio** turned on. **6 shown · 2 hidden** means two products are left out. Monthly revenue and yesterday’s visitors cover the whole portfolio.
 
-**An asset's page** has a header with the asset's name, its domain as a link, and its status, which on hover shows how many alerts are open. Under the header are the tabs: **Overview**, **Growth**, **Journeys**, **Money**, **Search**, **Codebase**, **Health**, **Alerts**, **Tasks**, **Activity**, **Data sources** and **Settings**. The tab is in the address, so a link opens the right one.
+**A product's page** shows the product name, a link to the domain and the current status. Hover over the status to see the open alert count. The tabs include **Overview**, **Growth**, **Journeys**, **Money**, **Search**, **Codebase**, **Health**, **Alerts**, **Tasks**, **Activity**, **Data sources** and **Settings**. The tab is in the address, so a link opens the right one.
 
 Choose **All sections** (**All** on a phone) to jump directly to any tab. The menu groups the tabs under **Performance**, **Operations** and **Setup**. Your selected date range carries over to the next tab.
 
@@ -78,11 +79,11 @@ A fact with no reading shows **Not measured yet** with a link: **Connect a data 
 ## What you can do
 
 - **Add a product** opens the same dialog Home uses.
-- The legend of the bar that splits the assets by status is the **Health** filter: press **2 at risk** to show only those assets, press it again to show them all.
-- **Order** puts the assets in **Your order** (the saved order Home and the TV use), **Needs attention** first, by **Money** this month, by **People** or **A–Z**. The stage list narrows to one lifecycle stage. On a phone both are behind **Order & stage**.
-- **Arrange**, beside the stage list, lists every asset in **Your order**, hidden ones included. Drag an asset by its grip to a new place: a line and a label such as **Above Northwind** show where it lands before you let go. **Move Northwind up** and **Move Northwind down** on each row make the same move with a keyboard or on a phone. Each row has the asset's three switches, **Home and Portfolio**, **TV** and **Work in TV Portfolio**. A move and a switch save at once, each with **Undo** in its message: **Asset order saved**, **Saved — Northwind hidden on the TV**. **Done** returns to the list in the order you chose, with the hidden assets left out and counted. **2 hidden** beside the count also opens Arrange, and so does **Arrange the assets** in the command palette.
-- A filtered list shows how many assets it includes, with **Clear**. Every choice is in the address, so a link includes it.
-- An asset's name opens its page; the domain link on that page opens the asset itself.
+- Select a health count such as **2 at risk** to show only those products. Select it again to clear the filter.
+- **Find a product** searches by name or domain. Use **Sort by** to put products needing attention first or compare revenue, visitors and blocked work. **Your order** restores the saved order. Choose a stage to narrow the results further. On a phone, open **Order & stage** to sort or change the stage.
+- **Arrange** shows every product in your saved order, including hidden ones. Drag a product by its handle or use its up and down arrows. Its switches control where it appears. Changes save immediately with an **Undo** option. **Done** returns to the filtered list. You can also open **Arrange** from the hidden count.
+- **Clear** removes search and filters and keeps your sort order. Copy the address to share the same view.
+- Select a product name for its reports. Select the domain on that page to visit the product.
 - Press a figure on the Overview to draw it on the chart; arrow keys step through its days.
 - Hover, focus or tap a mark on the Overview chart to read the change or outcome check behind it.
 - On **Activity**, **Log a change** opens one form with two choices: **Something happened** records a change, and **Watch an outcome** registers an outcome check against one.
@@ -118,8 +119,8 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 ## States and labels
 
 - **no visitors reported** means the visitor history is empty. **Not reported** means yesterday’s revenue is missing. A reported zero appears as **$0.00**. The **Share of month** column shows **Unavailable** when there is no share to calculate.
-- With no assets the page shows **No products yet**; with one, it is that asset's row.
-- **2 hidden** beside the count is how many assets have their **Home and Portfolio** switch off. **Every asset is hidden** means every asset's switch is off.
+- With no products the page shows **No products yet**. A single product has its own row without comparison filters.
+- **Every product is hidden** means the list has no visible products. Use **Arrange** to check which products are shown.
 - An asset with no numbers yet opens on **Data sources** instead of an empty Overview.
 - When **Read again** reads nothing, the line beside it says why: **Schedule paused** (the **Search accessibility checks** job is paused on **Settings**), **Not read for this asset** (the asset was retired after the page opened), **Needs a database update** (the store has no table for icon reads yet), **No network · nothing read** (Notice itself could not reach the network) or **Read failed · try again**.
 - **Page unreachable** keeps the icons from the last read that reached the page.
