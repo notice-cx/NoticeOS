@@ -218,7 +218,7 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
   it("states each asset's people, money and sources, and names what nobody reported", () => {
     const { container } = renderAssets();
 
-    expect(row(container, "meadow.example")).toHaveTextContent("no revenue");
+    expect(row(container, "meadow.example")).toHaveTextContent("Not reported");
     expect(row(container, "ferns.example")).toHaveTextContent("no visitors reported");
     // A source the site does not use is not owed; the reads have not answered,
     // so the one owed source is not counted live.

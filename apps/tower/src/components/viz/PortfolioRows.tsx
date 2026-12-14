@@ -33,11 +33,11 @@ export interface PortfolioRow {
   peopleLatest: number | null;
   /** Signed percent of that day against the same weekday a week before; null when not comparable. */
   peopleChange?: number | null;
-  /** Yesterday's revenue, or null when the site earns nothing or has not reported. */
+  /** Yesterday's revenue, or null without a report. A measured zero stays zero. */
   revenue: number | null;
   /** Signed percent against the same weekday last week; null when not comparable. */
   revenueChange?: number | null;
-  /** This site's share of the month's revenue so far, 0–1; null when no revenue. */
+  /** This site's share of the month's revenue so far, 0–1; null without a usable total or site reading. */
   share: number | null;
   sources: readonly PortfolioSource[];
   work?: WorkSummary | null;
@@ -125,7 +125,7 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", action, 
           <span role="columnheader">Asset</span>
           {columns.map((key) => (
             <span key={key} role="columnheader" data-portfolio-column={key} className={columnVisibility(key, showWork, true)}>
-              {key === "people" ? <><span>People a day</span><span className="w-14 text-end">Yesterday</span></> : key === "revenue" ? "Revenue yesterday" : key === "share" ? "Share of month" : key === "work" ? "Delivery" : "Sources"}
+              {key === "people" ? <><span>People a day</span><span className="w-14 text-end">Latest</span></> : key === "revenue" ? "Revenue yesterday" : key === "share" ? "Share of month" : key === "work" ? "Delivery" : "Sources"}
             </span>
           ))}
         </div>
@@ -134,6 +134,24 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", action, 
         ))}
       </div>
     </section>
+  );
+}
+
+function percentage(value: number): string {
+  return value > 0 && value < 0.1 ? "<0.1%" : `${formatPercent(value)}%`;
+}
+
+function WeeklyDelta({ value }: { value: number }) {
+  const amount = percentage(Math.abs(value)).replace("<", "less than ");
+  const change = value === 0 ? "Unchanged" : `${value > 0 ? "Up" : "Down"} ${amount}`;
+  return (
+    <DeltaChip
+      value={value}
+      render={percentage}
+      tone={performanceTone(value)}
+      meaning={`${change} from the same day last week`}
+      className="text-micro"
+    />
   );
 }
 
@@ -189,16 +207,20 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
       <span className="flex w-14 shrink-0 flex-col items-end tabular-nums">
         <span className="text-xs text-foreground">{row.peopleLatest === null ? "" : formatInt(row.peopleLatest)}</span>
         {row.peopleChange != null ? (
-          <DeltaChip
-            value={row.peopleChange}
-            render={(n) => `${formatPercent(n)}%`}
-            tone={performanceTone(row.peopleChange)}
-            meaning={`${formatPercent(Math.abs(row.peopleChange))}% ${row.peopleChange >= 0 ? "up" : "down"} on the same day last week`}
-            className="text-micro"
-          />
+          <WeeklyDelta value={row.peopleChange} />
         ) : null}
       </span>
     </>
+  ) : row.people.length > 0 ? (
+    <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
+      {row.people.map(({ t, v }) => (
+        <span key={t}>
+          <time dateTime={t} className="text-muted-foreground">{formatSeriesDate(t)}</time>{" "}
+          {formatInt(v)} {v === 1 ? "visitor" : "visitors"}
+          {row.peopleProvisionalFrom && t >= row.peopleProvisionalFrom ? " (still counting)" : null}
+        </span>
+      ))}
+    </span>
   ) : (
     <span className="text-xs text-muted-foreground">no visitors reported</span>
   );
@@ -211,31 +233,25 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
       </span>),
         revenue: (<span role="cell" key="revenue" data-portfolio-column="revenue" className={columnVisibility("revenue", showWork)}>
         {row.revenue === null ? (
-          <span className="text-xs text-muted-foreground">no revenue</span>
+          <span className="text-xs text-muted-foreground">Not reported</span>
         ) : (
           <>
             <span className="text-sm font-semibold text-foreground">{formatMoney(row.revenue)}</span>
             {row.revenueChange != null ? (
-              <DeltaChip
-                value={row.revenueChange}
-                render={(n) => `${formatPercent(n)}%`}
-                tone={performanceTone(row.revenueChange)}
-                meaning={`${formatPercent(Math.abs(row.revenueChange))}% ${row.revenueChange >= 0 ? "up" : "down"} on the same day last week`}
-                className="text-micro"
-              />
+              <WeeklyDelta value={row.revenueChange} />
             ) : null}
           </>
         )}
       </span>),
         share: (<span role="cell" key="share" data-portfolio-column="share" className={columnVisibility("share", showWork)}>
         {row.share === null ? (
-          <span className="sr-only">no revenue</span>
+          <span className="text-xs text-muted-foreground">Unavailable</span>
         ) : (
           <>
             <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-viz-track">
-              <span className="viz-grow-x block h-full rounded-full bg-financial-revenue" style={{ width: `${Math.max(2, row.share * 100)}%`, ["--viz-i" as string]: index }} />
+              <span className="viz-grow-x block h-full rounded-full bg-financial-revenue" style={{ width: `${row.share * 100}%`, ["--viz-i" as string]: index }} />
             </span>
-            <span className="w-9 shrink-0 text-end text-micro tabular-nums text-muted-foreground">{formatPercent(row.share * 100)}%</span>
+            <span className="w-9 shrink-0 text-end text-micro tabular-nums text-muted-foreground">{percentage(row.share * 100)}</span>
           </>
         )}
       </span>),
@@ -266,10 +282,10 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
         ) : name}
         {/* Too narrow for its own column, the people line rides under the name
             rather than leaving the row with no time in it at all. */}
-        <span aria-hidden className="mt-1.5 flex min-w-0 items-center gap-2 @lg:hidden">{people}</span>
+        <span className="mt-1.5 flex min-w-0 items-center gap-2 @lg:hidden">{people}</span>
         {showWork && row.work ? <span className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs @4xl:hidden">{work}</span> : null}
         {row.share !== null ? <span className={cn("mt-1 block text-micro tabular-nums text-muted-foreground", showWork ? "@4xl:hidden" : "@3xl:hidden")}>
-          {formatPercent(row.share * 100)}% of month’s revenue
+          {percentage(row.share * 100)} of month’s revenue
         </span> : null}
         {showSources ? <span className="sr-only">{sentence}</span> : null}
       </span>

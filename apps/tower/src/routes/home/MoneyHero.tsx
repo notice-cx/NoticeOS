@@ -21,6 +21,12 @@ export const SHARE_FILL = ["bg-financial-revenue", "bg-financial-revenue/65", "b
  */
 export function MoneyHero({ money, yesterday, className, assetSharesInTable = false }: { money: HomeMoney; yesterday: YesterdayTotal | null; className?: string; assetSharesInTable?: boolean }) {
   const month = formatPeriodMonthLong(money.period);
+  const contributors = money.contributors ?? [];
+  // Colours follow product identity, so even a subset can reuse a colour.
+  const totalsOnly = new Set(contributors.map(source => source.tone)).size < contributors.length;
+  const partialDays = money.days
+    .filter(({ v, contributions }) => v !== null && contributions && contributors.some(({ id }) => contributions[id] === undefined))
+    .map(day => day.t);
   const total = money.bySite.reduce((sum, site) => sum + site.amount, 0);
   const shareFill = (id: string, index: number) => money.contributors?.find((source) => source.id === id)?.tone ?? SHARE_FILL[Math.min(index, SHARE_FILL.length - 1)]!;
   return (
@@ -46,10 +52,11 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
           {money.projected === null && money.waiting ? <span className="text-xs text-muted-foreground">{money.waiting}</span> : null}
         </div>
         {money.days.length >= 3 ? (
-          <div className="w-full max-w-sm flex-1">
+          <div className="min-w-0 max-w-sm grow basis-72">
             <BarStrip
               data={money.days}
-              contributors={money.contributors}
+              contributors={totalsOnly ? undefined : contributors}
+              partial={partialDays}
               tone="text-financial-revenue"
               baseline={money.usualDay !== null ? { value: money.usualDay, label: `usual ${cents(money.usualDay)} a day` } : null}
               format={cents}
