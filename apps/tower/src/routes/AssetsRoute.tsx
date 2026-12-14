@@ -102,7 +102,7 @@ export function AssetsRoute() {
   // money and visitors figures stay the whole portfolio's.
   const all = data?.assets ?? [];
   const listed = sitesShownOn(all, siteDisplayOf(data), "list");
-  const work = useRecentWork(!backupPreview && listed.length > 0 &&
+  const work = useRecentWork(!arranging && !backupPreview && listed.length > 0 &&
     (!data?.next || listed.some(card => !card.work)), now);
   const assets = withReportedWork(listed, work);
   const hidden = all.length - assets.length;
