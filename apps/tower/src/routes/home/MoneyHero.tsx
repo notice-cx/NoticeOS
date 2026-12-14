@@ -33,11 +33,12 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
     <section
       aria-label={`Revenue, ${month} so far`}
       data-money-hero=""
-      className={cn("relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-xl bg-card p-6 ring-1 ring-inset ring-border", className)}
+      className={cn("@container/money relative flex min-w-0 flex-col gap-5 rounded-panel bg-financial-revenue/[0.055] p-5 sm:px-7 sm:py-6", className)}
     >
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs font-medium text-muted-foreground">Revenue, {month} so far</span>
+      <div className={cn("grid min-w-0 items-center gap-5 @3xl/money:gap-12",
+        money.days.length >= 3 && "@3xl/money:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+        <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+          <span className="text-sm font-medium text-secondary-foreground">Revenue, {month} so far</span>
           {money.soFar === null ? (
             <span className="text-figure-sm text-muted-foreground" data-money-figure="">not reported yet</span>
           ) : (
@@ -50,9 +51,23 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
           )}
           <YesterdayRevenue total={yesterday} />
           {money.projected === null && money.waiting ? <span className="text-xs text-muted-foreground">{money.waiting}</span> : null}
+          {money.soFar !== null && (money.projected !== null || money.previousTotal !== null) ? (
+            <PaceBar
+              value={money.soFar}
+              label={`${formatPeriodMonth(money.period)} so far`}
+              previousAtSameDay={null}
+              previousTotal={money.previousTotal}
+              previousLabel={money.previousPeriod ? formatPeriodMonth(money.previousPeriod) : "Last month"}
+              projected={money.projected}
+              tone="text-financial-revenue"
+              format={usd}
+              showValue={false}
+              className="mt-2 gap-0 [&_.whitespace-nowrap]:whitespace-normal"
+            />
+          ) : null}
         </div>
         {money.days.length >= 3 ? (
-          <div className="min-w-0 max-w-sm grow basis-72">
+          <div className="min-w-0">
             <BarStrip
               data={money.days}
               contributors={totalsOnly ? undefined : contributors}
@@ -61,35 +76,22 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
               baseline={money.usualDay !== null ? { value: money.usualDay, label: `usual ${cents(money.usualDay)} a day` } : null}
               format={cents}
               ariaLabel={`Revenue a day, ${month}`}
-              className="h-20"
+              className="h-20 @3xl/money:h-28"
             />
           </div>
         ) : null}
       </div>
-      {money.soFar !== null && (money.projected !== null || money.previousTotal !== null) ? (
-        <PaceBar
-          value={money.soFar}
-          label={`${formatPeriodMonth(money.period)} so far`}
-          previousAtSameDay={null}
-          previousTotal={money.previousTotal}
-          previousLabel={money.previousPeriod ? formatPeriodMonth(money.previousPeriod) : "Last month"}
-          projected={money.projected}
-          tone="text-financial-revenue"
-          format={usd}
-          showValue={false}
-        />
-      ) : null}
       {!assetSharesInTable && money.bySite.length >= 2 && total > 0 ? (
         <div className="flex flex-col gap-2 border-t border-border/60 pt-4" data-money-by-site="">
           <span className="text-xs font-medium text-muted-foreground">Where {month} came from</span>
           <SegmentBar
-            ariaLabel={`${month} revenue by asset: ${money.bySite.map((site) => `${site.name} ${usd(site.amount)}`).join(", ")}`}
+            ariaLabel={`${month} revenue by product: ${money.bySite.map((site) => `${site.name} ${usd(site.amount)}`).join(", ")}`}
             className="h-2"
             segments={money.bySite.map((site, index) => ({ name: site.id, value: site.amount, fill: cn("bg-current", shareFill(site.id, index)) }))}
           />
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums text-muted-foreground">
             {money.bySite.map((site, index) => (
-              <span key={site.id} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span key={site.id} className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
                 <span className={cn("size-2 rounded-full bg-current", shareFill(site.id, index))} />
                 {site.name} <b className="font-semibold text-foreground">{usd(site.amount)}</b> · {formatPercent((site.amount / total) * 100)}%
               </span>
@@ -109,7 +111,7 @@ function YesterdayRevenue({ total }: { total: YesterdayTotal | null }) {
       Yesterday {total?.amount != null ? (
         <>
           <b className="font-semibold text-foreground">{cents(total.amount)}</b> est.
-          {total.reported < total.sites ? ` · ${total.reported} of ${total.sites} assets` : null}
+          {total.reported < total.sites ? ` · ${total.reported} of ${total.sites} products` : null}
         </>
       ) : "· not reported yet"}
     </Link>

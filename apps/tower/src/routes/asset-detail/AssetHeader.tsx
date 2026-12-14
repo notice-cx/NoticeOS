@@ -53,12 +53,12 @@ export function Header({
   // `h1` rather than repeating the name above a separate identity strip.
   const header = (
     <PageHeader
-      className="min-w-0 justify-center gap-3 p-4 [overflow-wrap:anywhere] @3xl/product:p-6"
+      className="min-w-0 justify-center gap-4 p-5 [overflow-wrap:anywhere] @3xl/product:px-8 @3xl/product:py-7"
       breadcrumb={[{ label: "Portfolio", to: "/assets" }]}
       documentTitle={asset.displayName}
       title={
         <>
-          <span className="min-w-0 text-2xl tracking-tight">{asset.displayName}</span>
+          <span className="min-w-0 text-3xl leading-[1.08] tracking-[-0.045em] @3xl/product:text-[2.5rem]">{asset.displayName}</span>
           {/* The verdict: one word from the one derivation Home's sites strip
               reads (`siteHealth`); its hover keeps the count. */}
           <StateChip
@@ -110,7 +110,7 @@ export function Header({
               />
             </span>
           )}
-          {showRange ? <div className="flex flex-wrap items-center gap-2">
+          {showRange ? <div className="flex flex-wrap items-center gap-2 rounded-control bg-card px-2 py-1 ring-1 ring-inset ring-border">
             <span className="text-xs text-muted-foreground">{rangeLabel}</span>
             <RangeSelector
               label={rangeLabel}
@@ -124,8 +124,9 @@ export function Header({
     />
   );
   return <div className="@container/product">
-    <div className="grid overflow-hidden rounded-panel border border-border bg-card @3xl/product:grid-cols-[24%_minmax(0,1fr)]">
-      <ProductCover id={asset.id} name={asset.displayName} className="h-20 @sm/product:h-28 @3xl/product:h-auto">
+    <div className="grid overflow-hidden rounded-panel bg-accent-soft/45 @3xl/product:grid-cols-[minmax(0,1fr)_38%]">
+      <ProductCover id={asset.id} name={asset.displayName}
+        className="h-28 @sm/product:h-40 @3xl/product:col-start-2 @3xl/product:row-start-1 @3xl/product:h-auto @3xl/product:min-h-52">
         <PropertyFavicon
           domain={asset.domain || asset.id}
           icons={iconsOf(asset.id)}

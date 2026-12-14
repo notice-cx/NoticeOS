@@ -38,6 +38,13 @@ const ROLE: Record<MeasureKey, StatRole> = { money: "money", people: "people", s
 const INK: Record<MeasureKey, string> = { money: "text-financial-revenue", people: "text-traffic", search: "text-traffic", product: "text-foreground" };
 const ALERT_INK = { error: "text-error", warn: "text-warn" } as const;
 
+const SERIES_INK: Record<MeasureKey, string> = {
+  money: "[--spark:var(--financial-revenue)]",
+  people: "[--spark:var(--traffic)]",
+  search: "[--spark:var(--traffic)]",
+  product: "[--spark:var(--foreground)]",
+};
+
 /**
  * The hero row: money, people, search and the site's product figure, each a
  * figure with its window, its change against the window before, its recent
@@ -71,7 +78,7 @@ export function OverviewNumbers({ data, measures, days, nowMs }: {
   const watches = chartWatches(data, charted?.key ?? null, nowMs);
   return (
     <section aria-label={`Product metrics · last ${days} days`} data-overview-numbers="" className="flex flex-col gap-3">
-      <div className={cn("grid gap-3", COLUMNS[measures.length])}>
+      <div className={cn("grid gap-2 @3xl:gap-3", COLUMNS[measures.length])}>
         {measures.map((measure) => {
           const role: StatRole = measure.alert ? (measure.alert.severity === "error" ? "problem" : "warning") : ROLE[measure.key];
           const ink = measure.alert ? ALERT_INK[measure.alert.severity] : INK[measure.key];
@@ -98,7 +105,9 @@ export function OverviewNumbers({ data, measures, days, nowMs }: {
               context={<MeasureContext measure={measure} data={data} days={days} />}
               role={role}
               to={measure.days.length === 0 ? link[measure.key].to : undefined}
-              className={cn("h-full", charted?.key === measure.key && "ring-2 ring-primary/70")}
+              className={cn("h-full gap-2 rounded-panel [overflow-wrap:anywhere] motion-safe:transition-colors",
+                SERIES_INK[measure.key], !measure.alert && "before:hidden",
+                charted?.key === measure.key ? "bg-accent-soft ring-1 ring-primary/30" : "bg-muted/45 ring-0 hover:bg-muted")}
             />
           );
           return measure.days.length === 0 ? (
@@ -110,7 +119,7 @@ export function OverviewNumbers({ data, measures, days, nowMs }: {
               data-measure={measure.key}
               aria-pressed={charted?.key === measure.key}
               onClick={() => onPick(measure.key)}
-              className="min-w-0 rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-w-0 rounded-panel text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {stat}
             </button>
@@ -119,7 +128,9 @@ export function OverviewNumbers({ data, measures, days, nowMs }: {
       </div>
 
       {charted ? (
-        <div className="rounded-xl bg-card p-5 ring-1 ring-inset ring-border" data-surface-hero="">
+        <div className={cn("min-w-0 rounded-panel bg-card p-4 ring-1 ring-inset ring-border sm:p-6",
+          "[&_[data-overview-usual]+span]:max-w-full [&_[data-overview-usual]+span]:whitespace-normal",
+          SERIES_INK[charted.key])} data-surface-hero="">
           <DailyMeasureChart
             measure={charted}
             landmarks={landmarks(charted)}

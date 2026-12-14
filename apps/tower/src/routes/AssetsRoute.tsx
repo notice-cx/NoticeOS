@@ -7,6 +7,7 @@ import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
 import { sitePath } from "@shared/first-run";
 import { AddSiteButton } from "@/components/AddSite";
 import { EmptyState } from "@/components/EmptyState";
+import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { ReadFailed } from "@/components/ReadFailed";
 import { LiveSiteArrange } from "@/components/SiteArrange";
 import { ASSETS_ROUTE, SITES_ARRANGE_PARAM } from "@/components/nav-items";
@@ -38,6 +39,7 @@ import { tabPath } from "@/routes/asset-detail/AssetTabs";
 import { AssetsTable } from "@/routes/assets/AssetsTable";
 import { HealthSplit } from "@/routes/assets/HealthSplit";
 import { PortfolioDecision } from "@/routes/assets/PortfolioDecision";
+import { useRecentWork, withReportedWork } from "@/routes/assets/product-work";
 import { PortfolioPage } from "@/routes/assets/PortfolioPage";
 import { ChannelsModule } from "@/routes/home/ChannelsModule";
 import { GapsModule } from "@/routes/home/GapsModule";
@@ -99,7 +101,10 @@ export function AssetsRoute() {
   // The page lists the sites whose Home and Sites list switch is on; the
   // money and visitors figures stay the whole portfolio's.
   const all = data?.assets ?? [];
-  const assets = sitesShownOn(all, siteDisplayOf(data), "list");
+  const listed = sitesShownOn(all, siteDisplayOf(data), "list");
+  const work = useRecentWork(!arranging && !backupPreview && listed.length > 0 &&
+    (!data?.next || listed.some(card => !card.work)), now);
+  const assets = withReportedWork(listed, work);
   const hidden = all.length - assets.length;
   const lines = data ? siteLines(assets, data.portfolio, issues, connections, now) : [];
   const matches = lines.filter(
@@ -130,8 +135,8 @@ export function AssetsRoute() {
     ? [...split, { key: health, word: SITE_HEALTH[health].word, count: 0 }]
     : split;
   const answer = sitesAnswer(lines);
-  const decision = !readOnly && !demoReadonly && !backupPreview && !lines.some(line => line.health.key === "off-track")
-    ? <PortfolioDecision next={data?.next} lines={lines} now={now} /> : null;
+  const decision = !readOnly && !backupPreview && !lines.some(line => line.health.key === "off-track")
+    ? <PortfolioDecision next={data?.next} lines={lines} work={work} now={now} /> : null;
   const figures = data ? [monthFigure(data.portfolio, all), visitorsAnswerFigure(all)].filter((figure) => figure !== null) : [];
   const hasChannels = assets.some((asset) => asset.channels != null);
   const sourcesAsset = hasChannels ? undefined : assets.find((asset) => asset.status !== "retired");
@@ -218,10 +223,13 @@ export function AssetsRoute() {
         </div>
       ) : (
         <>
-          <div className="flex min-w-0 flex-col gap-3" data-surface-hero data-sites-answer={answer.key}>
+          <div className="flex min-w-0 flex-col gap-5" data-surface-hero data-sites-answer={answer.key}>
             {decision}
-            <PageAnswer answer={answer.line} detail={answer.detail} figures={figures} />
-            <HealthSplit parts={parts} value={health} onPick={(value) => setFilter("health", value)} />
+            <div className="flex min-w-0 flex-col gap-4">
+              <PageAnswer answer={answer.line} detail={answer.detail} figures={figures}
+                className="items-center [&_dl]:gap-x-8 [&_dt]:mb-1 [&_dd]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-[-0.04em] sm:[&_h2]:text-3xl" />
+              <HealthSplit parts={parts} value={health} onPick={(value) => setFilter("health", value)} />
+            </div>
           </div>
 
           <div className="flex flex-col gap-3">
@@ -322,6 +330,7 @@ function sitesAnswer(listed: readonly SiteLine[]): { key: string; line: string; 
           {needs.slice(0, 3).map(line => (
             <Link key={line.card.id} to={sitePath(line.card)} data-sites-answer-site={line.card.id}
               className="inline-flex min-w-0 items-center gap-1 font-medium text-accent-text underline-offset-4 hover:underline max-sm:min-h-11">
+              <PropertyFavicon domain={line.card.id} icons={line.card.icons} displayName={line.card.displayName} className="me-1 size-5 text-xs" />
               <span className="[overflow-wrap:anywhere]">{line.card.displayName}</span>
               <ArrowRight className="size-3.5 shrink-0" aria-hidden />
             </Link>

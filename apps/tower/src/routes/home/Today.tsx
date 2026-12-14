@@ -4,16 +4,13 @@ import { ArrowRight, CheckCircle2, CircleAlert, Clock3, RotateCcw } from "lucide
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
 import { isAmber } from "@shared/freshness";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
+import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
+import type { WaitingRow } from "@/routes/assets/product-work";
 import type { WallIssue } from "@/lib/wall-issues";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ProductCover } from "@/components/ProductCover";
 
-export interface WaitingRow {
-  item: WorkItem;
-  project: string;
-  asset: string;
-}
+export type { WaitingRow } from "@/routes/assets/product-work";
 
 function identity({ asset, item }: WaitingRow) {
   // A new proposal or newly observed version requires fresh attention even
@@ -75,7 +72,7 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusPro
     return {
       label: project, asset, title: item.choices?.question || item.title,
       detail: suggestion?.label, evidence: suggestion?.detail, related,
-      wait: gate ? "This change waits for your approval." : "The request stays open until you answer.",
+      wait: gate ? "This change waits for your approval." : undefined,
       // A work snapshot has no proposal version. Only the task page can
       // retrieve the current proposal, check authority and record an answer.
       to: taskPath(item.id, asset), action: gate ? "Review approval" : "Review decision",
@@ -101,45 +98,47 @@ export function Today(props: FocusProps) {
   const focus = todayFocus(props, later);
   const Icon = focus.urgent ? CircleAlert : focus.to ? Clock3 : CheckCircle2;
   const hold = focus.hold;
-  const split = Boolean(hold && focus.detail);
+  const recommended = hold && focus.detail;
   return <section aria-labelledby="today-title" className={cn(
-    "grid min-w-0 overflow-hidden rounded-2xl bg-card ring-1 ring-inset [overflow-wrap:anywhere]",
-    focus.asset && "@3xl:grid-cols-[24%_minmax(0,1fr)]",
-    focus.urgent ? "ring-error/40" : hold ? "ring-primary/25" : "ring-border",
+    "grid min-w-0 overflow-hidden rounded-panel ring-1 ring-inset [overflow-wrap:anywhere]",
+    focus.asset && "@3xl:grid-cols-[minmax(0,1fr)_38%] @5xl:grid-cols-[minmax(0,1fr)_42%]",
+    focus.urgent ? "bg-error-soft/50 ring-error/25" : hold ? "bg-card ring-border" : "bg-muted/60 ring-border",
   )}>
-    {focus.asset && <ProductCover id={focus.asset} name={focus.label} className="h-20 @sm:h-28 @3xl:row-span-2 @3xl:h-auto" />}
-    <div className={cn("grid min-w-0 items-center gap-5 p-5 sm:p-7", split && "@5xl:grid-cols-[1.15fr_1fr] @5xl:gap-x-7")}>
-      <div className="min-w-0" aria-live="polite" aria-atomic="true">
-        <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
-          <span className={cn("inline-flex items-center gap-1.5 rounded-tag px-2 py-1 text-xs",
-            focus.urgent ? "bg-error-soft text-error" : hold ? "bg-accent-soft text-accent-text" : "bg-muted text-muted-foreground")}>
-            <Icon aria-hidden className="size-3.5" />
+    {focus.asset && <ProductCover id={focus.asset} name={focus.label}
+      className="h-32 @sm:h-44 @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56" />}
+    <div className="flex min-w-0 flex-col items-start justify-center gap-5 p-5 @max-[14rem]:px-3 @md:p-7 @5xl:px-10 @5xl:py-9">
+      <div className="min-w-0 max-w-full" aria-live="polite" aria-atomic="true">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">
+          <span className={cn("inline-flex items-center gap-1.5",
+            focus.urgent ? "text-error" : hold ? "text-accent-text" : "text-muted-foreground")}>
+            <Icon aria-hidden className="size-4" />
             {focus.urgent ? "Needs attention" : hold ? "Your decision" : "Today"}
           </span>
-          <span className="min-w-0 font-semibold">{focus.label}</span>
+          <span className="min-w-0 text-secondary-foreground">{focus.label}</span>
         </div>
-        <h2 id="today-title" className="mt-3 max-w-3xl text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{focus.title}</h2>
-        {!split && focus.detail && <p className="mt-3 max-w-2xl text-base">{focus.detail}</p>}
-        {!split && focus.wait && <p className="mt-2 text-sm text-muted-foreground">{focus.wait}</p>}
+        <h2 id="today-title" className={cn("mt-3 max-w-3xl text-balance font-semibold leading-[1.08] tracking-[-0.043em]",
+          focus.asset ? "text-[1.75rem] @max-[14rem]:text-[1.375rem] @sm:text-[2rem] @5xl:text-[2.5rem] @7xl:text-[2.875rem]" : "text-2xl @3xl:text-3xl")}>{focus.title}</h2>
+        {recommended && <p className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="text-sm font-medium text-accent-text">Recommended</span>
+          <strong className="text-base font-semibold tracking-tight">{focus.detail}</strong>
+        </p>}
+        {(recommended ? focus.evidence : focus.detail) &&
+          <p className={cn("max-w-[54ch] text-pretty text-[0.9375rem] leading-relaxed text-secondary-foreground @5xl:text-base",
+            recommended ? "mt-1" : "mt-3")}>{recommended ? focus.evidence : focus.detail}</p>}
+        {focus.wait && <p className="mt-2 text-sm text-muted-foreground">{focus.wait}</p>}
       </div>
-      {split && <div className="min-w-0 rounded-xl bg-accent-soft p-4 @5xl:col-start-2 @5xl:row-span-2 @5xl:row-start-1 @5xl:p-5">
-        <p className="text-xs font-medium text-accent-text">Recommended</p>
-        <p className="mt-1 text-base font-semibold">{focus.detail}</p>
-        {focus.evidence && <p className="mt-2 text-sm leading-relaxed">{focus.evidence}</p>}
-        <p className="mt-3 text-sm text-muted-foreground">{focus.wait}</p>
-      </div>}
-      {focus.to && <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <Link className={buttonVariants({ className: "h-10 px-4" })} to={focus.to}
+      {focus.to && <div className="flex w-full min-w-0 flex-wrap items-center gap-2 [&>*]:max-w-full [&>*]:whitespace-normal">
+        <Link className={buttonVariants({ className: "h-auto min-h-11 py-2 gap-3 px-4 text-sm" })} to={focus.to}
           state={{ returnTo: location.pathname + location.search }}>{focus.action}<ArrowRight aria-hidden /></Link>
-        {hold && <Button variant="outline" className="h-10 px-4" onClick={() => setLater(old => new Set(old).add(hold))}>Leave pending</Button>}
+        {hold && <Button variant="ghost" className="h-auto min-h-11 py-2 px-3" onClick={() => setLater(old => new Set(old).add(hold))}>Leave pending</Button>}
         {props.rows.some(row => later.has(identity(row))) &&
-          <Button variant="ghost" className="h-10" onClick={() => setLater(new Set())}><RotateCcw aria-hidden />Show pending again</Button>}
+          <Button variant="ghost" className="h-auto min-h-11 py-2" onClick={() => setLater(new Set())}><RotateCcw aria-hidden />Show pending again</Button>}
       </div>}
+      {!!focus.related?.length && <details className="w-full border-t border-border pt-3 text-sm">
+        <summary className="cursor-pointer py-1 font-medium text-muted-foreground">Related decisions ({focus.related.length})</summary>
+        {focus.related.map(({ item, asset }) => <Link key={item.id} className="block py-2 underline"
+          to={taskPath(item.id, asset)}>{item.choices?.question || item.title}</Link>)}
+      </details>}
     </div>
-    {!!focus.related?.length && <details className="mx-5 border-t border-border py-3 text-sm sm:mx-7">
-      <summary className="cursor-pointer py-1 font-medium text-muted-foreground">Related decisions ({focus.related.length})</summary>
-      {focus.related.map(({ item, asset }) => <Link key={item.id} className="block py-2 underline"
-        to={taskPath(item.id, asset)}>{item.choices?.question || item.title}</Link>)}
-    </details>}
   </section>;
 }

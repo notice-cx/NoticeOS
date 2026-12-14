@@ -1,5 +1,6 @@
-import { useDemoReadonly } from '@/lib/browser-context';
-import { useOwnerToast } from '@/lib/browser-context';
+import { useBackupPreview, useDemoReadonly, useOwnerToast } from "@/lib/browser-context";
+import { ProductRequest } from "@/routes/assets/PortfolioDecision";
+import { useRecentWork, waitingRows } from "@/routes/assets/product-work";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -102,7 +103,19 @@ export function OverviewTab({
   const assetTabPath = useAssetTabPath();
   const [allFindings, setAllFindings] = useState(false);
   const { credentials, items } = useConnections();
-  // Tasks is core; missing readings stay unknown rather than hiding the inbox.
+  // A task board can be connected after this product's first report. Its
+  // preview has no urgent total, so it supplies individual requests only.
+  const backup = useBackupPreview();
+  const work = useRecentWork(!backup && data.operator.capturedAt === null &&
+    data.operator.waiting === null && !data.operator.items.length, nowMs);
+  const requests = waitingRows(work).filter(row => row.asset === data.asset.id);
+  const operator = work && requests.length ? {
+    ...data.operator, capturedAt: work.capturedAt, items: requests.map(row => row.item),
+  } : data.operator;
+  const leadWithRequests = operator.items.length > 0 && operator.items.every(item => !item.choice && item.status !== "closed") &&
+    Date.parse(operator.capturedAt ?? "") <= nowMs &&
+    !isAmber(nowMs, operator.capturedAt, WORK_POLL_CADENCE_HOURS) && !data.flags.openError;
+  const inbox = <NeedsYou assetId={data.asset.id} operator={operator} nowMs={nowMs} lead={leadWithRequests} />;
 
   const readings = sourceReadings(data.asset.id, data.integrations.sources, { credentials, items }, nowMs);
   const setup = assetSetupChecklist({
@@ -151,6 +164,7 @@ export function OverviewTab({
 
   return (
     <div className="@container flex flex-col gap-5" data-site-overview="">
+      {leadWithRequests && inbox}
       <ProductGoal data={data} readings={readings} nowMs={nowMs} overview />
       {/* `#setup` lands here (`HASH_TAB`): the checklist is on Sources, so the
           banner saying where it is is what a deep link scrolls to. */}
@@ -211,8 +225,8 @@ export function OverviewTab({
         ) : null}
       </div>
 
-      <div className="grid gap-5 @4xl:grid-cols-2 [&>*]:min-w-0">
-        <NeedsYou assetId={data.asset.id} operator={data.operator} nowMs={nowMs} />
+      <div className={cn("grid gap-5 [&>*]:min-w-0", !leadWithRequests && "@4xl:grid-cols-2")}>
+        {!leadWithRequests && inbox}
         {/* `#insights` is the findings' saved anchor; it names the panel. */}
         <div id="insights" className="min-w-0 scroll-mt-4">
           <WhatMatters
@@ -418,10 +432,12 @@ export function NeedsYou({
   assetId,
   operator,
   nowMs,
+  lead,
 }: {
   assetId: string;
   operator: AssetDetailPayload["operator"];
   nowMs: number;
+  lead?: boolean;
 }) {
   const location = useLocation();
   const assetTabPath = useAssetTabPath();
@@ -431,6 +447,15 @@ export function NeedsYou({
       left.priority - right.priority ||
       (left.updatedAt ?? "").localeCompare(right.updatedAt ?? ""),
   );
+  const first = rows[0];
+  if (lead && first && rows.length === 1 && (operator.waiting ?? 1) === 1) {
+    return <ProductRequest
+      label={isGate(first) ? "Approval needed" : operator.urgent ? "Urgent decision" : "Decision needed"}
+      question={first.choices?.question || first.title}
+      to={taskPath(first.id)}
+      all={{ label: "All tasks", to: assetTabPath(assetId, "tasks") }}
+    />;
+  }
   const measured = operator.waiting !== null && operator.urgent !== null;
   const stale = isAmber(nowMs, operator.capturedAt, WORK_POLL_CADENCE_HOURS);
   const age = ageMs(nowMs, operator.capturedAt);
@@ -452,6 +477,7 @@ export function NeedsYou({
   return (
     <ListPanel
       title="Needs attention"
+      className={lead ? "border-primary/20 bg-accent-soft/40" : undefined}
       count={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
         <span>{count}
           {measured && rows.length < operator.waiting! ? ` · ${rows.length} shown` : ""}
@@ -475,7 +501,7 @@ export function NeedsYou({
           // kind. Priority is the order, never the colour.
           tone="warn"
           glyph={<TaskStatusMark status="waiting" label={null} />}
-          title={item.title}
+          title={<span className="text-base font-semibold leading-snug tracking-tight">{item.choices?.question || item.title}</span>}
           caption={
             <>
               {isGate(item) ? "Approval" : "Question"} · <code className="font-mono text-[11px]">{item.id}</code>
