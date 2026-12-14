@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Route, X } from 'lucide-react';
+import { isPaletteShortcut } from '@/lib/palette-launch';
 import { Button } from '@/components/ui/button';
 import { useWork } from '@/hooks/useWork';
-import { ProductCover } from '@/components/ProductCover';
+import wordmark from '../notice-wordmark.svg';
+import { DemoProducts } from './DemoProducts';
 import { TourTip } from './TourTip';
 
 const visits = ['/', '/tasks/tn-map1?project=trailnotes.example', '/agents', '/tasks/pw-help?project=pinwell.example'];
@@ -28,11 +30,13 @@ export function DemoTour({ paused }: { paused: boolean }) {
   const navigate = useNavigate();
   const [visit, setVisit] = useState<Visit>(restore);
   const launch = useRef<HTMLButtonElement>(null);
+  const [showIntro, setShowIntro] = useState(false);
   // The real links, browser history and the guide all use the same routes.
   const checking = pathname === '/tasks/tn-test' || pathname === '/tasks/tn-search';
   const step = checking ? 2 : visits.findIndex(path => path.split('?')[0] === pathname);
   const active = typeof visit === 'number' && step >= 0;
-  const offer = visit === 'new' && step === 0;
+  // A shared link opens the requested page. Explain the scenario there if the visitor asks for a tour.
+  const offer = visit === 'new' && (step === 0 || showIntro);
   useEffect(() => {
     if (active && visit !== step) setVisit(step);
     try { sessionStorage.setItem(key, String(active ? step : visit)); } catch { /* Tab storage is unavailable. */ }
@@ -51,7 +55,7 @@ export function DemoTour({ paused }: { paused: boolean }) {
   if (active) return <Walkthrough checking={checking} step={step} end={end} go={go} />;
   const resume = typeof visit === 'number';
   if (offer) return <Welcome start={() => go(0)} explore={end} />;
-  return <Button ref={launch} size="sm" variant="outline" onClick={() => go(resume ? visit : 0)}>
+  return <Button ref={launch} size="sm" variant="outline" onClick={() => visit === 'new' ? setShowIntro(true) : go(resume ? visit : 0)}>
     <Route aria-hidden />{resume ? 'Resume tour' : 'Take a tour'}
   </Button>;
 }
@@ -61,33 +65,33 @@ function Welcome({ start, explore }: { start: () => void; explore: () => void })
   useLayoutEffect(() => {
     const node = dialog.current!;
     node.showModal();
+    // Focusing Start tour can scroll straight past the introduction on short screens.
+    if (node.scrollHeight > node.clientHeight) {
+      node.querySelector('h1')?.focus({ preventScroll: true });
+      node.scrollTop = 0;
+    }
     return () => node.close();
   }, []);
 
   return <dialog ref={dialog} aria-labelledby="demo-welcome" aria-describedby="demo-intro" onCancel={explore}
-    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(39rem,calc(100vw-2rem))] max-w-none overflow-auto overscroll-contain rounded-panel border bg-card p-4 min-[360px]:p-5 text-foreground shadow-pop backdrop:bg-black/55 backdrop:backdrop-blur-sm sm:p-8">
-    <h1 id="demo-welcome" className="pr-7 text-2xl font-semibold tracking-tight sm:text-3xl">Welcome to Notice</h1>
-    <p id="demo-intro" className="mt-2 text-sm leading-relaxed text-secondary-foreground sm:text-base">
-      Run two products with AI agents. See how a decision changes their work in four steps.
+    onKeyDown={event => {
+      if (isPaletteShortcut(event.nativeEvent)) event.preventDefault();
+      event.stopPropagation();
+    }}
+    className="@container/intro fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[min(46rem,calc(100vw-32px))] max-w-none overflow-auto overscroll-contain rounded-panel border bg-card p-[clamp(16px,5vw,2rem)] text-foreground shadow-pop backdrop:bg-black/55 backdrop:backdrop-blur-sm max-sm:p-[16px]">
+    <h1 id="demo-welcome" tabIndex={-1} className="pr-[44px] text-2xl font-semibold tracking-tight outline-none @lg/intro:text-3xl">
+      Welcome to <img src={wordmark} alt="Notice" className="inline-block h-[0.76em] w-auto align-[-0.015em] brightness-0 invert [.light_&]:invert-0" />
+    </h1>
+    <p id="demo-intro" className="mt-2 text-sm leading-relaxed text-secondary-foreground @lg/intro:text-base">
+      In this demo, you’re the founder of two fictional products. You decide which changes the AI agents can make.
     </p>
-    <div className="my-4 grid gap-3 sm:my-6 sm:grid-cols-2 sm:gap-4">
-      {([
-        ['trailnotes.example', 'Trail Notes', 'A hiking guide lost visitors. Should the map come first?'],
-        ['pinwell.example', 'Pinwell', 'A research library has a broken link. Should the agent fix it?'],
-      ] as const).map(([id, name, summary]) => <div key={id} className="grid grid-cols-[5rem_1fr] items-center gap-3 sm:block">
-        <ProductCover id={id} name={name} className="h-full rounded-control sm:h-32 sm:rounded-panel" />
-        <div className="sm:mt-3">
-          <h2 className="text-base font-semibold tracking-tight">{name}</h2>
-          <p className="mt-1 text-sm leading-5 text-secondary-foreground">{summary}</p>
-        </div>
-      </div>)}
-    </div>
+    <DemoProducts />
     <p className="mb-3 text-xs text-muted-foreground">Sample data and simulated agents. Your choices stay in this tab.</p>
-    <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row-reverse sm:justify-between">
-      <Button onClick={start} className="sm:h-11 sm:px-5">Start tour <ArrowRight aria-hidden /></Button>
-      <Button variant="ghost" onClick={explore} className="sm:h-11">Explore on my own</Button>
+    <div className="flex flex-row-reverse flex-wrap justify-between gap-2 border-t pt-3 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal @max-[18rem]/intro:[&_button]:w-full">
+      <Button onClick={start} className="@lg/intro:px-5">Start tour <ArrowRight aria-hidden /></Button>
+      <Button variant="ghost" onClick={explore}>Explore on my own</Button>
     </div>
-    <Button onClick={explore} variant="ghost" size="icon" className="absolute right-2 top-2 sm:right-4 sm:top-4" aria-label="Close welcome"><X aria-hidden /></Button>
+    <Button onClick={explore} variant="ghost" size="icon" className="absolute right-[8px] top-[8px] size-[44px] @lg/intro:right-4 @lg/intro:top-4" aria-label="Close welcome"><X aria-hidden /></Button>
   </dialog>;
 }
 
@@ -104,28 +108,29 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
   const stops = [
     {
       target: answered ? 'main h1' : 'main a[href^="/demo/tasks/tn-map1"]',
-      title: answered ? 'Revisit your decision' : 'Start with what needs you',
-      text: answered ? 'Home moves on once you answer. Select Next to revisit your Trail Notes decision.'
-        : 'Visits to Bluff Trail fell by a quarter. Select Review decision to see what your agent suggests.',
+      title: answered ? 'Your Trail Notes decision' : 'Trail Notes needs a decision',
+      text: answered ? 'Home shows pending decisions. The next step shows what you chose for Bluff Trail.'
+        : 'Visits to the Bluff Trail guide fell by 25% after a redesign. “Review decision” opens the agent’s proposal.',
     },
     {
       target: decision,
       title: running ? 'The map test is underway' : held ? 'The map test is on hold' : 'Should the map come first?',
-      text: answered ? 'Select Next to see how your answer changed the work in Agents.'
-        : 'Pick an option and press Answer to start or hold the test. To look around without deciding, select Next.',
+      text: answered ? 'Your choice is saved. The next step shows how it changed the agent’s work.'
+        : 'Your answer starts the test or puts it on hold. “Next” lets you continue without deciding.',
     },
     {
       target: checking ? 'main h1' : held ? 'main li:has(> a[href^="/demo/tasks/tn-search"])' : 'main li:has(> a[href^="/demo/tasks/tn-test"])',
       title: running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
-      text: running ? 'The agent is testing the map above the directions. After 28 days, check whether visits reach 6,600.'
+      text: running ? 'The agent is testing the map above the directions. The goal is 6,600 visits in 28 days.'
         : held ? 'The map stays below the directions. Your agent is still checking which searches lost visitors.'
-        : 'Your agent can investigate the drop, but the map test needs your answer. Go back to decide or continue to Pinwell.',
+        : 'The agent is investigating the drop in visits. The map test stays paused until you approve it.',
     },
     {
       target: decision,
-      title: pinStarted ? 'The repair is underway' : pinHeld ? 'The repair is on hold' : 'Try a decision for Pinwell',
-      text: pinStarted || pinHeld ? 'Check Agents to see what’s running. Return to Home for the next decision.'
-        : 'New readers are hitting a broken link. Choose whether to replace it, then check Agents to see what changed.',
+      title: pinStarted ? 'The repair is underway' : pinHeld ? 'The repair is on hold' : 'Pinwell’s help link is broken',
+      text: pinStarted ? 'The agent is replacing the link and checking that the new guide opens. You can follow the repair in Agents.'
+        : pinHeld ? 'The link still leads to a missing page. The agent is checking that saved papers reach the library.'
+        : 'The agent needs your approval to update the link to the guide on saving papers. If you finish without answering, the decision stays open.',
     },
   ];
   const stop = stops[step]!;

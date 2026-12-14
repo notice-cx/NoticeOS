@@ -20,7 +20,7 @@ export function StripeProductAssignments({ status, onClose }: {
     return (
       <div className="grid gap-3">
         <p role="alert" data-status-for="integration:stripe" className="text-sm text-error">
-          {discovery?.ok === false && discovery.reason === "test-mode" ? "Connect a live Stripe key to map products for revenue."
+          {discovery?.ok === false && discovery.reason === "test-mode" ? "This Stripe key is in test mode. Revenue tracking requires a live key."
             : discovery?.ok === false && discovery.reason === "refused" ? "Stripe refused access. Check the key’s read permissions."
             : "Stripe products could not be loaded."}
         </p>
@@ -87,10 +87,9 @@ function ProductForm({ accountId, saved, assets, products, legacy, onClose }: {
       {products.length === 0 ? <p className="text-sm text-muted-foreground">There are no products in this Stripe account.</p> : <>
         <div className="grid gap-1">
           <h3 className="text-sm font-medium">Products</h3>
-          <p className="text-sm text-muted-foreground">Choose which asset earns revenue from each Stripe product.</p>
+          <p className="text-sm text-muted-foreground">{assets.length ? "These choices determine where Stripe revenue appears in Notice." : "This workspace has no products to link to Stripe."}</p>
         </div>
         {saved && saved.accountId !== accountId ? <p className="text-sm text-muted-foreground">The key is for a different Stripe account. Saving replaces the previous account’s mappings.</p> : null}
-        {assets.length === 0 ? <p className="text-sm text-muted-foreground">Add an asset to map a product.</p> : null}
         <fieldset disabled={!writable || saving} className="grid gap-3">
           {products.map((product, index) => {
             const mapped = mappings[product.id] ?? "";

@@ -1,4 +1,4 @@
-// What the portfolio is missing as a business: sites that earn nothing,
+// What the portfolio is missing as a business: sites without revenue data,
 // sites nothing measures, and the opportunities the newest readings found.
 // One ranked list, capped, read by Home; nothing here fetches.
 
@@ -40,7 +40,7 @@ function opportunityRank(findingKey: string): number {
   return OPPORTUNITY_FINDINGS.findIndex((key) => findingKey === key || findingKey.startsWith(`${key}-`));
 }
 
-function earnsNothing(card: AssetCard): boolean {
+function lacksRevenueData(card: AssetCard): boolean {
   // A site not launched yet is expected to earn nothing.
   return card.status !== "pre-launch" && !hasRevenueSource(card) && !cardHasMoney(card);
 }
@@ -57,12 +57,12 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
   const sites = cards.filter((card) => !isRetired(card.status));
   const gaps: BusinessGap[] = [];
   for (const card of sites) {
-    if (!earnsNothing(card)) continue;
+    if (!lacksRevenueData(card)) continue;
     gaps.push({
       key: `earns-nothing:${card.id}`,
       siteId: card.id,
-      title: `${card.displayName} earns nothing`,
-      detail: "Connect an income source, or mark it as free",
+      title: `${card.displayName} has no connected revenue source`,
+      detail: "Notice can’t tell how much this product earns.",
     });
   }
   for (const card of sites) {
@@ -71,7 +71,7 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
       key: `no-data-feeds:${card.id}`,
       siteId: card.id,
       title: `${card.displayName} has no data feeds`,
-      detail: "Connect visitor and search data to measure it",
+      detail: "Visitor and search reports are missing.",
     });
   }
   for (const card of sites) {
@@ -80,7 +80,7 @@ export function businessGaps(cards: readonly AssetCard[]): BusinessGap[] {
       key: `no-task-project:${card.id}`,
       siteId: card.id,
       title: `${card.displayName} has no task project`,
-      detail: "Connect one so work on it is tracked",
+      detail: "Work on this product isn’t tracked in Notice.",
     });
   }
   for (const card of sites) {

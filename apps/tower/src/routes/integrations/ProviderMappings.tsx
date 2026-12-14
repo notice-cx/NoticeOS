@@ -68,7 +68,7 @@ export function ProviderMappings({ provider, googleFallbacks, payload, preselect
         {grants.map((grant) => <p key={grant} className="mt-1 wrap-anywhere">{grant}</p>)}
       </details> : null}
       {!writable && reason ? <p className="text-sm text-muted-foreground">{reason}</p> : null}
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">Add an asset to create a mapping.</p> : (
+      {rows.length === 0 ? <p className="text-sm text-muted-foreground">This workspace has no products to link to this account.</p> : (
         <ul className="m-0 grid min-w-0 list-none divide-y divide-border p-0">
           {rows.map((row) => (
             <li key={row.asset.id} className="min-w-0 space-y-2 p-3">

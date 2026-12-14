@@ -126,7 +126,7 @@ export interface ProviderCardProps {
 
 const SCOPE_NOTE: Record<string, string> = {
   shared: "One account covers every product.",
-  "per-asset": "Enter once for each product.",
+  "per-asset": "Each product needs its own credentials.",
 };
 
 /**

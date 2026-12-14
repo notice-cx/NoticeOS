@@ -146,10 +146,10 @@ function HomeHelp({ setup }: { setup: boolean }) {
     <PopoverContent aria-label={heading} align="end" className="space-y-2 text-sm">
       <h2 className="font-semibold">{heading}</h2>
       {setup ? (
-        <p>Add a product and connect a source. Home shows your portfolio once the first numbers arrive.</p>
+        <p>Your portfolio appears here when a connected source sends its first report for a product.</p>
       ) : <>
         <p>Urgent problems come first, then approvals that hold up work, then other decisions.</p>
-        <p>Open a request to check the latest details and answer. “Leave pending” sets it aside for this visit.</p>
+        <p>Each request includes the latest details and a place to answer. “Leave pending” sets it aside for this visit.</p>
       </>}
       <div className="flex flex-wrap gap-x-4 border-t">
         <Link className={link} to={INTEGRATIONS_ROUTE}>Integrations</Link>

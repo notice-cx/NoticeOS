@@ -149,7 +149,7 @@ function EntryView({ entry }: { entry: Entry }) {
             <img className="w-28 min-[360px]:w-32 invert brightness-0 [.light_&]:invert-0" src={cloudWordmark} alt="Notice" />
             <span className="border-l pl-3 text-sm font-medium text-muted-foreground">Product Harness</span>
           </div>
-          <p className="max-w-md text-pretty text-base leading-relaxed">Run your products with AI agents. See what changed, what worked and which decisions need you.</p>
+          <p className="max-w-md text-pretty text-base leading-relaxed">Notice shows what your AI agents are working on, what changed and which decisions need you.</p>
         </div>
         <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense>
       </div>
@@ -158,7 +158,7 @@ function EntryView({ entry }: { entry: Entry }) {
         <div className="flex items-center justify-between gap-4 pt-4">
           <div>
             <div className="text-lg font-semibold group-hover:underline">Explore the demo</div>
-            <div className="mt-1 text-sm text-muted-foreground">Trail Notes and Pinwell · <span className="whitespace-nowrap">Sample data</span></div>
+            <div className="mt-1 text-sm text-muted-foreground">Two fictional products, Trail Notes and Pinwell, have decisions waiting for you.</div>
           </div>
           <ArrowRight aria-hidden className="size-5 shrink-0 text-accent-text" />
         </div>
@@ -202,7 +202,7 @@ function EntryView({ entry }: { entry: Entry }) {
         {state.phase === 'choose' ? <>
           <h1 className="text-2xl font-semibold tracking-tight">{state.choices.length ? 'Choose a workspace' : 'No workspaces yet'}</h1>
           {state.choices.length === 0 ? <p className="text-sm leading-relaxed text-muted-foreground">
-            Ask a workspace owner to invite the email address you used to sign in. Open the link in the invitation to join.
+            A workspace owner can invite you at the email address you used to sign in. The invitation includes a link to join.
           </p> : <ul className="space-y-1">
             {state.choices.map(workspace => <li key={workspace.workspaceId}>
               <Button className="h-auto min-h-14 w-full gap-3 whitespace-normal px-2 py-2 text-left text-base disabled:opacity-100" variant="ghost"

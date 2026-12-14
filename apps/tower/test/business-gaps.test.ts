@@ -43,7 +43,7 @@ describe("businessGaps", () => {
     expect(businessGaps([card("a.example.com"), card("b.example.com")])).toEqual([]);
   });
 
-  it("names each asset that earns nothing, with its own row", () => {
+  it("names each asset without reported revenue, with its own row", () => {
     const gaps = businessGaps([
       card("a.example.com", { displayName: "Acorn", revenueProjection: undefined }),
       card("b.example.com", { displayName: "Birch", revenueProjection: projection("no-revenue") }),
@@ -53,8 +53,8 @@ describe("businessGaps", () => {
       card("d.example.com", { status: "pre-launch", revenueProjection: undefined }),
     ]);
     expect(gaps).toMatchObject([
-      { key: "earns-nothing:a.example.com", siteId: "a.example.com", title: "Acorn earns nothing" },
-      { key: "earns-nothing:b.example.com", siteId: "b.example.com", title: "Birch earns nothing" },
+      { key: "earns-nothing:a.example.com", siteId: "a.example.com", title: "Acorn has no connected revenue source" },
+      { key: "earns-nothing:b.example.com", siteId: "b.example.com", title: "Birch has no connected revenue source" },
     ]);
   });
 

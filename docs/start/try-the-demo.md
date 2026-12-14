@@ -5,14 +5,14 @@ description: "Open a decision in the Notice demo workspace and see how your answ
 
 # Try the demo
 
-[Open the demo workspace](https://cloud.notice.cx/demo). You use the same pages as in your own Notice workspace. Reports use sample data and agents are simulated. Your choices stay in this browser tab.
+[Open the demo workspace](https://cloud.notice.cx/demo). In this demo, you’re the founder of two fictional products. You decide which changes the simulated agents can make. The demo uses the same Notice pages with sample reports. Your choices stay in this browser tab.
 
 In **Welcome to Notice**, select **Start tour** to follow a decision from Trail Notes to **Agents** and try another one for Pinwell. Use the highlighted controls or select **Next** to look around without answering. Close the guide with **Esc** or **End tour**. Select **Take a tour** to start again with your answers intact.
 
 Select **Explore on my own** to go straight to **Home**. Open a decision there. Read the proposal in **Tasks** and choose an answer.
 
-- [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) asks whether hikers should see the map before the directions. Try the new order or keep the directions first.
-- [Pinwell](https://cloud.notice.cx/demo/tasks/pw-help?project=pinwell.example) has a broken help link. Decide whether to replace it with a new guide.
+- [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) is a hiking app with directions and route maps. The agent proposes testing the map above the directions in the Bluff Trail guide.
+- [Pinwell](https://cloud.notice.cx/demo/tasks/pw-help?project=pinwell.example) is a personal library for research papers. The link to the guide on saving papers from the web is broken. The agent found a replacement.
 
 Open [Agents](https://cloud.notice.cx/demo/agents) to see which work can proceed and which decisions still block an agent. Explore [both products](https://cloud.notice.cx/demo/assets) to check their reports. Choose **Reset demo** and then **Reset now** to clear this tab’s choices and see the welcome screen again.
 

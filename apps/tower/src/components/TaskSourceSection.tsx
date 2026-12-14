@@ -87,16 +87,12 @@ function ProjectSetup({ title, detail, projects = false }: {
 }
 
 export function ConnectNtasks({ surface = "tasks" }: { surface?: "tasks" | "agents" }) {
-  return surface === "agents" ? (
-    <ProjectSetup title="Follow your agents’ work"
-      detail="Connect Ntasks to see what shipped, what’s in progress and which decisions need you." />
-  ) : (
-    <ProjectSetup title="Bring your tasks into Notice"
-      detail="Connect Ntasks to review requests, assign work and track progress across products." />
-  );
+  return <ProjectSetup title="Ntasks isn’t connected" detail={surface === "agents"
+    ? "Ntasks shows what your agents are working on and where they need a decision."
+    : "Notice uses Ntasks to collect requests and track work across products."} />;
 }
 
 export function TaskHubUnavailable() {
   return <ProjectSetup projects title="No task projects available"
-    detail="Check which Ntasks projects this workspace can reach and how they link to your products." />;
+    detail="Only Ntasks projects this workspace can access appear here." />;
 }

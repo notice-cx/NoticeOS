@@ -44,13 +44,13 @@ export function sampleTasks(now: number): Seed {
       dependencies: [{ id: ask.id, type: "blocks", title: ask.title, status: "open" }] });
   }
 
-  decision("tn", "map1", "Test the route map on Bluff Trail", "Move the map above the directions?",
-    "Bluff Trail visits fell from **8,000 to 6,000** after the redesign. Hikers now scroll past three stops to reach the map.",
-    "Run a 28-day test on Bluff Trail. Check whether visits reach 6,600.", "Leave the route as it is and put the test on hold.",
+  decision("tn", "map1", "Fewer visits to Bluff Trail", "Move the map above the directions?",
+    "Trail Notes pairs hiking directions with a route map. On the Bluff Trail guide, hikers scroll past three stops to see the map. Visits fell from **8,000 to 6,000** after the redesign.",
+    "The agent will show the map first for 28 days and check whether visits reach 6,600.", "The guide stays as it is. The agent will hold the test.",
     "Test the map first", "Keep directions first", "Test a map above the directions on Bluff Trail", 0);
-  decision("pw", "help", "Help new readers find the guide", "Replace the broken help link?",
-    "New readers hit a missing page when they open help. The agent checked the replacement guide and confirmed it opens.",
-    "Replace the broken link and verify the guide opens from the welcome page.", "Put the repair on hold. The link will still lead to a missing page.",
+  decision("pw", "help", "Pinwell’s missing guide for new readers", "Replace the broken link to the guide on saving papers?",
+    "Pinwell helps readers organize research papers. The welcome page links to a missing guide on saving papers from a browser. The agent found a replacement and confirmed it opens.",
+    "The agent will update the link and check that the guide opens from the welcome page.", "The repair stays on hold. Readers will still see a missing page.",
     "Use the new guide", "Keep the current link", "Repair the welcome page link and check the guide", 1);
   task("tn", "search", "Find which searches lost visitors", "Compare the searches that brought hikers to Bluff Trail before and after the redesign. Check whether other trail guides saw the same drop.", {
     createdAt: ago(67), startedAt: ago(34), updatedAt: ago(3),
