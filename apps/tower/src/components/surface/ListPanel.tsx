@@ -153,6 +153,8 @@ const TONE_GLYPH: Record<ListRowTone, string> = {
 
 export interface ListRowProps {
   tone?: ListRowTone;
+  /** Rows whose status is already in the value can omit the leading mark. */
+  hideMarker?: boolean;
   /** Overrides the tone's own mark — "△" for a finding, "↗" for a move. The
    * ring carries the colour, the mark carries the meaning. */
   glyph?: ReactNode;
@@ -204,6 +206,7 @@ export interface ListRowProps {
  */
 export function ListRow({
   tone = "info",
+  hideMarker = false,
   glyph,
   title,
   caption,
@@ -227,7 +230,7 @@ export function ListRow({
 
   const body = (
     <>
-      <span
+      {!hideMarker && <span
         aria-hidden
         className={cn(
           "grid size-4.5 shrink-0 place-items-center self-start rounded-full border-[1.5px] border-current text-[11px] font-semibold leading-none",
@@ -235,8 +238,8 @@ export function ListRow({
         )}
       >
         {glyph ?? TONE_GLYPH[tone]}
-      </span>
-      <span className="col-start-2 row-start-1 grid min-w-0 gap-0.5">
+      </span>}
+      <span className={cn("row-start-1 grid min-w-0 gap-0.5", hideMarker ? "col-span-2" : "col-start-2")}>
         <span className="text-sm text-foreground whitespace-normal wrap-anywhere">{title}</span>
         {caption ? (
           <span className="text-xs text-muted-foreground whitespace-normal wrap-anywhere">
@@ -245,7 +248,8 @@ export function ListRow({
         ) : null}
       </span>
       {value !== undefined && value !== null ? (
-        <span className="col-start-2 row-start-2 grid min-w-0 justify-items-start gap-0.5 text-start wrap-anywhere @lg/list-row:col-start-3 @lg/list-row:row-start-1 @lg/list-row:justify-items-end @lg/list-row:text-end">
+        <span className={cn("row-start-2 grid min-w-0 justify-items-start gap-0.5 text-start wrap-anywhere @lg/list-row:col-start-3 @lg/list-row:row-start-1 @lg/list-row:justify-items-end @lg/list-row:text-end",
+          hideMarker ? "@max-lg/list-row:col-span-2" : "col-start-2")}>
           <span className="text-[13px] font-semibold tabular-nums text-foreground">
             {value}
           </span>
@@ -328,7 +332,7 @@ export function ListRow({
           would size to an unbreakable URL's min-content and widen the page.
           `wrap-anywhere` lets such a string break in a narrow panel. */}
       {open ? (
-        <div className="@container/list-row-body grid grid-cols-[minmax(0,1fr)] gap-2 rounded-b-md bg-muted/40 px-2 pb-2.5 ps-9 text-xs leading-relaxed text-muted-foreground wrap-anywhere" data-list-row-body>
+        <div className={cn("@container/list-row-body grid grid-cols-[minmax(0,1fr)] gap-2 rounded-b-md bg-muted/40 px-2 pb-2.5 text-xs leading-relaxed text-muted-foreground wrap-anywhere", !hideMarker && "ps-9")} data-list-row-body>
           {children}
           {actions ? <span className="flex flex-wrap gap-2">{actions}</span> : null}
         </div>

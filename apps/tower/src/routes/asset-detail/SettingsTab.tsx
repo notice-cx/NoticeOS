@@ -5,7 +5,7 @@ import { useConfigWritable } from "@/hooks/useConfigWritable";
 import { changesetSlug } from "@shared/changeset";
 import { fieldClass } from "@/components/ui/field";
 import { useWall } from "@/hooks/useWall";
-import { useBrowserRuntime, useDemoReadonly, useOwnerMutation, useTowerApi } from '@/lib/browser-context';
+import { useBrowserRuntime, useCanEditWorkspace, useDemoReadonly, useOwnerMutation, useTowerApi } from '@/lib/browser-context';
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CollectNowResult } from "@noticeos/contract";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -118,6 +118,7 @@ export function AssetSettingsPanel({
 }) {
   const { wiring, rules, asset } = data;
   const runtime = useBrowserRuntime();
+  const canEdit = useCanEditWorkspace();
   const archive = (
     <ArchiveCard
       asset={asset}
@@ -147,6 +148,7 @@ export function AssetSettingsPanel({
       {/* When saves are paused the tab says so once; each editor below shows
           only its lock. */}
       <SavesPaused />
+      {!canEdit && <p className="m-0 text-sm text-muted-foreground">Product settings are read-only.</p>}
       {/* Identity is the hero: it is what the operator came to change nine
           times out of ten, and it is the only card whose fields name the asset
           itself rather than the machinery around it. */}
@@ -168,7 +170,7 @@ export function AssetSettingsPanel({
         portfolio={data.portfolio}
         integrations={data.integrations}
       />
-      {archive}
+      {canEdit || isRetired(asset.status) ? archive : null}
     </div>
   );
 }
@@ -216,6 +218,7 @@ function SecretPointer({ children }: { children: ReactNode }) {
  * The OS's own row has no name field and no icons.
  */
 function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
+  const canEdit = useCanEditWorkspace();
   const wall = useWall();
   const display = siteDisplayOf(wall.data);
   const assetType = assetTypeOf(wall.data === undefined ? asset : display?.[asset.id]);
@@ -236,7 +239,7 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
   }
   return (
     <Panel title="Identity">
-      {asset.isOs ? null : (
+      {asset.isOs ? null : !canEdit ? <KnobRow label="Product type" value={ASSET_TYPE_LABEL[assetType]} /> : (
         <KnobRow label="Product type" value={
           <select aria-label="Product type" value={askedType ?? assetType} className={fieldClass}
             disabled={savingType || !writable.writable || wall.data === undefined || wall.data.dashboard?.refused?.sites !== undefined}
@@ -245,7 +248,7 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
           </select>
         } />
       )}
-      {asset.isOs ? null : (
+      {asset.isOs ? null : !canEdit ? <KnobRow label="Display name" value={asset.displayName} /> : (
         <KnobEditor
           statesReadOnly={false}
           label="Display name"
@@ -258,23 +261,19 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
       )}
       <OwningEntity asset={asset} />
       <div>
-        <KnobRow
+        {asset.domain && asset.domain !== asset.id && <KnobRow
           label="Domain"
           value={
             <FixedValue field="domain">
-              {asset.domain ? (
-                <span className="font-mono text-xs">{asset.domain}</span>
-              ) : (
-                <span className="text-muted-foreground">None</span>
-              )}
+              <span className="font-mono text-xs wrap-anywhere">{asset.domain}</span>
             </FixedValue>
           }
-        />
+        />}
         <KnobRow
-          label="Product ID"
+          label={asset.domain === asset.id ? "Domain and product ID" : "Product ID"}
           value={
             <FixedValue field="asset-id">
-              <span className="font-mono text-xs">{asset.id}</span>
+              <span className="font-mono text-xs wrap-anywhere">{asset.id}</span>
             </FixedValue>
           }
         />
@@ -296,12 +295,17 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
  * page that declares one rather than showing an empty picker.
  */
 function OwningEntity({ asset }: { asset: AssetInfo }) {
+  const canEdit = useCanEditWorkspace();
   const { data: settings } = useSettings();
   // `?.` on a field the payload declares: a poll that lands mid-restart, and
   // every test fixture that builds the slice it cares about, both hand over a
   // payload this key is not on yet — and a card that threw would take the whole
   // Settings tab with it.
   const rows = settings?.entities?.rows ?? [];
+  if (!canEdit) {
+    const owner = entityOfAsset(rows, asset.id);
+    return owner ? <KnobRow label="Owning entity" value={entityLabel(owner)} /> : null;
+  }
 
   // No entity declared yet: the row's value is the way to declare one, a link
   // to Settings' Ownership list. While the list is still being read, a dash.
@@ -375,11 +379,12 @@ function LifecycleCard({ asset }: { asset: AssetInfo }) {
 }
 
 function AutomationCard({ asset }: { asset: AssetInfo }) {
+  const canEdit = useCanEditWorkspace();
   return (
     <Panel title="Automation">
-      <KnobEditor
+      {!canEdit ? <KnobRow label="Mode" value={asset.senseOnly ? "Monitor only" : "Automation enabled"} /> : <KnobEditor
         statesReadOnly={false}
-        label="Automation"
+        label="Mode"
         assetId={asset.id}
         current={asset.senseOnly ? 1 : 0}
         format={(v) => (v === 1 ? "Monitor only" : "Automation enabled")}
@@ -393,20 +398,21 @@ function AutomationCard({ asset }: { asset: AssetInfo }) {
           onTone: "declined",
           offTone: "affirmative",
         }}
-      />
+      />}
     </Panel>
   );
 }
 
 
 function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: AssetInfo; nowMs: number }) {
+  const canEdit = useCanEditWorkspace();
   const pull = wiring.mode === "pull" ? wiring.pull : null;
   return (
     <Panel id="data-collection" title="Data collection">
       <NightlyReportScope asset={asset} wiring={wiring} statesReadOnly={false}>
         <div>
           <KnobRow
-            label="Data collection"
+            label="Report delivery"
             value={modeChip(wiring.mode, asset.id)}
           />
 
@@ -461,7 +467,7 @@ function DataCollectionCard({ wiring, asset, nowMs }: { wiring: Wiring; asset: A
               />
             </>
           ) : null}
-          {wiring.mode === "push" && !asset.isOs ? <FetchEndpointEditor asset={asset.id} /> : null}
+          {wiring.mode === "push" && !asset.isOs && canEdit ? <FetchEndpointEditor asset={asset.id} /> : null}
 
           {/* The schedule as saved, and the way to change it: the job's row in
               Settings → Data collection is one pick away. A pushing asset
@@ -638,6 +644,7 @@ function PanelSettings({
   portfolio: PortfolioConfig;
   integrations: AssetIntegrations;
 }) {
+  const canEdit = useCanEditWorkspace();
   const queries = panelConfig.trackedQueries;
   // The fact the roster rule turns on, in the shape the declaration judges:
   // each data source's status as the file holds it (`declared`), never the
@@ -654,6 +661,7 @@ function PanelSettings({
   // nothing tracked, the one next step is the source.
   const searchLive = integrations.lanes.some((lane) => SEARCH_LANE_IDS.has(lane.catalog.id) && lane.cell.declared === "live");
   const refreshOn = typeof panelConfig.roster === "object" && panelConfig.roster !== null && !Array.isArray(panelConfig.roster) && panelConfig.roster.enabled === true;
+  if (!canEdit && tracked === 0 && !refreshOn) return null;
   if (!searchLive && tracked === 0 && !refreshOn) {
     return (
       <Panel id="tracked-panels" title="Tracked search terms">
@@ -680,21 +688,20 @@ function PanelSettings({
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-3">
           <div
-            className="flex flex-col gap-1.5 rounded-xl border border-border bg-background/40 p-3"
+            className="flex flex-col gap-1.5"
             data-panel-spend
           >
-            <Meter
+            {tracked > 0 && <Meter
               value={tracked}
               max={SERP_PANEL_QUERY_LIMIT}
               ariaLabel={`${tracked} tracked terms against the ${SERP_PANEL_QUERY_LIMIT}-term panel ceiling`}
-            />
+            />}
             {/* The bill as facts: when a term is bought, on how many devices,
                 and the cap it is bought against, as a link to where that cap
                 is edited. The weekly total is the header's count; the meter
                 is the room left. */}
-            <span className="flex flex-wrap items-center gap-1.5" data-panel-bill>
-              <StateChip tone="neutral" label="Weekly · Mondays" subject={`serp-panel:${assetId}`} />
-              <StateChip tone="neutral" label={`${SERP_PANEL_DEVICES.length} devices`} subject={`serp-panel:${assetId}`} />
+            <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-panel-bill>
+              Mondays · {SERP_PANEL_DEVICES.length} devices
               <Link
                 to="/settings#budget"
                 className="inline-flex min-h-11 items-center text-xs font-medium text-foreground underline-offset-4 hover:underline sm:min-h-0"
@@ -704,13 +711,9 @@ function PanelSettings({
             </span>
           </div>
 
-          {tracked > 0 ? <CollectPanelNow assetId={assetId} /> : null}
+          {canEdit && tracked > 0 ? <CollectPanelNow assetId={assetId} /> : null}
 
-          {/* The rows go behind one press: each tracked term is two inputs and
-              two Save buttons, and the decision that costs money is adding a
-              term, which the meter and the bill chips above state whether or
-              not the list is open. The count is in the summary. */}
-          <details className="group">
+          {(canEdit || tracked > 0) && <details className="group">
             {/* The disclosure owns the control, the eyebrow owns the type:
                 `SectionLabel` never renders a `<summary>`, so the summary
                 keeps the control chrome and the header inside it is the
@@ -720,7 +723,7 @@ function PanelSettings({
                 aria-hidden
                 className="size-3.5 shrink-0 group-open:rotate-90 motion-safe:transition-transform"
               />
-              <SectionLabel title="Tracked queries" caption={formatInt(tracked)} />
+              <SectionLabel title={!canEdit ? "View search terms" : tracked === 0 ? "Add a search term" : "Manage search terms"} />
             </summary>
             <CollectionEditor
               statesReadOnly={false}
@@ -739,7 +742,7 @@ function PanelSettings({
               }
               slug="tracked-queries"
             />
-          </details>
+          </details>}
         </div>
 
         <CollectionEditor
@@ -764,7 +767,7 @@ function PanelSettings({
           commit="auto"
           title="Panel refresh"
           describe="Rebuilt daily"
-          emptyHint="Required"
+          emptyHint="Daily refresh is not set up"
         />
       </div>
     </Panel>

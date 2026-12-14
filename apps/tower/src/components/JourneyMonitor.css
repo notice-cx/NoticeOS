@@ -31,10 +31,16 @@
 
 .journey-main {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.journey-goals>.journey-eyebrow {
-  padding: 0 10px;
+.journey-main:only-child {
+  grid-column: 1/-1;
+}
+
+.journey-monitor :is(summary, button, input):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .journey-goal-list {
@@ -67,20 +73,25 @@
 }
 
 .journey-coverage {
-  margin: 24px 10px 0;
-  padding-top: 16px;
+  margin-top: 16px;
   border-top: 1px solid var(--border);
-  font-size: .6875rem;
+  font-size: .8125rem;
   color: var(--muted-foreground);
 }
 
+.journey-coverage summary {
+  cursor: pointer;
+  padding: 14px 0;
+}
+
 .journey-coverage p {
-  margin-top: 10px;
-  font-size: .6875rem;
+  margin-bottom: 10px;
+  max-width: 72ch;
 }
 
 .journey-heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 15px;
@@ -936,10 +947,6 @@
   .journey-monitor {
     grid-template-columns: 1fr;
     gap: 17px;
-  }
-
-  .journey-goals>.journey-eyebrow,.journey-coverage {
-    display: none;
   }
 
   .journey-goals {

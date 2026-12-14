@@ -1,5 +1,5 @@
 import { useOwnerToast } from '@/lib/browser-context';
-import { Check, RefreshCw, Target, Timer } from "lucide-react";
+import { RefreshCw, Target, Timer } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -676,17 +676,8 @@ export function WatchesStrip({
 }) {
   if (watches.open.length === 0 && watches.closed.length === 0) return null;
   const byId = new Map((handoffs ?? []).map((handoff) => [handoff.taskId, handoff]));
-  const open = watches.open.length;
-  const closed = watches.closed.length;
-  const count = [
-    open > 0 ? `${open} open` : null,
-    closed > 0 ? `${closed} closed` : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
-
   return (
-    <ListPanel title="Outcome checks" count={count || undefined} limit={5}>
+    <ListPanel title="Outcome checks" limit={5}>
       {watches.open.map((watch) => {
         const check = openCheck(watch, nowMs);
         return <ListRow
@@ -722,7 +713,7 @@ export function WatchesStrip({
           <ListRow
             key={watch.id}
             tone={outcome?.tone ?? "info"}
-            glyph={<Check className="size-2.5" />}
+            hideMarker
             title={
               <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
                 {watchSubject(watch)}

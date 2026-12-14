@@ -10,7 +10,6 @@ import { BarStrip } from "@/components/viz/BarStrip";
 import { EventTimeline, type TimelineLane, type TimelineSpan } from "@/components/viz/EventTimeline";
 import { NormalBand } from "@/components/viz/NormalBand";
 import { Hero } from "@/routes/asset-detail/shared";
-import { FinishLine } from "@/components/surface/FinishLine";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { alertsLine } from "@/lib/alerts-line";
 import { worstSeverity } from "@/lib/severity";
@@ -23,12 +22,8 @@ const WINDOW_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 /**
- * The Alerts tab: what is wrong on this site and since when. The last thirty
- * days lead, one row per condition, every open alert a bar from its onset to
- * now and what settled a closed one, so a fault that keeps coming back reads
- * as a row of bars. Then the open alerts, each with its reading drawn against
- * the normal its own rule computed; parked, no longer current and settled
- * follow, the history one press away.
+ * Put current readings and their actions before the timeline. A recurring
+ * problem still has one bar for each time it appeared in the last 30 days.
  */
 export function AlertsTab({
   data,
@@ -48,11 +43,17 @@ export function AlertsTab({
           empty panels saying "nothing" twice more. */}
       <PageAnswer
         answer={alertsLine(flags.open)}
-        detail={flags.history.length > 0 ? `${flags.history.length} settled` : undefined}
         marks={{ "data-site-alerts-answer": worstSeverity(flags.open.map((flag) => flag.severity)) ?? "clear" }}
       />
       <Hero id="alerts">
         <div className="flex flex-col gap-3.5">
+          {open.length > 0 && (
+            <ListPanel title="Open" limit={5}>
+              {open.map((flag) => (
+                <AlertRow key={flag.id} flag={flag} nowMs={nowMs} assetId={assetId} evidence={alertNormal(flag) ? <Reading flag={flag} /> : undefined} />
+              ))}
+            </ListPanel>
+          )}
           {timeline.spans.length > 0 ? (
             <section aria-label={`The last ${WINDOW_DAYS} days`} data-site-alert-timeline="" className="rounded-xl bg-card px-5 pb-3 pt-4 ring-1 ring-inset ring-border">
               <h2 className={cn("m-0 pb-1", eyebrowClass)}>Last {WINDOW_DAYS} days</h2>
@@ -67,19 +68,6 @@ export function AlertsTab({
               />
             </section>
           ) : null}
-          {flags.open.length > 0 ? (
-            <ListPanel
-              title="Open"
-              count={openCount(flags)}
-              limit={5}
-            >
-              {open.map((flag) => (
-                <AlertRow key={flag.id} flag={flag} nowMs={nowMs} assetId={assetId} evidence={alertNormal(flag) ? <Reading flag={flag} /> : undefined} />
-              ))}
-            </ListPanel>
-          ) : (
-            <FinishLine quiet line="All clear." />
-          )}
         </div>
       </Hero>
 
@@ -89,7 +77,6 @@ export function AlertsTab({
       {flags.snoozed.length > 0 ? (
         <ListPanel
           title="Snoozed"
-          count={`${flags.snoozed.length} parked`}
           limit={flags.snoozed.length}
         >
           {flags.snoozed.map((flag) => (
@@ -101,7 +88,6 @@ export function AlertsTab({
       {flags.notCurrent.length > 0 ? (
         <ListPanel
           title="No longer current"
-          count={`${flags.notCurrent.length} of them`}
         >
           {flags.notCurrent.map((flag) => (
             <AlertRow key={flag.id} flag={flag} nowMs={nowMs} assetId={assetId} />
@@ -113,7 +99,7 @@ export function AlertsTab({
         {flags.history.length > 0 ? (
           <ListPanel
             title="History"
-            count={historyCount(flags.history.length)}
+            count={`${flags.history.length} settled`}
             // Collapsed to nothing: the timeline above draws the history and
             // the rows are one press away.
             limit={0}
@@ -216,19 +202,4 @@ export function siteAlertTimeline(
   }
   const ordered = [...lanes.values()].sort((a, b) => a.rank - b.rank);
   return { lanes: ordered.map(({ rank: _rank, ...rest }) => rest), spans };
-}
-
-/** The open queue's count, in the two numbers that decide whether it can wait. */
-function openCount(flags: AssetDetailPayload["flags"]): string | undefined {
-  if (flags.open.length === 0) return undefined;
-  const parts: string[] = [];
-  if (flags.openError > 0) parts.push(`${flags.openError} error`);
-  if (flags.openWarn > 0) parts.push(`${flags.openWarn} warning`);
-  parts.push(`${flags.open.length} in all`);
-  return parts.join(" · ");
-}
-
-function historyCount(total: number): string | undefined {
-  if (total === 0) return undefined;
-  return `${total} settled`;
 }

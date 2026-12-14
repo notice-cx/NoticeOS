@@ -2,7 +2,7 @@
 // TV read it; nothing here fetches. Each fact is measured or it is unknown:
 // a site that sends no reading is "not measured yet", never "fine".
 
-import { UPTIME_LANE_ID } from "@shared/integrations";
+import { cardSourceCell, connectionHealthState, UPTIME_LANE_ID } from "@shared/integrations";
 import { isRetired } from "@shared/asset-setup";
 import type { AssetCard } from "@shared/wall";
 import type { StateTone } from "@/components/StateChip";
@@ -65,7 +65,7 @@ const UPTIME_FAILING_KEY = `source-${UPTIME_LANE_ID}`;
 
 const unknown = (key: TechFactKey, word = NOT_MEASURED): TechFact => ({ key, state: "unknown", word, note: null });
 
-function reachable(card: AssetCard, mine: readonly WallIssue[]): TechFact {
+function reachable(card: AssetCard, mine: readonly WallIssue[], nowMs: number | null): TechFact {
   if (mine.some((issue) => issue.mark === HOME_DOWN_MARK)) {
     return { key: "reachable", state: "bad", word: "Down", note: "The home page did not load" };
   }
@@ -73,7 +73,10 @@ function reachable(card: AssetCard, mine: readonly WallIssue[]): TechFact {
   if (mine.some((issue) => issue.key === UPTIME_FAILING_KEY) || slot?.state === "degraded") {
     return { key: "reachable", state: "warn", word: "Not checked lately", note: "The uptime check has not run lately" };
   }
-  return slot?.state === "live" ? { key: "reachable", state: "ok", word: "Up", note: null } : unknown("reachable");
+  if (slot?.state !== "live") return unknown("reachable");
+  return nowMs !== null && connectionHealthState(cardSourceCell(slot, card.id), nowMs) === "live"
+    ? { key: "reachable", state: "ok", word: "Up", note: null }
+    : unknown("reachable", "Not checked");
 }
 
 function speed(card: AssetCard): TechFact {
@@ -152,12 +155,12 @@ function unmeasured(status: string): boolean {
   return isRetired(status) || status === "pre-launch";
 }
 
-/** `nowMs` dates a late report's note; without it the note gives no age. */
+/** Without a clock, uptime freshness is unknown and late reports have no age. */
 export function techHealth(card: AssetCard, issues: readonly WallIssue[], nowMs: number | null = null): TechHealth {
   const mine = issues.filter((issue) => issue.assets.includes(card.id));
   const measuredNow = !unmeasured(card.status);
   const facts: TechFact[] = measuredNow
-    ? [reachable(card, mine), speed(card), errors(card), search(card, mine), code(card)]
+    ? [reachable(card, mine, nowMs), speed(card), errors(card), search(card, mine), code(card)]
     : (["reachable", "speed", "errors", "search", "code"] as const).map((key) => unknown(key));
   const late = measuredNow ? report(card, mine, nowMs) : null;
   // A late report folds the site to "watch": its facts may be as old as the

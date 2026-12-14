@@ -26,7 +26,10 @@ function card(id: string, over: Partial<AssetCard> = {}): AssetCard {
   };
 }
 
-const uptime: CardDataSource = { id: "uptime", label: "Uptime", state: "live" };
+const uptime: CardDataSource = {
+  id: "uptime", label: "Uptime", state: "live", observedAt: "2026-10-19T11:50:00.000Z",
+  verification: { kind: "collection-success", laneId: "uptime" },
+};
 
 function product(over: Partial<CardProduct> = {}): CardProduct {
   return {
@@ -239,7 +242,8 @@ describe("the asset-health module", () => {
   });
 
   it("colours only the problem dots, keeps a hidden word on each and an empty ring for unknown", () => {
-    const { container } = render(tree(<HealthModule cards={cards} issues={[]} />));
+    const nowMs = Date.parse("2026-10-19T12:00:00.000Z");
+    const { container } = render(tree(<HealthModule cards={cards} issues={[]} nowMs={nowMs} />));
 
     const slow = row(container, "slow.example.com");
     const speed = slow.querySelector('[data-fact="speed"] [data-fact-dot]')!;

@@ -29,21 +29,27 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
     return (
       <Hero>
         <p className="m-0 text-sm text-muted-foreground" data-health-tab="reading">
-          {wall.data ? "Not measured yet" : "Reading…"}
+          {wall.isError ? "Health reports couldn’t load" : wall.data ? "Not measured yet" : "Reading…"}
         </p>
       </Hero>
     );
   }
 
   const health = techHealth(card, issues, nowMs);
+  const priority = { bad: 0, warn: 1, ok: 2, unknown: 3 };
+  const measured = health.facts.filter(fact => fact.state !== 'unknown').sort((a, b) => priority[a.state] - priority[b.state]);
+  const missing = health.facts.filter(fact => fact.state === 'unknown');
+  const render = (fact: TechFact) => <FactCard key={fact.key} fact={fact} card={card} data={data} nowMs={nowMs} />;
   return (
     <div className="flex flex-col gap-5" data-health-tab={health.key} data-surface-hero="">
       {health.report ? <p className="m-0 text-sm text-warn">
         {health.report.note} · the readings below may be older
       </p> : null}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {health.facts.map(fact => <FactCard key={fact.key} fact={fact} card={card} data={data} nowMs={nowMs} />)}
-      </div>
+      {measured.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{measured.map(render)}</div>}
+      {missing.length > 0 && <section className="divide-y divide-border rounded-panel border bg-card">
+        <h2 className="m-0 px-4 py-3 text-sm font-medium">Missing or incomplete readings</h2>
+        {missing.map(render)}
+      </section>}
     </div>
   );
 }
@@ -53,12 +59,13 @@ function FactCard({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
   const evidenceId = useId();
   const observed = asOf(fact.key, card);
   const label = fact.key === 'reachable' ? 'Availability' : FACT_LABEL[fact.key];
-  return <section aria-label={label} className={cn('min-w-0 self-start overflow-hidden rounded-xl border border-border bg-card', fact.state === 'unknown' && 'border-dashed')} data-health-card={fact.key}>
+  const missing = fact.state === 'unknown';
+  return <section aria-label={label} className={cn('min-w-0 self-start overflow-hidden', !missing && 'rounded-panel border bg-card')} data-health-card={fact.key}>
     <button type="button" aria-expanded={expanded} aria-controls={evidenceId} onClick={() => setExpanded(open => !open)}
       data-health-fact={fact.key} data-fact-state={fact.state}
-      className="flex w-full flex-col items-start gap-1 p-4 text-start outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      className="flex w-full flex-col items-start gap-1 px-4 py-3 text-start outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       <span className="flex w-full items-center justify-between gap-3 text-xs text-muted-foreground">{label}<ChevronRight aria-hidden className={cn('size-3.5 motion-safe:transition-transform', expanded && 'rotate-90')} /></span>
-      <span className={cn('text-figure-sm', fact.state === 'bad' ? 'text-error' : fact.state === 'warn' ? 'text-warn' : fact.state === 'unknown' ? 'text-muted-foreground' : 'text-foreground')}>{fact.word}</span>
+      <span className={cn(missing ? 'sr-only' : 'text-figure-sm', fact.state === 'bad' ? 'text-error' : fact.state === 'warn' ? 'text-warn' : 'text-foreground')}>{fact.word}</span>
       {fact.note ? <span className="text-xs text-foreground">{fact.note}</span> : null}
       {observed ? <span className="text-xs text-muted-foreground">as of {observed}</span> : null}
     </button>
@@ -94,7 +101,7 @@ function checkLine(reading: HygieneReading | null, what: string): string | null 
 function Lines({ lines }: { lines: readonly (ReactNode | null)[] }) {
   const shown = lines.filter((line) => line !== null);
   return (
-    <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm text-foreground">
+    <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm text-foreground wrap-anywhere">
       {shown.map((line, index) => (
         <li key={index}>{line}</li>
       ))}
@@ -117,7 +124,7 @@ const SPEED_WORD = { good: "fast", "needs-improvement": "OK", poor: "slow" } as 
 
 function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health">; nowMs: number }) {
   const sources = tabPath(card.id, "sources");
-  const connect = <NotMeasured to={sources} action="Connect a data feed →" />;
+  const connect = <NotMeasured to={sources} action="Review data sources →" />;
   const hygiene = data.hygiene;
   const product = data.executive?.product ?? null;
 
@@ -127,7 +134,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
       const headers = hygiene?.headers ?? null;
       const sent = headers?.headers.filter((header) => header.present).length ?? 0;
       const lines = [
-        slot?.state === "live" ? "Checked every hour" : slot?.state === "degraded" ? "The hourly check has not run lately" : null,
+        fact.state === "ok" ? "Checked every hour" : fact.state === "unknown" && slot?.state === "live" ? "No recent uptime check confirmed" : slot?.detail ?? null,
         checkLine(hygiene?.htmlDepth.latest ?? null, "Home page"),
         headers ? `${formatInt(sent)} of ${formatInt(headers.headers.length)} security headers sent` : null,
       ];
@@ -135,7 +142,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
     }
     case "speed": {
       const segments = product?.vitals?.segments.slice(0, 3) ?? [];
-      if (!card.product && segments.length === 0) return connect;
+      if (!card.product?.worstSpeed && segments.length === 0) return connect;
       return (
         <Lines
           lines={[
@@ -174,7 +181,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
       const allowed = hygiene?.bots.filter((bot) => bot.allowed).length ?? 0;
       const blocked = hygiene?.bots.filter((bot) => !bot.allowed).map((bot) => bot.bot) ?? [];
       if (!weeks && !sitemap) return connect;
-      const now = weeks?.days.reduce((sum, day) => sum + (day.value ?? 0), 0) ?? null;
+      const now = weeks?.days.every(day => day.value !== null) ? weeks.days.reduce((sum, day) => sum + day.value!, 0) : null;
       const before = weeks?.hasPrior ? weeks.days.reduce((sum, day) => sum + (day.prior ?? 0), 0) : null;
       const usual = weeks && before !== null ? before / weeks.days.length : null;
       return (
@@ -191,7 +198,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
             lines={[
               now !== null
                 ? `${formatInt(now)} visits from search in the last 4 weeks${before !== null ? `, ${formatInt(before)} the 4 before` : ""}${weeks?.change ? ` (${weeks.change.percent >= 0 ? "+" : "−"}${formatPercent(Math.abs(weeks.change.percent))}%)` : ""}`
-                : null,
+                : weeks ? `Search visits reported on ${weeks.days.filter(day => day.value !== null).length} of 28 days` : null,
               sitemap
                 ? `${checkLine(sitemap, "Sitemap")}${sitemap.value !== null ? ` · ${formatInt(sitemap.value)} addresses listed` : ""}`
                 : null,
