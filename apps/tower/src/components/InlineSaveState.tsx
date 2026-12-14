@@ -12,8 +12,7 @@ export type InlineSave =
 
 /**
  * A save's outcome beside the field that made it: "Saving…", "Saved" with
- * Undo, or "Not saved" with the refusal's own words (truncated; the whole
- * refusal is on hover and to a screen reader). Error ink only on a refusal.
+ * Undo, or "Not saved" with the complete explanation beside it.
  */
 export function InlineSaveState({
   save,
@@ -74,7 +73,7 @@ export function InlineSaveState({
     >
       <X aria-hidden className="size-3.5 shrink-0" />
       <span className="shrink-0 font-medium">Not saved</span>
-      <span className="min-w-0 truncate">· {save.refusal}</span>
+      <span className="min-w-0 wrap-anywhere">· {save.refusal}</span>
     </span>
   );
 }

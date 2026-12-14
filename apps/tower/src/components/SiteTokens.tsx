@@ -106,7 +106,7 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
               <li key={site.id} className="flex flex-col gap-2 border-t border-border px-4 py-3 first:border-t-0" data-site-token-row={site.id}>
                 <div className="flex min-h-7 items-center gap-3">
                   <PropertyFavicon domain={site.domain ?? site.id} icons={iconsOf(site.id)} displayName={site.label} />
-                  <label htmlFor={inputId} className="min-w-0 flex-1 truncate font-medium">{site.label}</label>
+                  <label htmlFor={inputId} className="min-w-0 flex-1 wrap-anywhere font-medium">{site.label}</label>
                   {row.state === "saving" ? (
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-save-state="saving">
                       <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />

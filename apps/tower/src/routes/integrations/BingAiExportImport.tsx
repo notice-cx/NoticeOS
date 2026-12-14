@@ -136,7 +136,7 @@ function ResultRow({ row }: { row: Row }) {
   return (
     <li className="flex min-w-0 flex-col gap-1" data-import-file={row.file} data-import-outcome={result?.outcome ?? 'importing'}>
       <span className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">{row.file}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere font-mono text-xs">{row.file}</span>
         {result === null ? (
           <StateChip subject={subject} tone="neutral" label="Importing" glyph={<Loader2 className="size-3 animate-spin motion-reduce:animate-none" />} />
         ) : result.outcome === 'imported' ? (

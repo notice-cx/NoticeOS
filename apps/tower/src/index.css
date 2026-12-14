@@ -806,10 +806,9 @@
   z-index: 1;
   pointer-events: none;
   opacity: 0;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   max-inline-size: calc(100vw - var(--spacing-sidebar-compact) - var(--spacing) * 4);
-  overflow: hidden;
-  text-overflow: ellipsis;
   border: 1px solid var(--border);
   border-radius: var(--brand-radius-control);
   padding: var(--spacing) calc(var(--spacing) * 2);
@@ -883,6 +882,9 @@
 }
 @container wall (width < 40rem) {
   .wall-strip { align-items: start; }
+  .wall-strip-clock { grid-template-rows: auto auto; }
+  .wall-strip-clock [data-strip-time] { line-height: 1.25; }
+  .wall-strip-clock > .wall-strip-divider { height: 100%; }
   .wall-strip-version { contain: inline-size; flex-wrap: wrap; }
   .wall-strip[data-strip-has-weather] .wall-strip-clock { grid-column: 2; grid-row: 1; }
   .wall-strip[data-strip-has-weather] .wall-strip-weather { grid-column: 1; grid-row: 2; }
@@ -915,7 +917,7 @@
     --wall-strip-size: max(1.25rem, calc(11px / var(--wall-scale, 1)));
     --wall-strip-time-size: 1.3125rem;
     --wall-strip-time-line: 1.75rem;
-    --wall-strip-brand-size: 1.6875rem;
+    --wall-strip-brand-size: 2rem;
     --wall-strip-countdown-size: 1.3125rem;
     --wall-strip-countdown-line: 1.75rem;
   }

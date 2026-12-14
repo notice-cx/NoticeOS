@@ -247,7 +247,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
             <div className="wall-strip-meeting" data-strip-meeting>
               <div className="wall-strip-meeting-primary min-w-0 text-wall-strip-time font-medium tracking-tight">
                 <span className="whitespace-nowrap font-normal text-muted-foreground tabular-nums" data-strip-meeting-when>{meetingClockText(meeting.when, meeting.dayPeriod, meeting.dayPeriodFirst)}</span>
-                <span className="min-w-0 truncate" title={meeting.title} data-strip-meeting-title>{meeting.title}</span>
+                <span className="min-w-0 wrap-anywhere" title={meeting.title} data-strip-meeting-title>{meeting.title}</span>
                 <span className="whitespace-nowrap font-normal text-muted-foreground tabular-nums" data-strip-meeting-distance>{meetingDistanceText(meeting.distance)}</span>
               </div>
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
@@ -275,7 +275,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
         >
           <span className="wall-strip-divider border-border/60" aria-hidden />
           {emoji ? <span aria-hidden className="shrink-0 select-none text-wall-strip-emoji" data-strip-countdown-emoji>{emoji}</span> : null}
-          <span className="min-w-0 truncate text-muted-foreground" title={countdown.label} data-strip-countdown-label>{countdown.label}</span>
+          <span className="min-w-0 wrap-anywhere text-muted-foreground" title={countdown.label} data-strip-countdown-label>{countdown.label}</span>
           <span
             className={cn("shrink-0 whitespace-nowrap font-semibold tabular-nums", reached && "text-muted-foreground")}
             data-strip-countdown-days

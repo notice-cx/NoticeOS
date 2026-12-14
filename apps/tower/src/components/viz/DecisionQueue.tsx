@@ -178,11 +178,11 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
 export function QueueRow({ item, index, compact = false }: { item: QueueItem; index: number; compact?: boolean }) {
   const age = item.ageDays;
   const title = item.to ? (
-    <Link to={item.to} state={item.returnTo ? { returnTo: item.returnTo } : undefined} className={cn("font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", compact && "line-clamp-2 [overflow-wrap:anywhere]")} title={item.title}>
+    <Link to={item.to} state={item.returnTo ? { returnTo: item.returnTo } : undefined} className={cn("font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring", compact && "wrap-anywhere")} title={item.title}>
       {item.title}
     </Link>
   ) : (
-    <span className={cn("font-medium text-foreground", compact && "line-clamp-2 [overflow-wrap:anywhere]")} title={item.title}>{item.title}</span>
+    <span className={cn("font-medium text-foreground", compact && "wrap-anywhere")} title={item.title}>{item.title}</span>
   );
   return (
     <li

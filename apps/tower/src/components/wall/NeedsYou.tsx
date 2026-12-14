@@ -108,7 +108,7 @@ export function NeedsYou({ issues, operator, system, nowMs }: NeedsYouProps) {
               >
                 <IssueGlyph severity={issue.severity} className="size-5 shrink-0" />
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate text-wall-list-label font-semibold text-muted-foreground" data-needs-site>
+                  <span className="wrap-anywhere text-wall-list-label font-semibold text-muted-foreground" data-needs-site>
                     {issue.site}
                   </span>
                   <span className="text-wall-list-line font-medium" data-needs-line>

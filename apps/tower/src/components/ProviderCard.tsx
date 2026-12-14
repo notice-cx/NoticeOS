@@ -1049,7 +1049,7 @@ function MeterNote({
             data-meter-line={line.key}
             data-meter-left={line.remaining}
           >
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
               {line.href ? (
                 <Link to={line.href} className="underline decoration-dotted underline-offset-4 hover:text-foreground" data-meter-cap-link>
                   {line.label}

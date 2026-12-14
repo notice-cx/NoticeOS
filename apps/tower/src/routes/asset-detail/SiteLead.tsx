@@ -147,7 +147,7 @@ function ClarityLead({ snapshot, aside }: { snapshot: ClaritySnapshot; aside?: R
       {snapshot.page ? (
         <div className="flex min-w-0 items-baseline gap-2 border-b border-border/60 px-4 py-2 text-xs text-muted-foreground">
           <span className="shrink-0">Reported page</span>
-          <a href={snapshot.page.url} className="min-w-0 truncate underline underline-offset-4" title={snapshot.page.url}>
+          <a href={snapshot.page.url} className="min-w-0 wrap-anywhere underline underline-offset-4" title={snapshot.page.url}>
             {snapshot.page.url.replace(/^https?:\/\//, "")}
           </a>
         </div>

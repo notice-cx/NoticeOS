@@ -71,11 +71,11 @@ export function WallTvPresets({ value, onChange, onValidityChange, disabled = fa
   };
   return <section className="flex min-w-0 flex-col gap-2 text-sm">
     <div className="flex flex-wrap items-center gap-3">
-      <div className="flex min-w-0 max-w-full items-center gap-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&_select]:max-w-full">
       <label htmlFor="wall-tv-preset" className="font-medium">TV preset</label>
       <select id="wall-tv-preset" className={`${fieldClass} min-w-0`} value={selected.id} disabled={disabled} onChange={event => onChange({ ...value, selectedId: event.target.value })}>{value.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</select>
       </div>
-      <div className="flex min-w-0 max-w-full items-center gap-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&_select]:max-w-full">
       <label htmlFor="wall-tv-resolution" className="font-medium">Resolution</label>
       <select id="wall-tv-resolution" className={fieldClass} disabled={disabled} value={showResolutionInputs ? "custom" : resolution!.id} onChange={event => {
         if (event.target.value === "custom") { setCustomResolution(true); return; }
@@ -84,7 +84,7 @@ export function WallTvPresets({ value, onChange, onValidityChange, disabled = fa
         update({ width: String(resolution.width), height: String(resolution.height) });
       }}>{RESOLUTIONS.map(resolution => <option key={resolution.id} value={resolution.id}>{resolution.label} · {resolution.width} × {resolution.height}</option>)}<option value="custom">Custom</option></select>
       </div>
-      <div className="flex min-w-0 max-w-full items-center gap-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&_select]:max-w-full">
       <label htmlFor="wall-tv-scaling" className="font-medium">Display scaling</label>
       <select id="wall-tv-scaling" className={fieldClass} disabled={disabled} value={showScalingInput ? "custom" : fields.scale} aria-invalid={!!errors.scale} aria-describedby={!showScalingInput && errors.scale ? "wall-tv-scale-error" : undefined} onChange={event => {
         if (event.target.value === "custom") { setCustomScaling(true); return; }

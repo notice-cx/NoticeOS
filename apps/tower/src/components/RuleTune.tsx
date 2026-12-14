@@ -287,7 +287,7 @@ export function RuleTunePanel({
           Tune rule
         </span>
         {/* The rule named, with its id in the hover. */}
-        <span className="truncate text-[11px] text-muted-foreground" title={ruleId}>
+        <span className="wrap-anywhere text-[11px] text-muted-foreground" title={ruleId}>
           {ruleLabel(ruleId)}
         </span>
       </div>
@@ -317,7 +317,7 @@ export function RuleTunePanel({
       ) : null}
 
       <div className="flex flex-col gap-1">
-        <span className="truncate text-sm font-semibold text-foreground">
+        <span className="wrap-anywhere text-sm font-semibold text-foreground">
           Replay · {asset}
           {metric ? ` · ${metric}` : ""}
         </span>

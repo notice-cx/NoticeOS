@@ -80,7 +80,7 @@ function Site({ site, provider, nowMs }: { site: SiteStatus; provider: string; n
   const reason = site.kind === 'failing' && site.failure ? integrationFailureMessage(site.failure) : null;
   const name = site.asset ?? (site.key || 'Account');
   const head = <>
-    <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+    <span className="min-w-0 wrap-anywhere text-sm font-medium">{name}</span>
     {reason ? <span className="flex items-center gap-1 text-xs text-error"><TriangleAlert className="size-3.5 shrink-0" aria-hidden />{reason}</span> : null}
     <span className="flex flex-wrap items-center gap-1.5 sm:ms-auto">
       <IntegrationStateChip state={site.kind} subject={subject} />
@@ -196,7 +196,7 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
           <div className="flex min-h-14 items-center gap-3 px-4 py-2 md:px-6">
             <IntegrationLogo provider={id} size="small" />
             <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
-              <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
+              <span className="min-w-0 wrap-anywhere text-sm font-semibold">{name}</span>
               <span className="flex flex-wrap items-center gap-1.5">
                 <IntegrationStateChip state={status.kind} accepted={acceptedAs(entry.provider, entry.credential.auth)} subject={subject} />
                 <ConnectionFacts status={status} subject={subject} />

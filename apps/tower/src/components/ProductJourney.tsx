@@ -279,7 +279,7 @@ function FunnelBlock({ funnel }: { funnel: ProductFunnel }) {
               {...(isDrop ? { "data-largest-drop": "" } : {})}
             >
               <span
-                className={cn("min-w-0 truncate text-xs text-foreground", isDrop && "font-semibold")}
+                className={cn("min-w-0 wrap-anywhere text-xs text-foreground", isDrop && "font-semibold")}
                 title={funnelStepLabel(step)}
               >
                 {isDrop ? <span aria-label="Largest drop: ">▼ </span> : null}

@@ -447,8 +447,7 @@ function AssetNav({
                       displayName={asset.displayName}
                       className="size-5"
                     />
-                    {/* Two lines, never an ellipsis nobody can open on a phone. */}
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{asset.displayName}</span>
+                    <span className="min-w-0 flex-1 wrap-anywhere">{asset.displayName}</span>
                     {asset.worstSeverity === "error" || asset.worstSeverity === "warn" ? (
                       <SeverityDot
                         severity={asset.worstSeverity}

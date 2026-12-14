@@ -70,7 +70,7 @@ export function EvidencePopover({
             {question}
           </span>
           {contextLabel ? (
-            <span className="truncate font-mono text-[11px] text-muted-foreground">{contextLabel}</span>
+            <span className="wrap-anywhere font-mono text-[11px] text-muted-foreground">{contextLabel}</span>
           ) : null}
         </div>
         <ul className="flex flex-col gap-2">

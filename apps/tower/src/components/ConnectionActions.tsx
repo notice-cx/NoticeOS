@@ -119,7 +119,7 @@ export function ConnectionActions({
             {stops.map((site) => (
               <li key={site.id} className="inline-flex min-w-0 items-center gap-1.5 text-sm">
                 <PropertyFavicon domain={site.domain ?? site.id} icons={iconsOf(site.id)} displayName={site.label} className="size-4" />
-                <span className="truncate">{site.label}</span>
+                <span className="wrap-anywhere">{site.label}</span>
               </li>
             ))}
           </ul>

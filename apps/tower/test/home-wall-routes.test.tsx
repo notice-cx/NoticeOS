@@ -1270,7 +1270,7 @@ describe("Home — Decide", () => {
     expect(screen.queryByText("Nothing to decide.")).toBeNull();
   });
 
-  it("counts 100+ waiting requests but shows only three bounded links without actions or expansion", () => {
+  it("counts 100+ waiting requests and shows the first three decisions with complete names", () => {
     const longTitle = "Approve this detailed change ".repeat(40);
     const capped = project("Meadow Board", Array.from({ length: 110 }, (_, index) =>
       waiting({ id: `md-${index}`, title: index === 0 ? longTitle : `Request ${index + 1}` }),
@@ -1283,7 +1283,8 @@ describe("Home — Decide", () => {
     const rows = within(panel).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     const title = within(rows[0]!).getByRole("link");
-    expect(title).toHaveClass("line-clamp-2");
+    expect(title).not.toHaveClass("line-clamp-2");
+    expect(title).toHaveTextContent(longTitle.trim());
     expect(title).toHaveAttribute("title", longTitle);
     expect(within(panel).queryAllByRole("button")).toHaveLength(0);
     expect(within(panel).getByRole("link", { name: "View all 120 decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");

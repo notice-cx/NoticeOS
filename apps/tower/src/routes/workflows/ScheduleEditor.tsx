@@ -244,7 +244,7 @@ function ScheduleRow({ job, overrides, writable, onWritten }: { job: ScheduledJo
     <div className="flex flex-col gap-2 border-b border-border py-3 last:border-0 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-4" data-schedule-row={job.id}>
       <div className="flex min-w-0 flex-col">
         <span className="text-sm font-medium text-foreground">{job.label}</span>
-        {job.source ? <span className="truncate text-xs text-muted-foreground">{job.source}</span> : null}
+        {job.source ? <span className="wrap-anywhere text-xs text-muted-foreground">{job.source}</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 @xl:justify-end">
         <select

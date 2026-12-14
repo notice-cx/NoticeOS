@@ -53,13 +53,14 @@ describe("the feed column", () => {
     const title = "Keep the selected restaurant and delivery address when customers return from checkout to update their order";
     render(<MemoryRouter><WallFeed feed={payload([item("long", 1, { text: title, task: "sample-1", who: "codex", model: "GPT-6.1 Sol", evidence: "abcdef1234567" })])} nowMs={NOW} /></MemoryRouter>);
     const link = screen.getByRole("link");
-    expect(link).toHaveTextContent(title);
+    const text = link.querySelector("[data-feed-text]")!;
+    expect(text).toHaveTextContent(title);
     expect(link.querySelector("[data-feed-who]")).toHaveAttribute("title", "GPT-6.1 Sol");
     expect(link).toHaveTextContent("abcdef1");
     expect(link).toHaveAttribute("href", "/tasks/sample-1");
-    expect(link.querySelector("[data-feed-text]")).toHaveClass("line-clamp-3");
+    expect(text.className).not.toMatch(/\b(?:line-clamp-\d+|truncate)\b/);
   });
-  it("draws the rows newest first, one line each: kind, asset, sentence, clock time", () => {
+  it("shows the newest entries first with their kind, product, description and time", () => {
     render(<WallFeed feed={payload([item("a", 6), item("b", 20, { kind: "alert", label: "Alert", tone: "warn" })])} nowMs={NOW} />);
     expect(rows()).toEqual(["Line a", "Line b"]);
     const first = screen.getAllByRole("listitem")[0]!;
