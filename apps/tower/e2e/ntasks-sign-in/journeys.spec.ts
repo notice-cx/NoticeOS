@@ -14,7 +14,12 @@ import { installFixtureNtasks } from "../ntasks-route.mjs";
 type Status = { tasks: { id: string; labels: string[]; metadata: Record<string, unknown> | null }[]; ntasksDecisions: NtasksDecision[];
   ntasksRegistrations: number };
 const status = async (page: Page) => (await (await page.request.get("/__journey/status")).json()) as Status;
-const CHOICE_TITLE = "Retire the synthetic recipe page";
+// The phone's Waiting for you list links to the question. All tasks links to the title.
+function decisionLink(page: Page) {
+  const app = page.locator("[data-ntasks]");
+  return app.getByRole("link", { name: "Retire the synthetic recipe page" })
+    .or(app.getByRole("link", { name: JOURNEY_CHOICES.question }));
+}
 const SETTINGS = "/settings/task-projects";
 
 async function prepare(page: Page, baseURL: string | undefined, { app = "registered", apiVersion }: { app?: FixtureAppState; apiVersion?: number } = {}) {
@@ -52,13 +57,13 @@ test("a person signs in to Ntasks once from /tasks, sees its board from the Ntas
   expect(asked.filter((pathname) => pathname !== "/api/version")).toEqual([]);
   await signIn(page);
   const app = page.locator("[data-ntasks]");
-  await expect(app.getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(page)).toBeVisible();
   // One sidebar beside the page: the Ntasks UI keeps its own behind its Sidebar button.
   await expect(app.getByRole("navigation", { name: "Ntasks" })).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("ntasks-board.png"), fullPage: true });
 
   await page.reload();
-  await expect(app.getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in to Ntasks" })).toHaveCount(0);
 });
 
@@ -67,7 +72,7 @@ test("a pick made on a task's page in the Tower is recorded by Ntasks under the 
   await page.goto(`/tasks/${CHOICE_TASK}`);
   await signIn(page);
   const decision = page.locator("[data-task-decision]");
-  await expect(decision.getByRole("heading", { name: JOURNEY_CHOICES.question })).toBeVisible();
+  await expect(page.locator("[data-ntasks]").getByRole("heading", { name: JOURNEY_CHOICES.question, exact: true })).toBeVisible();
   await decision.getByRole("radio", { name: /Redirect to the new page/u }).click();
   await decision.getByRole("button", { name: "Answer" }).click();
   // The answer waits out its Undo window before it is sent.
@@ -125,7 +130,7 @@ test("with no Tower client ID saved, one press of Sign in on /tasks registers th
   await prepare(page, baseURL, { app: "unregistered" });
   await page.goto("/tasks");
   await signIn(page);
-  await expect(page.locator("[data-ntasks]").getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(page)).toBeVisible();
   expect((await status(page)).ntasksRegistrations).toBe(1);
 
   // Sign out of Ntasks is in Settings, beside who is signed in.
@@ -133,7 +138,7 @@ test("with no Tower client ID saved, one press of Sign in on /tasks registers th
   await page.locator("[data-ntasks-signed-in]").getByRole("button", { name: "Sign out of Ntasks" }).click();
   await page.goto("/tasks");
   await signIn(page);
-  await expect(page.locator("[data-ntasks]").getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(page)).toBeVisible();
   expect((await status(page)).ntasksRegistrations).toBe(1);
 });
 
@@ -141,7 +146,7 @@ test("each address the Tower is opened at signs in with one press, registers onc
   await prepare(page, baseURL, { app: "unregistered" });
   await page.goto("/tasks");
   await signIn(page);
-  await expect(page.locator("[data-ntasks]").getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(page)).toBeVisible();
   expect((await status(page)).ntasksRegistrations).toBe(1);
   const saved = async () => ((await (await page.request.get("/api/tasks/service")).json()) as { app: { clientId: string } | null }).app?.clientId;
   expect(await saved()).toBe(JOURNEY_NTASKS_CLIENT_ID);
@@ -153,7 +158,7 @@ test("each address the Tower is opened at signs in with one press, registers onc
   await installFixtureNtasks(elsewhere, other.origin);
   await elsewhere.goto(`${other.origin}/tasks`);
   await signIn(elsewhere);
-  await expect(elsewhere.locator("[data-ntasks]").getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(elsewhere)).toBeVisible();
   expect((await status(page)).ntasksRegistrations).toBe(2);
 
   // Signing in there again reuses its app, and the saved client ID stays the first address's.
@@ -161,7 +166,7 @@ test("each address the Tower is opened at signs in with one press, registers onc
   await elsewhere.locator("[data-ntasks-signed-in]").getByRole("button", { name: "Sign out of Ntasks" }).click();
   await elsewhere.goto(`${other.origin}/tasks`);
   await signIn(elsewhere);
-  await expect(elsewhere.locator("[data-ntasks]").getByRole("link", { name: CHOICE_TITLE })).toBeVisible();
+  await expect(decisionLink(elsewhere)).toBeVisible();
   expect((await status(page)).ntasksRegistrations).toBe(2);
   expect(await saved()).toBe(JOURNEY_NTASKS_CLIENT_ID);
 });
