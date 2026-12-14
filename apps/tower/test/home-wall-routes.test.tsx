@@ -793,7 +793,7 @@ describe("Home — one asset leads with its own numbers", () => {
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector("[data-portfolio-rows]")).toBeNull();
     expect(screen.queryByRole("link", { name: "All assets →" })).toBeNull();
-    expect(container.querySelector("[data-portfolio-census]")!.textContent).toBe("updated 5m ago");
+    expect(container.querySelector("[data-portfolio-census]")).toBeNull();
     expect(container.textContent).not.toMatch(/portfolio|1 site/i);
     expect(panelFor("Decisions")).toBeInTheDocument();
   });
@@ -857,15 +857,13 @@ describe("Home — the answer, the money and what is broken", () => {
   const incidentKeys = (container: HTMLElement) =>
     [...container.querySelectorAll("[data-incident-list] [data-incident]")].map((row) => row.getAttribute("data-incident"));
 
-  it("opens with the greeting and one sentence on the month and what is broken, then the month's money as the lead", () => {
+  it("keeps urgent actions and money on Home and opens the activity view on demand", () => {
     withSecondSite();
     const { container } = renderHome();
 
     expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
-    expect(container.querySelector("[data-portfolio-census]")!.textContent).toBe("updated 5m ago");
+    expect(container.querySelector("[data-portfolio-census]")).toBeNull();
 
-
-    // The audit measures the lead's bottom edge against 900px.
     const hero = container.querySelector<HTMLElement>("[data-surface-hero]")!;
     const money = hero.querySelector<HTMLElement>("[data-money-hero]")!;
     expect(money).toHaveAccessibleName("Revenue, July so far");
@@ -873,6 +871,8 @@ describe("Home — the answer, the money and what is broken", () => {
     expect(money.querySelector("[data-money-figure]")).toHaveTextContent("$45est.");
     expect(container.querySelector('[data-stat="Revenue, yesterday"]')).toBeNull();
     expect(within(money).getByRole("link", { name: "Yesterday · not reported yet" })).toHaveAttribute("href", "/financials");
+    expect(container.querySelector("[data-home-visitors], [data-home-agents], [data-home-timeline], [data-executive-brief]")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Recent activity" }));
     expect(container.querySelector('[data-stat="Visitors in the last 28 days"]')).toHaveAttribute("href", "/assets");
 
     expect(container.querySelector("[data-kpi-strip]")).toBeNull();
@@ -884,7 +884,7 @@ describe("Home — the answer, the money and what is broken", () => {
     expect(screen.getByRole("heading", { name: "Problems and activity" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Problems and activity" })).toHaveTextContent("Last 24 hours");
 
-    expect(screen.getByRole("link", { name: "All alerts →" })).toHaveAttribute("href", "/alerts");
+    expect(container.querySelector("[data-incident-list]")).toBeNull();
     expect(screen.getByRole("link", { name: "All decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");
     expect(screen.getByRole("link", { name: "All assets →" })).toHaveAttribute("href", "/assets");
   });
@@ -893,6 +893,7 @@ describe("Home — the answer, the money and what is broken", () => {
     payload.attention = Array.from({ length: 5 }, (_, index) => alert({ id: index + 1, severity: "error" }));
     const { container } = renderHome("/?period=2026-07#home-problems");
     expect(incidentKeys(container)).toHaveLength(5);
+    expect(screen.getByRole("link", { name: "All alerts →" })).toHaveAttribute("href", "/alerts");
     expect(document.activeElement).toBe(container.querySelector("#home-problems"));
   });
 
@@ -1043,7 +1044,7 @@ describe("Home — the answer, the money and what is broken", () => {
       { ...SEEDED_ASSETS[0]!, id: "second.example", displayName: "Second Site", activeUsers: { series: days.slice(0, 28).map((day) => ({ ...day, v: 50 })), provisionalFrom: null, collectedAt: null, timeZoneChanges: [] } },
     ];
 
-    const { container } = renderHome();
+    const { container } = renderHome("/#home-timeline");
     const tile = container.querySelector<HTMLElement>('[data-stat="Visitors in the last 28 days"]')!;
     expect(tile.querySelector("[data-stat-figure]")).toHaveTextContent("4,150");
     expect(within(tile).getByRole("img", { name: /^Visitors a day, last 28 days, Jul 2 to Jul 29/ })).toBeInTheDocument();
@@ -1105,7 +1106,7 @@ describe("Home — the answer, the money and what is broken", () => {
     expect(container.querySelector("[data-home-health]")).toBeNull();
     expect(container.querySelector('[data-lane="meadow.example"]')).toBeNull();
     expect(incidentKeys(container)).toEqual(expect.arrayContaining(["alert-9", expect.stringMatching(/^source-/u)]));
-    expect(container.querySelector("[data-portfolio-census]")).toHaveTextContent(/^updated 5m ago$/);
+    expect(container.querySelector("[data-portfolio-census]")).toBeNull();
   });
 });
 
@@ -1162,13 +1163,13 @@ describe("Home — Today", () => {
     expect(container.querySelectorAll("[data-portfolio-row]")).toHaveLength(16);
     expect(focus).toHaveTextContent("Move the map?");
     expect(focus).toHaveTextContent("Hikers see the route first.");
-    expect(focus.querySelector("details a")).toHaveAttribute("href", "/tasks/md-other");
-    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change");
+    expect(focus.querySelector("details a")).toHaveAttribute("href", "/tasks/md-other?project=meadow.example");
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change?project=meadow.example");
     fireEvent.click(within(focus).getByRole("button", { name: "Leave pending" }));
-    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/pw-rename");
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/pw-rename?project=product-1.example");
     expect(panelFor("Decisions").querySelector('[data-queue-item="md-change"]')).not.toBeNull();
     fireEvent.click(within(focus).getByRole("button", { name: "Show pending again" }));
-    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change");
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change?project=meadow.example");
   });
   it("offers connection and diagnostic links without replacing the current decision", async () => {
     withSecondSite();
@@ -1192,6 +1193,7 @@ describe("Home — Today", () => {
     const projects = portfolio().map(({ name, asset }) => ({ ...project(name, []), asset }));
     workState.data = workPayload(projects);
     const home = renderHome();
+    expect(home.container.querySelector("[data-incident-list]")).toBeNull();
     const focus = home.container.querySelector("#today-title")!.closest("section")!;
     expect(focus.querySelector("a, button")).toBeNull();
     home.unmount();
@@ -1250,7 +1252,7 @@ describe("Home — Decide", () => {
     expect(rows[0]!.textContent).not.toContain("· gate");
     expect(rows[0]!.textContent).not.toContain("ro-3z7");
     expect(within(rows[0]!).queryAllByRole("button")).toHaveLength(0);
-    expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", "/tasks/ro-3z7");
+    expect(within(rows[0]!).getByRole("link")).toHaveAttribute("href", "/tasks/ro-3z7?project=system");
     expect(rows[1]).toHaveTextContent("Top-priority ask");
     expect(rows[1]).toHaveTextContent(/Question · /);
     expect(within(rows[1]!).queryAllByRole("button")).toHaveLength(0);
@@ -1260,7 +1262,8 @@ describe("Home — Decide", () => {
   it("tells an empty inbox apart from an inbox it has never seen", () => {
     workState.data = workPayload([project("Meadow Board", [])]);
     const clear = renderHome();
-    expect(screen.getByText("Nothing to decide.")).toBeInTheDocument();
+    expect(clear.container.querySelector("[data-decision-queue]")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Nothing needs your decision" })).toBeInTheDocument();
     clear.unmount();
 
     workState.data = workPayload([project("Meadow Board", [])], null);
@@ -1365,8 +1368,8 @@ describe("Home — Decide", () => {
     workState.isError = false;
     workState.data = workPayload([project("Meadow Board", [])]);
     view.rerender(homeTree());
-    expect(panelFor("Decisions")).toHaveTextContent("Nothing to decide.");
-    expect(panelFor("Decisions")).not.toHaveTextContent("Could not read");
+    expect(view.container.querySelector("[data-decision-queue]")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Nothing needs your decision" })).toBeInTheDocument();
   });
 
   it("draws every row with the waiting mark at every priority, named by its kind", () => {
@@ -1604,7 +1607,7 @@ describe("Portfolio card with no ledger row at all", () => {
   it("draws no money on Home rather than a $0 nobody counted, and shows visitors once in the overview without a revenue source", () => {
     payload.portfolio = nothing;
 
-    const { container } = renderHome();
+    const { container } = renderHome("/#home-timeline");
 
     // No money hero, no revenue tile, no $0, and no estimate word over nothing.
     expect(container.querySelector("[data-money-hero]")).toBeNull();

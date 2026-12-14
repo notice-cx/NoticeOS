@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, CheckCircle2, CircleAlert, Clock3, RotateCcw } from "lucide-react";
+import { taskPath } from "@/lib/task-path";
+import { cn } from "@/lib/utils";
 import { isAmber } from "@shared/freshness";
 import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
 import type { WallIssue } from "@/lib/wall-issues";
@@ -51,7 +53,7 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusPro
   });
   if (urgent) return issue(urgent);
   const missing = !work?.projects.length || work.projects.some(project => !project.ok || project.counts.waiting === null);
-  const old = isAmber(nowMs, work?.capturedAt, WORK_POLL_CADENCE_HOURS);
+  const old = Date.parse(work?.capturedAt ?? "") > nowMs || isAmber(nowMs, work?.capturedAt, WORK_POLL_CADENCE_HOURS);
   if (failed || old || missing) {
     return {
       label: "Decisions", title: failed ? "Couldn’t check your decisions" :
@@ -73,7 +75,7 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusPro
       wait: gate ? "This change waits for your approval." : "The request stays open until you answer.",
       // A work snapshot has no proposal version. Only the task page can
       // retrieve the current proposal, check authority and record an answer.
-      to: "/tasks/" + encodeURIComponent(item.id), action: gate ? "Review approval" : "Review decision",
+      to: taskPath(item.id, asset), action: gate ? "Review approval" : "Review decision",
       hold: identity(row),
     };
   }
@@ -96,28 +98,43 @@ export function Today(props: FocusProps) {
   const focus = todayFocus(props, later);
   const Icon = focus.urgent ? CircleAlert : focus.to ? Clock3 : CheckCircle2;
   const hold = focus.hold;
-  return <section aria-labelledby="today-title" className="min-w-0 rounded-xl bg-card p-5 ring-1 ring-inset ring-border sm:p-7">
-    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-      <Icon aria-hidden className={focus.urgent ? "size-4 text-error" : "size-4 text-muted-foreground"} />
-      Today <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">· {focus.label}</span>
+  const split = Boolean(hold && focus.detail);
+  return <section aria-labelledby="today-title" className={cn(
+    "min-w-0 overflow-hidden rounded-2xl bg-card ring-1 ring-inset [overflow-wrap:anywhere]",
+    focus.urgent ? "ring-error/40" : hold ? "ring-primary/25" : "ring-border",
+  )}>
+    <div className={cn("grid items-center gap-5 p-5 sm:p-7", split && "@3xl:grid-cols-[1.2fr_1fr] @3xl:gap-x-9")}>
+      <div className="min-w-0" aria-live="polite" aria-atomic="true">
+        <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+          <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+            focus.urgent ? "bg-error-soft text-error" : hold ? "bg-accent-soft text-accent-text" : "bg-muted text-muted-foreground")}>
+            <Icon aria-hidden className="size-3.5" />
+            {focus.urgent ? "Needs attention" : hold ? "Your decision" : "Today"}
+          </span>
+          <span className="min-w-0 text-muted-foreground">{focus.label}</span>
+        </div>
+        <h2 id="today-title" className="mt-3 max-w-3xl text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{focus.title}</h2>
+        {!split && focus.detail && <p className="mt-3 max-w-2xl text-base">{focus.detail}</p>}
+        {!split && focus.wait && <p className="mt-2 text-sm text-muted-foreground">{focus.wait}</p>}
+      </div>
+      {split && <div className="min-w-0 rounded-xl bg-accent-soft px-4 py-4 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:p-5">
+        <p className="text-xs font-medium text-accent-text">Recommended</p>
+        <p className="mt-1 text-base font-semibold">{focus.detail}</p>
+        {focus.evidence && <p className="mt-2 text-sm leading-relaxed">{focus.evidence}</p>}
+        <p className="mt-3 text-sm text-muted-foreground">{focus.wait}</p>
+      </div>}
+      {focus.to && <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <Link className={buttonVariants({ className: "h-10 px-4" })} to={focus.to}
+          state={{ returnTo: location.pathname + location.search }}>{focus.action}<ArrowRight aria-hidden /></Link>
+        {hold && <Button variant="outline" className="h-10 px-4" onClick={() => setLater(old => new Set(old).add(hold))}>Leave pending</Button>}
+        {props.rows.some(row => later.has(identity(row))) &&
+          <Button variant="ghost" className="h-10" onClick={() => setLater(new Set())}><RotateCcw aria-hidden />Show pending again</Button>}
+      </div>}
     </div>
-    <div aria-live="polite" aria-atomic="true" className="mt-3 max-w-3xl [overflow-wrap:anywhere]">
-      <h2 id="today-title" className="line-clamp-3 text-balance text-2xl font-semibold tracking-tight sm:text-3xl">{focus.title}</h2>
-      {focus.detail && <p className="mt-3 text-base">{hold && <strong>Recommended · </strong>}{focus.detail}</p>}
-      {focus.evidence && <p className="mt-1 text-sm text-muted-foreground">{focus.evidence}</p>}
-      {focus.wait && <p className="mt-2 text-sm text-muted-foreground">{focus.wait}</p>}
-    </div>
-    {focus.to && <div className="mt-5 flex flex-wrap items-center gap-3">
-      <Link className={buttonVariants({ className: "h-10 px-4" })} to={focus.to}
-        state={{ returnTo: location.pathname + location.search }}>{focus.action}<ArrowRight aria-hidden /></Link>
-      {hold && <Button variant="outline" className="h-10 px-4" onClick={() => setLater(old => new Set(old).add(hold))}>Leave pending</Button>}
-      {props.rows.some(row => later.has(identity(row))) &&
-        <Button variant="ghost" className="h-10" onClick={() => setLater(new Set())}><RotateCcw aria-hidden />Show pending again</Button>}
-    </div>}
-    {!!focus.related?.length && <details className="mt-4 border-t border-border pt-3 text-sm">
-      <summary className="cursor-pointer font-medium">Related decisions ({focus.related.length})</summary>
-      {focus.related.map(({ item }) => <Link key={item.id} className="block py-2 underline [overflow-wrap:anywhere]"
-        to={"/tasks/" + encodeURIComponent(item.id)}>{item.choices?.question || item.title}</Link>)}
+    {!!focus.related?.length && <details className="mx-5 border-t border-border py-3 text-sm sm:mx-7">
+      <summary className="cursor-pointer py-1 font-medium text-muted-foreground">Related decisions ({focus.related.length})</summary>
+      {focus.related.map(({ item, asset }) => <Link key={item.id} className="block py-2 underline"
+        to={taskPath(item.id, asset)}>{item.choices?.question || item.title}</Link>)}
     </details>}
   </section>;
 }

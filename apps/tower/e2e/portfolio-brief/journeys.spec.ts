@@ -54,7 +54,7 @@ const generousInsights: NonNullable<PortfolioBriefRead['briefing']>['result']['i
   }
 ];
 
-test('Home briefing rotates accessible findings across refresh and motion settings', { tag: '@pull-request' }, async ({ page, request }, info) => {
+test('Portfolio briefing rotates accessible findings across refresh and motion settings', { tag: '@pull-request' }, async ({ page, request }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -73,7 +73,7 @@ test('Home briefing rotates accessible findings across refresh and motion settin
     await new Promise<void>(resolve => { finishRefresh = resolve; });
     return route.fulfill({ status: outcome === 'failed' ? 500 : 200, json: { job: 'portfolio-brief', outcome, detail } });
   });
-  await page.goto('/');
+  await page.goto('/#home-briefing');
   const brief = page.locator('[data-executive-brief]');
   const heading = brief.getByRole('heading', { level: 2 });
   const dots = brief.getByRole('group', { name: 'Choose a finding' }).getByRole('button');
@@ -254,6 +254,7 @@ test('failed briefing leads with its saved reason and next step', { tag: '@pull-
     ...buildWorkflowHistory([], [run], [], Date.parse(WALL_FIXTURE_NOW), run.id), selectedRun: run };
   await page.route('**/api/workflows*', route => route.fulfill({ json: payload }));
   await page.goto(`/health/operations/portfolio-brief?run=${encodeURIComponent(run.id)}`);
+  await expect(page.getByRole('link', { name: 'View latest briefing' })).toHaveAttribute('href', '/#home-briefing');
   await expect(page.locator('#boot-splash')).toHaveCount(0);
   const failure = page.getByRole('region', { name: 'Run failure' });
   await expect(failure.getByText(reason)).toBeVisible();
