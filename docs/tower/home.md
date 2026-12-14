@@ -25,7 +25,7 @@ The draft stays in this browser for this sign-in. It leaves the shared Ntasks or
 
 When two products share a color, the chart shows one total per day. A dashed outline marks a day when only some products reported. See **Portfolio** for each product’s revenue and share of the month.
 
-**Decisions** lists up to three requests in priority order. **All decisions →** opens **Waiting for you** on Tasks. **Problems** shows up to three issues, with errors first. Open a row to investigate, or choose **All alerts →**.
+**Decisions** lists up to three requests in priority order. When several requests are pending, choose **Review one at a time** to open Focus. **All decisions →** opens **Waiting for you** on Tasks when the list is incomplete or only one request is waiting. **Problems** shows up to three issues, with errors first. Open a row to investigate, or choose **All alerts →**.
 
 **Portfolio** compares the listed assets in the order you choose on [Portfolio](/tower/sites). With one asset, Home shows its own numbers and chart. The **Home and Portfolio** switch controls which rows appear. Hiding a row leaves its revenue, visitors and problems in the portfolio totals.
 

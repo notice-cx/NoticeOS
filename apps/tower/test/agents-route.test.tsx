@@ -121,7 +121,19 @@ it('keeps outside work attached to its product and treats an old assignment as u
   ]);
   expect(screen.getByText('Blocked')).toBeVisible();
   expect(screen.queryByRole('button')).toBeNull();
+
+  const request = { ...job('a-5', 'person:Alex', 'open'), choices: null };
+  project.waiting = [request];
+  const edge = { id: request.id, type: 'related' };
+  project.blocked![0]!.dependencies = [edge];
+  page.rerender(body(now));
+  expect(screen.queryByRole('link', { name: 'Review decision' })).toBeNull();
+  edge.type = 'blocks';
+  page.rerender(body(now));
+  expect(screen.getByRole('link', { name: 'Review decision' })).toHaveAttribute('href', '/east/tasks/a-5?project=example.com');
+  expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute('href', '/east/tasks/a-4?project=example.com');
   page.rerender(body(now, true));
+  expect(screen.queryByRole('link', { name: 'Review decision' })).toBeNull();
   expect(screen.queryByText('In progress')).toBeNull();
   page.rerender(body(now + 180000));
   expect(screen.getAllByText('Status unknown')).toHaveLength(2);

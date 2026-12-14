@@ -450,6 +450,11 @@ export function DecidePanel({ work, failed, nowMs }: { work: WorkPayload | undef
       title="Decisions"
       compact
       action={{ label: "All decisions →", to: "/tasks?view=waiting" }}
+      headerAction={!failed && hasSnapshot && complete && !stale && total > 1 ? (
+        <Button asChild variant="outline" className="rounded-lg">
+          <Link to="/tasks/focus" state={{ returnTo: location.pathname + location.search }}>Review one at a time</Link>
+        </Button>
+      ) : null}
       limit={DECIDE_ROWS}
       empty={empty}
       className="flex-1"

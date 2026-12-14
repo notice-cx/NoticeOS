@@ -1256,7 +1256,7 @@ describe("Home — Decide", () => {
     expect(rows[1]).toHaveTextContent("Top-priority ask");
     expect(rows[1]).toHaveTextContent(/Question · /);
     expect(within(rows[1]!).queryAllByRole("button")).toHaveLength(0);
-    expect(screen.getByRole("link", { name: "All decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");
+    expect(screen.getByRole("link", { name: "Review one at a time" })).toHaveAttribute("href", "/tasks/focus");
   });
 
   it("tells an empty inbox apart from an inbox it has never seen", () => {

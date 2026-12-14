@@ -479,7 +479,7 @@ export function TaskComposer({
                 metadata itself. */}
             {linkedKind ? (
               <span
-                className="inline-flex w-fit items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground"
+                className="inline-flex w-fit items-center gap-1 rounded-tag border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground"
                 data-composer-linked={linkedKind}
               >
                 <Link2 className="size-3" aria-hidden />
@@ -595,7 +595,7 @@ export function TaskComposer({
                         current.filter((entry) => entry !== label),
                       )
                     }
-                    className="rounded-sm px-0.5 text-muted-foreground hover:text-foreground"
+                    className="rounded-lg px-0.5 text-muted-foreground hover:text-foreground"
                   >
                     <X className="size-3" aria-hidden />
                   </button>
@@ -652,7 +652,7 @@ export function TaskComposer({
                 <div
                   role="group"
                   aria-labelledby={`${fieldId}-class`}
-                  className="inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-md border border-border p-0.5"
+                  className="inline-flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border p-0.5"
                 >
                   {[null, ...TASK_CHANGE_CLASSES].map((value) => (
                     <button
@@ -660,7 +660,7 @@ export function TaskComposer({
                       type="button"
                       aria-pressed={changeClass === value}
                       onClick={() => setChangeClass(value)}
-                      className={cn("inline-flex items-center rounded-sm border px-2 py-1 text-xs", pillControlClass, pillPickerStateClass(changeClass === value))}
+                      className={cn("inline-flex items-center rounded-lg border px-2 py-1 text-xs", pillControlClass, pillPickerStateClass(changeClass === value))}
                     >
                       {value === null ? "Not recorded" : TASK_CHANGE_CLASS_LABELS[value]}
                     </button>
@@ -699,14 +699,14 @@ export function TaskComposer({
                 id={`${fieldId}-description`}
                 label="Description"
                 aside={
-                  <div role="group" aria-label="Write or preview" className="inline-flex items-center gap-0.5 rounded-md border border-border p-0.5">
+                  <div role="group" aria-label="Write or preview" className="inline-flex items-center gap-0.5 rounded-lg border border-border p-0.5">
                     {[false, true].map((preview) => (
                       <button
                         key={String(preview)}
                         type="button"
                         aria-pressed={previewing === preview}
                         onClick={() => setPreviewing(preview)}
-                        className={cn("inline-flex items-center rounded-sm border px-2 py-0.5 text-xs", pillControlClass, pillPickerStateClass(previewing === preview))}
+                        className={cn("inline-flex items-center rounded-lg border px-2 py-0.5 text-xs", pillControlClass, pillPickerStateClass(previewing === preview))}
                       >
                         {preview ? "Preview" : "Write"}
                       </button>
@@ -1136,7 +1136,7 @@ export function FileTaskButton({
         {label}
       </Button>
       {needsConnection ? (
-        <Link to={TASK_PROJECTS_PATH} className={cn("inline-flex items-center rounded-sm text-xs font-medium underline underline-offset-2", pillControlClass)}>
+        <Link to={TASK_PROJECTS_PATH} className={cn("inline-flex items-center rounded-lg text-xs font-medium underline underline-offset-2", pillControlClass)}>
           Connect Ntasks
         </Link>
       ) : null}
