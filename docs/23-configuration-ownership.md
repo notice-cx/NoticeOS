@@ -108,7 +108,10 @@ the deployment's exact project mapping and current project-scoped write grant
 before activation. Verification reads the service identity and project catalog.
 The first owner verifies the enrollment email through the ordinary sign-in
 flow. A complete standalone database restore preserves the workspace ID but
-does not create hosted membership.
+does not create hosted membership. First-owner preparation and activation
+both require a single workspace in the database. On a new host, restore the
+standalone backup and finish enrollment before provisioning the demo or any
+other workspace. Fresh customer workspaces use the invitation flow.
 
 The hosted Tower's fixed membership route accepts owner commands and bounded
 member or invitation listings. It checks the tab's captured session and current

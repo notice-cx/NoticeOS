@@ -838,11 +838,33 @@ pnpm db:prepare-customer-roles -- status --config "$role_stack" --plan "$role_pl
 ## Enroll the owner of an existing standalone workspace
 
 `db:adopt-owner` prepares a selected existing workspace for customer sign-in.
+Before migration `0040`, confirm the workspace address (`noticeos.workspaces.slug`)
+on the authorized restored copy. From the repository root, replace `main` with
+the exact saved address in this offline check.
+
+```sh
+node --input-type=module -e 'import { customerAddress } from "./scripts/identity-protocol.mjs"; if (!customerAddress(process.argv[1])) throw new Error("Reserved or invalid workspace address")' -- main
+```
+
+Stop if the check fails or the address needs to change. Names such as `demo`
+and `system` are reserved. Migration `0040` makes the address permanent.
+The workspace display name can still change.
+
 Apply the standalone owner handoff migration through the approved operator
-migration procedure first. The command uses the specified local database
+migration procedure before enrollment. The command uses the specified local database
 and workspace UUID. It keeps the workspace active and preserves its reports
 and configuration. Preparation works only for one active standalone
 workspace without an owner or other customer authority.
+
+**Enroll the owner before adding another workspace.** On a new host, first
+[restore the standalone backup](#backups--restore) into an empty destination.
+Check the original workspace ID, product history, report files and settings.
+`db:adopt-owner` enrolls the owner of that workspace. It does not copy data.
+Both preparation and activation require exactly one workspace in the database,
+including inactive workspaces in the count. Finish activation and verify sign-in
+before creating the demo or inviting another customer into a new workspace.
+Keep collection on one host at a time and retain the original installation for
+recovery.
 
 Supply an absolute path to an operator-owned, mode `0600` JSON plan. Set
 `format` to `noticeos-standalone-owner/1` and provide `workspaceId`,
@@ -877,11 +899,16 @@ Use the enrollment ID from `prepare`. Repeating preparation with the same
 pending plan returns the same ID. After expiry it creates a new enrollment,
 which requires a new email code. `activate` verifies the project and publishes
 the first owner and `workflows.run` grant in one transaction. If the command
-stops before returning its result, repeat it with the same plan and ID. It
-returns the existing grant ID while the original owner and grant are current.
+stops before returning its result, repeat it with the same plan and ID before
+adding another workspace. It returns the existing grant ID while the database
+still has one workspace and the original owner and grant are current.
 Use its `workspaceId` and `serviceId` in deployment settings. Starting or
-switching the customer runtime is a separate operator step. Switching back
-to standalone serves the same saved portfolio.
+switching the customer runtime is a separate operator step.
+
+After adding another workspace, the database no longer supports standalone
+owner activation or the standalone runtime. For rollback, use the preserved
+original installation. Stop collection on the shared host before resuming
+it on the original installation.
 
 ## Create another workspace on a shared local customer runtime
 

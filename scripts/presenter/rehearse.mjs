@@ -1,29 +1,118 @@
 // Browser proof for the local event workspace. Never accepts a remote URL.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { JOURNEY_BROWSERS } from '../../apps/tower/e2e/journey-browsers.mjs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 // Seed and compare both unrelated fixtures on the disposable server used
 // by --check. No connection string or database can be supplied by a caller.
-export async function checkWorkspace(link, cluster) {
+export async function checkWorkspace(link, cluster, app) {
   cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,list_position)
-    SELECT workspace_id,'example.com',slug,'live',1 FROM noticeos.workspaces WHERE slug IN ('east','west');`);
+    SELECT workspace_id,CASE WHEN n=1 THEN 'example.com' ELSE 'product-'||n||'.example.com' END,
+      slug||' product '||n,'live',n FROM noticeos.workspaces CROSS JOIN generate_series(1,16) n
+    WHERE slug IN ('east','west');`);
   const rows = () => cluster.sql(`SELECT w.slug,w.workspace_id,
     (SELECT md5(jsonb_agg(a ORDER BY asset_id)::text) FROM noticeos.assets a WHERE a.workspace_id=w.workspace_id) AS assets,
     (SELECT md5(jsonb_agg(c ORDER BY document_key)::text) FROM noticeos.config_documents c WHERE c.workspace_id=w.workspace_id) AS config
     FROM noticeos.workspaces w WHERE w.slug IN ('east','west') ORDER BY w.slug`);
-  const prior = rows();
-  assert.equal(prior.length, 2);
-  try { await rehearse(link); }
+  let prior;
+  try { await rehearse(link, cluster, app, () => { prior = rows(); }); }
   catch (error) {
     console.error(String(error.stack).replace(/#key=[a-f0-9]+/gu, ''));
     throw new Error('Browser rehearsal failed.');
   }
+  assert.equal(prior.length, 2);
   assert.deepEqual(rows(), prior);
   console.log('Both customer workspaces retained their products and configuration.');
 }
 
-async function rehearse(link) {
+async function customerLinks(context, origin, cluster, { workspaces, outbox }) {
+  const [east] = workspaces;
+  assert.equal(new URL(east.url).origin, origin);
+  async function signIn(page, path, label) {
+    const prior = new Set(readdirSync(outbox));
+    await page.goto(path);
+    await page.getByLabel('Email *', { exact: true }).fill(east.email);
+    await page.getByRole('button', { name: 'Send code', exact: true }).click();
+    const input = page.getByLabel('Email code *', { exact: true });
+    await input.waitFor();
+    const codes = readdirSync(outbox).filter(f => !prior.has(f)).flatMap(f => {
+      const mail = JSON.parse(readFileSync(join(outbox, f), 'utf8'));
+      const code = mail.to === east.email && /\b([0-9]{6})\.$/u.exec(mail.text);
+      return code ? [code[1]] : [];
+    });
+    assert.equal(codes.length, 1);
+    await input.fill(codes[0]);
+    await page.getByRole('button', { name: label, exact: true }).click();
+  }
+  const chooser = page => page.getByRole('heading', { name: 'Choose a workspace' }).waitFor();
+  const account = page => page.getByRole('button', { name: 'Account menu' });
+  async function opened(page, name) {
+    await account(page).waitFor();
+    assert.equal(await account(page).getAttribute('title'), name + ' workspace');
+  }
+  const first = await context.newPage();
+  await signIn(first, east.url, 'Sign in and join');
+  await chooser(first);
+  await first.getByRole('button', { name: 'East workspace owner' }).click();
+  await first.waitForURL(origin + '/east');
+  await opened(first, 'East');
+  await first.goto(origin + '/west/settings');
+  await chooser(first);
+  await first.getByRole('button', { name: 'Sign out' }).click();
+  await first.getByLabel('Email *', { exact: true }).waitFor();
+  cluster.run(`INSERT INTO noticeos_identity.auth_member (id, organization_id, user_id, role, created_at)
+    SELECT gen_random_uuid(), w.workspace_id, u.id, 'viewer', now()
+    FROM noticeos.workspaces w CROSS JOIN noticeos_identity.auth_user u
+    WHERE w.slug='west' AND u.email=:'email'`, { vars: { email: east.email } });
+  const saved = origin + '/east/assets/example.com';
+  await signIn(first, saved, 'Sign in');
+  await opened(first, 'East');
+  assert.equal(first.url(), saved);
+  const second = await context.newPage();
+  await second.goto(origin + '/west/settings');
+  await opened(second, 'West');
+  const goal = 'Help hikers find a route on their first visit.';
+  await first.goto(saved + '/sources');
+  await first.getByLabel('Product goal *', { exact: true }).fill(goal);
+  const click = name => first.getByRole('button', { name, exact: true }).click();
+  await click('Save goal');
+  const why = first.getByText('Why this check?', { exact: true });
+  await why.click();
+  await click('Correct this');
+  await first.getByLabel('Who does this affect?').selectOption('People on phones');
+  await click('Save correction');
+  const undo = first.getByRole('button', { name: 'Undo correction' });
+  await undo.waitFor();
+  await first.setViewportSize({ width: 390, height: 840 });
+  await first.goto(saved);
+  await opened(first, 'East');
+  await first.getByText(goal, { exact: true }).waitFor();
+  await why.click();
+  await undo.waitFor();
+  assert.equal(await first.evaluate(() => document.documentElement.scrollWidth), 390);
+  await second.goto(origin + '/west/assets/example.com/sources');
+  await opened(second, 'West');
+  await second.getByRole('heading', { name: 'Data sources', exact: true }).first().waitFor();
+  assert.equal(await second.getByText(goal, { exact: true }).count(), 0);
+  assert.equal(await second.getByRole('button', { name: 'Save goal' }).count(), 0);
+  await undo.click();
+  await first.getByRole('button', { name: 'Correct this', exact: true }).waitFor();
+  await first.setViewportSize({ width: 1280, height: 840 });
+  console.log('Two 16-product portfolios, shared goal, phone correction, viewer isolation and undo verified.');
+  await account(first).click();
+  await first.getByRole('button', { name: 'Switch workspace' }).click();
+  await first.getByRole('button', { name: 'West workspace viewer' }).click();
+  await first.waitForURL(origin + '/west');
+  await opened(first, 'West');
+  await second.goto(origin + '/system');
+  await chooser(second);
+  await context.close();
+  console.log('Invitation, saved product after sign-in, two tabs, workspace switch and reserved system path verified.');
+}
+
+async function rehearse(link, cluster, app, beforeDemo) {
   process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;
   const { chromium } = createRequire(new URL('../../apps/tower/package.json', import.meta.url))('@playwright/test');
   if (!/^http:\/\/127\.0\.0\.1:\d{4,5}\/demo\/present#key=[a-f0-9]{64}$/u.test(link)) throw new Error('Local presenter link required.');
@@ -44,6 +133,8 @@ async function rehearse(link) {
       context.on('page', page => page.on('pageerror', error => errors.push(error.name)));
       return context;
     }
+    await customerLinks(await isolated(), origin, cluster, app);
+    beforeDemo();
     const visitor = await isolated(), presenter = await isolated();
     const page = await presenter.newPage(), publicPage = await visitor.newPage();
     page.setDefaultTimeout(15000);

@@ -61,7 +61,7 @@ try {
   console.log('Read-only workspace  ' + origin + '/demo');
   if (values.check) {
     const { checkWorkspace } = await import('./rehearse.mjs');
-    await checkWorkspace(link, db.cluster);
+    await checkWorkspace(link, db.cluster, app);
     await close();
   } else {
     if (values.link) writeFileSync(resolve(values.link), link, { mode: 0o600, flag: 'wx' });
