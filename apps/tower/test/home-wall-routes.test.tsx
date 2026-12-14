@@ -1,4 +1,5 @@
 import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
+import { monthFigure } from "@/lib/home-brief";
 import type { WallLayout } from "@shared/wall-layout";
 import { integrationStatus } from '@shared/integration-status';
 import { INTEGRATION_PROVIDERS } from "@noticeos/contract";
@@ -927,6 +928,7 @@ describe("Home — the answer, the money and what is broken", () => {
     const tv = renderWall().container.querySelector("[data-wall-revenue]");
     expect(tv).toHaveAccessibleName("August 2026 estimated revenue");
     expect(tv).toHaveTextContent("Excludes $12 confirmed");
+    expect(monthFigure(payload.portfolio, [])).toMatchObject({ value: "$45", note: "Excludes $12 confirmed" });
   });
 
   it("carries no clock, countdown, meeting, asset card or attention table", () => {

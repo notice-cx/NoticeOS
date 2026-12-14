@@ -103,16 +103,25 @@ export function monthFigure(portfolio: PortfolioBand, assets: readonly AssetCard
   const money = monthRevenue(portfolio, assets);
   if (!money) return null;
   const month = formatSeriesDate(`${money.period}-01`).replace(/\s\d+$/, "");
+  const { excludedRevenue } = money;
+  const exclusion = excludedRevenue !== null && excludedRevenue !== 0
+    ? `Excludes ${formatUsd(excludedRevenue, { cents: Math.abs(excludedRevenue) < 1 })} ${money.state === "forecast" ? "confirmed" : "estimated"}`
+    : undefined;
   if (money.pace) {
     const change = money.pace.changePercent;
     return {
-      label: `${month} projected`,
+      label: exclusion ? `${month} projected subtotal` : `${month} projected`,
       value: formatUsd(money.pace.projected),
-      note: change === null ? undefined : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`,
+      note: exclusion ?? (change === null ? undefined : `${change >= 0 ? "↑" : "↓"} ${formatPercent(Math.abs(change))}%`),
       mark: "month-figure",
     };
   }
-  return money.revenue === null ? null : { label: `${month} so far`, value: formatUsd(money.revenue), mark: "month-figure" };
+  return money.revenue === null ? null : {
+    label: exclusion ? `${month} ${money.state === "forecast" ? "estimated" : "confirmed"} subtotal` : `${month} so far`,
+    value: formatUsd(money.revenue),
+    note: exclusion,
+    mark: "month-figure",
+  };
 }
 
 /** Yesterday's visitors across the sites as one figure, or nothing. */
