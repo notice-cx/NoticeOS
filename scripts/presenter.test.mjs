@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { rehearsal, Conflict } from './presenter/session.mjs';
 import { evaluate, visits } from './presenter/observations.mjs';
-import { visitorLimit } from './presenter/visitor.mjs';
+import { visitorLimit } from './demo-visitor.mjs';
 
 test('public demo bursts spare customers, the presenter and other rehearsal instances', () => {
   const limit = visitorLimit(() => 0);

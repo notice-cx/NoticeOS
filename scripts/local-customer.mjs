@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { APP_RELEASE_HEADER, isAppApiPath, releaseMismatch } from '../apps/tower/shared/app-release.ts';
 import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtifact } from './hosted-demo-server.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
+import { openCustomerDemo } from './customer-demo.mjs';
 import { localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
 import { customerCollectionPolicy } from './customer-collection-policy.mjs';
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
@@ -132,7 +133,7 @@ async function requestBody(request) {
   return Buffer.concat(chunks);
 }
 
-function customerServer(publicOrigin, runtime, peerProof, admits, { release, bridgePeer, ready, localTowerOrigin, backup, demo }) {
+function customerServer(publicOrigin, runtime, peerProof, admits, { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor }) {
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30000);
@@ -185,6 +186,13 @@ function customerServer(publicOrigin, runtime, peerProof, admits, { release, bri
       const privatePeer = localTowerOrigin && isPrivateTowerOrigin(`http://${peer}:5173`);
       if (peer !== HOST && peer !== bridgePeer && !privatePeer) throw new Error('Local connection required.');
       const url = requestTarget(publicOrigin, request);
+      const rawPath = request.url.split('?', 1)[0];
+      const demoPath = url.pathname === '/demo' || url.pathname.startsWith('/demo/');
+      if (!demo && (demoPath || /^demo(?:\/|$)/u.test(decodeURIComponent(rawPath.split('/')[1])))
+          && (!visitor || !demoPath || rawPath !== url.pathname)) {
+        reply.writeHead(404, { 'cache-control': 'no-store' }).end();
+        return;
+      }
       // A published bridge may present the same peer for a LAN client and the host.
       // Only a socket originating inside the app container can submit a local report here.
       if (localTowerOrigin && url.pathname === SITE_REPORT_INTAKE_PATH && peer !== HOST) {
@@ -203,14 +211,20 @@ function customerServer(publicOrigin, runtime, peerProof, admits, { release, bri
       if (url.pathname.startsWith('/cdn-cgi/')) throw new Error('Internal runtime path.');
       const input = { method: request.method, redirect: 'manual',
         headers: gatewayHeaders(request, peerProof), body: await requestBody(request), signal: abort.signal };
-      const response = admits && !await admits(new Request(url.href, input))
-        ? new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })
-        : demo
-          ? await demo.serve(new Request(url, { ...input, headers: {
-            origin: request.headers.origin ?? '', 'x-notice-demo': request.headers['x-notice-demo'] ?? '', cookie: request.headers.cookie ?? '',
-            'content-type': request.headers['content-type'] ?? '',
-          } }), () => runtime.dispatchFetch(url.href, input))
-          : await runtime.dispatchFetch(url.href, input);
+      const dispatch = ({ anonymous } = {}) => anonymous
+        ? runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal })
+        : runtime.dispatchFetch(url.href, input);
+      let response;
+      if (admits && !await admits(new Request(url.href, input))) {
+        response = new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
+      } else if (visitor) {
+        response = await visitor.serve(request.method, url, dispatch);
+      } else if (demo) {
+        response = await demo.serve(new Request(url, { ...input, headers: {
+          origin: request.headers.origin ?? '', 'x-notice-demo': request.headers['x-notice-demo'] ?? '', cookie: request.headers.cookie ?? '',
+          'content-type': request.headers['content-type'] ?? '',
+        } }), dispatch);
+      } else response = await dispatch();
       for (const [name, value] of response.headers) {
         if (!['set-cookie', 'connection', 'transfer-encoding'].includes(name)) reply.setHeader(name, value);
       }
@@ -340,7 +354,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   }
   const state = deployment ? null : mkdtempSync(path.join(customer, 'build-'));
   const artifactRoot = deployment ? deployment.artifactRoot : path.join(state, 'app');
-  let runtime, schedules, server, probe;
+  let runtime, schedules, server, probe, visitor;
   let closing;
   function close() {
     closing ??= (async () => {
@@ -350,12 +364,19 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         await stopped;
       }
       try { await schedules?.close(); }
-      finally { await runtime?.dispose(); }
+      finally {
+        try { await visitor?.close(); }
+        finally { await runtime?.dispose(); }
+      }
       if (state) rmSync(state, { recursive: true, force: true });
     })();
     return closing;
   }
   try {
+    if (operating?.demoWorkspaceId !== undefined) {
+      visitor = await openCustomerDemo({ address: connectionString, demoWorkspaceId: operating.demoWorkspaceId,
+        workspaces, identityAddress: identityDatabase, identitySecret }, publicOrigin, localTowerOrigin);
+    }
     if (state) await buildCustomer(state, artifactRoot);
     operating?.signal.throwIfAborted();
     const artifact = readHostedArtifact(artifactRoot);
@@ -459,7 +480,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backupTrigger = backup ? await runtime.getWorker('customer-backup-trigger') : undefined;
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
-        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo,
+        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor,
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
             cloudflare(request) {
               request.headers.set(BACKUP_HEADER, backupProof);

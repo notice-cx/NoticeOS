@@ -110,11 +110,19 @@ export async function verifyComposeCustomerWorkspace(origin, operating, localTow
   const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mjs');
   const { openIdentity } = await import('../../packages/postgres/src/identity.mjs');
   const { workspaceId, serviceId } = operating.workspaces[0];
-  const store = openStore(operating.address, { maxConnections: 1 });
-  try {
-    if (await store.onlyWorkspace() !== workspaceId) throw new Error('workspace');
-  } catch { throw new ContainerRefusal('The existing database must contain exactly the prepared customer workspace.'); }
-  finally { await store.close(); }
+  if (operating.demoWorkspaceId !== undefined) {
+    const { openCustomerDemo } = await import('../../scripts/customer-demo.mjs');
+    try {
+      const visitor = await openCustomerDemo(operating, origin, localTowerOrigin);
+      await visitor.close();
+    } catch { throw new ContainerRefusal('Check the customer address and the separate public demo workspace.'); }
+  } else {
+    const store = openStore(operating.address, { maxConnections: 1 });
+    try {
+      if (await store.onlyWorkspace() !== workspaceId) throw new Error('workspace');
+    } catch { throw new ContainerRefusal('The existing database must contain exactly the prepared customer workspace.'); }
+    finally { await store.close(); }
+  }
   const grant = openWorkspaceServiceGrant({ connectionString: operating.grantAddress, workspaceId, principalId: serviceId });
   try {
     const facts = await grant.facts();

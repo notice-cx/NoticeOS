@@ -1,4 +1,4 @@
-// This allowance is for the loopback rehearsal only. Keep pages and their
+// The hosted server and the rehearsal each keep pages and their
 // snapshots separate so opening a page can't spend its data read.
 const visitsPerSecond = 8;
 
@@ -28,4 +28,15 @@ export function visitorLimit(now = () => performance.now()) {
       status: 429, headers: { 'retry-after': '1', 'cache-control': 'no-store' },
     });
   };
+}
+
+// Workspace links and the demo start from the same hosted document. A
+// transformed response cannot reuse validators from the unmarked build.
+export async function cloudDocument(method, reply) {
+  if (method !== 'GET' || !reply.ok || !reply.headers.get('content-type')?.startsWith('text/html')) return reply;
+  const headers = new Headers(reply.headers);
+  for (const name of ['content-length', 'content-encoding', 'etag', 'last-modified']) headers.delete(name);
+  headers.set('cache-control', 'no-store');
+  const html = (await reply.text()).replace('<head>', '<head><meta name="notice-cloud" content="demo">');
+  return new Response(html, { headers });
 }
