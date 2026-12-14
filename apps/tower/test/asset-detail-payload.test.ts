@@ -162,8 +162,8 @@ async function insertAsset(
 type MetricMap = Record<string, { last24h: number; avg7d?: number; total?: number }>;
 
 /** One nightly report as the store holds it. */
-function report(asset: string, date: string, receivedAt: string, metrics: MetricMap): ReportRow {
-  return { asset, date, receivedAt, envelope: { asset, metrics } };
+function report(asset: string, date: string, receivedAt: string, metrics: MetricMap, negativeByPage?: { page: string; count: number }[]): ReportRow {
+  return { asset, date, receivedAt, envelope: { asset, metrics, generatedAt: receivedAt, negativeByPage } };
 }
 
 interface FlagSpec {
@@ -441,7 +441,7 @@ async function seedReportsAndAlerts(ctx: TestStore) {
     report("meadow.example", "2026-07-05", new Date(NOW_MS - 10 * HOUR).toISOString(), {
       signups: { last24h: 10, avg7d: 10, total: 4233 },
       plansSaved: { last24h: 0, avg7d: 6, total: 1907 },
-    }),
+    }, [{ page: "/form", count: 2 }, { page: "/confirm", count: 3 }]),
 
     // nom: one stale pulse (envelope pull) + an open ingest-freshness error.
     report("northwind.example", "2026-07-02", new Date(NOW_MS - 3 * DAY).toISOString(), {
@@ -938,6 +938,9 @@ describe("buildAssetDetailPayload", () => {
     await seedReportsAndAlerts(ctx);
     const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
     const signups = p.metrics.find((m) => m.name === "signups")!;
+    expect(p.productEvidence).toEqual({
+      reportedAt: new Date(NOW_MS - 10 * HOUR).toISOString(), negativeFeedback: 5, code: null,
+    });
     expect(signups.last24h).toBe(10); // from the latest (07-05) pulse
     expect(signups.avg7d).toBe(10);
     expect(signups.total).toBe(4233);
@@ -3358,7 +3361,7 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
   performance: ["performance"],
   executive: ["executive", "recommendationEvidence"],
-  metrics: ["metrics"],
+  metrics: ["metrics", "productEvidence"],
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],
@@ -3523,6 +3526,7 @@ describe("buildAssetDetailView — one read per tab", () => {
     const full = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS)) as unknown as Record<string, unknown>;
     expect(full.hygiene).not.toBeNull();
     expect(full.reclamation).not.toBeNull();
+    expect(full.productEvidence).toMatchObject({ code: { tests: expect.any(Boolean) } });
     expect(full).not.toHaveProperty("view");
     expect(full).not.toHaveProperty("laterPhase");
     const sectionFields = new Set(Object.values(SECTION_FIELD_SPEC).flat());
