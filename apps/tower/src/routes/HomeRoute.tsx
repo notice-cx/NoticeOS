@@ -35,6 +35,7 @@ import { useConnections } from "@/hooks/useConnections";
 import { useFirstDraw } from "@/hooks/useFirstDraw";
 import { useNow } from "@/hooks/useNow";
 import { usePortfolioBrief } from '@/hooks/usePortfolioBrief';
+import { Today, type WaitingRow } from "@/routes/home/Today";
 import { ExecutiveBrief } from '@/routes/home/ExecutiveBrief';
 import { useWall } from "@/hooks/useWall";
 import { useWallFeed } from "@/hooks/useWallFeed";
@@ -158,8 +159,8 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     // monitor or a narrow window all leave Home less than the viewport, and
     // the twelve columns need room to be twelve.
     <div className="@container flex flex-col gap-5" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
-      <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={data.assets}
-        refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
+      <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
+        destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} />
       <div className="grid gap-5 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
@@ -186,6 +187,10 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
         <div className="@3xl:col-span-2 @6xl:col-span-12" data-home-sites="">
           {oneSite ? <OneSiteLead site={oneSite} connections={connections} nowMs={nowMs} watch={watch} />
             : <Sites assets={listed} issues={issues} money={money} nowMs={nowMs} />}
+        </div>
+        <div className="@3xl:col-span-2 @6xl:col-span-12">
+          <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={data.assets}
+            refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
         </div>
         <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 rounded-xl bg-card px-5 py-4 outline-none ring-1 ring-inset ring-border @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
           <SectionLabel id="home-timeline-title" title="Problems and activity" caption="Last 24 hours" />
@@ -279,10 +284,10 @@ function sinceClock(since: string, nowMs: number): string {
 /** Home shows the most urgent decisions; Tasks holds the full queue. */
 const DECIDE_ROWS = 3;
 
-interface WaitingRow {
-  item: WorkItem;
-  project: string;
-  asset: string;
+function waitingRows(work?: WorkPayload) {
+  return (work?.projects ?? []).filter(project => project.ok).flatMap(project =>
+    project.waiting.filter(item => !item.choice && item.status !== "closed")
+      .map(item => ({ item, project: project.name, asset: project.asset }))).sort(byWaitingUrgency);
 }
 
 /** Epoch ms of a task's last activity; unknown sorts LAST, because "we have no
@@ -371,10 +376,7 @@ function queueItem(row: WaitingRow, nowMs: number): QueueItem {
 export function DecidePanel({ work, failed, nowMs }: { work: WorkPayload | undefined; failed: boolean; nowMs: number }) {
   const location = useLocation();
   const projects = work?.projects ?? [];
-  const rows: WaitingRow[] = projects
-    .filter((project) => project.ok)
-    .flatMap((project) => project.waiting.map((item) => ({ item, project: project.name, asset: project.asset })));
-  const ordered = [...rows].sort(byWaitingUrgency);
+  const ordered = waitingRows(work);
   const measured = projects.filter((project) => project.ok && project.counts.waiting !== null);
   const complete = projects.length > 0 && measured.length === projects.length;
   const total = measured.reduce((sum, project) => sum + project.counts.waiting!, 0);

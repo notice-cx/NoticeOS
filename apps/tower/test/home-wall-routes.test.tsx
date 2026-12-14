@@ -1109,6 +1109,73 @@ describe("Home — the answer, the money and what is broken", () => {
   });
 });
 
+describe("Home — Today", () => {
+  function portfolio() {
+    const projects = Array.from({ length: 16 }, (_, i) => project(`Product ${i + 1}`, []));
+    const first = waiting({ id: "md-change", issueType: "gate", parent: "md-layout", choices: {
+      question: "Move the map?",
+      options: [{ key: "a", label: "Try it for four weeks", recommended: true, detail: "Hikers see the route first." },
+        { key: "b", label: "Keep the directions first" }],
+    } });
+    projects[0] = project("Hiking", [first, waiting({ id: "md-other", priority: 2, parent: first.parent })]);
+    projects[1] = project("Papers", [waiting({ id: "pw-rename", title: "Change the welcome message?", priority: 0 })]);
+    payload.assets = projects.map((project, index) => {
+      project.asset = index === 0 ? "meadow.example" : `product-${index}.example`;
+      return { ...SEEDED_ASSETS[0]!, id: project.asset, displayName: project.name, work: null };
+    });
+    return projects;
+  }
+  it("shows one request, groups its siblings and leaves the verified choice on the task", () => {
+    withSecondSite();
+    payload.attention = [];
+    workState.data = workPayload(portfolio());
+    const { container } = renderHome();
+    const focus = container.querySelector("#today-title")!.closest("section")!;
+    expect(container.querySelectorAll("[data-portfolio-row]")).toHaveLength(16);
+    expect(focus).toHaveTextContent("Move the map?");
+    expect(focus).toHaveTextContent("Hikers see the route first.");
+    expect(focus.querySelector("details a")).toHaveAttribute("href", "/tasks/md-other");
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change");
+    fireEvent.click(within(focus).getByRole("button", { name: "Leave pending" }));
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/pw-rename");
+    expect(panelFor("Decisions").querySelector('[data-queue-item="md-change"]')).not.toBeNull();
+    fireEvent.click(within(focus).getByRole("button", { name: "Show pending again" }));
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change");
+  });
+  it("distinguishes a quiet portfolio from a partly observed one", () => {
+    withSecondSite();
+    payload.attention = [];
+    const projects = portfolio().map(({ name, asset }) => ({ ...project(name, []), asset }));
+    workState.data = workPayload(projects);
+    const home = renderHome();
+    const focus = home.container.querySelector("#today-title")!.closest("section")!;
+    expect(focus.querySelector("a, button")).toBeNull();
+    home.unmount();
+    projects[15]!.ok = false;
+    workState.data = workPayload(projects);
+    const partial = renderHome();
+    expect(partial.container.querySelector("#today-title")!.closest("section")!.querySelector("a")).toHaveAttribute("href", "/tasks?view=waiting");
+  });
+  it("sends an urgent failure ahead of the queue even with a stale task read", () => {
+    withSecondSite();
+    payload.attention = [alert({ id: 9, severity: "error" })];
+    workState.data = workPayload(portfolio(), null);
+    const { container } = renderHome();
+    const focus = container.querySelector("#today-title")!.closest("section")!;
+    expect(focus.querySelector("a")?.pathname).not.toMatch(/^\/tasks\/md-/u);
+    expect(within(focus).getByRole("link", { name: "Review problem" })).toBeVisible();
+  });
+  it("offers a current read instead of a recommendation when the snapshot is stale", () => {
+    withSecondSite();
+    payload.attention = [];
+    workState.data = workPayload(portfolio(), "2026-07-29T00:00:00.000Z");
+    const { container } = renderHome();
+    const focus = container.querySelector("#today-title")!.closest("section")!;
+    expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks?view=waiting");
+    expect(focus.querySelector("button")).toBeNull();
+  });
+});
+
 describe("Home — Decide", () => {
   it("returns from a decision to Home with the current query parameters", () => {
     workState.data = workPayload([project("Meadow Board", [waiting({ id: "md-return", title: "Review the change" })])]);
