@@ -80,6 +80,7 @@ import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metric
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
 import { SourceHistory } from "@/components/viz/SourceHistory";
+import { showSourceStatus } from "@/components/viz/source-history";
 import { sourceHistoryHeadline, sourceHistoryRowSummary } from "./source-history-presentation";
 import { useRange } from "@/routes/asset-detail/useRange";
 import { ReadbackLink, watchRef } from "@/routes/asset-detail/WatchComposer";
@@ -137,7 +138,9 @@ export function OverviewTab({
 
   // The site's sources read exactly as Home's grid reads them, so the state
   // at the end of each row here is the state of its cell there.
-  const card = { id: data.asset.id, displayName: data.asset.displayName, dataSources: data.integrations.sources };
+  const visibleSources = new Set(readings.filter(showSourceStatus).map((reading) => reading.id));
+  const card = { id: data.asset.id, displayName: data.asset.displayName,
+    dataSources: data.integrations.sources.filter((source) => visibleSources.has(source.id)) };
   const sourceRow = siteHealthRow(card, { credentials, items }, nowMs);
   const history = sourceHistory(data, sourceRow, sourceColumns([card]), revenueCalendarDate(new Date(nowMs), data.osTimeZone));
 
@@ -209,7 +212,6 @@ export function OverviewTab({
         <SourceHistory
           rows={history.rows.map((row) => ({ ...row, summary: sourceHistoryRowSummary(row) }))}
           headline={sourceHistoryHeadline(history.rows, nowMs)}
-          notConnected={history.notConnected}
           domain={history.domain}
           nowMs={nowMs}
           className={incidents.length > 0 ? "@6xl:col-span-8" : "@6xl:col-span-12"}

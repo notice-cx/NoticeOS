@@ -273,11 +273,10 @@ describe("each data source's thirty days", () => {
       body.performance.webSearchClicks.google = trend(days(5, () => 3, "2026-07-03"), "2026-07-03");
       body.performance.webSearchImpressions.google = trend([]);
     });
-    const { rows, notConnected, domain } = sourceHistory(data, row, columns, LAST);
+    const { rows, domain } = sourceHistory(data, row, columns, LAST);
     expect(domain).toHaveLength(30);
     expect(domain.at(-1)).toBe(LAST);
     expect(rows.map((one) => one.id)).toEqual(["nightly-report", "gsc", "dataforseo"]);
-    expect(notConnected).toEqual(["PostHog"]);
     const report = rows[0]!;
     expect(report.name).toBe("Nightly report");
     expect(report.state).toBe("overdue");

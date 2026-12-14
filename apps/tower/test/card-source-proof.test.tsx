@@ -41,11 +41,21 @@ describe("a source no provider collects keeps its typed collection proof", () =>
     expect(icon).not.toHaveClass("text-connected", "text-warn");
   });
 
-  it("keeps a fresh observed success green without changing mark geometry", () => {
-    const { container } = render(<DataSourceIcons sources={[read(nightly)]} />);
+  it("keeps a fresh observed success green with no extra status mark", () => {
+    render(<DataSourceIcons sources={[read(nightly)]} />);
     const icon = screen.getByRole("img", { name: "Nightly report: Working" });
     expect(icon).toHaveClass("text-connected", "size-4");
-    expect(container.querySelector('[data-state-mark="check"]')).not.toBeNull();
+    expect(icon.querySelector("[data-state-mark]")).toBeNull();
+  });
+
+  it("omits empty uptime slots but keeps unavailable checks and setup evidence", () => {
+    const uptime: CardDataSource = { id: "uptime", label: "Uptime", state: "live" };
+    const { rerender } = render(<DataSourceIcons sources={[read(uptime)]} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    for (const evidence of [{ observedAt: "2026-08-01T00:00:00Z" }, { detail: "Waiting for first check" }]) {
+      rerender(<DataSourceIcons sources={[read({ ...uptime, ...evidence })]} />);
+      expect(screen.getByRole("img", { name: "Uptime: Not checked" })).toBeInTheDocument();
+    }
   });
 
   it("uses the same source freshness boundary as System health", () => {

@@ -215,12 +215,12 @@ describe("one source, one status, on every screen", () => {
     // The refusals read Failing everywhere, though every 15-minute run succeeded.
     expect(header).toEqual({
       "nightly-report": "working", gsc: "failing", "bing-webmaster": "failing", ga4: "working",
-      clarity: "working", posthog: "not-connected", dataforseo: "working", uptime: rows.uptime,
+      clarity: "working", dataforseo: "working",
     });
     // The nightly report is the one slot with no Data sources row: that tab
     // states it as its Daily metrics' age.
     expect(Object.entries(rows).filter(([, row]) => row === null).map(([lane]) => lane)).toEqual(["nightly-report"]);
-    for (const lane of LANES) {
+    for (const lane of Object.keys(header)) {
       expect({ lane, row: rows[lane] ?? header[lane] }).toEqual({ lane, row: header[lane] });
     }
     expect(homeMarks).toEqual({});
@@ -233,6 +233,8 @@ describe("one source, one status, on every screen", () => {
     expect(sites.clarity).toBe(header.clarity);
     expect(sites.dataforseo).toBe(header.dataforseo);
     expect(sites.google).toBe("failing");
-    expect(posthogRow).toBe(header.posthog);
+    expect(posthogRow).toBe("not-connected");
+    expect(rows.posthog).toBe(posthogRow);
+    expect(header).not.toHaveProperty("posthog");
   });
 });
