@@ -323,7 +323,7 @@ describe("/financials — picking a period", () => {
     );
 
     const money = screen.getByRole("tab", { name: "Money", selected: true });
-    const assets = screen.getByRole("tab", { name: "Assets", selected: false });
+    const assets = screen.getByRole("tab", { name: "Products", selected: false });
     expect(picker()).toHaveValue("2026-07");
     expect(screen.getByRole("tabpanel", { name: "Money" })).toBeVisible();
     money.focus();
@@ -333,8 +333,8 @@ describe("/financials — picking a period", () => {
 
     const reads = state.asked.length;
     fireEvent.keyDown(assets, { key: " " });
-    expect(await screen.findByRole("tabpanel", { name: "Assets" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Add an asset" })).toBeEnabled();
+    expect(await screen.findByRole("tabpanel", { name: "Products" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add a product" })).toBeEnabled();
     expect(screen.queryByRole("combobox", { name: "Accounting period" })).toBeNull();
     expect(state.asked).toHaveLength(reads);
 

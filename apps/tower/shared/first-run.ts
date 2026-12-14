@@ -94,9 +94,9 @@ export function firstRunSteps(
 ): FirstRunStep[] {
   if (site === null) {
     return [
-      { key: "add", state: "current", title: "Add your first asset", to: null },
+      { key: "add", state: "current", title: "Add your first product", to: null },
       { key: "connect", state: "next", title: "Connect a source", to: "/integrations" },
-      { key: "number", state: "next", title: "See your first number", to: null },
+      { key: "number", state: "next", title: "Check for data", to: null },
     ];
   }
   const overview = `/assets/${encodeURIComponent(site.id)}`;
@@ -109,6 +109,6 @@ export function firstRunSteps(
       : next !== null && next.provider !== null
         ? { key: "connect", state: "current", title: `Connect ${integrationLabel(next.id, next.label)}`, to: connectHref(next.provider, site.id) }
         : { key: "connect", state: "current", title: "Connect a source", to: `${overview}/sources` },
-    { key: "number", state: connected !== null ? "current" : "next", title: "See your first number", to: overview },
+    { key: "number", state: connected !== null ? "current" : "next", title: "Check for data", to: overview },
   ];
 }

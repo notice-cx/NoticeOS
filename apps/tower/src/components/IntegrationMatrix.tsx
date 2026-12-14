@@ -75,8 +75,8 @@ export function IntegrationMatrix({ matrix, nowMs, statusOf, className }: Integr
   if (assets.length === 0) {
     return (
       <EmptyState
-        title="No assets yet"
-        hint="Add an asset to see its sources."
+        title="No products yet"
+        hint="Add a product to see its sources."
       />
     );
   }

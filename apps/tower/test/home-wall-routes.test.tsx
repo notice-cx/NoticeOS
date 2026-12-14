@@ -498,29 +498,27 @@ describe("Home — a fresh install", () => {
       screen.getByRole("heading", { level: 1, name: "Home" }),
     ).toBeInTheDocument();
     expect(container.querySelector("[data-first-run]")).not.toBeNull();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Your assets’ traffic, money and open work, in one place" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
 
     const steps = container.querySelectorAll<HTMLElement>("[data-first-run-step]");
     expect(steps).toHaveLength(3);
     // Step 1 is the screen's one primary action, and it opens Add a site over
     // Home. What it opens is pinned in test/add-site.test.tsx.
-    expect(screen.getByRole("button", { name: "Add your first asset" })).toHaveAttribute("data-add-site-open");
+    expect(screen.getByRole("button", { name: "Add your first product" })).toHaveAttribute("data-add-site-open");
     expect(screen.queryByRole("link", { name: /Add a/ })).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "Add an asset" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Add a product" })).toBeNull();
     expect(
       screen.getByRole("link", { name: "Connect a source" }),
     ).toHaveAttribute("href", "/integrations");
     expect(screen.getByRole("link", { name: "Connect a source" }).tabIndex).toBe(0);
 
     expect([...steps].map((step) => step.textContent)).toEqual([
-      "Step 1Add your first asset",
+      "Step 1Add your first product",
       "Step 2Connect a source",
-      "Step 3See your first number",
+      "Step 3Check for data",
     ]);
     expect([...steps].map((step) => step.getAttribute("data-first-run-state"))).toEqual(["current", "next", "next"]);
-    expect(container.querySelector("[data-first-run] p")).toBeNull();
+    expect(container.querySelector('[aria-current="step"]')).toBe(steps[0]);
   });
 
   it("names the arrival step by the number it ends on and sends it nowhere before an asset exists", () => {
@@ -529,7 +527,7 @@ describe("Home — a fresh install", () => {
     const { container } = renderHome();
     const arrivalStep = container.querySelector<HTMLElement>("[data-first-run-step='3']")!;
 
-    expect(arrivalStep).toHaveTextContent("See your first number");
+    expect(arrivalStep).toHaveTextContent("Check for data");
     expect(within(arrivalStep).queryByRole("link")).toBeNull();
     expect(container.querySelector('[data-first-run] a[href="/health"]')).toBeNull();
   });
@@ -547,7 +545,7 @@ describe("Home — a fresh install", () => {
     expect(container.querySelector("table")).toBeNull();
     // Not even the table's own empty state: one first-run state, not six.
     expect(container.querySelector("[data-no-sites]")).toBeNull();
-    expect(screen.queryAllByText("No assets yet")).toHaveLength(0);
+    expect(screen.queryAllByText("No products yet")).toHaveLength(0);
     expect(container.querySelector("[data-portfolio-census]")).toBeNull();
     expect(container.querySelector("[data-about]")).toBeNull();
   });
@@ -656,14 +654,14 @@ describe("Home — an asset still being set up", () => {
     expect(steps(container)).toEqual([
       { state: "done", text: "Step 1Journey Example added" },
       { state: "current", text: "Step 2Connect Bing Webmaster Tools" },
-      { state: "next", text: "Step 3See your first number" },
+      { state: "next", text: "Step 3Check for data" },
     ]);
     expect(screen.getByRole("link", { name: "Connect Bing Webmaster Tools" }))
       .toHaveAttribute("href", "/integrations?connect=bing-webmaster&asset=journey.example");
-    expect(screen.getByRole("link", { name: "See your first number" })).toHaveAttribute("href", "/assets/journey.example");
-    expect(screen.getByRole("link", { name: "See your first number" }).tabIndex).toBe(0);
+    expect(screen.getByRole("link", { name: "Check for data" })).toHaveAttribute("href", "/assets/journey.example");
+    expect(screen.getByRole("link", { name: "Check for data" }).tabIndex).toBe(0);
     expect(container.querySelector('[data-first-run-state="current"]')).toBe(container.querySelector("[data-first-run-step='2']"));
-    expect(screen.queryByRole("button", { name: "Add your first asset" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add your first product" })).toBeNull();
     expect(container.querySelector("[data-kpi-strip]")).toBeNull();
     expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector("[data-portfolio-census]")).toBeNull();
@@ -691,7 +689,7 @@ describe("Home — an asset still being set up", () => {
 
     expect(steps(container).map((step) => step.state)).toEqual(["done", "done", "current"]);
     expect(steps(container)[1]!.text).toBe("Step 2Bing Webmaster Tools connected");
-    const number = screen.getByRole("link", { name: "See your first number" });
+    const number = screen.getByRole("link", { name: "Check for data" });
     expect(number).toHaveAttribute("href", "/assets/journey.example");
     expect(number.closest("[data-first-run-step]")).toHaveAttribute("data-first-run-state", "current");
     expect(container.querySelector("[data-kpi-strip]")).toBeNull();

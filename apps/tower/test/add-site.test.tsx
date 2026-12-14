@@ -113,7 +113,7 @@ function typeDomain(value: string) {
 }
 
 function add() {
-  fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add product" }));
 }
 
 beforeEach(() => {
@@ -143,9 +143,9 @@ describe("one question: the domain", () => {
   it("is a dialog with one field, Add, and the one optional press", () => {
     stubFetch([]);
     renderSheet();
-    expect(screen.getByRole("dialog", { name: "Add an asset" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Add a product" })).toBeInTheDocument();
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Add asset" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add product" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Not launched yet" })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -155,7 +155,7 @@ describe("one question: the domain", () => {
     typeDomain("https://www.journey.example/pricing");
     expect(document.querySelector("[data-add-site-name]")?.textContent).toBe("Journey Example");
     expect(document.querySelector("[data-add-site-source]")?.getAttribute("data-add-site-source")).toBe("domain");
-    expect(screen.getByRole("button", { name: "Add asset" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add product" })).toBeEnabled();
   });
 
   it("takes the asset's own name when the asset answers with one", async () => {
@@ -174,7 +174,7 @@ describe("one question: the domain", () => {
     typeDomain("shop.example.com");
     expect(screen.getByText("Already added")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open shop.example.com" })).toHaveAttribute("href", "/assets/shop.example.com");
-    expect(screen.getByRole("button", { name: "Add asset" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add product" })).toBeDisabled();
   });
 
   // Archive is the one way out of the site list, so an archived site is the
@@ -232,7 +232,7 @@ describe("one question: the domain", () => {
     renderSheet();
     typeDomain("shop.example.com");
     expect(screen.getByText("This deployment cannot save file-owned settings.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add asset" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add product" })).toBeDisabled();
   });
 });
 
@@ -425,9 +425,9 @@ describe("asset type selection", () => {
       { status: 200, body: { applied: 3, archive: null, commit: null } },
     ]);
     renderSheet();
-    expect(screen.getByLabelText("Asset type")).toHaveValue("website");
+    expect(screen.getByLabelText("Product type")).toHaveValue("website");
     typeDomain("shop.example.com");
-    fireEvent.change(screen.getByLabelText("Asset type"), { target: { value: assetType } });
+    fireEvent.change(screen.getByLabelText("Product type"), { target: { value: assetType } });
     add();
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]?.body).toMatchObject({ ops: expect.arrayContaining([

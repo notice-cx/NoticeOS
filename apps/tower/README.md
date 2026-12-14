@@ -137,7 +137,7 @@ dispatcher in `worker/stored-read-route.ts`. Paths that exist today:
 - `POST /api/assets`; `PATCH /api/assets/:id` (any other verb but GET is
   `405`); `/api/assets/:id/order`, `/annotations`, `/watch-windows`,
   `/watch-query-history`.
-- `GET /api/site-name` — the title a public page gives itself, for Add an asset.
+- `GET /api/site-name` — the title a public page gives itself, for Add a product.
 - `GET /api/integrations/providers`; per provider `PUT`/`DELETE …/credential`,
   `…/expiry`, `…/connect`, `…/site-token`, `…/test`, `…/sites`, `…/collect`;
   Mediavine's `…/mediavine/status`, `/settings`, `/sync`.

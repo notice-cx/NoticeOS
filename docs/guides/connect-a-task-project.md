@@ -11,7 +11,7 @@ A project has two names: the asset's asset id and its task prefix, such as `exam
 
 ## Before you begin
 
-- Add the asset in Notice. See [Add your first asset](/guides/add-your-first-site).
+- Add the asset in Notice. See [Add your first product](/guides/add-your-first-site).
 - Connect Ntasks in **Settings** > **Task projects**. See [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
 
 A fresh installation has no connected task service. A task prefix in settings does not create a project in Ntasks.

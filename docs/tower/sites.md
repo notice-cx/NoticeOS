@@ -5,18 +5,18 @@ description: "Which assets need your attention, and one asset's own page: its st
 
 # Portfolio
 
-An **asset** is one website or product you added to Notice. The **Assets** tab in **Portfolio** compares them side by side. Select an asset's name to open its own page. Use the [**Money** tab](financials.md) for the portfolio's revenue, costs and net.
+The **Products** tab in **Portfolio** compares the websites and apps you added to Notice. Select a name to open that product. Some settings refer to a product as an **asset**. Use the [**Money** tab](financials.md) for revenue, costs and net.
 
 The Portfolio page shows which assets need your attention.
 
-Each Asset has an **Asset type**: **Website (marketing/landing)**, **Web app (SaaS)**, or **Mobile app**. Website is the default for new and existing assets. Choose the type when adding an asset, or change it in **Settings** → **Identity**. Adding any type currently requires a domain. Types currently share the same integrations, widgets, screens, tabs, and features; the saved type is available for future availability rules.
+Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
 
 ![An asset's own page in the synthetic demo: Weeknight Pantry's Overview, with ad revenue, visitors, search clicks and recipe saves over 28 days and the ad revenue chart with a logged change marked.](../images/tower-site.webp)
 
 ## What you see
 
-**The Portfolio page** starts with a one-line summary: **2 of 6 assets need attention**, with their names, or the count of assets that are fine, beside the month's pace and yesterday's visitors against the same day a week before. **Add an asset** is in the header. Under the summary, one bar splits the assets by status, worst first: **Off track** in red, **At risk** in amber, the other statuses in grey. Then the assets compared, one row per asset:
+**The Portfolio page** starts with a one-line summary: **2 of 6 assets need attention**, with their names, or the count of assets that are fine, beside the month's pace and yesterday's visitors against the same day a week before. **Add a product** is in the header. Under the summary, one bar splits the assets by status, worst first: **Off track** in red, **At risk** in amber, the other statuses in grey. Then the assets compared, one row per asset:
 
 | Column | What it holds |
 |---|---|
@@ -45,7 +45,7 @@ The page lists the assets whose **Home and Portfolio** switch is on. The summary
 - **Tasks**: how many open tasks the asset's project has and how many wait on you, with **Decide** and **Open in Tasks**, which open the Tasks board on that project. See [Tasks](/tower/tasks).
 - **Activity**: the last 90 days of changes and bets on one timeline, a bet marked where it was registered and again where its verdict was recorded. A mark whose record names a task opens that task's page: a change by the task id it records, a bet by the task it watches, a verdict by its readback task. Under it, the **Timeline** of recorded changes and the bets still being measured; a task id a change or a bet records is a link to the task's page. Under the timeline, the line for the asset's weekly review ends with the review task's id, a link to its page.
 - **Data sources** shows one row per source, with its current status and available action. A source's info button shows details such as historical gaps or when uptime was checked. **More sources** lists other connections, including revenue. **Asset health** shows the asset's daily checks for its home page, crawler access, sitemap, security headers and page speed.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Asset type** and **Asset id**, then **Icons**: what Notice found the last time it read the asset's home page (**Icons declared**, **Nothing declared**, **Page unreachable** or **Not read yet**), when that was, such as **Read 2h ago**, and **Read again**. Under them, **Light icon** and **Dark icon** each show one icon on a white square and on a black square, its address, and a field for an address of your own. An asset with no domain, a retired asset and the System have no **Icons**: the daily read does not cover them. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange the assets**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Asset id**, then **Icons**: what Notice found the last time it read the asset's home page (**Icons declared**, **Nothing declared**, **Page unreachable** or **Not read yet**), when that was, such as **Read 2h ago**, and **Read again**. Under them, **Light icon** and **Dark icon** each show one icon on a white square and on a black square, its address, and a field for an address of your own. An asset with no domain, a retired asset and the System have no **Icons**: the daily read does not cover them. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange the assets**, which opens Arrange.
 
 ## The Health tab
 
@@ -75,7 +75,7 @@ A fact with no reading shows **Not measured yet** with a link: **Connect a data 
 
 ## What you can do
 
-- **Add an asset** opens the same dialog Home uses.
+- **Add a product** opens the same dialog Home uses.
 - The legend of the bar that splits the assets by status is the **Health** filter: press **2 at risk** to show only those assets, press it again to show them all.
 - **Order** puts the assets in **Your order** (the saved order Home and the TV use), **Needs attention** first, by **Money** this month, by **People** or **A–Z**. The stage list narrows to one lifecycle stage. On a phone both are behind **Order & stage**.
 - **Arrange**, beside the stage list, lists every asset in **Your order**, hidden ones included. Drag an asset by its grip to a new place: a line and a label such as **Above Northwind** show where it lands before you let go. **Move Northwind up** and **Move Northwind down** on each row make the same move with a keyboard or on a phone. Each row has the asset's three switches, **Home and Portfolio**, **TV** and **Work in TV Portfolio**. A move and a switch save at once, each with **Undo** in its message: **Asset order saved**, **Saved — Northwind hidden on the TV**. **Done** returns to the list in the order you chose, with the hidden assets left out and counted. **2 hidden** beside the count also opens Arrange, and so does **Arrange the assets** in the command palette.
@@ -116,7 +116,7 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 ## States and labels
 
 - **no visitors reported** means the visitor history is empty. **Not reported** means yesterday’s revenue is missing. A reported zero appears as **$0.00**. The **Share of month** column shows **Unavailable** when there is no share to calculate.
-- With no assets the page shows **No assets yet**; with one, it is that asset's row.
+- With no assets the page shows **No products yet**; with one, it is that asset's row.
 - **2 hidden** beside the count is how many assets have their **Home and Portfolio** switch off. **Every asset is hidden** means every asset's switch is off.
 - An asset with no numbers yet opens on **Data sources** instead of an empty Overview.
 - When **Read again** reads nothing, the line beside it says why: **Schedule paused** (the **Search accessibility checks** job is paused on **Settings**), **Not read for this asset** (the asset was retired after the page opened), **Needs a database update** (the store has no table for icon reads yet), **No network · nothing read** (Notice itself could not reach the network) or **Read failed · try again**.
@@ -129,7 +129,7 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 
 ## Related guides
 
-- [Add your first asset](/guides/add-your-first-site)
+- [Add your first product](/guides/add-your-first-site)
 - [Connect data sources](/guides/connect-data-sources)
 - [Attribution and measurement](/concepts/attribution-and-measurement)
 - The design in [doc 14, Design](../14-design.md#surfaces-as-built)

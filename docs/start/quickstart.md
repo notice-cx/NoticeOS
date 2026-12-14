@@ -5,9 +5,9 @@ description: "Go from a machine with Docker to the first number on an asset's Ov
 
 # Install in five minutes
 
-Follow this page to go from a machine with Docker to the first number on an asset's Overview.
+Use Docker to run Notice on your machine, connect a product and see its first report.
 
-Notice runs on your own machine as a few Docker containers, and you use it through the **Tower**, its web app, in your browser. There you add an **asset**, one of your websites or products; connect a **data source**, a service that already holds the asset's numbers, such as Google Analytics; and read the asset's first figures on its **Overview**, the first tab of the asset's own page. Other terms are defined in the [Glossary](/concepts/glossary).
+In your browser, add a website or app and connect a **data source** such as Google Analytics. Its first figures appear on the product's **Overview** tab. See the [Glossary](/concepts/glossary) for other terms.
 
 ## Before you begin
 
@@ -25,20 +25,20 @@ To work on Notice itself or build its image yourself, [install from source](/sta
    docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup
    ```
 
-2. On **Home**, select **Add your first asset**. In the **Add an asset** dialog, type the domain in the **Domain** field and select **Add asset**. The new asset's **Data sources** tab opens.
+2. On **Home**, select **Add your first product**. In the **Add a product** dialog, type the domain in the **Domain** field and select **Add product**. The new product's **Data sources** tab opens.
 3. On the **Data sources** tab, select **Connect** on a source, paste what the provider issued, select **Connect**, then select **Start collecting**. For Google, you sign in with your Google account instead of pasting a key.
-4. Open the asset's **Overview** to see its first number.
+4. Open **Overview** to check for data.
 
 Setup puts the installation in `~/noticeos`; `~/noticeos/noticeos status` shows its state. [Install with Docker](/start/install-with-docker) covers the options, the daily commands and updates.
 
 ## Verify
 
-- **Home** shows the asset's current health. Setup progress is on the asset's **Sources** tab.
+- **Home** shows setup progress until the first measurement arrives.
 - On the **Data sources** tab, the source's row changes from **Collecting** to **Working** when its first result arrives.
-- The asset's **Overview** shows a row of figures above one chart.
+- The product's **Overview** shows the first readings.
 
 ## Next steps
 
-- [Add your first asset](/guides/add-your-first-site), the full guide
+- [Add your first product](/guides/add-your-first-site), the full guide
 - [Connect data sources](/guides/connect-data-sources)
 - [Connect Google](/guides/connect-google)

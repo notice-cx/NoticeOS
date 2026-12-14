@@ -18,7 +18,7 @@ export const deskRoutes: RouteObject[] = [
   // `/assets` is canonical; `/properties` is an older spelling kept as an
   // alias so every deep link ever emitted still lands.
   { path: "/assets", ...lazyPage(() => import("@/routes/AssetsRoute")) },
-  // Add an asset: a static segment, so `/assets/new` can never be read as an
+  // Add a product: a static segment, so `/assets/new` can never be read as an
   // asset called "new" (react-router ranks a static segment above a dynamic
   // one; `test/asset-new-route.test.tsx` asserts it).
   { path: "/assets/new", ...lazyPage(() => import("@/routes/AssetNewRoute")) },
