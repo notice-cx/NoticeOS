@@ -346,7 +346,7 @@ function DiscoveredProperties({
             ) : (
               <Globe className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             )}
-            <span className="min-w-0 truncate text-foreground">{entry.label}</span>
+            <span className="min-w-0 wrap-anywhere text-foreground">{entry.label}</span>
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
               {entry.ref}
             </span>

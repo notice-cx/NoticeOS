@@ -123,7 +123,7 @@ export function ScheduledLanesSummary({
       data-visual-state={posture}
     >
       <PostureIcon posture={posture} />
-      <span className="truncate">{scheduledLaneHeadline(lanes, nowMs)}</span>
+      <span className="wrap-anywhere">{scheduledLaneHeadline(lanes, nowMs)}</span>
     </div>
   );
 }
@@ -198,7 +198,7 @@ export function ScheduledLanesPanel({
               >
                 <PostureIcon posture={lanePosture} />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
+                  <p className="wrap-anywhere text-sm font-medium">
                     {laneLabel(lane.job)}
                   </p>
                   <p

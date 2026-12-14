@@ -147,9 +147,9 @@ export function BarStrip({
         </div>
         <div className="mt-1 flex shrink-0 items-baseline justify-between gap-2 text-micro tabular-nums text-muted-foreground" aria-hidden>
           {shown ? (
-            <span className="flex min-w-0 gap-x-[0.35em] text-foreground">
+            <span className="flex min-w-0 flex-wrap gap-x-[0.35em] text-foreground">
               <span className="whitespace-nowrap">{formatSeriesDate(shown.t)} · {shown.v === null ? "not reported" : format(shown.v)}</span>
-              {split(shown) ? <span className="truncate" title={split(shown)}>{split(shown)}</span> : null}
+              {split(shown) ? <span className="wrap-anywhere" title={split(shown)}>{split(shown)}</span> : null}
               {provisionalFrom !== null && shown.t >= provisionalFrom ? <>{" "}<span className="whitespace-nowrap">· still counting</span></> : partialDays.has(shown.t) ? <>{" "}<span className="whitespace-nowrap">· not every source reported</span></> : null}
             </span>
           ) : (

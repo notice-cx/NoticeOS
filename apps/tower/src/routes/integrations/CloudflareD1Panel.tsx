@@ -69,7 +69,7 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
             <input type="checkbox" checked={Object.hasOwn(picked, database.id)} onChange={event => setPicked(current => {
               const next = { ...current }; if (event.target.checked) next[database.id] = ''; else delete next[database.id]; return next;
             })} />
-            <span className="truncate">{database.name}</span>
+            <span className="wrap-anywhere">{database.name}</span>
           </label>
           {Object.hasOwn(picked, database.id) ? <select className={fieldClass} aria-label={`Asset for ${database.name}`} value={picked[database.id]}
             onChange={event => setPicked(current => ({ ...current, [database.id]: event.target.value }))}>

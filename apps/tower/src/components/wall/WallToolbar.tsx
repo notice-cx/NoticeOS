@@ -198,7 +198,7 @@ export function WallToolbar({
         <div className="flex flex-wrap gap-1.5 px-1">
           {notes.map((text) => (
             <span key={text} data-wall-warning>
-              <StateChip label={text} tone="caution" subject="wall:layout" />
+              <StateChip label={text} tone="caution" subject="wall:layout" className="max-w-full whitespace-normal wrap-anywhere" />
             </span>
           ))}
         </div>

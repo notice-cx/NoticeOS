@@ -90,7 +90,7 @@ export function DeclineReasons({ subject, onChoose, onCancel, selected = null, b
           type="button"
           disabled={busy}
           aria-pressed={custom !== null}
-          className={cn(pillChoiceClass, pillChoiceStateClass(custom !== null), "max-w-full truncate disabled:opacity-60")}
+          className={cn(pillChoiceClass, pillChoiceStateClass(custom !== null), "h-auto min-h-6.5 max-w-full whitespace-normal wrap-anywhere disabled:opacity-60")}
           onClick={() => setTyping(true)}
           data-decline-reason="other"
         >

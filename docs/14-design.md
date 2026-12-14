@@ -83,6 +83,20 @@ Every screen is checked at desktop and phone widths against eight questions:
 7. Does every label, figure and sentence fit without clipping or mid-word breaks?
 8. Is colour limited to data, state and one primary action per region?
 
+### Layout fits the content
+
+Keep the complete product, workspace and task names visible. Allow rows and
+labels to grow vertically. Wrap at word boundaries first and use
+`wrap-anywhere` for a long domain, filename or other value without spaces.
+Reserve `FitLabel` for supporting text that can disappear when it cannot fit.
+The phone account button shows the workspace initial and opens a menu with
+the full name.
+
+Check the desk, open phone drawer and scrolling TV layout at 820 px and
+390 px, including 200% phone text. The isolated browser check in
+`apps/tower/e2e/mobile-text-zoom.spec.ts` measures rendered overflow after
+the fonts load. Include new screens and tabs in its route list.
+
 ## Principles
 
 - **One subject per screen, chart or graphic first.** The first screenful shows

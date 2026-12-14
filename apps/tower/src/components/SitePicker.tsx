@@ -173,7 +173,7 @@ function SitePickerSession({
               <li key={row.asset.id} className="flex min-h-14 items-center gap-3 border-t border-border px-4 py-3 first:border-t-0" data-site-row={row.asset.id} data-subject={`site:${provider.id}:${row.asset.id}`}>
                 <PropertyFavicon domain={row.asset.domain ?? row.asset.id} icons={iconsOf(row.asset.id)} displayName={row.asset.label} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium">{row.asset.label}</span>
+                  <span className="wrap-anywhere font-medium">{row.asset.label}</span>
                   <StartedCaption
                     row={row}
                     outcome={outcome(row.asset.id)}
@@ -193,8 +193,8 @@ function SitePickerSession({
             <li key={row.asset.id} className="flex min-h-14 items-center gap-3 border-t border-border px-4 py-3 first:border-t-0" data-site-row={row.asset.id} data-site-decision="not-using" data-subject={`site:${provider.id}:${row.asset.id}`}>
               <PropertyFavicon domain={row.asset.domain ?? row.asset.id} icons={iconsOf(row.asset.id)} displayName={row.asset.label} />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{row.asset.label}</span>
-                <span className="truncate text-xs text-muted-foreground">{selection.declined?.[row.asset.id] ?? ""}</span>
+                <span className="wrap-anywhere font-medium">{row.asset.label}</span>
+                <span className="wrap-anywhere text-xs text-muted-foreground">{selection.declined?.[row.asset.id] ?? ""}</span>
               </span>
               <IntegrationStateChip state="not-using" subject={`site:${provider.id}:${row.asset.id}`} />
             </li>
@@ -346,7 +346,7 @@ function SitePickerSession({
           <ul className="overflow-hidden rounded-xl border border-border">
             {others.map((site) => (
               <li key={site.ref} className="flex min-h-11 items-center gap-3 border-t border-border px-4 py-2 first:border-t-0" data-other-site={site.ref} data-subject={`account-site:${provider.id}:${site.ref}`}>
-                <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{siteChoiceLabel(site)}</code>
+                <code className="min-w-0 flex-1 wrap-anywhere text-xs text-muted-foreground">{siteChoiceLabel(site)}</code>
                 {site.ready ? null : <StateChip tone="na" label="Not verified" subject={`account-site:${provider.id}:${site.ref}`} />}
               </li>
             ))}
@@ -460,7 +460,7 @@ function ChoiceRow({
         />
         <PropertyFavicon domain={row.asset.domain ?? row.asset.id} icons={iconsOf(row.asset.id)} displayName={row.asset.label} />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{row.asset.label}</span>
+          <span className="wrap-anywhere font-medium">{row.asset.label}</span>
           <span className="break-words font-mono text-xs text-muted-foreground" data-site-detail>
             {rowDetail(row, selection, kind) || NOT_IN_ACCOUNT}
           </span>
@@ -561,22 +561,22 @@ function StartedCaption({
   detail: string;
 }) {
   const failure = status?.kind === "failing" ? status.site?.failure ?? null : null;
-  if (failure) return <span className="truncate text-xs text-error">{integrationFailureMessage(failure)}</span>;
-  if (outcome?.outcome === "unmeasured") return <span className="truncate text-xs text-muted-foreground">Not reached</span>;
+  if (failure) return <span className="wrap-anywhere text-xs text-error">{integrationFailureMessage(failure)}</span>;
+  if (outcome?.outcome === "unmeasured") return <span className="wrap-anywhere text-xs text-muted-foreground">Not reached</span>;
   // The provider answered without yesterday's figure: nothing was stored, and
   // the collector asks again.
   if (outcome?.outcome === "skipped" && outcome.code === "unpublished") {
-    return <span className="truncate text-xs text-muted-foreground" data-site-caption="unpublished">Not published yet · checked again later</span>;
+    return <span className="wrap-anywhere text-xs text-muted-foreground" data-site-caption="unpublished">Not published yet · checked again later</span>;
   }
   if (outcome?.reports !== undefined && outcome.outcome === "collected") {
     return (
-      <span className="truncate text-xs text-muted-foreground tabular-nums">
+      <span className="wrap-anywhere text-xs text-muted-foreground tabular-nums">
         {outcome.reports} {outcome.reports === 1 ? "report" : "reports"}
         {outcome.costUsd !== undefined ? ` · ${formatUsd(outcome.costUsd, { cents: true })}` : ""}
       </span>
     );
   }
-  return <span className="truncate font-mono text-xs text-muted-foreground">{detail || row.asset.domain || ""}</span>;
+  return <span className="wrap-anywhere font-mono text-xs text-muted-foreground">{detail || row.asset.domain || ""}</span>;
 }
 
 function Refusal({ error }: { error: CollectNowRefusal }) {

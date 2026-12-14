@@ -388,7 +388,7 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
             {agents.slice(0, 3).map((entry) => (
               <li key={entry.key} className="flex min-w-0 items-center gap-2 text-xs" aria-label={`${entry.name}: ${formatInt(entry.closed)} closed, ${formatInt(entry.active)} in progress`}>
                 <AgentMark name={entry.name} models={[...entry.models]} size="small" />
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{entry.name}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">{entry.name}</span>
                 <span aria-hidden className="h-1.5 w-16 overflow-hidden rounded-full bg-viz-track"><span className="block h-full rounded-full bg-muted-foreground/60" style={{ width: `${closed > 0 ? entry.closed / closed * 100 : 0}%` }} /></span>
                 <span className="w-10 text-end tabular-nums">{formatInt(entry.closed)}</span>
               </li>

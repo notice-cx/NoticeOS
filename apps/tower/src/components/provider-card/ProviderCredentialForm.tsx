@@ -313,7 +313,7 @@ function AssetKeyFields({
           <ul className="flex flex-col gap-2">
             {rows.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center gap-2">
-                <span className="w-44 shrink-0 truncate text-xs text-foreground" title={row.id}>
+                <span className="w-44 max-w-full shrink-0 wrap-anywhere text-xs text-foreground" title={row.id}>
                   {row.id}
                 </span>
                 <input

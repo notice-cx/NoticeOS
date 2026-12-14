@@ -276,7 +276,7 @@ export function WallFeed({ feed, failed = false, snapshot = false, nowMs, icons 
                     </span>
                   )}
                   <span className="relative flex min-w-0 flex-col gap-0.5">
-                    <span className="wall-feed-label truncate font-semibold" data-feed-label>
+                    <span className="wall-feed-label wrap-anywhere font-semibold" data-feed-label>
                       <span className={cn("uppercase tracking-[0.05em]", tone.ink)}>{item.label}</span>
                       {item.task ? (
                         <span className="text-muted-foreground">{" · "}{item.task}</span>
@@ -285,7 +285,7 @@ export function WallFeed({ feed, failed = false, snapshot = false, nowMs, icons 
                       ) : null}
                     </span>
                     <span
-                      className={cn("wall-feed-text line-clamp-3", aged ? "text-muted-foreground" : "text-foreground")}
+                      className={cn("wall-feed-text", aged ? "text-muted-foreground" : "text-foreground")}
                       data-feed-text
                     >
                       {who ? (

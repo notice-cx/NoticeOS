@@ -1269,7 +1269,7 @@ function ProjectSite({ id, name }: { id: string; name: string | undefined }) {
   return (
     <span className="flex items-center gap-1.5" data-task-project-site={id}>
       <PropertyFavicon domain={id} icons={iconsOf(id)} displayName={name ?? id} />
-      {name === undefined ? null : <span className="max-w-40 truncate text-sm font-medium text-foreground">{name}</span>}
+      {name === undefined ? null : <span className="max-w-40 wrap-anywhere text-sm font-medium text-foreground">{name}</span>}
     </span>
   );
 }

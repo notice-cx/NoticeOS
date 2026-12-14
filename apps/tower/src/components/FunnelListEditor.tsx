@@ -480,7 +480,7 @@ function PickedFunnels({
           {current.map((funnel) => (
             <li key={funnel.id} className="flex min-h-11 items-center gap-3 border-t border-border px-3 py-1.5 first:border-t-0" data-funnel={funnel.id}>
               <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
-                <span className="truncate text-sm font-medium text-foreground">{funnel.name}</span>
+                <span className="wrap-anywhere text-sm font-medium text-foreground">{funnel.name}</span>
               </span>
               <InfoTooltip label={`Steps for ${funnel.name}`}>{stepLine(funnel)}</InfoTooltip>
               <Button

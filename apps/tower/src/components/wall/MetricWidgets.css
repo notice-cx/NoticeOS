@@ -66,7 +66,26 @@
 .wall-metric[data-metric-size="wide"] { flex-basis: var(--metric-wide-width); }
 .wall-metric[data-metric-expanded] { --metric-summary-share: 46%; height: var(--metric-expanded-height); }
 .wall-metric-title { display: flex; align-items: center; gap: var(--metric-gap); margin: 0; min-width: 0; color: var(--muted-foreground); font-size: var(--metric-title-size); font-weight: 500; line-height: 1.2; }
-.wall-metric-title > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-metric-title > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+/* The scrolling layout can grow with enlarged text. Keep the TV's fixed
+   tile sizes and the editor's scaled preview independent of this rule. */
+[data-wall-layout="stack"] .wall-metric {
+  height: auto;
+  min-height: var(--metric-height);
+}
+[data-wall-layout="stack"] .wall-metric[data-metric-expanded] { min-height: var(--metric-expanded-height); }
+[data-wall-layout="stack"] .wall-portfolio-metrics { grid-auto-rows: 1fr; }
+[data-wall-layout="stack"] .wall-portfolio-metrics :is([data-live], [data-site-work]) > .wall-metric { height: 100%; }
+[data-wall-layout="stack"] .wall-metric-title { flex-wrap: wrap; }
+[data-wall-layout="stack"] .wall-metric-title > span:first-of-type { flex: 1 1 50%; }
+[data-wall-layout="stack"] .wall-metric-facts {
+  container-type: normal;
+  grid-template-rows: repeat(var(--metric-count), auto);
+  flex: auto;
+}
+[data-wall-layout="stack"] .wall-metric-facts dd { font-size: var(--metric-small-value-size); }
+[data-wall-layout="stack"] .wall-metric-split { flex: auto; min-height: min-content; }
+[data-wall-layout="stack"] .wall-metric-summary { min-height: min-content; }
 .wall-metric-title svg, .wall-metric-facts svg { width: var(--metric-icon-size); height: var(--metric-icon-size); flex: none; }
 .wall-metric-context { margin-left: auto; font-size: var(--metric-axis-size); white-space: nowrap; }
 .wall-metric-context b { font-weight: 600; color: var(--foreground); }

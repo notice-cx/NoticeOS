@@ -170,7 +170,7 @@ export function WallChannels({ assets }: { assets: readonly AssetCard[] }) {
         <ol className={BAR_ROWS} style={{ "--wall-bar-rows": channels.rows.length } as CSSProperties} data-wall-channel-rows="">
           {channels.rows.map((row) => (
             <li key={row.channel} className="col-span-full grid grid-cols-subgrid items-center" data-wall-channel={row.channel}>
-              <span className="min-w-0 truncate text-wall-list-line font-semibold" title={row.channel}>{row.channel}</span>
+              <span className="min-w-0 wrap-anywhere text-wall-list-line font-semibold" title={row.channel}>{row.channel}</span>
               <span aria-hidden className="h-3 w-full overflow-hidden rounded-full bg-viz-track">
                 <span
                   className="block h-full rounded-full bg-spark viz-grow-x"
