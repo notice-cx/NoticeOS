@@ -43,7 +43,7 @@ interface SectionFields {
   /** The saved analysis and its source attempts. */
   executive: Pick<AssetDetailPayload, "executive" | "recommendationEvidence">;
   /** The 30 newest nightly reports, per metric. */
-  metrics: Pick<AssetDetailPayload, "metrics" | "productEvidence">;
+  metrics: Pick<AssetDetailPayload, "metrics" | "productEvidence" | "productGoal">;
   /** The site's all-time totals, resolved against its counter readings. */
   counters: Pick<AssetDetailPayload, "counters">;
   /** Period totals and the 20 most recent ledger rows. */
@@ -95,7 +95,7 @@ export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof 
   journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
   performance: ["performance"],
   executive: ["executive", "recommendationEvidence"],
-  metrics: ["metrics", "productEvidence"],
+  metrics: ["metrics", "productEvidence", "productGoal"],
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],

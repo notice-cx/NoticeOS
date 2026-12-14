@@ -1458,6 +1458,42 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       }
       assert.equal((await mutationAudit(a)).length, before + 2);
     });
+    await t.test('goals follow a product across sessions and corrections never grant a release', async () => {
+      const product = '/api/assets/example.test';
+      const read = async (workspace, evidence = headers(workspace)) => {
+        const response = await towerFetch.fetch(origin + product + '?view=overview', { headers: evidence });
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      const { asset: { createdAt } } = await read(a);
+      const save = body => mutate(a, product + '/goal', 'POST', { createdAt, ...body });
+      const goal = 'Reduce abandoned bookings';
+      assert.equal((await save({ expect: 0, goal, mayPublish: true })).status, 403);
+      assert.equal((await save({ expect: 0, createdAt: '2000-01-01', goal })).status, 404);
+      const first = await save({ expect: 0, goal });
+      assert.equal(first.status, 200, await first.clone().text());
+      const correction = { audience: 'People on phones', reason: 'obstacle', previous: 'Check booking completion.' };
+      assert.equal((await save({ expect: 1, correction: { ...correction, reason: 'release' } })).status, 422);
+      assert.equal((await save({ expect: 1, correction })).status, 200);
+      assert.equal((await save({ expect: 1, goal: 'Overwrite from an older tab' })).status, 409);
+      const other = { ...headers(a), cookie: otherCookie, [WORKSPACE_SESSION_HEADER]: otherSession };
+      const current = (await read(a, other)).productGoal;
+      assert.equal(current.goal, goal);
+      assert.equal(current.history.length, 1);
+      assert.equal(current.active.reason, 'obstacle');
+      assert.equal(current.mayPublish, false);
+      assert.equal((await read(b)).productGoal, null);
+      assert.equal((await save({ expect: 2, goal: 'A different goal' })).status, 200);
+      assert.deepEqual((await read(a)).productGoal.history, []);
+      assert.equal((await save({ expect: 3, goal })).status, 200);
+      assert.equal((await read(a)).productGoal.active.reason, 'obstacle');
+      assert.equal((await save({ expect: 4, correction: { ...correction, reason: null } })).status, 200);
+      const undone = (await read(a, other)).productGoal;
+      assert.equal(undone.active, null);
+      assert.equal(undone.history.length, 2);
+      const edits = await Promise.all(['Improve bookings', 'Improve visits'].map(goal => save({ expect: 5, goal })));
+      assert.deepEqual(edits.map(response => response.status).sort(), [200, 409]);
+    });
     const mutationCases = [
       ['/api/assets', 'POST', { id: 'refused.test', displayName: 'Refused' }],
       ['/api/assets/example.test', 'PATCH', { column: 'status', value: 'retired', expect: 'live' }],
@@ -1465,6 +1501,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       ['/api/assets/example.test/annotations', 'POST', { kind: 'external', note: 'Refused' }],
       ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'refused', status: 'marked' }],
       ['/api/flags/900', 'PATCH', { action: 'acknowledge' }],
+      ['/api/assets/example.test/goal', 'POST', { goal: 'Forbidden goal', expect: 0, createdAt: '2026-01-01' }],
     ];
     await t.test('mutation browser evidence session selectors role and demo refusals leave effects and audits unchanged', async () => {
       const before = await mutationAudit(a), outbound = providerCalls.length;

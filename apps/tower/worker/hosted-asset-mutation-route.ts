@@ -7,6 +7,7 @@ import { handleAssetColumnRequest, type AssetColumnWriter } from './asset-column
 import { handleAssetOrderRequest, type AssetOrderWriter } from './asset-order-route';
 import { handleAnnotationRequest, type AnnotationWriter } from './annotation-route';
 import { handleDecisionsRequest } from './decision-route';
+import { writeWorkspaceGoal } from './product-goal';
 import { handleFlagRequest } from './flag-route';
 import { snapshotRpcData } from './rpc-data';
 
@@ -54,7 +55,9 @@ export async function handleHostedAssetMutation(request: Request,
         if (context.principalKind !== 'person' || !context.sessionId) throw new Error('Mutation rejected.');
         const actor: MutationActor = Object.freeze({ workspaceId: context.workspaceId,
           principalId: context.principalId, sessionId: context.sessionId });
-        response = await call.withStore(ctx, store => selected.kind === 'decision'
+        response = await call.withStore(ctx, store => selected.kind === 'goal'
+          ? writeWorkspaceGoal(message, store, selected.asset, context.principalId)
+          : selected.kind === 'decision'
           ? handleDecisionsRequest(message, url, store, selected.asset, new Date().toISOString(), actor)
           : handleFlagRequest(message, url, store, selected.number, new Date().toISOString(), actor));
       }

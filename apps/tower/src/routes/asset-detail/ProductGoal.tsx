@@ -1,13 +1,14 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
-import type { AssetDetailFor } from "@shared/asset-detail-views";
+import type { AssetDetailFor, AssetDetailResponse } from "@shared/asset-detail-views";
+import type { GoalChange } from "@shared/product-goal";
 import type { SourceReading } from "@shared/connection-status";
 import { useRecommendationAssessor } from "@/components/AnalysisEvidence";
 import { nextProductWork } from "@/lib/next-work";
 import { taskPath } from "@/lib/task-path";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
-import { useCanEditWorkspace, useOwnerPreferences } from "@/lib/browser-context";
+import { useBrowserRuntime, useCanEditWorkspace, useOwnerMutation, useOwnerPreferences } from "@/lib/browser-context";
 import { MAX_GOAL, productGoalKey, productStart, readProductGoal } from "@/lib/product-start";
 import { correctionKey, readCorrections, understandProduct } from "@/lib/product-understanding";
 import { useAssetTabPath } from "./AssetTabs";
@@ -32,16 +33,39 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   const tabPath = useAssetTabPath();
   const { asset } = data;
   const input = useId();
-  const [saved, setSaved] = useState(() => readProductGoal(preferences, asset));
-  const [draft, edit] = useState<string | null>(null);
+  const { owner, queries, api } = useBrowserRuntime();
+  const hosted = owner.mode === "hosted";
+  const [localGoal, setSaved] = useState(() => hosted ? null : readProductGoal(preferences, asset));
+  const [localHistory, setHistory] = useState(() => localGoal ? readCorrections(preferences.read(correctionKey(asset, localGoal))) : []);
+  const [draft, setDraft] = useState<{ value: string; version: number } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [history, setHistory] = useState(() => saved ? readCorrections(preferences.read(correctionKey(asset, saved))) : []);
+  const [confirmedGoal, setConfirmedGoal] = useState(data.productGoal);
+  const remote = data.productGoal && data.productGoal.version > (confirmedGoal?.version ?? 0) ? data.productGoal : confirmedGoal;
+  const version = remote?.version ?? 0;
+  function edit(value: string | null) {
+    setDraft(previous => value === null ? null : { value, version: previous?.version ?? version });
+  }
+  const saved = hosted ? remote?.goal ?? null : localGoal;
+  const history = hosted ? remote?.history ?? [] : localHistory;
+  const update = useOwnerMutation({
+    mutationFn: (change: GoalChange & { expect: number }) => api.saveProductGoal(asset.id, { createdAt: asset.createdAt, ...change }),
+    onSuccess: value => {
+      setConfirmedGoal(value);
+      setFailed(false);
+      edit(null);
+      const queryKey = ["asset-detail", asset.id];
+      queries.setQueriesData<AssetDetailResponse>({ queryKey }, old =>
+        old && old.asset.createdAt === asset.createdAt && "productGoal" in old && (old.productGoal?.version ?? 0) < value.version
+          ? { ...old, productGoal: value } : old);
+      void queries.invalidateQueries({ queryKey });
+    },
+  }, queries);
   const assess = useRecommendationAssessor();
   const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
-  const review = understandProduct(data, readings, nowMs, saved, history, suggestion);
+  const review = understandProduct(data, readings, Math.max(nowMs, hosted ? remote?.active?.at ?? 0 : 0), saved, history, suggestion);
   const result = review.plan;
   const editing = !overview && (!saved || draft !== null);
-  const goal = draft ?? result.goal;
+  const goal = draft?.value ?? result.goal;
   if (overview && !saved) return null;
   if (!editing) return (
     <section className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-4" aria-labelledby={input}>
@@ -56,7 +80,12 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources
       </Link>}
-      <Understanding key={saved} review={review} history={history} save={(audience, reason) => {
+      <Understanding key={saved} hosted={hosted} version={version} saving={update.isPending}
+        review={review} history={history} save={(audience, reason, expect) => {
+        if (hosted) {
+          const previous = (result.next + " " + result.evidence).slice(0, 500);
+          return update.mutateAsync({ expect, correction: { audience, reason, previous } }).then(() => true, () => false);
+        }
         if (!saved || readProductGoal(preferences, asset) !== saved) return false;
         const key = correctionKey(asset, saved);
         if (JSON.stringify(readCorrections(preferences.read(key))) !== JSON.stringify(history)) return false;
@@ -74,6 +103,10 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
       onSubmit={event => {
         event.preventDefault();
         if (!goal.trim() || goal.length > MAX_GOAL) return;
+        if (hosted) {
+          update.mutate({ goal: goal.trim(), expect: draft?.version ?? version }, { onError: () => setFailed(true) });
+          return;
+        }
         preferences.write(productGoalKey(asset), goal.trim());
         const confirmed = readProductGoal(preferences, asset);
         setFailed(confirmed !== goal.trim());
@@ -90,16 +123,17 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
       <div className="max-w-2xl space-y-1.5">
         <label htmlFor={input} className="text-sm font-medium">Product goal *</label>
         <textarea id={input} required rows={2} className={fieldClass + " h-auto w-full resize-y py-2"} maxLength={MAX_GOAL}
-          value={goal} onChange={event => { edit(event.target.value); setFailed(false); }} />
+          value={goal} disabled={update.isPending} onChange={event => { edit(event.target.value); setFailed(false); }} />
       </div>
       <NextCheck {...(draft !== null && goal.trim() !== saved
         ? understandProduct(data, readings, nowMs, goal.trim() || null, []).plan : result)} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button type="submit" disabled={!goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
-        {saved && <Button type="button" variant="ghost" onClick={() => { edit(null); setFailed(false); }}>Cancel</Button>}
-        <span className="text-xs text-muted-foreground">Saves in this browser for this sign-in. Publishing needs separate approval.</span>
+        <Button type="submit" disabled={update.isPending || !goal.trim() || goal.length > MAX_GOAL}>Save goal</Button>
+        {saved && <Button type="button" disabled={update.isPending} variant="ghost" onClick={() => { edit(null); setFailed(false); }}>Cancel</Button>}
+        <span className="text-xs text-muted-foreground">{hosted ? "Shared with this workspace." : "Saves in this browser for this sign-in."} Publishing needs separate approval.</span>
       </div>
-      {failed && <p role="alert" className="text-sm text-error">Couldn’t save the goal. Allow browser storage and try again.</p>}
+      {failed && <p role="alert" className="text-sm text-error">{hosted
+        ? "Couldn’t save the goal. Reload to check for changes." : "Couldn’t save the goal. Allow browser storage and try again."}</p>}
     </form>
   );
 }

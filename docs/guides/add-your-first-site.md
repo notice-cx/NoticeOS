@@ -59,7 +59,11 @@ Open **Why this check?** under **Your goal**. When available, the panel shows da
 
 If the advice misses something, choose **Correct this**, select what happened and who it affects, then select **Save correction**. Use **Edit correction** or **Undo correction** to change it. **Correction history** keeps the earlier checks. An urgent customer problem can still take priority.
 
-A correction applies to that goal for seven days. Goals and corrections stay in the current browser and sign-in. Select **Edit goal** to change the goal itself.
+A correction applies to that goal for seven days. Select **Edit goal** to change the goal itself.
+
+In a hosted workspace, owners and operators share the goal and corrections across sign-ins. The product keeps the most recent 100 corrections, including edits and reversals. Only corrections for the current goal appear in **Correction history**. If another person changes the goal while you edit it, reload and review their changes before saving.
+
+On a standalone installation, goals and corrections stay in the current browser.
 
 ## Verify
 

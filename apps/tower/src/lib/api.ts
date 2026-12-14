@@ -50,6 +50,7 @@ import type {
   DecisionStatus,
 } from "@shared/asset-detail";
 import type { AssetDetailResponse, AssetDetailView } from "@shared/asset-detail-views";
+import type { GoalWrite, WorkspaceGoal } from "@shared/product-goal";
 import type {
   CollectNowResult,
   ConnectVerdict,
@@ -1781,6 +1782,17 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchRuleBacktest: bind(fetchRuleBacktestRequest),
     updateFlag: bind(updateFlagRequest),
     recordDecision: bind(recordDecisionRequest),
+    saveProductGoal: bind(async (fetch: ApiTransport, asset: string, change: GoalWrite) => {
+      const response = await fetch("/api/assets/" + encodeURIComponent(asset) + "/goal", {
+        method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify(change),
+      });
+      if (!response.ok) throw await refusal(response, "Couldn’t save the workspace goal.");
+      const saved = await response.json() as WorkspaceGoal;
+      if (saved.version !== change.expect + 1 || typeof saved.goal !== "string" || !Array.isArray(saved.history) || saved.mayPublish !== false) {
+        throw new ApiError("Couldn’t confirm the workspace goal.", response.status);
+      }
+      return saved;
+    }),
     createAnnotation: bind(createAnnotationRequest),
     createWatchWindow: bind(createWatchWindowRequest),
     fetchConfigWritable: bind(fetchConfigWritableRequest),
@@ -1875,6 +1887,7 @@ export const {
   fetchRuleBacktest,
   updateFlag,
   recordDecision,
+  saveProductGoal,
   createAnnotation,
   createWatchWindow,
   fetchConfigWritable,

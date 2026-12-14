@@ -391,6 +391,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       methodology: ["Missing rows remain unknown."],
     },
     counters: null,
+    productGoal: null,
     productEvidence: { code: null, reportedAt: null, negativeFeedback: null },
     metrics: [
       {

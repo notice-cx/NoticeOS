@@ -115,3 +115,41 @@ it("moves from a saved goal to one linked task, changing focus as the issue clea
     runtime.retire();
   }
 });
+
+it("retains the version the owner started editing and shows a conflict without claiming success", async () => {
+  const { data } = input();
+  const id = crypto.randomUUID();
+  const remote = { version: 1, goal, history: [], active: null, mayPublish: false as const };
+  const writes: unknown[] = [];
+  const runtime = createBrowserRuntime({ mode: "hosted", workspaceId: id, principalId: id,
+    sessionId: crypto.randomUUID(), clientGeneration: 1 }, {
+    origin: window.location.origin, sendAnswer: async () => {},
+    fetch: async (_url, init) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return writes.length === 1 ? Response.json(remote) : Response.json({ error: "goal_changed" }, { status: 409 });
+    },
+  });
+  const ui = () => <BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Example", workspaceRole: "operator" }}>
+    <MemoryRouter><RecommendationEvidenceProvider data={data} nowMs={now}>
+      <ProductGoal data={data} readings={[]} nowMs={now} />
+    </RecommendationEvidenceProvider></MemoryRouter>
+  </BrowserRuntimeProvider>;
+  const view = render(ui());
+  try {
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: goal } });
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    expect(await screen.findByText(goal, { selector: "p" })).toBeTruthy();
+    expect(writes[0]).toEqual({ createdAt: data.asset.createdAt, expect: 0, goal });
+    fireEvent.click(screen.getByRole("button", { name: "Edit goal" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "A different goal" } });
+    data.productGoal = { ...remote, version: 2, goal: "A newer change" };
+    view.rerender(ui());
+    fireEvent.click(screen.getByRole("button", { name: "Save goal" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(writes[1]).toMatchObject({ expect: 1 });
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("A different goal");
+  } finally {
+    view.unmount();
+    runtime.retire();
+  }
+});

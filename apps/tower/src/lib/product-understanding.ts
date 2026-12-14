@@ -5,28 +5,10 @@ import type { NextWork } from "@noticeos/contract/work-selection";
 import { formatCalendarDate } from "./format";
 import { deniedSource, productGoalKey, productSignals, productStart, type ProductStart } from "./product-start";
 
+import { activeCorrection, correctionDuration, corrections, isCorrection, type Correction } from "@shared/product-goal";
+export { audiences, corrections, type Correction } from "@shared/product-goal";
+
 type Product = AssetDetailFor<"sources"> | AssetDetailFor<"overview">;
-export const audiences = ["Everyone", "First-time visitors", "Returning visitors", "People on phones"] as const;
-export const corrections = {
-  measurement: {
-    label: "The count looks wrong",
-    next: "Check whether each completed action counts once before using these numbers.",
-  },
-  obstacle: {
-    label: "People get stuck before finishing",
-    next: "Follow the steps to completion. Identify the first place someone can get stuck.",
-  },
-  timing: {
-    label: "This week is unusual",
-    next: "Compare with a typical week before suggesting a change.",
-  },
-};
-export type Correction = {
-  audience: typeof audiences[number];
-  reason: keyof typeof corrections | null;
-  at: number;
-  previous: string;
-};
 
 export function correctionKey(asset: Product["asset"], goal: string) {
   return productGoalKey(asset) + ":corrections:" + JSON.stringify(goal);
@@ -36,13 +18,11 @@ export function correctionKey(asset: Product["asset"], goal: string) {
 export function readCorrections(raw: string | null): Correction[] {
   try {
     const rows = JSON.parse(raw ?? "[]");
-    return Array.isArray(rows) ? rows.filter(row => row && audiences.includes(row.audience) &&
-      (row.reason === null || (typeof row.reason === "string" && Object.hasOwn(corrections, row.reason))) &&
-      typeof row.previous === "string" && Number.isSafeInteger(row.at) && row.at > 0 && row.at < 8e15) : [];
+    return Array.isArray(rows) ? rows.filter(row =>
+      Number.isSafeInteger(row?.at) && row.at > 0 && row.at < 8e15 && isCorrection(row)) : [];
   } catch { return []; }
 }
 
-const week = 7 * 86_400_000;
 const date = (at: string | number) => new Date(at).toISOString().slice(0, 10);
 type Observation = { source: string; day: string; detail: string };
 type Plan = ProductStart & { inspectionOnly?: true };
@@ -76,8 +56,7 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
       detail: decision.status === "dismissed" ? `Set aside · ${finding.summary}` : `Marked for review · ${finding.summary}` });
   }
 
-  const previous = history.at(-1);
-  const active = previous?.reason && previous.at <= now && previous.at + week > now ? previous : null;
+  const active = activeCorrection(history, now);
   const denied = deniedSource(readings);
   const check = (next = start.next, evidence = start.evidence): Plan => ({ ...start, next, evidence, inspectionOnly: true });
   function advise(): Plan {
@@ -103,7 +82,7 @@ export function understandProduct(data: Product, readings: SourceReading[], now:
   const work = suggestion?.mode === "protect" || (!advice.inspectionOnly && !advice.access) ? suggestion : null;
   const plan = work ? { ...advice, next: work.success, evidence: work.evidence } : advice;
   return {
-    observations, plan, work, active, until: active ? date(active.at + week) : null,
+    observations, plan, work, active, until: active ? date(active.at + correctionDuration) : null,
     agent: { instruction: work ? `${work.title} ${plan.next} ${work.stop}` : plan.next, canPublish: false as const },
   };
 }
