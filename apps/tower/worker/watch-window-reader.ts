@@ -5,7 +5,7 @@ import type {
 } from "../shared/asset-detail";
 import type { CardWatches } from "../shared/wall";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
-import { storedWatchScope, watchVerdictFigures } from "../shared/watch-windows";
+import { type GoalComparison, storedWatchScope, watchVerdictFigures } from "../shared/watch-windows";
 import { isTaskId } from "../shared/tasks";
 
 // A window's offsets are an integer array; the offsets it has read are its rows
@@ -20,6 +20,8 @@ interface WatchWindowStoreRow extends Record<string, unknown> {
   registeredAt: string;
   checkOffsets: number[];
   readOffsets: number[];
+  thresholdsJson: string | null;
+  finalDeltaPct: number | null;
   status: string;
   outcome: string | null;
   outcomeNote: string | null;
@@ -37,10 +39,35 @@ function addDaysUTC(iso: string, days: number): string | null {
   return new Date(time + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+function signedThreshold(value: unknown): number | null {
+  if (!value || typeof value !== "object" || !("direction" in value) || !("min_delta_pct" in value)) return null;
+  const pct = value.min_delta_pct;
+  // Match registration's accepted magnitudes, including on older records.
+  if (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0.01 || pct > 100_000) return null;
+  return value.direction === "up" ? pct : value.direction === "down" ? -pct : null;
+}
+
+function finalComparison(row: WatchWindowStoreRow): GoalComparison | undefined {
+  const { status, outcome, finalDeltaPct, thresholdsJson } = row;
+  if (status !== "closed" || !outcome || outcome === "unmeasurable") return;
+  if (finalDeltaPct === null || !Number.isFinite(finalDeltaPct) || !thresholdsJson) return;
+  // The store constrains thresholds to a JSON object. Its predicates may be
+  // absent or overlap, in which case a single signed goal would mislead.
+  const { ship, kill }: { ship?: unknown; kill?: unknown } = JSON.parse(thresholdsJson);
+  const goalPct = signedThreshold(ship);
+  if (goalPct === null) return;
+  if (kill !== undefined) {
+    const stopPct = signedThreshold(kill);
+    if (stopPct === null || Math.sign(goalPct) === Math.sign(stopPct)) return;
+  }
+  return { actualPct: finalDeltaPct, goalPct };
+}
+
 function toWatchWindowItem(row: WatchWindowStoreRow): WatchWindowItem {
   const offsets = [...row.checkOffsets].sort((a, b) => a - b);
   const alreadyRead = new Set(row.readOffsets);
   const nextOffset = offsets.find((offset) => !alreadyRead.has(offset));
+  const goalComparison = nextOffset === undefined ? finalComparison(row) : undefined;
   return {
     id: row.id,
     metricIntegration: row.metricIntegration as WatchWindowItem["metricIntegration"],
@@ -55,6 +82,7 @@ function toWatchWindowItem(row: WatchWindowStoreRow): WatchWindowItem {
     checks: offsets.length,
     status: row.status === "closed" ? "closed" : "open",
     outcome: (row.outcome as WatchOutcome | null) ?? null,
+    ...(goalComparison && { goalComparison }),
     outcomeNote: watchVerdictFigures(row.outcomeNote, row.metricIntegration, row.metric),
     closedAt: row.closedAt,
     note: row.note,
@@ -64,10 +92,15 @@ function toWatchWindowItem(row: WatchWindowStoreRow): WatchWindowItem {
 
 const WATCH_WINDOW_COLUMNS = `w.window_id AS id, w.metric_integration AS "metricIntegration", w.metric,
        w.scope::text AS "scopeJson", w.ref_kind AS "refKind", w.ref, w.registered_at AS "registeredAt",
-       w.check_offsets AS "checkOffsets",
+       w.check_offsets AS "checkOffsets", w.thresholds::text AS "thresholdsJson",
        ARRAY(SELECT r.offset_days FROM noticeos.watch_window_readings r
               WHERE r.workspace_id = w.workspace_id AND r.window_id = w.window_id
               ORDER BY r.offset_days) AS "readOffsets",
+       CASE WHEN w.status = 'closed' THEN (
+         SELECT max(r.delta_pct) FROM noticeos.watch_window_readings r
+          WHERE r.workspace_id = w.workspace_id AND r.window_id = w.window_id AND r.final
+         HAVING count(*) = 1 AND max(r.offset_days) = (SELECT max(d) FROM unnest(w.check_offsets) d)
+       ) END AS "finalDeltaPct",
        w.status, w.outcome, w.outcome_note AS "outcomeNote", w.closed_at AS "closedAt", w.note,
        w.readback_bead AS "readbackTask"`;
 
@@ -134,6 +167,7 @@ export async function readPortfolioWatches(store: WorkspaceStore): Promise<Map<s
       id: item.id,
       ref: item.ref,
       outcome: item.outcome,
+      ...(item.goalComparison && { goalComparison: item.goalComparison }),
       nextCheckDate: item.nextCheckDate,
       closedAt: item.closedAt,
     };

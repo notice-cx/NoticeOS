@@ -20,6 +20,13 @@ export type {
   WatchRecordedChangeCalendar,
 } from "@noticeos/contract";
 
+/** Signed percent changes from baseline, in the measured series' direction.
+ * A goal to lower average search position has a negative goalPct. */
+export interface GoalComparison {
+  actualPct: number;
+  goalPct: number;
+}
+
 /** The baseline the composer proposes: four whole weeks. Long enough to
  * survive one bad week, short enough that the final check is not a season
  * away. */

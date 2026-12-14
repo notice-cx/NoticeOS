@@ -49,8 +49,8 @@ function recentResults({ assets, nowMs }: Inputs): WeeklyResult[] {
     if (!Number.isFinite(closed) || closed > nowMs || closed <= nowMs - WEEK_MS) return [];
     const verdict: WeeklyResult["verdict"] = check.outcome === "ship_confirmed" ? "met" :
       check.outcome === "kill_confirmed" ? "missed" : "unclear";
-    return [{ id: check.id, product: asset.displayName, closed, verdict,
-      detail: `${OUTCOME_WORDS[check.outcome]} · ${check.ref}.` }];
+    return [{ id: check.id, product: asset.displayName, closed, verdict, goalComparison: check.goalComparison,
+      detail: check.goalComparison ? check.ref : `${OUTCOME_WORDS[check.outcome]} · ${check.ref}.` }];
   }).sort((a, b) => b.closed - a.closed).slice(0, 3);
 }
 

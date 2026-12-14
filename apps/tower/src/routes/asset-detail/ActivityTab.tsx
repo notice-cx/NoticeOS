@@ -26,6 +26,7 @@ import { ANNOTATION_NOTE_MAX } from "@shared/annotations";
 import { ageMs, formatAge } from "@shared/freshness";
 import { isTaskId } from "@shared/tasks";
 import { watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
+import { goalProgress } from "@/components/GoalResult";
 import { watchOutcome } from "@/components/watch-outcome";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { PanelReviewLine } from "@/components/PanelReviewLine";
@@ -152,7 +153,8 @@ function TimelineSection({
       : `${watching} ${watching === 1 ? "result" : "results"} pending`;
     detail = last;
   } else if (latest) {
-    answer = `Latest result · ${watchOutcome(latest.outcome)?.label ?? "No conclusion recorded"}`;
+    const progress = latest.goalComparison && goalProgress(latest.goalComparison);
+    answer = `Latest result · ${progress?.label ?? watchOutcome(latest.outcome)?.label ?? "No conclusion recorded"}`;
     detail = [watchSeriesLabel(latest.metricIntegration, latest.metric), latest.note,
       latest.closedAt && formatCalendarDate(latest.closedAt.slice(0, 10))].filter(Boolean).join(" · ");
   } else if (items.length) {

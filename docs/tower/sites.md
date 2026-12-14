@@ -41,6 +41,8 @@ Choose **All sections** (**All** on a phone) to see all 12 sections, grouped und
 
 **Outcome checks** lists open checks first. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
+When a check has a final reading and a numerical goal, the result shows both percentages. Green means the change reached the goal. Amber means it moved toward the goal but fell short, such as +4% against a +10% goal. Red means it moved the other way. Zero change stays neutral. For a goal of −10%, a decrease of 4% is partial progress. The comparison describes what changed. The evidence in the expanded row helps you judge why.
+
 **The other tabs:**
 
 - **Growth**: what changed against the days before, one row per series, above the **Audience** and search charts; then the tracked search terms and product use.

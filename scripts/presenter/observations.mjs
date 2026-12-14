@@ -7,10 +7,10 @@ export const visits = [
 ];
 
 export function evaluate(days) {
-  const baseline = 6000, target = Math.ceil(baseline * 110 / 100);
+  const baseline = 6000, goalPct = 10, target = Math.ceil(baseline * (100 + goalPct) / 100);
   if (![7, 28].includes(days.length) || days.includes(undefined) ||
     days.some(n => !Number.isSafeInteger(n) || n < 0)) throw new Error('Incomplete observations');
   const total = days.reduce((sum, n) => sum + n, 0);
   const change = Math.round(1000 * (total / (baseline * days.length / 28) - 1)) / 10;
-  return { total, change, target, days: days.length, verdict: days.length < 28 ? 'early' : total >= target ? 'met' : 'missed' };
+  return { total, change, target, goalPct, days: days.length, verdict: days.length < 28 ? 'early' : total >= target ? 'met' : 'missed' };
 }

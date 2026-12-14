@@ -1,3 +1,5 @@
+import type { GoalComparison } from "@shared/watch-windows";
+import { GoalResult } from "@/components/GoalResult";
 import { useState } from "react";
 import { taskPath } from "@/lib/task-path";
 import { Link } from "react-router-dom";
@@ -18,6 +20,7 @@ export interface WeeklyResult {
   product: string;
   verdict: "met" | "missed" | "unclear" | "pending";
   detail: string;
+  goalComparison?: GoalComparison;
 }
 
 type Choice = "first" | "later" | "stop";
@@ -71,6 +74,7 @@ function Results({ results }: Pick<Props, "results">) {
     <h3 className="font-semibold">What we learned</h3>
     {results.map(result => <p key={result.id}>
       <strong className="font-medium">{result.product}</strong> · {result.detail}{" "}
+      {result.goalComparison && <span className="my-1.5 block"><GoalResult comparison={result.goalComparison} /></span>}
       <span className="text-muted-foreground">{guidance[result.verdict]}</span>
     </p>)}
   </div>;
