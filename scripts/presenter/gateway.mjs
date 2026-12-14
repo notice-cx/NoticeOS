@@ -5,9 +5,12 @@ import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
 import { releasedDefaultDocuments } from '../released-defaults.mjs';
 import { openWorkspace, scenarioForDemo } from './workspace.mjs';
 import { Conflict, rehearsal } from './session.mjs';
+import { serveVisitor } from '../customer-demo.mjs';
 import { cloudDocument, visitorLimit } from '../demo-visitor.mjs';
 
 const base = '/demo/data/p/';
+const presenterPages = new Set(['/demo/present', '/demo/present/products', '/demo/present/activity',
+  '/demo/present/products/trail-notes', '/demo/present/products/pinwell']);
 const json = (data, status = 200, more = {}) => Response.json(data, {
   status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...more },
 });
@@ -76,7 +79,7 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
     }
   }
   try { active = await fresh(); } catch (error) { await store.close(); throw error; }
-  const publicView = { ...active.state, revision: 'visitor', model: null, visitor: true };
+
   const read = async () => {
     const observed = pending;
     try { await observed; }
@@ -98,19 +101,13 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
   const limit = visitorLimit();
   async function serve(req, dispatch) {
     const url = new URL(req.url);
-    const busy = limit(req.method, url);
-    if (busy) return busy;
     const { pathname } = url;
-    if (pathname.startsWith('/demo/data/')) return handle(req);
-    if (pathname === '/demo/') return Response.redirect(origin + '/demo', 302);
-    return cloudDocument(req.method, await dispatch());
-  }
-  async function handle(req) {
-    const url = new URL(req.url);
-    const { pathname } = url;
-    if (url.origin !== origin || url.search) return refuse();
-    if (pathname === '/demo/data/public' && req.method === 'GET') return json(publicView);
-    if (!pathname.startsWith(base)) return refuse();
+    if (url.origin !== origin) return refuse();
+    if (presenterPages.has(pathname) && req.method === 'GET' && !url.search) {
+      return cloudDocument(req.method, await dispatch({ anonymous: true }));
+    }
+    if (!pathname.startsWith(base)) return serveVisitor(req.method, url, dispatch, limit, () => true);
+    if (url.search) return refuse();
     const action = pathname.slice(base.length);
     if (req.method === 'POST' && req.headers.get('origin') !== origin) return refuse();
     if (action === 'session' && req.method === 'POST' && req.headers.get('x-notice-demo') === key) {

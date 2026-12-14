@@ -10,7 +10,7 @@ import { BrandLockup } from '@/components/BrandLockup';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { AppToaster } from '@/lib/toaster';
-import { BrowserRuntimeProvider } from '@/lib/browser-context';
+import { BrowserRuntimeProvider, type BrowserContextValue } from '@/lib/browser-context';
 import { captureBrowserLanding, createBrowserEntry, type BrowserEntry as Entry } from '@/lib/browser-entry';
 import { demoVisitBase } from '@/lib/demo-visit';
 import { usesWorkspacePaths } from '@/lib/workspace-path';
@@ -233,8 +233,11 @@ function EntryView({ entry }: { entry: Entry }) {
   </main>;
 }
 
-function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, googleSetupRequired }: {
-  runtime: NonNullable<ReturnType<Entry['snapshot']>['runtime']>; label: string | null; entry: Entry;
+export function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, googleSetupRequired, sampleTasks, resetSample }: {
+  runtime: BrowserContextValue['runtime']; label: string | null;
+  sampleTasks?: BrowserContextValue['sampleTasks'];
+  resetSample?: BrowserContextValue['resetSample'];
+  entry?: Entry;
   slug?: string;
   role?: 'owner' | 'operator' | 'viewer';
   backupPreview?: true;
@@ -247,10 +250,10 @@ function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, googleSet
     return () => owned.dispose();
   }, [slug]);
   if (!router) return <main className="p-6"><EmptyState title="Opening workspace…" /></main>;
-  return <BrowserRuntimeProvider value={{ runtime, workspaceLabel: label,
-    workspaceRole: role, backupPreview, googleSetupRequired, refreshSession: entry.refresh, revalidateSession: entry.revalidate,
-    switchWorkspace: runtime.owner.mode === 'hosted' ? entry.switchWorkspace : undefined,
-    logout: runtime.owner.mode === 'hosted' ? entry.logout : undefined }}>
+  return <BrowserRuntimeProvider value={{ runtime, workspaceLabel: label, sampleTasks, resetSample,
+    workspaceRole: role, backupPreview, googleSetupRequired, refreshSession: entry?.refresh, revalidateSession: entry?.revalidate,
+    switchWorkspace: runtime.owner.mode === 'hosted' ? entry?.switchWorkspace : undefined,
+    logout: runtime.owner.mode === 'hosted' ? entry?.logout : undefined }}>
     <QueryClientProvider client={runtime.queries}><RouterProvider router={router} /><RouterNavigationProgress router={router} /><AppToaster /></QueryClientProvider>
   </BrowserRuntimeProvider>;
 }

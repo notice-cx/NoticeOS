@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CircleCheck, CircleHelp, Pause, Play } from "lucide-react";
+import { demoDocumentUrl } from "@/lib/demo-visit";
 import type { AttentionTickerItem } from "@/lib/attention-ticker";
 import { Button } from "@/components/ui/button";
 import { SEVERITY_SHAPE } from "@/components/SeverityDot";
@@ -44,7 +45,7 @@ export function AttentionTicker({ items, status = "ready", evaluatedConditions =
       // A visual-copy click must not focus and hide that copy before navigation.
       return <li key={item.id} className="attention-ticker-item" data-attention-item={item.id} data-needs-row={item.severity} data-material-condition={item.conditions.join(" ") || undefined}>
         <Glyph className={item.severity === "error" ? "text-error" : "text-warn"} role="img" aria-label={item.severity === "error" ? "Error" : "Warning"} />
-        <a href={item.href} aria-label={`${item.assetName}: ${item.title}`} className="attention-ticker-link" tabIndex={duplicate ? -1 : undefined} onPointerDown={duplicate ? event => event.preventDefault() : undefined}><span className="attention-ticker-asset" data-needs-site>{item.assetName}</span><span data-needs-line>{item.title}</span></a>
+        <a href={demoDocumentUrl(item.href)} aria-label={`${item.assetName}: ${item.title}`} className="attention-ticker-link" tabIndex={duplicate ? -1 : undefined} onPointerDown={duplicate ? event => event.preventDefault() : undefined}><span className="attention-ticker-asset" data-needs-site>{item.assetName}</span><span data-needs-line>{item.title}</span></a>
       </li>;
     })}
   </ul>;

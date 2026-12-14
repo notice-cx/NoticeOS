@@ -20,6 +20,8 @@ interface BrowserRuntimeOptions<Answer> {
   appRelease?: ReturnType<typeof createAppRelease>;
   /** Replay entry may capture one visit prefix; never consult a later URL. */
   apiBase?: string;
+  /** Sample tasks live inside this tab and use the local project keys. */
+  localSample?: true;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   page?: Window;
   sendAnswer: (api: TowerApi, answer: Answer, keepalive: boolean) => Promise<void>;
@@ -92,12 +94,13 @@ export function createBrowserRuntime<Answer>(identity: unknown, options: Browser
       throw error;
     }
   };
-  const api = createApi(owner.mode === 'standalone' ? fetch : createHostedTaskTransport(fetch), () => {
+  const local = owner.mode === 'standalone' || (owner.mode === 'demo' && options.localSample);
+  const api = createApi(local ? fetch : createHostedTaskTransport(fetch), () => {
     assertActive(); return appRelease.captureReadable();
   }, origin.origin);
   const preferences = createOwnerStorage(owner, options.storage, assertActive, assertReadable);
   let answers: AnswerQueue<Answer> | undefined;
-  const pushed = owner.mode === 'standalone' || owner.mode === 'demo' && apiBase === '/api/';
+  const pushed = owner.mode === 'standalone' || owner.mode === 'demo' && !options.localSample && apiBase === '/api/';
   const changes = pushed && page ? createChangeStream(queries, page, `${origin.origin}/api/changes`) : NO_CHANGE_STREAM;
   // Irreversible: keep the mounted view and its cached data while session
   // verification is pending, without allowing any old work to complete.

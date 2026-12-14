@@ -6,16 +6,96 @@ import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { cloudDocument, visitorLimit } from './demo-visitor.mjs';
 import { customerAddress } from './identity-protocol.mjs';
+import { ALL_SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 
-const pages = new Set([
-  '/demo', '/demo/products', '/demo/agents', '/demo/tasks', '/demo/results', '/demo/activity',
-  '/demo/products/trail-notes', '/demo/products/pinwell', '/demo/products/light-brief',
-  '/demo/products/weeknight-pantry', '/demo/products/fresh-rows',
-]);
 const catalog = DEMO_ASSETS.filter(item => !item.isOs).map(({ id, name, prefix }) => ({ id, name, prefix }));
+const favicons = new Set(catalog.map(({ id }) => `/demo/favicons/${id}.svg`));
+const reports = '/assets/sample-reports.json';
+const redirects = new Map([
+  ['/demo/', '/demo'], ['/demo/products', '/demo/assets'], ['/demo/results', '/demo/financials'], ['/demo/activity', '/demo/agents'],
+  ...catalog.map(({ id, name }) => [`/demo/products/${name.toLowerCase().replaceAll(' ', '-')}`, `/demo/assets/${id}`]),
+]);
+
+// These deep links open the same anonymous document. Neither the route nor
+// its filters are forwarded to a customer Worker or used to select a file.
+const taskFilters = 'q project status priority label assignee sort dir view new';
+const workflowFilters = 'activity state q group sort view';
+const pages = new Map([
+  ['/demo', ''], ['/demo/agents', ''], ['/demo/health', ''], ['/demo/profile', ''], ['/demo/wall', ''], ['/demo/wall/edit', ''],
+  ['/demo/assets', 'product status health sort arrange'], ['/demo/assets/new', ''], ['/demo/financials', 'period'],
+  ['/demo/alerts', 'asset severity kind'], ['/demo/alerts/history', 'asset severity offset limit'],
+  ['/demo/integrations', 'provider connect asset setup fromReport range'],
+  ['/demo/tasks', taskFilters], ['/demo/tasks/focus', 'project task'], ['/demo/tasks/live', 'view shipped'],
+  ['/demo/tasks/productivity', 'project'], ['/demo/tasks/projects', ''], ['/demo/tasks/members', ''],
+  ['/demo/workflows', workflowFilters + ' workflow run'], ['/demo/workflows/schedule', workflowFilters],
+  ['/demo/health/operations', workflowFilters], ['/demo/health/operations/schedule', workflowFilters],
+]);
+for (const tab of ['', '/members', '/ai', '/alert-rules', '/notifications', '/data-collection', '/tv-dashboard',
+  '/ownership', '/task-projects', '/installation']) pages.set('/demo/settings' + tab, '');
+for (const tab of ['', '/workspace', '/projects', '/members', '/apps', '/you']) pages.set('/demo/tasks/settings' + tab, '');
+for (const { id, surface } of ALL_SCHEDULED_JOBS) {
+  pages.set(`/demo/${surface === 'system' ? 'health/operations' : 'workflows'}/${id}`, 'run');
+}
+for (const { id } of catalog) {
+  pages.set(`/demo/tasks/projects/${id}`, '');
+  pages.set(`/demo/tasks/projects/${id}/tasks`, taskFilters);
+}
+
+function product(id) {
+  return catalog.some(item => item.id === id) || /^os-[0-9a-f]{16}$/u.test(id);
+}
+
+function task(id, project) {
+  return /^[a-z]{2}-[a-z0-9]{4,12}(?:\.\d{1,4}){0,4}$/u.test(id)
+    && catalog.some(item => id.startsWith(item.prefix + '-') && (project === null || project === item.id));
+}
+
+function pageAllowed({ pathname, search, searchParams }) {
+  if (search.length > 1024) return false;
+  let filters = pages.get(pathname);
+  const asset = /^\/demo\/assets\/([^/]+)(?:\/(?:growth|journeys|financials|search|codebase|health|alerts|tasks|activity|sources|settings))?$/u.exec(pathname);
+  if (asset && product(asset[1])) filters = 'range';
+  const project = searchParams.get('project');
+  if (pathname.startsWith('/demo/tasks/') && task(pathname.slice('/demo/tasks/'.length), project)) filters = 'project';
+  if (filters === undefined) return false;
+  if (!search) return true;
+  if (!filters || !searchParams.size) return false;
+  const keys = new Set(filters.split(' '));
+  for (const [key, value] of searchParams) {
+    if (!keys.delete(key) || !/^[\p{L}\p{M}\p{N} ._:@,+&'()-]{1,128}$/u.test(value)) return false;
+    if (key === 'project' && !catalog.some(item => item.id === value)) return false;
+    if (key === 'task' && !task(value, project)) return false;
+    if (key === 'asset' && !product(value)) return false;
+    if (key === 'range' && !['7', '28', '90'].includes(value)) return false;
+    if (key === 'period' && !/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(value)) return false;
+    if ((key === 'offset' || key === 'limit') && !/^\d{1,6}$/u.test(value)) return false;
+  }
+  return true;
+}
+
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 const deny = status => new Response(null, { status, headers });
 const unavailable = () => new Error('The public demo requires a separate, active synthetic workspace.');
+
+export async function serveVisitor(method, url, dispatch, limit, ready) {
+  const { pathname } = url;
+  if (pathname === reports || favicons.has(pathname)) {
+    return method === 'GET' && !url.search ? dispatch({ sample: true }) : deny(403);
+  }
+  if (pathname !== '/demo' && !pathname.startsWith('/demo/')) {
+    const reply = await dispatch();
+    return pathname.startsWith('/api/') ? reply : cloudDocument(method, reply);
+  }
+  if (method !== 'GET') return deny(403);
+  const location = redirects.get(pathname);
+  if (location && !url.search) return new Response(null, { status: 302, headers: { ...headers, location } });
+  const snapshot = pathname === '/demo/data/public' && !url.search;
+  if (!snapshot && !pageAllowed(url)) return deny(403);
+  const busy = limit(method, url);
+  if (busy) return busy;
+  if (!snapshot) return cloudDocument(method, await dispatch({ anonymous: true }));
+  return await ready() ? Response.json({ visitor: true, assets: catalog }, { headers }) : deny(503);
+}
 
 // Resolve only the configured IDs. Do not fall back to a single workspace,
 // an identity alias, a request header or a browser's current selection.
@@ -66,22 +146,7 @@ export async function openCustomerDemo(operating, trustedOrigin, localTowerOrigi
       return true;
     } catch { return false; }
   }
-  async function serve(method, url, dispatch) {
-    const { pathname } = url;
-    if (pathname !== '/demo' && !pathname.startsWith('/demo/')) {
-      const reply = await dispatch();
-      return pathname.startsWith('/api/') ? reply : cloudDocument(method, reply);
-    }
-    if (method !== 'GET' || url.search) return deny(403);
-    if (pathname === '/demo/') return new Response(null, { status: 302, headers: { ...headers, location: '/demo' } });
-    if (!pages.has(pathname) && pathname !== '/demo/data/public') return deny(403);
-    const busy = limit(method, url);
-    if (busy) return busy;
-    if (pages.has(pathname)) return cloudDocument(method, await dispatch({ anonymous: true }));
-    // Share one bounded check across simultaneous requests. Each caller gets
-    // a separate body and no result survives the end of its check.
-    return await ready() ? Response.json({ visitor: true, assets: catalog }, { headers }) : deny(503);
-  }
+  const serve = (method, url, dispatch) => serveVisitor(method, url, dispatch, limit, ready);
   return { serve, ready, close: () => store.close() };
 }
 
@@ -91,16 +156,20 @@ const types = new Map([
   ['.js', 'text/javascript'], ['.css', 'text/css'], ['.woff2', 'font/woff2'], ['.svg', 'image/svg+xml'],
   ['.webp', 'image/webp'], ['.png', 'image/png'], ['.ico', 'image/x-icon'],
 ]);
-export function previewClient(root, artifact) {
+export function previewClient(root, artifact, { samplesOnly = false } = {}) {
   const files = new Map();
   for (const name of artifact.publicFiles) {
+    if (!name.startsWith('client/')) continue;
+    const path = name.slice('client'.length);
+    const sample = path === reports || favicons.has(path);
     const page = name === 'client/index.html';
-    const type = page ? 'text/html; charset=utf-8' : types.get(extname(name));
-    if (!type || (!page && !/^client\/(?:assets|brand|fonts)\//u.test(name))) continue;
+    if (!sample && (samplesOnly || (!page && !/^client\/(?:assets|brand|fonts|integrations|agents)\//u.test(name)))) continue;
+    const type = page ? 'text/html; charset=utf-8' : path === reports ? 'application/json' : types.get(extname(name));
+    if (!type) continue;
     const bytes = readFileSync(join(root, name));
     if (createHash('sha256').update(bytes).digest('hex') !== artifact.files[name]) throw unavailable();
     const body = page ? bytes.toString('utf8').replace('<head>', '<head><meta name="notice-preview" content="demo">') : bytes;
-    files.set(page ? '/' : name.slice('client'.length), { type, body });
+    files.set(page ? '/' : path, { type, body });
   }
   return {
     serves: path => files.has(path),

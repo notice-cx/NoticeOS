@@ -1,7 +1,11 @@
 # Notice Cloud demo workspace
 
 The hosted app reads the catalog for `/demo` from a separate, active workspace.
-Visitors can try Trail Notes and Pinwell. Their choices stay in their browser tab.
+Visitors use the same Notice pages and embedded task board as members.
+The image build runs the report queries in a disposable sample database.
+The app loads those reports after checking the public product catalog.
+Each tab has its own sample tasks and simulated agent activity. Choices
+stay in that tab. No customer session or provider credentials are used.
 This workspace has no members, invitations, service grants or email enrollment.
 
 ## Start a demo-only preview

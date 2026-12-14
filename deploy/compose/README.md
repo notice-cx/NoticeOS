@@ -257,7 +257,7 @@ Prepare `state/installation/customer-runtime.json` as a regular file owned by th
 
 For a shared demo rehearsal, set `demoWorkspaceId` to the UUID of an already prepared synthetic workspace on the same database. Keep only the customer in `workspaces`. The customer needs a valid permanent address. The demo needs the permanent address `demo`, active status, no members or pending invitations and the five live products from `DEMO_ASSETS` in order, excluding the installation itself. The server checks both addresses at startup and verifies the catalog on each public read. It never creates the demo or grants a visitor control over it.
 
-This setting adds the welcome screen at `/` and the read-only visitor pages under `/demo`. Only `GET /demo/data/public` returns demo data. Customer sign-in and the separate rehearsal presenter cannot enable public writes. Without the setting, Compose requires exactly one workspace.
+This setting adds the welcome screen at `/` and opens the Notice app at `/demo`. The browser reads the verified product catalog at `/demo/data/public` and loads the sample reports packaged in the image. Answers change the sample task board in that tab. Customer sign-in and the private rehearsal cannot enable public writes. Without the setting, Compose requires exactly one workspace.
 
 **Keep a separate single-workspace copy for rollback.** Finish owner enrollment and verify sign-in before adding the demo to the rehearsal copy. Standalone cannot open a database that also contains the demo.
 

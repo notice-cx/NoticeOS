@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
+import { previewClient } from './customer-demo.mjs';
 import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { startPreparedCustomer } from './local-customer-attach.mjs';
@@ -87,11 +88,58 @@ function localTunnel(port) {
 
 // Split requests between the two customer fixtures to stay within each
 // server's initial allowance. The preview can accept both sets at once.
-const workspacePages = ['/demo', '/demo/products', '/demo/agents', '/demo/tasks', '/demo/results', '/demo/activity'];
-const productPages = ['/demo/products/trail-notes', '/demo/products/pinwell', '/demo/products/light-brief',
-  '/demo/products/weeknight-pantry', '/demo/products/fresh-rows'];
+const workspacePages = ['/demo', '/demo/assets?product=Trail+Notes&health=all', '/demo/agents',
+  '/demo/tasks?view=waiting', '/demo/tasks/tn-map1?project=trailnotes.example', '/demo/financials?period=2026-10'];
+const productPages = ['/demo/assets/trailnotes.example/growth?range=28', '/demo/assets/pinwell.example',
+  '/demo/assets/lightbrief.example/tasks', '/demo/assets/weeknightpantry.example/settings', '/demo/assets/freshrows.example'];
 const unsupportedPages = ['/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
-  '/demo/products/private', '/demo/products/fresh-rows/settings'];
+  '/demo/products/private', '/demo/products/fresh-rows/settings', '/demo/assets/private.example', '/demo/assets/pinwell.example/private',
+  '/demo/tasks/tn-map1?project=pinwell.example', '/demo/tasks?project=east', '/demo/tasks?view=all&view=all',
+  '/demo/tasks?q=' + 'x'.repeat(129), '/demo/tasks?view=waiting&workspace=east', '/demo/tasks/signed-in',
+  '/demo/alerts?asset=private.example', '/demo/favicons/private.example.svg', '/demo/favicons/README.md',
+  '/demo/favicons/trailnotes.example.svg?workspace=east', '/demo/workflows/private', '/demo/settings/private'];
+
+async function checkSavedLinks(get, headers = {}) {
+  for (const [path, destination] of [
+    ['/', ''], ['/products', '/assets'], ['/results', '/financials'], ['/activity', '/agents'],
+    ['/products/trail-notes', '/assets/trailnotes.example'], ['/products/pinwell', '/assets/pinwell.example'],
+    ['/products/light-brief', '/assets/lightbrief.example'], ['/products/weeknight-pantry', '/assets/weeknightpantry.example'],
+    ['/products/fresh-rows', '/assets/freshrows.example'],
+  ]) {
+    const response = await get('/demo' + path, headers);
+    assert.equal(response.status, 302, path);
+    assert.equal(response.headers.get('location'), '/demo' + destination);
+    assert.equal(response.headers.get('set-cookie'), null);
+  }
+  for (const product of DEMO_ASSETS.filter(item => !item.isOs)) {
+    const icon = await get(`/demo/favicons/${product.id}.svg`, headers);
+    assert.equal(icon.status, 200);
+    assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
+    assert.equal(icon.headers.get('set-cookie'), null);
+  }
+}
+
+test('the preview serves only verified sample reports and approved icons from the client build', async () => {
+  const root = testFixtureRoot('notice-sample-');
+  try {
+    const file = 'client/assets/sample-reports.json';
+    const publicFiles = [file, 'client/assets/unrelated.json', 'client/demo/favicons/private.example.svg'];
+    const hash = createHash('sha256').update('{}').digest('hex');
+    const artifact = { publicFiles, files: { [file]: hash } };
+    mkdirSync(join(root, 'client/assets'), { recursive: true });
+    writeFileSync(join(root, file), '{}');
+    for (const samplesOnly of [false, true]) {
+      const client = previewClient(root, artifact, { samplesOnly });
+      const report = client.dispatchFetch(origin + '/assets/sample-reports.json');
+      assert.equal(report.headers.get('content-type'), 'application/json');
+      assert.deepEqual(await report.json(), {});
+      assert.equal(client.serves('/assets/unrelated.json'), false);
+      assert.equal(client.serves('/demo/favicons/private.example.svg'), false);
+    }
+    writeFileSync(join(root, file), '{"changed":true}');
+    assert.throws(() => previewClient(root, artifact));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 async function checkPublicPages(get, paths, headers = {}) {
   for (const path of paths) {
@@ -127,7 +175,9 @@ async function checkPreview(root, artifactRoot) {
     assert.equal((await http('/demo', { 'x-forwarded-host': 'other.example.test' })).status, 403);
     const page = await (await http('/')).text();
     assert.match(page, /<meta name="notice-preview" content="demo">/u);
-    await checkPublicPages(http, [...workspacePages, ...productPages]);
+    await checkSavedLinks(http);
+    await checkPublicPages(http, [...workspacePages, ...productPages, '/demo/tasks/focus', '/demo/settings/members',
+      '/demo/health/operations/portfolio-brief', '/demo/alerts/history?asset=pinwell.example&offset=25']);
     const resources = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/gu)].map(match => match[1]);
     assert.ok(resources.some(path => path.endsWith('.js')));
     for (const path of resources) {
@@ -183,6 +233,7 @@ async function checkTunnel(app, port, workspaceId, cluster) {
   const headers = { cookie, [WORKSPACE_SELECTION_HEADER]: workspaceId };
   const session = await (await http('/api/session', headers)).json();
   assert.equal(session.selectedWorkspace.slug, 'east');
+  await checkSavedLinks(http, headers);
   await checkPublicPages(http, productPages, headers);
   assert.equal((await (await http('/demo/data/public', headers)).json()).visitor, true);
   assert.deepEqual(cluster.sql('SELECT DISTINCT ip_address FROM noticeos_identity.auth_session'), [{ ip_address: '127.0.0.1' }]);
@@ -256,7 +307,8 @@ test('the deployed customer server shares only the configured synthetic catalog 
       '/demo/' + workspaceId, '/demo/data/p/example/trail', '/demo/data/p/task/tn-1']) {
       assert.equal((await get(path, forged)).status, 403, path);
     }
-    for (const path of [...workspacePages, ...productPages, snapshot, '/demo/data/p/session', '/demo/data/p/approve']) {
+    for (const path of [...workspacePages, ...productPages, snapshot, '/demo/data/p/session', '/demo/data/p/approve',
+      '/demo/products', '/demo/favicons/pinwell.example.svg', '/assets/sample-reports.json']) {
       assert.equal((await get(path, forged, 'POST')).status, 403);
     }
     assert.equal((await get('/%64emo/data/public', forged)).status, 404);

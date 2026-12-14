@@ -1,18 +1,18 @@
 ---
 title: "Try the demo"
-description: "Try a decision in Trail Notes and a repair in Pinwell, then see what changed in the Notice Cloud demo."
+description: "Open a decision in the Notice demo workspace and see how your answer changes the work agents can do."
 ---
 
 # Try the demo
 
-[Open the Notice Cloud demo](https://cloud.notice.cx/demo) to explore five sample products. The agents are simulated. Your choices stay in this browser tab and leave customer workspaces unchanged.
+[Open the demo workspace](https://cloud.notice.cx/demo). You use the same pages as in your own Notice workspace. Reports use sample data and agents are simulated. Your choices stay in this browser tab.
 
-## Try a decision and a repair
+On **Home**, open a decision. Read the proposal in **Tasks** and choose an answer.
 
-- [Trail Notes](https://cloud.notice.cx/demo/products/trail-notes) asks whether hikers should see the map before the directions. Compare both layouts, then hold off or approve a 28-day test. Check progress after one week and see whether visits reached the goal after four. A change in visits alone cannot tell you how much the map helped.
-- [Pinwell](https://cloud.notice.cx/demo/products/pinwell) has a broken help link. Start the check and review the replacement guide. You can pause the check or withdraw permission before replacing the link. After the repair, follow the guide and save a sample paper.
+- [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) asks whether hikers should see the map before the directions. Try the new order or keep the directions first.
+- [Pinwell](https://cloud.notice.cx/demo/tasks/pw-help?project=pinwell.example) has a broken help link. Decide whether to replace it with a new guide.
 
-Open [Portfolio](https://cloud.notice.cx/demo/products) to see the other products. Share a link to a section without sharing your decisions. Choose **Reset demo** and then **Reset now** to start your visit over.
+Open [Agents](https://cloud.notice.cx/demo/agents) to see which work can proceed and which decisions still block an agent. Explore [all five products](https://cloud.notice.cx/demo/assets) to check their reports. Choose **Reset demo** and then **Reset now** to try another answer.
 
 The demo-only welcome page opens the examples directly. On a host that also serves customer workspaces, sign in from the home page to work on your own products. The public demo stays separate.
 

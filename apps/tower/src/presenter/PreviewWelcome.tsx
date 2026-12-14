@@ -27,7 +27,7 @@ export function PreviewWelcome() {
         <p className="mt-4 text-sm text-muted-foreground">Sample products and simulated agent activity</p>
       </div>
       <nav aria-label="Try a product" className="flex min-w-0 flex-col gap-5">
-        <a href="/demo/products/trail-notes" className="group block rounded-xl outline-offset-4">
+        <a href="/demo/tasks/tn-map1?project=trailnotes.example" className="group block rounded-xl outline-offset-4">
           <div className="overflow-hidden rounded-xl">
             <img src={trail} alt="" className="aspect-[1.85] w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.035] md:aspect-[1.3]" />
           </div>
@@ -39,11 +39,11 @@ export function PreviewWelcome() {
             <ArrowUpRight aria-hidden className="size-5 shrink-0" />
           </div>
         </a>
-        <a href="/demo/products/pinwell" className="group flex items-center gap-4 border-t pt-5 outline-offset-4">
+        <a href="/demo/tasks/pw-help?project=pinwell.example" className="group flex items-center gap-4 border-t pt-5 outline-offset-4">
           <img src={paper} alt="" className="size-16 rounded-lg object-cover sm:h-20 sm:w-28" />
           <div className="flex-1">
             <p className="text-sm font-medium text-accent-text">Pinwell</p>
-            <p className="mt-1 text-pretty font-semibold tracking-tight group-hover:underline sm:text-lg">Watch an agent fix a broken link</p>
+            <p className="mt-1 text-pretty font-semibold tracking-tight group-hover:underline sm:text-lg">Should the agent replace the broken link?</p>
           </div>
           <ArrowUpRight aria-hidden className="size-5 shrink-0" />
         </a>

@@ -18,7 +18,7 @@ if (location.pathname === "/" && document.querySelector('meta[name="notice-previ
   if (/^\/demo\/present(?:\/|$)/u.test(location.pathname)) {
     void import("@/presenter/NoticeDemo").then(({ NoticeDemo }) => root.render(<NoticeDemo />));
   } else {
-    void import("@/presenter/Visit").then(({ Visit }) => root.render(<Visit />));
+    void import("@/demo/Workspace").then(({ DemoWorkspace }) => root.render(<DemoWorkspace />));
   }
 } else {
   root.render(<BrowserEntry createEntry={createPageEntryFactory()} />);
