@@ -160,12 +160,12 @@ export function ChannelsModule({ cards, missing }: { cards: readonly AssetCard[]
             {shares.map((row, index) => (
               <li
                 key={`${row.channel}:${index}`}
-                className="grid grid-cols-[minmax(6rem,9rem)_minmax(0,1fr)_3rem] items-center gap-3 text-xs"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-xs @min-[14rem]:grid-cols-[minmax(6rem,9rem)_minmax(0,1fr)_3rem]"
                 data-channel={row.channel}
                 data-channel-share={row.share.toFixed(4)}
               >
                 <span className="min-w-0 break-words text-foreground">{row.channel}</span>
-                <span aria-hidden className="h-2 overflow-hidden rounded-full bg-viz-track">
+                <span aria-hidden className="col-span-2 row-start-2 h-2 overflow-hidden rounded-full bg-viz-track @min-[14rem]:col-auto @min-[14rem]:row-auto">
                   <span
                     className={cn("viz-grow-x block h-full rounded-full", index === 0 ? "bg-traffic" : "bg-foreground/40")}
                     style={{ width: `${Math.max(2, Math.min(100, row.share * 100))}%`, "--viz-i": index } as CSSProperties}

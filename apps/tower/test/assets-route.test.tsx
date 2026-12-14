@@ -4,9 +4,11 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import type { SiteDisplay } from "@shared/site-display";
+import { CHOICES, item, payload as taskBoard, project } from "./tasks-next-fixtures";
 
 const state = vi.hoisted(() => ({
   data: null as WallPayload | null,
+  work: undefined as ReturnType<typeof taskBoard> | undefined,
   generatedAt: "2026-08-01T12:00:00.000Z",
   isPending: false,
   readOnly: null as string | null,
@@ -19,6 +21,10 @@ vi.mock("@/lib/browser-context", async importOriginal => ({
 
 vi.mock("@/hooks/useWall", () => ({
   useWall: () => ({ data: state.data, isPending: state.isPending, isError: false }),
+}));
+
+vi.mock("@/hooks/useWork", () => ({
+  useWork: () => ({ data: state.work, isError: false }),
 }));
 
 vi.mock("@/hooks/useNow", () => ({
@@ -195,6 +201,7 @@ function pressed(group: string): string[] {
 
 afterEach(() => {
   state.data = null;
+  state.work = undefined;
   state.generatedAt = "2026-08-01T12:00:00.000Z";
   state.isPending = false;
   state.readOnly = null;
@@ -255,6 +262,26 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
     urgent.unmount();
     renderAssets("/assets", ASSETS, hidden, false, { ...next, capturedAt: "2026-07-20T12:00:00Z" });
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+  });
+
+  it("fills missing reports from a fresh successful task read, without reviving closed or stale decisions", () => {
+    const cards = [assetCard({ id: "meadow.example" }), assetCard({ id: "pine.example" })];
+    const reading = taskBoard([
+      project({ counts: { ...project().counts, waiting: 1 }, waiting: [
+        item({ id: "md-closed", status: "closed", priority: 0 }), item({ choices: CHOICES }),
+      ] }),
+      project({ asset: "pine.example", ok: false }),
+    ]);
+    state.work = reading;
+    const { container, unmount } = renderAssets("/assets", cards);
+    expect(screen.getByRole("heading", { name: CHOICES.question })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/tasks/md-1w2?project=meadow.example");
+    expect(row(container, "meadow.example")).toHaveTextContent("1 in progress");
+    expect(row(container, "pine.example")).toHaveTextContent("not measured");
+    unmount();
+    state.work = { ...reading, capturedAt: "2026-07-30T12:00:00.000Z" };
+    renderAssets("/assets", cards);
     expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   });
 

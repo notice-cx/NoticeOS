@@ -42,7 +42,7 @@ export function HealthSplit({
     <div className="flex min-w-0 flex-col gap-2.5" data-health-split="">
       <SegmentBar
         ariaLabel={`Product health: ${parts.map((part) => `${part.count} ${part.word.toLowerCase()}`).join(", ")}`}
-        className="h-1.5 gap-0.5 rounded-sm bg-transparent"
+        className="h-2 gap-1 rounded-sm bg-transparent"
         minWidth="6px"
         segments={parts.map((part) => ({
           name: part.key,
@@ -59,7 +59,7 @@ export function HealthSplit({
               type="button"
               aria-pressed={picked}
               onClick={() => onPick(picked ? "all" : part.key)}
-              className={cn(pillChoiceClass, pillChoiceStateClass(picked), "gap-1.5 max-sm:px-1 hover:bg-muted",
+              className={cn(pillChoiceClass, pillChoiceStateClass(picked), "min-h-9 gap-1.5 rounded-control px-3 text-sm max-sm:min-h-11 max-sm:px-2 hover:bg-muted",
                 picked && "border-primary/30 bg-accent-soft text-accent-text hover:bg-accent-soft")}
             >
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", FILL[part.key])} />

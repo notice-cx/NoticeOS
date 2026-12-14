@@ -176,7 +176,7 @@ describe("Home's combined revenue card", () => {
     const second = healthy("second.example.com", { revenueProjection });
     state.payload = wall([first, second]);
     const { container, rerender } = renderHome();
-    expect(container.querySelector("[data-home-yesterday]")).toHaveTextContent("Yesterday $11.76 est. · 1 of 2 assets");
+    expect(container.querySelector("[data-home-yesterday]")).toHaveTextContent("Yesterday $11.76 est. · 1 of 2 products");
     state.payload = wall([first, { ...second, dailyRevenue: { ...dailyRevenue, timeZone: "Europe/London" } }]);
     rerender(tree(<HomeRoute />));
     expect(container.querySelector("[data-home-yesterday]")).toHaveTextContent('Yesterday $23.07 est.');

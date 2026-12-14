@@ -10,7 +10,7 @@ import { actorKey, actorName } from "@shared/tasks";
 import { DEFAULT_RANGE_DAYS } from "@shared/surface";
 import type { AssetCard, WallPayload } from "@shared/wall";
 import type { WallFeedPayload } from "@shared/wall-feed";
-import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
+import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
 import { AgentMark } from "@/components/AgentMark";
 import { AddSiteButton } from "@/components/AddSite";
 import { DataSourceIcons } from "@/components/DataSourceIcons";
@@ -37,7 +37,8 @@ import { useFirstDraw } from "@/hooks/useFirstDraw";
 import { useNow } from "@/hooks/useNow";
 import { usePortfolioBrief } from "@/hooks/usePortfolioBrief";
 import { ExecutiveBrief } from "@/routes/home/ExecutiveBrief";
-import { Today, type WaitingRow } from "@/routes/home/Today";
+import { Today } from "@/routes/home/Today";
+import { waitingRows, type WaitingRow } from "@/routes/assets/product-work";
 import { HomeWeeklyReview } from "@/routes/home/HomeWeeklyReview";
 import { useWall } from "@/hooks/useWall";
 import { useWallFeed } from "@/hooks/useWallFeed";
@@ -299,7 +300,9 @@ function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[];
       sources: [],
     };
   });
-  return <PortfolioRows rows={rows} formatMoney={cents} showSources={false} action={{ label: "All products →", to: "/assets" }} className="h-full" />;
+  return <PortfolioRows rows={rows} formatMoney={cents} showSources={false}
+    action={{ label: "All products →", to: "/assets" }}
+    className="h-full [&>header]:flex-wrap [&>header]:gap-y-1 [&>header>a]:whitespace-normal" />;
 }
 
 /** A site's visitors on its latest settled day, or null when nothing settled. */
@@ -328,33 +331,7 @@ function sinceClock(since: string, nowMs: number): string {
 /** Home shows the most urgent decisions; Tasks holds the full queue. */
 const DECIDE_ROWS = 3;
 
-function waitingRows(work?: WorkPayload) {
-  return (work?.projects ?? []).filter(project => project.ok).flatMap(project =>
-    project.waiting.filter(item => !item.choice && item.status !== "closed")
-      .map(item => ({ item, project: project.name, asset: project.asset }))).sort(byWaitingUrgency);
-}
-
-/** Epoch ms of a task's last activity; unknown sorts LAST, because "we have no
- * timestamp" is not the same claim as "this has waited longest". */
-function updatedMs(item: WorkItem): number {
-  const parsed = item.updatedAt ? Date.parse(item.updatedAt) : Number.NaN;
-  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
-}
-
-/**
- * Gate first, then priority, then oldest.
- *
- * A gate is HOLDING work out of the ready queue until the operator answers,
- * so it leads regardless of its own priority. After that it is the task
- * database's own ranking, and age breaks the tie — the thing that has waited
- * longest is the thing most likely to have been forgotten.
- */
-export function byWaitingUrgency(a: WaitingRow, b: WaitingRow): number {
-  const gate = Number(b.item.issueType === "gate") - Number(a.item.issueType === "gate");
-  if (gate !== 0) return gate;
-  if (a.item.priority !== b.item.priority) return a.item.priority - b.item.priority;
-  return updatedMs(a.item) - updatedMs(b.item);
-}
+export { byWaitingUrgency } from "@/routes/assets/product-work";
 
 /** The agents' completed and active work, from the same snapshot as Decisions. */
 export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work: WorkPayload | undefined; failed?: boolean; nowMs?: number }) {
