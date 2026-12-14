@@ -18,7 +18,7 @@ export function AssetsTable({ lines, className }: { lines: readonly SiteLine[]; 
     <PortfolioRows
       rows={lines.map((line) => ({
         ...line.row,
-        icon: <PropertyFavicon domain={line.card.id} icons={line.card.icons} displayName={line.card.displayName} />,
+        icon: <PropertyFavicon domain={line.card.id} icons={line.card.icons} displayName={line.card.displayName} className="size-9 text-sm" />,
       }))}
       showWork={lines.some((line) => line.row.work)}
       formatMoney={cents}
