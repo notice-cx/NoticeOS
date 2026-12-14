@@ -4,7 +4,9 @@
 
 Run the hosted app locally with three workspaces in one disposable PostgreSQL
 database. The root page introduces Notice and offers email sign-in for
-the two customer fixtures. The demo workspace at `/demo` allows public
+the two customer fixtures. Their pages use addresses such as
+`/east/agents` and `/west/settings`. Changing the address cannot grant
+membership. `/system` is reserved for the instance. The demo workspace at `/demo` allows public
 reading. A private link opens the presenter view at `/demo/present`.
 The presenter and visitors see the same five example products. The presenter
 has one private run per server, shared by anyone with that link.
@@ -45,9 +47,18 @@ PostgreSQL uses the port two above it.
 repair. After resuming, allow a new attempt. If Ntasks could not confirm a
 saved change, use “Retry Ntasks” to record it without changing the page again.
 
+The local rehearsal allows eight public demo page requests and eight
+public snapshot reads per second, each with a burst of eight. Excess requests
+receive a 429 response with a one-second retry interval. The allowance is
+separate from customer and presenter requests. It applies to this local
+server only.
+
 To verify, install Chromium once with `pnpm --dir apps/tower run journey:install`.
 Run the same demo command with `--check`. It starts a fresh instance, rehearses both orders,
-checks visitor restrictions and customer data, then shuts down.
+checks visitor restrictions, signs in with a temporary mailbox and opens
+two workspaces with 16 products each. It saves a goal, corrects it, verifies
+the correction on a phone screen and undoes it. It compares the workspaces’
+products and settings before and after the demo runs.
 `node --test scripts/presenter.test.mjs` covers failed checks and retries.
 This local rehearsal changes no hosted service or customer product.
 

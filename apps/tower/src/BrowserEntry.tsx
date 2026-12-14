@@ -3,6 +3,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { toast } from 'sonner';
 import cloudWordmark from './notice-wordmark.svg';
+import sampleRoute from './trail.webp';
+import { ArrowRight } from 'lucide-react';
 import { BrandLockup } from '@/components/BrandLockup';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
@@ -112,7 +114,7 @@ export function AppUpdateNotice({ release, reload = reloadPage, onReadRecovery }
   }, [state, release, reload, onReadRecovery]);
   if (state === 'current' || state === 'read-only') return null;
   return <div className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl shadow-lg" data-app-update>
-    <StatusBanner subject="app:release" lead={state === 'changed' ? 'NoticeOS updated' : 'App version unavailable'}>
+    <StatusBanner subject="app:release" lead={state === 'changed' ? 'Notice updated' : 'App version unavailable'}>
       <a className="font-medium text-foreground underline underline-offset-4" href={window.location.href}
         target="_blank" rel="noopener noreferrer">Open app in new tab</a>
     </StatusBanner>
@@ -137,15 +139,35 @@ function EntryView({ entry }: { entry: Entry }) {
   // The boot splash stays up through the session check and while the sign-in
   // or agent screen's code arrives (each dismisses it beside its own screen);
   // every other screen here dismisses it at once.
+  if (release === 'current' && state.phase === 'signed-out' && typeof document !== 'undefined' &&
+    document.location.pathname === '/' && document.querySelector('meta[name="notice-cloud"][content="demo"]')) {
+    return <main className="mx-auto grid min-h-dvh w-full max-w-5xl content-center items-center gap-8 p-6 sm:p-10 md:grid-cols-2 md:gap-12 lg:gap-20">
+      <div className="space-y-8 [&_input]:min-h-11 [&_button]:min-h-11">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <img className="w-28 min-[360px]:w-32 invert brightness-0 [.light_&]:invert-0" src={cloudWordmark} alt="Notice" />
+            <span className="border-l pl-3 text-sm font-medium text-muted-foreground">Product Harness</span>
+          </div>
+          <p className="max-w-md text-pretty text-base leading-relaxed">Run your products with AI agents. See what changed, what worked and which decisions need you.</p>
+        </div>
+        <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense>
+      </div>
+      <a href="/demo" aria-label="Explore the demo" className="group overflow-hidden rounded-2xl border bg-card focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        <img className="h-28 w-full object-cover sm:h-44 md:h-72 lg:h-80" src={sampleRoute} alt="" />
+        <div className="flex items-center justify-between gap-4 p-5">
+          <div>
+            <div className="text-lg font-semibold group-hover:underline">Explore the demo</div>
+            <div className="mt-1 text-sm text-muted-foreground">Trail Notes and Pinwell · <span className="whitespace-nowrap">Sample data</span></div>
+          </div>
+          <ArrowRight aria-hidden className="size-5 shrink-0 text-accent-text" />
+        </div>
+      </a>
+    </main>;
+  }
   const holdSplash = release === 'current' && (state.phase === 'checking' || state.phase === 'signed-out' || state.phase === 'agent');
   return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
     {holdSplash ? null : <BootSplashDismiss />}
-    {state.phase === 'signed-out' && typeof document !== 'undefined' && document.querySelector('meta[name="notice-cloud"][content="demo"]') ?
-      <div className="space-y-4">
-        <img className="w-32 invert brightness-0 [.light_&]:invert-0" src={cloudWordmark} alt="Notice" />
-        <p className="text-base leading-relaxed">Notice runs your products with AI agents. See what changed, what worked and which decisions need you.</p>
-        <a className="inline-flex text-sm font-medium text-primary underline underline-offset-4" href="/demo">Explore the demo</a>
-      </div> : <BrandLockup />}
+    <BrandLockup />
     {release !== 'current' ? <EmptyState title="Waiting for app update…" /> : null}
     {state.phase === 'checking' && release === 'current' ? <EmptyState title="Checking your session…" /> : null}
     {state.phase === 'unavailable' && release === 'current' ? <><EmptyState title="Workspace unavailable" /><Button onClick={() => void entry.refresh()}>Retry</Button></> : null}

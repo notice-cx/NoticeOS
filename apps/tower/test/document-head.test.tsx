@@ -37,14 +37,14 @@ describe("the head a build ships", () => {
 
 describe("the tab names the page", () => {
   it("is the page's heading, then the product, and says when it is the demo", () => {
-    expect(documentTitle("Portfolio", false)).toBe("Portfolio · NoticeOS");
-    expect(documentTitle("Portfolio", true)).toBe("Portfolio · NoticeOS demo");
+    expect(documentTitle("Portfolio", false)).toBe("Portfolio · Notice");
+    expect(documentTitle("Portfolio", true)).toBe("Portfolio · Notice demo");
   });
   it("follows a plain heading, an explicit name for a rich one, and nothing otherwise", () => {
     const view = render(<MemoryRouter><PageHeader title="Financials" /></MemoryRouter>);
-    expect(document.title).toBe("Financials · NoticeOS");
+    expect(document.title).toBe("Financials · Notice");
     view.rerender(<MemoryRouter><PageHeader title={<span>Light Brief</span>} documentTitle="Light Brief" /></MemoryRouter>);
-    expect(document.title).toBe("Light Brief · NoticeOS");
+    expect(document.title).toBe("Light Brief · Notice");
     view.rerender(<MemoryRouter><PageHeader title="Home" documentTitle={null} /></MemoryRouter>);
     expect(document.title).toBe(documentTitle(null, false));
   });

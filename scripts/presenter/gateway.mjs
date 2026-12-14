@@ -5,6 +5,7 @@ import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
 import { releasedDefaultDocuments } from '../released-defaults.mjs';
 import { openWorkspace, scenarioForDemo } from './workspace.mjs';
 import { Conflict, rehearsal } from './session.mjs';
+import { visitorLimit } from './visitor.mjs';
 
 const base = '/demo/data/p/';
 const json = (data, status = 200, more = {}) => Response.json(data, {
@@ -96,19 +97,21 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
   };
   // Only the explicit rehearsal server opts the hosted UI into the visitor
   // and presenter routes. Standalone and other hosted builds keep their entry.
+  const limit = visitorLimit();
   async function serve(req, dispatch) {
-    const { pathname } = new URL(req.url);
+    const url = new URL(req.url);
+    const busy = limit(req.method, url);
+    if (busy) return busy;
+    const { pathname } = url;
     if (pathname.startsWith('/demo/data/')) return handle(req);
     if (pathname === '/demo/') return Response.redirect(origin + '/demo', 302);
     const reply = await dispatch();
-    if (pathname !== '/' && !/^\/demo(?:\/present)?(?:\/products(?:\/(?:trail-notes|pinwell))?|\/activity)?$/u.test(pathname)) return reply;
     if (req.method !== 'GET' ||
         !reply.ok || !reply.headers.get('content-type')?.startsWith('text/html')) return reply;
     const headers = new Headers(reply.headers);
     for (const name of ['content-length','content-encoding','etag','last-modified']) headers.delete(name);
     headers.set('cache-control', 'no-store');
-    const html = (await reply.text()).replace('<head>', '<head><meta name="notice-cloud" content="demo">')
-      .replaceAll('NoticeOS', 'Notice').replace(/<span class="notice-wordmark-os">OS<\/span>/gu, '');
+    const html = (await reply.text()).replace('<head>', '<head><meta name="notice-cloud" content="demo">');
     return new Response(html, { headers });
   }
   async function handle(req) {

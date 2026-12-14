@@ -5,6 +5,41 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { rehearsal, Conflict } from './presenter/session.mjs';
 import { evaluate, visits } from './presenter/observations.mjs';
+import { visitorLimit } from './presenter/visitor.mjs';
+
+test('public demo bursts spare customers, the presenter and other rehearsal instances', () => {
+  const limit = visitorLimit(() => 0);
+  const read = (path, method = 'GET') => limit(method, new URL(path, 'http://127.0.0.1'));
+  for (let i = 0; i < 8; i++) assert.equal(read('/demo'), undefined);
+  for (const path of ['/demo', '/demo/products/trail-notes', '/demo/activity?tab=1']) {
+    const busy = read(path);
+    assert.equal(busy.status, 429);
+    assert.equal(busy.headers.get('retry-after'), '1');
+    assert.equal(busy.headers.get('cache-control'), 'no-store');
+  }
+  for (let i = 0; i < 8; i++) assert.equal(read('/demo/data/public'), undefined);
+  assert.equal(read('/demo/data/public').status, 429);
+  assert.equal(read('/demo', 'HEAD').status, 429);
+  for (const path of ['/east', '/demo-team', '/api/wall', '/demo/', '/demo/present', '/demo/present/products',
+    '/demo/data/p/state', '/demo/data/public?workspace=west']) assert.equal(read(path), undefined);
+  assert.equal(read('/demo/data/public', 'POST'), undefined);
+  assert.equal(visitorLimit(() => 0)('GET', new URL('http://127.0.0.1/demo')), undefined);
+});
+
+test('visitor reads recover gradually without accumulating unlimited idle credit', () => {
+  let time = 0;
+  const limit = visitorLimit(() => time);
+  const read = () => limit('GET', new URL('http://127.0.0.1/demo'));
+  for (let i = 0; i < 8; i++) read();
+  time = 124;
+  assert.equal(read().status, 429);
+  time = 125;
+  assert.equal(read(), undefined);
+  assert.equal(read().status, 429);
+  time = 60_000;
+  for (let i = 0; i < 8; i++) assert.equal(read(), undefined);
+  assert.equal(read().status, 429);
+});
 
 function fixture(t, choose, overrides = {}) {
   const root = mkdtempSync(join(tmpdir(), 'notice-repair-'));
