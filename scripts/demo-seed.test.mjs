@@ -240,7 +240,7 @@ test('the seed stores every codebase report as revision 1 and the codebase flags
   });
   // No report of the site still setting up, and the cleanup that ended Pinwell's unused packages is on its timeline.
   assert.ok(!reports.some(({ args }) => args[1] === 'freshrows.example'));
-  assert.ok(executed.some(({ sql, args }) => sql.includes('unused files left by a library swap') && args[1] === facts.manifest.dependencyCleanup.asset && args[2] === facts.manifest.dependencyCleanup.annotationAt));
+  assert.ok(executed.some(({ sql, args }) => sql.includes('INSERT INTO noticeos.annotations') && sql.includes("'deploy'") && args[0] === facts.manifest.workspaceId && args[1] === facts.manifest.dependencyCleanup.asset && args[2] === facts.manifest.dependencyCleanup.annotationAt));
 });
 
 test('facts changed independently of the manifest refuse before any database query', async () => {
