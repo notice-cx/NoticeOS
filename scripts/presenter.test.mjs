@@ -69,11 +69,14 @@ for (const action of ['pause', 'pausePinwell', 'revoke']) {
     const running = a.run('repair');
     await started.promise;
     const revision = a.state.revision;
-    a.command(action);
-    if (action !== 'revoke') {
-      a.command(action === 'pause' ? 'resume' : 'resumePinwell');
+    try {
+      a.command(action);
+      if (action !== 'revoke') {
+        a.command(action === 'pause' ? 'resume' : 'resumePinwell');
+      }
+    } finally {
+      late.resolve('capture');
     }
-    late.resolve('capture');
     await running;
     assert.equal(a.read('pinwell'), a.read('pinwell-before'));
     assert.equal(a.outcomes.length, 0);
@@ -127,8 +130,8 @@ test('the map waits for approval and stops if paused during task creation', asyn
   const gate = Promise.withResolvers();
   const a = fixture(t, null, { start() { return gate.promise; } });
   const first = a.run('approve');
-  a.command('pause');
-  gate.resolve('tn-test');
+  try { a.command('pause'); }
+  finally { gate.resolve('tn-test'); }
   await first;
   assert.equal(a.read('trail'), a.read('trail-before'));
   assert.throws(() => a.command('approve'), Conflict);
@@ -153,12 +156,15 @@ test('the verified repair consumes permission before the task board confirms it'
   const run = a.run('repair');
   const permission = a.state.revision;
   await started.promise;
-  assert.notEqual(a.state.revision, permission);
-  assert.equal(a.state.fixed, true);
-  assert.equal(a.state.allowed, false);
-  assert.equal(a.state.working, 'repair');
-  assert.throws(() => a.act('revoke', permission), Conflict);
-  finish.resolve();
+  try {
+    assert.notEqual(a.state.revision, permission);
+    assert.equal(a.state.fixed, true);
+    assert.equal(a.state.allowed, false);
+    assert.equal(a.state.working, 'repair');
+    assert.throws(() => a.act('revoke', permission), Conflict);
+  } finally {
+    finish.resolve();
+  }
   await run;
   assert.equal(a.state.working, null);
 });

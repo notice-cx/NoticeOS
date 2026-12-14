@@ -24,7 +24,7 @@ export async function checkWorkspace(link, cluster) {
 }
 
 async function rehearse(link) {
-  process.env.PLAYWRIGHT_BROWSERS_PATH ??= JOURNEY_BROWSERS;
+  process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;
   const { chromium } = createRequire(new URL('../../apps/tower/package.json', import.meta.url))('@playwright/test');
   if (!/^http:\/\/127\.0\.0\.1:\d{4,5}\/demo\/present#key=[a-f0-9]{64}$/u.test(link)) throw new Error('Local presenter link required.');
   const { origin, pathname } = new URL(link);
