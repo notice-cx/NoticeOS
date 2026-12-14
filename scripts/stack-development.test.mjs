@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { developmentOverride, assertDevelopmentComposition, assertPreserved, developStack, main } from './stack-development.mjs';
-import { DEPENDENCY_PATHS, dependencyDescription, developmentDependencies, prepareDevelopmentWorkerConfigs } from '../deploy/compose/development.mjs';
+import { ContainerRefusal, DEPENDENCY_MISMATCH, DEPENDENCY_PATHS, dependencyDescription, developmentDependencies, prepareDevelopmentWorkerConfigs } from '../deploy/compose/development.mjs';
 
 const image='sha256:'+'a'.repeat(64);const other='sha256:'+'b'.repeat(64);
 function source() {
@@ -35,7 +35,7 @@ test('dependency changes refuse, but script-only package edits do not require re
   const pkg=JSON.parse(fs.readFileSync(path.join(f.root,'package.json')));pkg.scripts={dev:'new script'};fs.writeFileSync(path.join(f.root,'package.json'),JSON.stringify(pkg));
   assert.ok(developmentDependencies({source:f.root,metadataFile:record}));
   pkg.dependencies.synthetic='2.0.0';fs.writeFileSync(path.join(f.root,'package.json'),JSON.stringify(pkg));
-  assert.throws(()=>developmentDependencies({source:f.root,metadataFile:record}),/packages changed since this image was built; pnpm os:dev builds a matching one/);
+  assert.throws(()=>developmentDependencies({source:f.root,metadataFile:record}), ContainerRefusal);
   pkg.dependencies.synthetic='1.0.0';fs.writeFileSync(path.join(f.root,'package.json'),JSON.stringify(pkg));
   fs.writeFileSync(path.join(f.root,'pnpm-lock.yaml'),'changed');assert.throws(()=>developmentDependencies({source:f.root,metadataFile:record}),/packages changed since this image was built; pnpm os:dev builds a matching one/);
  }finally{f.close();}
@@ -69,14 +69,17 @@ test('generated Worker configs point to live code and follow atomic secret-file 
 });
 const firstMigration = '1'.repeat(64) + '  migrations/0001_baseline.sql';
 const secondMigration = '2'.repeat(64) + '  migrations/0002_next.sql';
-function fixture({failure=false,drift=false,appDrift=false,probeFailure=false,stale=[],failUps=[],applied=firstMigration,declaredImage=image}={}) {
+function fixture({failure=false,drift=false,appDrift=false,stale=[],failUps=[],applied=firstMigration,declaredImage=image}={}) {
  const f=source();const local=path.join(f.root,'.local');fs.mkdirSync(local);
+ const migrations=path.join(f.root,'db/postgres/migrations');
+ fs.mkdirSync(migrations,{recursive:true});
+ fs.writeFileSync(path.join(migrations,'0001_baseline.sql'),'SELECT 1;');
  const file=path.join(local,'stack.json');const base=path.join(local,'compose.json');const envFile=path.join(local,'env');fs.writeFileSync(base,'{}');fs.writeFileSync(envFile,'');
  const selector={project:'synthetic-dev',files:[base],envFile,dockerHost:'unix:///synthetic.sock'};fs.writeFileSync(file,JSON.stringify(selector));
  const mounts=[{Type:'bind',Source:'/synthetic/state',Destination:'/state',RW:true}];
  const baseline={name:selector.project,networks:{installation:{name:'synthetic-network'}},services:{noticeos:{image:declaredImage,read_only:true,user:'1000:1000',environment:{},labels:{},networks:{installation:null},volumes:[{type:'bind',source:'/synthetic/state',target:'/state',bind:{create_host_path:false}}]},postgres:{image:other},dolt:{image:other},backup:{image:other}}};
  const inventory=new Map(['noticeos','postgres','dolt','backup'].map((s,i)=>[s,{Id:String(i+1).repeat(64),Image:s==='noticeos'?image:other,State:{Status:'running',Health:{Status:'healthy'}},Mounts:structuredClone(mounts),Config:{Labels:{'com.docker.compose.project':selector.project,'com.docker.compose.service':s,'org.opencontainers.image.revision':'a'.repeat(40)}}}]));
- const calls=[];let ups=0;
+ const calls=[];let ups=0;let interrupted=false;
  const model=args=>{
   const value=structuredClone(baseline);
   const declaredSettings=fs.readFileSync(envFile,'utf8');
@@ -97,12 +100,20 @@ function fixture({failure=false,drift=false,appDrift=false,probeFailure=false,st
   if(args[2]==='run' && args.includes('/bin/cat')) {
    return {code:0,stdout:args.at(-2)===other ? firstMigration+'\n'+secondMigration : firstMigration};
   }
-  if(args[2]==='run') return {code:probeFailure || stale.includes(args.at(-3))?1:0,stdout:JSON.stringify({dependencies:dependencyDescription(f.root),freeBytes:1024**4}),stderr:'PRIVATE'};
+  if(args[2]==='run') {
+   const code=interrupted ? 1 : stale.includes(args.at(-3)) ? DEPENDENCY_MISMATCH : 0;
+   interrupted=false;
+   return {code,stdout:code ? '' : JSON.stringify({dependencies:dependencyDescription(f.root),freeBytes:1024**4}),stderr:'PRIVATE'};
+  }
   if(args[2]==='image') {assert.equal(args[3],'inspect');return {code:0,stdout:JSON.stringify([{Id:args[4],Os:'linux',Architecture:'arm64',Config:{Labels:{'org.opencontainers.image.revision':'1'.repeat(40),'cx.noticeos.schema':'2'.repeat(64),'cx.noticeos.source':'3'.repeat(64)}}}])};}
   if(args[2]==='volume') {assert.equal(args[3],'ls');return {code:0,stdout:''};}
   if(args[2]==='inspect') return {code:0,stdout:JSON.stringify([...inventory.values()].filter(row=>row.Id===args[3]))};
   const start=args.indexOf('--env-file')+2;const step=args.slice(start);
-  if(step[0]==='exec' && step.includes('psql')) return {code:0,stdout:applied+'\n'};
+  if(step[0]==='exec' && step.includes('psql')) {
+   assert.match(step.join(' '),/SET default_transaction_read_only\s*=\s*on/u);
+   const versions=step.at(-1).startsWith('SELECT version FROM noticeos_migrations.applied');
+   return {code:0,stdout:(versions ? applied.split('\n').map((_,i)=>i+1).join('\n') : applied)+'\n'};
+  }
   if(step[0]==='config') return {code:0,stdout:JSON.stringify(model(args))};
   if(step[0]==='ps') return {code:0,stdout:JSON.stringify([...inventory].map(([Service,row])=>({Project:selector.project,Service,ID:row.Id,State:row.State.Status,Health:row.State.Health.Status})))};
   assert.deepEqual(step,['up','--detach','--no-deps','--no-build','--pull','never','--force-recreate','--wait','--wait-timeout','90','noticeos']);
@@ -114,7 +125,8 @@ function fixture({failure=false,drift=false,appDrift=false,probeFailure=false,st
   if(appDrift && ups===1) row.Image='sha256:'+'f'.repeat(64);
   return {code:(failure && ups===1) || failUps.includes(ups)?1:0,stdout:'',stderr:'PRIVATE'};
  };
- return {...f,file,selector,run,calls,stale,out:{write(){}},upCount:()=>ups,
+ return {...f,file,selector,run,calls,stale,migrations,out:{write(){}},upCount:()=>ups,
+  interruptNextProbe:()=>{interrupted=true;},
   applyBackup(source){
    const row=inventory.get('backup');row.Id='b'.repeat(64);
    row.Mounts.push({Type:'bind',Source:source,Destination:'/backup-offsite',RW:true});
@@ -233,8 +245,26 @@ test('failed health restores the prior app; unexpected sibling or app drift reta
 });
 const rebuilt='sha256:'+'c'.repeat(64);
 const builder=(builds,result={image:rebuilt,platform:'linux/arm64'})=>async(options)=>{builds.push(options.platform);if(result instanceof Error) throw result;return result;};
+test('os:dev stops for pending migrations before building or recreating the app',async t=>{
+ const f=fixture();t.after(f.close);
+ const builds=[];
+ const options={...f,selectorFile:f.file,build:builder(builds)};
+ await developStack(options);
+ const records=[f.file,...['source.json','journal.json'].map(name=>path.join(f.root,'.local/stack-development',name))];
+ const readRecords=()=>records.map(file=>fs.readFileSync(file,'utf8'));
+ const before=readRecords();
+ f.calls.length=0;
+ f.stale.push(image);
+ fs.writeFileSync(path.join(f.migrations,'0002_next.sql'),'SELECT 2;');
+ await assert.rejects(developStack(options),/1 migration behind.*pnpm os:migrate/u);
+ assert.deepEqual(builds,[]);
+ assert.equal(f.calls.some(({args})=>args[2]==='run'),false);
+ assert.equal(f.upCount(),1,'only the initial activation');
+ assert.deepEqual(readRecords(),before);
+ assert.equal(fs.existsSync(path.join(f.root,'.local/stack-deploy/lock')),false);
+});
 test('a named image whose packages do not match refuses before app activation, and nothing is built',async()=>{
- const f=fixture({probeFailure:true});const builds=[];
+ const f=fixture({stale:[other]});const builds=[];
  try {await assert.rejects(developStack({root:f.root,selectorFile:f.file,image:other,...f,build:builder(builds)}),/do not match this image/);assert.equal(f.upCount(),0);assert.deepEqual(builds,[]);}finally{f.close();}
 });
 test('when the checkout\'s packages changed, os:dev builds a matching image and runs the app on it',async()=>{
@@ -278,26 +308,39 @@ test('unrelated configuration changes are refused',()=>{
  }finally{f.close();}
 });
 test('help does not touch a stack',async()=>{let output='';assert.equal(await main(['--help'],{out:{write:s=>output+=s}}),0);assert.match(output,/Usage/);});
-test('a rebuilt image that does not become healthy returns a healthy development app to its old image and override',async()=>{
+test('a failed rebuild after a transient probe error restores the healthy development image and override',async()=>{
  const f=fixture({failUps:[2]});const builds=[];
  try {
   await developStack({root:f.root,selectorFile:f.file,...f,build:builder(builds)});
   const overrideFile=path.join(f.root,'.local/stack-development/source.json');const original=fs.readFileSync(overrideFile,'utf8');
-  f.stale.push(image);
+  f.interruptNextProbe();
   await assert.rejects(developStack({root:f.root,selectorFile:f.file,...f,build:builder(builds)}),/previous app is healthy again/);
+  assert.deepEqual(builds,['linux/arm64']);
   assert.equal(f.upCount(),3);assert.equal(fs.readFileSync(overrideFile,'utf8'),original,'the old dependency image is declared again');
   assert.equal(fs.existsSync(path.join(f.root,'.local/stack-deploy/lock')),false);
  }finally{f.close();}
 });
-test('a broken development app is not restored to itself: it stays on the new image and the lock is released',async()=>{
- const f=fixture({failUps:[2]});const builds=[];
- try {
-  await developStack({root:f.root,selectorFile:f.file,...f,build:builder(builds)});f.breakApp();f.stale.push(image);
-  await assert.rejects(developStack({root:f.root,selectorFile:f.file,...f,build:builder(builds)}),/did not become healthy on the new image; pnpm os:logs -- noticeos shows why, and pnpm os:prod returns/);
-  assert.equal(f.upCount(),2,'no attempt to bring back the broken app');
-  const override=JSON.parse(fs.readFileSync(path.join(f.root,'.local/stack-development/source.json'),'utf8'));
+for(const previous of ['unhealthy','healthy but incompatible']) {
+ test(`a failed development switch keeps the new image and releases the lock when the old app was ${previous}`,async t=>{
+  const f=fixture({failUps:[2]});t.after(f.close);
+  const builds=[];
+  const options={...f,selectorFile:f.file,build:builder(builds)};
+  await developStack(options);
+  if(previous==='unhealthy') {
+   f.breakApp();
+   f.interruptNextProbe();
+  } else f.stale.push(image);
+  await assert.rejects(developStack(options),/running, unhealthy.*pnpm os:logs -- noticeos/u);
+  assert.deepEqual(builds,['linux/arm64']);
+  assert.equal(f.upCount(),2,'no attempt to restart the unusable image');
+  const dir=path.join(f.root,'.local/stack-development');
+  const override=JSON.parse(fs.readFileSync(path.join(dir,'source.json'),'utf8'));
   assert.equal(override.services.noticeos.image,rebuilt);
+  const journal=JSON.parse(fs.readFileSync(path.join(dir,'journal.json'),'utf8'));
+  assert.equal(journal.phase,'failed-development');
+  assert.equal(journal.after.noticeos.image,rebuilt);
   assert.equal(fs.existsSync(path.join(f.root,'.local/stack-deploy/lock')),false);
-  const back=await developStack({root:f.root,selectorFile:f.file,disable:true,...f});assert.equal(back.image,image);
- }finally{f.close();}
-});
+  const back=await developStack({...options,disable:true});
+  assert.equal(back.image,image);
+ });
+}

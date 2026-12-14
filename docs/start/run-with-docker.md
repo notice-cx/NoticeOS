@@ -141,7 +141,7 @@ Every service restarts unless stopped; for startup after a reboot, enable your D
 
 ## Run live source during development
 
-For a local installation where you want edits to appear at once:
+For a local installation where you want edits to appear at once, check `pnpm os:status` and `pnpm os:migrate` first. After a pull, [apply any pending database changes before rebuilding dependencies or restarting](/operate/troubleshooting#development-after-a-pull).
 
 1. In the checkout, run the app from its live source:
 
@@ -149,13 +149,15 @@ For a local installation where you want edits to appear at once:
    pnpm os:dev
    ```
 
-2. To return to the prepared image, run:
+2. To return to the prepared image when its migrations still match the database, run:
 
    ```sh
    pnpm os:prod
    ```
 
-The app mounts the checkout read-only and refreshes the Tower live. The Wall caption shows **DEV**. Scheduler changes need `pnpm os:restart`; UI and Worker edits refresh on save. `os:update` stops without changing anything while the app runs live source.
+The app mounts the checkout read-only and refreshes the Tower live. The Wall caption shows **DEV**. For scheduler changes, restart the app with `pnpm os:restart:noticeos`. UI and Worker edits refresh on save. `os:update` stops without changing anything while the app runs live source.
+
+If the database is ahead of the previous image, [select a matching release](https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/README.md#follow-a-checkout-during-local-development) before returning to a prepared image.
 
 ## Verify
 
@@ -172,7 +174,7 @@ The app mounts the checkout read-only and refreshes the Tower live. The Wall cap
 - `pnpm os:apply` reports that starting a service failed: the message shows whether the stack returned to its earlier settings. Fix `installation.env` with Docker's output and `pnpm os:logs -- <service>`, then apply again.
 - `os:update` or `os:setup` reports that the published image "was not built from this checkout's source": nothing was changed. Add `-- --build` to build it here.
 - `os:update` stops on changed source, declarations or image labels: the stack changed between preparing and applying the plan. Run `pnpm os:status`, then update again.
-- The development app stops after a pull: the checkout's packages changed since its image was built, and `pnpm os:logs -- noticeos` shows this. Run `pnpm os:dev`; it builds a matching image and moves the app onto it.
+- If the development app stops after a pull, [check the database and the app log](/operate/troubleshooting#development-after-a-pull) before retrying `pnpm os:dev`. Keep any [retained lock and journal](/operate/troubleshooting#retained-development-lock).
 - `os:restart` or `os:update` names a service that is not healthy: `pnpm os:logs -- <service>` shows why.
 
 More symptoms are in [Troubleshooting](/operate/troubleshooting). The full guide, including the backup worker and running report scripts inside the container, is on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/deploy/compose/README.md.
