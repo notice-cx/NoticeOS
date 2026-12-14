@@ -37,9 +37,21 @@ PostgreSQL uses the port two above it.
 3. Choose “Load day 7” and “Load day 28”. Notice sums sample daily visits,
    compares them with the previous 28 days and records the result in the
    demo’s Ntasks. This comparison does not establish causation.
-4. Choose “Reset demo”, then “Reset now”. Both example pages and the private
+4. On “Today”, expand “Weekly review”. Choose “Put first”, read what
+   moves later, then choose “Update draft” and “Undo”. The draft lasts
+   for the current visit and does not authorize releases.
+5. In “Activity”, expand “Try a separate release”. Break Directions to
+   see a verified restoration. Fail the recovery check to see when work
+   must stop. Compare first saves to see an uncertain result. These tests
+   use separate temporary files and leave the map test unchanged.
+6. Choose “Reset demo”, then “Reset now”. Both example pages and the private
    task board start over. Either product can go first. Control+C stops the
    app and discards the temporary database.
+
+To inspect a repair, choose “Check first” in Pinwell, or choose “Show me
+first” during a repair. Preview the checked guide, then choose “Use this
+guide”. “Agent and cost” in “Activity” shows the latest attempt and model
+usage when reported. The demo has no price for the local model.
 
 “Pause agents”, “Pause Pinwell” and “Withdraw permission” stop an unfinished
 repair. After resuming, allow a new attempt. If Ntasks could not confirm a

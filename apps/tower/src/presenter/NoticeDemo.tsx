@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CirclePause, Clock3, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WeeklyReview } from "@/routes/home/WeeklyReview";
 import { dismissBootSplash } from "@/lib/boot-splash";
 import trail from "../trail.webp";
 import pinwell from "../pinwell.webp";
 
 type Product = { id: string; name: string; prefix: string };
 type Snapshot = {
+  visit: string; example: { scenario: string; summary: string; next: string } | null;
   visitor?: boolean; revision: string; assets: Product[];
   stage: "ask" | "held" | "running" | "early" | "complete";
   result: null | { total: number; days: number; change: number; target: number; verdict: "early" | "met" | "missed" };
   fixed: boolean; allowed: boolean; paused: boolean; pinwellPaused: boolean;
   pinwellTask: string | null; trailTask: string | null; model: string | null;
+  reviewFirst: boolean; suggestion: "capture" | null; attempts: number;
+  lastRun: { milliseconds: number; usage: { input: number; output: number } | null } | null;
   working: string | null; issue: string | null; receipt: unknown;
 };
 type Work = { id: string; title: string; description: string; status: string; acceptance: string; comments: string[] };
@@ -135,7 +139,7 @@ export function NoticeDemo() {
     under ? "Visits rose " + result?.change + "%, short of the 10% goal" : "Visits reached the goal";
   const why = ask ? "Visits fell from 8,000 to 6,000 after the redesign. Try the old layout for 28 days to see if visits recover to 6,600." :
     stage === "held" ? "Hikers still see directions first. No change has been made." :
-    stage === "running" ? "Hikers now see the route before they read the directions. Notice will compare the next 28 days with the previous 6,000 visits." :
+    stage === "running" ? "Hikers now see the route before they read the directions. Notice will check visits after one week and again after four weeks." :
     stage === "early" ? "The first week brought " + number(result!.total) + " visits, " + change + " against the previous weekly average. It’s too early to judge." :
     "The test ended with " + number(result!.total) + " visits. " + (under ?
       "That’s " + number(result!.target - result!.total) + " short of the goal. Check which routes lost visitors before expanding." :
@@ -163,19 +167,34 @@ export function NoticeDemo() {
       {working === "approve" && <p role="status">Creating the task and checking the trail page…</p>}
     </div>
   </section>;
+  const pinStatus = fixed ? "Help link fixed" : pinwellPaused ? "Repair paused" : s.suggestion ? "Ready for review" :
+    working === "repair" ? (s.reviewFirst ? "Checking the guide" : "Repairing help link") : s.pinwellTask ? "Repair on hold" : "Watching signups";
+  const intervention = <>
+    {s.allowed && button("reviewFirst", "Show me first", true, pending || paused || pinwellPaused)}
+    {s.allowed && button("revoke", "Withdraw permission", true, pending)}
+    {!fixed && button(pinwellPaused ? "resumePinwell" : "pausePinwell", pinwellPaused ? "Resume Pinwell" : "Pause Pinwell", true, pending)}
+  </>;
+  const progress = working === "repair" && <p role="status">
+    {s.receipt ? "Recording the result in Ntasks…" : paused || pinwellPaused || (!s.allowed && !s.reviewFirst) ?
+      "Stopping the repair…" : s.reviewFirst ? "Checking the guides. The page will stay unchanged." : "The agent is checking the available guides…"}
+  </p>;
   const repair = <section className="nd-repair">
     <div className="nd-mark"><span>{fixed ? "Verified" : "Help center"}</span> Pinwell</div>
-    <h2>{fixed ? "The browser guide opens again" : "Fix a broken help link?"}</h2>
+    <h2>{fixed ? "The browser guide opens again" : s.suggestion ? "Use “Save from the web”?" : "Fix a broken help link?"}</h2>
     <p>{fixed ? "The agent replaced the missing link and opened the correct guide. The signup test stayed untouched." :
+      s.suggestion ? "The agent opened the guide and checked the instructions. The original link is still in place." :
       "Researchers get a missing page when they try to learn how to save a paper. Allow the agent to change this link once. The signup form stays as it is."}</p>
     {isPresenter && <>
       <div className="nd-actions">
         {!fixed && !s.model && <span>Local agent unavailable. No repair can run.</span>}
-        {!fixed && s.model && !s.allowed && button("repair", "Allow one repair", false, disabled || paused || pinwellPaused)}
-        {s.allowed && button("revoke", "Withdraw permission", true, pending)}
-        {!fixed && button(pinwellPaused ? "resumePinwell" : "pausePinwell", pinwellPaused ? "Resume Pinwell" : "Pause Pinwell", true, pending)}
+        {!fixed && s.model && !working && <>
+          {button("repair", s.suggestion ? "Use this guide" : "Allow one repair", false, disabled || paused || pinwellPaused)}
+          {s.suggestion ? <PageLink path="guide/capture">Preview guide</PageLink> :
+            button("inspect", "Check first", true, disabled || paused || pinwellPaused)}
+        </>}
+        {intervention}
       </div>
-      {working === "repair" && <p role="status">{fixed ? "Recording the repair in Ntasks…" : "The agent is checking the available guides…"}</p>}
+      {progress}
       <div className="nd-actions"><PageLink path="pinwell">Open Pinwell help</PageLink>
         {fixed && <PageLink path="pinwell-before">Original broken link</PageLink>}
       </div>
@@ -186,7 +205,7 @@ export function NoticeDemo() {
     { to: "trail", photo: trail, name: "Trail Notes", note: "Hiking routes",
       status: ask ? "Needs your decision" : stage === "held" ? "On hold" : outcome ? "Result ready" : "Measuring visits" },
     { to: "pinwell", photo: pinwell, name: "Pinwell", note: "Research library",
-      status: fixed ? "Help link fixed" : working === "repair" ? "Repairing help link" : "Watching signups" },
+      status: pinStatus },
   ] as const;
   const rows = portfolio.map(({to, name, note, photo, status}) =>
     <button className="nd-row" key={to} aria-label={name + " · " + status} onClick={() => go(to)}>
@@ -217,21 +236,39 @@ export function NoticeDemo() {
           {paused ? <Play size={16}/> : <CirclePause size={16}/>}{paused ? "Resume agents" : "Pause agents"}</button>}
       </div>
       {message}
-      {paused && <p className="nd-error" role="status">All agents are paused.</p>}
+      {paused && <p className="nd-error" role="status">{working ? "Pause requested. Finishing the current step." : "Agents are paused. Resume to allow new work."}</p>}
       {s.issue && <div className="nd-error" role="status">{s.issue} {!!s.receipt && button("sync", "Retry Ntasks", true, !!working || paused || pending)}</div>}
       {view === "today" && <>
         {story}
         <h3>Your products</h3>{rows}
         <button className="nd-all" onClick={() => go("products")}>All {s.assets.length} products <ArrowRight size={16}/></button>
       </>}
+      <div className="mt-6" hidden={view !== "today"}>
+        <WeeklyReview key={s.visit} nowMs={Date.now()} readOnly={!isPresenter} ideas={[
+          { id: "routes", product: "Trail Notes", title: "Find the routes losing the most visitors",
+            reason: "Compare traffic by route before changing another page.", revisit: "Revisit if the decline continues." },
+          { id: "search", product: "Pinwell", title: "Find searches that return no papers",
+            reason: "Check what researchers are trying to find without changing the signup test.", revisit: "Revisit if more researchers report missing papers." },
+        ]} results={[
+          ...(result ? [{ id: "visits", product: "Trail Notes", verdict: result.verdict === "early" ? "pending" as const : result.verdict,
+            detail: number(result.total) + " sample visits after " + result.days + " days." }] : []),
+          { id: "signup", product: "Pinwell", verdict: "pending", detail: "One week of signup data is in." },
+        ]} />
+      </div>
       {view === "products" && <>{rows}{s.assets.filter(a => !["pw","tn"].includes(a.prefix)).map(a =>
         <div key={a.id} className="nd-row"><span className="nd-initial">{a.name[0]}</span><strong>{a.name}</strong><span className="nd-status">No decisions</span></div>)}</>}
       {view === "trail" && <>
         {story}
         <section className="nd-repair">
-          <h3>Why the map?</h3>
-          <p>After the redesign, hikers have to scroll past directions to see the route. Visits fell by a quarter over 28 days. The timing suggests a possible cause, but it doesn’t prove one.</p>
-          <p>Holding off keeps directions first. Approval changes only the example trail page. The goal is 600 more visits over 28 days.</p>
+          {ask || stage === "held" ? <>
+            <h3>Why the map?</h3>
+            <p>After the redesign, hikers have to scroll past directions to see the route. Visits fell by a quarter over 28 days. The timing suggests a possible cause, but it doesn’t prove one.</p>
+            <p>Holding off keeps directions first. Approval changes only the example trail page. The goal is 600 more visits over 28 days.</p>
+          </> : <>
+            <h3>{outcome ? "How to read the result" : "What Notice is measuring"}</h3>
+            <p>These routes had 6,000 visits in the 28 days before the map moved{stage === "early" && ", an average of 1,500 a week"}. The goal {outcome ? "was" : "is"} {number(result?.target ?? 6600)} visits in the next 28 days.</p>
+            <p>Comparing visits before and after the move can’t tell us how much of the change the map caused.</p>
+          </>}
           {links}
           {trailWork}
         </section>
@@ -240,11 +277,37 @@ export function NoticeDemo() {
       {view === "activity" && <>
         <section className="nd-repair"><h2>Trail Notes</h2><p>{first}</p>{trailWork}
           <button className="nd-all" onClick={() => go("trail")}>Review Trail Notes <ArrowRight size={16}/></button>
+          {isPresenter && <details className="nd-record">
+            <summary>Try a separate release</summary>
+            <p>Try moving Save above Directions on a copy of a trail page. The map test stays as it is.</p>
+            <div className="nd-actions">
+              {button("broken", "Break Directions", true, disabled || paused)}
+              {button("failed-recovery", "Fail the recovery check", true, disabled || paused)}
+              {button("uncertain", "Compare first saves", true, disabled || paused)}
+            </div>
+            {s.example && <div role="status">
+              <p>{s.example.scenario === "uncertain" ?
+                "Of 3,000 visitors in each group, 300 saved a route on the original page and 330 on the new page." :
+                "Directions failed twice. Notice restored the previous page and tested the link again."}</p>
+              <h3>{s.example.summary}</h3><p>{s.example.next}</p>
+            </div>}
+          </details>}
         </section>
         <section className="nd-repair"><h2>Pinwell</h2>
-          <p>{fixed ? <><Check size={16}/> Help link verified</> : working === "repair" ? "Checking the browser guide…" :
-            pinwellPaused ? "Agent paused" : "Waiting for four weeks of signup data."}</p>
-          {s.model && <p>Local agent · {s.model}</p>}{pinWork}
+          <p className="flex items-center gap-2">{fixed ? <><Check aria-hidden size={16}/> Help link verified</> : pinStatus}</p>
+          {progress}
+          {isPresenter && <>
+            <p>{fixed ? "The new guide opens. The signup test continues." : s.suggestion ?
+              "The guide opens. Review it before replacing the broken link." : s.pinwellTask || working === "repair" ?
+              "The browser guide is missing. Only its help link can change." : "The signup test needs three more weeks. A broken help link can be fixed separately."}</p>
+            {!fixed && <div className="nd-actions">{intervention}</div>}
+            {s.model && <details className="nd-record">
+              <summary>Agent and cost <span>Runs in Notice</span></summary>
+              <p>{s.model} · Local model · Cost unknown</p>
+              {s.lastRun && <p>{s.attempts === 1 ? "1 attempt" : number(s.attempts) + " attempts"} · Last attempt took {(s.lastRun.milliseconds / 1000).toFixed(1)} seconds. {s.lastRun.usage ?
+                number(s.lastRun.usage.input) + " input tokens and " + number(s.lastRun.usage.output) + " output tokens." : "Usage unavailable."}</p>}
+            </details>}
+          </>}{pinWork}
           <button className="nd-all" onClick={() => go("pinwell")}>Review Pinwell <ArrowRight size={16}/></button>
         </section>
       </>}

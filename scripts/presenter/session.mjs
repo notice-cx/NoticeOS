@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { evaluate, visits } from './observations.mjs';
+import { rehearseImpact } from '../trail-notes-impact.mjs';
 import { products, guides } from './products.mjs';
 
 export class Conflict extends Error {}
-const control = new Set(['pause', 'resume', 'pausePinwell', 'resumePinwell', 'revoke']);
+const control = new Set(['pause', 'resume', 'pausePinwell', 'resumePinwell', 'revoke', 'reviewFirst']);
 const stages = {
   hold: 'ask', reconsider: 'held', approve: 'ask', week: 'running', finish: 'early',
 };
@@ -11,8 +12,10 @@ const stages = {
 export function rehearsal(root, workspace, agent, changed = () => {}) {
   const copies = products(root);
   const state = {
+    visit: randomUUID(), example: null,
     revision: randomUUID(), assets: workspace.assets, stage: 'ask', result: null, trailTask: null, pinwellTask: null,
     paused: false, pinwellPaused: false, allowed: false, fixed: false, model: agent?.name ?? null,
+    reviewFirst: false, suggestion: null, attempts: 0, lastRun: null,
     working: null, issue: null, receipt: null,
   };
   let flight = null, job;
@@ -31,7 +34,7 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
     // resumes while an earlier model call or task handoff is finishing.
     const check = () => {
       signal.throwIfAborted();
-      requireState(!state.paused && (action !== 'repair' || (state.allowed && !state.pinwellPaused)));
+      requireState(!state.paused && (action !== 'repair' || ((state.allowed || state.reviewFirst) && !state.pinwellPaused)));
     };
     if (action === 'sync') {
       const { id, text, done } = state.receipt;
@@ -43,9 +46,26 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
         'People saving a paper from their browser reach a missing guide. Only replace that help link.',
         'The new guide opens and explains how to save from a browser.');
       check();
-      const candidate = await agent.choose(guides.map(({ id, title }) => ({ id, title })), signal);
+      let candidate = state.suggestion;
+      if (!candidate) {
+        const started = performance.now();
+        state.attempts++;
+        let usage = null;
+        try {
+          const id = await agent.choose(guides.map(({ id, title }) => ({ id, title })), signal, counts => { usage = counts; });
+          check();
+          candidate = copies.verifyGuide(id);
+        } finally {
+          state.lastRun = { milliseconds: Math.round(performance.now() - started), usage };
+        }
+      }
       check();
-      copies.repair(candidate);
+      if (state.reviewFirst) {
+        state.suggestion = candidate;
+        return record(state.pinwellTask, 'Checked the replacement guide. Waiting for approval. The original link is unchanged.', false);
+      }
+      try { copies.repair(candidate); }
+      finally { state.suggestion = null; }
       state.fixed = true;
       state.allowed = false;
       return record(state.pinwellTask, 'Replaced the broken help link. The original returned 404. The new guide returned 200 and describes saving papers from the browser. No signup pages changed.', true);
@@ -71,14 +91,20 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
   function act(action, version) {
     requireState(version === state.revision);
     if (control.has(action)) {
-      if (action === 'revoke') {
+      if (action === 'reviewFirst') {
+        requireState(state.working === 'repair' && state.allowed && !state.fixed && !flight?.signal.aborted);
+        state.allowed = false;
+        state.reviewFirst = true;
+      } else if (action === 'revoke') {
         requireState(state.allowed);
         state.allowed = false;
       } else if (action.endsWith('Pinwell')) {
         state.pinwellPaused = action.startsWith('pause');
       } else state.paused = action === 'pause';
-      if (action === 'pause' || (state.working === 'repair' && !state.allowed) ||
-          (state.working === 'repair' && state.pinwellPaused)) flight?.abort();
+      if (action === 'pause' || action === 'revoke' || (state.working === 'repair' && state.pinwellPaused)) {
+        state.allowed = false;
+        flight?.abort();
+      }
       refresh();
       return;
     }
@@ -91,9 +117,19 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
       return;
     }
     requireState(!state.paused);
-    if (action === 'repair') {
-      requireState(agent && !state.pinwellPaused && !state.fixed);
-      state.allowed = true;
+    if (action === 'broken' || action === 'uncertain' || action === 'failed-recovery') {
+      // This comparison owns a separate disposable release. It cannot modify
+      // the map test, its measurement window or a customer's site.
+      const { result } = rehearseImpact(action);
+      state.example = { scenario: action, summary: result.summary, next: result.next };
+      refresh();
+      return;
+    }
+    if (action === 'repair' || action === 'inspect') {
+      requireState(agent && !state.pinwellPaused && !state.fixed && !(action === 'inspect' && state.suggestion));
+      state.reviewFirst = action === 'inspect';
+      state.allowed = !state.reviewFirst;
+      action = 'repair';
     } else if (action === 'sync') requireState(state.receipt);
     else requireState(Object.hasOwn(stages, action) && stages[action] === state.stage);
 
@@ -110,6 +146,7 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
     }).finally(() => {
       flight = null;
       state.working = null;
+      state.reviewFirst = false;
       state.allowed = false;
       refresh();
     });
