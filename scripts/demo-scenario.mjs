@@ -53,6 +53,13 @@ export const DEMO_ASSETS = Object.freeze([
     { id: 'freshrows.example', name: 'Fresh Rows', prefix: 'fr', days: 24, sessions: null, revenue: null, revenueFamily: null, cost: 6000, event: 'completed_checks', senseOnly: true },
     { id: 'noticeos', name: 'NoticeOS', prefix: 'no', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 21000, event: null, isOs: true, senseOnly: true },
 ]);
+/** Shared by the public catalog, installation and the sample report builder. */
+export const HOSTED_DEMO_ASSETS = Object.freeze(['tn', 'pw'].map(prefix => {
+    const asset = DEMO_ASSETS.find(item => item.prefix === prefix && !item.isOs);
+    if (!asset)
+        throw new Error("Missing hosted demo product.");
+    return asset;
+}));
 /** The outdoor guide's slide: search visibility lost over its last
  * `DEMO_SLIDE_DAYS` days, to `1 − DEMO_SLIDE_DEPTH` of its level, and the
  * redesign `DEMO_REDESIGN_AGE` days before the reference day cost a further
@@ -458,7 +465,7 @@ export function demoCodebaseEnvelope(seed, asset, referenceDate, date) {
     };
 }
 /** All identities, times, traffic and money originate in this manifest. */
-export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC' }) {
+export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC', portfolio }) {
     if (typeof seed !== 'string' || seed.length < 1 || seed.length > 128)
         throw new Error('Name an explicit demo seed.');
     if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(cutoff) || !Number.isFinite(Date.parse(cutoff)) || new Date(cutoff).toISOString() !== cutoff)
@@ -472,9 +479,15 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC' }
     // The readable accounting anchor predates the repair baseline and launch. Its
     // genuine costs remain in every month in which it actually existed.
     const referencePeriod = shiftDemoMonth(shiftDemoDay(referenceDate, -70).slice(0, 7), -1);
-    const identity = createHash('sha256').update(JSON.stringify({ seed, cutoff, release, timeZone, version: SCENARIO_VERSION })).digest('hex');
+    const identity = createHash('sha256').update(JSON.stringify({ seed, cutoff, release, timeZone, portfolio, version: SCENARIO_VERSION })).digest('hex');
     const workspaceId = `${identity.slice(0, 8)}-${identity.slice(8, 12)}-4${identity.slice(13, 16)}-8${identity.slice(17, 20)}-${identity.slice(20, 32)}`;
-    const assets = DEMO_ASSETS.map(a => ({ ...a, id: a.isOs ? `os-${identity.slice(32, 48)}` : a.id, createdAt: `${shiftDemoDay(referenceDate, -a.days)}T00:00:00.000Z`, domain: a.isOs ? null : a.id, status: a.days === 24 ? 'baselining' : 'live' }));
+    const templates = DEMO_ASSETS.map(a => ({ ...a, id: a.isOs ? `os-${identity.slice(32, 48)}` : a.id, createdAt: `${shiftDemoDay(referenceDate, -a.days)}T00:00:00.000Z`, domain: a.isOs ? null : a.id, status: a.days === 24 ? 'baselining' : 'live' }));
+    // Limit the source rows before computing observations, reports and accounts.
+    // The system record supplies health and shared costs, never a third product.
+    const site = (prefix) => templates.find(asset => asset.prefix === prefix);
+    const assets = portfolio === 'hosted'
+        ? [...HOSTED_DEMO_ASSETS.map(product => site(product.prefix)), ...templates.filter(asset => asset.isOs)]
+        : templates;
     const daily = [];
     for (const asset of assets.filter(a => !a.isOs)) {
         const rows = [];
@@ -633,8 +646,11 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC' }
         for (const date of dates)
             codebaseRuns.push({ asset: asset.id, date, receivedAt: demoCodebaseTimes(seed, asset, date).receivedAt });
     }
-    const taskFacts = generateDemoTaskFacts({ assets, seed, referenceDate, cutoff });
-    const site = (prefix) => assets.find(asset => asset.prefix === prefix);
+    // Story identifiers come from the complete fixture. Only selected products
+    // contribute projects or task history to this particular workspace.
+    const taskFacts = generateDemoTaskFacts({ assets: templates, seed, referenceDate, cutoff });
+    const selected = new Set(assets.map(asset => asset.id));
+    const belongs = (row) => selected.has(row.asset);
     const day = (offset, time) => `${shiftDemoDay(referenceDate, offset)}T${time}.000Z`;
     const stories = {
         repair: { asset: site('lb').id, findingDate: shiftDemoDay(referenceDate, -60), ref: taskFacts.storyIds.repair, readbackTaskId: taskFacts.storyIds.readback, annotationAt: day(-42, '12:00:00'), registeredAt: day(-42, '00:00:00'), baselineStart: shiftDemoDay(referenceDate, -70), baselineEnd: shiftDemoDay(referenceDate, -43), checkAt: day(-14, '23:59:00'), watchId: 'demo-navigation-repair' },
@@ -659,7 +675,7 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC' }
     // Pinwell's cleanup deploy removed the packages its library swap left behind;
     // the next weekly report reads them gone.
     const dependencyCleanup = { asset: site('pw').id, annotationAt: day(DEMO_DEPENDENCY_CLEANUP_AGE, '16:00:00') };
-    return { manifest: { synthetic: true, scenarioVersion: SCENARIO_VERSION, seed, cutoff, release, timeZone, providerTimeZone: timeZone, referenceDate, referencePeriod, workspaceId, identities: assets.map(({ id, prefix, name, createdAt }) => ({ id, prefix, name, createdAt })), taskProjects: taskFacts.projects, adSites, subscriptionSites, stories, ship, slide, dip, fix, reportGap, dependencyCleanup }, assets, daily, ledger, adRevenue, subscriptionDays, pulses, codebaseRuns, tasks: taskFacts.tasks };
+    return { manifest: { synthetic: true, scenarioVersion: SCENARIO_VERSION, seed, cutoff, release, timeZone, ...(portfolio && { portfolio }), providerTimeZone: timeZone, referenceDate, referencePeriod, workspaceId, identities: assets.map(({ id, prefix, name, createdAt }) => ({ id, prefix, name, createdAt })), taskProjects: taskFacts.projects.filter(belongs), adSites, subscriptionSites, stories, ship, slide, dip, fix, reportGap, dependencyCleanup }, assets, daily, ledger, adRevenue, subscriptionDays, pulses, codebaseRuns, tasks: taskFacts.tasks.filter(belongs) };
 }
 /** A day's counts as each source reports them. */
 export function demoSourceValues(row, integration) {

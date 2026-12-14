@@ -47,7 +47,7 @@ for (const mode of ['fresh', 'shared', 'claimed']) {
       assert.throws(prepare);
       assert.throws(() => seedFreshPreview(cluster, randomUUID()));
       assert.equal(cluster.text(`SELECT count(*) FROM noticeos.assets WHERE workspace_id='${demo}'`).trim(),
-        mode === 'claimed' ? '0' : '5');
+        mode === 'claimed' ? '0' : '2');
       assert.equal(cluster.text(`SELECT count(*) FROM noticeos_identity.auth_member WHERE organization_id='${demo}'`).trim(), '0');
       assert.equal(cluster.text('SELECT count(*) FROM noticeos_identity.platform_enrollment').trim(), '0');
     } finally {

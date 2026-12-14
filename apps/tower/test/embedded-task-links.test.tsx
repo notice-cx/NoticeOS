@@ -36,6 +36,7 @@ it.each([
 
 const now = Date.parse("2026-10-16T12:00:00Z");
 const trail = "trailnotes.example";
+const pinwell = "pinwell.example";
 const request = (path: string) => new URL(path, location.origin);
 
 it("runs the real sample decision page without sending requests or selecting a signed-in task workspace", async () => {
@@ -54,6 +55,12 @@ it("runs the real sample decision page without sending requests or selecting a s
   </BrowserRuntimeProvider>);
   try {
     expect(await screen.findByRole("heading", { level: 1, name: /Bluff Trail/ })).toBeVisible();
+    fireEvent.click(await screen.findByRole("radio", { name: /Keep directions first/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Undo" }))[0]!);
+    fireEvent(window, new Event("pagehide"));
+    expect((await work.api.task("tn-test", trail)).task.status).toBe("blocked");
+    expect(changed).not.toHaveBeenCalled();
     const option = await screen.findByRole("radio", { name: /Test the map first/ });
     fireEvent.click(option);
     expect(option).toHaveAttribute("aria-checked", "true");
@@ -69,6 +76,47 @@ it("runs the real sample decision page without sending requests or selecting a s
     work.reset();
     localStorage.removeItem("ntasks.workspace");
   }
+});
+
+it("keeps each product’s ongoing checks separate from the work an answer releases", async () => {
+  const work = createSampleWork(vi.fn(), now);
+  try {
+    const projects = await work.projects();
+    expect(projects.map(project => project.asset)).toEqual([trail, pinwell]);
+    expect(projects.flatMap(project => project.waiting.map(row => row.id))).toEqual(["tn-map1", "pw-help"]);
+    const active = (board: typeof projects) => board.flatMap(project => project.inProgress.map(row => row.id));
+    expect(active(projects)).toEqual(["tn-search", "pw-saves"]);
+    for (const project of projects) {
+      expect(project.counts).toMatchObject({ ready: 1, blocked: 1, waiting: 1, closedRecent: 3 });
+      expect(project.recentlyClosed.every(row => row.closedAt && Date.parse(row.closedAt) > now - 7 * 86_400_000)).toBe(true);
+    }
+    const { proposalVersion } = await work.api.task("pw-help", pinwell);
+    await work.api.choose("pw-help", pinwell, "a", undefined, { proposalVersion });
+    const resumed = createSampleWork(vi.fn(), now);
+    const updated = await resumed.projects();
+    expect(active(updated).sort()).toEqual(["pw-saves", "pw-test", "tn-search"]);
+    expect(updated[0]).toEqual(projects[0]);
+    expect(updated[1]!.waiting).toEqual([]);
+    resumed.reset();
+    await resumed.api.choose("pw-help", pinwell, "b", undefined, { proposalVersion });
+    const held = await resumed.projects();
+    expect(active(held)).toEqual(active(projects));
+    expect(held[1]!.deferred.map(row => row.id)).toEqual(["pw-test"]);
+  } finally { work.reset(); }
+});
+
+it("starts a fresh board when the saved visit includes retired projects", async () => {
+  const work = createSampleWork(vi.fn(), now);
+  try {
+    await work.api.comment("pw-help", pinwell, "From a previous visit");
+    const key = "notice:demo:tasks:1";
+    const previous = JSON.parse(sessionStorage.getItem(key)!);
+    previous.tasks.push({ ...previous.tasks[0], project: "retired.example", id: "old-visit" });
+    sessionStorage.setItem(key, JSON.stringify(previous));
+    const fresh = createSampleWork(vi.fn(), now);
+    expect((await fresh.api.task("pw-help", pinwell)).comments).toEqual([]);
+    expect((await fresh.projects()).map(project => project.asset)).toEqual([trail, pinwell]);
+  } finally { work.reset(); }
 });
 
 it("keeps epic containers on the board and out of actionable counts and lists", async () => {
@@ -117,6 +165,7 @@ it("keeps agent work, decisions and the embedded board together across a refresh
     expect(await api.workspaces()).toHaveLength(1);
     expect((await home()).waiting[0].id).toBe("tn-map1");
     const initial = await agents();
+    expect(initial).toMatchObject({ inHand: 2, blocked: 2, week: 6 });
     await expect(api.choose("tn-map1", trail, "a", undefined, { proposalVersion: "old" })).rejects.toThrow();
     expect(changed).not.toHaveBeenCalled();
     const proposal = await api.task("tn-map1", trail);
@@ -124,7 +173,7 @@ it("keeps agent work, decisions and the embedded board together across a refresh
     await expect(api.choose("tn-map1", trail, "b", undefined, { proposalVersion: proposal.proposalVersion })).rejects.toThrow(/already/);
     expect(changed).toHaveBeenCalledOnce();
     expect((await home()).waiting).toEqual([]);
-    expect((await home()).inProgress[0].id).toBe("tn-test");
+    expect((await home()).inProgress).toContainEqual(expect.objectContaining({ id: "tn-test" }));
     expect(await agents()).toMatchObject({ blocked: initial.blocked - 1, inHand: initial.inHand + 1 });
     const refreshed = createSampleWork(vi.fn(), now);
     expect((await refreshed.api.task("tn-map1", trail)).task.choice?.option).toBe("a");
@@ -135,7 +184,7 @@ it("keeps agent work, decisions and the embedded board together across a refresh
     const body = { project: trail, option: "b", proposalVersion: proposal.proposalVersion };
     expect((await work.request(path, { method: "POST", body: JSON.stringify({ ...body, projectId: "other" }) }))?.ok).toBe(false);
     expect((await work.request(path, { method: "POST", body: JSON.stringify(body) }))?.ok).toBe(true);
-    expect((await home()).inProgress).toEqual([]);
+    expect((await home()).inProgress).toEqual([expect.objectContaining({ id: "tn-search" })]);
     expect((await home()).deferred[0].id).toBe("tn-test");
     expect(await work.request(request("/api/session"))).toBeUndefined();
   } finally { work.reset(); }

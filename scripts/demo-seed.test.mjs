@@ -243,6 +243,25 @@ test('the seed stores every codebase report as revision 1 and the codebase flags
   assert.ok(executed.some(({ sql, args }) => sql.includes('INSERT INTO noticeos.annotations') && sql.includes("'deploy'") && args[0] === facts.manifest.workspaceId && args[1] === facts.manifest.dependencyCleanup.asset && args[2] === facts.manifest.dependencyCleanup.annotationAt));
 });
 
+test('hosted reports, money and task history use the same two products', () => {
+  const full = scenario();
+  const hosted = generateDemoScenario({ ...full.manifest, portfolio: 'hosted' });
+  assert.notEqual(hosted.manifest.workspaceId, full.manifest.workspaceId);
+  const products = hosted.assets.filter(asset => !asset.isOs).map(asset => asset.id);
+  assert.deepEqual(products, ['trailnotes.example', 'pinwell.example']);
+  const system = hosted.assets.find(asset => asset.isOs);
+  assert.ok(system);
+  const allowed = new Set([...products, system.id]);
+  for (const rows of [hosted.daily, hosted.ledger, hosted.adRevenue, hosted.subscriptionDays,
+    hosted.pulses, hosted.codebaseRuns, hosted.manifest.taskProjects, hosted.tasks]) {
+    assert.ok(rows.every(row => allowed.has(row.asset)));
+  }
+  for (const id of products) {
+    assert.ok(hosted.daily.some(row => row.asset === id));
+    assert.ok(hosted.ledger.some(row => row.asset === id && row.kind === 'revenue'));
+  }
+});
+
 test('facts changed independently of the manifest refuse before any database query', async () => {
   const facts = scenario(); facts.daily[0].sessions++;
   let queried = false;

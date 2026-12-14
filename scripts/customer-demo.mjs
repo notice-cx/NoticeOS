@@ -3,12 +3,21 @@ import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { openIdentityDatabase } from '../packages/postgres/src/identity-engine.mjs';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
-import { DEMO_ASSETS } from './demo-scenario.mjs';
+import { HOSTED_DEMO_ASSETS } from './demo-scenario.mjs';
 import { cloudDocument, visitorLimit } from './demo-visitor.mjs';
 import { customerAddress } from './identity-protocol.mjs';
 import { ALL_SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 
-const catalog = DEMO_ASSETS.filter(item => !item.isOs).map(({ id, name, prefix }) => ({ id, name, prefix }));
+const catalog = HOSTED_DEMO_ASSETS.map(({ id, name, prefix }) => ({ id, name, prefix }));
+// Earlier installations keep this exact seed. Use it only to verify the
+// existing database, never for routes, icons or the response to a visitor.
+const originalSeed = [
+  { id: 'lightbrief.example', name: 'Light Brief' },
+  { id: 'pinwell.example', name: 'Pinwell' },
+  { id: 'weeknightpantry.example', name: 'Weeknight Pantry' },
+  { id: 'trailnotes.example', name: 'Trail Notes' },
+  { id: 'freshrows.example', name: 'Fresh Rows' },
+];
 const favicons = new Set(catalog.map(({ id }) => `/demo/favicons/${id}.svg`));
 const reports = '/assets/sample-reports.json';
 const redirects = new Map([
@@ -123,17 +132,18 @@ export async function openCustomerDemo(operating, trustedOrigin, localTowerOrigi
   await verifyAddresses(operating, trustedOrigin, localTowerOrigin);
   const store = openWorkspaceStore(operating.address, { workspaceId, maxConnections: 1 });
   const limit = visitorLimit({ previewOnly: operating.previewOnly });
-  // Check lifecycle and the complete public catalog on each read. Never
+  // Check lifecycle and the complete seed on each read. Never
   // serialize database rows, customer labels or a rehearsal's private state.
   async function read() {
     const rows = await store.read(tx => tx.query(`
-      SELECT a.asset_id, a.display_name, a.status
+      SELECT a.asset_id, a.display_name, a.status, a.is_os
       FROM noticeos.assets a JOIN noticeos.workspaces w USING (workspace_id)
       WHERE w.workspace_id=$1 AND w.slug='demo' AND w.status='active'
         AND (NOT $3::boolean OR noticeos.only_workspace()=w.workspace_id)
-      ORDER BY a.list_position, a.asset_id LIMIT $2`, [workspaceId, catalog.length + 1, operating.previewOnly === true]));
-    if (rows.length !== catalog.length || rows.some((row, index) => row.status !== 'live'
-        || row.asset_id !== catalog[index].id || row.display_name !== catalog[index].name)) throw unavailable();
+      ORDER BY a.list_position, a.asset_id LIMIT $2`, [workspaceId, originalSeed.length + 1, operating.previewOnly === true]));
+    const seed = rows.length === catalog.length ? catalog : originalSeed;
+    if (rows.length !== seed.length || rows.some((row, index) => row.status !== 'live' || row.is_os
+        || row.asset_id !== seed[index].id || row.display_name !== seed[index].name)) throw unavailable();
   }
   try { await read(); }
   catch (error) { await store.close(); throw error; }

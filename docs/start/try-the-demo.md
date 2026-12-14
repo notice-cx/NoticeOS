@@ -12,7 +12,7 @@ On **Home**, open a decision. Read the proposal in **Tasks** and choose an answe
 - [Trail Notes](https://cloud.notice.cx/demo/tasks/tn-map1?project=trailnotes.example) asks whether hikers should see the map before the directions. Try the new order or keep the directions first.
 - [Pinwell](https://cloud.notice.cx/demo/tasks/pw-help?project=pinwell.example) has a broken help link. Decide whether to replace it with a new guide.
 
-Open [Agents](https://cloud.notice.cx/demo/agents) to see which work can proceed and which decisions still block an agent. Explore [all five products](https://cloud.notice.cx/demo/assets) to check their reports. Choose **Reset demo** and then **Reset now** to try another answer.
+Open [Agents](https://cloud.notice.cx/demo/agents) to see which work can proceed and which decisions still block an agent. Explore [both products](https://cloud.notice.cx/demo/assets) to check their reports. Choose **Reset demo** and then **Reset now** to try another answer.
 
 The demo-only welcome page opens the examples directly. On a host that also serves customer workspaces, sign in from the home page to work on your own products. The public demo stays separate.
 

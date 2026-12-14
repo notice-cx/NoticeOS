@@ -50,6 +50,8 @@ export function createDemoCalendar(input) {
             for (let offset = -1; offset <= 2; offset++) {
                 const date = shiftDemoDay(today, offset), weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
                 for (const slot of WEEK.filter(entry => entry.days.includes(weekday))) {
+                    if (slot.site && !names.has(slot.site))
+                        continue;
                     const title = slot.site ? `${names.get(slot.site) ?? refuse()} ${slot.title}` : slot.title;
                     candidates.push(meeting(title, Date.parse(`${date}T${slot.start}:00.000Z`), slot.minutes));
                 }
