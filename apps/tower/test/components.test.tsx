@@ -3675,6 +3675,29 @@ describe("phone mode — the tab strip scrolls, the page does not", () => {
     </MemoryRouter>
   );
 
+  it("keeps a scrolled count and status with their label without losing the tab name", () => {
+    render(strip("/assets/a/sources", SEVEN.map(tab =>
+      tab.key === "tasks" ? { ...tab, count: 2, glyph: <i aria-hidden>!</i> } : tab,
+    )));
+    const list = screen.getByRole("tablist");
+    const task = screen.getByRole("tab", { name: /^tasks\s*2$/ });
+    const label = within(task).getByText("tasks");
+    const count = within(task).getByText("2");
+    Object.defineProperties(list, { clientWidth: { value: 250 }, scrollWidth: { value: 700 } });
+    Object.defineProperties(label, { offsetLeft: { value: 312 }, offsetWidth: { value: 42 } });
+    Object.defineProperties(count.parentElement!, { offsetLeft: { value: 362 }, offsetWidth: { value: 40 } });
+
+    fireEvent.scroll(list, { target: { scrollLeft: 354 } });
+    expect(count).not.toBeVisible();
+    expect(within(task).getByText("!")).not.toBeVisible();
+    expect(task).toHaveAccessibleName(/^tasks\s*2$/);
+    fireEvent.scroll(list, { target: { scrollLeft: 300 } });
+    expect(count).toBeVisible();
+    expect(within(task).getByText("!")).toBeVisible();
+    fireEvent.scroll(list, { target: { scrollLeft: 140 } });
+    expect(count).not.toBeVisible();
+  });
+
   it("keeps the selected tab visible when the workspace narrows without navigation", () => {
     let resize: (() => void) | undefined;
     vi.stubGlobal("ResizeObserver", class {
