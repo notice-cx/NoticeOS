@@ -25,7 +25,7 @@ import { watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFi
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
-import { betsFact, daysUntil } from "@/routes/asset-detail/shared";
+import { betsFact, openCheck } from "@/routes/asset-detail/shared";
 import { ExecutiveFindingsList } from "@/components/ExecutiveFindingsList";
 import { AnalysisEvidence, RecommendationReview, useRecommendationAssessor, useRecommendationValidity } from "@/components/AnalysisEvidence";
 import { findingBasis } from "@shared/recommendation-validity";
@@ -189,7 +189,7 @@ export function OverviewTab({
       ) : null}
 
       {/* The verdict line: three facts joined by dots under the header's
-          verdict word, money, alerts, bets, each from the read this tab
+          verdict word, money, alerts, outcome checks, each from the read this tab
           already makes. Never a sentence. */}
       <VerdictLine money={money} moneyPeriod={moneyPeriod} alerts={alerts} watches={data.watches} nowMs={nowMs} />
 
@@ -239,7 +239,7 @@ export function OverviewTab({
       </div>
 
       <div className="grid gap-5 @3xl:grid-cols-2 [&>*]:min-w-0">
-        <Bets watches={data.watches} handoffs={data.handoffTasks} assetId={data.asset.id} nowMs={nowMs} />
+        <OutcomeChecks watches={data.watches} handoffs={data.handoffTasks} assetId={data.asset.id} nowMs={nowMs} />
         <SearchMovers trends={data.executive?.searchQueries ?? null} assetId={data.asset.id} />
       </div>
 
@@ -328,15 +328,8 @@ function VerdictLine({
   );
 }
 
-// --- bets --------------------------------------------------------------------
-/**
- * The bets on this site: every pre-registered outcome check, open first, as
- * one row with its verdict chip, "verdict in N days" while it is being watched
- * and the evaluator's word once it closed (`WATCH_OUTCOME`). No dollars are
- * drawn until the ledger books a change's realized value. An opened row names
- * what it watches and, once closed, its readback task, as the Activity tab does.
- */
-function Bets({ watches, handoffs, assetId, nowMs }: {
+/** Open checks show the scheduled date. Only a closed check has a result. */
+function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
   watches: AssetDetailFor<"overview">["watches"];
   handoffs: AssetDetailFor<"overview">["handoffTasks"];
   assetId: string;
@@ -350,16 +343,16 @@ function Bets({ watches, handoffs, assetId, nowMs }: {
   ];
   return (
     <ListPanel
-      title="Bets"
-      count={watches.open.length > 0 ? `${watches.open.length} being watched` : undefined}
-      action={{ label: "Activity", to: assetTabPath(assetId, "activity") }}
-      empty="Nothing being watched yet"
+      title="Outcome checks"
+      count={watches.open.length > 0 ? `${watches.open.length} open` : undefined}
+      action={{ label: "Results", to: assetTabPath(assetId, "activity") }}
+      empty="No outcome checks yet"
     >
       {rows.map(({ watch, open }) => {
         const outcome = watch.outcome ? watchOutcome(watch.outcome) : null;
         const series = watchSeriesLabel(watch.metricIntegration, watch.metric);
         const scope = watch.scope ? ` · ${watchScopeText(watch.scope)}` : "";
-        const days = watch.nextCheckDate ? daysUntil(watch.nextCheckDate, nowMs) : null;
+        const check = open ? openCheck(watch, nowMs) : null;
         return (
           <ListRow
             key={watch.id}
@@ -368,10 +361,8 @@ function Bets({ watches, handoffs, assetId, nowMs }: {
             glyph={open ? "◦" : (outcome?.glyph ?? "?")}
             title={watch.note ?? `${series}${scope}`}
             caption={watch.note ? `${series}${scope}` : `registered ${formatCalendarDate(watch.registeredAt.slice(0, 10))}`}
-            value={open
-              ? days === null ? `${watch.readings} of ${watch.checks}` : days === 0 ? "today" : `${days}d`
-              : outcome?.label ?? "verdict recorded"}
-            valueLabel={open ? (days === null ? "checks read" : "to a verdict") : watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : undefined}
+            value={check?.value ?? outcome?.label ?? "Check closed"}
+            valueLabel={check?.label ?? (watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : undefined)}
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>{watchRef(watch, byId)}</span>
             {watch.outcomeNote ? <span>{watchVerdictFigures(watch.outcomeNote, watch.metricIntegration, watch.metric)}</span> : null}

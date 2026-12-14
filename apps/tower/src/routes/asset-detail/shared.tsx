@@ -3,9 +3,8 @@ import {
   lifecycleMoveSentence,
   parseLifecycleMoveRef,
 } from "@shared/asset-detail";
-import { watchDayOf, watchScopeText, watchSeriesLabel } from "@shared/watch-windows";
+import { watchDayOf, watchDaySpan, watchScopeText, watchSeriesLabel } from "@shared/watch-windows";
 import type { WatchWindowItem } from "@shared/asset-detail";
-import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { SurfaceSpan } from "@shared/surface";
 import type { AnnotationItem } from "@shared/annotations";
 import { ageMs, formatAge } from "@shared/freshness";
@@ -89,7 +88,7 @@ function releaseMarkerDetail(release: ReleaseRecord, at: string, timeZone: strin
 
 /**
  * The windows being watched, as spans on the story chart: from the day the
- * watch was registered to its next verdict day. A window with no check left
+ * watch was registered to its first unread check. A window with no check left
  * draws to today. Nothing is invented: registration and check dates are the
  * store's.
  */
@@ -100,8 +99,8 @@ export function watchSpans(open: readonly WatchWindowItem[], nowMs: number): Sur
     const end = watch.nextCheckDate ?? today;
     const series = watchSeriesLabel(watch.metricIntegration, watch.metric);
     const scope = watch.scope ? ` ${watchScopeText(watch.scope)}` : "";
-    const verdict = watch.nextCheckDate ? ` · verdict ${formatSeriesDate(watch.nextCheckDate)}` : "";
-    return { start, end: end < start ? start : end, label: `Watching ${series}${scope}${verdict}` };
+    const check = watch.nextCheckDate ? ` · check due ${formatSeriesDate(watch.nextCheckDate)}` : "";
+    return { start, end: end < start ? start : end, label: `Watching ${series}${scope}${check}` };
   });
 }
 
@@ -217,24 +216,35 @@ export function LaneAge({
   );
 }
 
-/** Days from now to a calendar date, never below zero (the Overview's and
- * Activity's "verdict in N days"). */
+/** Signed UTC calendar days. The watch span includes today, so remove it. */
 export function daysUntil(date: string, nowMs: number): number {
-  const target = Date.parse(`${date}T00:00:00.000Z`);
-  return Math.max(0, Math.ceil((target - nowMs) / 86_400_000));
+  return watchDaySpan(watchDayOf(new Date(nowMs).toISOString()), date) - 1;
 }
 
-/** "verdict in 3 days", "verdict today", or how many are being watched. */
-export function betsFact(watches: Pick<AssetDetailFor<"overview">["watches"], "open">, nowMs: number): string {
+export function checkTiming(date: string, nowMs: number): string {
+  const days = daysUntil(date, nowMs);
+  if (days === 0) return "check due today";
+  const duration = `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"}`;
+  return days < 0 ? `check ${duration} overdue` : `check in ${duration}`;
+}
+
+/** An open window can have no scheduled checks or have finished all its readings. */
+export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "readings" | "checks">, nowMs: number) {
+  const { nextCheckDate, readings, checks } = watch;
+  if (nextCheckDate) return { value: formatCalendarDate(nextCheckDate), label: checkTiming(nextCheckDate, nowMs) };
+  return checks > 0
+    ? { value: `${readings} of ${checks}`, label: "checks read" }
+    : { value: "No date set", label: "check pending" };
+}
+
+/** The earliest unread check can be an interim reading. */
+export function betsFact(watches: { open: readonly Pick<WatchWindowItem, "nextCheckDate">[] }, nowMs: number): string {
   const next = watches.open
     .map((watch) => watch.nextCheckDate)
     .filter((date): date is string => date !== null)
     .sort()[0];
-  if (next) {
-    const days = daysUntil(next, nowMs);
-    return days === 0 ? "verdict today" : `verdict in ${days} ${days === 1 ? "day" : "days"}`;
-  }
+  if (next) return checkTiming(next, nowMs);
   const open = watches.open.length;
-  return open === 0 ? "nothing being watched" : `${open} being watched`;
+  return open === 0 ? "no open checks" : `${open} open ${open === 1 ? "check" : "checks"}`;
 }
 

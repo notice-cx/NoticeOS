@@ -29,13 +29,13 @@ This page defines the words used on Notice screens and in these docs, so other p
 : The days before a change that an outcome check compares against, or the recent average an alert rule tests today's count against.
 
 **Bet**
-: An outcome check, as the business pages label it: a change and the number it is expected to move, tracked until its verdict is recorded.
+: An earlier name for an outcome check. You can find **Outcome checks** on a product’s **Results** tab.
 
 **Bootstrap secret**
 : One of the few secrets that start an installation, kept in its secrets file rather than entered in the product. Every other credential is connected on Integrations. See [Secrets and credentials](/operate/secrets-and-credentials).
 
 **Change**
-: An event you log on an asset's Activity tab: a deploy, a config change, an incident, a model change, an autonomy change, or something external like a search engine update. Changes are what outcome checks attach to.
+: An event you log on a product’s **Results** tab, such as a release, an incident or a search engine update. You can link an outcome check to a change.
 
 **Checkout**
 : A copy of a code repository on your machine, made with `git clone`. You need a checkout of Notice only to install from source or work on Notice; an asset's checkout is where people and agents work on that asset's code.

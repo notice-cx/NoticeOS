@@ -38,7 +38,7 @@ const TAB_LABEL: Record<AssetTab, string> = {
   health: "Health",
   alerts: "Alerts",
   tasks: "Tasks",
-  activity: "Activity",
+  activity: "Results",
   sources: "Data sources",
   settings: "Settings",
 };
@@ -197,7 +197,7 @@ export function AssetTabs({
       return {
         ...base,
         count: openWatches,
-        title: `${openWatches} ${openWatches === 1 ? "bet" : "bets"} being watched`,
+        title: `${openWatches} open outcome ${openWatches === 1 ? "check" : "checks"}`,
       };
     }
     if (key === "sources") {

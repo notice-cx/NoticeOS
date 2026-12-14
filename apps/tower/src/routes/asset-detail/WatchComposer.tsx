@@ -47,6 +47,7 @@ import { useWatchWindowWriter } from "@/hooks/useWatchWindowWriter";
 import { Button } from "@/components/ui/button";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatSeriesDate } from "@/lib/format";
 import { useProductTaskPath } from "@/lib/product-task-links";
+import { openCheck } from "@/routes/asset-detail/shared";
 
 // --- the outcome check an operator opens on a change -----------------------
 // The Activity tab's composer and the strip of checks it files.
@@ -314,7 +315,7 @@ export function WatchComposer({
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Verdict in
+          Final check in
           <select
             className="h-8 rounded-md border border-border bg-card px-2 pe-9 text-sm tabular-nums text-foreground"
             value={verdictDays}
@@ -457,7 +458,7 @@ function WatchPlan({
 }) {
   const up = `▲ +${minDeltaPct}%`;
   const down = `▼ −${minDeltaPct}%`;
-  const verdict = checkDates.at(-1);
+  const final = checkDates.at(-1);
   const interim = checkDates.slice(0, -1);
   return (
     <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs" data-watch-summary>
@@ -466,7 +467,7 @@ function WatchPlan({
       {interim.length > 0 ? (
         <PlanFact label="Checks">{interim.map(formatSeriesDate).join(" · ")}</PlanFact>
       ) : null}
-      {verdict ? <PlanFact label="Verdict">{formatCalendarDate(verdict)}</PlanFact> : null}
+      {final ? <PlanFact label="Final check">{formatCalendarDate(final)}</PlanFact> : null}
     </div>
   );
 }
@@ -651,7 +652,7 @@ export function watchRef(
   );
 }
 
-/** A closed bet's readback task: the next step once its verdict is in. */
+/** The follow-up task for a closed check. */
 export function ReadbackLink({ id }: { id: string | null | undefined }) {
   const taskPath = useProductTaskPath();
   if (!isTaskId(id)) return null;
@@ -662,37 +663,32 @@ export function ReadbackLink({ id }: { id: string | null | undefined }) {
   );
 }
 
-/**
- * The pre-registered checks, with their progress and verdict drawn. A running
- * check's value is its progress, a segmented ring filled as each check is
- * read, beside the date it is waiting on; a read check's verdict is one chip
- * on the title. Tone is the verdict, not the status: an open check is muted.
- * It offers no control: a registered comparison is the one thing that must
- * survive learning the answer, and evaluation belongs to the nightly job.
- */
+/** Show progress until the evaluator records a result. */
 export function WatchesStrip({
   watches,
   handoffs,
+  nowMs,
 }: {
   watches: WatchSlice;
   handoffs: HandoffTask[] | null;
+  nowMs: number;
 }) {
   if (watches.open.length === 0 && watches.closed.length === 0) return null;
   const byId = new Map((handoffs ?? []).map((handoff) => [handoff.taskId, handoff]));
   const open = watches.open.length;
   const closed = watches.closed.length;
-  // The Overview's word for the same subject (watch window → Bets).
   const count = [
-    open > 0 ? `${open} being watched` : null,
-    closed > 0 ? `${closed} with a verdict` : null,
+    open > 0 ? `${open} open` : null,
+    closed > 0 ? `${closed} closed` : null,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
 
   return (
-    <ListPanel title="Bets" count={count || undefined} limit={5}>
-      {watches.open.map((watch) => (
-        <ListRow
+    <ListPanel title="Outcome checks" count={count || undefined} limit={5}>
+      {watches.open.map((watch) => {
+        const check = openCheck(watch, nowMs);
+        return <ListRow
           key={watch.id}
           tone="info"
           glyph={<Timer className="size-2.5" />}
@@ -702,9 +698,6 @@ export function WatchesStrip({
             </span>
           }
           caption={watch.note ?? undefined}
-          // Progress, then the date the row is waiting on. A window whose
-          // checks are all read but which has not closed says so instead of
-          // showing a date it no longer has.
           value={
             <span className="inline-flex items-center gap-2" data-watch-progress>
               <ProgressRing
@@ -712,16 +705,16 @@ export function WatchesStrip({
                 total={watch.checks}
                 title={`${watch.readings} of ${watch.checks} checks read`}
               />
-              {watch.nextCheckDate ? formatCalendarDate(watch.nextCheckDate) : "all read"}
+              {check.value}
             </span>
           }
-          valueLabel={watch.nextCheckDate ? "next check" : "closing"}
+          valueLabel={check.label}
         >
           <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>
             {watchRef(watch, byId)}
           </span>
-        </ListRow>
-      ))}
+        </ListRow>;
+      })}
       {watches.closed.map((watch) => {
         const outcome = watch.outcome ? WATCH_OUTCOME[watch.outcome] : null;
         return (
@@ -744,7 +737,7 @@ export function WatchesStrip({
             }
             caption={watch.note ?? undefined}
             value={watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : "—"}
-            valueLabel="read"
+            valueLabel="closed"
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>
               {watchRef(watch, byId)}

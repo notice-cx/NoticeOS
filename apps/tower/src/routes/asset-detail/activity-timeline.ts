@@ -20,7 +20,7 @@ const DAY_MS = 86_400_000;
 
 export const ACTIVITY_LANES: readonly TimelineLane[] = [
   { id: "changes", label: "Changes" },
-  { id: "bets", label: "Bets" },
+  { id: "bets", label: "Checks" },
 ];
 
 /** A change's mark: an incident is the one recorded event that is bad news;

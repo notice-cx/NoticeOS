@@ -3837,7 +3837,7 @@ test("an asset's tabs fetch their code when opened, and the palette on its first
   // its section once that code has arrived.
   await page.goto(`/assets/${JOURNEY_ASSET}#timeline`);
   await expect(page).toHaveURL(new RegExp(`/assets/${JOURNEY_ASSET.replace(".", "\\.")}/activity#timeline$`));
-  await expect(page.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Results", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#timeline")).toBeInViewport();
   expect([...parts]).toContain("routes/asset-detail/ActivityTab");
 

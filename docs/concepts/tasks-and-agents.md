@@ -37,13 +37,13 @@ When a step must block until you approve it, the task carries a **gate**. A gate
 
 Notice and Ntasks use the same task ID to link a finding to the work and its result.
 
-![Seven steps linked by the task id ex-14: a finding, File task, the work, the task closed with a commit, the change logged on the Activity tab, an outcome check, and the verdict posted back onto the task.](../images/finding-to-outcome.svg)
+![Task ex-14 links a finding to the work, the change logged on Results, the outcome check and the verdict returned to the task.](../images/finding-to-outcome.svg)
 
 1. **A finding appears** on `example.com`'s asset page, say a query that lost its ranking, or an alert. Every such card has a **File task** button.
 2. **File task** opens a draft with the asset, rule and finding key. After you file in Ntasks and the next task snapshot arrives, the finding shows the task ID and status.
 3. **The work happens** and every commit names the task id.
 4. **The task closes** with evidence such as a commit. Confirm the release separately in the product's deployment service.
-5. **The change is logged** on the asset's Activity tab with the same task id as its reference.
+5. **Log the change** on the product’s **Results** tab. Select the same task under **Which task**.
 6. **An outcome check is registered** against that change, naming the task.
 7. **The result returns to the task** when Ntasks is connected and the check names the task. Review it before deciding whether to keep or reverse the change.
 

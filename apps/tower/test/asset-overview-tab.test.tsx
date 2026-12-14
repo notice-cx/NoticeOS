@@ -541,7 +541,7 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     const { container } = renderOverview();
     await screen.findByRole("tablist");
     expect(chartOf(container).querySelector('[data-overview-span="watch"]')).not.toBeNull();
-    expect(chartOf(container).querySelector('[data-overview-lane="watch"]')).toHaveTextContent("Watching July title batch · verdict Jul 10");
+    expect(chartOf(container).querySelector('[data-overview-lane="watch"]')).toHaveTextContent("Watching July title batch · check due Jul 10");
     fireEvent.click(measure(container, "search"));
     expect(chartOf(container).querySelector('[data-overview-span="watch"]')).toBeNull();
   });
@@ -1007,7 +1007,7 @@ describe("Asset Overview — the two lists", () => {
     expect(needs.getByText("Tasks not read yet")).toBeVisible();
     expect(needs.queryByText("Nothing waiting")).toBeNull();
     expect(screen.getByRole("tab", { name: /^Tasks/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^Activity/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Results/ })).toBeInTheDocument();
     expect(container.querySelector("[data-file-task]")).not.toBeNull();
     expect(container.querySelector('section[aria-label="What matters"]')).not.toBeNull();
   });
