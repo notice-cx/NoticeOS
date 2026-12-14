@@ -89,6 +89,48 @@ for (const action of ['pause', 'pausePinwell', 'revoke']) {
   });
 }
 
+test('redirecting an active repair removes write permission and keeps one task through approval', async t => {
+  const started = Promise.withResolvers(), late = Promise.withResolvers();
+  const a = fixture(t, (_options, _signal, report) => {
+    report({ input: 102, output: 8 });
+    started.resolve();
+    return late.promise;
+  });
+  const running = a.run('repair');
+  await started.promise;
+  const before = a.state.revision;
+  try {
+    a.command('reviewFirst');
+    assert.equal(a.state.allowed, false);
+  } finally {
+    late.resolve('capture');
+    await running;
+  }
+  assert.equal(a.state.suggestion, 'capture');
+  assert.equal(a.read('pinwell'), a.read('pinwell-before'));
+  assert.deepEqual(a.state.lastRun.usage, { input: 102, output: 8 });
+  assert.equal(a.outcomes[0][2], false);
+  assert.throws(() => a.act('repair', before), Conflict);
+  await a.run('repair');
+  assert.equal(a.state.fixed, true);
+  assert.equal(a.state.attempts, 1);
+  assert.deepEqual(a.tasks, ['pw']);
+  assert.equal(a.outcomes[1][2], true);
+});
+
+test('checking only never writes the page and a changed destination invalidates approval', async t => {
+  const a = fixture(t, () => 'capture');
+  await a.run('inspect');
+  assert.equal(a.state.lastRun.usage, null);
+  assert.equal(a.state.suggestion, 'capture');
+  assert.equal(a.state.fixed, false);
+  writeFileSync(join(a.root, 'capture.html'), 'Unrelated guide');
+  await a.run('repair');
+  assert.equal(a.state.suggestion, null);
+  assert.equal(a.read('pinwell'), a.read('pinwell-before'));
+  assert.equal(a.outcomes.length, 1);
+});
+
 test('bad suggestion, unavailable destination and changed originals refuse replacement', async t => {
   let choice = 'invite';
   const a = fixture(t, () => choice);

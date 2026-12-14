@@ -758,7 +758,6 @@
 }
 
 .brand-lockup {
-  --notice-wordmark-muted: var(--muted-foreground);
   color: var(--foreground);
   line-height: 1.2;
   font-size: 1.3125rem;
@@ -1322,6 +1321,9 @@
 .nd {
   --paper:#f6f8fb; --card:#fff; --text:#101e35; --muted:#526278; --line:#dde4ed;
   --accent:#244fc8; --on:#fff; --tint:#ecf2ff; --notice:#fff1cd; --ink:#754607;
+  --foreground:var(--text); --muted-foreground:var(--muted); --secondary-foreground:var(--muted);
+  --background:var(--card); --border:var(--line); --ring:var(--accent);
+  --primary:var(--accent); --primary-foreground:var(--on); --primary-hover:var(--accent);
   min-height:100dvh; background:var(--paper); color:var(--text); font:15px/1.55 Inter,system-ui,sans-serif;
   font-variant-numeric:tabular-nums; letter-spacing:-.012em; padding-bottom:30px;
 }
@@ -1333,6 +1335,8 @@
 .nd :is(button,a,h1,.nd-mark,.nd-actions,.nd-title,.nd-bar,nav,footer) { display:flex; align-items:center; gap:8px }
 .nd button:disabled { opacity:.52; cursor:default }
 .nd :is(button,a):hover:not(:disabled) { color:var(--accent) }
+.nd button.inline-flex { --muted:var(--tint) }
+.nd button.bg-primary:hover:not(:disabled) { color:var(--on); filter:brightness(1.08) }
 .nd header { background:var(--card); border-bottom:1px solid var(--line) }
 .nd .nd-bar,.nd main { width:min(92%,976px); margin:auto }
 .nd .nd-bar { gap:40px; min-height:70px }

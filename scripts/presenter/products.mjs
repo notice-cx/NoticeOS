@@ -45,14 +45,20 @@ export function products(root) {
       throw error;
     }
   }
+  function verifyGuide(id) {
+    if (id !== 'capture' || page(broken).status !== 404 || read('pinwell') !== pinwell(broken)
+      || page(link(id))?.status !== 200 || !page(link(id)).html.includes('Save to Pinwell')) {
+      throw new Error('Source or destination changed');
+    }
+    return id;
+  }
   return {
-    page,
+    page, verifyGuide,
     moveMap() {
       replace('trail', trail(false), trail(true), body => body === trail(true));
     },
     repair(id) {
-      const destination = link(id);
-      if (id !== 'capture' || page(broken).status !== 404) throw new Error('Wrong guide');
+      const destination = link(verifyGuide(id));
       replace('pinwell', pinwell(broken), pinwell(destination), body =>
         body === pinwell(destination) && page(destination)?.status === 200 && page(destination).html.includes('Save to Pinwell'));
     },

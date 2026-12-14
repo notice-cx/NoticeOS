@@ -1143,7 +1143,7 @@ describe("Home — Today", () => {
     const summary = screen.getByText("Weekly review");
     fireEvent.click(summary);
     const review = summary.closest("details")!;
-    expect(within(review).getByRole("link", { name: "Try a saved map" })).toHaveAttribute("href", "/tasks/md-saved");
+    expect(within(review).getByRole("link", { name: "Try a saved map" })).toHaveAttribute("href", "/tasks/md-saved?project=meadow.example");
     expect(review).toHaveTextContent("No clear result");
     expect(review).not.toHaveTextContent(/Earlier trial|Move the map|Keep backups|Rebuild search/u);
     home.unmount();

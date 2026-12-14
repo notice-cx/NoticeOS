@@ -41,7 +41,7 @@ export async function localModel(root, models, name) {
   return {
     name,
     close() { child.kill(); },
-    async choose(options, signal) {
+    async choose(options, signal, report) {
       if (child.exitCode !== null || child.signalCode !== null) throw new Error('Agent unavailable');
       const response = await fetch(endpoint + '/api/generate', {
         method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]),
@@ -50,7 +50,11 @@ export async function localModel(root, models, name) {
           prompt: 'Pinwell is a research library. Select the replacement guide for the broken link “Save a paper from your browser”. Return its id as JSON. Available guides: ' + JSON.stringify(options) }),
       });
       if (!response.ok) throw new Error('Agent unavailable');
-      return JSON.parse((await response.json()).response).id;
+      const data = await response.json();
+      if ([data.prompt_eval_count, data.eval_count].every(n => Number.isSafeInteger(n) && n >= 0)) {
+        report({ input: data.prompt_eval_count, output: data.eval_count });
+      }
+      return JSON.parse(data.response).id;
     },
   };
 }

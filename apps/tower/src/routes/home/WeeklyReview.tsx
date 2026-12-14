@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { taskPath } from "@/lib/task-path";
 import { Link } from "react-router-dom";
 import { CalendarDays, ChevronDown, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ export interface WeeklyIdea {
   title: string;
   reason: string;
   revisit: string;
-  task?: string;
+  task?: { id: string; project: string };
 }
 
 export interface WeeklyResult {
@@ -152,7 +153,7 @@ export function WeeklyReview({ ideas, results, nowMs, preferences, readOnly }: P
           return <section key={idea.id} aria-label={idea.product} className="space-y-2 border-t border-border pt-4">
             <div className="font-medium">{idea.product} <span className="text-muted-foreground">· {label}</span></div>
             <h3 className="text-base font-semibold">{idea.task ?
-              <Link className="underline-offset-4 hover:underline" to={"/tasks/" + encodeURIComponent(idea.task)}>{idea.title}</Link> : idea.title}</h3>
+              <Link className="underline-offset-4 hover:underline" to={taskPath(idea.task.id, idea.task.project)}>{idea.title}</Link> : idea.title}</h3>
             <p className="text-muted-foreground">{entry?.choice === "stop" ? idea.revisit : idea.reason}</p>
             {!readOnly && (change ? <div className="space-y-3 border-l-2 border-primary pl-3">
               <p role="status">

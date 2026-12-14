@@ -33,7 +33,7 @@ function proposals({ assets, work, nowMs }: Inputs): WeeklyIdea[] {
 
   return choices.sort((a, b) => a.item.priority - b.item.priority).slice(0, 3).map(({ item, product }) => ({
     id: JSON.stringify([product.id, item.id, item.createdAt]),
-    task: item.id,
+    task: { id: item.id, project: product.id },
     product: product.displayName,
     title: item.title,
     reason: item.card?.note?.trim() || "Ready to start. Suggested from its priority in Ntasks.",

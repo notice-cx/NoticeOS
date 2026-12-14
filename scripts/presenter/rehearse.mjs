@@ -120,17 +120,37 @@ async function rehearse(link) {
         await button('Allow one repair').waitFor();
         await guide(true);
       }
-      await click('Allow one repair');
+      if (pass === 2) {
+        await click('Check first');
+        await button('Use this guide').waitFor({ timeout: 100000 });
+        await guide(true);
+        const preview = await open('Preview guide');
+        assert.match(await preview.locator('body').innerText(), /Save to Pinwell/u);
+        await preview.close();
+        await click('Use this guide');
+      } else await click('Allow one repair');
       await heading(/guide opens again/u);
       await guide(false);
       const { fixed, pinwellTask } = await state();
       assert.equal(fixed, true);
       assert.equal((await get(visitor, 'p/task/' + pinwellTask)).status(), 403);
-      const task = page.locator('summary');
+      const task = page.locator('summary:visible');
       await task.getByText('Complete').waitFor();
       await task.click();
-      await page.locator('details h3').waitFor();
+      await page.locator('details.nd-record h3:visible').waitFor();
+      await click('Activity');
+      await page.getByText('Agent and cost', { exact: false }).first().click();
+      await page.getByText(/input tokens and/u).waitFor();
       console.log('Pinwell', pinwellTask, '404 → 200, verified task');
+      if (pass === 2) {
+        await page.getByText('Try a separate release').click();
+        for (const [button, text] of [['Break Directions', 'The previous version works again.'],
+          ['Fail the recovery check', 'Recovery could not be verified.'], ['Compare first saves', 'The result is too uncertain.']]) {
+          await click(button);
+          await heading(text);
+        }
+        assert.equal((await state()).result.total, 6240);
+      }
       await click('Today');
     }
     for (let pass = 1; pass <= 2; pass++) {
@@ -147,8 +167,8 @@ async function rehearse(link) {
       await click('Approve 28-day test');
       await button('Load day 7').waitFor();
       await trail(true);
-      await page.locator('summary').click();
-      await page.locator('details h3').waitFor();
+      await page.locator('summary:visible').click();
+      await page.locator('details.nd-record h3:visible').waitFor();
       const { trailTask } = await state();
       await click('Load day 7');
       await button('Load day 28').waitFor();
@@ -156,7 +176,7 @@ async function rehearse(link) {
       assert.equal(early.result.total, 1590);
       assert.equal(early.result.verdict, 'early');
       await click('Load day 28');
-      await page.locator('summary').getByText('Complete').waitFor();
+      await page.locator('summary:visible').getByText('Complete').waitFor();
       const complete = await state();
       assert.equal(complete.result.total, 6240);
       assert.equal(complete.result.change, 4);
@@ -167,6 +187,10 @@ async function rehearse(link) {
       console.log('Trail Notes', trailTask, 'hold → reload → approve →', early.result.total, '→', complete.result.total, 'goal missed');
       await click('Today');
       if (pass === 2) await pinwell(pass);
+      await page.getByText('Weekly review', { exact: true }).click();
+      await click('Put first');
+      await click('Update draft');
+      await click('Undo');
       await page.reload();
       await button('Reset demo').waitFor();
       assert.equal((await state()).fixed, true);
@@ -174,6 +198,7 @@ async function rehearse(link) {
       await click('Reset now');
       await button('Hold off').waitFor();
       const fresh = await state();
+      assert.equal(fresh.example, null);
       assert.equal(fresh.fixed, false);
       assert.equal(fresh.trailTask, null);
       assert.equal((await get(presenter, 'p/task/' + trailTask)).status(), 403);
