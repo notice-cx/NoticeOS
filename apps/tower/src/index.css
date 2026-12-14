@@ -1396,9 +1396,9 @@
 .nd h2 { font-size:25px; letter-spacing:-.035em }
 .nd h3 { font-size:19px; letter-spacing:-.022em }
 .nd main > h3 { margin:32px 0 8px }
-.nd .nd-story,.nd .nd-repair { background:var(--card); border:1px solid var(--line); border-radius:var(--brand-radius-panel); overflow:hidden; position:relative; box-shadow:0 3px 12px #14265304 }
-.nd .nd-story img { position:absolute; right:0; width:49%; height:100%; object-fit:cover; mask-image:linear-gradient(to right,transparent 0%,black 40%) }
-.nd .nd-story-copy { padding:34px; width:62%; position:relative }
+.nd .nd-story,.nd .nd-repair { position:relative }
+.nd .nd-story img { border-radius:var(--brand-radius-panel); position:absolute; right:0; width:49%; height:100%; object-fit:cover; mask-image:linear-gradient(to right,transparent 0%,black 40%) }
+.nd .nd-story-copy { padding-block:34px; width:62%; position:relative }
 .nd .nd-mark { color:var(--muted); font-weight:550; font-size:14px; margin-bottom:15px; gap:12px }
 .nd .nd-mark span { font-size:13px; color:var(--accent); background:var(--tint); padding:3px 9px; border-radius:var(--brand-radius-tag) }
 .nd .nd-story h2 { font-size:clamp(27px,3.15vw,40px); letter-spacing:-.045em; max-width:21ch }
@@ -1417,18 +1417,18 @@
 .nd .nd-status { margin-left:auto }
 .nd .nd-all,.nd a { color:var(--accent); font-size:14px; font-weight:550 }
 .nd .nd-all { margin-top:16px }
-.nd .nd-repair { margin-top:18px; padding:30px }
+.nd .nd-repair { margin-top:18px; padding-block:30px; border-top:1px solid var(--line) }
 .nd .nd-record { border-top:1px solid var(--line); margin-top:22px; padding-top:18px; font-size:14px; overflow-wrap:anywhere }
 .nd .nd-record summary { color:var(--accent); font-weight:550 }
 .nd .nd-record summary span { float:right; color:var(--muted) }
 .nd .nd-record h3 { margin-top:14px }
 .nd footer { margin-top:36px; gap:16px; font-size:13px }
 .nd footer .nd-actions { margin:0 }
-.nd .nd-error { margin:10px 0; padding:15px; color:var(--ink); background:var(--notice); border-radius:var(--brand-radius-panel) }
+.nd .nd-error { margin:10px 0; padding-inline-start:15px; color:var(--ink); border-inline-start:3px solid var(--notice) }
 .nd .nd-error button { margin:8px 0 }
 @media(max-width:820px) {
   .nd .nd-bar { gap:20px }
-  .nd .nd-story-copy { width:72%; padding:25px }
+  .nd .nd-story-copy { width:72%; padding-block:25px }
   .nd .nd-story img { width:38% }
 }
 @media(max-width:680px) {
@@ -1437,7 +1437,7 @@
   .nd .nd-title { padding:20px 0 14px }
   .nd h1 { font-size:26px }
   .nd .nd-story img { position:static; height:125px; width:100%; mask-image:none; object-position:50% 45% }
-  .nd .nd-story-copy,.nd .nd-repair { width:100%; padding:20px }
+  .nd .nd-story-copy,.nd .nd-repair { width:100%; padding-block:20px }
   .nd .nd-story p { font-size:15px }
   .nd .nd-row { gap:3px 12px; display:grid; grid-template-columns:52px 1fr auto }
   .nd .nd-row img,.nd .nd-initial { width:52px; grid-row:1/3 }

@@ -236,9 +236,9 @@ function GeneralSection({
       <section id="clock" aria-label="Clock" className="@container overflow-hidden rounded-panel border border-border bg-card">
         <ClockField settings={settings} />
       </section>
-      <details id="budget" open={anchor === "budget" || undefined} className="rounded-panel border border-border bg-card px-5">
-        <summary className="cursor-pointer rounded-control py-5 text-sm font-semibold marker:text-accent-text">Data costs and review time</summary>
-        <div className="space-y-4 border-t py-4"><BudgetFields settings={settings} /></div>
+      <details id="budget" open={anchor === "budget" || undefined} className="border-t border-border">
+        <summary className="cursor-pointer py-4 text-base font-semibold marker:text-accent-text">Data costs and review time</summary>
+        <div className="space-y-4 pb-4"><BudgetFields settings={settings} /></div>
       </details>
     </>
   );

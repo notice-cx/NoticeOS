@@ -27,7 +27,7 @@ export function AgentsRoute() {
   const read = useAgentWork();
   const needsNtasks = useNeedsNtasks();
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-7 md:gap-8 p-4 md:p-6">
       <PageHeader title="Agents" actions={read.live && !needsNtasks && read.work ? (
         <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
       ) : null} />
@@ -69,7 +69,7 @@ function AgentsBoard({ work, broken, complete, failed }: {
         Showing the last successful read.
       </StatusBanner>
       <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} />
-      <div data-surface-hero="" className="rounded-panel bg-accent-soft/50 p-5">
+      <div data-surface-hero="">
         <PageAnswer
           className="items-center [&_h2]:text-xl [&_dt]:text-xs [&_dd]:text-lg"
           answer={presentation.answer}
@@ -90,11 +90,11 @@ function AgentsBoard({ work, broken, complete, failed }: {
             ariaLabel="Tasks closed a week, by model" className="min-h-44" />
         </section>
       )}
-      {work.workers.length > 0 && <details className="rounded-panel bg-card ring-1 ring-inset ring-border">
-        <summary className="cursor-pointer rounded-panel px-5 py-4 text-sm font-semibold hover:bg-muted">
+      {work.workers.length > 0 && <details>
+        <summary className="-mx-2 cursor-pointer rounded-control px-2 py-3 text-sm font-semibold hover:bg-muted">
           Model details <span className="ml-1 text-muted-foreground tabular-nums">{formatInt(work.workers.length)}</span>
         </summary>
-        <WorkerRows workers={work.workers} className="bg-transparent ring-0 [&>h2]:sr-only" />
+        <WorkerRows workers={work.workers} className="pt-3 [&>h2]:sr-only" />
       </details>}
     </>
   );

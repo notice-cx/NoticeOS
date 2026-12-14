@@ -21,7 +21,7 @@ export function PortfolioPage({ tab, actions, meta, children }: {
       <PageHeader title="Portfolio" documentTitle={tab === "money" ? "Money" : "Portfolio"} actions={actions} meta={meta}>
         <Tabs label="Portfolio" tabs={tabs} idBase={TAB_IDS} panelId={PANEL_ID} retainKeyboardFocus />
       </PageHeader>
-      <TabPanel id={PANEL_ID} idBase={TAB_IDS} activeKey={tab} className="gap-5">
+      <TabPanel id={PANEL_ID} idBase={TAB_IDS} activeKey={tab} className="gap-7 md:gap-8">
         {children}
       </TabPanel>
     </div>

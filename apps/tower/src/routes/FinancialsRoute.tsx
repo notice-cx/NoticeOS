@@ -345,7 +345,7 @@ function Panel({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <section
-      className={cn("rounded-xl border border-border bg-card", className)}
+      className={cn("min-w-0", className)}
       data-panel={mark}
       data-panel-open={open ? "" : undefined}
       data-config-surface={configSurface ? "" : undefined}
@@ -355,7 +355,7 @@ function Panel({
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
         className={cn(
-          "flex w-full cursor-pointer items-center gap-2.5 px-4 py-3 text-start",
+          "-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-2.5 rounded-control px-2 py-3 text-start hover:bg-muted",
           pillControlClass,
         )}
       >
@@ -371,7 +371,7 @@ function Panel({
           <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
         ) : null}
       </button>
-      {open ? <div className="border-t border-border/60 p-4">{children}</div> : null}
+      {open ? <div className="pb-4 pt-3">{children}</div> : null}
     </section>
   );
 }
@@ -519,7 +519,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 
   return (
     <div className="@container flex flex-col gap-5" data-money-ledger="">
-      <div className="grid grid-cols-1 items-start gap-5 @4xl:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 items-start gap-8 @4xl:grid-cols-2 @4xl:gap-x-10 [&>*]:min-w-0">
         <MonthHero
           equation={equation}
           days={data.dailyRevenue ? monthDays(data.dailyRevenue) : null}
@@ -551,7 +551,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
           />
         ) : null}
         {upto.length >= 2 ? (
-          <section aria-label="Month by month" data-money-months="" className="rounded-xl bg-card px-5 pt-4 pb-3 ring-1 ring-inset ring-border col-span-full">
+          <section aria-label="Month by month" data-money-months="" className="col-span-full">
             <HeroChart
               title="Month by month"
               variant="bars"

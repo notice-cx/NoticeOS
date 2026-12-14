@@ -49,7 +49,7 @@ export function AttentionAllClear({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex items-center gap-2 rounded-xl border border-healthy/30 bg-healthy-soft text-sm",
+        "flex items-center gap-2 border-s-2 border-healthy text-sm",
         "px-4 py-3",
         className,
       )}

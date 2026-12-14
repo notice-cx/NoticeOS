@@ -63,7 +63,7 @@ export function PortfolioReviewPanel({ settings }: { settings: SettingsPayload['
         </label>
       </div>
       {draft === null ? <p className="text-sm text-muted-foreground">Includes new products automatically.</p> : null}
-      {draft !== null ? <div className="divide-y divide-border rounded-lg border border-border">
+      {draft !== null ? <div className="divide-y divide-border">
         {assets.map(asset => <label key={asset.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
           <input type="checkbox" checked={draft.includes(asset.id)} className="size-4 shrink-0 accent-primary" onChange={event => {
             setDraft(current => event.target.checked ? [...(current ?? []), asset.id] : (current ?? []).filter(id => id !== asset.id)); setOutcome(null);

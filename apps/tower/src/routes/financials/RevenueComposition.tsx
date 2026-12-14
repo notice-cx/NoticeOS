@@ -30,10 +30,10 @@ export function RevenueComposition({
   const total = sumMoneyFigures(lines.map((line) => ({ currency: line.currency, revenue: line.amount, cost: 0, net: line.amount })));
   const ranked = [...lines].sort((a, b) => b.amount - a.amount);
   return (
-    <section aria-labelledby={id} data-revenue-composition="" className={cn("@container flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-inset ring-border", className)}>
+    <section aria-labelledby={id} data-revenue-composition="" className={cn("@container flex min-w-0 flex-col gap-4", className)}>
       <SectionLabel
         id={id}
-        className="border-b border-border pb-3 [&_h2]:text-base"
+        className="[&_h2]:text-base"
         title="By source"
         caption={<span className="tabular-nums">{formatMoney(total.revenue, total.currency, { cents: true })} in {formatPeriodMonthLong(period)}</span>}
       />

@@ -86,7 +86,7 @@ function TempoMppForm({ setup }: { setup: TempoMppSetup }) {
   }
 
   return (
-    <form onSubmit={event => void submit(event)} className="grid max-w-3xl gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <form onSubmit={event => void submit(event)} className="grid max-w-3xl gap-4 py-2">
       <fieldset disabled={!writable || saving} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1.5 text-sm font-medium">Network *
@@ -180,7 +180,7 @@ function PaymentHistory({ setup, page, onPage, loading }: {
       </div>
       {setup.payments.length === 0 ? scan?.completedAt && !scan.failed ?
         <p className="text-sm text-muted-foreground">No matching transfers found.</p> : null : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="divide-y divide-border">
           {setup.payments.map(item => (
             <li key={`${item.chainId}:${item.hash}:${item.logIndex}`} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[1fr_auto]">
               <div>

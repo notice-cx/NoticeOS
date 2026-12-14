@@ -59,7 +59,7 @@ export function AlertBoard({
   const hasReadings = shown.some((item) => alertNormal(item) !== null);
 
   return (
-    <section aria-label="Open alerts" data-alert-board="" className="@container flex flex-col rounded-xl bg-card pt-2 ring-1 ring-inset ring-border">
+    <section aria-label="Open alerts" data-alert-board="" className="@container flex flex-col">
       {/* No title: the tab above already says Open. The answer owns the
           total, so a count appears only when a filter has made the board
           show fewer. */}
@@ -78,24 +78,24 @@ export function AlertBoard({
               type="button"
               aria-expanded={unfolded}
               onClick={() => setShowOld((value) => !value)}
-              className="flex w-full items-center gap-2 px-5 pb-1 pt-3 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="flex w-full items-center gap-2 pb-1 pt-3 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 motion-safe:transition-transform", unfolded && "rotate-90")} />
               <LongStandingTitle count={board.longStanding.length} />
             </button>
           ) : (
-            <h3 className="m-0 px-5 pb-1 pt-3 text-xs font-medium text-muted-foreground">
+            <h3 className="m-0 pb-1 pt-3 text-xs font-medium text-muted-foreground">
               <LongStandingTitle count={board.longStanding.length} />
             </h3>
           )}
           {unfolded ? (
-            <ul className="m-0 list-none px-2 pb-2 pt-1">
+            <ul className="-mx-3 list-none pb-2 pt-1">
               {board.longStanding.map((item) => (
                 <AlertBoardRow key={item.id} item={item} nowMs={nowMs} focused={item.id === focusId} quiet showSite />
               ))}
             </ul>
           ) : (
-            <div className="px-5 pb-3 ps-10.5">
+            <div className="pb-3 ps-5">
               <p className="m-0 text-xs text-muted-foreground">
                 {board.longStanding.map((item) => `${shortHeadline(translateAlert(item).headline)} on ${siteName(item)}`).join(" · ")}
               </p>
@@ -124,7 +124,7 @@ function siteName(item: AttentionItem): string {
 function ColumnHeads({ reading, rows, count }: { reading: boolean; rows: boolean; count: string | null }) {
   if (!rows && count === null) return null;
   return (
-    <div className={cn(ROW_GRID, "mx-2 px-3 pt-1 text-micro text-muted-foreground", count === null && "hidden @2xl:grid")}>
+    <div className={cn(ROW_GRID, "pt-1 text-micro text-muted-foreground", count === null && "hidden @2xl:grid")}>
       <span aria-hidden className="col-start-1 row-start-1 size-5" />
       <span className="col-start-2 row-start-1 whitespace-nowrap text-xs tabular-nums">{count}</span>
       <span aria-hidden className="hidden whitespace-nowrap @2xl:col-start-3 @2xl:row-start-1 @2xl:block">{reading ? "Reading against usual" : ""}</span>
@@ -143,7 +143,7 @@ function SiteSection({ site, nowMs, focusId, showCounts }: { site: BoardSite; no
     .join(" · ");
   return (
     <li className="m-0 border-t border-border/60 first:border-t-0" data-alert-site={site.key}>
-      <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2.5 px-5 pt-4 pb-1 text-base">
+      <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2.5 pt-4 pb-1 text-base">
         {site.asset ? (
           <>
             <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-8 rounded-control" />
@@ -162,7 +162,7 @@ function SiteSection({ site, nowMs, focusId, showCounts }: { site: BoardSite; no
           <span className={cn("rounded-tag px-2 py-1 text-xs font-medium tabular-nums", errors ? "bg-error-soft text-error" : "bg-warn-soft text-warn")}>{counts}</span>
         </>}
       </h3>
-      <ul className="m-0 list-none px-2 pb-2">
+      <ul className="-mx-3 list-none pb-2">
         {site.items.map((item) => (
           <AlertBoardRow key={item.id} item={item} nowMs={nowMs} focused={item.id === focusId} />
         ))}

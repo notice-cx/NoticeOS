@@ -226,7 +226,7 @@ export function AlertsRoute() {
               <OpenView data={data} nowMs={now} focusId={focusedAlert(hash)} />
             )}
           </TabPanel>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] items-start gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] items-start gap-8 pt-3">
             <AlertWeek open={data.attention} settled={settled.data?.rows ?? []} assets={data.assets} nowMs={now} openHref={openHref} />
             <AlertDaily />
           </div>
@@ -288,11 +288,11 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
   if (week) figures.push({ label: "Settled in 7 days", value: `${formatInt(week.count)}${week.exact ? "" : "+"}`, mark: "alerts-settled" });
   return (
     <section data-surface-hero="" className={cn(
-      "relative isolate flex items-center gap-6 overflow-hidden rounded-panel border border-border bg-card bg-linear-to-r to-transparent p-5 sm:p-6",
-      severity === "error" ? "from-error-soft/70 text-error" : severity === "warn" ? "from-warn-soft/70 text-warn" : "from-accent-soft/70 text-accent-text",
+      "relative isolate flex items-center gap-6 py-2",
+      severity === "error" ? "text-error" : severity === "warn" ? "text-warn" : "text-accent-text",
     )}>
       <div aria-hidden className="relative hidden size-24 shrink-0 place-items-center lg:grid">
-        <svg viewBox="0 0 180 180" className="absolute size-36" fill="none" stroke="currentColor">
+        <svg viewBox="0 0 180 180" className="absolute size-24" fill="none" stroke="currentColor">
           {[34, 48, 63, 80].map((r, index) => <circle key={r} cx="90" cy="90" r={r} opacity={.24 - index * .05} />)}
           <path d="M90 90 26 42 A80 80 0 0 1 74 11Z" fill="currentColor" opacity=".09" />
           <circle cx="52" cy="61" r="4" fill="currentColor" />
@@ -563,22 +563,19 @@ function HistoryView({
         )
       ) : (
         <>
-          {/* The archive is one group, so one panel, like the board on Open. */}
-          <div className="rounded-xl bg-card p-2 ring-1 ring-inset ring-border">
-            <AlertList label="Settled alerts">
-              {data.rows.map((row) => (
-                <AlertRow
-                  key={row.flag.id}
-                  flag={row.flag}
-                  asset={row.asset}
-                  assetId={row.asset.id}
-                  nowMs={nowMs}
-                  history
-                  evidence={<AlertHistoryReading flag={row.flag} />}
-                />
-              ))}
-            </AlertList>
-          </div>
+          <AlertList label="Settled alerts" className="-mx-2">
+            {data.rows.map((row) => (
+              <AlertRow
+                key={row.flag.id}
+                flag={row.flag}
+                asset={row.asset}
+                assetId={row.asset.id}
+                nowMs={nowMs}
+                history
+                evidence={<AlertHistoryReading flag={row.flag} />}
+              />
+            ))}
+          </AlertList>
           <Pager
             query={query}
             hasMore={data.hasMore}

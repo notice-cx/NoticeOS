@@ -64,7 +64,7 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
       {databases.map(database => {
         const saved = receipts[database.id]; const active = running === database.id;
         const provider = status.data.receipts.find(row => row.databaseId === database.id && row.latest?.runId === saved?.runId)?.provider;
-        return <div key={database.id} className="flex min-w-0 flex-col gap-2 rounded-xl border p-3" data-subject={`database:${database.id}`}>
+        return <div key={database.id} className="flex min-w-0 flex-col gap-2 border-t border-border pt-3" data-subject={`database:${database.id}`}>
           <label className="flex min-w-0 items-center gap-2 text-sm font-medium">
             <input type="checkbox" checked={Object.hasOwn(picked, database.id)} onChange={event => setPicked(current => {
               const next = { ...current }; if (event.target.checked) next[database.id] = ''; else delete next[database.id]; return next;

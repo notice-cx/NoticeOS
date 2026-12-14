@@ -57,7 +57,7 @@ export function AnalysisWorkflows() {
                 detail={query.data.workflows.length ? 'Open a workflow to review its latest findings or check its schedule.'
                   : create ? 'Check search traffic or visibility in AI answers. Run a review once or every week.'
                     : writable ? 'No templates are available.' : 'A workspace owner or operator can create a workflow.'} />
-              {query.data.workflows.length > 0 && <ul className="divide-y divide-border rounded-panel border border-border bg-card p-2">
+              {query.data.workflows.length > 0 && <ul className="divide-y divide-border border-t border-border">
                 {query.data.workflows.map(item => {
                   const first = item.assetIds[0];
                   const site = first ? siteFor(first) : null;
@@ -65,7 +65,7 @@ export function AnalysisWorkflows() {
                   const Status = !item.enabled ? Pause : item.trigger.kind === 'weekly' ? Repeat2 : Clock3;
                   return <li key={item.id}>
                     <Link to={analysisWorkflowHref(item.id)} aria-label={item.name} aria-describedby={item.id}
-                      className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-lg px-3 py-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.9fr)_auto] hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+                      className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-4 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.9fr)_auto] hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
                       {first && <PropertyFavicon domain={first} displayName={site?.displayName ?? first} icons={site?.icons} className="size-9" />}
                       <span className="min-w-0 wrap-anywhere">
                         <span className="block font-semibold tracking-tight group-hover:underline">{item.name}</span>
@@ -125,7 +125,7 @@ function NewAnalysisWorkflow({ runbooks, onCancel, onCreated }: { runbooks: read
     save.mutate({ name: name.trim(), template, assetIds: selected, trigger: weekly && timeZone ? { kind: 'weekly', weekday, hour, minute, timeZone } : { kind: 'manual' } });
   }
 
-  return <form className="max-w-3xl space-y-5 rounded-xl border border-border bg-card p-4 md:p-5" onSubmit={submit} aria-label="Create workflow">
+  return <form className="max-w-3xl space-y-5 py-2" onSubmit={submit} aria-label="Create workflow">
     <h2 className="text-lg font-semibold">Create workflow</h2>
     <div className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">Template * <select required className={fieldClass} value={template} onChange={event => {

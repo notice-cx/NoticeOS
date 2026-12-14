@@ -99,13 +99,12 @@ export function Today(props: FocusProps) {
   const hold = focus.hold;
   const recommended = hold && focus.detail;
   return <section aria-labelledby="today-title" className={cn(
-    "grid min-w-0 overflow-hidden rounded-panel ring-1 ring-inset [overflow-wrap:anywhere]",
+    "grid min-w-0 gap-5 @3xl:gap-10 [overflow-wrap:anywhere]",
     focus.asset && "@3xl:grid-cols-[minmax(0,1fr)_38%] @5xl:grid-cols-[minmax(0,1fr)_42%]",
-    focus.urgent ? "bg-error-soft/50 ring-error/25" : hold ? "bg-card ring-border" : "bg-muted/60 ring-border",
   )}>
     {focus.asset && <ProductCover id={focus.asset} name={focus.label}
-      className="h-32 @sm:h-44 @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56" />}
-    <div className="flex min-w-0 flex-col items-start justify-center gap-5 p-5 @max-[14rem]:px-3 @md:p-7 @5xl:px-10 @5xl:py-9">
+      className="h-32 rounded-panel @sm:h-44 @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56" />}
+    <div className="flex min-w-0 flex-col items-start justify-center gap-5 @3xl:py-5 @5xl:py-7">
       <div className="min-w-0 max-w-full" aria-live="polite" aria-atomic="true">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">
           <span className={cn("inline-flex items-center gap-1.5",
@@ -133,7 +132,7 @@ export function Today(props: FocusProps) {
         {props.rows.some(row => later.has(identity(row))) &&
           <Button variant="ghost" className="h-auto min-h-11 py-2" onClick={() => setLater(new Set())}><RotateCcw aria-hidden />Show pending again</Button>}
       </div>}
-      {!!focus.related?.length && <details className="w-full border-t border-border pt-3 text-sm">
+      {!!focus.related?.length && <details className="w-full text-sm">
         <summary className="cursor-pointer py-1 font-medium text-muted-foreground">Related decisions ({focus.related.length})</summary>
         {focus.related.map(({ item, asset }) => <Link key={item.id} className="block py-2 underline"
           to={taskPath(item.id, asset)}>{item.choices?.question || item.title}</Link>)}

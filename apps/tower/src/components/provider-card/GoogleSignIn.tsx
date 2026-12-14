@@ -57,7 +57,7 @@ export function GoogleSignIn({
 
   return (
     <div
-      className="flex flex-col gap-3 rounded-panel border border-border bg-muted/40 p-4"
+      className="flex flex-col gap-3 py-1"
       data-google-oauth={card.state}
     >
       {card.state === "connected" ? (

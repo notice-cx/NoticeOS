@@ -140,7 +140,7 @@ export function ChannelsModule({ cards, missing }: { cards: readonly AssetCard[]
   const shares = channelShares(cards);
   const worst = worstFunnel(cards);
   return (
-    <section aria-label="Where visitors come from" className="grid content-start gap-5 rounded-xl bg-card p-5 ring-1 ring-inset ring-border @container" data-home-channels="">
+    <section aria-label="Where visitors come from" className="grid content-start gap-5 @container" data-home-channels="">
       <SectionLabel title="Where visitors come from · 4 weeks" />
       <div className={cn("grid gap-5", worst && "@2xl:grid-cols-2")}>
         {shares === null || shares.length === 0 ? (

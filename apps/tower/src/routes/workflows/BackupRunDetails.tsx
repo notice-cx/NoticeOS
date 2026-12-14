@@ -32,7 +32,7 @@ function Status({ status, label }: { status: BackupStatus; label?: string }) {
   </span>;
 }
 function Destination({ name, location }: { name: string; location: BackupLocation }) {
-  return <div className="min-w-0 space-y-2 p-4">
+  return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><Folder className="size-4" aria-hidden />{name}</h3><Status status={location.status} /></div>
     <p className="break-words font-mono text-xs [overflow-wrap:anywhere]">{location.path ?? (location.status === 'not_configured' ? 'No destination configured' : 'Folder path was not recorded for this run')}</p>
     {location.path && <p className="text-xs text-muted-foreground">{location.context === 'host' ? 'Folder on the host machine' : location.context === 'backup-worker' ? 'Path inside the backup worker; the host path was not recorded' : 'Recorded path; host mapping was not recorded'}</p>}
@@ -43,7 +43,7 @@ export function BackupExecutionDetails({ children }: { children: ReactNode }) {
 }
 export function BackupRunDetails({ run, captured, pending }: { run: WorkflowRun | null; captured: WorkflowsPayload['backup']; pending: boolean }) {
   const recorded = run && captured?.runId === run.id ? captured : null;
-  if (!recorded) return <section aria-label="Backup contents" className="space-y-3 rounded-lg border border-border p-5">
+  if (!recorded) return <section aria-label="Backup contents" className="space-y-3 py-2">
     <h2 className="text-lg font-semibold">{pending ? 'Loading backup contents' : run?.state === 'running' ? 'Backup in progress' : !run ? 'No backup run available' : 'Backup contents unavailable'}</h2>
     {!pending && run?.state !== 'running' ? <p className="text-sm text-muted-foreground">{!run ? 'Select a recorded run to inspect its contents and destinations.' : 'This run has no matching contents or destination record. Its success status alone does not establish which assets or offsite copies it contains.'}</p> : null}
   </section>;
@@ -55,9 +55,9 @@ export function BackupRunDetails({ run, captured, pending }: { run: WorkflowRun 
         {sites.status === 'not_configured' ? <p className="mt-1 text-sm text-muted-foreground">No asset databases were selected for this run.</p> : null}</div>
       <time dateTime={evidence.finishedAt} title={utcRunReference(evidence.finishedAt)} className="text-sm text-muted-foreground tabular-nums">{formatNextRun(evidence.finishedAt)}</time>
     </div>
-    <div className="grid items-stretch overflow-hidden rounded-lg border border-border md:grid-cols-[1fr_auto_1fr]">
+    <div className="grid min-w-0 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">
       <Destination name="Local backup set" location={evidence.local} />
-      <span className="flex items-center justify-center border-y border-border px-2 py-1 md:border-x md:border-y-0"><ArrowRight className="hidden size-5 text-muted-foreground md:block" aria-hidden /><ArrowDown className="size-4 text-muted-foreground md:hidden" aria-hidden /></span>
+      <span className="flex items-center justify-center px-2"><ArrowRight className="hidden size-5 text-muted-foreground md:block" aria-hidden /><ArrowDown className="size-4 text-muted-foreground md:hidden" aria-hidden /></span>
       <Destination name="Sync-folder copy" location={evidence.offsite} />
     </div>
     <Table stacked aria-label="Captured backup contents"><TableHeader><TableRow><TableHead>Contents</TableHead><TableHead>Captured</TableHead><TableHead>Local set</TableHead><TableHead>Sync folder</TableHead></TableRow></TableHeader>

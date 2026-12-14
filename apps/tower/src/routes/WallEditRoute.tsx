@@ -424,7 +424,7 @@ export function WallEditRoute() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-4 p-4 md:p-6 [&_[data-wall-toolbar]]:rounded-panel [&_[data-wall-toolbar]]:p-3 [&_[data-wall-preview]]:rounded-control">
+    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-4 p-4 md:p-6 [&_[data-wall-preview]]:rounded-control">
       <LeaveGuard when={dirty} />
       {/* No description line: the toolbar's state ("On the TV" / "Unsaved")
           is the fact. */}
@@ -485,7 +485,7 @@ export function WallEditRoute() {
             }}
           /> : null}
 
-          <nav className="flex flex-wrap items-center gap-1 rounded-panel border border-border bg-card p-3" aria-label="Wall metric sections">
+          <nav className="flex flex-wrap items-center gap-1 border-b border-border pb-3" aria-label="Wall metric sections">
             {widgets.filter(widget => wallMetricSources(widget.type).length > 0).map(widget => <Button key={widget.id} type="button" size="sm" variant={metricWidget?.id === widget.id ? "default" : "ghost"} aria-pressed={metricWidget?.id === widget.id} onClick={() => selectMetricSection(widget.id)}>{wallWidgetSpec(widget.type).label}</Button>)}
             {viewing ? <>
               <label className="flex max-w-full min-w-0 flex-wrap items-center gap-2 px-2 text-sm font-medium sm:ms-auto">
@@ -499,7 +499,7 @@ export function WallEditRoute() {
             </> : <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={disabled}
               onClick={() => start(wallFullComposition(state.layout), "the full Wall layout")}>Use full Wall layout</Button>}
           </nav>
-          {!viewing && <div className="flex flex-col gap-3 rounded-panel border border-border bg-card px-4 py-3">
+          {!viewing && <div className="flex flex-col gap-3 py-1">
             <WallTvPresets key={presetReset} value={tvPreview} onChange={value => dispatch({ type: "tv-preview", value })} onValidityChange={setPresetFieldsValid} disabled={disabled} />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-sm">
               <Button type="button" size="sm" variant="outline" role="switch" aria-label="Tile backgrounds and borders" aria-checked={state.layout.tileSurfaces !== false} disabled={disabled} onClick={() => dispatch({ type: "surfaces", value: state.layout.tileSurfaces === false })}>Tile backgrounds and borders: {state.layout.tileSurfaces === false ? "Off" : "On"}</Button>
@@ -583,7 +583,7 @@ export function WallEditRoute() {
               metricEditing={metricEditing}
             />}
 
-            <div ref={controlsRef} className="flex min-w-0 flex-col gap-4 [&_[data-wall-widget-panel]>div]:rounded-panel [&_[data-wall-widget-panel]>h2]:text-sm [&_[data-wall-widget-panel]>h2]:tracking-normal [&_[data-wall-widget-panel]>h2]:normal-case" data-wall-side>
+            <div ref={controlsRef} className="flex min-w-0 flex-col gap-4 [&_[data-wall-widget-panel]>h2]:text-sm [&_[data-wall-widget-panel]>h2]:tracking-normal [&_[data-wall-widget-panel]>h2]:normal-case" data-wall-side>
               {panel === "add" ? (
                 <WallLibraryPanel
                   layout={state.layout}

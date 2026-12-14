@@ -161,7 +161,7 @@ export function WallWidgetPanel({
       <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
         Widget
       </h2>
-      <div className="flex flex-col gap-3 border border-border bg-card p-3">
+      <div className="flex flex-col gap-3 border-t border-border pt-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground">{spec.label}</p>

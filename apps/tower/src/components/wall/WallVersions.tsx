@@ -40,7 +40,7 @@ export function WallVersions({
   return (
     <div className={cn("flex flex-col gap-2", className)} data-wall-versions id="wall-versions-drawer">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+        <h2 className="text-base font-semibold">
           Versions
         </h2>
         {onClose ? (
@@ -50,16 +50,16 @@ export function WallVersions({
         ) : null}
       </div>
       {history.length === 0 ? (
-        <p className="border border-border bg-card p-3 text-xs leading-snug text-muted-foreground" data-wall-versions-empty>
+        <p className="py-3 text-xs leading-snug text-muted-foreground" data-wall-versions-empty>
           No saved versions yet
         </p>
       ) : (
-        <ol className="flex flex-col gap-1.5">
+        <ol className="flex flex-col divide-y divide-border">
           {history.map((version, index) => (
             <li
               key={`${version.savedAt}-${index}`}
               data-wall-version={index}
-              className="flex items-start justify-between gap-2 border border-border bg-card p-2.5"
+              className="flex items-start justify-between gap-2 py-3"
             >
               <div className="min-w-0">
                 <p className="text-xs leading-snug text-foreground">{version.reason}</p>

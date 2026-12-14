@@ -76,8 +76,8 @@ export function WorkflowStages({ definition, run, fresh = true, summarizedFailur
   return <div className="space-y-4">
     {run?.state === 'running' && fresh && !definition.local && <p className="text-sm text-muted-foreground">The collection is running. Individual stage results arrive when the worker responds.</p>}
     {run?.state === 'running' && !fresh && <p className="text-sm text-muted-foreground">Live stage progress is unconfirmed.</p>}
-    <div className="grid gap-5">
-      <div className="min-w-0 overflow-x-auto rounded-lg border border-border bg-muted/20 p-5">
+    <div className="grid min-w-0 gap-4 rounded-panel border border-border bg-card p-3 sm:p-5">
+      <div className="min-w-0 overflow-x-auto p-1">
         <div className="flex min-h-48 flex-col items-stretch justify-center gap-3 md:flex-row md:items-center">
           {groups.map((group, index) => <div key={index} className="contents">
             {index > 0 && <><ArrowRight className="hidden size-5 shrink-0 text-muted-foreground md:block" aria-hidden /><ArrowDown className="mx-auto size-4 text-muted-foreground md:hidden" aria-hidden /></>}
@@ -97,7 +97,7 @@ export function WorkflowStages({ definition, run, fresh = true, summarizedFailur
           </div>)}
         </div>
       </div>
-      <aside className="min-w-0 space-y-3 rounded-lg border border-border p-4" aria-label="Stage details">
+      <aside className="min-w-0 space-y-3 border-t border-border pt-4" aria-label="Stage details">
         <h3 className="text-sm font-semibold">{stage.label}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">{stage.description}</p>
         {!attempts.length ? <p className="text-xs text-muted-foreground">No execution evidence was recorded for this stage.</p> : attempts.map((attempt) => {

@@ -69,9 +69,9 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
         : !integrations.available ? 'Monitoring incomplete' : integrations.unconfirmed ? `${integrations.unconfirmed} awaiting a result` : 'No active checks',
       detail: integrations.attention && !integrations.available ? 'Monitoring incomplete' : integrations.affectedAssets.length ? `${productCount(integrations.affectedAssets.length)} affected` : null },
   ];
-  return <section className="workspace-feature overflow-hidden" aria-label="System status"
+  return <section className="workspace-feature" aria-label="System status"
     data-tone={issues || setup ? 'attention' : tone === 'text-healthy' ? 'good' : undefined}>
-    <div className="flex flex-wrap items-center gap-4 p-5 @2xl:gap-6 @2xl:px-7 @2xl:py-6">
+    <div className="flex flex-wrap items-center gap-4 py-3 @2xl:gap-6 @2xl:py-4">
       <div aria-hidden className={cn('relative flex size-14 shrink-0 items-center justify-center @xl:size-20', tone)}>
         <svg className="absolute inset-0 size-full" viewBox="0 0 80 80" fill="none" stroke="currentColor">
           <circle cx="40" cy="40" r="38" opacity=".45" strokeDasharray="1 5" strokeWidth="3" />
@@ -90,13 +90,13 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
     </div>
     {/* Only what is not fine: a cell that is fine says nothing; all four fine
         is no grid at all. */}
-    {statusItems.some((item) => !item.ok) ? <div className="grid divide-y divide-border border-t border-border md:auto-cols-fr md:grid-flow-col md:divide-x md:divide-y-0" data-status-cells>{statusItems.filter((item) => !item.ok).map((item) => <div key={item.label} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-3 md:block md:space-y-1 md:px-5">
+    {statusItems.some((item) => !item.ok) ? <div className="grid divide-y divide-border border-t border-border md:auto-cols-fr md:grid-flow-col md:divide-x md:divide-y-0" data-status-cells>{statusItems.filter((item) => !item.ok).map((item) => <div key={item.label} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-3 md:block md:space-y-1 md:px-5 md:first:ps-0 md:last:pe-0">
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><item.icon className="size-3.5" aria-hidden />{item.label}</div>
       <p className={cn('text-sm font-medium', item.failed ? 'text-error' : 'text-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
     </div>)}</div> : null}
-    {failures.length > 0 && <div className="space-y-1 border-t border-border p-3" aria-label="Failed background operations">{failures.slice(0, 3).map(({ definition, summary }) => <Link key={definition.id} to={`/health/operations/${definition.id}${summary.latest ? `?run=${encodeURIComponent(summary.latest.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">{definition.label}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{summary.latest && <time dateTime={summary.latest.startedAt} title={utcRunReference(summary.latest.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(summary.latest.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
+    {failures.length > 0 && <div className="space-y-1 border-t border-border py-3" aria-label="Failed background operations">{failures.slice(0, 3).map(({ definition, summary }) => <Link key={definition.id} to={`/health/operations/${definition.id}${summary.latest ? `?run=${encodeURIComponent(summary.latest.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">{definition.label}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{summary.latest && <time dateTime={summary.latest.startedAt} title={utcRunReference(summary.latest.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(summary.latest.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
     {integrations.attention > 0 || operationsLink ? (
-      <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border bg-card px-4 py-2 text-xs text-muted-foreground md:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border py-2 text-xs text-muted-foreground">
         {integrations.attention > 0 && (
           <Link to="/health#integration-health" className="inline-flex min-h-8 items-center gap-1 font-medium text-foreground underline underline-offset-4 max-sm:min-h-11">
             Review connections<ArrowUpRight className="size-3.5" aria-hidden />

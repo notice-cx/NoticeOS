@@ -13,7 +13,7 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
   const hasWatches = cards.some((card) => card.watches?.latest || (card.watches?.open ?? 0) > 0);
   if (!hasWatches && week.latest.length === 0) return null;
   return (
-    <section aria-label="Work outcomes" className="flex flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-inset ring-border" data-home-factory="">
+    <section aria-label="Work outcomes" className="flex flex-col gap-4" data-home-factory="">
       <SectionLabel title="Work outcomes"
         caption={hasWatches ? `${formatInt(week.proven)} confirmed · ${formatInt(week.watching)} being watched` : undefined}
       />

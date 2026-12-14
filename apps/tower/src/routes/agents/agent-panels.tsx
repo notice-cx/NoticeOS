@@ -6,7 +6,7 @@ import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** The page's panels share one frame: flat, on a hairline ring. */
-export const PANEL = "flex min-w-0 flex-col gap-4 rounded-xl bg-card p-4 sm:p-5 ring-1 ring-inset ring-border";
+export const PANEL = "flex min-w-0 flex-col gap-4";
 
 /** Active model groups, in name order: recent closes, work in progress,
  * blocked work and changes shipped. The shipped column shows only where the

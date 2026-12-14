@@ -24,9 +24,9 @@ export function RunbookSteps({ book, collapsed }: { book: AnalysisRunbook; colla
     </li>)}</ol>
     <p className="text-sm text-muted-foreground">{book.output}</p>
   </>;
-  return collapsed ? <details className="rounded-md border border-border p-3">
+  return collapsed ? <details className="border-t border-border pt-3">
     <summary className="cursor-pointer text-sm font-medium max-sm:min-h-11 max-sm:py-3">Review template steps</summary><div className="mt-3 space-y-3">{contents}</div>
-  </details> : <section aria-label="Runbook steps" className="space-y-3 rounded-xl border border-border bg-card p-5">
+  </details> : <section aria-label="Runbook steps" className="space-y-3 border-t border-border pt-5">
     <h3 className="font-semibold">{book.title} steps <span className="text-sm font-normal text-muted-foreground">· Version {book.version}</span></h3>{contents}
   </section>;
 }
@@ -94,8 +94,8 @@ export function SavedAnalysisWorkflow({ id, runId, runbooks, writable, open }: {
         <h3 id="workflow-run-history" className="font-semibold">Run history</h3>
         {runId ? <Link className="text-sm underline underline-offset-4" to={analysisWorkflowHref(id)}>View workflow</Link> : null}
       </div>
-      {runs.length ? <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-        {runs.map(run => <li key={run.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
+      {runs.length ? <ul className="divide-y divide-border">
+        {runs.map(run => <li key={run.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
           <Link className="inline-flex min-h-8 flex-wrap items-center gap-x-1 font-medium underline-offset-4 hover:underline max-sm:min-h-11" aria-current={runId === run.id ? 'page' : undefined} to={analysisWorkflowHref(id, run.id)}>
             <time dateTime={run.createdAt}>{formatTimestamp(run.createdAt)}</time> · {run.source === 'weekly' ? 'Scheduled' : run.source === 'retry' ? 'Retry' : 'Manual'}</Link>
           <span className="text-muted-foreground">{run.outcome ? OUTCOME[run.outcome] : 'Awaiting result'}</span>
@@ -141,13 +141,13 @@ function AnalysisRunDetails({ id, runId, writable, retry, starting }: { id: stri
 
 function RunEvidence({ run }: { run: AnalysisRun }) {
   const { evidence } = run;
-  return <section aria-label="Run evidence" className="space-y-3 rounded-xl border border-border bg-card p-5">
+  return <section aria-label="Run evidence" className="space-y-3 border-t border-border pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Evidence saved with this run</h3>
       <time className="text-sm text-muted-foreground" dateTime={evidence.asOf}>{formatTimestamp(evidence.asOf)}</time></div>
     {evidence.coverage.length ? <ul className="space-y-2 text-sm">{evidence.coverage.map((item, index) => <li key={`${item.assetId}:${item.source}:${index}`}>
       <strong>{item.assetId} · {item.source}</strong> <span className="text-muted-foreground">· {item.status === 'available' ? 'Available' : item.status === 'limited' ? 'Limited' : 'Unavailable'}</span>
       {item.detail ? <p>{item.detail}</p> : null}</li>)}</ul> : null}
-    {evidence.citations.length ? <ul className="divide-y divide-border rounded-xl border border-border">{evidence.citations.map(citation => <li key={citation.id} className="space-y-1 px-3 py-2 text-sm">
+    {evidence.citations.length ? <ul className="divide-y divide-border">{evidence.citations.map(citation => <li key={citation.id} className="space-y-1 px-3 py-2 text-sm">
       <p className="font-medium">{citation.label} · {citation.assetId}</p>
       <p className="text-muted-foreground">{citation.source} · <time dateTime={citation.observedAt}>{citation.observedAt.length === 10 ? citation.observedAt : formatTimestamp(citation.observedAt)}</time></p>
       <dl className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">{citation.readings.map(({ label, value }, index) => <div key={`${label}:${index}`} className="flex gap-1"><dt>{label}</dt><dd className="font-medium">{value === null ? 'Unavailable' : typeof value === 'boolean' ? value ? 'Yes' : 'No' : value}</dd></div>)}</dl>
@@ -160,7 +160,7 @@ function RunEvidence({ run }: { run: AnalysisRun }) {
 
 function RecordedResult({ run, result }: { run: AnalysisRun; result: AnalysisResult }) {
   const citations = new Map(run.evidence.citations.map(citation => [citation.id, `${citation.label} · ${citation.assetId}`]));
-  return <section aria-label="Recorded result" className="space-y-2 rounded-xl border border-border bg-card p-5">
+  return <section aria-label="Recorded result" className="space-y-2 border-t border-border pt-5">
     <h3 className="font-semibold">{OUTCOME[result.outcome]}</h3>
     <p className="whitespace-pre-wrap text-sm">{result.summary}</p>
     {result.findings.length ? <ul className="space-y-2">{result.findings.map((finding, index) => <li key={index} className="border-t border-border pt-2 text-sm">
@@ -189,7 +189,7 @@ function ResultForm({ run, pending, error, save }: { run: AnalysisRun; pending: 
     setFindings(items => items.map((item, itemIndex) => itemIndex === index ? { ...item, ...change } : item));
   }
 
-  return <form aria-label="Record result" className="space-y-3 rounded-xl border border-border bg-card p-5" onSubmit={submit}>
+  return <form aria-label="Record result" className="space-y-3 border-t border-border pt-5" onSubmit={submit}>
     <h3 className="font-semibold">Record result</h3>
     <label className="grid gap-1 text-sm">Outcome * <select required className={fieldClass} value={outcome} onChange={event => setOutcome(event.target.value as AnalysisResult['outcome'] | '')}>
       <option value="">Choose a result</option>

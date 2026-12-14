@@ -41,8 +41,8 @@ function PersonalProfile() {
     </Button>} />
     {read.isError ? <ReadFailed title="Couldn't load profile" subject="read:profile" error={read.error}
       retrying={read.isFetching} onRetry={() => void read.refetch()} /> : profile ? <>
-      <section aria-label="Personal details" className="workspace-feature min-w-0 overflow-hidden">
-        <div className="relative isolate flex flex-wrap items-center gap-4 p-5 @md:gap-6 @md:p-8">
+      <section aria-label="Personal details" className="workspace-feature min-w-0">
+        <div className="relative isolate flex flex-wrap items-center gap-4 overflow-hidden py-5 @md:gap-6 @md:py-7">
           <svg aria-hidden viewBox="0 0 230 154" className="absolute end-0 inset-y-0 -z-10 h-full max-w-[44%] text-primary opacity-20" fill="none" stroke="currentColor">
             {Array.from({ length: 13 }, (_, i) => <ellipse key={i} cx={145 + i * 6} cy="77" rx={40 + i * 4} ry="117" transform={`rotate(${i * 5 - 30} 145 77)`} />)}
           </svg>
@@ -56,7 +56,7 @@ function PersonalProfile() {
             <dd className="mt-1 text-lg font-semibold tracking-tight wrap-anywhere @md:text-xl">{profile.email}</dd>
           </dl>
         </div>
-        {editable ? <form className="grid min-w-0 gap-4 border-t bg-card p-5 @md:p-8" onSubmit={event => {
+        {editable ? <form className="grid min-w-0 gap-4 border-t py-5 @md:py-6" onSubmit={event => {
           event.preventDefault();
           if (canSave && name !== null) save.mutate(name);
         }}>
@@ -75,12 +75,12 @@ function PersonalProfile() {
             {save.isSuccess ? <span role="status" data-status-for="profile:display-name" className="text-sm text-muted-foreground">Name saved.</span> : null}
             {save.isError ? <span role="alert" className="text-sm text-error">Couldn't save your name. Try again.</span> : null}
           </div>
-        </form> : <dl className="border-t bg-card p-5 @md:p-8">
+        </form> : <dl className="border-t py-5 @md:py-6">
           <dt className="text-sm text-muted-foreground">Display name</dt>
           <dd className="font-medium wrap-anywhere">{profile.displayName || 'No display name'}</dd>
         </dl>}
       </section>
-      {(workspaceLabel || workspaceRole) && <section aria-labelledby="current-workspace" className="flex items-center gap-4 px-2">
+      {(workspaceLabel || workspaceRole) && <section aria-labelledby="current-workspace" className="flex items-center gap-4 border-t pt-5">
         <span className="grid size-11 shrink-0 place-items-center rounded-control bg-muted">
           <PanelsTopLeft aria-hidden className="size-5 text-accent-text" />
         </span>

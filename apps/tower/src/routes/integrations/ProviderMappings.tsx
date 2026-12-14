@@ -69,7 +69,7 @@ export function ProviderMappings({ provider, googleFallbacks, payload, preselect
       </details> : null}
       {!writable && reason ? <p className="text-sm text-muted-foreground">{reason}</p> : null}
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Add an asset to create a mapping.</p> : (
-        <ul className="m-0 grid min-w-0 list-none divide-y divide-border rounded-lg border border-border p-0">
+        <ul className="m-0 grid min-w-0 list-none divide-y divide-border p-0">
           {rows.map((row) => (
             <li key={row.asset.id} className="min-w-0 space-y-2 p-3">
               <h4 className="m-0 wrap-anywhere text-sm font-semibold">{row.asset.label}</h4>

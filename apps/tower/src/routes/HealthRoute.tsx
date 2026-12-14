@@ -81,7 +81,7 @@ function FreshnessChart({
   const missing = range - shown;
 
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="Source history">
+    <section className="space-y-3 py-2" aria-label="Source history">
     <p className="text-xs text-muted-foreground tabular-nums">{shown} daily snapshots · {missing ? `${missing} ${missing === 1 ? 'day' : 'days'} without a recorded snapshot` : 'No gaps in this period'}</p>
     <HeroChart
       series={[{ name: "Stalest source", points, tone: "neutral" }]}
@@ -116,7 +116,7 @@ function SystemMap({ credentials, items, nowMs }: { credentials: Parameters<type
   const wall = useWall();
   const graph = systemFlow({ credentials, items, system: wall.data?.system ?? null, nowMs });
   return (
-    <section aria-label="How the System runs" className="rounded-xl bg-card p-5 ring-1 ring-inset ring-border" data-surface-hero="" data-system-map="">
+    <section aria-label="How the System runs" className="min-w-0 pt-3" data-surface-hero="" data-system-map="">
       <SectionLabel title="How the System runs" className="mb-4" />
       <FlowGraph nodes={graph.nodes} edges={graph.edges} nowMs={nowMs} ariaLabel="How the System runs: data sources, collectors, store, the Tower and backups" />
     </section>
@@ -152,7 +152,7 @@ export function HealthRoute() {
         <ServiceOverview dataCurrent={current} degraded={wiring?.failing ?? 0} unverified={wiring?.unchecked ?? 0}
           source={current && wiring?.failing === 1 ? wiring.source : null} setup={wiring?.setup ?? 0} integrations={monitoring.status} />
         {data && !current ? (
-          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-warn/30 bg-warn/5 px-4 py-3 text-sm" data-status-for="snapshot:health">
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-s-2 border-warn ps-4 py-1 text-sm" data-status-for="snapshot:health">
             <StateChip tone="caution" label="Last recorded snapshot" subject="snapshot:health" />
             <span className="me-auto tabular-nums">{snapshotAge !== null && snapshotAge >= 1_000 ? `Connection data is ${formatAge(snapshotAge)} old.` : "Connection freshness is unknown."}</span>
             <Button size="sm" variant="outline" onClick={() => void refetch()}>Retry</Button>
@@ -160,7 +160,7 @@ export function HealthRoute() {
         ) : null}
 
         {!data ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-card px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
             <span>{isPending ? "Loading data connection health…" : "Data connection health is unavailable."}</span>
             {!isPending && <Button variant="outline" onClick={() => void refetch()}>Retry</Button>}
           </div>
@@ -527,7 +527,7 @@ function Panel({
   const [open, setOpen] = useState(false);
   return (
     <section
-      className="rounded-xl border border-border bg-card"
+      className="min-w-0 border-t border-border"
       data-panel={mark}
       data-panel-open={open ? "" : undefined}
     >
@@ -536,7 +536,7 @@ function Panel({
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
         className={cn(
-          "flex w-full cursor-pointer items-center gap-2.5 px-4 py-3 text-start",
+          "flex w-full cursor-pointer items-center gap-2.5 py-3 text-start",
           pillControlClass,
         )}
       >
@@ -552,7 +552,7 @@ function Panel({
           <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
         ) : null}
       </button>
-      {open ? <div className="border-t border-border/60 p-4">{children}</div> : null}
+      {open ? <div className="min-w-0 pt-2 pb-3">{children}</div> : null}
     </section>
   );
 }

@@ -142,7 +142,7 @@ export function AssetsRoute() {
   const sourcesAsset = hasChannels ? undefined : assets.find((asset) => asset.status !== "retired");
   const showChannels = hasChannels || sourcesAsset || assets.some((asset) => asset.product?.funnel?.largestDrop);
   const reports = (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
       {showChannels ? <ChannelsModule cards={assets} missing={sourcesAsset ? (
         <div className="space-y-2 text-sm text-muted-foreground">
           <p>No channel totals are available for the listed products.</p>
@@ -188,11 +188,11 @@ export function AssetsRoute() {
           <PageSkeleton subject="read:sites" shape="list" />
         )
       ) : all.length === 0 ? (
-        <section data-surface-hero data-assets-empty className="rounded-xl border border-border bg-card px-4 py-3">
+        <section data-surface-hero data-assets-empty className="py-3">
           <EmptyState title="No products yet" />
         </section>
       ) : arranging ? (
-        <section aria-labelledby="assets-arrange-heading" data-surface-hero className="flex flex-col gap-3">
+        <section aria-labelledby="assets-arrange-heading" data-surface-hero className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="assets-arrange-heading" className="m-0 text-base font-semibold text-foreground">Arrange</h2>
             <Button asChild size="sm">
@@ -207,11 +207,11 @@ export function AssetsRoute() {
           <LiveSiteArrange />
         </section>
       ) : assets.length === 0 ? (
-        <section data-surface-hero className="rounded-xl border border-border bg-card px-4 py-3">
+        <section data-surface-hero className="py-3">
           <EmptyState title="Every product is hidden" hint={<HiddenSites count={hidden} to={readOnly ? null : arrangeHref(true)} />} />
         </section>
       ) : assets.length === 1 ? (
-        <div data-surface-hero className="flex flex-col gap-3">
+        <div data-surface-hero className="flex flex-col gap-6">
           {decision}
           <AssetsTable lines={lines} />
           {reports}
@@ -297,7 +297,7 @@ export function AssetsRoute() {
             {visible.length === 0 ? (
               // Not "No sites yet": a control hides them, and the line above
               // names the controls and holds Clear.
-              <section className="rounded-xl border border-border bg-card px-4 py-3">
+              <section className="py-3">
                 <EmptyState title="No products match these filters" />
               </section>
             ) : (

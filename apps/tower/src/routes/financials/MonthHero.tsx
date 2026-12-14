@@ -42,7 +42,7 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
       aria-labelledby={id}
       data-surface-hero=""
       data-money-answer={open ? "open" : "closed"}
-      className={cn("@container relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-panel bg-card bg-linear-to-br from-financial-revenue/12 via-transparent to-financial-cost/5 p-5 ring-1 ring-inset ring-border @md:p-7", className)}
+      className={cn("@container relative flex min-w-0 flex-col gap-5", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
         <div className="flex min-w-0 flex-col gap-3 @max-xl:w-full">
