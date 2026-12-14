@@ -13,7 +13,9 @@ import {
   type TaskSourcePayload,
   type TaskSourceStatus,
 } from "../shared/task-source";
-import { unreadOperatorPosture, type OperatorPosture } from "../shared/wall";
+import { snapshotInbox, snapshotNeedsYou } from "../shared/board-readings";
+export { snapshotInbox, snapshotNeedsYou } from "../shared/board-readings";
+import type { OperatorPosture } from "../shared/wall";
 import type { WorkPayload } from "../shared/work";
 import { loadLatestTaskSnapshot, scopeTaskSnapshot, type TaskSnapshot, type TaskSnapshotRefresh } from "./task-snapshot";
 import type { WorkspaceStore } from "@noticeos/postgres";
@@ -75,67 +77,6 @@ export function snapshotStatus(snapshot: TaskSnapshot | null, savedProjects?: nu
     projects: savedProjects ?? read.length,
     readAt: connected ? snapshot!.capturedAt : null,
     failing: read.filter((project) => !project.ok).length,
-  };
-}
-
-/** Portfolio-wide human intervention from the same photograph that feeds each
- * card's work shape. Partial reads preserve their known lower bound and expose
- * the missing coverage; they never collapse to an exact zero. */
-export function snapshotNeedsYou(snapshot: TaskSnapshot | null): OperatorPosture {
-  if (!snapshot) {
-    return unreadOperatorPosture();
-  }
-
-  let waiting = 0;
-  let urgent = 0;
-  let measuredProjects = 0;
-  let urgentMeasuredProjects = 0;
-  for (const project of snapshot.projects) {
-    if (!project.ok) continue;
-    if (project.counts.waiting === null) {
-      // One half of the operator read may still have answered. Its bounded
-      // rows are a lower bound, never proof this project's inbox was measured.
-      waiting += project.waiting.length;
-      urgent += project.waiting.filter((item) => item.issueType === "gate" || item.priority <= 1).length;
-      continue;
-    }
-    waiting += project.counts.waiting;
-    measuredProjects += 1;
-    if (project.waitingUrgent !== null) {
-      urgent += project.waitingUrgent;
-      urgentMeasuredProjects += 1;
-    }
-  }
-
-  return {
-    waiting,
-    urgent,
-    measuredProjects,
-    urgentMeasuredProjects,
-    projectCount: snapshot.projects.length,
-    capturedAt: snapshot.capturedAt,
-  };
-}
-
-/** The asset page's one trustworthy answer to "does this asset need me?".
- *
- * `counts.waiting` alone is not sufficient: the long-running local poller can
- * predate the blocker-aware inbox correction while still writing that field.
- * `waitingUrgent` arrived with the corrected contract, so it is the generation
- * marker. New partial reads omit both exact counts but preserve known rows;
- * legacy exact-count/no-urgency lists still cannot prove actionable items.
- */
-export function snapshotInbox(snapshot: TaskSnapshot | null, asset: string): AssetOperatorPosture {
-  const project = snapshot?.projects.find((entry) => entry.asset === asset);
-  const measured =
-    project?.ok === true &&
-    project.counts.waiting !== null &&
-    project.waitingUrgent !== null;
-  return {
-    capturedAt: snapshot?.capturedAt ?? null,
-    waiting: measured ? project.counts.waiting : null,
-    urgent: measured ? project.waitingUrgent : null,
-    items: project?.ok === true && (measured || project.counts.waiting === null) ? project.waiting : [],
   };
 }
 
