@@ -1,0 +1,12 @@
+{
+  "hosting": 100,
+  "supportMinute": 50,
+  "storage": 20,
+  "monitoring": 80,
+  "recoveryCapacity": 50,
+  "attempt": 170,
+  "retry": 150,
+  "check": 55,
+  "restore": 95,
+  "externalTool": null
+}
