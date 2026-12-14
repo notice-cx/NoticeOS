@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight, BookMarked, Bookmark, Check, CheckCircle2, ChevronRight,
   Circle, CirclePause, Clock3, FileText, Folder, Link2Off, LoaderCircle,
@@ -41,11 +41,21 @@ export function PinwellVisit({ step, setStep, paused, onNext }: Props) {
     return () => window.clearTimeout(timer);
   }, [checking, paused, progress, setStep]);
 
+  // Move focus with the new view. A pending animation frame can steal
+  // focus from someone who already advanced to the next button.
+  const pendingFocus = useRef<Page | null>(null);
+  useLayoutEffect(() => {
+    const next = pendingFocus.current;
+    if (!next) return;
+    pendingFocus.current = null;
+    const target = next === "missing" || next === "library" ? decision : preview;
+    target.current?.focus();
+  }, [page, step]);
+
   function visit(next: Page, change?: Step) {
+    pendingFocus.current = next;
     setPage(next);
     if (change) setStep(change);
-    const target = next === "missing" || next === "library" ? decision : preview;
-    requestAnimationFrame(() => target.current?.focus());
   }
 
   const heading = step === "saved" ? "The paper is in your library" :

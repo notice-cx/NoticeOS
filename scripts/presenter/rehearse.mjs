@@ -213,6 +213,12 @@ async function rehearse(link, cluster, app, beforeDemo) {
     await tryAction('Reading list');
     await nav('Portfolio');
     await publicPage.getByText('Paper saved', { exact: true }).waitFor();
+    const product = publicPage.locator('details').filter({ hasText: 'Fresh Rows' });
+    await product.locator('summary').click();
+    await product.locator('p').waitFor();
+    await nav('Activity');
+    await publicPage.getByRole('button', { name: /Pinwell.*Paper saved/u }).click();
+    await publicPage.waitForURL(home + '/products/pinwell');
     await nav('Activity');
     await publicPage.reload();
     await publicPage.getByText('Paper saved', { exact: true }).waitFor();
