@@ -10,8 +10,7 @@ import { createDemoActivity } from './demo-activity.mjs';
 import { demoIntegrationAssets, demoSchedules, generateDemoDisplay } from './demo-display.mjs';
 import { generateDemoScenario } from './demo-scenario.mjs';
 import { fillDemo } from './demo-store.mjs';
-import { DEVELOPMENT, DEV_DATABASE, PROFILE_SETTING, findPostgres, withDisposablePostgres } from './postgres-dev.mjs';
-import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
+import { withSampleWorkspace } from './start-development.mjs';
 
 const cutoff = '2026-10-16T12:00:00.000Z';
 const now = new Date(cutoff);
@@ -44,6 +43,7 @@ async function loadReaders(directory) {
       export { writeInsightSnapshot } from '../../workers/ingest/src/insight-snapshots';
       export { runAssetZeroPulse } from '../../workers/ingest/src/db';
       export { listCredentialSummaries } from '../../workers/ingest/src/credentials';
+      export { mediavineStatus } from '../../workers/ingest/src/mediavine';
       export { readIntegrationHealth } from '../../workers/ingest/src/integration-health-read';
       export { readPortfolioBrief } from '../../workers/ingest/src/portfolio-brief';
     ` },
@@ -51,12 +51,12 @@ async function loadReaders(directory) {
   return import(pathToFileURL(outfile).href);
 }
 
-async function sample(store, scenario, readers) {
+async function sample(store, scenario, readers, developmentProfile) {
   const { workspaceId } = scenario.manifest;
   const env = { STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'demo', NOTICEOS_DEMO_WORKSPACE_ID: workspaceId };
   await store.write(tx => fillDemo(tx, scenario, {
     evaluatePulse: readers.evaluatePulse, codebaseRules: readers,
-    developmentProfile: { setting: PROFILE_SETTING, value: DEVELOPMENT },
+    developmentProfile,
   }));
   for (const report of createDemoActivity(scenario).seededReports()) {
     const result = await readers.writeInsightSnapshot(env, JSON.stringify(report), now.getTime());
@@ -96,6 +96,8 @@ async function sample(store, scenario, readers) {
     '/api/wall', '/api/wall/feed', '/api/financials', '/api/alerts/history', '/api/alerts/daily',
     '/api/alerts/rules', '/api/settings', '/api/integrations', ...scenario.assets.map(asset => `/api/assets/${asset.id}`),
   ]) await record(route, await stored(route));
+  // Filtering in a tab requires the complete settled archive.
+  if (reads['/api/alerts/history'].hasMore) throw new Error('The sample alert history exceeds one page.');
   if (!reads['/api/wall'].system.hasPulse) throw new Error('Missing sample system report on the home page.');
   for (const period of reads['/api/financials'].periods) {
     const route = `/api/financials?period=${period}`;
@@ -104,6 +106,11 @@ async function sample(store, scenario, readers) {
   }
   for (const route of ['/api/workflows', '/api/scheduled-jobs']) {
     await record(route, await readers.handleHostedWorkflowRead(request(route), store, now.getTime()));
+  }
+  for (const { id } of scenario.assets.filter(asset => !asset.isOs)) {
+    reads[`/api/integrations/mediavine/status?asset=${encodeURIComponent(id)}`] = {
+      ok: true, value: await readers.mediavineStatus(env, id),
+    };
   }
   const providers = '/api/integrations/providers';
   await record(providers, await readers.handleIntegrationProvidersRequest(request(providers), {
@@ -121,19 +128,14 @@ async function sample(store, scenario, readers) {
 }
 
 export async function buildDemoReads() {
-  const tools = findPostgres();
-  if (tools?.major !== 18) throw new Error('The demo artifact requires PostgreSQL 18.');
   const scenario = generateDemoScenario({ seed: 'portfolio-v1', cutoff, release: '1'.repeat(40) });
-  return withDisposablePostgres(async dev => {
-    const readers = await loadReaders(dev.root);
-    applyMigrations(dev);
-    const { workspaceId } = bootstrapWorkspace(dev, { slug: 'demo', workspaceId: scenario.manifest.workspaceId });
-    dev.run('ALTER ROLE noticeos_app LOGIN;\n');
-    const address = `postgresql:///${DEV_DATABASE}?user=noticeos_app&host=${encodeURIComponent(dev.socketDir)}&port=5432&sslmode=disable&options=-c%20TimeZone%3DUTC`;
+  const { workspaceId } = scenario.manifest;
+  return withSampleWorkspace(workspaceId, async ({ root, address, developmentProfile }) => {
+    const readers = await loadReaders(root);
     const store = openWorkspaceStore(address, { workspaceId });
-    try { return await sample(store, scenario, readers); }
+    try { return await sample(store, scenario, readers, developmentProfile); }
     finally { await store.close(); }
-  }, { ...tools, ipcs: null, ipcrm: null, segmentsFile: null });
+  });
 }
 
 if (import.meta.main) {
