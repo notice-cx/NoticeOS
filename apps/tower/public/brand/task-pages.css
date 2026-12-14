@@ -177,6 +177,10 @@
     [data-task-facts] { position: static; }
     [data-task-facts] dl { display: grid; gap: 0.5rem; }
     [data-fact] { min-height: 1.85rem; align-items: center; }
+    /* Unset facts are muted plain text. Leave real values, links and editors intact. */
+    [data-task-facts] :is([data-fact="Assignee"], [data-fact="Epic"], [data-fact="Labels"]):has(> dd.text-ink-3):not(:has(dd > *, button, a, [data-fact-edit], [tabindex])) {
+      display: none;
+    }
     [data-fact] dt, [data-task-stamps] { color: var(--brand-muted); }
     [data-task-status="waiting"] {
       color: var(--brand-accent-text);

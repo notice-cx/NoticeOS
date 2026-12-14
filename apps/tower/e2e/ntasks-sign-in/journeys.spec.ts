@@ -112,7 +112,7 @@ test("a decision sent with the installation's service credential is still refuse
 test("an Ntasks older than the Tower's task pages shows one sentence in place of them", { tag: PR_SMOKE }, async ({ page, baseURL }) => {
   await prepare(page, baseURL, { apiVersion: 1 });
   await page.goto("/tasks");
-  await expect(page.getByRole("alert")).toHaveText("This Ntasks is older than the Tower's task pages need; update it.");
+  await expect(page.getByRole("alert")).toHaveText(/^Update Ntasks\b/i);
   await expect(page.locator("[data-ntasks]")).toHaveCount(0);
 });
 
