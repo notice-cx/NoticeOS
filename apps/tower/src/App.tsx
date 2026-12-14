@@ -88,6 +88,6 @@ function prefetch(to: string): void {
   prefetchRoute(routes, to);
 }
 
-export function createTowerRouter() {
-  return createBrowserRouter(routes, { basename: demoVisitBase() });
+export function createTowerRouter(basename = demoVisitBase()) {
+  return createBrowserRouter(routes, { basename });
 }

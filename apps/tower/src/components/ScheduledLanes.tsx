@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { CRON_RUN_SILENCE_MS } from "@noticeos/contract/job-runs";
 import {
   CheckCircle2,
@@ -156,7 +157,7 @@ export function ScheduledLanesPanel({
           </span>
         ) : null}
       </div>
-      <a href="/health/operations" className="mb-3 inline-flex text-sm underline underline-offset-4">View background operations</a>
+      <Link to="/health/operations" className="mb-3 inline-flex text-sm underline underline-offset-4">View background operations</Link>
       {ordered.length === 0 ? (
         // Nothing recorded is unknown, never healthy.
         <div

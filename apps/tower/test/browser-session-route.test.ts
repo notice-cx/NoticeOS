@@ -10,7 +10,7 @@ const workspaceId = '00000000-0000-4000-8000-000000000001';
 const foreign = '00000000-0000-4000-8000-000000000002';
 const session = { principalId: '00000000-0000-4000-8000-000000000003',
   sessionId: '00000000-0000-4000-8000-000000000004', expiresAt: '2099-01-01T00:00:00.000Z' };
-const workspace = { workspaceId, displayName: 'Fixture workspace', status: 'active' as const, role: 'viewer' as const };
+const workspace = { workspaceId, slug: 'fixture', displayName: 'Fixture workspace', status: 'active' as const, role: 'viewer' as const };
 const snapshot = { session, workspaces: [workspace], nextCursor: null, selectedWorkspace: null };
 const env = (mode = 'hosted'): WorkspaceEntryBindings => ({
   [PRODUCT_ENV.workspaceProfile.name]: mode,
