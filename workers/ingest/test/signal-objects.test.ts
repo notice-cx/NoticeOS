@@ -20,7 +20,7 @@ async function secondWorkspace(work: (target: IngestEnv) => Promise<void>): Prom
   await env.STORE.workspaceId();
   const workspaceId = crypto.randomUUID();
   await asOwner(`INSERT INTO noticeos.workspaces (workspace_id, slug, display_name)
-    VALUES ('${workspaceId}', 'objects-fixture', 'Objects fixture');
+    VALUES ('${workspaceId}', 'objects-${workspaceId}', 'Objects fixture');
     INSERT INTO noticeos.assets (workspace_id, asset_id, domain, display_name, status, list_position)
     VALUES ('${workspaceId}', 'meadow.example', 'meadow.example', 'Meadow', 'live', 1);`);
   const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
