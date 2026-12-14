@@ -5,16 +5,16 @@ const margin = 12;
 const gap = 20;
 const clamp = (n: number, max: number) => Math.max(margin, Math.min(n, max - margin));
 
-// The desk and embedded tasks have different scroll containers. Keep the ring
+// The desk and embedded tasks have different scroll containers. Keep the spotlight
 // outside both, so the real controls remain clickable and keep their focus styles.
 export function TourTip({ target, children, end }: { target: string; children: ReactNode; end: () => void }) {
   const tip = useRef<HTMLElement>(null);
-  const ring = useRef<HTMLDivElement>(null);
+  const shade = useRef<SVGPathElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
   const close = useRef(end);
   useLayoutEffect(() => { close.current = end; });
   useLayoutEffect(() => {
-    const card = tip.current!, frame = ring.current!, arrow = pointer.current!;
+    const card = tip.current!, backdrop = shade.current!, arrow = pointer.current!;
     let anchor: HTMLElement | null = null;
     let clipped = false;
     let pending = 0;
@@ -26,11 +26,18 @@ export function TourTip({ target, children, end }: { target: string; children: R
       const rect = anchor?.getBoundingClientRect();
       const visible = !clipped && rect && rect.width > 0 && rect.height > 0 &&
         rect.right > 0 && rect.left < width && rect.bottom > 0 && rect.top < height;
-      frame.hidden = arrow.hidden = !visible;
+      arrow.hidden = !visible;
+      // Paint the dimming directly. A spread shadow can disappear when the
+      // browser suppresses shadows. Keep the outer stroke offscreen.
+      let path = `M-2 -2 H${width + 2} V${height + 2} H-2 Z`;
       let top = height - h - margin, left = (width - w) / 2;
       if (visible) {
-        Object.assign(frame.style, { top: rect.top - 5 + 'px', left: rect.left - 5 + 'px',
-          width: rect.width + 10 + 'px', height: rect.height + 10 + 'px' });
+        const x = rect.left - 6, y = rect.top - 6, right = rect.right + 6, bottom = rect.bottom + 6;
+        const r = Math.min(parseFloat(getComputedStyle(card).borderTopLeftRadius), (right - x) / 2, (bottom - y) / 2);
+        const arc = `A${r} ${r} 0 0 1`;
+        path += ` M${x + r} ${y} H${right - r} ${arc} ${right} ${y + r}
+          V${bottom - r} ${arc} ${right - r} ${bottom} H${x + r} ${arc} ${x} ${bottom - r}
+          V${y + r} ${arc} ${x + r} ${y} Z`;
         const below = height - rect.bottom;
         const above = below < h + gap && (rect.top > below || rect.height > height / 2);
         const middle = rect.left + rect.width / 2;
@@ -40,6 +47,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
         arrow.style.top = (above ? h - 8 : -8) + 'px';
         arrow.style.left = clamp(middle - left - 7, w - 14) + 'px';
       }
+      backdrop.setAttribute('d', card.hidden ? '' : path);
       card.style.left = left + 'px';
       card.style.top = top + 'px';
     }
@@ -63,7 +71,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
       // During the undo window the editable form disappears before the
       // decision is recorded. Let Undo have the visitor's attention.
       card.hidden = !next && !!document.querySelector('main [data-choice-chosen]');
-      if (next === anchor) return;
+      if (next === anchor) { schedule(); return; }
       if (anchor) resize.unobserve(anchor);
       visibility.disconnect();
       clipped = false;
@@ -115,10 +123,9 @@ export function TourTip({ target, children, end }: { target: string; children: R
   }, [target]);
 
   return createPortal(<>
-    <div ref={ring} aria-hidden className="pointer-events-none fixed z-[35] rounded-panel outline-2 outline-accent-text">
-      {/* Only the surrounding shadow fades. The target and its outline stay clear. */}
-      <div className="size-full rounded-panel shadow-[0_0_0_200vmax_black] opacity-55 motion-safe:starting:opacity-75 motion-safe:transition-opacity motion-safe:delay-700 motion-safe:duration-700" />
-    </div>
+    <svg aria-hidden className="pointer-events-none fixed inset-0 z-[35] size-full text-accent-text">
+      <path ref={shade} fill="black" fillOpacity="0.8" fillRule="evenodd" stroke="currentColor" strokeWidth="2" />
+    </svg>
     <section ref={tip} aria-label="Demo tour" tabIndex={-1}
       className="fixed z-40 w-[min(22rem,calc(100vw-24px))] rounded-panel bg-card text-foreground shadow-pop ring-1 ring-accent-text/30 outline-none">
       <div ref={pointer} aria-hidden className="pointer-events-none absolute size-3.5 rotate-45 bg-accent-soft" />

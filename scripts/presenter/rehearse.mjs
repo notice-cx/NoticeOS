@@ -112,6 +112,27 @@ async function customerLinks(context, origin, cluster, { workspaces, outbox }) {
   console.log('Invitation, saved product after sign-in, two tabs, workspace switch and reserved system path verified.');
 }
 
+// Sample white behind the guide so artwork, theme and text cannot affect the
+// result. Suppress shadows to catch a missing backdrop even with the tip in place.
+async function checkSpotlight(tab, target) {
+  await tab.locator('#boot-splash').waitFor({ state: 'detached' });
+  const box = await target.boundingBox();
+  assert.ok(box);
+  const image = await tab.screenshot({ scale: 'css', animations: 'disabled', style: `
+    * { box-shadow: none !important; }
+    body::after { content: ""; position: fixed; inset: 0; background: white; z-index: 34; pointer-events: none; }
+  ` });
+  const [corner, control] = await tab.evaluate(async ({ png, x, y }) => {
+    const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return [ctx.getImageData(2, 2, 1, 1), ctx.getImageData(x, y, 1, 1)].map(p => p.data[0]);
+  }, { png: image.toString('base64'), x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  assert.ok(corner < 100 && control > 240, `Expected a dim backdrop and clear control, got ${corner} and ${control}`);
+}
+
 async function rehearse(link, cluster, app, beforeDemo) {
   process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;
   const { chromium } = createRequire(new URL('../../apps/tower/package.json', import.meta.url))('@playwright/test');
@@ -254,6 +275,7 @@ async function rehearse(link, cluster, app, beforeDemo) {
       assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
       const choice = tab.getByRole('radio', { name: /Test the map first/u });
       const task = home + '/tasks/tn-map1?project=trailnotes.example';
+      await checkSpotlight(tab, decision(tab));
       if (!restart) {
         await press('Next');
         await tab.waitForURL(task);
@@ -267,10 +289,20 @@ async function rehearse(link, cluster, app, beforeDemo) {
       await decision(tab).click();
       await tab.waitForURL(task);
       await choice.waitFor();
+      await checkSpotlight(tab, choice);
       await press('Next');
       await tab.waitForURL(home + '/agents');
       await tab.getByRole('region', { name: 'Connected agents' }).waitFor();
       assert.equal(await started(tab).count(), 0);
+      const test = tab.locator('main a[href^="/demo/tasks/tn-test"]').first();
+      await test.waitFor();
+      await checkSpotlight(tab, test);
+      await press('Next');
+      const repair = tab.getByRole('radio', { name: /Use the new guide/u });
+      await repair.waitFor();
+      await checkSpotlight(tab, repair);
+      await press('Back');
+      await test.waitFor();
       await press('Back');
       await tab.waitForURL(task);
       await choice.waitFor();
