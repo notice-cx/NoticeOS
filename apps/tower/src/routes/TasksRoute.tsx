@@ -8,7 +8,7 @@ import { ConnectNtasks, TaskHubUnavailable } from "@/components/TaskSourceSectio
 import { useNtasksSignIn, type NtasksSignIn } from "@/hooks/useNtasksSignIn";
 import { needsNtasks, useTaskService } from "@/hooks/useTaskService";
 import { useAppliedTheme } from "@/hooks/useTheme";
-import { useBrowserRuntime, useDemoReadonly, useVerifiedDemoMode } from "@/lib/browser-context";
+import { useBrowserContext, useBrowserRuntime, useDemoReadonly, useVerifiedDemoMode } from "@/lib/browser-context";
 import { documentTitle } from "@/lib/document-title";
 import { SignInToNtasks, useBeginNtasksSignIn } from "@/routes/tasks/ntasks-sign-in";
 import { demoViewer } from "@shared/demo-viewer";
@@ -80,14 +80,16 @@ function Notice({ children }: { children: ReactNode }) {
 export function TasksRoute() {
   const theme = useAppliedTheme();
   const demo = useDemoReadonly();
-  const hostedDemo = useVerifiedDemoMode() && demoViewer() === null;
+  const verifiedDemo = useVerifiedDemoMode();
+  const { sampleTasks } = useBrowserContext();
   const onTitle = useCallback((title: string) => {
     document.title = documentTitle(title.endsWith(NTASKS_TITLE_SUFFIX) ? title.slice(0, -NTASKS_TITLE_SUFFIX.length) : title, demo);
   }, [demo]);
   // Ntasks shares this router. Its own links receive the workspace basename.
   const app = { basePath: BASE_PATH, theme, onTitle, sidebar: "sheet" } as const;
 
-  return hostedDemo ? <NtasksApp {...app} /> : <ConnectedTasks app={app} />;
+  if (verifiedDemo && sampleTasks) return <NtasksApp {...app} api={sampleTasks} />;
+  return verifiedDemo && demoViewer() === null ? <NtasksApp {...app} /> : <ConnectedTasks app={app} />;
 }
 
 /** Mount the personal task board once Ntasks has granted this browser access. */

@@ -1,3 +1,4 @@
+import type { NtasksAppProps } from '@notice-cx/ntasks-ui';
 import { toast } from 'sonner';
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { NO_CHANGE_STREAM } from './change-stream';
@@ -11,7 +12,9 @@ import { useMutation, type UseMutationOptions, type MutateOptions, type QueryCli
 import { BrowserRetiredError } from './browser-runtime';
 import { demoViewer } from '@shared/demo-viewer';
 
-interface BrowserContextValue {
+export interface BrowserContextValue {
+  readonly sampleTasks?: NtasksAppProps['api'];
+  readonly resetSample?: () => void;
   readonly runtime: BrowserUiRuntime;
   readonly workspaceLabel: string | null;
   /** Presentation fact from the trusted session bootstrap. */
@@ -37,6 +40,7 @@ export function useBrowserContext(): BrowserContextValue {
 }
 export function useBrowserRuntime() { return useBrowserContext().runtime; }
 /** Presentation facts only; the gallery can render without an entry context. */
+export function useSampleReset() { return useContext(BrowserContext)?.resetSample; }
 export function useVerifiedDemoMode() { return useContext(BrowserContext)?.runtime.owner.mode === 'demo'; }
 export function useBackupPreview() { return useContext(BrowserContext)?.backupPreview === true; }
 /** The existing immutable viewer and hosted synthetic workspace share only
@@ -111,7 +115,7 @@ export function useOwnerPreferences() {
   return useMemo(() => {
     const assertActive = () => { if (runtime.guard(() => true)() !== true) throw new Error('This browser context is no longer active.'); };
     let storage: Storage | undefined;
-    try { storage = window.localStorage; } catch { /* Browser storage is unavailable. */ }
+    try { storage = runtime.owner.mode === 'demo' ? window.sessionStorage : window.localStorage; } catch { /* Browser storage is unavailable. */ }
     if (runtime.owner.mode !== 'standalone') {
       // Preferences belong to the verified person/session/workspace, while a
       // new generation relinquishes requests, drafts and undo callbacks.

@@ -27,7 +27,7 @@ export async function buildHostedDemo(options) {
   return buildHostedApp({ ...options, profile: 'demo' });
 }
 
-export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 'config'), profile, developmentRelease }) {
+export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 'config'), profile, developmentRelease, sampleWorkspace }) {
   if (!['hosted', 'demo'].includes(profile)) refuse('an explicit hosted entry profile is required');
   if (developmentRelease !== undefined && (profile !== 'hosted' || typeof developmentRelease !== 'string' || !/^[a-f0-9]{64}$/u.test(developmentRelease))) {
     refuse('the local checkout release is invalid');
@@ -128,6 +128,11 @@ export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 
     child.once('error', error => { clearTimeout(timeout); clearTimeout(escalation); reject(error); });
     child.once('close', code => { clearTimeout(timeout); clearTimeout(escalation); code === 0 ? resolve() : reject(new Error('Demo ingest build unavailable.')); });
   });
+  if (sampleWorkspace && profile === 'hosted') {
+    // The disposable rehearsal packages the same reads as the image build.
+    const { buildDemoReads } = await import('./build-demo-reads.mjs');
+    writeFileSync(path.join(out, 'client/assets/sample-reports.json'), JSON.stringify(await buildDemoReads()), { flag: 'wx' });
+  }
   const files = Object.fromEntries(inventory(out).filter(name => !name.startsWith('build-config/') && !name.endsWith('.map')).map(name => [name, sha(readFileSync(path.join(out, name)))]));
   const towerRoot = path.dirname(towerConfig.name), client = 'client';
   if (!files['client/index.html'] || !files['ingest/compiled-ingest.js']) refuse('the client page or the ingest worker is missing from the output');
@@ -143,12 +148,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   try {
     const args = process.argv.slice(2);
     const hosted = args[2] === '--profile' && args[3] === 'hosted';
+    const sampleWorkspace = hosted && args.length === 5 && args[4] === '--sample-workspace';
     const development = hosted && args.length === 6 && args[4] === '--development-release';
     const defaults = args.length === 4 && args[2] === '--configuration-root';
-    if (args[0] !== '--out' || !(args.length === 2 || defaults || (hosted && args.length === 4) || development)) {
-      refuse('usage: --out <new folder> [--configuration-root <folder> | --profile hosted [--development-release <digest>]]');
+    if (args[0] !== '--out' || !(args.length === 2 || defaults || (hosted && args.length === 4) || development || sampleWorkspace)) {
+      refuse('usage: --out <new folder> [--configuration-root <folder> | --profile hosted [--development-release <digest> | --sample-workspace]]');
     }
-    const manifest = hosted ? await buildHostedApp({ out: args[1], profile: 'hosted', developmentRelease: development ? args[5] : undefined })
+    const manifest = hosted ? await buildHostedApp({ out: args[1], profile: 'hosted', sampleWorkspace, developmentRelease: development ? args[5] : undefined })
       : await buildHostedDemo({ out: args[1], configurationRoot: args[3] });
     process.stdout.write(`${hosted ? 'Hosted app' : 'Demo artifact'} ${manifest.release}\n`);
   } catch (error) {

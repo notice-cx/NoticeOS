@@ -50,3 +50,47 @@ index 026d7cf40bbb01b3904a74402b798294b4abccc5..2e761200027e5fd3c253b087c089c9a9
  		}), e.current.key),
  		done: () => {
  			e.current = null;
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -248,5 +248,5 @@
+ // src/components/WorkspaceGate.tsx
+ function bt() {
+-	let e = c(), t = s(), n = ot(), i = we(), [a, o] = U(_t), l = i.data ? yt(i.data, a) : null, u = l?.workspaceId ?? null, [d, f] = U(null);
++	let e = c(), t = s(), n = ot(), i = we(), [a, o] = U(e.rememberWorkspace === false ? null : _t), l = i.data ? yt(i.data, a) : null, u = l?.workspaceId ?? null, [d, f] = U(null);
+-	B(() => {
++	B(() => {
+-		u !== null && u !== d && (d !== null && (t.flush(!0), n.cancelQueries({ predicate: De }), n.removeQueries({ predicate: De })), e.selectWorkspace(u), vt(u), f(u));
++		u !== null && u !== d && (d !== null && (t.flush(!0), n.cancelQueries({ predicate: De }), n.removeQueries({ predicate: De })), e.selectWorkspace(u), e.rememberWorkspace !== false && vt(u), f(u));
+diff --git a/dist/page-title-0aMj7FKw.js b/dist/page-title-0aMj7FKw.js
+--- a/dist/page-title-0aMj7FKw.js
++++ b/dist/page-title-0aMj7FKw.js
+@@ -727,3 +727,3 @@
+ var Q = v(null);
+ function dt({ sidebar: e, place: t = "beside", children: n, className: r }) {
+-	let [i, a] = T(!1), [o, s] = T(lt), c = ot(ct), u = S(), d = w(null), f = w(null), p = w(!1), m = y(() => {
++	let [i, a] = T(!1), [o, s] = T(t === "sheet" ? false : lt), c = ot(ct), u = S(), d = w(null), f = w(null), p = w(!1), m = y(() => {
+diff --git a/dist/surface-CuVIINu4.js b/dist/surface-CuVIINu4.js
+--- a/dist/surface-CuVIINu4.js
++++ b/dist/surface-CuVIINu4.js
+@@ -1,3 +1,3 @@
+ import { O as e, f as t, l as n } from "./custom-fields-CPuNCk_Q.js";
+-import { j as r } from "./useTasks-CwKGwyz6.js";
++import { j as r, M as useTasksApi } from "./useTasks-CwKGwyz6.js";
+ import { i, t as a } from "./button-BQ8TD4Y0.js";
+@@ -70,8 +70,10 @@
+ // src/hooks/useNow.ts
+ function F(e = 3e4) {
+-	let [t, n] = p(() => Date.now());
+-	return f(() => {
+-		let t = setInterval(() => n(Date.now()), e);
+-		return () => clearInterval(t);
+-	}, [e]), t;
++	const fixed = useTasksApi().sampleNow;
++	let [t, n] = p(() => fixed ?? Date.now());
++	return f(() => {
++		if (fixed !== undefined) return;
++		let timer = setInterval(() => n(Date.now()), e);
++		return () => clearInterval(timer);
++	}, [e, fixed]), fixed ?? t;
+ }
