@@ -13,8 +13,14 @@
 export const SITE_ICON_OUTCOMES = ['read', 'no-icon', 'unreachable'] as const;
 export type SiteIconOutcome = (typeof SITE_ICON_OUTCOMES)[number];
 
+/** A content key, never an image address supplied by the page. */
+export const SITE_COVER_ID = /^[a-f0-9]{64}$/;
+export const SITE_COVER_BYTE_LIMIT = 1024 * 1024;
+
 /** The icons a site's card carries. */
 export interface SiteIcons {
+  /** Latest suitable social image. The asset read serves its bytes separately. */
+  cover?: string;
   /** Absolute address of the icon every light surface draws: the address set
    * on the site's Settings tab, else the one read, else null. A read icon for
    * light surfaces has no media query, or one that is not
