@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readAgentStats, type ModelStats } from '@noticeos/contract/agent-stats';
+import { ConnectedAgentWork } from '@/routes/agents/ConnectedAgentWork';
+import type { WorkItem, WorkProject } from '@shared/work';
 import { AgentsRoute } from '@/routes/AgentsRoute';
 import type { AssetCard } from '@shared/wall';
 import { WorkerRows } from '@/routes/agents/agent-panels';
@@ -97,4 +99,31 @@ it('places model activity and measured work outcomes on the Agents report', () =
   expect([...page.container.querySelectorAll('[data-agent-row]')].map(row => row.getAttribute('data-agent-row'))).toEqual(['Claude Opus 5.5', 'Other']);
   expect(screen.getByRole('region', { name: 'Velocity' })).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Work outcomes' })).toHaveTextContent('1 confirmed · 2 being watched');
+});
+
+it('keeps outside work attached to its product and treats an old assignment as unconfirmed', () => {
+  const capturedAt = '2026-10-15T12:00:00Z';
+  const now = Date.parse(capturedAt);
+  const job = (id: string, assignee: string, status = 'in_progress'): WorkItem => ({
+    id, title: 'Review ' + id, assignee, status, issueType: 'task', priority: 2, updatedAt: capturedAt,
+    closedAt: null, parent: null, deferUntil: null,
+  });
+  const project = { name: 'Library', asset: 'example.com', ok: true,
+    inProgress: [job('a-1', 'agent:Codex'), job('a-2', 'person:Alex'), job('a-3', 'service:calendar')],
+    blocked: [job('a-4', 'service:tools/agent', 'blocked')],
+  } as WorkProject;
+  const body = (nowMs: number, failed = false) => <MemoryRouter basename="/east" initialEntries={['/east/agents']}>
+    <ConnectedAgentWork work={{ projects: [project, { ...project, ok: false, asset: 'other' }], capturedAt }} failed={failed} nowMs={nowMs} />
+  </MemoryRouter>;
+  const page = render(body(now));
+  expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+    '/east/tasks/a-4?project=example.com', '/east/tasks/a-1?project=example.com',
+  ]);
+  expect(screen.getByText('Blocked')).toBeVisible();
+  expect(screen.queryByRole('button')).toBeNull();
+  page.rerender(body(now, true));
+  expect(screen.queryByText('In progress')).toBeNull();
+  page.rerender(body(now + 180000));
+  expect(screen.getAllByText('Status unknown')).toHaveLength(2);
+  expect(screen.getAllByRole('link')).toHaveLength(2);
 });
