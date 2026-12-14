@@ -507,10 +507,12 @@ function Ledger({ data }: { data: FinancialsPayload }) {
   }
 
   const equation = monthEquation(shown, openPeriod, data.costLines.length);
-  // While the month is open, its revenue pace is the one Home's answer and the
-  // TV state (`monthRevenue`), so it is one number on every screen.
+  // Home and TV project a single revenue subtotal. A mixed or refreshed
+  // ledger can have a different basis even in the same month.
   const model = equation.open && wall && equation.currency === "USD" ? monthRevenue(wall.portfolio, wall.assets) : null;
-  const pace = model?.period === shown.period && model.pace ? { projected: model.pace.projected, daysLeft: model.pace.daysLeft } : null;
+  const pace = model?.period === shown.period && model.periodIsCurrent && model.revenue !== null &&
+    model.revenue === equation.revenue && !model.excludedRevenue &&
+    shown[model.state === "forecast" ? "booked" : "estimated"].revenue === 0 ? model.pace : null;
   const projections = new Map((wall?.assets ?? []).map((asset) => [asset.id, asset.revenueProjection]));
   const rows = siteMoneyRows(data.properties, data.period, equation.open, equation.revenue, equation.currency, projections);
   const trendCurrency = moneyCurrency(upto.map((month) => month.total));

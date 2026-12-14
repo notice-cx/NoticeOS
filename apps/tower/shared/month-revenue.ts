@@ -47,6 +47,8 @@ export interface MonthRevenue {
    * reported a complete day this month and the ledger has no revenue row for it. */
   revenue: number | null;
   state: "booked" | "forecast";
+  /** Same-period revenue on the other side of the ledger, shown separately. */
+  excludedRevenue: number | null;
   /** Recorded previous-month revenue and source coverage. */
   previousMonth: { period: string; revenue: number; reported: number; sites: number } | null;
   pace: MonthPace | null;
@@ -154,6 +156,7 @@ export function monthRevenue(
     periodIsCurrent: ledgerState !== null ? portfolio.wallRevenueUsd?.periodIsCurrent ?? portfolio.periodIsCurrent : true,
     revenue,
     state: ledgerState ?? "forecast",
+    excludedRevenue: ledgerState === null ? null : ledgerRevenue(ledgerState === "booked" ? "forecast" : "booked"),
     previousMonth,
     recorded,
     pace: ready.length > 0 ? monthPace(ready, reportedDays, uncoveredMinor, previousTotal) : null,

@@ -866,7 +866,7 @@ describe("Home — the answer, the money and what is broken", () => {
     const money = hero.querySelector<HTMLElement>("[data-money-hero]")!;
     expect(money).toHaveAccessibleName("Revenue, July so far");
     // The month's ledger rows are an estimate, and the figure says so.
-    expect(money.querySelector("[data-money-figure]")).toHaveTextContent("$45est.");
+    expect(money.querySelector("[data-money-figure]")).toHaveTextContent("$45estimated");
     expect(container.querySelector('[data-stat="Revenue, yesterday"]')).toBeNull();
     expect(within(money).getByRole("link", { name: "Yesterday · not reported yet" })).toHaveAttribute("href", "/financials");
     expect(container.querySelector("[data-home-visitors], [data-home-agents], [data-home-timeline], [data-executive-brief]")).toBeNull();
@@ -918,10 +918,15 @@ describe("Home — the answer, the money and what is broken", () => {
   // On the first days of a month the payload falls back to the latest month
   // that has ledger rows, and the money names that month.
   it("names the fallback month on the money hero and in the answer when the newest ledger rows are not this month's", () => {
-    payload.portfolio = { ...POPULATED_PORTFOLIO, period: "2026-08", periodIsCurrent: false };
+    payload.portfolio = { ...POPULATED_PORTFOLIO, period: "2026-08", periodIsCurrent: false,
+      wallRevenueUsd: { forecast: 45, booked: 12 } };
     const { container } = renderHome();
-    expect(container.querySelector("[data-money-hero]")).toHaveAccessibleName("Revenue, August so far");
+    expect(container.querySelector("[data-money-hero]")).toHaveAccessibleName("Revenue, August 2026");
+    expect(screen.getByRole("link", { name: /Excludes \$12 in confirmed revenue/ })).toHaveAttribute("href", "/financials?period=2026-08");
     expect(screen.queryByText("August 2026 · latest month on the ledger")).toBeNull();
+    const tv = renderWall().container.querySelector("[data-wall-revenue]");
+    expect(tv).toHaveAccessibleName("August 2026 estimated revenue");
+    expect(tv).toHaveTextContent("Excludes $12 confirmed");
   });
 
   it("carries no clock, countdown, meeting, asset card or attention table", () => {
@@ -1627,7 +1632,7 @@ describe("Portfolio card with no ledger row at all", () => {
 
     const revenue = container.querySelector("[data-wall-revenue]")!;
     expect(revenue.querySelector("[data-revenue-figure]")?.textContent).toBe("$45");
-    expect(revenue.querySelector("[data-revenue-figure]")?.parentElement).toHaveAttribute("title");
+    expect(revenue.querySelector("h3")).toHaveTextContent("estimated revenue");
     expect(revenue.querySelector("[data-revenue-pace]")).toBeNull();
   });
 });

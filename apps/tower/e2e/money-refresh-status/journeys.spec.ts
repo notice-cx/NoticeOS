@@ -132,7 +132,7 @@ async function capture(page: Page, status: Locator, info: TestInfo, theme: strin
       retry.release();
       await expect(status).toHaveCount(0);
       await expect(answer).toHaveText(retained!);
-      await expect(main.locator('[data-money-confirmed]')).toHaveText('none confirmed yet');
+      await expect(main.locator('[data-money-confirmed]')).toContainText('$441 estimated revenue');
       await expect(picker).toHaveValue('2026-08');
       expect(reads).toBe(6);
       expect(navigations).toBe(initialNavigations);

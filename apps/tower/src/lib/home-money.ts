@@ -11,10 +11,12 @@ import { monthRevenue, yesterdayTotal } from "@/lib/wall-revenue";
 export interface HomeMoney {
   /** "2026-10". */
   period: string;
+  periodIsCurrent: boolean;
   /** The month so far, in dollars; null while nothing has reported. */
   soFar: number | null;
   /** Booked revenue is final; forecast is an estimate and says so. */
   estimated: boolean;
+  excludedRevenue: number | null;
   /** Where the month is heading, or null while there is no pace. */
   projected: number | null;
   previousPeriod: string | null;
@@ -86,8 +88,10 @@ export function homeMoney(portfolio: PortfolioBand, assets: readonly AssetCard[]
     .sort((a, b) => b.amount - a.amount);
   return {
     period: model.period,
+    periodIsCurrent: model.periodIsCurrent,
     soFar: model.revenue,
     estimated: model.state === "forecast",
+    excludedRevenue: model.excludedRevenue,
     projected: model.pace?.projected ?? null,
     previousPeriod: model.pace?.previousPeriod ?? model.previousMonth?.period ?? null,
     previousTotal: model.pace?.previousTotal ?? null,

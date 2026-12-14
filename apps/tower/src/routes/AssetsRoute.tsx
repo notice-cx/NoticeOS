@@ -136,7 +136,7 @@ export function AssetsRoute() {
     : split;
   const answer = sitesAnswer(lines);
   const decision = !readOnly && !backupPreview && !lines.some(line => line.health.key === "off-track")
-    ? <PortfolioDecision next={data?.next} lines={lines} work={work} now={now} /> : null;
+    ? <PortfolioDecision next={data?.next} lines={visible} work={work} now={now} /> : null;
   const figures = data ? [monthFigure(data.portfolio, all), visitorsAnswerFigure(all)].filter((figure) => figure !== null) : [];
   const hasChannels = assets.some((asset) => asset.channels != null);
   const sourcesAsset = hasChannels ? undefined : assets.find((asset) => asset.status !== "retired");
@@ -224,12 +224,12 @@ export function AssetsRoute() {
       ) : (
         <>
           <div className="flex min-w-0 flex-col gap-5" data-surface-hero data-sites-answer={answer.key}>
-            {decision}
             <div className="flex min-w-0 flex-col gap-4">
               <PageAnswer answer={answer.line} detail={answer.detail} figures={figures}
                 className="items-center [&_dl]:gap-x-8 [&_dt]:mb-1 [&_dd]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-[-0.04em] sm:[&_h2]:text-3xl" />
               <HealthSplit parts={parts} value={health} onPick={(value) => setFilter("health", value)} />
             </div>
+            {decision}
           </div>
 
           <div className="flex flex-col gap-3">

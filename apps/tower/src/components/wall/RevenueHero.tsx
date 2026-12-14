@@ -7,7 +7,6 @@ import { CumulativeCompareMetric, type CumulativeCompareMetricProps, type Metric
 import {
   formatPercent,
   formatPeriodMonth,
-  formatPeriodMonthLong,
   formatPeriodMonthYear,
   formatUsd,
   formatSeriesDate,
@@ -49,14 +48,13 @@ export function RevenueHero({ portfolio, assets, nowMs, timeZone, widget }: Reve
     );
   }
 
-  const month = model.periodIsCurrent
-    ? formatPeriodMonthLong(model.period)
-    : formatPeriodMonthYear(model.period);
-  const { pace } = model;
+  const month = model.periodIsCurrent ? formatPeriodMonth(model.period) : formatPeriodMonthYear(model.period);
+  const { excludedRevenue, pace } = model;
+  const mixed = excludedRevenue !== null && excludedRevenue !== 0;
   const priorMonth = pace ? formatPeriodMonth(pace.previousPeriod) : "";
 
   const comparisonDirection = pace?.changePercent == null ? null : pace.changePercent > 0 ? "above" : pace.changePercent < 0 ? "below" : "level with";
-  const movement: MetricMovement | undefined = pace?.changePercent == null ? undefined : {
+  const movement: MetricMovement | undefined = mixed || pace?.changePercent == null ? undefined : {
     label: `${formatPercent(Math.abs(pace.changePercent))}% ${comparisonDirection}`,
     direction: pace.changePercent > 0 ? "up" : pace.changePercent < 0 ? "down" : "flat",
     tone: pace.changePercent > 0 ? "positive" : pace.changePercent < 0 ? "negative" : "neutral",
@@ -71,7 +69,7 @@ export function RevenueHero({ portfolio, assets, nowMs, timeZone, widget }: Reve
   const last = points.at(-1);
   const chartProps: Omit<MetricComparisonChartProps, "label" | "className"> | undefined = last ? {
     current: actual.map(point), forecast: forecast.map(point),
-    previousTotal: pace?.previousTotal == null ? undefined : { value: pace.previousTotal, label: `${priorMonth} ${formatUsd(pace.previousTotal)}` },
+    previousTotal: mixed || pace?.previousTotal == null ? undefined : { value: pace.previousTotal, label: `${priorMonth} ${formatUsd(pace.previousTotal)}` },
     domain: { start: `${model.period}-01`, end: last.date },
     showLabels: false,
     breakdown: {
@@ -91,16 +89,15 @@ export function RevenueHero({ portfolio, assets, nowMs, timeZone, widget }: Reve
     {model.revenue === null && model.previousMonth ? <span data-revenue-previous-month>
     {formatPeriodMonthYear(model.previousMonth.period)} {formatUsd(model.previousMonth.revenue)}{model.previousMonth.reported < model.previousMonth.sites ? <> · {model.previousMonth.reported} of {model.previousMonth.sites} assets</> : null}
   </span> : null}</> : undefined;
-  const provisional = model.state === "forecast" ? "Provisional revenue" : undefined;
-  return <section aria-label="Revenue this month" data-metrics-configured={widget?.settings?.metrics !== undefined || undefined} data-wall-revenue={model.revenue === null ? "waiting" : pace ? "pace" : "figure"}>
+  const estimated = model.state === "forecast";
+  const title = model.revenue === null ? `${month} revenue` : `${month} ${estimated ? "estimated" : "confirmed"} revenue`;
+  return <section aria-label={title} data-metrics-configured={widget?.settings?.metrics !== undefined || undefined} data-wall-revenue={model.revenue === null ? "waiting" : pace ? "pace" : "figure"}>
     {wallMetricTiles(widget ?? { id: "revenue", type: "revenue", width: 1 }).map(tile => <WallMetricBinding key={tile.id} tile={tile} configured={widget?.settings?.metrics !== undefined}>
     <CumulativeCompareMetric
-      title={model.periodIsCurrent ? "Revenue this month" : `${month} revenue`}
+      title={title}
+      context={mixed ? `Excludes ${formatUsd(excludedRevenue, { cents: Math.abs(excludedRevenue) < 1 })} ${estimated ? "confirmed" : "estimated"}` : undefined}
       icon={CircleDollarSign} expanded className="wall-revenue-metric"
-      value={model.revenue === null ? null : <span title={provisional}>
-        {provisional ? <span className="sr-only">{provisional} </span> : null}
-        <span data-revenue-figure>{formatUsd(model.revenue)}</span>
-      </span>}
+      value={model.revenue === null ? null : <span data-revenue-figure>{formatUsd(model.revenue)}</span>}
       movement={movement} secondary={secondary} note={note}
       chartProps={chartProps} chartCenter={projection} chartUnavailable={model.waiting ?? "No projection available"}
     />

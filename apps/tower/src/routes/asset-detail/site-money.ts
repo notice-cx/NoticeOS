@@ -28,8 +28,7 @@ export function siteEquation(ledger: LedgerSlice, month: LedgerMonth, openPeriod
     cost: figure.cost,
     net: figure.net,
     costRecorded: rollup.costByFamily.length > 0 || figure.cost !== 0,
-    confirmed: null,
-    turnover: null,
+    breakdown: null,
   };
 }
 

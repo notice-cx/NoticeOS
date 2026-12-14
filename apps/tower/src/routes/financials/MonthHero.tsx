@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { PaceBar } from "@/components/viz/PaceBar";
-import { formatMoney, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSignedMoney } from "@/lib/format";
+import { formatMoney, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSeriesDate, formatSignedMoney } from "@/lib/format";
 import type { MonthDays, MonthEquation } from "@/lib/money-page";
 import { cn } from "@/lib/utils";
 export interface MonthHeroProps {
@@ -23,19 +23,19 @@ export interface MonthHeroProps {
  */
 export function MonthHero({ equation, days, lastMonth, pace, className }: MonthHeroProps) {
   const id = useId();
-  const { currency, open } = equation;
+  const { currency, open, breakdown } = equation;
   const whole = (value: number) => formatMoney(value, currency);
   const cents = (value: number) => formatMoney(value, currency, { cents: true });
   const month = formatPeriodMonthLong(equation.period);
-  const reported = days?.days.filter((day) => day.v !== null).length ?? 0;
-  const context: ReactNode[] = [
-    open && pace ? <><b>{pace.daysLeft}</b> {pace.daysLeft === 1 ? "day" : "days"} left</> : null,
-    currency !== null && equation.confirmed !== null && equation.turnover !== null && equation.turnover > 0
-      ? <span data-money-confirmed="">{equation.confirmed === 0
-        ? "Monthly totals are estimates"
-        : <><b>{whole(equation.confirmed)}</b> of {whole(equation.turnover)} confirmed{equation.confirmed < equation.turnover ? " so far" : ""}</>}</span>
-      : null,
-  ].filter((part) => part !== null);
+  const reported = days?.days.filter((day) => day.v !== null) ?? [];
+  const lastReport = reported.at(-1);
+  const parts = currency && breakdown ? (["revenue", "cost"] as const).flatMap(kind =>
+    (["booked", "estimated"] as const).flatMap(state => {
+      const amount = breakdown[state][kind];
+      if (amount === null || amount === 0 || breakdown[state].currency !== currency) return [];
+      const value = Math.abs(amount) < 1 ? cents(amount) : whole(amount);
+      return [<li key={kind + state}><b>{value}</b> {state === "booked" ? "confirmed" : "estimated"} {kind}</li>];
+    })) : [];
 
   return (
     <section
@@ -51,20 +51,16 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
             {open ? " so far" : ""}
           </h2>
           <Equation equation={equation} />
-          {context.length > 0 ? (
-            <p className="m-0 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
-              {context.map((part, index) => (
-                <span key={index} className="min-w-0">
-                  {index > 0 ? "· " : null}
-                  {part}
-                </span>
-              ))}
-            </p>
+          {parts.length > 0 ? (
+            <ul data-money-confirmed="" className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-sm text-muted-foreground [&_b]:font-semibold [&_b]:tabular-nums [&_b]:text-foreground">
+              {parts}
+              {open && pace ? <li><b>{pace.daysLeft}</b> {pace.daysLeft === 1 ? "day" : "days"} left</li> : null}
+            </ul>
           ) : null}
         </div>
-        {days && reported >= 3 ? (
+        {days && reported.length >= 3 && lastReport ? (
           <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-2 @4xl:max-w-md" data-money-days="">
-            <span className="text-xs font-medium text-muted-foreground">Daily revenue</span>
+            <span className="text-xs font-medium text-muted-foreground">Daily revenue through {formatSeriesDate(lastReport.t)}</span>
             <BarStrip
               data={days.days}
               partial={days.partial}
