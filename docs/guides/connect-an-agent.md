@@ -5,11 +5,14 @@ description: "Give a coding agent on this machine your asset reports and each as
 
 # Connect an agent
 
-This page shows how to connect an AI coding agent, such as Claude Code, to your installation through MCP (the Model Context Protocol). Through NoticeOS's server the agent reads asset reports and queries each asset's search, traffic and product data. It reads and updates the tasks you see on **Tasks** through Ntasks's own MCP endpoint, where it signs in to Ntasks.
+A coding agent uses two connections on your standalone installation. Both use MCP (Model Context Protocol), a way for an agent to use another program's tools.
 
-MCP is an open standard that lets an AI agent use another program's tools. The Tower serves NoticeOS's tools at `/api/mcp`, beside its own pages; you register that address with the agent once, and from then on it can read how your assets are doing, the way you would in the Tower.
+| To do this | Connect the agent to |
+| --- | --- |
+| Read product reports and explore the data behind a finding | Notice at the Tower's `/api/mcp` |
+| Read, file and update tasks | [Ntasks](/guides/keep-tasks-in-ntasks#agents) at its own `/api/mcp` |
 
-This server lists no task tools: tasks live in Ntasks, so connect the agent to Ntasks's own MCP endpoint for tasks, as [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#agents) shows, and to this server for asset reports and panels. Only you can approve work.
+You can start with reports. The **Tasks** page shows **Connect Ntasks** until you connect the service in **Settings** > **Task projects**. The agent signs in to Ntasks separately. Only you can give approval.
 
 ## Before you begin
 
@@ -99,13 +102,15 @@ A repository's own instructions do not repeat the rules; they point at the tools
 
 ## What only you control
 
+You run the agent in your own tool. Your repository and deployment service control whether it can publish changes. Connecting either server gives it no new permission to publish.
+
 - **Approvals.** You approve actions on **Tasks**, which is the Ntasks web app, or in conversation. An agent records an answer you gave in conversation with Ntasks's `reconcile_task`, and Ntasks shows who relayed it.
 - **Everything else in [What agents are not allowed to touch](/concepts/tasks-and-agents#what-agents-are-not-allowed-to-touch).**
 - **Who may connect.** Anything that reaches the Tower can use its MCP tools, as the Tower's own pages can: this machine by default, and every device on your network once you open the Tower to it. Open it only on a network you trust.
 
 ## A hosted workspace
 
-A hosted workspace serves the same tools at its own `/api/mcp` address. The agent signs in there, and you approve the access it asks for; see [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today).
+In a hosted workspace the agent signs in at its workspace's `/api/mcp` address. Review the access it asks for before granting it. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
 
 ## Verify
 
@@ -117,7 +122,7 @@ A hosted workspace serves the same tools at its own `/api/mcp` address. The agen
 
 - **The app is not running**: start it with `pnpm os:start` or `~/noticeos/noticeos start`.
 - **The guide shows that no task service is connected**: connect Ntasks; see [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
-- **The agent lists no task tools**: tasks come from Ntasks's MCP endpoint; connect it as [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks#agents) shows.
+- **The agent lists no task tools**. Check `get_task_guide` on the `noticeos` server. If it names an Ntasks service, reconnect the agent to that service and sign in there. If the service is unknown, wait for the installation to confirm it before filing.
 - **The agent lists only the asset report tools, with no panel tools**: the Tower is running a version older than the one that serves every tool. Update it, or restart a development stack with `pnpm os:restart`.
 - **The agent lists no tools**: send one message yourself. `curl -s http://127.0.0.1:5173/api/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'` returns `{"jsonrpc":"2.0","id":1,"result":{}}`; any other response contains the error.
 

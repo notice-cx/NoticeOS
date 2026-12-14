@@ -15,7 +15,7 @@ You need one thing on the machine:
 
 - Docker: Docker Desktop or Docker Engine, running, on `linux/amd64` or `linux/arm64`, and an account that can run `docker`
 
-Nothing else is needed: Docker Compose, the PostgreSQL client and the task tool are included in the app's image.
+The app image includes Docker Compose and the PostgreSQL client. For shared tasks, [connect Ntasks](/guides/keep-tasks-in-ntasks) after setup.
 
 ## Set up and start
 
@@ -71,7 +71,7 @@ One installation folder, `~/noticeos` unless you name another, holds everything 
 | `stack.json` | Points the commands at this folder |
 | `stack/` | The stack definition, copied from the image the app runs |
 | `state/` | The app's state: saved settings, bootstrap secrets, logs and the app's home folder |
-| `spokes/` | Task repositories |
+| `spokes/` | Folder for older task repository links |
 | `postgres-secrets/` | The database logins, made new for this installation |
 | `backup/` | The backup worker's settings and working folders |
 | `stack-apply/` | The settings the stack last ran healthy with, and the version before the last update |

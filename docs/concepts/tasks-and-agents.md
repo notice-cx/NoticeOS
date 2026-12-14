@@ -9,7 +9,7 @@ This page covers the **Tasks** page, how a piece of work stays linked to its cau
 
 ## One shared task board
 
-NoticeOS keeps one task database. Every asset gets its own project in it, and the **System** (this installation's own NoticeOS) has one too. People and AI agents file, claim, comment on and close tasks in the same place, with the same fields: status, priority, owner, what blocks what, and the evidence that closed it.
+[Ntasks](/guides/keep-tasks-in-ntasks) stores your tasks. Connect it in **Settings** > **Task projects**. Link each asset to the Ntasks project with the matching task prefix. People and agents share the task history, approvals and evidence there.
 
 The **Tasks** page is the Ntasks web app inside the Tower: the board of every project, each task's page, and your decisions, which you take there as the person signed in to Ntasks ([Tasks](/tower/tasks)).
 
@@ -35,17 +35,17 @@ When a step must block until you approve it, the task carries a **gate**. A gate
 
 ## The key that links a finding to its outcome
 
-The reason NoticeOS runs its own task board, instead of linking to a ticket tool, is this chain. The same key is carried unchanged through every step, so a change and the finding that led to it stay linked.
+Notice and Ntasks use the same task ID to link a finding to the work and its result.
 
 ![Seven steps linked by the task id ex-14: a finding, File task, the work, the task closed with a commit, the change logged on the Activity tab, an outcome check, and the verdict posted back onto the task.](../images/finding-to-outcome.svg)
 
 1. **A finding appears** on `example.com`'s asset page, say a query that lost its ranking, or an alert. Every such card has a **File task** button.
-2. **File task creates the task** on the asset's project, carrying the asset, the rule that raised it and the finding's own key. The finding now shows a badge with the task id and whether it is open or closed.
+2. **File task** opens a draft with the asset, rule and finding key. After you file in Ntasks and the next task snapshot arrives, the finding shows the task ID and status.
 3. **The work happens** and every commit names the task id.
-4. **The task closes** with the decision and its evidence: a commit for shipped work, or the reason it was declined. Closing records a decision, never a result.
+4. **The task closes** with evidence such as a commit. Confirm the release separately in the product's deployment service.
 5. **The change is logged** on the asset's Activity tab with the same task id as its reference.
 6. **An outcome check is registered** against that change, naming the task.
-7. **The verdict is posted** back onto the task, and the finding is closed as kept or reverted.
+7. **The result returns to the task** when Ntasks is connected and the check names the task. Review it before deciding whether to keep or reverse the change.
 
 A task without the key is still a task; it is just not linked to a finding. The chain is never faked: no change is logged for a ship that did not happen, and no verdict is read off a chart instead of a check. The full rule is in [doc 05, Execution and accountability](../05-execution-and-accountability.md).
 
@@ -57,31 +57,27 @@ This applies to people and agents alike. Saying "I did not finish this part" has
 
 ## What AI agents do in NoticeOS today
 
-NoticeOS itself runs no AI model. Nothing in the product calls one. An agent is a tool you run, such as a coding agent in a terminal, that you connect to NoticeOS.
+**On a standalone installation**, you start an external agent such as a coding assistant. [Connect it to Notice](/guides/connect-an-agent) for reports. Connect it separately to Ntasks for the task history. You can use reports before setting up Ntasks.
 
-Connecting an agent to a hosted workspace is a single decision: the agent sends you to a page in NoticeOS that shows its name and the access it asks for, and you allow it or not. The access an agent can ask for is:
+**In a hosted workspace**, you sign in and choose which access to grant the agent. The workspace's permissions still apply. The public demo gives visitors read-only access to sample data.
 
-- read tasks and their history
-- create, claim, update, comment on and close tasks, record what blocks what, and ask you for approval
-- read asset reports and research
+**Before a release**, check what your agent may change in the product's repository and who can deploy it. A decision in Ntasks records your instructions. Your repository and deployment service enforce publishing access. Neither a task nor a report connection grants it. Pause or stop an external agent in the tool running it.
 
-On your own installation, an agent on the same machine connects to the Tower's own `/api/mcp` with the same tools and no sign-in; see [Connect an agent](/guides/connect-an-agent).
+**After a release**, record what shipped and register an [outcome check](/concepts/attribution-and-measurement). Notice compares the observed result with the target when enough data arrives. A rise in total visits alone cannot show what caused it.
 
-Your own role still limits what the agent may do. Once connected, an agent can read NoticeOS's data on an asset, pick up a task from the board, do the work in the asset's code, and close the task with evidence. It can also file new tasks for work it notices rather than leaving a note nobody reads.
-
-The **Workflows** page shows the scheduled jobs NoticeOS runs on its own: collecting reports, running outcome checks, filing review tasks, sending notifications. None of those steps is an AI agent.
+**Planned for live products**, Notice will also run its own agents to maintain products, ship changes within the limits you choose and ask before going beyond them. Today's scheduled reports, briefings and checks do not publish changes.
 
 ## What agents are not allowed to touch
 
 Three limits hold today, in every installation.
 
-**Nothing ships through NoticeOS without a person.** An agent can build and open a change; you merge it. There is no path from an agent to a live asset through this product.
+**You control release permission.** In this release, Notice cannot deploy a change to your product. Any release happens through your own tools.
 
 **Only you can change how results are measured.** Which pages are held out, the thresholds alerts fire on, and the logged history of changes are not for agents to edit. If the thing being measured could adjust how it is measured, it eventually would.
 
 **Some surfaces are off limits to automation, permanently**: sign-in, billing, security headers, database migrations, consent and privacy surfaces, and analytics or tracking code. No record of correct predictions makes them eligible for automation; a person does that work.
 
-The design describes a ladder of levels, where a kind of change on an asset is allowed more automation as its predictions come true. NoticeOS has no level above "a person merges" yet.
+You can review the [planned controls for automatic changes](/operate/budgets-and-the-kill-switch).
 
 ## Related
 

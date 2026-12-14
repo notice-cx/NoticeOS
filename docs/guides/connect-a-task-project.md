@@ -14,7 +14,7 @@ A project has two names: the asset's asset id and its task prefix, such as `exam
 - Add the asset in NoticeOS. See [Add your first asset](/guides/add-your-first-site).
 - Connect Ntasks in **Settings** > **Task projects**. See [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
 
-A fresh installation includes the System's task project.
+A fresh installation has no connected task service. A task prefix in settings does not create a project in Ntasks.
 
 ## Make the project in Ntasks
 

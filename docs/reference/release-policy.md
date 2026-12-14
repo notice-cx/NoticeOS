@@ -83,7 +83,8 @@ is not a compatible rollback merely because the schema is unchanged.
 
 Before an upgrade, identify the running commit, pending frozen migrations and
 the target release's instructions. Preserve a backup with a tested restore
-path for the operational store, task database and configured archives. Use the
+path for the operational store, configured archives and any connected Ntasks
+store. Use the
 [backup and restore procedure](../../scripts/README.md#backups--restore) for the
 installation's declared transport.
 

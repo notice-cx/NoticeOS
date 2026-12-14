@@ -10,7 +10,7 @@ description: "Connect the Ntasks task hub that holds an installation's tasks, so
 - the **Tasks** pages;
 - the runner's task snapshot, which the Home and the TV dashboard show, and the reviews and comments the runner files.
 
-Agents read and change the tasks through Ntasks's own MCP endpoint ([below](#agents)). Ntasks is connected on standalone installations only.
+These steps cover a standalone installation. [Connect the agent](#agents) directly to Ntasks for tasks and to Notice for reports.
 
 ## Before Ntasks is connected
 
@@ -38,7 +38,7 @@ The credentials are kept encrypted in the installation's store, like every other
 
 ## Agents
 
-While Ntasks holds the tasks, NoticeOS's MCP server (`pnpm os:mcp` and the Tower's `/api/mcp`) lists no task tools. Agents connect to Ntasks's MCP endpoint, the Ntasks address followed by `/api/mcp`, and use its task tools and its `get_task_guide`. For Claude Code:
+The Notice server (`pnpm os:mcp` or the Tower's `/api/mcp`) provides reports. Its `get_task_guide` tells the agent where tasks live. For task tools, add the Ntasks address followed by `/api/mcp`. In Claude Code, replace the example address with your own.
 
 ```sh
 claude mcp add --scope user --transport http ntasks https://ntasks.example.com/api/mcp

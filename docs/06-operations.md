@@ -113,8 +113,8 @@ the 15-minute Wall jobs never wait behind the weekly collection. Only the jobs
 in the catch-up plan have their regular runs paused, each until its catch-up
 run finishes; every other job keeps running on its normal schedule, and the
 log records when the catch-up pass is done. A recorded failure counts as an
-attempt rather than causing a restart loop. The task database health check and
-the task snapshot already run at startup and are not re-run. Unknown cron
+attempt rather than causing a restart loop. When enabled, the task snapshot
+already runs at startup and is excluded from catch-up. Unknown cron
 expressions are excluded, and the Worker rejects one anyway (`unknown_cron`,
 running nothing). Migrations, restore, seed/config apply, app updates,
 kill-switch work, and every surface that is permanently operator-only are not
@@ -156,10 +156,15 @@ LiteLLM-class proxy equivalent):
 
 ## The kill switch
 
-**Required before automated asset execution; not built in the first
-release.** Asset agent execution remains manual; operators stop their
-external agents directly. Pausing NoticeOS's collection schedules does not
-pause an agent.
+**Standalone installations.** You run and stop agents in their own tools.
+The repository and deployment service control who can publish changes.
+Connecting reports or adding a task in Ntasks grants no release access.
+Pausing collection schedules leaves external agents running.
+
+**Planned internal agents.** Notice is designed to run maintenance and
+ship changes within limits the owner sets per product. Live execution
+requires a tested stop control first. A local demonstration on disposable
+pages grants no permission to change a live product.
 
 The future operating contract requires one documented, rehearsed action to
 stop the system: disable all NoticeOS crons

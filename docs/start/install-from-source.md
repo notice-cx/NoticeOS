@@ -7,7 +7,9 @@ description: "Set up a new NoticeOS installation on any Docker host with one com
 
 Follow this page to go from a clone of the repository to the Tower open in your browser.
 
-Setup makes the same **installation** as [Install with Docker](/start/install-with-docker): a folder, `~/noticeos`, and a set of Docker containers, the **stack**, that keeps running in the background. One container serves the **Tower**, the NoticeOS web app you open in your browser; the others hold your data and your tasks, and one takes backups. The difference is the clone: you control the installation with `pnpm os:*` commands from it, and you can change NoticeOS and build its image yourself.
+As in [Install with Docker](/start/install-with-docker), setup creates `~/noticeos` and starts a set of Docker containers called the **stack**. One serves the **Tower** web app, another holds your data and one takes backups. For shared tasks, [connect Ntasks](/guides/keep-tasks-in-ntasks) after setup.
+
+From your clone you can control the installation with `pnpm os:*` commands, change the app and build its image yourself.
 
 ## Before you begin
 
@@ -17,7 +19,7 @@ You need three things on the machine, and nothing else:
 - pnpm 12.8.1
 - Docker: a running local engine with Docker Compose, on `linux/arm64` or `linux/amd64`
 
-The steps that need the PostgreSQL client and the task tool run inside the app's own image. To run NoticeOS without a checkout, [install with Docker](/start/install-with-docker) instead.
+The steps that need the PostgreSQL client run inside the app's own image. To run NoticeOS without a checkout, [install with Docker](/start/install-with-docker) instead.
 
 ## Set up and start
 
@@ -61,7 +63,7 @@ One installation folder, `~/noticeos` unless you name another, holds everything 
 | --- | --- |
 | `installation.env` | This installation's choices (ports, image, folders) and the layout derived from them |
 | `state/` | The app's state: saved settings, bootstrap secrets, logs and the app's home folder |
-| `spokes/` | Task repositories |
+| `spokes/` | Folder for older task repository links |
 | `postgres-secrets/` | The database logins, made new for this installation |
 | `backup/` | The backup worker's settings and working folders |
 

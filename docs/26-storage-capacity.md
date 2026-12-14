@@ -3,7 +3,7 @@
 *This doc describes the method: what the store's capacity inventory measures,
 how its numbers size the Postgres and Parquet/DuckDB design, and which numbers
 come from the live readback. The numbers themselves are dated evidence and are
-recorded in the installation's own task database, not here.
+recorded in Ntasks.
 The target data model the sizing applies to is
 [`db/postgres/`](../db/postgres/README.md).*
 
@@ -138,8 +138,7 @@ deployed:
 pnpm os:capacity -- --json
 ```
 
-The readback records these figures, with the date, in the installation's own
-task database:
+Record the date and these figures in Ntasks.
 
 - database size, stored bytes and unattributed bytes; tables and missing tables;
 - per table: kind, rows, bytes, rows and bytes per day, largest column;

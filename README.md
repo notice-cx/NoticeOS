@@ -27,7 +27,7 @@ Missing data is shown as unknown, never as zero.
 
 ## How it works
 
-![Data sources on the left (Google Analytics, Search Console, Bing Webmaster Tools, PostHog and Clarity, Mediavine, revenue and cost files, and your own nightly report) feed NoticeOS in the middle, which collects on a schedule, checks for unusual days, stores every row in Postgres and keeps one task database shared by people and agents. On the right, the Tower, the Wall and coding agents read from it.](docs/images/noticeos-how-it-works.svg)
+![Notice collects reports in Postgres and displays them in the Tower and Wall. Agents read reports through Notice and work on tasks through a separate Ntasks connection.](docs/images/noticeos-how-it-works.svg)
 
 NoticeOS runs on your own machine as one Docker Compose stack. It reads each
 source on a schedule, receives the nightly report your own product sends,
@@ -131,12 +131,13 @@ list the System's task project there; Ntasks needs a project with the same
 prefix, and [Connect a task project](docs/guides/connect-a-task-project.md)
 covers making it and each website's project.
 
-People work on the **Tasks** page, which is the Ntasks web app. A coding agent
-such as Claude Code reaches the tasks through Ntasks's MCP endpoint, and the
-asset reports through the MCP server the Tower serves at `/api/mcp`;
-[Connect an agent](docs/guides/connect-an-agent.md) shows how to set it up
-with one command. Installable agent skills and hooks, and connections
-to tools such as Jira or Linear, are planned; they are not available yet.
+People sign in to Ntasks on the **Tasks** page.
+[Connect your agent](docs/guides/connect-an-agent.md) to the Tower's `/api/mcp`
+for reports and to Ntasks separately for task tools. You run the agent and
+control release access in your repository and deployment service. Notice is
+also designed to run agents for maintenance and shipping. That capability,
+installable agent skills and hooks, and connections to Jira and Linear are
+planned for future releases.
 
 ## Deployment status
 
