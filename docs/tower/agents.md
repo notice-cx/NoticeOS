@@ -9,11 +9,13 @@ The Agents page shows changes shipped, work in progress, blocked work and comple
 
 ## What you see
 
-The top of the page shows changes shipped in the last 7 days compared with the 7 days before, plus **In progress**, **Blocked** and **Claim to close**. A change is shipped when it merged or went live, and a pull request counts once however many tasks closed with it. Where the task source records no merges, the page shows tasks closed in their place and no shipped column. Claim to close is the median task duration across the history, calculated from valid claim and close times.
+When an agent is blocked, open **Review decision** to see the pending request holding up that task. If no request can be identified, **Review blocked task** opens the task itself. Select another assignment to see its progress. Pause or redirect the agent in the app running it.
 
-**Velocity** shows the last 8 calendar weeks, including the current week. The three models with the most closes have named segments; the rest share **Other**. Historical closes remain in this chart even when the model has no recent activity.
+The weekly summary shows changes shipped in the last 7 days compared with the 7 days before, plus **In progress**, **Blocked** and **Time to finish**. A change is shipped when it merged or went live, and a pull request counts once however many tasks closed with it. Where the task source records no merges, the page shows tasks closed in their place and no shipped column. Time to finish is the median task duration across the history, calculated from valid claim and close times.
 
-**Who's working** shows one row per model, in name order with **Other** last, for each model with closes or changes shipped in the last 7 days, work in progress or blocked work. Assigned open and deferred tasks do not add rows. Each row shows the changes shipped with one of the model's tasks, current work counts, daily closes, total closes, median claim-to-close time and blocked tasks. A change with tasks of two models counts once in each row and once at the top.
+**Tasks closed each week** shows the last 8 calendar weeks, including the current week. The three models with the most closes have named segments; the rest share **Other**. Historical closes remain in this chart even when the model has no recent activity.
+
+**Who's working** shows one row per model, in name order with **Other** last, for each model with closes or changes shipped in the last 7 days, work in progress or blocked work. Assigned open and deferred tasks do not add rows. Each row shows the changes shipped with one of the model's tasks, current work counts, daily closes, total closes, median claim-to-close time and blocked tasks. A change with tasks of two models counts once in each row and once in the weekly summary.
 
 **Review tasks →** opens [Tasks](/tower/tasks), where task pages show descriptions, comments and close evidence.
 
@@ -25,7 +27,7 @@ All close reasons count, including **Done**, **Won't do**, **Duplicate**, **Can'
 
 ## Data and availability
 
-The page uses one dedicated statistics request. The server reads work in progress, blocked tasks and eight weeks of closes; it skips ready lists, epic progress and actor catalogs. The response contains aggregates and chart coordinates, without individual task bodies, comments or metadata. Task writes refresh the statistics when the page is open.
+The assignment list uses the latest task snapshot. A failed or outdated snapshot shows **Status unknown**. The weekly summary uses a separate statistics request. The server reads work in progress, blocked tasks and eight weeks of closes; it skips ready lists, epic progress and actor catalogs. The response contains aggregates and chart coordinates, without individual task bodies, comments or metadata. Task writes refresh the statistics when the page is open.
 
 The MCP tool `get_agent_stats` returns the same statistics. Omit `project` for workspace totals, or pass a project ID from `list_projects`.
 

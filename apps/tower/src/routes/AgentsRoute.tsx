@@ -1,4 +1,5 @@
 import { agentOutcome, agentReport } from "./agents/agent-report";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { RouteLoading } from "@/components/RouteLoading";
@@ -26,7 +27,9 @@ export function AgentsRoute() {
   const needsNtasks = useNeedsNtasks();
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
-      <PageHeader title="Agents" />
+      <PageHeader title="Agents" actions={read.live && !needsNtasks && read.work ? (
+        <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
+      ) : null} />
       {!read.live ? (
         <div className={PANEL}><EmptyState title="Not available in the read-only snapshot" hint="Open Agents in the local Notice app." /></div>
       ) : needsNtasks ? (
@@ -61,24 +64,22 @@ function AgentsBoard({ work, broken, complete, failed }: {
         Showing the last successful read.
       </StatusBanner>
       <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} />
-      <div data-surface-hero="" className="flex flex-col gap-5">
+      <div data-surface-hero="" className="border-t border-border pt-4">
         <PageAnswer
+          className="items-center [&_h2]:text-lg [&_dt]:text-xs [&_dd]:text-base"
           answer={presentation.answer}
-          detail={complete ? change === 0 ? "As many as the 7 days before"
-            : `${formatInt(Math.abs(change))} ${change > 0 ? "more" : "fewer"} than the 7 days before (${formatInt(outcome.before)})` : undefined}
+          detail={complete ? change === 0 ? "Unchanged from the previous week"
+            : `${formatInt(Math.abs(change))} ${change > 0 ? "more" : "fewer"} than the previous week (${formatInt(outcome.before)})` : undefined}
           figures={presentation.figures}
           marks={{ "data-agents-answer": "" }}
         />
-      </div>
-      <div className="flex items-center">
-        <Link to="/tasks" className="text-sm font-medium underline-offset-2 hover:underline">Review tasks →</Link>
       </div>
       <div className="flex flex-col gap-4">
         {work.velocity.weeks.some(week => week.total > 0) ? (
           <section aria-label="Velocity" className={PANEL}>
             <header className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2 className={cn("m-0", eyebrowClass)}>Velocity · tasks closed a week</h2>
-              <span className="text-xs text-muted-foreground">{complete ? "last 8 weeks" : "last 8 weeks · incomplete read"}</span>
+              <h2 className={cn("m-0", eyebrowClass)}>Tasks closed each week</h2>
+              <span className="text-xs text-muted-foreground">{broken.length > 0 ? "last 8 weeks · some projects are missing" : "last 8 weeks"}</span>
             </header>
             <StackedWeeks weeks={work.velocity.weeks} keys={work.velocity.keys} names={work.velocity.names} unit="tasks"
               ariaLabel="Tasks closed a week, by model" className="min-h-56" />

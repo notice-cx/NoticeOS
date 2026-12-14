@@ -40,8 +40,18 @@ it('shows empty activity once and keeps the task action without empty model pane
 });
 
 it('qualifies partial figures and a failed refresh', () => {
-  state.read.mockReturnValue({ ...empty(), broken: ['Example'], complete: false, failed: true });
-  render(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  const stats = { ...empty(), complete: false, failed: true };
+  stats.work.velocity.weeks[0]!.total = 1;
+  stats.work.velocity.weeks[0]!.counts = { Other: 1 };
+  stats.work.velocity.keys = ['Other'];
+  state.read.mockReturnValue(stats);
+  const page = render(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  const chart = () => screen.getByRole('region', { name: 'Velocity' });
+  expect(chart()).not.toHaveTextContent('projects are missing');
+  expect(document.querySelector('[data-status-for="agents:refresh"]')).toBeVisible();
+  state.read.mockReturnValue({ ...stats, broken: ['Example'] });
+  page.rerender(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  expect(chart()).toHaveTextContent('projects are missing');
   expect(document.querySelector('[data-status-for="agents:projects"]')).toHaveTextContent('Example');
   expect(document.querySelector('[data-status-for="agents:refresh"]')).toBeVisible();
 });
@@ -120,8 +130,21 @@ it('keeps outside work attached to its product and treats an old assignment as u
     '/east/tasks/a-4?project=example.com', '/east/tasks/a-1?project=example.com',
   ]);
   expect(screen.getByText('Blocked')).toBeVisible();
+  expect(screen.getAllByText(/Updated just now/)).toHaveLength(2);
   expect(screen.queryByRole('button')).toBeNull();
+
+  const request = { ...job('a-5', 'person:Alex', 'open'), choices: null };
+  project.waiting = [request];
+  const edge = { id: request.id, type: 'related' };
+  project.blocked![0]!.dependencies = [edge];
+  page.rerender(body(now));
+  expect(screen.queryByRole('link', { name: 'Review decision' })).toBeNull();
+  edge.type = 'blocks';
+  page.rerender(body(now));
+  expect(screen.getByRole('link', { name: 'Review decision' })).toHaveAttribute('href', '/east/tasks/a-5?project=example.com');
+  expect(screen.getByRole('link', { name: 'Open task' })).toHaveAttribute('href', '/east/tasks/a-4?project=example.com');
   page.rerender(body(now, true));
+  expect(screen.queryByRole('link', { name: 'Review decision' })).toBeNull();
   expect(screen.queryByText('In progress')).toBeNull();
   page.rerender(body(now + 180000));
   expect(screen.getAllByText('Status unknown')).toHaveLength(2);

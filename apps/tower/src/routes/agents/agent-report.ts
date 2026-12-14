@@ -23,7 +23,7 @@ export function agentReport(work: AgentStats): { answer: string; figures: Answer
   const figures: AnswerFigure[] = [
     { label: 'In progress', value: formatInt(work.inHand), mark: 'agents-in-hand' },
     { label: 'Blocked', value: formatInt(work.blocked), tone: work.blocked > 0 ? 'text-warn' : undefined, mark: 'agents-blocked' },
-    { label: 'Claim to close', value: work.medianHours === null ? 'not yet' : formatHours(work.medianHours), note: work.medianHours === null ? undefined : 'median', mark: 'agents-median' },
+    { label: 'Time to finish', value: work.medianHours === null ? 'not yet' : formatHours(work.medianHours), note: work.medianHours === null ? undefined : 'median', mark: 'agents-median' },
   ];
   return { answer: headline, figures };
 }

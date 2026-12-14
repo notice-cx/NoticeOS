@@ -78,7 +78,7 @@ export interface DecisionQueueProps {
   title?: string;
   /** "All tasks →". */
   action?: { label: string; to: string };
-  /** A control beside the title, such as Select. */
+  /** Replaces the header link. A longer list keeps its link to the full queue below. */
   headerAction?: ReactNode;
   /** A bar between the header and the rows, such as a selection's actions. */
   toolbar?: ReactNode;
@@ -104,14 +104,13 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
   return (
     <section aria-label={title} data-decision-queue="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
       <header className="flex flex-col gap-3 px-5 pb-3 pt-4">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
-          {headerAction}
-          {action ? (
+          {headerAction ?? (action ? (
             <Link to={action.to} className="whitespace-nowrap text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
               {action.label}
             </Link>
-          ) : null}
+          ) : null)}
         </div>
         {count > 0 ? (
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
