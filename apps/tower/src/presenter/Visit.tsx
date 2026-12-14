@@ -1,37 +1,25 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { CirclePause, Play, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BrowserRouter, Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight, CheckCircle2, Clock3, FastForward } from "lucide-react";
 import { dismissBootSplash } from "@/lib/boot-splash";
-import { WeeklyReview } from "@/routes/home/WeeklyReview";
 import { Button } from "@/components/ui/button";
-import { VisitOverview, trailProgress, pinProgress } from "./VisitOverview";
-import { TrailVisit } from "./TrailVisit";
-import { PinwellVisit } from "./PinwellVisit";
-import mark from "../notice-wordmark.svg";
-import trail from "../trail.webp";
-import pinwell from "../pinwell.webp";
+import { productIllustration } from "@/components/ProductCover";
+import { WeeklyReview } from "@/routes/home/WeeklyReview";
+import { Activity, Assignments, active, type Asset, Evidence, Focus, type Item, order, paths, ProductDetail, Rows, status, waiting } from "./VisitOverview";
+import { apply, initial, measure, replay, type Action } from "./visit-state";
+import { VisitShell } from "./VisitShell";
 
-type Trail = ComponentProps<typeof TrailVisit>["stage"];
-type Pin = ComponentProps<typeof PinwellVisit>["step"];
-type Product = { id: string; name: string; prefix: string };
-const routes = { "Trail Notes": "/demo/products/trail-notes", Pinwell: "/demo/products/pinwell", Portfolio: "/demo/products", Activity: "/demo/activity" };
-type View = keyof typeof routes;
-const views = Object.keys(routes) as View[];
-const current = () => views.find(key => routes[key] === location.pathname) ?? "Trail Notes";
-const key = "notice:demo:visit:1";
-const initial = { trail: "ask" as Trail, pin: "broken" as Pin, paused: false };
-
+const weeklyStorage = {
+  read: () => { try { return sessionStorage.getItem("notice:demo:week"); } catch { return null; } },
+  write: (_: string, value: string) => { try { sessionStorage.setItem("notice:demo:week", value); } catch { /* memory only */ } },
+};
+const key = "notice:demo:visit:2";
 function restore() {
-  try {
-    const visit = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    if (typeof visit?.trail === "string" && Object.hasOwn(trailProgress, visit.trail) &&
-      typeof visit.pin === "string" && Object.hasOwn(pinProgress, visit.pin) && typeof visit.paused === "boolean")
-      return { trail: visit.trail as Trail, pin: visit.pin as Pin, paused: visit.paused as boolean };
-  } catch { /* Storage can be unavailable in a private window. */ }
-  return initial;
+  try { return replay(sessionStorage.getItem(key)); } catch { return []; }
 }
 
 export function Visit() {
-  const [assets, setAssets] = useState<Product[]>();
+  const [assets, setAssets] = useState<Asset[]>();
   const [failed, fail] = useState(false);
   useEffect(() => {
     dismissBootSplash();
@@ -41,7 +29,7 @@ export function Visit() {
         if (!response.ok) throw Error();
         const data = await response.json();
         if (data.visitor !== true || !Array.isArray(data.assets) ||
-          !["tn", "pw"].every(prefix => data.assets.some((p: Product) => p.prefix === prefix))) throw Error();
+          !order.every(prefix => data.assets.some((p: Asset) => p.prefix === prefix))) throw Error();
         setAssets(data.assets);
       }).catch(() => { if (!abort.signal.aborted) fail(true); });
     return () => abort.abort();
@@ -49,93 +37,132 @@ export function Visit() {
   if (!assets) return <main className="grid min-h-dvh place-content-center gap-4 p-6 text-center">
     {failed ? <><p role="alert">The demo couldn’t open.</p><Button onClick={() => location.reload()}>Try again</Button></> : <p role="status">Opening the demo…</p>}
   </main>;
-  return <Workspace assets={assets}/>;
+  return <BrowserRouter basename="/demo"><Workspace assets={assets}/></BrowserRouter>;
 }
 
-// The server owns the portfolio. Only the visitor's tab sees these choices.
-function Workspace({ assets }: { assets: Product[] }) {
-  const [visit] = useState(restore);
-  const [stage, setStage] = useState(visit.trail);
-  const [step, setStep] = useState(visit.pin);
-  const [paused, pause] = useState(visit.paused);
-  const [view, select] = useState(current);
-  const [reset, confirm] = useState(false);
-  const [generation, restart] = useState(0);
-  const main = useRef<HTMLElement>(null);
+function Workspace({ assets }: { assets: Asset[] }) {
+  const [actions, setActions] = useState(restore);
+  const state = useMemo(() => actions.reduce(apply, initial), [actions]);
+  const send = useCallback((action: Action) => setActions(old => [...old, action]), []);
+  const { pathname } = useLocation();
+  const go = useNavigate();
+  const { paused, day, pin, progress } = state;
   useEffect(() => {
-    try { sessionStorage.setItem(key, JSON.stringify({ trail: stage, pin: step, paused })); } catch { /* Keep this visit in memory. */ }
-  }, [stage, step, paused]);
+    try { sessionStorage.setItem(key, JSON.stringify(actions)); } catch { /* Keep memory-only visits usable. */ }
+  }, [actions]);
+  // Keep a running check alive across page changes, including the Agents view.
   useEffect(() => {
-    const back = () => { select(current()); confirm(false); };
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, []);
-  useEffect(() => {
-    document.title = view + " · Demo · Notice";
-    main.current?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
-  }, [view, generation]);
-  function go(to: View) {
-    if (view !== to) history.pushState(null, "", routes[to]);
-    select(to);
-    confirm(false);
-  }
-  const trailHistory = ["Detected a drop in visits after the redesign."];
-  if (["running","early","complete"].includes(stage)) trailHistory.push("Moved the map above directions with your approval.");
-  if (stage === "complete") trailHistory.push("Counted 6,240 visits against a goal of 6,600.");
-  const pinHistory = ["Flagged a missing page in the help center."];
-  if (["review","fixed","saved"].includes(step)) pinHistory.push("Checked the new guide without changing the signup test.");
-  if (step === "saved") pinHistory.push("Replaced one link with your approval.");
-  const stories = [
-    { name: "Trail Notes", image: trail, progress: trailProgress[stage], history: trailHistory, done: stage === "complete" },
-    { name: "Pinwell", image: pinwell, progress: paused && step === "checking" ?
-      ["Check paused", "The help link hasn’t changed.", "Resume agents to finish the check."] as const : pinProgress[step],
-      history: pinHistory, done: step === "saved" },
-  ] as const;
-  const container = "mx-auto w-[92%] max-w-[1120px]";
-  return <div className="min-h-dvh bg-background text-foreground [&_button:enabled]:cursor-pointer">
-    <header className="border-b bg-card">
-      <div className={container + " flex flex-wrap items-center gap-x-7 gap-y-1 pt-3 lg:py-3"}>
-        <a href="/" aria-label="Notice home"><img alt="Notice" src={mark} className="w-20 brightness-0 invert sm:w-24 [.light_&]:invert-0"/></a>
-        <span className="rounded-tag bg-accent-soft px-2 py-1 text-xs font-semibold text-accent-text">Demo</span>
-        <nav aria-label="Demo workspace" className="flex w-full items-center justify-between gap-1 max-lg:order-last lg:w-auto lg:gap-6">
-          {views.map(name => <a key={name} href={routes[name]} aria-current={view === name ? "page" : undefined} onClick={e => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
-            e.preventDefault(); go(name);
-          }} className="inline-flex min-h-11 items-center border-b-2 border-transparent text-[13px] font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-accent-text aria-[current=page]:font-semibold sm:text-sm">{name}</a>)}
-        </nav>
-        <div className="ml-auto flex items-center">
-          <Button variant="ghost" aria-label={paused ? "Resume agents" : "Pause agents"} className="min-h-11 gap-2 px-2" onClick={() => pause(!paused)}>
-            {paused ? <Play/> : <CirclePause/>}<span className="hidden sm:inline">{paused ? "Resume agents" : "Pause agents"}</span>
-          </Button>
-          <Button variant="ghost" className="size-11" aria-label="Reset demo" title="Reset demo" onClick={() => confirm(!reset)}><RotateCcw/></Button>
+    if (paused || pin !== "checking") return;
+    const timer = setTimeout(() => send("tick"), 1600);
+    return () => clearTimeout(timer);
+  }, [paused, pin, progress, send]);
+
+  const items: Item[] = order.map(prefix => {
+    const asset = assets.find(p => p.prefix === prefix)!;
+    return { ...asset, to: "/products/" + paths[prefix], label: asset.name, image: productIllustration(asset.id) ?? undefined };
+  });
+  const product = items.find(item => item.to === pathname);
+  const requests = items.filter(p => waiting(state, p.prefix));
+  const working = items.filter(p => active(state, p.prefix));
+  const measured = items.filter(p => p.prefix !== "pw" && state.plans[p.prefix]?.action === "test");
+  const pending = working.some(p => p.prefix !== "pw");
+  const links = [
+    { to: "/", label: "Today", count: requests.length }, { to: "/products", label: "Portfolio" },
+    { to: "/tasks", label: "Tasks" }, { to: "/agents", label: "Agents", count: paused ? 0 : working.length },
+    { to: "/results", label: "Results" }, { to: "/activity", label: "Activity" },
+  ];
+  const title = product?.name ?? links.find(link => link.to === pathname)?.label ?? "Today";
+  useEffect(() => { document.title = title + " · Demo · Notice"; }, [title]);
+  const focus = requests.find(p => status(state,p.prefix)[0] === "Decline") ?? requests.find(p => p.prefix === "pw" && pin === "review") ?? requests[0];
+  const heading = "mb-2 text-lg font-semibold tracking-tight";
+  const recent = (limit?: number) => <section>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className={heading}>Recent activity</h2>
+      {limit && <Link className="text-sm font-medium text-accent-text hover:underline" to="/activity">View all</Link>}
+    </div>
+    <Activity items={product ? [product] : items} state={state} limit={limit}/>
+  </section>;
+  return <VisitShell links={links} products={items} paused={paused} onPause={() => send(paused ? "resume" : "pause")}
+    onReset={() => { weeklyStorage.write("", "[]"); setActions([]); go("/"); }}>
+    <div className="space-y-7 wrap-anywhere">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          {product && <Link className="text-sm text-muted-foreground hover:underline" to="/products">Portfolio</Link>}
+          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {(pending || day > 0) && <span className="mr-1 inline-flex items-center gap-2 text-muted-foreground"><Clock3 size={15}/>Day {day}</span>}
+          {pending && <>
+            <Button disabled={paused} variant="outline" onClick={() => send("week")}><FastForward/>Skip 7 days</Button>
+            <Button disabled={paused} variant="outline" onClick={() => send("month")}>Skip 28 days</Button>
+          </>}
         </div>
       </div>
-    </header>
-    <main tabIndex={-1} ref={main} className={container + " pb-8 outline-none"}>
-      <div className="flex flex-wrap items-center justify-between gap-3 py-5 text-sm text-muted-foreground">
-        <span role="status">{paused ? "Agents paused" : "Sample data · Simulated agents"}</span>
-        {reset ? <div className="flex flex-wrap items-center gap-2">
-          Start this visit over?
-          <Button onClick={() => { setStage("ask"); setStep("broken"); pause(false); restart(g => g + 1); go("Trail Notes"); }}>Reset now</Button>
-          <Button variant="ghost" onClick={() => confirm(false)}>Cancel</Button>
-        </div> : <span>{stories.filter(s => s.done).length} of 2 complete</span>}
-      </div>
-      <div key={generation}>
-        <div hidden={view !== "Trail Notes"}><TrailVisit stage={stage} setStage={setStage} paused={paused} onNext={() => go("Pinwell")}/></div>
-        <div hidden={view !== "Pinwell"}><PinwellVisit step={step} setStep={setStep} paused={paused} onNext={() => go("Trail Notes")}/></div>
-        {(view === "Portfolio" || view === "Activity") &&
-          <VisitOverview assets={assets} stories={stories} open={go} activity={view === "Activity"} paused={paused}/>}
-        <div hidden={view !== "Activity"} className="mx-auto mt-6 max-w-4xl">
-          <WeeklyReview nowMs={Date.now()} ideas={[
-            { id: "routes", product: "Trail Notes", title: "Check where hikers leave", reason: "Find the routes that lost visits.", revisit: "Revisit if fewer hikers finish a route." },
-            { id: "papers", product: "Pinwell", title: "Find searches with no results", reason: "Learn which papers people can’t find.", revisit: "Revisit if searches keep failing." },
-          ]} results={[
-            ...(stage === "complete" ? [{ id: "visits", product: "Trail Notes", verdict: "missed" as const, detail: "6,240 visits against a goal of 6,600." }] : []),
-            { id: "signup", product: "Pinwell", verdict: "pending", detail: "The signup test has three weeks left." },
-          ]}/>
+      {paused && <p role="status" className="rounded-control bg-accent-soft p-4 text-sm font-medium">All agents are paused. Resume to keep working or start a new test.</p>}
+      {pathname === "/" && <>
+        {focus ? <Focus item={focus} state={state} send={send}/> :
+          <p className="flex items-center gap-3 rounded-panel bg-accent-soft p-6 text-xl font-semibold"><CheckCircle2/>Nothing needs your decision</p>}
+        <div className="grid gap-8 lg:grid-cols-[1.7fr_1fr] lg:gap-12">
+          <section><h2 className={heading}>Across your products</h2>
+            <Rows items={items.filter(p => p !== focus)} state={state}/></section>
+          {recent(4)}
         </div>
-      </div>
-    </main>
-  </div>;
+      </>}
+      {product && <>
+        <ProductDetail item={product} state={state} send={send}/>
+        <div className="grid gap-5 border-t pt-5 sm:grid-cols-2">
+          {recent(5)}
+          <div className="flex flex-wrap items-start gap-2">
+            {["/tasks", "/agents", "/results"].map(to => <Button asChild key={to} variant="outline">
+              <Link to={to}>{links.find(link => link.to === to)?.label}<ArrowRight/></Link>
+            </Button>)}
+          </div>
+        </div>
+      </>}
+      {pathname === "/products" && <Rows items={items} state={state} agents/>}
+      {pathname === "/tasks" && <>
+        <section><h2 className={heading}>Waiting for you · {requests.length}</h2><Rows items={requests} state={state}/></section>
+        <section><h2 className={heading}>Work by product</h2>
+          <div className="divide-y">{items.map(item => {
+            const last = state.history.find(e => e.product === item.prefix);
+            return <Link to={item.to} key={item.id} className="group grid items-center gap-2 py-4 sm:grid-cols-[1fr_2fr_auto]">
+              <span className="text-sm font-semibold">{item.name}</span>
+              <span className="text-sm group-hover:text-accent-text">{last?.text ?? status(state,item.prefix)[1]}</span>
+              <span className="text-sm text-muted-foreground">{paused && active(state,item.prefix) ? "Paused" : status(state,item.prefix)[0]}</span>
+            </Link>;
+          })}</div>
+        </section>
+      </>}
+      {pathname === "/agents" && <>
+        <section><h2 className={heading}>{paused ? "Paused" : "Working now"} · {working.length}</h2>
+          {!working.length && <p className="text-muted-foreground">No checks or tests in progress.</p>}
+          <Assignments items={working} state={state} send={send}/>
+        </section>
+        <section><h2 className={heading}>Other assignments</h2><Rows items={items.filter(p => !working.includes(p))} state={state} agents/></section>
+        {recent(4)}
+      </>}
+      {pathname === "/results" && <>
+        {measured.map(p => p.prefix !== "pw" && <section key={p.id} className="grid gap-6 rounded-panel border bg-card p-6 md:grid-cols-2">
+          <div><Link to={p.to} className="font-medium text-accent-text hover:underline">{p.name} · {status(state,p.prefix)[0]}</Link>
+            <h2 className="my-2 text-xl font-semibold">{status(state,p.prefix)[1]}</h2>
+            <p className="text-sm text-muted-foreground">{status(state,p.prefix)[2]}</p></div>
+          <Evidence id={p.prefix} state={state}/>
+        </section>)}
+        <section><h2 className={heading}>Checks and findings</h2>
+          <Rows state={state} agents items={items.filter(p => !measured.includes(p))}/></section>
+        {recent(5)}
+      </>}
+      {pathname === "/activity" && <>
+        <Activity state={state} items={items}/>
+        <WeeklyReview preferences={weeklyStorage} nowMs={Date.now() + day * 86_400_000} ideas={[
+          { id: "routes", product: "Trail Notes", title: "Check where hikers leave", reason: "Find the routes that lost visits.", revisit: "Revisit if fewer hikers finish a route." },
+          { id: "papers", product: "Pinwell", title: "Find searches with no results", reason: "Learn which papers people can’t find.", revisit: "Revisit if searches keep failing." },
+        ]} results={measured.flatMap(p => {
+          if (p.prefix === "pw") return [];
+          const result = measure(state,p.prefix).result;
+          return [{ id:p.id, product:p.name, verdict: result === "Goal met" ? "met" : result ? "missed" : "pending", detail:status(state,p.prefix)[2] }];
+        })}/>
+      </>}
+    </div>
+  </VisitShell>;
 }
