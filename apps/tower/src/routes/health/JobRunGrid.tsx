@@ -91,11 +91,11 @@ export function JobRunGrid({ week, nowMs, state }: { week: JobRunWeek | null; no
         </p>
       ) : (
         <div role="table" aria-label={`Scheduled jobs, ${formatSeriesDate(week.days[0]!)} to ${formatSeriesDate(week.days.at(-1)!)}`} className="grid gap-y-1">
-          <div role="row" className="grid items-end gap-x-3 @lg:grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)]">
-            <span role="columnheader" className="hidden @lg:block">
+          <div role="row" className="grid items-end gap-x-3 @2xl:grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)]">
+            <span role="columnheader" className="hidden @2xl:block">
               <span className="sr-only">Job</span>
             </span>
-            <span className="grid grid-cols-7 gap-1 @lg:gap-1.5">
+            <span className="grid grid-cols-7 gap-1 @2xl:gap-1.5">
               {week.days.map((date) => (
                 <span
                   key={date}
@@ -112,8 +112,8 @@ export function JobRunGrid({ week, nowMs, state }: { week: JobRunWeek | null; no
           ))}
           {/* The week's first and last day again under the last row, so a row
               far from the header is still placed in time. */}
-          <div aria-hidden className="grid gap-x-3 @lg:grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)]" data-job-runs-dates="">
-            <span className="hidden @lg:block" />
+          <div aria-hidden className="grid gap-x-3 @2xl:grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)]" data-job-runs-dates="">
+            <span className="hidden @2xl:block" />
             <span className="flex justify-between text-micro whitespace-nowrap tabular-nums text-muted-foreground">
               <time dateTime={week.days[0]}>{formatSeriesDate(week.days[0]!)}</time>
               <time dateTime={week.days.at(-1)}>{formatSeriesDate(week.days.at(-1)!)}</time>
@@ -177,10 +177,10 @@ function JobRow({ row, today, index }: { row: JobRunRow; today: string; index: n
     <div
       role="row"
       data-job-row={row.id}
-      className="viz-arrive grid items-center gap-x-3 gap-y-1 rounded-lg py-1 @lg:grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)]"
+      className="viz-arrive grid items-center gap-x-3 gap-y-1 rounded-lg py-1 @2xl:grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)]"
       style={{ "--viz-i": index } as CSSProperties}
     >
-      <span role="rowheader" className="flex min-w-0 items-baseline gap-2 @lg:flex-col @lg:items-start @lg:gap-0">
+      <span role="rowheader" className="flex min-w-0 items-baseline gap-2 @2xl:flex-col @2xl:items-start @2xl:gap-0">
         <Link to={row.href} title={row.label} className="min-w-0 break-words text-sm font-medium text-foreground hover:underline">
           {row.label}
         </Link>
@@ -188,7 +188,7 @@ function JobRow({ row, today, index }: { row: JobRunRow; today: string; index: n
           {row.paused ? "Paused" : row.schedule}
         </span>
       </span>
-      <span className="grid grid-cols-7 gap-1 @lg:gap-1.5">
+      <span className="grid grid-cols-7 gap-1 @2xl:gap-1.5">
         {row.days.map((day) => (
           <DayCell key={day.date} row={row} day={day} today={today} />
         ))}
@@ -205,7 +205,7 @@ function DayCell({ row, day, today }: { row: JobRunRow; day: RunDay; today: stri
       <span
         aria-hidden
         className={cn(
-          "flex h-7 w-full items-center justify-center gap-0.5 rounded-md text-micro font-medium tabular-nums @lg:h-8",
+          "flex h-7 w-full items-center justify-center gap-0.5 rounded-md text-micro font-medium tabular-nums @2xl:h-8",
           TILE[day.state],
           day.partial && "border-l-2 border-dashed border-l-muted-foreground/60",
         )}

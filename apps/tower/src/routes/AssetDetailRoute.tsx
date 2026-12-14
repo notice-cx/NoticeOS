@@ -117,7 +117,7 @@ export function AssetDetailRoute() {
   }, [showing]);
 
   return (
-    <div className="asset-detail-root mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-4 md:p-6">
+    <div className="asset-detail-root workspace-page">
       {notFound ? (
         <NotFound id={id} />
       ) : !data ? (

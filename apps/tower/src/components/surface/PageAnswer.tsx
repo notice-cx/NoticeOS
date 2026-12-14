@@ -43,7 +43,7 @@ export interface PageAnswerProps {
 
 export function PageAnswer({ id, answer, mark, detail, figures = [], aside, className, marks }: PageAnswerProps) {
   return (
-    <div className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)} {...marks}>
+    <div className={cn("flex flex-wrap items-end gap-x-10 gap-y-3", className)} {...marks}>
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id={id} className="m-0 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[26px] font-bold leading-[1.1] tracking-[-0.03em] text-foreground max-sm:text-[22px]">
           {mark}

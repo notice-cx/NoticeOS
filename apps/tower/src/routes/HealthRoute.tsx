@@ -34,6 +34,7 @@ import { productCount } from "@shared/site-noun";
 import { IntegrationMatrix } from "@/components/IntegrationMatrix";
 import { IntegrationSummaryStrip } from "@/components/IntegrationSummaryStrip";
 import { PageHeader } from "@/components/PageHeader";
+import { ReadingColumn, SectionPair } from "@/components/surface/SectionLayout";
 import { SegmentBar } from "@/components/SegmentBar";
 import { DataBudgetRows } from "@/components/DataBudgetRows";
 import { StateChip } from "@/components/StateChip";
@@ -133,6 +134,8 @@ function JobRuns({ nowMs }: { nowMs: number }) {
 
 export function HealthRoute() {
   const { data, isPending, isError, refetch } = useIntegrations();
+  const { data: wall } = useWall();
+  const issues = useSiteIssues();
   const { providers, monitoring, credentials, items } = useConnections();
   const onEnv = legacyEnvProviders(providers.data, useBrowserRuntime().owner.mode === 'standalone');
   const now = useNow(5_000);
@@ -141,7 +144,7 @@ export function HealthRoute() {
   const wiring = data ? wiringCounts(data, now) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader
         title="System health"
         actions={<Button asChild variant="outline"><Link to="/integrations">Manage integrations</Link></Button>}
@@ -166,8 +169,10 @@ export function HealthRoute() {
           </div>
         ) : null}
 
-        <PortfolioAssetHealth nowMs={now} />
-        <IntegrationHealthPanel data={monitoring.data} isError={monitoring.isError} nowMs={now} providers={providers.data?.providers} />
+        <SectionPair>
+          {wall?.assets.length ? <HealthModule cards={wall.assets} issues={issues} nowMs={now} /> : null}
+          <IntegrationHealthPanel data={monitoring.data} isError={monitoring.isError} nowMs={now} providers={providers.data?.providers} />
+        </SectionPair>
         <SystemMap credentials={credentials} items={items} nowMs={now} />
         <JobRuns nowMs={now} />
         {data && (
@@ -196,13 +201,6 @@ export function HealthRoute() {
       </TabPanel>
     </div>
   );
-}
-
-function PortfolioAssetHealth({ nowMs }: { nowMs: number }) {
-  const { data } = useWall();
-  const issues = useSiteIssues();
-  if (!data?.assets.length) return null;
-  return <HealthModule cards={data.assets} issues={issues} nowMs={nowMs} />;
 }
 
 function expiringCount(
@@ -380,7 +378,7 @@ function Layers({
 
   return (
     <>
-      <ListPanel
+      <ReadingColumn><ListPanel
         title="Other sources"
         count={todo.length === 0 ? undefined : <span className="tabular-nums">{todo.length}</span>}
         limit={3}
@@ -402,7 +400,7 @@ function Layers({
             />
           );
         })}
-      </ListPanel>
+      </ListPanel></ReadingColumn>
       <FreshnessChart sources={matrix.history.sources} nowMs={nowMs} />
 
       {reports.length > 0 ? (

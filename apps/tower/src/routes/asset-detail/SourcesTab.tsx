@@ -44,6 +44,7 @@ import { ScheduledLanesPanel } from "@/components/ScheduledLanes";
 import { StateChip, type StateTone, type StatusSubject } from "@/components/StateChip";
 import { Sparkline } from "@/components/surface/Sparkline";
 import { ListPanel, ListRow } from "@/components/surface/ListPanel";
+import { ReadingColumn, SectionPair } from "@/components/surface/SectionLayout";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -94,43 +95,45 @@ export function SourcesTab({
     noNightlyReport: data.asset.noNightlyReport,
     nowMs,
   });
-  const sources = (
-    <IntegrationsSection
-      integrations={data.integrations}
-      asset={data.asset.id}
-      ga4Config={data.ga4Config}
+  const metrics = reportMetrics(data);
+  // Each metric stacks into four lines in a narrow column. Keep longer tables
+  // and the System's automation grid at full width, in report order.
+  const compact = data.scheduledLanes === null && metrics.length <= 3;
+  const failures = data.wiring.pull ? (
+    <ReadingColumn><FetchFailuresPanel failures={data.fetchFailures} nowMs={nowMs} /></ReadingColumn>
+  ) : null;
+  const daily = data.metrics.length > 0 || data.freshness.pulseReceivedAt !== null ? (
+    <PulseMetricsSection
+      metrics={metrics}
+      reportDate={data.wiring.lastPulseDate}
+      pulseReceivedAt={data.freshness.pulseReceivedAt}
       nowMs={nowMs}
     />
-  );
+  ) : null;
   return (
     <div className="flex flex-col gap-8">
       <SavesPaused />
       <ProductGoal data={data} readings={readings} nowMs={nowMs} />
-      {/* The hero is whichever block answers the tab's question TODAY. While the
-          asset is still being set up that is what is still owed; once it is live
-          there is no checklist at all, and the question becomes "are my sources
-          working". */}
-      <Hero>{sources}</Hero>
-      {/* Closed on arrival, a new site's included: each source row above
-          already carries its own Connect, so the checklist is the count, not
-          the next step. */}
-      {setup ? <SetupChecklistPanel setup={setup} /> : null}
+      <SectionPair>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Hero>
+            <IntegrationsSection
+              integrations={data.integrations}
+              asset={data.asset.id}
+              ga4Config={data.ga4Config}
+              nowMs={nowMs}
+            />
+          </Hero>
+          {setup ? <SetupChecklistPanel setup={setup} /> : null}
+          {compact && failures}
+        </div>
+        {compact && daily}
+      </SectionPair>
       {data.scheduledLanes !== null ? (
         <ScheduledLanesPanel lanes={data.scheduledLanes} nowMs={nowMs} />
       ) : null}
-      {/* Only a site whose report the OS fetches has fetches to fail. */}
-      {data.wiring.pull ? <FetchFailuresPanel failures={data.fetchFailures} nowMs={nowMs} /> : null}
-      {/* Nothing to show until the first nightly report: its absence is the
-          header's "Nightly report · never" and the Nightly report source row,
-          so an empty panel here would say it a third time. */}
-      {data.metrics.length > 0 || data.freshness.pulseReceivedAt !== null ? (
-        <PulseMetricsSection
-          metrics={reportMetrics(data)}
-          reportDate={data.wiring.lastPulseDate}
-          pulseReceivedAt={data.freshness.pulseReceivedAt}
-          nowMs={nowMs}
-        />
-      ) : null}
+      {!compact && failures}
+      {!compact && daily}
       <SiteHealthSection hygiene={data.hygiene} nowMs={nowMs} />
     </div>
   );
@@ -522,7 +525,7 @@ function PulseMetricsSection({
                     hover title, because it is what the operator greps the
                     envelope for. */}
                 <TableCell className="font-medium" title={m.name}>
-                  <span className="inline-flex items-center gap-1.5">{metricLabel(m.name)}
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 wrap-anywhere">{metricLabel(m.name)}
                     <InfoTooltip label={`${metricLabel(m.name)} report details`}>
                       <span className="block">Latest count: the last reported 24-hour period, not a live rolling total.</span>
                       <span className="block">{summary.previousMean === null ? "No prior reports to compare." : `Comparison: ${summary.previousCount} observed reports, ${formatSeriesDate(summary.previousFirst!)}–${formatSeriesDate(summary.previousLast!)}; the latest report is excluded.`}</span>

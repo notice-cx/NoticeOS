@@ -720,6 +720,13 @@
   --text-mark-degraded--line-height: 1;
 }
 
+/* Align route headings and content even when a sidebar changes the available width. */
+@layer components {
+  .workspace-page {
+    @apply mx-auto flex w-full min-w-0 max-w-[1400px] flex-col gap-5 p-4 md:p-6;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

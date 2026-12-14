@@ -134,7 +134,7 @@ export function WeeklyReview({ ideas, results, nowMs, preferences, readOnly }: P
     <summary className="-mx-2 flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-control px-2 py-3 hover:bg-muted">
       <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
       <span className="font-medium">Weekly review</span>
-      <span className="min-w-0 grow basis-36 text-muted-foreground">{title}</span>
+      <span className="min-w-0 text-muted-foreground">{title}</span>
       <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
     </summary>
     <div className="space-y-4 pb-5">

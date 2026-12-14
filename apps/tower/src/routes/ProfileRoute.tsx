@@ -4,6 +4,7 @@ import { ArrowLeft, BadgeCheck, PanelsTopLeft } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
+import { ReadingColumn } from '@/components/surface/SectionLayout';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
@@ -35,12 +36,12 @@ function PersonalProfile() {
   const editable = profile?.editable === true && !backupPreview;
   const canSave = editable && name !== null && name !== profile.displayName && !save.isPending;
   const dirty = draft !== null && draft !== profile?.displayName;
-  return <div className="mx-auto flex w-full max-w-[48rem] flex-col gap-5 p-4 md:p-6">
+  return <div className="workspace-page">
     <PageHeader title="Profile" actions={<Button asChild variant="ghost" className="min-h-11 text-sm">
       <Link to="/"><ArrowLeft aria-hidden />Back to workspace</Link>
     </Button>} />
     {read.isError ? <ReadFailed title="Couldn't load profile" subject="read:profile" error={read.error}
-      retrying={read.isFetching} onRetry={() => void read.refetch()} /> : profile ? <>
+      retrying={read.isFetching} onRetry={() => void read.refetch()} /> : profile ? <ReadingColumn className="flex flex-col gap-5">
       <section aria-label="Personal details" className="workspace-feature min-w-0">
         <div className="relative isolate flex flex-wrap items-center gap-4 overflow-hidden py-5 @md:gap-6 @md:py-7">
           <svg aria-hidden viewBox="0 0 230 154" className="absolute end-0 inset-y-0 -z-10 h-full max-w-[44%] text-primary opacity-20" fill="none" stroke="currentColor">
@@ -92,6 +93,6 @@ function PersonalProfile() {
           </dd>
         </dl>
       </section>}
-    </> : <div role="status" data-status-for="read:profile" className="text-sm text-muted-foreground">Loading profile…</div>}
+    </ReadingColumn> : <div role="status" data-status-for="read:profile" className="text-sm text-muted-foreground">Loading profile…</div>}
   </div>;
 }

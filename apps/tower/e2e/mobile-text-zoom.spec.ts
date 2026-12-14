@@ -1,4 +1,5 @@
 import { test, expect } from './journey-test';
+import { sectionFrames } from './desk-layout';
 import { JOURNEY_ASSET } from './fixtures';
 import { mockHostedOwner } from './hosted-owner';
 import { buildWorkflowHistory } from '../vite/workflow-history';
@@ -71,6 +72,7 @@ test('product names and labels fit every screen at portrait and phone widths and
       if (scale === 2) expect(size / phoneFont, path).toBeCloseTo(2, 1);
       const label = `${path} at ${width}px, ${scale * 100}% text`;
       expect.soft(await page.locator('body').evaluate(clippedLabels), label).toEqual([]);
+      if (path !== '/wall') expect.soft(await page.locator('main').first().evaluate(sectionFrames), `Unexpected section frame at ${label}`).toEqual([]);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), label).toBe(0);
       expect.soft(await page.locator('[data-read-failed], [data-route-load-failure]').count(), label).toBe(0);
       if (path === '/wall') {

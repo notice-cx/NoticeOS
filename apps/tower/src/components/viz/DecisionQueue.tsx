@@ -105,7 +105,7 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
   return (
     <section aria-label={title} data-decision-queue="" className={cn("@container flex min-w-0 flex-col py-2", className)}>
       <header className="flex flex-col gap-3 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
             {compact && count > 0 ? (

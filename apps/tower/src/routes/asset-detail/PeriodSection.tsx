@@ -13,7 +13,7 @@ export function PeriodSection({ label, children, className, comparison }: {
   const heading = useId();
   const { days, setDays } = useRange();
   return (
-    <section aria-labelledby={heading} className={cn(
+    <section data-selection-group="period" aria-labelledby={heading} className={cn(
       "flex min-w-0 flex-col gap-4 rounded-panel bg-card/50 p-4 ring-1 ring-inset ring-border @3xl:p-5",
       className,
     )}>

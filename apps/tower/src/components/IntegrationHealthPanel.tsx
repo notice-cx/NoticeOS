@@ -167,7 +167,7 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
     sparkProvisionalFrom: new Date(nowMs).toISOString().slice(0, 10),
   });
 
-  return <section ref={section} id="integration-health" tabIndex={-1} aria-labelledby={headingId} className="@container/connections scroll-mt-20 overflow-hidden rounded-panel border border-border bg-card outline-none md:scroll-mt-6" data-connections>
+  return <section data-selection-group="providers" ref={section} id="integration-health" tabIndex={-1} aria-labelledby={headingId} className="@container/connections scroll-mt-20 overflow-hidden rounded-panel border border-border bg-card outline-none md:scroll-mt-6" data-connections>
     <div className="flex flex-wrap items-center justify-between gap-3 p-4 md:px-6">
       <h2 id={headingId} className="flex items-center gap-2 text-base font-semibold"><Plug className="size-4 text-muted-foreground" aria-hidden />Connections</h2>
       <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">

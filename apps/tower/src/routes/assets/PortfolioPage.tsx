@@ -17,7 +17,7 @@ export function PortfolioPage({ tab, actions, meta, children }: {
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader title="Portfolio" documentTitle={tab === "money" ? "Money" : "Portfolio"} actions={actions} meta={meta}>
         <Tabs label="Portfolio" tabs={tabs} idBase={TAB_IDS} panelId={PANEL_ID} retainKeyboardFocus />
       </PageHeader>

@@ -38,6 +38,7 @@ import {
 import { ArrowRight, Check, ChevronRight, Lock, Pencil, TriangleAlert } from "lucide-react";
 import { scheduleLabel, scheduleTimezone } from "@shared/scheduled-jobs";
 import { CollectionEditor } from "@/components/CollectionEditor";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Meter } from "@/components/Meter";
 import { formatCalendarDate, formatInt, formatUsd } from "@/lib/format";
 import { UnknownPriceCount } from "@/components/UnknownPriceCount";
@@ -132,19 +133,17 @@ export function AssetSettingsPanel({
   // is left is who it is and the way back.
   if (asset.removed === true) {
     return (
-      <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-8">
+      <ReadingColumn id="configuration" className="flex scroll-mt-4 flex-col gap-8">
         <SavesPaused />
         <Hero>
           <IdentityCard asset={asset} nowMs={nowMs} />
         </Hero>
         {archive}
-      </div>
+      </ReadingColumn>
     );
   }
   return (
-    // One column of panels at the width /settings draws its own, so the two
-    // settings pages read as one: a form is easier to scan narrow.
-    <div id="configuration" className="flex w-full max-w-4xl scroll-mt-4 flex-col gap-8">
+    <ReadingColumn id="configuration" className="flex scroll-mt-4 flex-col gap-8">
       {/* When saves are paused the tab says so once; each editor below shows
           only its lock. */}
       <SavesPaused />
@@ -171,7 +170,7 @@ export function AssetSettingsPanel({
         integrations={data.integrations}
       />
       {canEdit || isRetired(asset.status) ? archive : null}
-    </div>
+    </ReadingColumn>
   );
 }
 

@@ -1,5 +1,5 @@
 import { Tv } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link, useBlocker } from "react-router-dom";
 import type { FileJsonSetOp, JsonValue } from "@shared/changeset";
 import type { DashboardConfig } from "@shared/dashboard";
@@ -23,6 +23,7 @@ import {
   type WallWidgetType,
 } from "@shared/wall-layout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionPair } from "@/components/surface/SectionLayout";
 import { ReadFailed } from "@/components/ReadFailed";
 import { PageSkeleton } from "@/components/Skeleton";
 import { SavesPaused } from "@/components/SavesPaused";
@@ -224,6 +225,7 @@ export function WallEditRoute() {
     : null;
   const rowFocused = focused && metricWidget !== null;
   const showMetricPanel = panel === "widget" && metricWidget !== null && !sectionSettings;
+  const EditorLayout = showMetricPanel ? Fragment : SectionPair;
   useLayoutEffect(() => {
     const controls = controlsRef.current;
     const measure = () => setPreviewControlsHeight(showMetricPanel && !rowFocused && window.innerWidth >= 1024 && controls ? controls.getBoundingClientRect().height + 32 : 0);
@@ -424,7 +426,7 @@ export function WallEditRoute() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-4 p-4 md:p-6 [&_[data-wall-preview]]:rounded-control">
+    <div className="workspace-page max-w-[1760px] [&_[data-wall-preview]]:rounded-control">
       <LeaveGuard when={dirty} />
       {/* No description line: the toolbar's state ("On the TV" / "Unsaved")
           is the fact. */}
@@ -584,6 +586,7 @@ export function WallEditRoute() {
             />}
 
             <div ref={controlsRef} className="flex min-w-0 flex-col gap-4 [&_[data-wall-widget-panel]>h2]:text-sm [&_[data-wall-widget-panel]>h2]:tracking-normal [&_[data-wall-widget-panel]>h2]:normal-case" data-wall-side>
+              <EditorLayout>
               {panel === "add" ? (
                 <WallLibraryPanel
                   layout={state.layout}
@@ -616,7 +619,7 @@ export function WallEditRoute() {
                   onSectionSettings={() => { setSectionSettings(true); setFocused(false); }}
                 />
               ) : (
-                <>
+                <div className="flex min-w-0 flex-col gap-4">
                 {metricWidget ? <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => { setSectionSettings(false); selectMetricSection(metricWidget.id); }}>Edit tiles</Button> : null}
                 <WallWidgetPanel
                   layout={state.layout}
@@ -636,9 +639,10 @@ export function WallEditRoute() {
                   onMove={move}
                   onRemove={remove}
                 />
-                </>
+                </div>
               )}
               {!showMetricPanel ? <SiteOrder assets={data.assets} disabled={!writable} /> : null}
+              </EditorLayout>
             </div>
           </div>
           {/* Where a move put the widget, for a screen reader; the ring on

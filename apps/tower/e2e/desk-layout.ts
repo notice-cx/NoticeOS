@@ -1,5 +1,31 @@
 import type { Page, TestInfo } from "@playwright/test";
 
+/** Check the rendered surface, including frames supplied by brand CSS.
+ * Inspect children independently inside a valid selection group. */
+export function sectionFrames(root: HTMLElement) {
+  const sections = [
+    "section", "article", "details", "fieldset", "ul", "ol", "[role=region]",
+    "[data-stat]", "[data-kpi]", "[data-measure]", "[data-task-side]", "[data-group]",
+    "[data-project-overview] section > div", "[data-selection-group]",
+    "div:has(> :is(h2,h3,header,ul,ol,table))", "div:has(> div > :is(h2,h3))",
+  ];
+  const issues: string[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>(sections.join(","))) {
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !el.offsetWidth || !el.offsetHeight) continue;
+    if (el.closest("button,a,[role=button],[role=dialog],[role=menu],[role=tooltip],[data-wall-preview],[data-wall-screen]")) continue;
+    const style = getComputedStyle(el);
+    const border = [style.borderTopWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderRightWidth]
+      .every(width => parseFloat(width) > 0);
+    const paint = style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none" || style.boxShadow !== "none";
+    if (!border && !(paint && parseFloat(style.borderTopLeftRadius) > 0)) continue;
+    if (el.hasAttribute("data-selection-group") &&
+        el.querySelector("select, [aria-pressed=true], [aria-checked=true], [role=combobox]")) continue;
+    const label = el.getAttribute("aria-label") || el.querySelector("h2,h3,summary")?.textContent || el.innerText;
+    issues.push(el.localName + " · " + (label.trim().replace(/\s+/g, " ").slice(0, 70) || el.className));
+  }
+  return issues;
+}
+
 /** Runs in the page. Measure rendered words, including those in nested links,
  * without treating a line break between two words as a broken name. */
 export function deskIssues(scope: HTMLElement) {

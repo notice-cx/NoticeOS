@@ -84,7 +84,7 @@ export default function WorkflowsRoute({ surface = 'workflow' }: { surface?: Wor
 function BackupWorkflows({ surface, schedule }: { surface: WorkflowSurface; schedule: boolean }) {
   const system = surface === 'system';
   const base = workflowBasePath(surface);
-  return <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
+  return <div className="workspace-page">
     <PageHeader title={system ? 'System health' : 'Workflows'} />
     {system && <HealthNavigation />}
     <div id={system ? 'health-view-panel' : undefined} role={system ? 'tabpanel' : undefined} aria-labelledby={system ? 'health-view-operations' : undefined} className="space-y-6">
@@ -137,7 +137,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
   const activitySearch = new URLSearchParams(search);
   if (analysisAvailable) activitySearch.set('activity', '1');
   const suffix = activitySearch.size ? `?${activitySearch}` : '';
-  return <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
+  return <div className="workspace-page">
     <PageHeader title={system ? 'System health' : 'Workflows'} actions={data && rows.some(({ workflow }) =>
       data.runtimeFresh && data.runtime?.jobs.some(job => job.id === workflow.id && job.enabled)
     ) && <span className="flex items-center gap-2 text-xs text-muted-foreground"><Clock className="size-3.5" aria-hidden />Times in {localTimezone()}</span>} />
@@ -272,7 +272,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
             const run = (id === 'signal-dumps' ? updated?.active : null) ?? updated?.latest;
             if (run) { const next = new URLSearchParams(search); next.set('run', run.id); setSearch(next, { replace: true }); }
           }} />;
-  return <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
+  return <div className="workspace-page">
     <PageHeader title={definition.label} description={definition.source} breadcrumb={breadcrumb}
       actions={selected?.finishedAt ? <WorkflowStateLabel state={selected.state} /> : summary && data ? <WorkflowStateLabel state={workflowState(summary, data)} /> : undefined} />
     {id === 'portfolio-brief' && runtime.owner.mode !== 'hosted' && <Link to="/#home-briefing" className="self-start font-medium text-accent-text underline underline-offset-4">View latest briefing</Link>}

@@ -9,6 +9,7 @@ import type { AssetCard } from "@shared/wall";
 import { AgentMark } from "@/components/AgentMark";
 import { ProductCover } from "@/components/ProductCover";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Button } from "@/components/ui/button";
 import { useCachedSite } from "@/hooks/useSiteIcons";
 import { useVerifiedDemoMode } from "@/lib/browser-context";
@@ -40,8 +41,8 @@ function AssignmentRow({ row, stale }: { row: Assignment; stale: boolean }) {
   return <li className="min-w-0 wrap-anywhere">
     <Link to={taskPath(item.id, asset)} aria-label={decision ? "Open task" : undefined}
       aria-describedby={decision ? titleId : undefined}
-      className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-control p-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
-      <span className="col-span-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+      className="group grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-control p-3 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
+      <span className="col-span-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className={cn("inline-flex items-center gap-1.5 font-semibold",
           stale ? "text-muted-foreground" : active ? "text-healthy" : "text-warn")}>
           <StatusIcon aria-hidden className="size-4 shrink-0" />{status}
@@ -57,7 +58,7 @@ function AssignmentRow({ row, stale }: { row: Assignment; stale: boolean }) {
       <ArrowUpRight aria-hidden className="size-4 text-muted-foreground group-hover:text-foreground" />
     </Link>
     {decision && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-3">
-      <span className="min-w-0 flex-1 basis-44 text-sm text-secondary-foreground">{decision.choices?.question || decision.title}</span>
+      <span className="min-w-0 text-sm text-secondary-foreground">{decision.choices?.question || decision.title}</span>
       <Button variant="outline" asChild className="h-auto min-h-11 max-w-full gap-2 whitespace-normal py-2 text-accent-text">
         <Link to={taskPath(decision.id, asset)} aria-describedby={titleId}>Review decision<ArrowRight aria-hidden /></Link>
       </Button>
@@ -122,11 +123,13 @@ export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
   return <section className="@container flex min-w-0 flex-col gap-3" aria-label="Connected agents">
     {stale ? <p role="status" className="text-sm text-warn">Current activity is unknown. Check the agent’s app before starting the same work again.</p>
       : missing && <p role="status" className="text-sm text-warn">Some products could not report their work.</p>}
-    <div className={cn("grid min-w-0 items-start gap-6 @3xl:gap-10 empty:hidden",
-      agents.size > 1 && "@3xl:grid-cols-2", agents.size > 2 && "@6xl:grid-cols-3")}>
-      {[...agents].map(([name, rows]) => <AgentAssignments key={name} agent={name} rows={rows} stale={stale} />)}
+    <div className={cn("grid min-w-0 items-start gap-6 @5xl:gap-10 empty:hidden",
+      agents.size > 1 && "@5xl:grid-cols-2", agents.size > 2 && "@6xl:grid-cols-3")}>
+      {[...agents].map(([name, rows]) => <ReadingColumn key={name}>
+        <AgentAssignments agent={name} rows={rows} stale={stale} />
+      </ReadingColumn>)}
     </div>
-    {!demo && agents.size > 0 && <p className="text-sm text-muted-foreground">
+    {!demo && agents.size > 0 && <p className="max-w-prose text-sm text-muted-foreground">
       Pause work, change instructions or check costs in the app running the agent. Confirm a pause there before restarting work.
     </p>}
   </section>;
