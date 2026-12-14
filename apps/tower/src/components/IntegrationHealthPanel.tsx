@@ -87,18 +87,19 @@ function Site({ site, provider, nowMs }: { site: SiteStatus; provider: string; n
       <ConnectionFacts status={site} subject={subject} />
       {site.overflow ? <span className="text-xs tabular-nums text-muted-foreground" data-overflow-count={site.overflow.count}>{site.overflow.count}{site.overflow.atLeast ? "+" : ""} more report {site.overflow.count === 1 && !site.overflow.atLeast ? "date" : "dates"}</span> : null}
     </span>
-    <span className="hidden w-28 shrink-0 items-center justify-end gap-1 text-xs tabular-nums text-muted-foreground sm:flex" title="Last success">
-      {site.lastSuccessAt ? <><Check className="size-3" aria-label="Last success" /><Age at={site.lastSuccessAt} nowMs={nowMs} /></> : '—'}
-    </span>
+    {site.lastSuccessAt && <span className="flex flex-wrap gap-x-1 text-xs tabular-nums text-muted-foreground sm:w-28 sm:shrink-0 sm:justify-end" title="Last success">
+      <span className={site.kind === 'working' ? 'sr-only' : undefined}>Last success</span>
+      <Age at={site.lastSuccessAt} nowMs={nowMs} />
+    </span>}
   </>;
   if (byCapability.size === 0) {
     return <li className="flex min-h-12 flex-col items-start gap-1 border-t border-border/60 px-4 py-2 sm:flex-row sm:items-center sm:gap-3 md:px-6" data-site={site.key} data-subject={subject}>{head}<span className="size-4 shrink-0" aria-hidden /></li>;
   }
   return <li className="border-t border-border/60" data-site={site.key} data-subject={subject}>
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group/site">
-      <summary className="flex min-h-12 cursor-pointer list-none flex-col items-start gap-1 px-4 py-2 outline-none hover:bg-muted/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-center sm:gap-3 md:px-6 [&::-webkit-details-marker]:hidden">
+      <summary className="relative flex min-h-12 cursor-pointer list-none flex-col items-start gap-1 px-4 py-2 max-sm:pe-10 outline-none hover:bg-muted/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-center sm:gap-3 md:px-6 [&::-webkit-details-marker]:hidden">
         {head}
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open/site:rotate-180 max-sm:hidden" aria-hidden />
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open/site:rotate-180 max-sm:absolute max-sm:end-4 max-sm:top-4" aria-hidden />
       </summary>
       {open ? <div className="bg-muted/15 px-4 pb-2 md:px-6">
         {site.kind === 'failing' && site.failure ? <p className="pt-2 text-xs text-foreground">{site.failure.action}</p> : null}
@@ -140,9 +141,10 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
   if (provider) {
     const sites = siteStatuses(health.items.filter((item) => item.provider === provider && item.state !== 'disconnected'));
     if (sites.length === 0) return null;
+    const label = sites.every(site => site.asset) ? "Products" : "Connections";
     return <section aria-labelledby={headingId} className="flex flex-col gap-2" data-provider-sites={provider}>
-      <SectionLabel id={headingId} title="Products" caption={<span className="tabular-nums">{sites.length}</span>} />
-      <ul aria-label="Products" className="overflow-hidden rounded-xl border border-border bg-card [&>li:first-child]:border-t-0">
+      <SectionLabel id={headingId} title={label} caption={<span className="tabular-nums">{sites.length}</span>} />
+      <ul aria-label={label} className="overflow-hidden rounded-xl border border-border bg-card [&>li:first-child]:border-t-0">
         {sites.map((site) => <Site key={site.key} site={site} provider={provider} nowMs={nowMs} />)}
       </ul>
     </section>;
@@ -150,8 +152,6 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
 
   const statuses = providerStatuses(providers ?? [], health.items);
   const pressing = statuses.filter(({ status }) => needsYou(status));
-  // Needs you first: with nothing pressing it says "Nothing needs you"; the
-  // whole list is one press away under All.
   const filter = chosen ?? 'needs';
   const shown = filter === 'needs' ? pressing : statuses;
   // The same derivation the daily record of these counts uses.
@@ -176,16 +176,16 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
       </span>
     </div>
     <KpiStrip columns={2} className="border-t border-border @3xl/connections:grid-cols-4">
-      <Kpi label="Products failing" value={known ? counts.sitesFailing : '—'} valueTone={known && counts.sitesFailing ? 'error' : 'default'} caption="latest attempt" improvement="down" {...history('sitesFailing')} />
-      <Kpi label="Products overdue" value={known ? counts.sitesOverdue : '—'} valueTone={known && counts.sitesOverdue ? 'warn' : 'default'} caption="past schedule" improvement="down" {...history('sitesOverdue')} />
+      <Kpi label="Failing" value={known ? counts.sitesFailing : '—'} valueTone={known && counts.sitesFailing ? 'error' : 'default'} caption="latest attempt" improvement="down" {...history('sitesFailing')} />
+      <Kpi label="Overdue" value={known ? counts.sitesOverdue : '—'} valueTone={known && counts.sitesOverdue ? 'warn' : 'default'} improvement="down" {...history('sitesOverdue')} />
       <Kpi label="Reports missing" value={known ? counts.reportsMissing : '—'} caption="not yet re-collected" improvement="down" {...history('reportsMissing')} />
-      <Kpi label="Products working" value={known ? counts.sitesWorking : '—'} valueTone={known && counts.sitesWorking ? 'healthy' : 'default'} caption="latest attempt" {...history('sitesWorking')} />
+      <Kpi label="Working" value={known ? counts.sitesWorking : '—'} valueTone={known && counts.sitesWorking ? 'healthy' : 'default'} caption="latest attempt" {...history('sitesWorking')} />
     </KpiStrip>
-    <div className="flex items-center gap-1 border-t border-border px-4 py-2 md:px-6" aria-label="Show connections" role="group">
-      {([['needs', `Needs attention · ${pressing.length}`], ['all', `All · ${statuses.length}`]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setChosen(value)} className={cn('min-h-11 rounded-lg px-3 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring', filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted')}>{label}</button>)}
+    <div className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-2 md:px-6" aria-label="Show connections" role="group">
+      {([['needs', known || pressing.length ? `Needs attention · ${pressing.length}` : "Needs attention"], ['all', providers ? `All providers · ${statuses.length}` : "All providers"]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setChosen(value)} className={cn('min-h-11 rounded-lg px-3 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring', filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted')}>{label}</button>)}
     </div>
     {!known ? <p className="flex items-center gap-2 border-t border-border px-4 py-6 text-sm text-muted-foreground md:px-6" data-connections-unconfirmed><CircleHelp className="size-4" aria-hidden />Not confirmed</p>
-      : shown.length === 0 ? <p className="flex items-center gap-2 border-t border-border px-4 py-6 text-sm text-muted-foreground md:px-6"><Check className="size-4 text-connected" aria-hidden />Nothing needs attention</p> : null}
+      : null}
     <ul aria-label="Connections">
       {shown.map(({ entry, status }) => {
         const id = entry.provider.id;

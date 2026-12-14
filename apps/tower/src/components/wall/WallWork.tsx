@@ -55,8 +55,10 @@ export function WallWork({ projects, operator, nowMs, widget }: WallWorkProps) {
   const weeks = sumWorkWeeks(observed.map(work => work.weeks));
   const waiting = operatorWaiting(operator, nowMs);
   const waitingValue = waiting && (waiting.count > 0 || (!waiting.partial && !waiting.stale)) ? formatInt(waiting.count) : null;
+  const allUrgent = waiting && !waiting.partial && !waiting.stale && waiting.count > 0 && waiting.urgent === waiting.count;
   const waitingNote = [
-    waiting?.urgent ? `${waiting.partial ? "at least " : ""}${waiting.urgent} urgent` : null,
+    allUrgent ? (waiting.count === 1 ? "Urgent" : "All urgent")
+      : waiting?.urgent ? `${waiting.partial ? "at least " : ""}${waiting.urgent} urgent` : null,
     !waiting ? "not read" : waiting.partial ? "Some projects unread" : waiting.stale ? "Snapshot stale" : null,
   ].filter(Boolean).join(" · ");
   const history = (data: NonNullable<typeof weeks>["blocked"]["history"]) => data?.length ? { data, startLabel: "7 days ago", endLabel: "Today" } : undefined;

@@ -8,7 +8,7 @@ import type { BrowserEntry, BrowserEntryState } from '@/lib/browser-entry';
 const ACCESS: Readonly<Record<string, string>> = {
   'tasks:read': 'Read tasks and their history',
   'tasks:write': 'Create, claim, update, comment on and close tasks',
-  'evidence:read': 'Read asset reports and research',
+  'evidence:read': 'Read product reports and research',
   'analysis:review': 'Read saved analysis runs and submit their results',
 };
 
@@ -44,15 +44,15 @@ export function AgentAccessRoute({ entry, state }: { entry: BrowserEntry; state:
   if (!request) return <EmptyState title="Checking the agent…" />;
   return <section className="flex flex-col gap-4" aria-labelledby="agent-access-title">
     <div className="space-y-1">
-      <h1 id="agent-access-title" className="text-lg font-semibold">Connect {request.client.name}</h1>
-      <p className="text-sm text-muted-foreground">Name given by the agent; not verified</p>
+      <h1 id="agent-access-title" className="wrap-anywhere text-lg font-semibold">Connect <bdi>{request.client.name}</bdi></h1>
+      <p className="text-sm text-muted-foreground">The agent supplied this name. Notice hasn’t verified it.</p>
     </div>
     <div className="space-y-1">
-      <h2 className="text-sm font-medium">In each of your workspaces, it may</h2>
+      <h2 className="text-sm font-medium">Requested access in all your workspaces</h2>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {request.scopes.filter(scope => ACCESS[scope]).map(scope => <li key={scope}>{ACCESS[scope]}</li>)}
       </ul>
-      <p className="text-sm text-muted-foreground">Your role in a workspace still limits it.</p>
+      <p className="text-sm text-muted-foreground">Your role in each workspace limits what the agent can do.</p>
     </div>
     {failed ? <span role="status" data-status-for="agent-access" className="text-sm text-error">Could not connect the agent. Try again.</span> : null}
     <Button disabled={busy} onClick={() => void decide(true)}>{busy ? 'Working…' : 'Allow'}</Button>

@@ -1825,7 +1825,9 @@ describe("/settings/alert-rules — how often each rule was answered by tuning",
     // answered one by making the rule quieter.
     expect(within(row).getByText("33%")).toBeTruthy();
     expect(within(row).getByText("1 of 3 settled")).toBeTruthy();
-    expect(within(row).getByText(/5 fired in 90 days/)).toBeTruthy();
+    expect(within(row).getByText(/5 alerts/)).toBeTruthy();
+    expect(row.closest("[data-alert-rule-record]")).toHaveTextContent("last 90 days");
+    expect(row).not.toHaveTextContent("90 days");
 
     const bar = row.querySelector("[data-segment-bar]") as HTMLElement;
     expect(bar.getAttribute("aria-label")).toBe(
@@ -1922,7 +1924,7 @@ describe("/settings/alert-rules — how often each rule was answered by tuning",
     const row = container.querySelector(
       "[data-alert-rule-row='flow-poisson-low']",
     ) as HTMLElement;
-    expect(within(row).getByText(/Tuned 6 times in 90 days/)).toBeTruthy();
+    expect(within(row).getByText("Tuned 6 times")).toBeTruthy();
   });
 
   it("prints no tune count when no decision was recorded", () => {

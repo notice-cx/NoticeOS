@@ -293,7 +293,7 @@ describe("/health — the page leads with what to unblock next", () => {
     const { container, queryByRole } = renderRoute(blocked);
     const strip = container.querySelector("[data-connections] [data-kpi-strip]")!;
     expect([...strip.querySelectorAll("[data-kpi]")].map((kpi) => kpi.getAttribute("data-kpi"))).toEqual([
-      "Products failing", "Products overdue", "Reports missing", "Products working",
+      "Failing", "Overdue", "Reports missing", "Working",
     ]);
     for (const retired of ["Verified working", "Not verified", "Degraded", "Not set up"]) {
       expect(container.querySelector(`[data-kpi="${retired}"]`)).toBeNull();

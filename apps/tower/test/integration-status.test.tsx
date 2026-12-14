@@ -81,11 +81,11 @@ it('states the four connection counts from the one derivation, and declares thei
   const counts = connectionCounts(providers.map((entry) => connectionStatus(entry.provider.id, entry.credential, currentHealth(data, false, NOW).items)));
   expect(counts).toEqual({ sitesFailing: 1, sitesOverdue: 0, reportsMissing: 1, sitesWorking: 3 });
   const kpi = (label: string) => container.querySelector(`[data-connections] [data-kpi="${label}"]`)!;
-  expect(kpi('Products failing')).toHaveTextContent(String(counts.sitesFailing));
-  expect(kpi('Products overdue')).toHaveTextContent(String(counts.sitesOverdue));
+  expect(kpi('Failing')).toHaveTextContent(String(counts.sitesFailing));
+  expect(kpi('Overdue')).toHaveTextContent(String(counts.sitesOverdue));
   expect(kpi('Reports missing')).toHaveTextContent(String(counts.reportsMissing));
-  expect(kpi('Products working')).toHaveTextContent(String(counts.sitesWorking));
-  for (const label of ['Products failing', 'Products overdue', 'Reports missing', 'Products working']) {
+  expect(kpi('Working')).toHaveTextContent(String(counts.sitesWorking));
+  for (const label of ['Failing', 'Overdue', 'Reports missing', 'Working']) {
     expect(kpi(label)).toHaveAttribute('data-series', 'unavailable');
     expect(kpi(label)).toHaveAttribute('data-series-reason', CONNECTION_HISTORY_GAP);
   }

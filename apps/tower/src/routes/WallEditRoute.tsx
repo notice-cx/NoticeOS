@@ -1,4 +1,4 @@
-import { LayoutDashboard, Tv } from "lucide-react";
+import { Tv } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link, useBlocker } from "react-router-dom";
 import type { FileJsonSetOp, JsonValue } from "@shared/changeset";
@@ -485,8 +485,7 @@ export function WallEditRoute() {
             }}
           /> : null}
 
-          <nav className="flex flex-wrap items-center gap-1 rounded-panel border border-border bg-card bg-linear-to-br from-accent-soft/60 to-transparent p-3" aria-label="Wall metric sections">
-            <LayoutDashboard aria-hidden className="mx-2 size-5 text-accent-text max-sm:hidden" />
+          <nav className="flex flex-wrap items-center gap-1 rounded-panel border border-border bg-card p-3" aria-label="Wall metric sections">
             {widgets.filter(widget => wallMetricSources(widget.type).length > 0).map(widget => <Button key={widget.id} type="button" size="sm" variant={metricWidget?.id === widget.id ? "default" : "ghost"} aria-pressed={metricWidget?.id === widget.id} onClick={() => selectMetricSection(widget.id)}>{wallWidgetSpec(widget.type).label}</Button>)}
             {viewing ? <>
               <label className="flex max-w-full min-w-0 flex-wrap items-center gap-2 px-2 text-sm font-medium sm:ms-auto">

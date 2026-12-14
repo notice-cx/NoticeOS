@@ -125,7 +125,7 @@ function OwnerMembers() {
   }
   const oneOwner = roster?.members.nextCursor === null && roster.members.items.filter(member => member.role === 'owner').length === 1;
   return <>
-    <SettingsPanel title="Invite" aside={<Button variant="ghost" size="sm" disabled={busy} onClick={() => void refreshAccess()}>Refresh access</Button>}>
+    <SettingsPanel title="New member" aside={<Button variant="ghost" size="sm" disabled={busy} onClick={() => void refreshAccess()}>Refresh access</Button>}>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void execute({ kind: 'invite', email, role }); }}>
         <div className="min-w-0 flex-[2] basis-52 space-y-1.5">
           <label htmlFor="invite-email" className="block text-sm font-medium">Email *</label>
@@ -148,17 +148,17 @@ function OwnerMembers() {
           busy={busy} lastOwner={oneOwner && member.role === 'owner'} execute={execute} />)}</ul>
         {roster.members.nextCursor ? <Button variant="outline" className="mt-3 self-start" disabled={busy} onClick={() => void more('members')}>More people</Button> : null}
       </SettingsPanel>
-      <SettingsPanel title="Pending invitations">
-        {!roster.invitations.items.length ? <div className="text-sm text-muted-foreground">No pending invitations</div> : <ul className="divide-y divide-border">
+      {(roster.invitations.items.length > 0 || roster.invitations.nextCursor) && <SettingsPanel title="Pending invitations">
+        <ul className="divide-y divide-border">
           {roster.invitations.items.map(invitation => <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3 first:pt-1 last:pb-0">
               <div className="min-w-0 flex-1 basis-40"><div className="break-all text-sm font-medium">{invitation.email}</div>
                 <div className="text-xs text-muted-foreground">{invitation.role} · Expires {new Date(invitation.expiresAt).toLocaleDateString()}</div></div>
               <Button variant="outline" disabled={busy} onClick={() => void execute({ kind: 'resend', invitationId: invitation.id })}>Resend</Button>
               <Button variant="ghost" disabled={busy} onClick={() => void execute({ kind: 'cancel', invitationId: invitation.id })}>Revoke</Button>
           </li>)}
-        </ul>}
+        </ul>
         {roster.invitations.nextCursor ? <Button variant="outline" className="mt-3 self-start" disabled={busy} onClick={() => void more('invitations')}>More invitations</Button> : null}
-      </SettingsPanel>
+      </SettingsPanel>}
     </>}
   </>;
 }
