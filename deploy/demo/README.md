@@ -6,9 +6,17 @@ Run the hosted app locally with three workspaces in one disposable PostgreSQL
 database. The root page introduces Notice and offers email sign-in for
 the two customer fixtures. Their pages use addresses such as
 `/east/agents` and `/west/settings`. Changing the address cannot grant
-membership. `/system` is reserved for the instance. The demo workspace at `/demo` allows public
-reading. A private link opens the presenter view at `/demo/present`.
-The presenter and visitors see the same five example products. The presenter
+membership. `/system` is reserved for the instance. Open `/demo` to try the interactive visitor workspace. A private link
+opens the local presenter view at `/demo/present`.
+The presenter and visitors see the same five example products. In the
+visitor view, compare map layouts, select stops, approve a sample test and
+load its results. Open Pinwell to follow the broken link, interrupt a
+simulated repair, check the replacement and save a paper. “Activity” shows
+both outcomes and a weekly draft. Test and repair progress stays in the tab
+across reloads when session storage is available. “Reset demo” starts over
+in that tab. The shared workspace remains read-only.
+
+The presenter
 has one private run per server, shared by anyone with that link.
 
 Use the repository's Node and pnpm versions, PostgreSQL 18 on PATH, and
