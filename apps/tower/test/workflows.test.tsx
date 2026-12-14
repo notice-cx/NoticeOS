@@ -105,7 +105,9 @@ describe('workflow operating surface', () => {
     expect(screen.queryByRole('link', { name: 'Task board refresh' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Business signals' })).toBeNull();
-    expect(screen.getByText(/4 of 4 workflows/)).toBeInTheDocument();
+    expect(screen.queryByText(/4 of 4 workflows/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search workflows'), { target: { value: 'Operator notifications' } });
+    expect(screen.getByText('1 of 4 workflows')).toBeInTheDocument();
   });
   it('excludes retired workflow runs from history and attention counts', () => {
     const startedAt = new Date(now - 60_000).toISOString();
@@ -167,7 +169,8 @@ describe('workflow operating surface', () => {
   it('does not show stale runtime as active or successful current operation', async () => {
     data.runtimeFresh = false;
     mount();
-    expect(await screen.findByText(/Live operation is unconfirmed/)).toBeInTheDocument();
+    expect(await screen.findByText(/can’t confirm what’s running/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Check system health' })).toHaveAttribute('href', '/health');
     const listed = WORKFLOW_DEFINITIONS.filter((workflow) => !workflow.customerOnly && workflow.surface === 'system');
     expect(screen.getAllByText('Unconfirmed')).toHaveLength(listed.filter(workflow => !workflow.manualOnly).length);
     expect(screen.getAllByText('Unknown')).toHaveLength(listed.length);
@@ -182,8 +185,9 @@ describe('workflow operating surface', () => {
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Task board refresh' })).toBeNull();
     expect(screen.queryByText('Unknown')).toBeNull();
-    const system = ingest.filter((w) => w.surface === 'system').length;
-    expect(screen.getByText(new RegExp(`${system} of ${system} operations`))).toBeInTheDocument();
+    const system = ingest.filter(w => w.surface === 'system');
+    const links = screen.getAllByRole('link').map(link => link.getAttribute('href'));
+    for (const workflow of system) expect(links).toContain(`/health/operations/${workflow.id}`);
   });
   it('says no workflows run here, not that filters hide them, and leads to the operations that do', async () => {
     // A hosted reader returns history only for the jobs its deployment registered.
@@ -214,8 +218,9 @@ describe('workflow operating surface', () => {
     expect(await screen.findByRole('link', { name: 'Task board refresh' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Task service health' })).toBeNull();
-    const system = listed.filter((w) => w.surface === 'system').length;
-    expect(screen.getByText(new RegExp(`${system} of ${system} operations`))).toBeInTheDocument();
+    const system = listed.filter(w => w.surface === 'system');
+    const links = screen.getAllByRole('link').map(link => link.getAttribute('href'));
+    for (const workflow of system) expect(links).toContain(`/health/operations/${workflow.id}`);
   });
   it('shows site counters only on the registered customer schedule, even when paused', async () => {
     data.runtime = null;
@@ -247,6 +252,7 @@ describe('workflow operating surface', () => {
     data.runtime = { ...data.runtime!, onlyListedJobs: true, registeredJobs: [], jobs: [] };
     mount(`${base}/schedule?q=reports`);
     expect(await screen.findByRole('link', { name: 'View activity' })).toHaveAttribute('href', `${base}?q=reports`);
+    expect(screen.queryByText(/^Times in /)).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('searchbox')).toBeNull();
   });

@@ -1,5 +1,5 @@
 import "../../public/brand/shell.css";
-import { useBrowserRuntime, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
+import { useBrowserRuntime, useDemoReadonly, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { AccountMenu } from '@/components/AccountMenu';
 import { BrandLockup } from "@/components/BrandLockup";
 import { ChevronRight, Moon, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sun, X } from "lucide-react";
@@ -383,6 +383,7 @@ function AssetNav({
 }) {
   const preferences = useOwnerPreferences();
   const readOnly = useWorkspaceReadOnlyReason();
+  const demoReadonly = useDemoReadonly();
   const [memory] = useState<NavAssetsMemory>(() => (remember ? readNavAssets(preferences) : { seen: 0 }));
   const [open, setOpen] = useState(memory.open ?? defaultOpen);
   // Both sidebars can be in the DOM at once, so the list needs an id per instance.
@@ -418,7 +419,7 @@ function AssetNav({
         onClick={toggle}
         className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground outline-none max-md:min-h-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
-        Products {ordered && <span className="rounded-full bg-muted px-1.5 font-medium tabular-nums">{ordered.length}</span>}
+        Products {ordered && (!open || overflow) && <span className="rounded-tag bg-muted px-1.5 font-medium tabular-nums">{ordered.length}</span>}
         <ChevronRight aria-hidden className={cn("ml-auto size-4 motion-safe:transition-transform", open && "rotate-90")} />
       </button>
 
@@ -482,7 +483,7 @@ function AssetNav({
             </li>
           ) : null}
 
-          {readOnly ? null : <li>
+          {readOnly || demoReadonly ? null : <li>
             <NavLink
               to={`${ASSETS_ROUTE}/new`}
               onClick={onNavigate}

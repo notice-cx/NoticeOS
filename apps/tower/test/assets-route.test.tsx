@@ -303,6 +303,9 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     const calm = [assetCard({ id: "one.example" }), assetCard({ id: "two.example" })];
     const { container, unmount } = renderAssets("/assets", calm);
     expect(container.querySelector("[data-sites-answer]")).toHaveTextContent("All 2 on track");
+    expect(container.querySelector("[data-health-split]")).toBeNull();
+    expect(screen.getByRole("table", { name: "Portfolio" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Portfolio" })).toHaveLength(1);
     unmount();
     const young = [assetCard({ id: "one.example" }), assetCard({ id: "two.example", status: "baselining" })];
     const second = renderAssets("/assets", young);
@@ -383,7 +386,7 @@ describe("/assets — the stage", () => {
     renderAssets("/assets?health=off-track");
 
     expect(within(screen.getByLabelText("Stage")).getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "All stages · 4",
+      "All stages",
       "Pre-launch · 0",
       "Onboarding · 1",
       "Live · 2",

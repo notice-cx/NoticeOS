@@ -28,6 +28,9 @@
     [data-close-trigger] { background: var(--task-paper); }
     nav a { color: var(--brand-ink-2); }
     nav a > span:first-child { background: var(--brand-accent-soft); color: var(--brand-accent-text); }
+    /* The page heading already names the task. Keep the project, parent, ID and copy action. */
+    nav > [aria-current="page"] ~ svg:has(+ span[title]:last-child),
+    nav > [aria-current="page"] ~ svg + span[title]:last-child { display: none; }
   }
   :has(> [data-task-page]) { background: var(--brand-canvas); }
 
@@ -174,6 +177,10 @@
     [data-task-facts] { position: static; }
     [data-task-facts] dl { display: grid; gap: 0.5rem; }
     [data-fact] { min-height: 1.85rem; align-items: center; }
+    /* Unset facts are muted plain text. Leave real values, links and editors intact. */
+    [data-task-facts] :is([data-fact="Assignee"], [data-fact="Epic"], [data-fact="Labels"]):has(> dd.text-ink-3):not(:has(dd > *, button, a, [data-fact-edit], [tabindex])) {
+      display: none;
+    }
     [data-fact] dt, [data-task-stamps] { color: var(--brand-muted); }
     [data-task-status="waiting"] {
       color: var(--brand-accent-text);
@@ -200,6 +207,7 @@
       padding: 0.5rem;
       box-shadow: inset 0 0 0 1px var(--brand-line);
       &:hover { background: var(--brand-accent-soft); }
+      > a > span:last-child { white-space: normal; overflow-wrap: anywhere; }
     }
     [data-task-timeline] form {
       margin-top: 0.5rem;

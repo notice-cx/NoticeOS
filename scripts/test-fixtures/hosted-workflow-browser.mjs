@@ -95,7 +95,7 @@ export async function proveHostedWorkflowBrowser({ runtime, origin, cookie, work
       await expect(page.getByRole('combobox', { name: 'Run', exact: true })).toHaveValue(runs[index]);
       if (manual) {
         await expect(page.getByRole('region', { name: 'Workflow execution', exact: true }).getByText('Manual', { exact: true })).toBeVisible();
-        await expect(page.getByText('Live operation is unconfirmed. The scheduler has not reported recently.', { exact: true })).toBeVisible();
+        await expect(page.getByText(/scheduler hasn’t reported recently/)).toBeVisible();
         await expect(page.getByRole('button', { name: /Refresh Bing signals Not observed$/ })).toBeVisible();
         assert.equal(await page.getByRole('region', { name: 'Step output', exact: true }).count(), 0);
       } else {

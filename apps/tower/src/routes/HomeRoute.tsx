@@ -343,7 +343,7 @@ export function AgentsLine({ work, failed = false, nowMs = Date.now() }: { work:
   const empty = failed ? "Could not read agent activity." : work === undefined ? "Reading agent activity…" : !hasSnapshot ? "No agent activity read yet." : !complete ? "Agent activity not fully read." : "No agent activity reported.";
   return (
     <section aria-label="Agents" className="flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-inset ring-border" data-home-agents="">
-      <SectionLabel title="Agents" action={{ label: "Agents →", to: AGENTS_ROUTE }} />
+      <SectionLabel title="Agent activity" action={{ label: "Agents →", to: AGENTS_ROUTE }} />
       {!hasSnapshot || agents.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{empty}</p> : (
         <>
           <div className="grid grid-cols-2 gap-4">
@@ -495,9 +495,9 @@ const FIRST_RUN_ICON: Record<FirstRunStepKey, typeof Plus> = {
 };
 
 const FIRST_RUN_COPY = {
-  add: ["Start with your product", "Enter the domain of your website or app. Then choose a goal and connect a source to measure progress."],
-  connect: ["Choose what to measure", "Connect a source that can show how people find or use your product."],
-  number: ["Waiting for the first report", "Home will show your results when data arrives. You can open the product to check its progress."],
+  add: ["What should Notice improve?", "You’ll choose a goal after adding your website or app."],
+  connect: ["Choose what to measure", "Which report shows how people find or use your product?"],
+  number: ["Waiting for the first report", null],
 };
 
 /** The current setup step follows the newest site until it reports a measurement. */
@@ -522,9 +522,9 @@ export function FirstRun({
         <CardContent className="flex min-w-0 flex-col justify-center gap-6 p-5 @sm:p-8 @5xl:p-12">
           <div className="space-y-2">
             <h2 className="text-2xl font-semibold tracking-tight text-pretty @sm:text-3xl">{waiting ? "Waiting for setup" : title}</h2>
-            <p className="max-w-md text-sm leading-relaxed text-pretty text-muted-foreground">
+            {(waiting || description) && <p className="max-w-md text-sm leading-relaxed text-pretty text-muted-foreground">
               {waiting ? "The workspace owner can finish setup. Results will appear here when data arrives." : description}
-            </p>
+            </p>}
           </div>
           {!waiting && <ol className="space-y-4">
             {steps.map((step, index) => {

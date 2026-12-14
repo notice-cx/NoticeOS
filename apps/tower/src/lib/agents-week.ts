@@ -45,8 +45,10 @@ function pendingLine(nextCheckDate: string | null, nowMs: number): string {
   if (nextCheckDate === null) return "Still being watched";
   const today = Date.parse(new Date(nowMs).toISOString().slice(0, 10));
   const days = Math.round((Date.parse(nextCheckDate.slice(0, 10)) - today) / DAY_MS);
-  if (!Number.isFinite(days) || days <= 0) return "We'll know soon";
-  return `We'll know in ${days} ${days === 1 ? "day" : "days"}`;
+  if (!Number.isFinite(days)) return "Still being watched";
+  if (days < 0) return "Check overdue";
+  if (days === 0) return "Check due today";
+  return `Next check in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
 function watchLine(latest: NonNullable<CardWatches["latest"]>, nowMs: number): string {
@@ -80,7 +82,7 @@ export function agentsWeek(cards: readonly AssetCard[], work: WorkPayload | null
     const latest = watches.latest;
     if (!latest) continue;
     if (latest.outcome === "ship_confirmed" && latest.closedAt !== null) proven += 1;
-    const row = { title: "Latest bet", site: card.displayName, line: watchLine(latest, nowMs) };
+    const row = { title: "Latest check", site: card.displayName, project: card.id, line: watchLine(latest, nowMs) };
     const at = latest.outcome !== null && latest.closedAt !== null ? Date.parse(latest.closedAt) : Number.NaN;
     if (Number.isFinite(at)) dated.push({ ...row, at });
     else pending.push(row);

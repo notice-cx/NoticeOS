@@ -1286,7 +1286,7 @@ describe("Home — Decide", () => {
     workState.data = workPayload([capped]);
     renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent(/120\s*for you to decide/);
+    expect(within(panel).getByText("120")).toBeVisible();
     const rows = within(panel).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     const title = within(rows[0]!).getByRole("link");
@@ -1294,7 +1294,7 @@ describe("Home — Decide", () => {
     expect(title).toHaveTextContent(longTitle.trim());
     expect(title).toHaveAttribute("title", longTitle);
     expect(within(panel).queryAllByRole("button")).toHaveLength(0);
-    expect(within(panel).getByRole("link", { name: "View all 120 decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");
+    expect(within(panel).getByRole("link", { name: "All decisions →" })).toHaveAttribute("href", "/tasks?view=waiting");
   });
 
   it("labels Home's decision count as a lower bound when another project is unread", () => {
@@ -1304,18 +1304,18 @@ describe("Home — Decide", () => {
     workState.data = workPayload([project("Meadow Board", [waiting()]), unread]);
     renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent(/at least 1\s*for you to decide/);
+    expect(panel).toHaveTextContent("at least 1 · partial read");
     expect(panel).toHaveTextContent("partial read");
     expect(panel).not.toHaveTextContent("Nothing to decide.");
   });
 
-  it("names the wait beside each row, and nothing about the read itself", () => {
+  it("labels the last update without claiming when the wait started", () => {
     workState.data = workPayload([project("Meadow Board", [waiting({ updatedAt: "2026-07-01T12:05:00.000Z" })])]);
     renderHome();
     const panel = panelFor("Decisions");
     expect(panel.querySelector("button button, a button")).toBeNull();
     const row = within(panel).getByRole("listitem");
-    expect(within(row).getByLabelText("waiting 28d")).toHaveTextContent("28d");
+    expect(row).toHaveTextContent("Updated 28d ago");
   });
 
   it.each(["failed project", "unmeasured inbox", "no projects", "stale snapshot", "failed refresh"])(
@@ -1339,7 +1339,7 @@ describe("Home — Decide", () => {
     workState.data = workPayload([project("Meadow Board", [waiting()])], "2026-07-29T11:00:00.000Z");
     renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent(/1\s*for you to decide · oldest known 1h · outdated/);
+    expect(panel).toHaveTextContent("1 · outdated");
     expect(panel.textContent!.match(/outdated/g)).toHaveLength(1);
   });
 
@@ -1352,7 +1352,7 @@ describe("Home — Decide", () => {
     workState.data = workPayload([known, failed]);
     renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent(/12\s*for you to decide · oldest known 1h · partial read/);
+    expect(panel).toHaveTextContent("at least 12 · partial read");
     expect(panel).not.toHaveTextContent("111");
   });
 
@@ -1362,7 +1362,7 @@ describe("Home — Decide", () => {
     workState.data = workPayload([emptyPreview]);
     renderHome();
     const panel = panelFor("Decisions");
-    expect(panel).toHaveTextContent(/12\s*for you to decide/);
+    expect(within(panel).getByText("12")).toBeVisible();
     expect(panel).toHaveTextContent("No request details read.");
     expect(panel).not.toHaveTextContent("Nothing to decide.");
   });

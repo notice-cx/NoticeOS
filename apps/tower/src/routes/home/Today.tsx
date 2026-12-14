@@ -58,7 +58,6 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusPro
     return {
       label: "Decisions", title: failed ? "Couldn’t check your decisions" :
         old && work?.capturedAt ? "The last task update is out of date" : "Some decisions may be missing",
-      detail: "Check the latest requests before choosing what to do.",
       to: "/tasks?view=waiting", action: "Check requests",
     };
   }

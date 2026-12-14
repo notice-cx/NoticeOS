@@ -27,7 +27,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { alertsLine } from "@/lib/alerts-line";
 import { worstSeverity } from "@/lib/severity";
 import { SeverityDot } from "@/components/SeverityDot";
-import { FinishLine, readingAge } from "@/components/surface/FinishLine";
+import { readingAge } from "@/components/surface/FinishLine";
 import { PageAnswer, type AnswerFigure } from "@/components/surface/PageAnswer";
 import { ReadFailed } from "@/components/ReadFailed";
 import { PageSkeleton } from "@/components/Skeleton";
@@ -198,8 +198,9 @@ export function AlertsRoute() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
-      {/* No description: the word Alerts over a sentence saying how bad tonight is. */}
-      <PageHeader title="Alerts" />
+      <PageHeader title="Alerts" meta={data && tab === "open" && (
+        <span className="text-xs text-muted-foreground">{readingAge(data.generatedAt, now)}</span>
+      )} />
 
       {!data ? (
         isError ? (
@@ -283,8 +284,8 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
   const ages = items.map((item) => ageMs(nowMs, item.firstFiredAt)).filter((age): age is number => age !== null);
   const week = settledFailed ? null : settledThisWeek(settled, nowMs);
   const figures: AnswerFigure[] = [];
-  if (ages.length > 0) figures.push({ label: "Oldest", value: firstSeenAge(Math.max(...ages)), mark: "alerts-oldest" });
-  if (week) figures.push({ label: "Settled this week", value: `${formatInt(week.count)}${week.exact ? "" : "+"}`, mark: "alerts-settled" });
+  if (items.length > 1 && ages.length > 0) figures.push({ label: "Oldest", value: firstSeenAge(Math.max(...ages)), mark: "alerts-oldest" });
+  if (week) figures.push({ label: "Settled in 7 days", value: `${formatInt(week.count)}${week.exact ? "" : "+"}`, mark: "alerts-settled" });
   return (
     <section data-surface-hero="" className={cn(
       "relative isolate flex items-center gap-6 overflow-hidden rounded-panel border border-border bg-card bg-linear-to-r to-transparent p-5 sm:p-6",
@@ -307,11 +308,11 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
           marks={{ "data-alerts-answer": severity ?? "clear" }}
         />
         {first && review && <div className="mt-4 flex flex-wrap items-center gap-4">
-          <p className="min-w-0 flex-[1_1_22rem] text-sm wrap-anywhere">
+          {items.length > 1 && <p className="min-w-0 flex-[1_1_22rem] text-sm wrap-anywhere">
             <span className="font-semibold">{isGrouped(first) ? "Several products" : first.assetDisplayName}</span>
             {` · ${translateAlert(first).headline}`}
             <span className="ml-2 inline-block text-xs text-muted-foreground">{alertVerificationLabel(first.verification, nowMs)}</span>
-          </p>
+          </p>}
           <Button asChild className="h-11 px-4"><Link to={review(first)}>Review alert<ArrowDown aria-hidden /></Link></Button>
         </div>}
       </div>
@@ -442,16 +443,11 @@ function OpenView({ data, nowMs, focusId }: { data: WallPayload; nowMs: number; 
       {filtered.length > 0 ? (
         <AlertBoard items={filtered} total={data.attention.length} filtering={filtering} nowMs={nowMs} focusId={focusId} />
       ) : null}
-      {/* A list the eye can finish: every open alert is above. */}
-      {filtered.length > 0 && !filtering ? (
-        <FinishLine line="That's every open alert." className="min-h-0 flex-row flex-wrap gap-x-2 border-0 bg-transparent p-1 shadow-none ring-0 [&>span]:text-xs [&>span]:text-muted-foreground" age={readingAge(data.generatedAt, nowMs)} />
-      ) : null}
       {filtered.length > 0 ? null : filtering ? (
         // A filtered blank is not an all-clear: saying "All clear" here
         // would report the portfolio healthy because of a dropdown.
         <EmptyState
           title="No open alerts match these filters"
-          hint="Widen a filter above to see the rest."
         />
       ) : null}
 
@@ -558,7 +554,6 @@ function HistoryView({
         filtering ? (
           <EmptyState
             title="No settled alerts match these filters"
-            hint="Widen a filter above to see the rest."
           />
         ) : (
           <EmptyState
@@ -648,12 +643,12 @@ function HistoryRange({
   rows: number;
   total: number;
 }) {
-  if (total === 0) return <Badge variant="outline">0 settled</Badge>;
+  if (total === 0) return null;
   const first = offset + 1;
   const last = offset + rows;
   return (
     <Badge variant="outline" className="tabular-nums" data-history-range>
-      {first}–{last} of {total} settled
+      {rows === total ? total : `${first}–${last} of ${total}`} settled
     </Badge>
   );
 }

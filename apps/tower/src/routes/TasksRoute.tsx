@@ -20,7 +20,7 @@ const BASE_PATH = "/tasks";
 /** What the package ends each page's title with; the Tower names itself instead. */
 const NTASKS_TITLE_SUFFIX = " — Ntasks";
 
-export const OLDER_NTASKS = "This Ntasks is older than the Tower's task pages need; update it.";
+export const OLDER_NTASKS = "Update Ntasks to reopen Tasks in Notice.";
 export const NEWER_NTASKS = "Update Notice to reopen Tasks with this version of Ntasks.";
 
 /** `GET /api/version`, which an Ntasks answers before anyone signs in. */

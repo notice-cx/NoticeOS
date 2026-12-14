@@ -51,6 +51,8 @@ export interface PortfolioRowsProps {
   rows: PortfolioRow[];
   formatMoney: (value: number) => string;
   title?: string;
+  /** Portfolio already names the table and reports its count above the filters. */
+  showHeader?: boolean;
   action?: { label: string; to: string };
   /** Off where a health grid on the same screen already draws each source. */
   showSources?: boolean;
@@ -107,12 +109,12 @@ export function sourcesLive(sources: readonly PortfolioSource[]): { live: number
   };
 }
 
-export function PortfolioRows({ rows, formatMoney, title = "Portfolio", action, showSources = true, className, showWork = false }: PortfolioRowsProps) {
+export function PortfolioRows({ rows, formatMoney, title = "Portfolio", showHeader = true, action, showSources = true, className, showWork = false }: PortfolioRowsProps) {
   const columns: PortfolioColumn[] = ["people", "revenue", "share", ...(showSources ? ["sources" as const] : []), ...(showWork ? ["work" as const] : [])];
   const layout = COLUMNS[showWork ? "work" : showSources ? "sources" : "plain"];
   return (
     <section aria-label={title} data-portfolio-rows="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      <header className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
+      {showHeader && <header className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
         <div className="flex items-baseline gap-3">
           <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
           <span className="text-sm tabular-nums text-muted-foreground">{formatInt(rows.length)}</span>
@@ -122,8 +124,8 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", action, 
             {action.label}
           </Link>
         ) : null}
-      </header>
-      <div role="table" aria-label={title} className="flex flex-col">
+      </header>}
+      <div role="table" aria-label={title} className={cn("flex flex-col", !showHeader && "pt-4")}>
         <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 text-micro font-medium text-muted-foreground", layout)}>
           <span role="columnheader">Product</span>
           {columns.map((key) => (

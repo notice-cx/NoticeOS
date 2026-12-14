@@ -1,5 +1,6 @@
 import { Children, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { formatAge } from "@shared/freshness";
 import { eyebrowClass } from "@/components/surface/SectionLabel";
 import { TaskStatusMark } from "@/components/TaskStatusMark";
 import { formatInt } from "@/lib/format";
@@ -18,7 +19,7 @@ export interface QueueItem {
   /** The project or site it belongs to. */
   project: string;
   kind: "approval" | "question";
-  /** Days waiting, or null when the store has no timestamp for it. */
+  /** Days waiting (since last update on Home), or null for a missing timestamp. */
   ageDays: number | null;
   to?: string;
   /** Where the opened page's back link returns to. */
@@ -105,18 +106,25 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
     <section aria-label={title} data-decision-queue="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
       <header className="flex flex-col gap-3 px-5 pb-3 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
+            {compact && count > 0 ? (
+              <span className="text-sm tabular-nums text-muted-foreground">
+                {countLabel(count, partial)}{totalNote ? ` · ${totalNote}` : null}
+              </span>
+            ) : null}
+          </div>
           {headerAction ?? (action ? (
             <Link to={action.to} className="whitespace-nowrap text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
               {action.label}
             </Link>
           ) : null)}
         </div>
-        {count > 0 ? (
+        {!compact && count > 0 ? (
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-figure tabular-nums text-foreground">{countLabel(count, partial)}</span>
             <span className="text-sm text-muted-foreground">
-              for you to decide{oldest !== null ? <> · oldest{compact ? " known" : ""} <b className="font-semibold text-task-wait-text">{ageLabel(oldest)}</b></> : null}
+              for you to decide{oldest !== null ? <> · oldest <b className="font-semibold text-task-wait-text">{ageLabel(oldest)}</b></> : null}
               {totalNote ? ` · ${totalNote}` : null}
             </span>
           </div>
@@ -155,9 +163,9 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
           {shown}
         </ul>
       )}
-      {compact && count > shown.length && action ? (
+      {compact && headerAction && count > shown.length && action ? (
         <Link to={action.to} className="border-t border-border/60 px-5 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline">
-          View all {formatInt(count)} decisions →
+          {action.label}
         </Link>
       ) : !compact && rows.length > limit ? (
         <button
@@ -194,11 +202,13 @@ export function QueueRow({ item, index, compact = false }: { item: QueueItem; in
       <TaskStatusMark status="waiting" label={null} className="mt-0.5" />
       <span className="flex min-w-0 flex-col gap-1">
         <span className="flex min-w-0 text-sm">{title}</span>
-        <span className="flex min-w-0 items-center gap-2 text-micro text-muted-foreground">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-micro text-muted-foreground">
           <span>{item.kind === "approval" ? "Approval" : "Question"} · {item.project}</span>
-          {age !== null ? (
+          {compact && age !== null ? (
+            <span className="ms-auto tabular-nums">Updated {formatAge(Math.round(age * 86_400_000))} ago</span>
+          ) : age !== null ? (
             <span className="ms-auto flex shrink-0 items-center gap-1.5 tabular-nums" aria-label={`waiting ${ageLabel(age)}`}>
-              <span aria-hidden className={cn("h-1 w-16 overflow-hidden rounded-full bg-viz-track", compact && "hidden")}>
+              <span aria-hidden className="h-1 w-16 overflow-hidden rounded-full bg-viz-track">
                 <span className={cn("block h-full rounded-full", age >= 30 ? "bg-task-wait" : "bg-muted-foreground/60")} style={{ width: `${ageLength(age) * 100}%` }} />
               </span>
               <span className={cn("w-8 text-end", age >= 30 && "font-semibold text-task-wait-text")}>{ageLabel(age)}</span>

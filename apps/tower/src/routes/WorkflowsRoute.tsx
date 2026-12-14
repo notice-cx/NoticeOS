@@ -56,7 +56,11 @@ function runOptionLabels(runs: readonly WorkflowRun[]): Map<string, string> {
 function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
   if (data.runtimeFresh && !data.runtime?.error && data.historyAvailable && data.observationsFresh) return null;
   return <div role="status" data-status-for="system:scheduler" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-3 text-sm">
-    <p>{!data.runtimeFresh ? 'Live operation is unconfirmed. The scheduler has not reported recently.' : !data.historyAvailable ? 'Execution history is unavailable. Workflow health cannot be confirmed.' : !data.observationsFresh ? 'Live execution observations are stale. Current workflow health is unconfirmed.' : data.runtime?.error === SCHEDULES_WAITING ? 'Saved schedules could not be read. Jobs are waiting for them.' : 'The scheduler could not refresh its settings. Previously confirmed schedules remain active.'}</p>
+    <p>{!data.runtimeFresh ? 'The scheduler hasn’t reported recently, so we can’t confirm what’s running.'
+      : !data.historyAvailable ? 'Run history is unavailable, so we can’t confirm which jobs succeeded.'
+      : !data.observationsFresh ? 'The last run reports are too old to confirm what’s running.'
+      : data.runtime?.error === SCHEDULES_WAITING ? 'Saved schedules could not be read. Jobs are waiting for them.'
+      : 'The scheduler could not refresh its settings. Previously confirmed schedules remain active.'}</p>
     <Link className="inline-flex min-h-8 items-center gap-1 font-medium underline underline-offset-4" to="/health">Check system health <ArrowUpRight className="size-3.5" aria-hidden /></Link>
   </div>;
 }
@@ -148,7 +152,9 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
   if (analysisAvailable) activitySearch.set('activity', '1');
   const suffix = activitySearch.size ? `?${activitySearch}` : '';
   return <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
-    <PageHeader title={system ? 'System health' : 'Workflows'} actions={<span className="flex items-center gap-2 text-xs text-muted-foreground"><Clock className="size-3.5" aria-hidden />Times in {localTimezone()}</span>} />
+    <PageHeader title={system ? 'System health' : 'Workflows'} actions={data && rows.some(({ workflow }) =>
+      data.runtimeFresh && data.runtime?.jobs.some(job => job.id === workflow.id && job.enabled)
+    ) && <span className="flex items-center gap-2 text-xs text-muted-foreground"><Clock className="size-3.5" aria-hidden />Times in {localTimezone()}</span>} />
     {analysisAvailable ? <Link to="/workflows" className="self-start text-sm underline underline-offset-4">Saved workflows</Link> : null}
     {system && <HealthNavigation />}
     <div id={system ? 'health-view-panel' : undefined} role={system ? 'tabpanel' : undefined} aria-labelledby={system ? 'health-view-operations' : undefined} className="space-y-6">
@@ -157,7 +163,6 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
     {!data ? query.isError ? <ReadFailed title={`Couldn't load ${noun}`} subject={`read:${noun}`} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} /> : <div className="py-12 text-sm text-muted-foreground">Loading workflows…</div> : <>
       {definitions.length === 0 ? <>
         <WorkflowLead mark="empty" answer={schedule ? (data.runtimeFresh ? `No scheduled ${noun}` : 'Schedule unavailable') : data.runtimeFresh ? `No ${noun} run here yet.` : `No recorded ${noun}`}
-          detail={system ? 'Background operations collect reports and check your products.' : 'Workflows run repeated checks and report the results.'}
           action={schedule ? <Button asChild className="min-h-11" variant="outline"><Link to={`${base}${suffix}`}>View activity</Link></Button>
             : !system && installedWorkflows(data).some(workflow => workflow.surface === 'system') &&
             <Button asChild className="min-h-11" variant="outline">
@@ -193,8 +198,8 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
             <div className="divide-y divide-border">
               {sections.map(({ label, items }) => <section key={label ?? 'all'} aria-label={label ?? `All ${noun}`}>
                 {label && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-3">
-                  <h2 className="text-sm font-semibold">{label} <span className="ml-1 text-xs font-normal text-muted-foreground tabular-nums">{items.length}</span></h2>
-                  <div className="flex flex-wrap items-center gap-3 tabular-nums">{(['failed', 'unknown', 'running', 'succeeded', 'skipped', 'paused', 'never'] satisfies WorkflowState[]).map((state) => {
+                  <h2 className="text-sm font-semibold">{label}</h2>
+                  <div className="flex flex-wrap items-center gap-3 tabular-nums">{(['failed', 'unknown', 'running', 'waiting', 'succeeded', 'skipped', 'paused', 'never'] satisfies WorkflowState[]).map((state) => {
                     const total = items.filter((item) => item.state === state).length;
                     return total ? <WorkflowStateLabel key={state} state={state} label={`${total} ${WORKFLOW_STATE_LABEL[state].toLowerCase()}`} /> : null;
                   })}</div>
@@ -208,7 +213,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
               {!rows.length && <p className="p-8 text-center text-sm text-muted-foreground">No {noun} match these filters.</p>}
             </div>
           </div>
-          <p className="text-xs text-muted-foreground tabular-nums">{rows.length} of {definitions.length} {noun}</p>
+          {rows.length < definitions.length && <p className="text-xs text-muted-foreground tabular-nums">{rows.length} of {definitions.length} {noun}</p>}
         </div>
       </TabPanel>
       </>}
