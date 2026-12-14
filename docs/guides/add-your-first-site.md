@@ -1,26 +1,26 @@
 ---
-title: "Add your first asset"
+title: "Add your first product"
 description: "Connect a website or app to Notice, set its first goal and check the reasoning behind the suggested work."
 ---
 
-# Add your first asset
+# Add your first product {#add-your-first-asset}
 
-An **asset** is a website or app you want Notice to track. Start with its domain, tell Notice what should improve and review the first suggested check.
+Add a website or app, choose what should improve and review the first suggested check.
 
-Choose **Asset type** when adding the asset: **Website (marketing/landing)** (the default), **Web app (SaaS)**, or **Mobile app**. All three currently use a domain and have the same features. You can change the type later under the asset's **Settings** → **Identity**.
+Choose **Website (marketing/landing)**, **Web app (SaaS)** or **Mobile app** as the **Product type**. Each uses a domain. To change the type later, open the product’s **Settings** → **Identity**.
 
 ## Before you begin
 
-- The asset's domain, such as `example.com`. It is the only thing you enter.
+- Your product's domain, such as `example.com`.
 
-## Add the asset
+## Add the product {#add-the-asset}
 
-1. Open **Home**. On a new installation, Home shows three steps: **Add your first asset**, **Connect a source** and **See your first number**.
-2. Select **Add your first asset**. A small **Add an asset** dialog opens over the page.
-3. In the **Domain** field, type a plain domain, not a full address.
-4. Read the line under the field. It shows the name the asset will be saved under, marked **from the asset** or **from the domain**.
-5. Choose **Asset type**, or keep **Website (marketing/landing)**. If the asset has not gone live yet, select **Not launched yet**.
-6. Select **Add asset**. The dialog closes and the new asset's **Data sources** tab opens.
+1. Open **Home**. On a new installation, Home shows **Add your first product**, **Connect a source** and **Check for data**.
+2. Select **Add your first product** to open the **Add a product** dialog.
+3. Enter a plain domain such as `example.com` in **Domain**.
+4. Check the name in the preview. **From the home page** and **From the domain** tell you where it came from.
+5. Choose **Product type**, or keep **Website (marketing/landing)**. For a product still in development, select **Not launched yet**.
+6. Select **Add product**. The new product's **Data sources** tab opens.
 
 ::: tip
 Home also shows a **Use \<zone>** button that sets your device's time zone in one press. Every daily figure, including which day counts as "yesterday", is calculated in that zone. You can change the zone at any time under **Settings** > **General**.
@@ -28,24 +28,24 @@ Home also shows a **Use \<zone>** button that sets your device's time zone in on
 
 ### Where the name comes from
 
-Notice reads the asset's own home page and uses the title it finds there. If the asset does not respond, or its page has no usable title, the name is made from the domain instead. You can change the name later on the asset's **Settings** tab, in the **Identity** card.
+Notice checks the public home page for a name and icon. If the page does not respond or has no usable title, Notice uses the domain to suggest a name. To change it, open the product's **Settings** tab and find **Identity**.
 
 ### What "Not launched yet" does
 
-An asset marked **Not launched yet** starts in a pre-launch stage. Paid collection and the nightly-report freshness check skip it, so Notice raises no alerts and spends nothing on paid collection for an asset with nothing to measure yet. Use **Begin monitoring** on the asset's **Settings** tab under **Lifecycle** to release that hold.
+A product marked **Not launched yet** starts in a pre-launch stage. Paid collection and the nightly-report freshness check skip it, so Notice raises no alerts and spends nothing on paid collection for a product with nothing to measure yet. Use **Begin monitoring** on the product's **Settings** tab under **Lifecycle** to release that hold.
 
-### What the asset's Settings tab holds
+### What the product's Settings tab holds {#what-the-assets-settings-tab-holds}
 
-Each asset has its own **Settings** tab with these sections:
+Each product has its own **Settings** tab. It includes the following sections.
 
-- **Identity** — the name, asset type, domain and which legal entity owns the asset.
-- **Lifecycle** — the asset's stage, computed from collection history; **Begin monitoring** releases a pre-launch hold.
-- **Automation** — what Notice is allowed to do automatically for this asset.
-- **Data collection** — the asset's own nightly report: its endpoint, whether the fetch is enabled, and the last report received.
-- **Alert rules in force** — which anomaly rules apply to this asset.
-- **Tracked search terms** — the search queries Notice tracks for this asset.
+- **Identity** — the name, product type, domain and which legal entity owns the product.
+- **Lifecycle** shows the product's stage. Select **Begin monitoring** when a product marked **Not launched yet** goes live.
+- **Automation** — what Notice is allowed to do automatically for this product.
+- **Data collection** shows where Notice gets nightly reports, whether collection is enabled and the last report received.
+- **Alert rules in force** — which anomaly rules apply to this product.
+- **Tracked search terms** — the search queries Notice tracks for this product.
 
-Portfolio-wide settings, such as the time zone and budgets, are on the main **Settings** page. See [Settings](/tower/settings). How an asset is onboarded end to end is in [doc 09, Onboarding an asset](../09-onboarding-a-site.md).
+For portfolio settings, including your time zone, open [Settings](/tower/settings). See [Onboarding a site](../09-onboarding-a-site.md) for deployment details.
 
 ## Set a first goal
 
@@ -69,13 +69,13 @@ On a standalone installation, goals and corrections stay in the current browser.
 
 - **Data sources** shows which sources are connected and which need attention.
 - After you save a goal, reload **Overview**. **Your goal** shows the saved wording and a suggested check.
-- After the first source is working, the asset's **Overview** shows its first number.
+- **Check for data** opens **Overview**. When the first measurement arrives, Home switches from setup to your portfolio.
 
 ## If it didn't work
 
-- The dialog does not accept the domain and shows an **Open example.com** link: the domain already exists, and the link opens the existing asset.
-- The **Open example.com** link opens the asset's **Restore** section: you archived the asset earlier. Restore it there instead of adding it a second time.
-- The name is marked **from the domain** when you expected the asset's title: the asset did not respond or its page had no usable title. You can change the name later in the **Identity** card.
+- If the domain already exists, select **Open example.com** to view the existing product.
+- If the link opens **Restore**, you archived that product earlier. Restore it there to use it again.
+- If you see **From the domain**, the home page did not respond or had no usable title. Change the name in **Identity**.
 
 More symptoms are in [Troubleshooting](/operate/troubleshooting).
 

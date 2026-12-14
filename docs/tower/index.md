@@ -27,7 +27,7 @@ On desktop, **Collapse sidebar** gives reports more room. Hover or focus an icon
 | Page | What it shows |
 |---|---|
 | [Home](/tower/home) | Your most urgent problem or decision, then weekly priorities and revenue. Open **Recent activity** for visits, agent work and the last 24 hours. |
-| [Portfolio](/tower/sites) | **Assets** compares your assets. [**Money**](/tower/financials) shows their combined revenue, costs and net, including shared costs. |
+| [Portfolio](/tower/sites) | **Products** compares your websites and apps. [**Money**](/tower/financials) shows their combined revenue, costs and net, including shared costs. |
 | [Alerts](/tower/alerts) | What needs attention right now, and how serious it is. |
 | [Tasks](/tower/tasks) | How big the work queue is, and which tasks in it are waiting for you. |
 | [Workflows](/tower/workflows) | Analysis runbooks and their results. |

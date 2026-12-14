@@ -69,7 +69,7 @@ export interface AddSitePanelProps {
 }
 
 /**
- * Add an asset in one screen. The domain supplies its identity; type defaults
+ * Add a product in one screen. The domain supplies its identity; type defaults
  * to Website. The name is read
  * off it and replaced by the site's own name when it answers, and neither the
  * name nor the favicon ever holds Add up. Add writes through `planWrites`
@@ -100,7 +100,7 @@ export function AddSitePanel({
   const typeId = useId();
   const header = (
     <h2 id={titleId} className="m-0 text-xl font-semibold leading-tight tracking-tight">
-      Add an asset
+      Add a product
     </h2>
   );
 
@@ -154,7 +154,7 @@ export function AddSitePanel({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={typeId} className="text-sm font-medium">Asset type</label>
+        <label htmlFor={typeId} className="text-sm font-medium">Product type</label>
         <select id={typeId} className={cn(fieldClass, "h-11 rounded-lg")} value={assetType} disabled={adding}
           onChange={(event) => { if (isAssetType(event.target.value)) onAssetTypeChange?.(event.target.value); }}>
           {ASSET_TYPES.map((type) => <option key={type} value={type}>{ASSET_TYPE_LABEL[type]}</option>)}
@@ -198,7 +198,7 @@ export function AddSitePanel({
         <p className="w-full border-t pt-4 text-sm text-muted-foreground">Next, set a goal and choose which reports to connect.</p>
         <Button type="submit" className="min-h-11 w-full rounded-lg text-sm" disabled={adding || blocked !== null || domain.trim() === "" || issue !== null}>
           {adding ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
-          {adding ? "Adding" : "Add asset"}
+          {adding ? "Adding" : "Add product"}
         </Button>
       </div>
     </form>
@@ -446,7 +446,7 @@ export function AddSiteButton({ children, ...props }: Omit<ButtonProps, "onClick
   return (
     <>
       <Button type="button" {...props} disabled={readOnly || props.disabled} title={readOnly ? DEMO_READ_ONLY : props.title} onClick={() => { if (!readOnly) setOpen(true); }} data-add-site-open>
-        {children ?? "Add an asset"}
+        {children ?? "Add a product"}
       </Button>
       {open && !readOnly ? <AddSiteSheet onClose={() => setOpen(false)} /> : null}
     </>
@@ -461,9 +461,9 @@ export function AddSiteButton({ children, ...props }: Omit<ButtonProps, "onClick
 export function NoSitesYet() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3" data-no-sites>
-      <EmptyState title="No assets yet" />
+      <EmptyState title="No products yet" />
       <AddSiteButton size="sm">
-        <Plus aria-hidden /> Add an asset
+        <Plus aria-hidden /> Add a product
       </AddSiteButton>
     </div>
   );

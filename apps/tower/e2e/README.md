@@ -210,7 +210,7 @@ Fixture-only HTTP controls are available on **that isolated port**:
   amount for last month and this one.
 - `POST /__journey/every-source`: add the remaining asset data sources
   (Google, Clarity, PostHog, DataForSEO, uptime) to the synthetic catalog. Call
-  it before creating the asset, so Add an asset writes a row for each.
+  it before creating the asset, so Add a product writes a row for each.
 - `POST /__journey/finding`: save one analysis finding (`journey-sitemap-drop`)
   on the created asset, so its Overview's What matters has a finding to file a
   task from.

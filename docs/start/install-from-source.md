@@ -73,17 +73,17 @@ Before it makes anything, setup checks that the folder, the Compose project and 
 
 ## Get your first useful view
 
-1. On **Home**, select **Add your first asset**.
-2. On the new asset's **Data sources** tab, select **Connect** on a source.
-3. Open the asset's **Overview** to see its first readings.
+1. On **Home**, select **Add your first product**.
+2. On the new product's **Data sources** tab, select **Connect** on a source.
+3. Open the product's **Overview** to see its first readings.
 
 Use **Tasks** for work and **Wall** for the TV view. Provider credentials go in on the **Integrations** page, where they are encrypted in the store. See [Secrets and credentials](/operate/secrets-and-credentials).
 
 ## Verify
 
 - `pnpm os:status` shows `postgres`, `backup` and `noticeos` running and healthy, and the database with every migration.
-- **Home** shows three steps: **Add your first asset**, **Connect a source** and **See your first number**.
-- **Tasks** opens before any asset exists.
+- **Home** shows **Add your first product**, **Connect a source** and **Check for data**.
+- **Tasks** opens before any product exists.
 
 ## If it didn't work
 
@@ -96,6 +96,6 @@ Use **Tasks** for work and **Wall** for the TV view. Provider credentials go in 
 
 ## Next steps
 
-- [Add your first asset](/guides/add-your-first-site)
+- [Add your first product](/guides/add-your-first-site)
 - [Connect data sources](/guides/connect-data-sources)
 - [Daily operations](/operate/daily-operations)

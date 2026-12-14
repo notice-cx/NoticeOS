@@ -59,31 +59,18 @@ Every Tower page except the Wall renders inside one layout route: a persistent
 left sidebar and one page header.
 
 - **The sidebar** lists Home, Portfolio, Alerts, Tasks, Workflows, Agents,
-  System health and Integrations. Portfolio contains the Assets and Money tabs.
-  The footer holds Search, the TV dashboard and its layout editor, Settings,
-  and the light/dark toggle. A setting saves in the field
-  being edited, so the sidebar and header hold no save controls. The nav lists
-  only the pages an operator uses. The current item has `aria-current="page"`; on a
-  asset's page, Portfolio is highlighted. Below `md` the column becomes a top bar with a menu
-  button that
-  opens the same content as a drawer.
-- **The Portfolio entry lists every asset**. Under the
-  Portfolio entry, one row per asset: its favicon, its display name, a severity dot
-  **only** when it has an open warning or error, and a muted slash **only**
-  when it is retired. A row is highlighted on **any tab** of its asset and the Portfolio
-  entry is highlighted with it: the row shows which asset, the entry shows where in the
-  product you are. The order is
-  the index's default (the payload's own seed order) with **retired assets moved to the
-  bottom** behind the slash; an **Add an asset** row with a plus icon ends the
-  list; and above twelve assets the nav shows the first twelve plus **All
-  assets…**, because a sidebar that scrolls is no longer a fixed list you can
-  scan. The chevron beside the Portfolio link collapses it and the choice is
-  stored per browser — expanded by default in a desktop browser, collapsed by default
-  in the small-screen drawer, which is opened to go to one specific place. Before
-  the first read finishes the list draws as many nameless muted rows as it drew
-  last time, so nothing below it moves and no placeholder can be mistaken for a
-  asset. A workspace with no assets yet shows only Add an asset. ⌘K is still the
-  keyboard path to the same place; this is the pointer path.
+  System health and Integrations. Portfolio contains the Products and Money tabs.
+  Search sits above the workspace links. The footer holds the TV dashboard,
+  Settings and the light/dark toggle. The current item has `aria-current="page"`.
+  On a product page, Portfolio is highlighted. Below `md` the top bar opens
+  the same navigation in a drawer.
+- **Products** lists up to twelve products in the sidebar. Retired products
+  are omitted. Each row shows a product's icon and display name, with a dot for
+  an open warning or error. The active product stays highlighted on every tab.
+  When there are more than twelve products, **All products…** opens Portfolio.
+  **Add a product** opens setup when your workspace role allows changes.
+  Use the chevron beside **Products** to expand or collapse the list. The
+  browser remembers this choice.
 - **The page header** shows what a page is: title, description, breadcrumb,
   right-aligned actions, and an inline meta slot for an age badge or a period.
   No page has its own list of pending changes; the task page has a back link to the page
@@ -795,12 +782,12 @@ operator sees exactly what they're authorizing before they authorize it.
 
 ## Adding an asset
 
-**Add an asset** — the Portfolio header, step 1 of Home's first-run card and the
-sidebar — opens a dialog with a domain field and an **Asset type** selector,
-defaulting to **Website (marketing/landing)** (`/assets/new` is the Portfolio page
-with the dialog open). The name and icon are inferred, one optional button marks the asset as not yet
-launched, and Add writes the asset row and then commits its config entries as a
-single changeset, then opens the asset's Data sources.
+Choose **Add a product** in the Portfolio header or sidebar, or **Add your
+first product** on Home. The dialog asks for the domain and a **Product type**,
+which defaults to **Website (marketing/landing)**. The `/assets/new` address
+opens this dialog over Portfolio. Notice suggests a name and icon. Select
+**Not launched yet** to defer monitoring. **Add product** writes the asset
+row, saves its configuration and opens the product's **Data sources** tab.
 
 The flow, its rejections, the write order and the designed failure states are
 specified once, in [doc 14](14-design.md); the routes it writes through are

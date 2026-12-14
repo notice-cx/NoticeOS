@@ -6822,7 +6822,7 @@ describe("asset type in Settings Identity", () => {
       return json(payload());
     }));
     renderRoute("meadow.example", "", "settings");
-    const select = await screen.findByLabelText("Asset type");
+    const select = await screen.findByLabelText("Product type");
     await waitFor(() => expect(select).toHaveValue("web-app"));
     fireEvent.change(select, { target: { value: "mobile-app" } });
     await waitFor(() => expect(puts).toHaveLength(1));
@@ -6830,8 +6830,8 @@ describe("asset type in Settings Identity", () => {
       { kind: "file-json-set", file: "config/tower.json", pointer: "/sites/meadow.example/assetType", expect: "web-app", value: "mobile-app" },
     ]);
     await waitFor(() => expect(select).toHaveValue("mobile-app"));
-    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Saved — Asset type", expect.anything()));
-    const saved = toasts.success.mock.calls.find(([label]) => label === "Saved — Asset type");
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Saved — Product type", expect.anything()));
+    const saved = toasts.success.mock.calls.find(([label]) => label === "Saved — Product type");
     const options = saved?.[1] as { action: { onClick: () => void } };
     options.action.onClick();
     await waitFor(() => expect(puts).toHaveLength(2));

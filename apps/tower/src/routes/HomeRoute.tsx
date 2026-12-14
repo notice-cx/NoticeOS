@@ -45,7 +45,8 @@ import { useTasksLive } from "@/hooks/useTasks";
 import { useWork } from "@/hooks/useWork";
 import { formatInt, formatSeriesDate, formatUsd } from "@/lib/format";
 import { AGENTS_ROUTE, INTEGRATIONS_ROUTE } from "@/components/nav-items";
-import { useBrowserRuntime } from "@/lib/browser-context";
+import { useBrowserRuntime, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
+import deskArt from "../pinwell.webp";
 import { peopleInLast28Days } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney, type HomeMoney } from "@/lib/home-money";
 import { openAlertsLabel } from "@/lib/severity";
@@ -522,6 +523,12 @@ const FIRST_RUN_ICON: Record<FirstRunStepKey, typeof Plus> = {
   number: Activity,
 };
 
+const FIRST_RUN_COPY = {
+  add: ["Start with your product", "Enter the domain of your website or app. Then choose a goal and connect a source to measure progress."],
+  connect: ["Choose what to measure", "Connect a source that can show how people find or use your product."],
+  number: ["Waiting for the first report", "Home will show your results when data arrives. You can open the product to check its progress."],
+};
+
 /** The current setup step follows the newest site until it reports a measurement. */
 export function FirstRun({
   steps = firstRunSteps(null, []),
@@ -532,43 +539,43 @@ export function FirstRun({
    * nothing once the clock is chosen. */
   footer?: ReactNode;
 }) {
+  const current = steps.find(step => step.state === "current")?.key ?? "add";
+  const [title, description] = FIRST_RUN_COPY[current];
+  const waiting = useWorkspaceReadOnlyReason() !== null && current !== "number";
   return (
-    <Card data-first-run>
-      <CardContent className="@container flex flex-col gap-5 p-5">
-        <h2 className="m-0 text-base font-semibold text-foreground">
-          Your assets’ traffic, money and open work, in one place
-        </h2>
-        <ol className="grid gap-3 @4xl:grid-cols-3">
-          {steps.map((step, index) => {
-            const Icon = step.state === "done" ? Check : FIRST_RUN_ICON[step.key];
-            return (
-              <li
-                key={step.key}
-                data-first-run-step={index + 1}
-                data-first-run-state={step.state}
-                className={cn("flex flex-col gap-2 rounded-lg border p-4", step.state === "current" ? "border-foreground/40" : "border-border")}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "inline-flex size-9 shrink-0 items-center justify-center rounded-full",
-                      step.state === "done" ? "bg-foreground text-background" : "border border-border bg-muted text-foreground",
-                    )}
-                  >
-                    <Icon className="size-4" />
+    <Card className="@container overflow-hidden" data-first-run>
+      <div className="grid @3xl:grid-cols-[minmax(0,1fr)_42%]">
+        <div className="relative h-28 @sm:h-40 @3xl:order-last @3xl:h-auto">
+          <img src={deskArt} alt="" className="absolute inset-0 size-full object-cover" />
+        </div>
+        <CardContent className="flex min-w-0 flex-col justify-center gap-6 p-5 @sm:p-8 @5xl:p-12">
+          <div className="space-y-2">
+            <h2 className="text-2xl font-semibold tracking-tight text-pretty @sm:text-3xl">{waiting ? "Waiting for setup" : title}</h2>
+            <p className="max-w-md text-sm leading-relaxed text-pretty text-muted-foreground">
+              {waiting ? "The workspace owner can finish setup. Results will appear here when data arrives." : description}
+            </p>
+          </div>
+          {!waiting && <ol className="space-y-4">
+            {steps.map((step, index) => {
+              const Icon = step.state === "done" ? Check : FIRST_RUN_ICON[step.key];
+              return (
+                <li key={step.key} data-first-run-step={index + 1} data-first-run-state={step.state}
+                  aria-current={step.state === "current" ? "step" : undefined} className="flex items-center gap-3">
+                  <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-control",
+                    step.state === "next" ? "bg-muted text-muted-foreground" : "bg-accent-soft text-accent-text")}>
+                    <Icon className="size-5" />
                   </span>
-                  <div className="flex min-w-0 flex-col">
+                  <div className="flex min-w-0 flex-col wrap-anywhere">
                     <span className="text-xs tabular-nums text-muted-foreground">Step {index + 1}</span>
                     <FirstRunAction step={step} />
                   </div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-        {footer}
-      </CardContent>
+                </li>
+              );
+            })}
+          </ol>}
+          {footer}
+        </CardContent>
+      </div>
     </Card>
   );
 }
@@ -581,11 +588,11 @@ function FirstRunAction({ step }: { step: FirstRunStep }) {
   }
   if (step.state === "current") {
     return step.key === "add" || step.to === null ? (
-      <AddSiteButton size="sm" className="mt-0.5 h-auto min-h-8 max-w-full self-start whitespace-normal py-1.5 text-left">
+      <AddSiteButton className="mt-1 h-auto min-h-11 max-w-full self-start whitespace-normal px-4 py-2 text-left text-sm">
         {step.title}
       </AddSiteButton>
     ) : (
-      <Button asChild size="sm" className="mt-0.5 h-auto min-h-8 max-w-full self-start whitespace-normal py-1.5 text-left">
+      <Button asChild className="mt-1 h-auto min-h-11 max-w-full self-start whitespace-normal px-4 py-2 text-left text-sm">
         <Link to={step.to}>{step.title}</Link>
       </Button>
     );
@@ -595,7 +602,7 @@ function FirstRunAction({ step }: { step: FirstRunStep }) {
   ) : (
     <Link
       to={step.to}
-      className="inline-flex items-center max-sm:min-h-11 max-sm:min-w-11 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex min-h-11 items-center rounded-control font-medium text-accent-text underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
       {step.title}
     </Link>

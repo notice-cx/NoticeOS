@@ -320,10 +320,10 @@ describe("the sidebar lists the assets under Portfolio", () => {
     expect(assetRows()[1]).not.toHaveAttribute("aria-current");
   });
 
-  it("closes the list with Add an asset, which is an address of its own", () => {
+  it("closes the list with Add a product, which is an address of its own", () => {
     renderSidebar("/assets/new");
 
-    const newAsset = screen.getByRole("link", { name: "Add an asset" });
+    const newAsset = screen.getByRole("link", { name: "Add a product" });
     expect(newAsset).toHaveAttribute("href", "/assets/new");
     expect(newAsset).toHaveAttribute("aria-current", "page");
     // It sits below the last asset: it is what you do after reading the list.
@@ -331,12 +331,12 @@ describe("the sidebar lists the assets under Portfolio", () => {
     expect(list.lastElementChild).toBe(newAsset.parentElement);
   });
 
-  it("shows only Add an asset before the first asset exists", () => {
+  it("shows only Add a product before the first asset exists", () => {
     state.assets = [];
     renderSidebar("/");
 
     expect(assetRows()).toHaveLength(0);
-    expect(screen.getByRole("link", { name: "Add an asset" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add a product" })).toBeInTheDocument();
     expect(screen.queryByText(/no assets/i)).toBeNull();
   });
 
@@ -346,18 +346,18 @@ describe("the sidebar lists the assets under Portfolio", () => {
 
     expect(assetRows()).toHaveLength(12);
     expect(assetNames()[11]).toBe("a11.example");
-    expect(screen.getByRole("link", { name: "All assets…" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "All products…" })).toHaveAttribute(
       "href",
       "/assets",
     );
-    expect(screen.getByRole("link", { name: "All assets…" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "All products…" })).not.toHaveAttribute(
       "aria-current",
     );
   });
 
   it("has no overflow row while the portfolio fits", () => {
     renderSidebar("/");
-    expect(screen.queryByRole("link", { name: "All assets…" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "All products…" })).toBeNull();
   });
 
   it("draws no asset row, and no placeholder name, before the first read lands", () => {
@@ -366,7 +366,7 @@ describe("the sidebar lists the assets under Portfolio", () => {
 
     expect(assetRows()).toHaveLength(0);
     expect(document.body.textContent).not.toContain("undefined");
-    expect(screen.getByRole("link", { name: "Add an asset" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add a product" })).toBeInTheDocument();
   });
 
   it("reserves the height it drew last time, so the nav below does not jump", () => {
@@ -396,10 +396,10 @@ describe("the asset list remembers whether it is open", () => {
     renderSidebar("/");
     expect(assetRows()).toHaveLength(4);
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse the asset list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse the product list" }));
 
     expect(assetRows()).toHaveLength(0);
-    expect(screen.queryByRole("link", { name: "Add an asset" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Add a product" })).toBeNull();
     expect(screen.getByRole("link", { name: "Portfolio" })).toHaveAttribute("href", "/assets");
     expect(
       JSON.parse(window.localStorage.getItem(NAV_ASSETS_KEY) ?? "{}").open,
@@ -411,7 +411,7 @@ describe("the asset list remembers whether it is open", () => {
     renderSidebar("/");
 
     expect(assetRows()).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Expand the asset list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand the product list" }));
     expect(assetRows()).toHaveLength(4);
   });
 
@@ -437,9 +437,9 @@ describe("the asset list remembers whether it is open", () => {
     try {
       renderSidebar("/");
       expect(assetRows()).toHaveLength(4);
-      fireEvent.click(screen.getByRole("button", { name: "Collapse the asset list" }));
+      fireEvent.click(screen.getByRole("button", { name: "Collapse the product list" }));
       expect(assetRows()).toHaveLength(0);
-      fireEvent.click(screen.getByRole("button", { name: "Expand the asset list" }));
+      fireEvent.click(screen.getByRole("button", { name: "Expand the product list" }));
       expect(assetRows()).toHaveLength(4);
     } finally {
       read.mockRestore();
@@ -454,7 +454,7 @@ describe("the asset list remembers whether it is open", () => {
     const drawer = screen.getByRole("dialog", { name: "Navigation" });
     expect(assetRows(drawer)).toHaveLength(0);
     expect(
-      within(drawer).getByRole("button", { name: "Expand the asset list" }),
+      within(drawer).getByRole("button", { name: "Expand the product list" }),
     ).toBeInTheDocument();
     expect(assetRows()).toHaveLength(4);
   });
@@ -759,7 +759,7 @@ describe("the nav fetches a page's code before it is clicked", () => {
     expect(onPrefetch).toHaveBeenLastCalledWith("/assets");
     fireEvent.pointerEnter(nav.getByRole("link", { name: "Meadow Board" }));
     expect(onPrefetch).toHaveBeenLastCalledWith("/assets/meadow.example");
-    fireEvent.pointerEnter(nav.getByRole("link", { name: "Add an asset" }));
+    fireEvent.pointerEnter(nav.getByRole("link", { name: "Add a product" }));
     expect(onPrefetch).toHaveBeenLastCalledWith("/assets/new");
     fireEvent.pointerEnter(nav.getByRole("link", { name: "TV dashboard" }));
     expect(onPrefetch).toHaveBeenLastCalledWith("/wall");

@@ -230,15 +230,15 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
     setAskedType(value);
     try {
       const saved = await saveType({ ...siteDisplayChange(display, asset.id, "assetType", value),
-        label: "Asset type", slug: changesetSlug(asset.id, "assetType") });
+        label: "Product type", slug: changesetSlug(asset.id, "assetType") });
       if (!saved) setAskedType(null);
     } finally { setSavingType(false); }
   }
   return (
     <Panel title="Identity">
       {asset.isOs ? null : (
-        <KnobRow label="Asset type" value={
-          <select aria-label="Asset type" value={askedType ?? assetType} className={fieldClass}
+        <KnobRow label="Product type" value={
+          <select aria-label="Product type" value={askedType ?? assetType} className={fieldClass}
             disabled={savingType || !writable.writable || wall.data === undefined || wall.data.dashboard?.refused?.sites !== undefined}
             onChange={(event) => void changeType(event.target.value)}>
             {ASSET_TYPES.map((type) => <option key={type} value={type}>{ASSET_TYPE_LABEL[type]}</option>)}

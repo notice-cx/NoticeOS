@@ -11,7 +11,7 @@ A **data source** is a service that already holds numbers about your asset: Goog
 
 ## Before you begin
 
-- At least one asset added. See [Add your first asset](/guides/add-your-first-site).
+- At least one asset added. See [Add your first product](/guides/add-your-first-site).
 - What the provider issued: **API key** (Bing), **API login** and **API password** (DataForSEO), **Personal API key** (PostHog), **Email** and **Password** (Mediavine), or a token per project (Microsoft Clarity). Google Analytics and Search Console use [Google sign-in](/guides/connect-google). AdSense uses [Continue with Google](../11-integrations.md#adsense).
 
 ### Two places to connect, one panel
