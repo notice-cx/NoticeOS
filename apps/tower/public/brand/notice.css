@@ -24,21 +24,21 @@
   display: inline-flex;
   align-items: baseline;
   font-family: var(--brand-wordmark-font);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: -0.015em;
   white-space: nowrap;
 }
 .notice-wordmark-mark {
-  height: 0.95em;
+  height: 0.8em;
   width: auto;
-  aspect-ratio: 354 / 394;
+  aspect-ratio: 308 / 394;
   flex-shrink: 0;
-  /* The N's scaled side bearing plus the wordmark's tracking. */
-  margin-right: calc(0.95 * 0.075em + 0.02em);
+  margin-right: 0.035em;
 }
-.notice-wordmark-os {
-  font-weight: 400;
-  color: var(--notice-wordmark-muted, var(--brand-muted));
+/* Keep the full name selectable. The SVG draws the first letter. */
+.notice-wordmark > span::first-letter {
+  font-size: 0;
+  letter-spacing: 0;
 }
 [data-theme="dark"],
 :root {

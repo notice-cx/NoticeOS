@@ -69,8 +69,8 @@ describe("the splash index.html draws", () => {
 
   it("is a status named for screen readers, its drawing hidden from them", () => {
     mountSplash();
-    expect(screen.getByRole("status", { name: "Loading NoticeOS" })).toHaveAttribute("data-status-for", "app:boot");
-    expect(screen.queryByRole("img", { name: "NoticeOS" })).toBeNull();
+    expect(screen.getByRole("status", { name: "Loading Notice" })).toHaveAttribute("data-status-for", "app:boot");
+    expect(screen.queryByRole("img", { name: "Notice" })).toBeNull();
   });
 
   it("sits beside #root, never inside it, so React's first render leaves it alone", () => {

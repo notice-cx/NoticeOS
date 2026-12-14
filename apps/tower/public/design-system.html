@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>NoticeOS design system</title>
+    <title>Notice design system</title>
     <link rel="stylesheet" href="./brand/precise.css" />
     <link rel="stylesheet" href="./brand/notice.css" />
     <link rel="icon" type="image/png" sizes="32x32" href="./brand/notice-icon-32.png" />
@@ -276,13 +276,8 @@
         min-width: 44px;
       }
       .brand {
-        --notice-wordmark-muted: var(--muted);
         font-size: 20px;
         line-height: 1;
-      }
-      .logo-stage .brand,
-      .tv .brand {
-        --notice-wordmark-muted: var(--brand-muted);
       }
       .mark {
         flex-shrink: 0;
@@ -1458,6 +1453,9 @@
           <rect x="8" y="8" width="12" height="13" rx="2" />
           <path d="M15 8V3H3v12h5" />
         </symbol>
+        <symbol id="notice-wordmark-initial" viewBox="0 0 308 394">
+          <path fill-rule="evenodd" fill="currentColor" d="M0 0H308V394H0ZM77 0H214V137ZM94 137H214V257H94ZM94 257V394H231Z" />
+        </symbol>
         <symbol id="notice-mark" viewBox="0 0 354 394">
           <path fill-rule="evenodd" fill="currentColor" d="M0 0H354V394H0ZM100 0H237V137ZM117 137H237V257H117ZM117 257V394H254Z" />
         </symbol>
@@ -1465,10 +1463,10 @@
     </svg>
     <header class="topbar">
       <div class="top-inner">
-        <a href="#identity" aria-label="NoticeOS design system">
-          <span class="brand notice-wordmark" role="img" aria-label="NoticeOS">
-            <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-mark" /></svg>
-            <span>otice<span class="notice-wordmark-os">OS</span></span>
+        <a href="#identity" aria-label="Notice design system">
+          <span class="brand notice-wordmark" role="img" aria-label="Notice">
+            <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-wordmark-initial" /></svg>
+            <span>Notice</span>
           </span>
         </a>
         <div class="row gap8">
@@ -1492,7 +1490,7 @@
         ><a href="#workflows">06 · In the product</a
         ><a href="#states">07 · Feedback</a><a href="#review">08 · Assets</a>
         <p class="toc-note">
-          The approved visual language for NoticeOS.<br /><br />All examples
+          The approved visual language for Notice.<br /><br />All examples
           use illustrative data. This page is isolated from the product’s
           styling and settings.
         </p>
@@ -1501,11 +1499,11 @@
         <section id="identity">
           <div class="hero panel">
             <div class="hero-copy">
-              <span class="eyebrow">NoticeOS / Notice identity</span>
-              <h1>Your startup.<br />In clear view.</h1>
+              <span class="eyebrow">Notice identity</span>
+              <h1>Product<br />Harness</h1>
               <p>
-                A calm operating system for understanding the business,
-                coordinating work and knowing what happens next.
+                See which decisions need you, what your agents are working on
+                and whether a change helped.
               </p>
               <div class="principles">
                 <span class="pill">Precise</span
@@ -1518,23 +1516,23 @@
             </div>
           </div>
           <p class="hero-note">
-            The Notice mark replaces the N in the Stack Sans Notch wordmark.
+            The wordmark uses a narrower N than the app icon.
           </p>
           <div class="grid two" style="margin-top: 24px">
             <div class="panel pad">
               <div class="logo-stage light">
-                <span class="brand notice-wordmark" role="img" aria-label="NoticeOS">
-                  <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-mark" /></svg>
-                  <span>otice<span class="notice-wordmark-os">OS</span></span>
+                <span class="brand notice-wordmark" role="img" aria-label="Notice">
+                  <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-wordmark-initial" /></svg>
+                  <span>Notice</span>
                 </span>
               </div>
               <p class="logo-note">Primary lockup · ink wordmark on paper</p>
             </div>
             <div class="panel pad">
               <div class="logo-stage dark" data-theme="dark">
-                <span class="brand notice-wordmark" role="img" aria-label="NoticeOS">
-                  <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-mark" /></svg>
-                  <span>otice<span class="notice-wordmark-os">OS</span></span>
+                <span class="brand notice-wordmark" role="img" aria-label="Notice">
+                  <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-wordmark-initial" /></svg>
+                  <span>Notice</span>
                 </span>
               </div>
               <p class="logo-note">Reversed lockup · paper wordmark on ink</p>
@@ -1798,7 +1796,7 @@
             </div>
             <p>
               Try the controls. All changes here are local demonstrations;
-              nothing is saved to NoticeOS.
+              nothing is saved to Notice.
             </p>
           </div>
           <div class="grid two">
@@ -1902,9 +1900,9 @@
           </div>
           <div class="panel app-demo">
             <aside class="demo-nav" aria-label="Example product navigation">
-              <span class="brand notice-wordmark" role="img" aria-label="NoticeOS">
-                <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-mark" /></svg>
-                <span>otice<span class="notice-wordmark-os">OS</span></span>
+              <span class="brand notice-wordmark" role="img" aria-label="Notice">
+                <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-wordmark-initial" /></svg>
+                <span>Notice</span>
               </span><button data-view="workflow" aria-pressed="true">
                 <svg class="icon"><use href="#i-flow" /></svg>Workflows</button
               ><button data-view="health" aria-pressed="false">
@@ -2079,7 +2077,7 @@
                 </div>
                 <button
                   class="btn"
-                  data-toast="This would open the recorded failure in NoticeOS."
+                  data-toast="This would open the recorded failure in Notice."
                 >
                   Inspect failed operation
                   <svg class="icon"><use href="#i-arrow" /></svg>
@@ -2090,7 +2088,7 @@
                   <div>
                     <h3>Integrations</h3>
                     <p class="demo-sub">
-                      Connect the tools that power your startup.
+                      Connect the tools your products use.
                     </p>
                   </div>
                   <span class="demo-label">Illustrative data</span>
@@ -2187,9 +2185,9 @@
 
           <div class="tv" style="margin-top: 20px" data-theme="dark">
             <div class="row between wrap">
-              <span class="brand notice-wordmark" style="font-size: 18px" role="img" aria-label="NoticeOS">
-                <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-mark" /></svg>
-                <span>otice<span class="notice-wordmark-os">OS</span></span>
+              <span class="brand notice-wordmark" style="font-size: 18px" role="img" aria-label="Notice">
+                <svg class="notice-wordmark-mark" aria-hidden="true"><use href="#notice-wordmark-initial" /></svg>
+                <span>Notice</span>
               </span><span class="demo-label" style="color: #a4aec3"
                 >TV overview / Illustrative data</span
               >
@@ -2348,9 +2346,9 @@
         <section id="review" style="margin-bottom: 0">
           <div class="review">
             <span class="eyebrow">08 / Reference & assets</span>
-            <h2>One system, across NoticeOS.</h2>
+            <h2>Notice design files</h2>
             <p>
-              This reference shares its palette and fonts with NoticeOS. Its examples
+              This reference shares its palette and fonts with Notice. Its examples
               use illustrative data and never change product settings.
             </p>
             <div class="row wrap" style="margin-top: 20px">
@@ -2363,7 +2361,7 @@
           </div>
           <div class="footer">
             <span
-              >NoticeOS · design system · Version 2</span
+              >Notice · design system · Version 2</span
             ><span
               ><a href="./fonts/Inter-LICENSE.txt"
                 >Inter / SIL Open Font License</a
@@ -2750,6 +2748,7 @@
       };
       $("#download-tokens").onclick = () => {
         const prior = document.documentElement.dataset.theme;
+        // Existing consumers identify the token export by name and filename.
         const result = {
           name: "NoticeOS",
           version: "2.0",

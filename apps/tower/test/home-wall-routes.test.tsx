@@ -1405,7 +1405,7 @@ describe("Home and Wall phase scoping", () => {
   it("keeps the strip's brand as its one Home link, with no strip controls", () => {
     const { container } = renderWall();
 
-    const home = screen.getByRole("link", { name: "NoticeOS" });
+    const home = screen.getByRole("link", { name: "Notice home" });
     expect(home).toHaveAttribute("href", "/");
     expect(home.closest("[data-wall-strip]")).not.toBeNull();
     const strip = container.querySelector("[data-wall-strip]")!;

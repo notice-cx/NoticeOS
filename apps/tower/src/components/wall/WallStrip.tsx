@@ -200,7 +200,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
     >
       <a
         href={demoDocumentUrl("/")}
-        aria-label="NoticeOS"
+        aria-label="Notice home"
         title="Back to Home"
         className="wall-strip-widget wall-strip-brand rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         data-strip-home

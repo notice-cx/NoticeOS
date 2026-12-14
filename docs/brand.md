@@ -1,14 +1,10 @@
-# NoticeOS — the Notice identity
+# Notice identity
 
-The app uses the same identity as [www.notice.cx](https://www.notice.cx) —
-the Notice mark, a NoticeOS wordmark in Stack Sans Notch and the website's
-blue.
-
-**Your startup. In clear view.** NoticeOS shows business evidence and the
-work based on it in one place: health, traffic, revenue, expenses,
-projections, alerts, projects, tasks and workflows. The TV overview shows the
-whole startup on a screen readable from across a room. The product is
-designed around evidence, accountable action and measured outcomes.
+Notice is a Product Harness. The app shows which decisions need you,
+what your agents are working on and whether a change helped. Use **Notice**
+in headings, links, screen reader labels and app metadata. Keep existing
+installation commands, settings, package names, links and exported file
+identifiers intact so upgrades preserve access.
 
 ## Live reference
 
@@ -31,24 +27,19 @@ between the brand blue and every meaning-bearing colour.
 
 ## Logo
 
-The **Notice mark** is an N cut by a square notch: one solid shape. It takes
-the text colour of the surface behind it, dark on light surfaces and light on
-dark ones, and is never recolored, tiled or rounded. In the product it is an
-inline SVG (`NoticeMark` in
-[BrandLockup.tsx](../apps/tower/src/components/BrandLockup.tsx)) in the
-current text colour, so one shape works in both themes and at every size. The
-same shape is also available as files: [notice-mark.svg](../apps/tower/public/brand/notice-mark.svg)
-(dark) and [notice-mark-light.svg](../apps/tower/public/brand/notice-mark-light.svg)
-(light). Reserve clear space of at least one quarter of the mark's width
-around a standalone lockup.
+The **Notice mark** is an N with a square notch. Use the wider symbol on
+its own, including in the favicon. Both [notice-mark.svg](../apps/tower/public/brand/notice-mark.svg)
+and [notice-mark-light.svg](../apps/tower/public/brand/notice-mark-light.svg)
+are available. Reserve clear space of at least one quarter of its width.
 
-The mark replaces the N in **NoticeOS**. Set “otice” in Stack Sans Notch at
-weight 600 in the foreground colour and “OS” at weight 400 in the muted text
-colour. Apply +0.02em letter spacing throughout. The mark is 0.95em tall and
-its bottom sits on the text baseline. Set its right margin to
-`calc(0.95 * 0.075em + 0.02em)` to match the scaled side bearing of the N
-plus the letter spacing. The full lockup has the accessible name “NoticeOS”.
-For a 16px favicon, use the mark alone.
+In the **Notice wordmark**, the N has narrower stems, as on
+[www.notice.cx](https://www.notice.cx). Use [BrandLockup](../apps/tower/src/components/BrandLockup.tsx)
+for the app. The SVG replaces the first letter visually while the full
+name stays selectable and accessible. The symbol and text use the same
+foreground colour in both themes.
+
+Set “Notice” in Stack Sans Notch at weight 500 with −0.015em letter spacing.
+The N is 0.8em tall with a 0.035em right margin and sits on the baseline.
 
 The favicon set is the website's: a dark N for light tab bars
 (`notice-icon-32.png`), a white N for dark ones (`notice-icon-32-dark.png`,

@@ -719,7 +719,7 @@ describe("the small-screen bar carries the nav's own mark", () => {
     state.credentials = providers(null);
     renderShell("/");
     const home = screen
-      .getAllByRole("link", { name: "NoticeOS" })
+      .getAllByRole("link", { name: "Notice" })
       .filter((link) => !link.closest("[data-app-sidebar]"));
     expect(home).toHaveLength(1);
     expect(home[0]?.className).toContain("min-h-11");
