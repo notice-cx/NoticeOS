@@ -1,5 +1,7 @@
 import { ChevronDown, CircleDot } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { firstSeenAge } from "@shared/freshness";
 import type { Severity } from "@shared/wall";
 import { SEVERITY_SHAPE } from "@/components/SeverityDot";
 import { cn } from "@/lib/utils";
@@ -43,6 +45,10 @@ export function AlertMark({ severity, parked = false, quiet = false }: { severit
   );
 }
 
+export function DetectedAge({ ms }: { ms: number | null }) {
+  return <>{firstSeenAge(ms)}{ms !== null && ms >= 60_000 ? " ago" : null}</>;
+}
+
 export interface BoardRowProps {
   mark: ReactNode;
   title: ReactNode;
@@ -50,11 +56,8 @@ export interface BoardRowProps {
   /** The reading against its normal: a column on a desk, a line under the
    * title on a phone. */
   evidence?: ReactNode;
-  /** How long it has been open. */
-  age: string;
-  /** What the age is: a column head names it on a desk, so there it is read
-   * aloud only; `always` keeps it on screen at every width. */
-  ageLabel: string;
+  /** The first detection, in milliseconds before the current reading. */
+  age: number | null;
   ageLabelAlways?: boolean;
   /** The row's one decision, on the row: quiet on a desk until the row is
    * pointed at or focused. */
@@ -74,7 +77,6 @@ export function BoardRow({
   caption,
   evidence,
   age,
-  ageLabel,
   ageLabelAlways = false,
   rowActions,
   actions,
@@ -84,6 +86,7 @@ export function BoardRow({
   marks,
 }: BoardRowProps) {
   const [open, setOpen] = useState(focused);
+  const { key } = useLocation();
   const ref = useRef<HTMLLIElement>(null);
   const disclosure = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -91,12 +94,12 @@ export function BoardRow({
     setOpen(true);
     ref.current?.scrollIntoView?.({ block: "center" });
     disclosure.current?.focus({ preventScroll: true });
-  }, [focused]);
+  }, [focused, key]);
 
   return (
     <li
       ref={ref}
-      className={cn("group/row m-0 rounded-lg ring-inset hover:ring-1 hover:ring-border", open && "ring-1 ring-inset ring-border")}
+      className={cn("group/row m-0 rounded-control ring-inset hover:bg-muted/40", open && "bg-muted/30 ring-1 ring-inset ring-border")}
       {...marks}
     >
       <div className="relative flex flex-wrap items-center">
@@ -105,16 +108,16 @@ export function BoardRow({
           ref={disclosure}
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className={cn(ROW_GRID, "w-full min-w-0 rounded-lg px-3 py-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+          className={cn(ROW_GRID, "w-full min-w-0 rounded-lg px-3 py-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring")}
         >
           <span className="col-start-1 row-start-1">{mark}</span>
-          <span className="col-start-2 row-start-1 grid min-w-0 gap-0.5 @max-xs:col-span-2">
+          <span className="col-start-2 row-start-1 grid min-w-0 gap-1 @max-sm:col-span-2">
             <span className={cn("text-sm font-medium whitespace-normal wrap-anywhere", quiet ? "text-muted-foreground" : "text-foreground")}>
               {title}
             </span>
             {caption ? (
               // A sentence: it wraps rather than losing its end to an ellipsis.
-              <span className="text-xs text-muted-foreground whitespace-normal wrap-anywhere">{caption}</span>
+              <span className="text-xs leading-relaxed text-muted-foreground whitespace-normal wrap-anywhere">{caption}</span>
             ) : null}
           </span>
           {evidence ? (
@@ -122,9 +125,9 @@ export function BoardRow({
               {evidence}
             </span>
           ) : null}
-          <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 @max-xs:col-span-2 @max-xs:col-start-2 @max-xs:row-start-3 @max-xs:flex-row-reverse @max-xs:items-baseline @max-xs:justify-end @max-xs:gap-1 @2xl:col-start-4">
-            <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", quiet ? "text-muted-foreground" : "text-foreground")}>{age}</span>
-            <span className={cn("whitespace-nowrap text-micro text-muted-foreground", !ageLabelAlways && "@2xl:sr-only")}>{ageLabel}</span>
+          <span className="col-start-3 row-start-1 flex flex-col items-end gap-0.5 @max-sm:col-span-2 @max-sm:col-start-2 @max-sm:row-start-3 @max-sm:flex-row @max-sm:items-baseline @max-sm:gap-1 @2xl:col-start-4">
+            <span className={cn("whitespace-nowrap text-micro text-muted-foreground", !ageLabelAlways && "@2xl:sr-only")}>first detected</span>
+            <span className={cn("whitespace-nowrap text-sm font-semibold tabular-nums", quiet ? "text-muted-foreground" : "text-foreground")}><DetectedAge ms={age} /></span>
           </span>
           <ChevronDown
             aria-hidden

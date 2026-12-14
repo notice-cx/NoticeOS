@@ -519,6 +519,7 @@ export function HeroChart({
   });
 
   const active = activeEvent === null && hoverIndex >= 0 && hoverIndex < domain.length ? hoverIndex : -1;
+  const rangeLabel = `${domain.length} ${grain === "monthly" ? "month" : "day"}${domain.length === 1 ? "" : "s"}`;
   const averageLabel = `${averageWindow}-${grain === "monthly" ? "month" : "day"} avg`;
   const averageCoverage = (reports: number) => reports > 0 && reports < averageWindow
     ? ` · ${reports}/${averageWindow} reported ${grain === "monthly" ? "months" : "days"}` : "";
@@ -670,7 +671,7 @@ export function HeroChart({
             role="img"
             aria-label={
               ariaLabel ??
-              `${shown.map((lane) => lane.name).join(" and ")} over ${domain.length} ${grain === "monthly" ? "months" : "days"}`
+              `${shown.map((lane) => lane.name).join(" and ")} over ${rangeLabel}`
             }
           >
             {bands.map((band) => (
@@ -925,7 +926,7 @@ export function HeroChart({
           event.currentTarget.querySelector("summary")?.focus();
         }}>
         <summary className={cn("w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground max-sm:content-center", pillControlClass)}>
-          View data · {domain.length} {grain === "monthly" ? "months" : "days"}
+          View data · {rangeLabel}
         </summary>
         {dataOpen ? (
           <div className="mt-2 max-h-72 overflow-auto rounded-md border border-border" tabIndex={0}

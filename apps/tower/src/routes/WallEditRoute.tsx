@@ -1,4 +1,4 @@
-import { Tv } from "lucide-react";
+import { LayoutDashboard, Tv } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link, useBlocker } from "react-router-dom";
 import type { FileJsonSetOp, JsonValue } from "@shared/changeset";
@@ -40,7 +40,8 @@ import type { MetricTileSelection } from "@/components/wall/WallMetricEditing";
 import { Button } from "@/components/ui/button";
 import { useCalendarUpcoming } from "@/hooks/useCalendarUpcoming";
 import { calendarReadState } from "@/lib/meetings";
-import { useBrowserRuntime } from "@/lib/browser-context";
+import { useBrowserRuntime, useDemoReadonly, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
+import { fieldClass } from "@/components/ui/field";
 import { useConfigSave } from "@/hooks/useConfigSave";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
 import { useConnections } from "@/hooks/useConnections";
@@ -124,6 +125,9 @@ export function WallEditRoute() {
   const now = useNow();
   const save = useConfigSave();
   const { writable } = useConfigWritable();
+  const readOnlyReason = useWorkspaceReadOnlyReason();
+  const demo = useDemoReadonly();
+  const [previewSize, setPreviewSize] = useState<string>();
 
   const dashboard = data?.dashboard;
   const { raw, config, refused } = useMemo(
@@ -158,7 +162,10 @@ export function WallEditRoute() {
   const dirty = wallEditorDirty(state) || !presetFieldsValid;
   const refusal = presetFieldsValid ? wallEditorRefusal(state.layout) : "Fix the TV preset fields before saving.";
   const tvPreview = useMemo(() => tvPreviewOf(state.layout), [state.layout]);
-  const tvPreset = tvPresetOf(state.layout);
+  // A viewer can compare screen sizes without opening a layout draft.
+  // A temporary save failure leaves the entire editing toolbar in place.
+  const viewing = !dirty && !writable && (demo || !!readOnlyReason);
+  const tvPreset = (viewing ? tvPreview.presets.find(preset => preset.id === previewSize) : null) ?? tvPresetOf(state.layout);
   const tvViewport = wallTvViewport(tvPreset);
   // A saved layout that named a retired widget is drawn as the default: one
   // chip says so until a Save replaces it.
@@ -207,6 +214,7 @@ export function WallEditRoute() {
   }, [landed, state.layout]);
 
   const disabled = !writable || saving || reverting !== null;
+  const showToolbar = !viewing || replacing || !!countdownRefused || !!refusal || warnings.length > 0 || !!overflow;
   const widgets = wallLayoutWidgets(state.layout);
   const selectedWidget = widgets.find(widget => widget.id === state.selectedId);
   const metricWidget = selectedWidget && wallMetricSources(selectedWidget.type).length ? selectedWidget : null;
@@ -416,14 +424,14 @@ export function WallEditRoute() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-4 p-4 md:p-6 [&_[data-wall-toolbar]]:rounded-panel [&_[data-wall-toolbar]]:p-3 [&_[data-wall-preview]]:rounded-control">
       <LeaveGuard when={dirty} />
       {/* No description line: the toolbar's state ("On the TV" / "Unsaved")
           is the fact. */}
       <PageHeader
         title="TV layout"
         actions={
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant={viewing ? "default" : "outline"} className="h-10 px-4">
             <Link to="/wall">
               <Tv className="size-4" />
               Open the TV
@@ -444,7 +452,7 @@ export function WallEditRoute() {
         <>
           <SavesPaused />
 
-          <WallToolbar
+          {showToolbar ? <WallToolbar
             dirty={dirty}
             replacing={replacing ? refused : null}
             countdownRefused={countdownRefused?.reason ?? null}
@@ -475,41 +483,60 @@ export function WallEditRoute() {
               setPresetReset(current => current + 1);
               dispatch({ type: "discard" });
             }}
-          />
+          /> : null}
 
-          <nav className="flex flex-wrap items-center gap-1" aria-label="Wall metric sections">
+          <nav className="flex flex-wrap items-center gap-1 rounded-panel border border-border bg-card bg-linear-to-br from-accent-soft/60 to-transparent p-3" aria-label="Wall metric sections">
+            <LayoutDashboard aria-hidden className="mx-2 size-5 text-accent-text max-sm:hidden" />
             {widgets.filter(widget => wallMetricSources(widget.type).length > 0).map(widget => <Button key={widget.id} type="button" size="sm" variant={metricWidget?.id === widget.id ? "default" : "ghost"} aria-pressed={metricWidget?.id === widget.id} onClick={() => selectMetricSection(widget.id)}>{wallWidgetSpec(widget.type).label}</Button>)}
-            <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={disabled} onClick={() => start(wallFullComposition(state.layout), "the full Wall layout")}>Use full Wall layout</Button>
+            {viewing ? <>
+              <label className="flex max-w-full min-w-0 flex-wrap items-center gap-2 px-2 text-sm font-medium sm:ms-auto">
+                Preview size
+                <select className={fieldClass + " min-w-0 max-w-full"} value={tvPreset.id} onChange={event => setPreviewSize(event.target.value)}>
+                  {tvPreview.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+                </select>
+              </label>
+              {!showToolbar && saved.history.length > 0 && <Button type="button" variant="outline" size="sm" aria-expanded={panel === "versions"}
+                onClick={() => setPanel(panel === "versions" ? "widget" : "versions")}>Versions</Button>}
+            </> : <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={disabled}
+              onClick={() => start(wallFullComposition(state.layout), "the full Wall layout")}>Use full Wall layout</Button>}
           </nav>
-          <WallTvPresets key={presetReset} value={tvPreview} onChange={value => dispatch({ type: "tv-preview", value })} onValidityChange={setPresetFieldsValid} disabled={disabled} />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <Button type="button" size="sm" variant="outline" role="switch" aria-label="Tile backgrounds and borders" aria-checked={state.layout.tileSurfaces !== false} disabled={disabled} onClick={() => dispatch({ type: "surfaces", value: state.layout.tileSurfaces === false })}>Tile backgrounds and borders: {state.layout.tileSurfaces === false ? "Off" : "On"}</Button>
-            <label htmlFor="wall-tile-transparency" className="font-medium">Tile transparency</label>
-            <span className="text-xs text-muted-foreground" aria-hidden>Opaque</span>
-            <input
-              id="wall-tile-transparency"
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={state.layout.tileTransparency ?? 0}
-              aria-valuetext={`${state.layout.tileTransparency ?? 0}% transparent`}
-              className="h-9 w-40 accent-primary"
-              disabled={disabled}
-              onPointerDown={() => { transparencyGesture.current = `transparency:${++transparencySequence.current}`; }}
-              onPointerUp={() => { transparencyGesture.current = null; }}
-              onPointerCancel={() => { transparencyGesture.current = null; }}
-              onKeyDown={event => {
-                if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key) && !transparencyGesture.current) transparencyGesture.current = `transparency:${++transparencySequence.current}`;
-              }}
-              onKeyUp={() => { transparencyGesture.current = null; }}
-              onBlur={() => { transparencyGesture.current = null; }}
-              onChange={event => dispatch({ type: "transparency", value: Number(event.target.value), ...(transparencyGesture.current ? { gesture: transparencyGesture.current } : {}) })}
-            />
-            <span className="text-xs text-muted-foreground" aria-hidden>Transparent</span>
-            <output htmlFor="wall-tile-transparency" className="w-10 tabular-nums">{state.layout.tileTransparency ?? 0}%</output>
-          </div>
-          {!rowFocused && portfolioFit && portfolioFit.visible < portfolioFit.total ? <p className="text-sm text-amber-600 dark:text-amber-400">{portfolioFit.visible} of {portfolioFit.total} asset rows fit. Use the full Wall layout to give Portfolio more room, or adjust the section dividers.</p> : null}
+          {!viewing && <div className="flex flex-col gap-3 rounded-panel border border-border bg-card px-4 py-3">
+            <WallTvPresets key={presetReset} value={tvPreview} onChange={value => dispatch({ type: "tv-preview", value })} onValidityChange={setPresetFieldsValid} disabled={disabled} />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-sm">
+              <Button type="button" size="sm" variant="outline" role="switch" aria-label="Tile backgrounds and borders" aria-checked={state.layout.tileSurfaces !== false} disabled={disabled} onClick={() => dispatch({ type: "surfaces", value: state.layout.tileSurfaces === false })}>Tile backgrounds and borders: {state.layout.tileSurfaces === false ? "Off" : "On"}</Button>
+              <label htmlFor="wall-tile-transparency" className="font-medium">Tile transparency</label>
+              <span className="text-xs text-muted-foreground" aria-hidden>Opaque</span>
+              <input
+                id="wall-tile-transparency"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={state.layout.tileTransparency ?? 0}
+                aria-valuetext={`${state.layout.tileTransparency ?? 0}% transparent`}
+                className="h-9 w-40 accent-primary"
+                disabled={disabled}
+                onPointerDown={() => { transparencyGesture.current = `transparency:${++transparencySequence.current}`; }}
+                onPointerUp={() => { transparencyGesture.current = null; }}
+                onPointerCancel={() => { transparencyGesture.current = null; }}
+                onKeyDown={event => {
+                  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key) && !transparencyGesture.current) transparencyGesture.current = `transparency:${++transparencySequence.current}`;
+                }}
+                onKeyUp={() => { transparencyGesture.current = null; }}
+                onBlur={() => { transparencyGesture.current = null; }}
+                onChange={event => dispatch({ type: "transparency", value: Number(event.target.value), ...(transparencyGesture.current ? { gesture: transparencyGesture.current } : {}) })}
+              />
+              <span className="text-xs text-muted-foreground" aria-hidden>Transparent</span>
+              <output htmlFor="wall-tile-transparency" className="w-10 tabular-nums">{state.layout.tileTransparency ?? 0}%</output>
+            </div>
+          </div>}
+          {!rowFocused && portfolioFit && portfolioFit.visible < portfolioFit.total ? (
+            <p className="rounded-control bg-warn-soft px-4 py-3 text-sm text-warn">
+              {portfolioFit.visible} of {portfolioFit.total} products fit at this size.{" "}
+              {viewing ? (tvPreview.presets.some(preset => wallTvViewport(preset).height > tvViewport.height) && "Try a larger preview.")
+                : "Use the full Wall layout or adjust the section dividers."}
+            </p>
+          ) : null}
           <div className={rowFocused ? "grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start" : "flex min-w-0 flex-col gap-4"} data-wall-editor>
             {rowFocused ? <WallMetricFocus
               widget={metricWidget}
@@ -557,7 +584,7 @@ export function WallEditRoute() {
               metricEditing={metricEditing}
             />}
 
-            <div ref={controlsRef} className="flex min-w-0 flex-col gap-4" data-wall-side>
+            <div ref={controlsRef} className="flex min-w-0 flex-col gap-4 [&_[data-wall-widget-panel]>div]:rounded-panel [&_[data-wall-widget-panel]>h2]:text-sm [&_[data-wall-widget-panel]>h2]:tracking-normal [&_[data-wall-widget-panel]>h2]:normal-case" data-wall-side>
               {panel === "add" ? (
                 <WallLibraryPanel
                   layout={state.layout}
