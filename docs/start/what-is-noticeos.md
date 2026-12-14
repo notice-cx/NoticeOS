@@ -46,19 +46,19 @@ It is **not** a public hosted service. A standalone installation has no user log
 
 ## What you get today
 
-- A **standalone installation**, with its own Postgres database and its own task database, set up with one Docker command or from source. See [Install with Docker](/start/install-with-docker) and [Install from source](/start/install-from-source).
+- A **standalone installation**, with a Postgres database for reports and settings, set up with one Docker command or from source. See [Install with Docker](/start/install-with-docker) and [Install from source](/start/install-from-source).
 - An **application container** for an installation you have already prepared. See [Run with Docker](/start/run-with-docker).
 - A **public demo package** with synthetic assets and ongoing simulated activity, for a read-only preview on a Linux server. See [Try the demo](/start/try-the-demo).
 - Provider credentials connected **in the product** on the Integrations page, encrypted in the store. See [Secrets and credentials](/operate/secrets-and-credentials).
-- A **Tasks** page shared by people and agents, usable before you add your first asset.
+- A **Tasks** page backed by [Ntasks](/guides/keep-tasks-in-ntasks). On a fresh install it shows **Connect Ntasks**. Open **Settings** > **Task projects** to connect it. You can read reports before connecting.
 - **Portfolio** lists each asset and its reports. **Money**, **Tasks**, **Workflows**, **Agents**, **Alerts** and **System health** cover the whole portfolio. See [Find a report](/guides/choose-your-view).
-- An **MCP server** at the Tower's `/api/mcp`, through which a coding agent on the same machine reads and updates your tasks and reads asset reports. See [Connect an agent](/guides/connect-an-agent).
+- An **MCP server** at the Tower's `/api/mcp`, where a coding agent reads reports. Connect the agent separately to the Ntasks server for task tools. See [Connect an agent](/guides/connect-an-agent).
 
 ## What is not available yet
 
 - NoticeOS does not offer **customer account hosting** or invitation-based onboarding in this preview release.
-- NoticeOS does not have installable agent skills and hooks, or connections to tools such as Jira or Linear, yet. Agents use the MCP server; people use the Tasks page.
-- NoticeOS does not run **automated execution on your assets**. Agents that act on your assets are started and stopped by you, outside NoticeOS. See [Budgets and the kill switch](/operate/budgets-and-the-kill-switch).
+- NoticeOS does not have installable agent skills and hooks, or connections to tools such as Jira or Linear, yet. Agents use MCP. People sign in to Ntasks on the Tasks page.
+- You run and stop your own agents. Your repository and deployment service control what they can publish. The Product Harness design also includes Notice running agents to maintain products and ship approved kinds of changes. That capability is planned for live products. See [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today).
 
 ## Where to go next
 
