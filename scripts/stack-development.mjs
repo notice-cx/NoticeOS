@@ -13,7 +13,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { readSelector, validateSelector } from './stack-control.mjs';
 import { runCommand } from './run-command.mjs';
 import { DATABASE } from './postgres-secrets.mjs';
-import { DEPENDENCY_PATHS } from '../deploy/compose/development.mjs';
+import { stackDatabaseCurrent } from './stack-database.mjs';
+import { DEPENDENCY_MISMATCH, DEPENDENCY_PATHS } from '../deploy/compose/development.mjs';
 import { buildDevelopmentImage, stackCommittedInputs, stackImageMetadata, stackSnapshot, stackRecoverySnapshot, stackComposition, stackCompose,
   stackAtomic, stackInputSeal, stackSameInputs } from './stack-deploy.mjs';
 
@@ -184,19 +185,20 @@ export async function developStack({ root = ROOT, selectorFile, disable = false,
   ownedDirectory(deployDir);
   const lock = path.join(deployDir,'lock');
   let handle;
-  try { handle = fs.openSync(lock,'wx',0o600); } catch { fail('Another app operation holds the stack lock.'); }
+  try { handle = fs.openSync(lock,'wx',0o600); } catch { fail('Another app operation holds the stack lock. If an earlier switch failed, keep the lock and follow “Retained development lock” in docs/operate/troubleshooting.md.'); }
   const previous = path.join(dir,'previous.json');
   const overrideFile = path.join(dir,'source.json');
   const journalFile = path.join(dir,'journal.json');
   let retainLock = false; let started = false;
-  const oldSelector = regular(selectorFile);
+  let oldSelector;
   let selected; let before; let inputHashes; let targetBefore; let targetImage; let added=[];
-  let active = false; let previousOverride = null;
+  let active = false; let previousOverride = null; let incompatible = false;
   const journal = value => stackAtomic(journalFile,json(value));
   const up = selection => stackCompose(run,selection,
     ['up','--detach','--no-deps','--no-build','--pull','never','--force-recreate','--wait','--wait-timeout','90','noticeos'],env,'Development app switch',130_000);
   try {
-    fs.writeFileSync(handle,json({ pid: process.pid, operation:'os:dev', selectorFile }));
+    oldSelector = regular(selectorFile);
+    fs.writeFileSync(handle,json({ pid: process.pid, operation:disable ? 'os:prod' : 'os:dev', selectorFile }));
     const model = await stackComposition(run,selector,env);
     active = model.value.services.noticeos.environment?.NOTICEOS_CONTAINER_MODE === 'development';
     // The stack as declared without this command's own override file, which
@@ -241,6 +243,10 @@ export async function developStack({ root = ROOT, selectorFile, disable = false,
     } else {
       if (active && !selector.files.includes(overrideFile)) fail('This stack uses development mounts owned by another selector.');
       if (!active && model.value.services.noticeos.volumes.some(m => m.target === '/source' || m.target.startsWith('/opt/noticeos/') && m.type !== 'tmpfs')) fail('The app already has conflicting source mounts.');
+      // A pulled checkout can require both new packages and migrations. Check the
+      // database before even probing images or changing the development override.
+      const database = await stackDatabaseCurrent(selector, { root, run, env });
+      if (!database.ok) fail(`Development stopped before changing the app. The database: ${database.line}. Retry pnpm os:dev after resolving this.`);
       const ownEnv = Object.fromEntries(['PATH','HOME','DOCKER_CONFIG','XDG_CONFIG_HOME'].filter(key => env[key] !== undefined).map(key => [key,env[key]]));
       // Does this image's node_modules match the checkout's lockfile and
       // manifests? No installation mounts, network, scheduler or providers.
@@ -263,9 +269,10 @@ export async function developStack({ root = ROOT, selectorFile, disable = false,
       let checked = await probe(targetImage);
       let rebuilt = false;
       if (checked.code !== 0 && image === null) {
-        // The checkout's lockfile or manifests changed since the app's image
-        // was built: build its packages into a new development image.
-        out.write('The checkout\'s packages changed since the app\'s image was built.\n');
+        incompatible = checked.code === DEPENDENCY_MISMATCH;
+        // A failed probe can also be transient. Keep a healthy fallback in that case.
+        if (!incompatible) out.write('Could not verify the current image’s packages. Building a development image.\n');
+        else out.write('The checkout\'s packages changed since the app\'s image was built.\n');
         const { platform } = await stackImageMetadata(run, selector, before.noticeos.image, env);
         targetImage = (await build({ root, dockerHost: selector.dockerHost, platform, run, env, out })).image;
         rebuilt = true;
@@ -336,6 +343,7 @@ export async function developStack({ root = ROOT, selectorFile, disable = false,
       journal({phase:'recovery-required',reason:'app switch termination uncertain'});
       fail('App switch termination is uncertain; retain the journal and stack lock for recovery.');
     }
+    let detail = 'Check the app with pnpm os:logs -- noticeos.';
     try {
       if (!stackSameInputs(inputHashes)) fail('Stack inputs drifted; recovery refused.');
       const current = await stackRecoverySnapshot(run,selected,env);
@@ -345,13 +353,23 @@ export async function developStack({ root = ROOT, selectorFile, disable = false,
       const sameApp=(base,extra)=>{try {assertPreserved(base,current,{image:current.noticeos.image,added:extra});return true;}catch{return false;}};
       if(![before.noticeos.image,targetImage].includes(current.noticeos.image) ||
         !(sameApp(before,[]) || sameApp(targetBefore,added))) fail('Unexpected app image or mount drift; recovery refused.');
-      if (active && !disable && before.noticeos.health !== 'healthy') {
-        // The development app was already broken: going back to it helps no
-        // one. It stays on the new image, which the next os:dev or os:prod
-        // starts from.
-        journal({ phase:'failed-development', image:targetImage, after:current });
-        retainLock = false;
-        throw Object.assign(new Error(`The development app did not become healthy on the new image; pnpm os:logs -- noticeos shows why, and pnpm os:prod returns to the prepared image.`), { settled:true });
+      const app = current.noticeos;
+      detail = `Docker reported noticeos (${[app.state, app.health].filter(Boolean).join(', ')}). ${detail}`;
+      if (!disable) {
+        const database = await stackDatabaseCurrent(selector, { root, run, env }).catch(() => null);
+        if (database && !database.ok) detail += `\nThe database: ${database.line}.`;
+      }
+      if (active && !disable && (incompatible || before.noticeos.health !== 'healthy')) {
+        // Both images mount the same live checkout. Restarting stale packages
+        // cannot restore a working app, even if it was healthy before the pull.
+        const switched = app.image === targetImage && sameApp(targetBefore,added);
+        if (!switched) {
+          if (!equal(before,current) || previousOverride === null) fail('The app switch did not settle.');
+          stackAtomic(overrideFile,previousOverride);
+        }
+        journal({ phase:'failed-development', image:app.image, after:current });
+        const state = switched ? 'The new development image remains selected.' : 'The previous app was unchanged.';
+        throw Object.assign(new Error(`Development startup failed. ${state} ${detail} Retry with pnpm os:dev.`), { settled:true });
       }
       if (previousOverride !== null) stackAtomic(overrideFile, previousOverride);
       await up(selector);
@@ -363,9 +381,9 @@ export async function developStack({ root = ROOT, selectorFile, disable = false,
       if (recovery.settled) throw recovery;
       retainLock = true;
       journal({ phase:'recovery-required',previousImage:before.noticeos.image });
-      fail('App switch and recovery did not complete; retain the journal and stack lock.');
+      fail(`App switch and recovery did not complete; retain the journal and stack lock. ${detail}`);
     }
-    fail('App switch failed; the previous app is healthy again.');
+    fail(`App switch failed; the previous app is healthy again. ${detail}`);
   } finally { fs.closeSync(handle); if (!retainLock) fs.unlinkSync(lock); }
 }
 

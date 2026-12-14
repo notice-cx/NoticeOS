@@ -40,10 +40,29 @@ The database address in the secrets file is unusable, or the database is behind 
 Another scheduler already holds the data port (8791), and two would fire every schedule twice. Restart the app with `pnpm os:restart`.
 
 **`REFUSING to start Tower: prepared dependencies are unavailable or stale`, or `NoticeOS container refused: The checkout's packages changed since this image was built`.**
-On a development stack, run `pnpm os:dev`: it builds a matching image and moves the app onto it. On a production stack, run `pnpm os:update` to move the app to a matching image.
+For live source, follow [Development after a pull](#development-after-a-pull). For a prepared image, follow [Upgrade](/start/upgrade).
 
 **`pnpm os:restart` or `pnpm os:update` names a service that is not healthy.**
-`pnpm os:logs -- <service>` shows why. When it is the app and the database lacks this code's migrations, the message shows that: run `pnpm os:migrate -- --apply`, then `pnpm os:restart`.
+`pnpm os:logs -- <service>` shows why. For pending migrations, follow [Development after a pull](#development-after-a-pull) or [Upgrade](/start/upgrade) for a prepared image.
+
+## Development after a pull
+
+From the mounted checkout, use the same stack selector throughout. Run `pnpm os:dev` to check migrations before a rebuild. If it stops, use `pnpm os:status` for service health and `pnpm os:migrate` to list pending changes. For a startup failure, check `pnpm os:logs -- noticeos`. If a switch retained a lock, [verify the failed switch](#retained-development-lock) first.
+
+If migrations are pending, the operator must verify the target database and a [backup with a tested restore path](/operate/backups-and-restore). `pnpm os:backup` runs inside the app and may fail while it is down. Stop if you cannot verify a backup. Review the plan from `pnpm os:migrate -- --apply`, confirm the database name, then check that `pnpm os:migrate` lists nothing pending.
+
+With the database current and the lock free, run `pnpm os:dev` if dependencies changed. Otherwise, if the scheduler changed or the app needs a restart, run `pnpm os:restart:noticeos`. Verify development mode and service health with `pnpm os:status`.
+
+### Retained development lock
+
+**`App switch and recovery did not complete; retain the journal and stack lock.`**
+
+Keep both files. Never clear a lock automatically or based on age. Only the operator recovering a known failed `pnpm os:dev` on a local development stack should proceed. If any check is uncertain, stop and leave both files in place.
+
+1. Beside the selector (normally `.local/stack.json`), verify that `stack-deploy/lock` names `operation: os:dev` and the exact `selectorFile`. Confirm the recorded `pid` no longer exists on the host and no Compose or stack operation is running. Older versions also used this label for `os:prod`.
+2. Match `stack-development/journal.json` to that attempt. Its `phase` must be `recovery-required` and `previousImage` must match the pre-switch app image. Verify the checkout, project and mounts independently. Postgres and any backup worker must be unchanged and healthy.
+3. Check the migration plan with the lock in place. If migrations are pending, complete the backup and migration checks above. If you already applied them, verify that the database matches this checkout.
+4. After verifying nothing is pending, save a private copy of the journal, recheck lock ownership and move only the verified lock aside. Retry `pnpm os:dev` once and verify health with `pnpm os:status`. If it fails again, preserve the new records and stop.
 
 ## Runtime log lines
 
@@ -117,7 +136,7 @@ An earlier conversion is still recorded. Undo it, or remove that file once you k
 The new stack did not become healthy, so the old one was started again. Nothing in the old installation changed.
 
 **"The conversion stands, with the app on its prepared image: …".**
-The stack moved, but the development app did not come back on live source. `pnpm os:dev` tries again; the message shows why it failed.
+The stack moved, but the development app did not come back on live source. Read the message and [check for pending migrations](#development-after-a-pull) before retrying `pnpm os:dev`.
 
 ## When `pnpm os:apply` stops
 
@@ -139,7 +158,7 @@ A declared service has no container to recreate. `pnpm os:status` shows the stac
 Compose's own error follows the colon: usually a line in `installation.env` it cannot read, or a value it needs. Fix the line and apply again. When no error follows, start Docker.
 
 **"Another app operation holds the stack lock."**
-An update, rollback or development switch is running. Let it finish, then apply again.
+Wait for the operation to finish. If a development switch failed, see [Retained development lock](#retained-development-lock).
 
 **"Starting … failed; Docker's output above says why. The stack runs with its earlier settings again; installation.env stays as you edited it."**
 A service did not become healthy with your edit, so the stack went back to the settings it last ran healthy with. Read Docker's output and `pnpm os:logs -- <service>`, fix the edit, then apply again.

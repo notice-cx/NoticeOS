@@ -535,8 +535,12 @@ system service, such as on a Linux host.
 
 ## Follow a checkout during local development
 
-For a local installation whose owner wants edits to appear immediately, run
-from its source checkout:
+`pnpm os:dev` checks migrations before it builds or replaces the app. If it
+stops for missing migrations after a pull, check `pnpm os:status` and
+`pnpm os:migrate` from the installation's checkout. If migrations are pending,
+the operator must verify a backup, review and confirm `pnpm os:migrate -- --apply`,
+then verify that `pnpm os:migrate` lists nothing pending. Only then switch to
+live source or restart the app.
 
 ```sh
 pnpm os:dev
@@ -580,7 +584,8 @@ no network or installation mounts. The backup worker runs its declared image
 in both modes. When the checkout's lockfile or package
 manifests no longer match the app's image (after a pull, for example), the app
 does not start, so it never runs mismatched dependencies, and
-`pnpm os:logs -- noticeos` shows the reason. Run `pnpm os:dev` again: it builds the checkout's packages into a new
+`pnpm os:logs -- noticeos` shows the reason. Once the database is current,
+`pnpm os:dev` builds the checkout's packages into a new
 development image and moves the app onto it, uncommitted edits included.
 `pnpm os:dev -- --image sha256:ID` selects an image you built yourself.
 
@@ -613,8 +618,11 @@ replacing the app. To resume live edits, run `pnpm os:dev` from the checkout
 you edit, using the same selector. Its new fallback is the verified release.
 
 The private `stack-development/previous.json` and journal beside the selector
-record recovery. The switch shares the update lock and restores the old
-app if startup fails, provided the stores and declarations still match.
+record recovery. The switch shares the update lock and attempts to restore the
+old app if startup fails and the stores and declarations still match. When the
+previous development app was unhealthy or its packages no longer match the
+checkout, a verified switch keeps the new image selected for a retry. If both
+attempts fail, [keep the lock and journal for recovery](../../docs/operate/troubleshooting.md#retained-development-lock).
 Backup settings applied during development stay in effect when returning to
 the prepared image. The application declaration must match the one saved when
 development started. Development records created by earlier versions still

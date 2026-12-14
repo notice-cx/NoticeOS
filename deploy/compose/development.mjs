@@ -16,6 +16,9 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
  * any other error may quote a file it read, secrets included. */
 export class ContainerRefusal extends Error {}
 
+// Only a confirmed mismatch makes the current development image unusable on restart.
+export const DEPENDENCY_MISMATCH = 2;
+
 export function dependencyDescription(root, io = fs) {
   const read = file => {
     const full = path.join(root,file); const stat = io.lstatSync(full);
@@ -76,5 +79,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (process.argv.length !== 3 || process.argv[2] !== '--check') throw new Error('Use --check.');
     const stat=fs.statfsSync('/opt/noticeos');
     process.stdout.write(JSON.stringify({dependencies:developmentDependencies(),freeBytes:stat.bavail*stat.bsize})+'\n');
-  } catch (error) { process.stderr.write(error.message + '\n'); process.exitCode = 1; }
+  } catch (error) { process.stderr.write(error.message + '\n'); process.exitCode = error instanceof ContainerRefusal ? DEPENDENCY_MISMATCH : 1; }
 }
