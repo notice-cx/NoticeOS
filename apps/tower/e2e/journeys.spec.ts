@@ -3242,6 +3242,21 @@ test("a new asset's Settings fits a tablet, a laptop and a phone, and names its 
 
 test("a failed setup save is recoverable without duplicate creation or false success", { tag: PR_SMOKE }, async ({ page }, testInfo) => {
   await createAsset(page, true);
+  const firstGoal = page.getByRole("textbox", { name: /Product goal/ });
+  await expect(firstGoal).not.toHaveValue("");
+  const goal = "Help people finish their first booking";
+  await firstGoal.fill(goal);
+  await page.getByRole("button", { name: "Save goal" }).click();
+  await page.getByRole("link", { name: "Continue without more sources" }).click();
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.reload();
+  const saved = page.getByRole("region", { name: "Your goal" });
+  await expect(saved.getByText(goal, { exact: true })).toBeVisible();
+  await expect(saved.getByRole("heading", { name: "First check" })).toHaveCount(1);
+  await testInfo.attach("product-goal", { body: await saved.screenshot(), contentType: "image/png" });
+  await saved.getByRole("link", { name: "Edit goal" }).click();
+  await page.getByRole("button", { name: "Edit goal" }).click();
+  await expect(firstGoal).toHaveValue(goal);
   await assertNoPageOverflow(page);
   const state = await (await page.request.get("/__journey/status")).json();
   expect(state.requests.filter((row: { path: string; status: number }) => row.path === "/api/config" && row.status === 503)).toHaveLength(1);

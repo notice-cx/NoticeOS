@@ -72,6 +72,7 @@ import {
   rankedFlags,
   sourceHistory,
 } from "@/routes/asset-detail/overview-measures";
+import { ProductGoal } from "./ProductGoal";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
 import { SourceHistory } from "@/components/viz/SourceHistory";
@@ -102,11 +103,12 @@ export function OverviewTab({
   const { credentials, items } = useConnections();
   // Tasks is core; missing readings stay unknown rather than hiding the inbox.
 
+  const readings = sourceReadings(data.asset.id, data.integrations.sources, { credentials, items }, nowMs);
   const setup = assetSetupChecklist({
     id: data.asset.id,
     displayName: data.asset.displayName,
     status: data.asset.status,
-    sources: sourceReadings(data.asset.id, data.integrations.sources, { credentials, items }, nowMs),
+    sources: readings,
     firstReportAt: data.asset.firstReportAt,
     reportDays: data.asset.reportDays,
     latestReportAt: data.freshness.pulseReceivedAt,
@@ -148,6 +150,7 @@ export function OverviewTab({
 
   return (
     <div className="@container flex flex-col gap-5" data-site-overview="">
+      <ProductGoal data={data} readings={readings} nowMs={nowMs} overview />
       {/* `#setup` lands here (`HASH_TAB`): the checklist is on Sources, so the
           banner saying where it is is what a deep link scrolls to. */}
       {setup ? (
