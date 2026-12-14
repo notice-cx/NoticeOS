@@ -152,11 +152,12 @@
       }
       [data-task-panel] { max-width: 36rem; background: var(--task-paper); }
     }
-    > div:has(> [data-task-activity]) {
+    /* Activity may share the reading column or follow it in a separate row. */
+    > div:not([data-task-side]) {
       gap: 1.5rem;
       max-width: none;
       padding: 0 0 1rem;
-      grid-row: 2;
+      grid-row: auto;
       grid-column: 1;
       [data-markdown] { max-width: 70ch; color: var(--brand-ink-2); line-height: 1.65; }
       [data-markdown] strong { color: var(--brand-ink); }
@@ -300,7 +301,7 @@
       > header { min-height: 7.75rem; padding: 1rem; }
       > header > div:first-child { max-width: 67%; }
       > header::before { background: linear-gradient(90deg, var(--task-hero) 53%, transparent 96%), var(--task-art) right center / cover no-repeat; }
-      > div:has(> [data-task-activity]) { gap: 1rem; }
+      > div:not([data-task-side]) { gap: 1rem; }
     }
     [data-decision] {
       gap: 0.75rem;
