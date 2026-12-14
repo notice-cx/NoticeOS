@@ -13,6 +13,18 @@ async function openData(range: number) {
 }
 
 describe("HeroChart completed-report averages", () => {
+  it("keeps the average key and distinct provider names without echoing a single series' heading", () => {
+    const series = [{ name: "Visitors", points: reports(10) }];
+    const { rerender } = render(<HeroChart title="Visitors" range={10} series={series} />);
+    const key = screen.getByRole("list", { name: "Chart key" });
+    expect(key).not.toHaveTextContent("Visitors");
+    expect(key).toHaveTextContent("7-day average");
+    expect(key).toHaveTextContent("Daily");
+    expect(screen.getByText("View data · 10 days")).toBeVisible();
+    rerender(<HeroChart title="Visitors" range={10} series={[{ name: "GA4", points: reports(10) }]} />);
+    expect(screen.getByRole("list", { name: "Chart key" })).toHaveTextContent("GA4");
+  });
+
   it("stops raw and average lines at each provider's actual last report on the shared range", async () => {
     render(<HeroChart range={10} series={[
       { name: "Google", points: reports(10) },

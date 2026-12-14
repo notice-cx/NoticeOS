@@ -94,13 +94,15 @@ test(`Stripe reports show cash and subscription growth across ranges ${PR_SMOKE}
   await expect(figure('Net receipts')).toHaveText('$1,778.00');
   await expect(figure('Opening customer churn')).toHaveText('9.5%');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await report.scrollIntoViewIfNeeded();
-  await info.attach('stripe-money', { body: await report.screenshot(), contentType: 'image/png' });
+  const period = page.getByRole('region', { name: 'Revenue period' });
+  await expect(period.locator('[data-stat="Monthly recurring revenue"]')).toHaveCount(0);
+  await expect(period.locator('[data-stat="Gross sales"]')).toBeVisible();
+  await info.attach('stripe-money', { body: await period.screenshot(), contentType: 'image/png' });
   await page.goto('/assets/meadow.example/growth?range=7');
   await expect(figure('Monthly recurring revenue')).toHaveText('$3,079.00');
   await expect(figure('MRR change')).toHaveText('$39.00');
   await expect(figure('Customers lost')).toHaveText('0');
   await expect(report.locator('[data-stat="Gross sales"]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  await info.attach('stripe-growth', { body: await report.screenshot(), contentType: 'image/png' });
+  await info.attach('stripe-growth', { body: await page.getByRole('region', { name: 'Traffic period' }).screenshot(), contentType: 'image/png' });
 });

@@ -98,6 +98,7 @@ export function DailyMeasureChart({ measure, landmarks, tone, changes, watches, 
   const alertWords = alert ? `${alert.onset < days[0]!.t ? `Since ${formatSeriesDate(alert.onset)} · ` : ""}${alert.headline}` : "";
   const nowInk = alert && alertAt && newest && days.indexOf(newest) >= alertAt.from ? ALERT_INK[alert.severity] : tone;
 
+  const baseline = usual?.label.replace(/^prior \d+ days · /, "Prior average · ");
   const summary = [
     `${measure.name}, ${formatCalendarRange(days[0]!.t, days.at(-1)!.t)}`,
     newest ? `newest ${formatSeriesDate(newest.t)} ${format(newest.v!)}` : null,
@@ -136,7 +137,7 @@ export function DailyMeasureChart({ measure, landmarks, tone, changes, watches, 
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="text-sm font-semibold text-foreground">{measure.name}</span>
           <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatCalendarRange(days[0]!.t, days.at(-1)!.t)}</span>
-          {measure.sources.length > 0 ? (
+          {measure.sources.length > 0 && measure.sources.join(" + ") !== measure.name ? (
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
               <span aria-hidden className={cn("h-2.5 w-1.5 rounded-[1px] bg-current", tone)} />
               {measure.sources.join(" + ")}
@@ -244,8 +245,8 @@ export function DailyMeasureChart({ measure, landmarks, tone, changes, watches, 
           {usual ? (
             <>
               <span aria-hidden data-overview-usual="" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/80" style={{ bottom: y(usual.value) }} />
-              <span aria-hidden className="pointer-events-none absolute left-1 rounded-xs bg-card/85 px-1 text-micro whitespace-nowrap text-muted-foreground" style={{ bottom: `calc(${y(usual.value)} + 2px)` }}>
-                {usual.label}
+              <span aria-hidden className="pointer-events-none absolute left-1 rounded-xs bg-card/85 max-w-[63%] px-1 text-micro whitespace-nowrap text-muted-foreground" style={{ bottom: `calc(${y(usual.value)} + 2px)` }}>
+                {baseline}
                 {normal ? ` · range ${format(normal.low)}–${format(normal.high)}` : ""}
               </span>
             </>
@@ -343,7 +344,7 @@ function Landmarks({ days, best, worst, newest, x, y, format, nowInk }: {
             data-overview-landmark=""
             className={cn(
               "pointer-events-none absolute rounded-xs bg-card/85 px-1 whitespace-nowrap tabular-nums",
-              strong ? "text-xs font-semibold" : "text-micro font-medium",
+              strong ? "text-xs font-semibold" : "hidden text-micro font-medium @xl:inline",
               ink,
               at > 85 ? "-translate-x-full" : at >= 15 && "-translate-x-1/2",
             )}

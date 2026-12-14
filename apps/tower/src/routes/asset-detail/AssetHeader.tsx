@@ -16,12 +16,9 @@ import { siteHealth } from "@/lib/site-health";
 import { useSiteIssues } from "@/hooks/useSiteIssues";
 import { Badge } from "@/components/ui/badge";
 import { openAlertsLabel } from "@/lib/severity";
-import { RangeSelector } from "@/components/surface/RangeSelector";
-import { RANGES, useRange, type RangeDays } from "@/routes/asset-detail/useRange";
 
 // --- header ----------------------------------------------------------------
-/** Identity and each source's status. Manual lifecycle belongs in Settings;
- * the date control is offered only on the tabs whose charts follow it. The
+/** Identity and each source's status. Manual lifecycle belongs in Settings. The
  * sources are the Wall card's marks, read through the same model as the Data
  * sources row, so the header, Home, the Wall and Integrations agree. */
 export function Header({
@@ -30,21 +27,16 @@ export function Header({
   pulseReceivedAt,
   nowMs,
   lastGood,
-  showRange = true,
   showSources = true,
-  rangeLabel = "Traffic period",
 }: {
   asset: AssetInfo;
   integrations: AssetIntegrations;
   pulseReceivedAt: string | null;
   nowMs: number;
   lastGood: boolean;
-  showRange?: boolean;
   showSources?: boolean;
-  rangeLabel?: string;
 }) {
   const demoReadonly = useDemoReadonly();
-  const { days, setDays } = useRange();
   const { credentials, items } = useConnections();
   const sources = showSources ? sourceReadings(asset.id, integrations.sources, { credentials, items }, nowMs) : [];
   const verdict = siteHealth(asset, useSiteIssues());
@@ -110,15 +102,6 @@ export function Header({
               />
             </span>
           )}
-          {showRange ? <div className="flex flex-wrap items-center gap-2 rounded-control bg-card px-2 py-1 ring-1 ring-inset ring-border">
-            <span className="text-xs text-muted-foreground">{rangeLabel}</span>
-            <RangeSelector
-              label={rangeLabel}
-              value={days}
-              options={RANGES}
-              onChange={(next) => setDays(next as RangeDays)}
-            />
-          </div> : null}
         </>
       }
     />

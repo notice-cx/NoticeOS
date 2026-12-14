@@ -7,9 +7,8 @@ import {
 } from "@shared/surface";
 
 /**
- * The page-wide range: one selector in the asset header drives every delta,
- * sparkline and chart on whichever tab is open, so it lives in the URL, where
- * it outlives a tab switch and a pasted link opens at the range the operator
+ * The period is shared by the charts that offer a selector. It lives in the
+ * URL so it outlives a tab switch and a pasted link opens at the range the operator
  * was looking at. The default is written as an absent parameter rather than
  * `?range=28`, so there is only one URL for the page's default state; every
  * reader must come through this hook. The set of ranges and the default are

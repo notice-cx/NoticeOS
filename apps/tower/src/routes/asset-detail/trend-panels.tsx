@@ -191,6 +191,13 @@ export function TrendPanel({
     return [{ name: one.name, points, tone: one.tone, provisionalFrom: one.trend.provisionalFrom }];
   });
   const differentPeriods = reportedWindow !== null && reportedWindow.end !== completedWindow?.end;
+  // The combined total can cover every day even when a provider missed some.
+  const coverage = completedWindow && trends.length > 1
+    ? trends.map(({ name, trend }) => ({
+        name,
+        count: trend.series.filter(({ t }) => t >= completedWindow.start && t <= completedWindow.end).length,
+      }))
+    : [];
 
   return (
     <article
@@ -223,6 +230,7 @@ export function TrendPanel({
         title={differentPeriods ? `Chart · ${formatCalendarRange(reportedWindow.start, reportedWindow.end)}` : undefined}
         series={series}
         range={days}
+        rangeShown
         height={180}
         annotations={trends.flatMap((one) => chartAnnotations(one.trend, timeline, one.name))}
         provisionalFrom={merged.provisionalFrom}
@@ -230,14 +238,11 @@ export function TrendPanel({
         className="mt-2.5"
         emptyLabel="No reports in this window yet"
         ariaLabel={`${asset} ${title.toLocaleLowerCase("en-US")} over the last ${days} days`}
-        // What each provider added to the headline, as counts: the one fact
-        // not already on screen is how many of the headline days each provider
-        // reported.
-        footnote={completedWindow && trends.length > 1 ? (
+        footnote={coverage.some(({ count }) => count < days) ? (
           <span data-provider-coverage>
-            {trends.map((one) => (
-              <span key={one.name} className="block tabular-nums">
-                {one.name} · {one.trend.series.filter((point) => point.t >= completedWindow.start && point.t <= completedWindow.end).length} of {days} days
+            {coverage.map(({ name, count }) => (
+              <span key={name} className="block tabular-nums">
+                {name} · {count} of {days} days
               </span>
             ))}
           </span>

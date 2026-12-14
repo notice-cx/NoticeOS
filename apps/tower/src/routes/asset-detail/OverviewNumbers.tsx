@@ -9,10 +9,11 @@ import { StatTile, type StatRole } from "@/components/viz/StatTile";
 import { formatInt, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { siteHealthRow } from "@/lib/viz-adapters";
+import { PeriodSection } from "./PeriodSection";
 import { useAssetTabPath } from "./AssetTabs";
 import { ledgerMonth } from "./overview-metrics";
 import { SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
-import { chartedMeasure, landmarks, overviewMeasures, partialDays, type Measure, type MeasureKey } from "./overview-measures";
+import { chartedMeasure, landmarks, overviewMeasures, type Measure, type MeasureKey } from "./overview-measures";
 import { timelineAnnotations, watchSpans } from "./shared";
 import { watchSeriesLabel } from "@shared/watch-windows";
 
@@ -37,7 +38,6 @@ const COLUMNS: Record<number, string> = {
 
 const ROLE: Record<MeasureKey, StatRole> = { money: "money", people: "people", search: "people", product: "context" };
 const INK: Record<MeasureKey, string> = { money: "text-financial-revenue", people: "text-traffic", search: "text-traffic", product: "text-foreground" };
-const ALERT_INK = { error: "text-error", warn: "text-warn" } as const;
 
 const SERIES_INK: Record<MeasureKey, string> = {
   money: "[--spark:var(--financial-revenue)]",
@@ -46,14 +46,11 @@ const SERIES_INK: Record<MeasureKey, string> = {
   product: "[--spark:var(--foreground)]",
 };
 
-/**
- * The hero row: money, people, search and the site's product figure, each a
- * figure with its window, its change against the window before, its recent
- * days and one line of context; pressing one draws it on the chart below,
- * which opens on what a fresh alert is about.
- */
-export function OverviewNumbers({ data, measures, days, nowMs }: {
+/** A report can have a fixed headline and a selectable daily history.
+ * Keep those controls separate from the report value and the monthly ledger. */
+export function OverviewNumbers({ data, measures, days, nowMs, selectable = false }: {
   data: AssetDetailFor<"overview">;
+  selectable?: boolean;
   measures: readonly Measure[];
   days: RangeDays;
   nowMs: number;
@@ -77,99 +74,106 @@ export function OverviewNumbers({ data, measures, days, nowMs }: {
     );
   }
   const watches = chartWatches(data, charted?.key ?? null, nowMs);
-  return (
-    <section aria-label={`Product metrics · last ${days} days`} data-overview-numbers="" className="flex flex-col gap-3">
-      <div className={cn("grid gap-2 @3xl:gap-3", COLUMNS[measures.length])}>
-        {measures.map((measure) => {
-          const role: StatRole = measure.alert ? (measure.alert.severity === "error" ? "problem" : "warning") : ROLE[measure.key];
-          const ink = measure.alert ? ALERT_INK[measure.alert.severity] : INK[measure.key];
-          const stat = (
-            <StatTile
-              label={`${measure.name}, ${measure.window}`}
-              value={measure.value}
-              format={measure.format}
-              absent={measure.absent}
-              note={measure.estimated ? (measure.key === "money" && ledgerMonth(data.ledger)?.booking === "booked" ? "est. · unbooked" : "est.") : undefined}
-              comparison={measure.comparison}
-              history={measure.history.length >= 3 ? (
-                <BarStrip
-                  data={measure.history}
-                  tone={ink}
-                  provisionalFrom={measure.provisionalFrom}
-                  partial={partialDays(measure)}
-                  baseline={measure.usual ? { value: measure.usual.value, label: shortUsual(measure) } : null}
-                  format={measure.format}
-                  ariaLabel={`${measure.name}, ${measure.history.length >= 28 ? "last 28 days" : "recent days"}`}
-                  className="h-14"
-                />
-              ) : undefined}
-              context={<MeasureContext measure={measure} data={data} days={days} />}
-              role={role}
-              to={measure.days.length === 0 ? link[measure.key].to : undefined}
-              className={cn("h-full gap-2 rounded-panel [overflow-wrap:anywhere] motion-safe:transition-colors",
-                SERIES_INK[measure.key], !measure.alert && "before:hidden",
-                charted?.key === measure.key ? "bg-accent-soft ring-1 ring-primary/30" : "bg-muted/45 ring-0 hover:bg-muted")}
-            />
-          );
-          return measure.days.length === 0 ? (
-            <div key={measure.key} data-measure={measure.key} className="min-w-0">{stat}</div>
-          ) : (
-            <button
-              key={measure.key}
-              type="button"
-              data-measure={measure.key}
-              aria-pressed={charted?.key === measure.key}
-              onClick={() => onPick(measure.key)}
-              className="min-w-0 rounded-panel text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {stat}
-            </button>
-          );
-        })}
-      </div>
+  const month = ledgerMonth(data.ledger);
+  const daily = measures.filter((measure) => measure.key !== "product" && measure.days.length > 0);
+  const fixed = measures.filter((measure) => !daily.includes(measure));
+  const showNet = !!month?.period && daily.some((measure) => measure.key === "money");
 
-      {charted ? (
-        <div className={cn("min-w-0 rounded-panel bg-card p-4 ring-1 ring-inset ring-border sm:p-6",
-          "[&_[data-overview-usual]+span]:max-w-full [&_[data-overview-usual]+span]:whitespace-normal",
-          SERIES_INK[charted.key])} data-surface-hero="">
-          <DailyMeasureChart
-            measure={charted}
-            landmarks={landmarks(charted)}
-            tone={INK[charted.key]}
-            changes={timelineAnnotations(data.annotations.items, data.osTimeZone)}
-            watches={watches}
-            alertTo={assetTabPath(id, "alerts")}
-            action={<Link to={link[charted.key].to} className={quietLink}>{link[charted.key].label}</Link>}
+  function tile(measure: Measure) {
+    const grouped = daily.includes(measure);
+    const role: StatRole = measure.alert ? (measure.alert.severity === "error" ? "problem" : "warning") : ROLE[measure.key];
+    const stat = (
+      <StatTile
+        label={grouped ? measure.name : `${measure.name}, ${measure.window}`}
+        value={measure.value}
+        format={measure.format}
+        absent={measure.absent}
+        note={measure.estimated ? (measure.key === "money" && month?.booking === "booked" ? "est. · unbooked" : "est.") : undefined}
+        comparison={grouped && measure.comparison ? { ...measure.comparison, sharedBaseline: true } : measure.comparison}
+        history={measure.days.length === 0 && measure.history.length >= 3 ? (
+          <BarStrip
+            data={measure.history}
+            tone={INK[measure.key]}
+            provisionalFrom={measure.provisionalFrom}
+            format={measure.format}
+            ariaLabel={measure.name}
+            className="h-14"
           />
+        ) : undefined}
+        context={measureContext(measure, data, days)}
+        role={role}
+        to={measure.days.length === 0 ? link[measure.key].to : undefined}
+        className={cn("h-full gap-2 rounded-control [overflow-wrap:anywhere] motion-safe:transition-colors",
+          SERIES_INK[measure.key], !measure.alert && "before:hidden",
+          charted?.key === measure.key ? "bg-accent-soft ring-1 ring-primary/30" : "bg-muted/45 ring-0 hover:bg-muted")}
+      />
+    );
+    return measure.days.length === 0 ? (
+      <div key={measure.key} data-measure={measure.key} className="min-w-0">{stat}</div>
+    ) : (
+      <button
+        key={measure.key}
+        type="button"
+        data-measure={measure.key}
+        aria-pressed={charted?.key === measure.key}
+        onClick={() => onPick(measure.key)}
+        className="min-w-0 rounded-control text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {stat}
+      </button>
+    );
+  }
+
+  const charts = charted && (
+    <>
+      {daily.length > 0 && <div className={cn("grid gap-2 @3xl:gap-3", COLUMNS[daily.length])}>
+        {daily.map(tile)}
+      </div>}
+      <div className={cn("min-w-0",
+        "[&_[data-overview-usual]+span]:max-w-full [&_[data-overview-usual]+span]:whitespace-normal",
+        SERIES_INK[charted.key])} data-surface-hero="">
+        <DailyMeasureChart
+          measure={charted}
+          landmarks={landmarks(charted)}
+          tone={INK[charted.key]}
+          changes={timelineAnnotations(data.annotations.items, data.osTimeZone)}
+          watches={watches}
+          alertTo={assetTabPath(id, "alerts")}
+          action={<Link to={link[charted.key].to} className={quietLink}>{link[charted.key].label}</Link>}
+        />
+      </div>
+    </>
+  );
+  return (
+    <section aria-label="Product metrics" data-overview-numbers="" className="flex flex-col gap-4">
+      {(fixed.length > 0 || showNet) && (
+        <div className={cn("grid gap-2 @3xl:gap-3", COLUMNS[fixed.length + Number(showNet)])}>
+          {showNet && month && (
+            <div data-month-net="">
+              <StatTile label={`${formatPeriodMonthLong(month.period)} ${month.booking === "booked" ? "booked net so far" : "net"}`}
+                to={link.money.to} value={month.net} format={(value) => formatSignedMoney(value, month.currency)}
+                note={month.booking === "forecast" ? "est." : undefined}
+                className="h-full gap-2 rounded-control bg-muted/45 ring-0 before:hidden hover:bg-muted" />
+            </div>
+          )}
+          {fixed.map(tile)}
         </div>
-      ) : null}
+      )}
+      {charts && (selectable ? (
+        <PeriodSection label="Traffic period" comparison={daily.some((measure) => measure.comparison !== null)}>{charts}</PeriodSection>
+      ) : (
+        <section aria-label={`Product metrics · last ${days} days`} className="flex flex-col gap-4">
+          <h2 className="text-base font-semibold">Last {days} days{daily.some((measure) => measure.comparison) &&
+            <span className="ml-2 text-xs font-normal text-muted-foreground">vs previous {days} days</span>}</h2>
+          {charts}
+        </section>
+      ))}
     </section>
   );
 }
 
-/** The usual level in the few words a stat's strip has room for. */
-function shortUsual(measure: Measure): string {
-  if (!measure.usual) return "";
-  const value = measure.key === "money" ? measure.axis(measure.usual.value) : formatInt(Math.round(measure.usual.value));
-  return measure.alert ? `normally ~${value}` : measure.usual.label.startsWith("average") ? `avg ${value}` : `prior ${value}`;
-}
-
-/** One line under a figure, its key values in bold: what the month made for
- * money, the latest and best day for people and search, the alert or the
- * reports before for the product figure. */
-function MeasureContext({ measure, data, days }: { measure: Measure; data: AssetDetailFor<"overview">; days: RangeDays }): ReactNode {
-  if (measure.key === "money") {
-    const month = ledgerMonth(data.ledger);
-    const net = month && month.period ? <>{formatPeriodMonthLong(month.period)} {month.booking === "booked" ? "booked net so far" : "net"} <b>{formatSignedMoney(month.net, month.currency)}</b>{month.booking === "forecast" ? " est." : ""}</> : null;
-    if (measure.days.length === 0) return month?.composition || null;
-    return (
-      <>
-        {net}
-        {net && measure.reported ? " · " : null}
-        {measure.reported ? <><b>{measure.reported.days}</b> of {days} days reported</> : null}
-      </>
-    );
-  }
+function measureContext(measure: Measure, data: AssetDetailFor<"overview">, days: RangeDays): ReactNode {
+  if (measure.key === "money" && !measure.days.length) return ledgerMonth(data.ledger)?.composition || null;
   if (measure.key === "product") {
     const asOf = !measure.asOf ? null : measure.metric === SIGNED_IN_USERS
       ? signedInCaption(measure.asOf) : <>Latest report <b>{formatSeriesDate(measure.asOf)}</b></>;
@@ -177,16 +181,9 @@ function MeasureContext({ measure, data, days }: { measure: Measure; data: Asset
       return <>{asOf}{asOf ? " · " : null}Alert since <b>{formatSeriesDate(measure.alert.onset)}</b>{!asOf && measure.usual ? <> · normally <b>~{formatInt(Math.round(measure.usual.value))}</b> a day</> : null}</>;
     }
     if (asOf) return asOf;
-    return measure.usual ? <>{measure.usual.label.split(" · ")[0]} <b>{formatInt(Math.round(measure.usual.value))}</b> a day</> : "No earlier reports to compare";
+    return measure.usual ? null : "No earlier reports to compare";
   }
-  const { best, newest } = landmarks(measure);
-  if (!newest) return measure.reported ? <><b>{measure.reported.days}</b> of {days} days reported</> : null;
-  return (
-    <>
-      {formatSeriesDate(newest.t)} <b>{measure.format(newest.v!)}</b>
-      {best && best !== newest ? <> · best <b>{measure.format(best.v!)}</b></> : null}
-    </>
-  );
+  return measure.reported ? <><b>{measure.reported.days}</b> of {days} days reported</> : null;
 }
 
 /** The windows being watched on the charted measure, named by what changed. */

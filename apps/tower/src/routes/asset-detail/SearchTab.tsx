@@ -24,6 +24,7 @@ import { timelineAnnotations } from "@/routes/asset-detail/shared";
 import { hasRecordedTrend, ReportSourceNext } from "@/routes/asset-detail/ReportSourceNext";
 import { SearchPair } from "@/routes/asset-detail/trend-panels";
 import { useRange } from "@/routes/asset-detail/useRange";
+import { PeriodSection } from "./PeriodSection";
 
 /**
  * The Search tab: which term, which page, which domain. Growth asks which way
@@ -242,12 +243,14 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
     return (
       <div id="search-evidence" data-search-start="numbers" className="flex scroll-mt-4 flex-col gap-3.5">
         <div data-surface-hero>
-          <SearchPair
-            performance={performance}
-            days={days}
-            asset={data.asset.displayName}
-            timeline={timelineAnnotations(data.annotations.items, data.osTimeZone)}
-          />
+          <PeriodSection label="Search period">
+            <SearchPair
+              performance={performance}
+              days={days}
+              asset={data.asset.displayName}
+              timeline={timelineAnnotations(data.annotations.items, data.osTimeZone)}
+            />
+          </PeriodSection>
         </div>
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3" data-search-next>
           <SectionLabel title="Tracked terms" caption="none yet" />

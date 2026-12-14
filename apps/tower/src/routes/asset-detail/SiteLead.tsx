@@ -225,7 +225,7 @@ function TrafficLead({
           so once, and an empty 240px box would say it again. */}
       {selected ? (
         <div className="border-t border-border/60 p-4">
-          <HeroChart
+          <HeroChart rangeShown seriesLabelShown={selected.chartLabel}
             title={`${selected.chartLabel} · daily`}
             titleAside={selected.weekly ? <WeeklyChange weekly={selected.weekly} /> : null}
             series={selected.chart}

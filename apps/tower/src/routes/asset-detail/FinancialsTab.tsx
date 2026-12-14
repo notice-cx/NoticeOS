@@ -1,4 +1,5 @@
 import { MediavineSettings } from "./MediavineSettings";
+import { PeriodSection } from "./PeriodSection";
 import { StripeReport } from "./StripeReport";
 import { useId } from "react";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -20,7 +21,7 @@ import { useRange } from "./useRange";
  * One site's money, drawn the way the Money page draws the portfolio's: the
  * month as revenue − cost = net, its ad revenue days against the usual day
  * and the month so far against the month before; then its daily estimates
- * over the header's range, and its accounting months side by side.
+ * over the selected period, and its accounting months side by side.
  */
 export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financials">; nowMs: number }) {
   const { days } = useRange();
@@ -51,11 +52,13 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
       ) : (
         <PageAnswer answer="No money recorded yet" marks={{ "data-surface-hero": "", "data-site-money-answer": "none" }} />
       )}
-      {/* The month's figures are the hero's; the panel draws the range. */}
-      <DailyRevenuePanel history={history} range={days} totals={false} splitSources partialDates={history.partialDates?.filter(date => date >= history.from && date <= history.to)}
-        emptyDetail={<ReportSourceNext report="revenue" assetTab="financials" data={data} nowMs={nowMs} />} />
+      <StripeReport part="current" report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
+      <PeriodSection label="Revenue period">
+        <DailyRevenuePanel history={history} range={days} totals={false} splitSources partialDates={history.partialDates?.filter(date => date >= history.from && date <= history.to)}
+          emptyDetail={<ReportSourceNext report="revenue" assetTab="financials" data={data} nowMs={nowMs} />} />
+        <StripeReport part="period" report={data.stripeSubscriptions} history={history} days={days} nowMs={nowMs} />
+      </PeriodSection>
       {hasMediavine ? <MediavineSettings asset={data.asset.id} /> : null}
-      <StripeReport report={data.stripeSubscriptions} history={history} days={days} nowMs={nowMs} />
       <div id="pnl"><div id="ledger">
         <AssetLedger ledger={data.ledger} ledgerRecordedAt={data.freshness.ledgerRecordedAt} nowMs={nowMs} />
       </div></div>

@@ -829,8 +829,8 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     };
     stubFetch(200, data);
     const { container, findByText } = renderPath("/assets/meadow.example?range=7");
-    await findByText("Daily visitors, 7 days");
-    const users = container.querySelector('[data-stat="Daily visitors, 7 days"]');
+    await findByText("Traffic period");
+    const users = container.querySelector('[data-measure="people"]');
     expect(users).toHaveTextContent("120");
     expect(users).toHaveTextContent("20%");
     expect(container.querySelector("[data-overview-chart]")).not.toBeNull();
@@ -842,14 +842,14 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     data.performance.activeUsers = { ...emptyTrend(), series: [{ t: "2026-07-14", v: 12 }] };
     stubFetch(200, data);
     const { container, findByText } = renderPath("/assets/meadow.example?range=7");
-    await findByText("Daily visitors, 7 days");
+    await findByText("Traffic period");
     const report = materialAsset(container, "signal-freshness");
     expect(report).toHaveTextContent("No report");
     expect(report.querySelector("svg")).not.toBeNull();
     expect(report.querySelector(".lucide-check")).toBeNull();
     // One reported day is a named absence, never a figure or a change.
-    expect(container.querySelector('[data-stat="Daily visitors, 7 days"]')).toHaveTextContent("too few days yet");
-    expect(container.querySelector('[data-stat="Daily visitors, 7 days"] [data-tone]')).toBeNull();
+    expect(container.querySelector('[data-measure="people"]')).toHaveTextContent("too few days yet");
+    expect(container.querySelector('[data-measure="people"] [data-tone]')).toBeNull();
     expect(report).not.toHaveTextContent("Healthy");
   });
 
@@ -1218,12 +1218,12 @@ describe("AssetDetailRoute — executive page identity", () => {
     stubFetch(200, payload());
     const view = renderPath("/assets/meadow.example?range=7");
     await view.findByRole("tab", { name: "Overview" });
-    expect(view.getByText("Traffic period")).toBeVisible();
+    expect(await view.findByText("Traffic period")).toBeVisible();
     expect(within(view.getByRole("group", { name: "Traffic period" })).getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(view.getByRole("tab", { name: "Growth" }));
     await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example/growth?range=7"));
-    const growthRange = view.getByRole("group", { name: "Traffic period" });
+    const growthRange = await view.findByRole("group", { name: "Traffic period" });
     expect(within(growthRange).getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(growthRange).getByRole("button", { name: "90d" }));
     await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example/growth?range=90"));
@@ -1245,7 +1245,7 @@ describe("AssetDetailRoute — executive page identity", () => {
 
     fireEvent.click(view.getByRole("tab", { name: "Overview" }));
     await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example?range=90"));
-    expect(within(view.getByRole("group", { name: "Traffic period" })).getByRole("button", { name: "90d" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(await view.findByRole("group", { name: "Traffic period" })).getByRole("button", { name: "90d" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("moves focus along the tab bar with the arrow keys, Home and End", async () => {
@@ -6109,7 +6109,7 @@ describe("AssetDetailRoute — the Overview and Growth agree about a number", ()
     stubFetch(200, twoProviders());
     const overview = renderPath("/assets/meadow.example?range=7");
     await overview.findByText("What matters");
-    expect(figure(overview.container, '[data-stat="Search clicks, 7 days"]')).toContain(
+    expect(figure(overview.container, '[data-measure="search"]')).toContain(
       "1,001",
     );
     overview.unmount();
@@ -6156,7 +6156,7 @@ describe("AssetDetailRoute — the Overview and Growth agree about a number", ()
 
     const overview = renderPath("/assets/meadow.example?range=7");
     await overview.findByText("What matters");
-    expect(figure(overview.container, '[data-stat="Search clicks, 7 days"]')).toContain("too few days yet");
+    expect(figure(overview.container, '[data-measure="search"]')).toContain("too few days yet");
     overview.unmount();
 
     const growth = renderPath("/assets/meadow.example/growth?range=7");
@@ -6477,7 +6477,7 @@ describe("Growth headline and chart date scopes", () => {
     expect(screen.getByRole("tooltip").querySelector("[data-provider-coverage]")).not.toBeNull();
     fireEvent.keyDown(help, { key: "Escape" });
 
-    fireEvent.click(within(chart).getByText(`View data · ${range} days`));
+    fireEvent.click(within(chart).getByText('View data'));
     const table = await within(chart).findByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(range);
@@ -6490,7 +6490,7 @@ describe("Growth headline and chart date scopes", () => {
 
     fireEvent.click(view.getByRole("tab", { name: "Overview" }));
     await view.findByText("What matters");
-    expect(view.container.querySelector(`[data-stat="Search clicks, ${range} days"]`)).toHaveTextContent(total);
+    expect(view.container.querySelector('[data-measure="search"]')).toHaveTextContent(total);
   });
 
   it("updates both visible date scopes when the traffic range changes", async () => {
@@ -6529,7 +6529,7 @@ describe("Growth headline and chart date scopes", () => {
     expect(chart.querySelector("[data-growth-headline-period]")).toHaveTextContent("No completed reports");
     expect(chart.querySelector("[data-growth-headline-period]")).not.toHaveAttribute("data-window-end");
     expect(within(chart).getByText("Chart · Aug 30–Sep 5, 2026")).toBeVisible();
-    fireEvent.click(within(chart).getByText("View data · 7 days"));
+    fireEvent.click(within(chart).getByText("View data"));
     expect(await within(chart).findByRole("table")).toHaveTextContent("999 · still counting");
   });
 
@@ -6585,7 +6585,7 @@ describe("Growth chart calculation-only history", () => {
     await view.findByText("Audience");
     const chart = view.container.querySelector<HTMLElement>('[data-growth-chart="Clicks"]')!;
     expect(chart).toHaveTextContent(`${(80 * range).toLocaleString("en-US")} from search`);
-    fireEvent.click(within(chart).getByText(`View data · ${range} days`));
+    fireEvent.click(within(chart).getByText('View data'));
     const table = await within(chart).findByRole("table");
     const rows = within(table).getAllByRole("row");
     expect(rows).toHaveLength(range + 1);
@@ -6652,7 +6652,7 @@ describe("Growth provider annotations on the current chart", () => {
 
   it("keeps the provider values unchanged and attributes the table caveat", async () => {
     const element = await chart([change], []);
-    fireEvent.click(within(element).getByText("View data · 28 days"));
+    fireEvent.click(within(element).getByText("View data"));
     const table = await within(element).findByRole("table");
     const row = table.querySelector('time[datetime="2026-07-15"]')!.closest("tr")!;
     const cells = within(row).getAllByRole("cell");
@@ -6669,7 +6669,7 @@ describe("Growth provider annotations on the current chart", () => {
 
   it("keeps a final Bing reading complete when the same Google date is provisional", async () => {
     const element = await chart([], [], "2026-07-28");
-    fireEvent.click(within(element).getByText("View data · 28 days"));
+    fireEvent.click(within(element).getByText("View data"));
     const table = await within(element).findByRole("table");
     const row = table.querySelector('time[datetime="2026-07-28"]')!.closest("tr")!;
     const cells = within(row).getAllByRole("cell");

@@ -25,7 +25,7 @@ import { watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFi
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
-import { betsFact, openCheck } from "@/routes/asset-detail/shared";
+import { openCheck } from "@/routes/asset-detail/shared";
 import { ExecutiveFindingsList } from "@/components/ExecutiveFindingsList";
 import { AnalysisEvidence, RecommendationReview, useRecommendationAssessor, useRecommendationValidity } from "@/components/AnalysisEvidence";
 import { findingBasis } from "@shared/recommendation-validity";
@@ -61,14 +61,11 @@ import {
   formatCalendarDate,
   formatCalendarRange,
   formatInt,
-  formatPeriodMonth,
-  formatSignedMoney,
   formatSeriesDate,
 } from "@/lib/format";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { siteHealthRow, sourceColumns } from "@/lib/viz-adapters";
 import { useAssetTabPath } from "@/routes/asset-detail/AssetTabs";
-import { alertPosture, ledgerMonth } from "@/routes/asset-detail/overview-metrics";
 import {
   drawnBySourceRow,
   rankedFlags,
@@ -132,9 +129,6 @@ export function OverviewTab({
     noNightlyReport: data.asset.noNightlyReport,
     nowMs,
   });
-  const money = ledgerMonth(data.ledger);
-  const moneyPeriod = data.ledger.periods[0]?.period ?? null;
-  const alerts = alertPosture(data.flags);
 
   // The site's sources read exactly as Home's grid reads them, so the state
   // at the end of each row here is the state of its cell there.
@@ -193,13 +187,9 @@ export function OverviewTab({
         </div>
       ) : null}
 
-      {/* The verdict line: three facts joined by dots under the header's
-          verdict word, money, alerts, outcome checks, each from the read this tab
-          already makes. Never a sentence. */}
-      <VerdictLine money={money} moneyPeriod={moneyPeriod} alerts={alerts} watches={data.watches} nowMs={nowMs} />
-
       {measures.length > 0 || (report.kind !== "clarity" && report.kind !== "rankings") ? (
         <OverviewNumbers
+          selectable
           data={data}
           measures={measures}
           days={days}
@@ -215,7 +205,7 @@ export function OverviewTab({
           domain={history.domain}
           nowMs={nowMs}
           className={incidents.length > 0 ? "@6xl:col-span-8" : "@6xl:col-span-12"}
-          action={<Link to={assetTabPath(data.asset.id, "sources")} className={quietLink}>Data sources →</Link>}
+          action={<Link to={assetTabPath(data.asset.id, "sources")} className={quietLink} aria-label="Manage data sources">Manage →</Link>}
         />
         {incidents.length > 0 ? (
           <div data-alert-current className="@6xl:col-span-4">
@@ -265,7 +255,7 @@ export function OverviewTab({
             <span aria-hidden className="group-open:rotate-90 motion-safe:transition-transform">
               ›
             </span>
-            All findings · {data.executive.items.length}
+            All findings
           </summary>
           {/* Mounted only once it is opened. A closed `<details>` still holds
               its subtree, and this one is the whole ranked list with its
@@ -287,50 +277,6 @@ export function OverviewTab({
 }
 
 const quietLink = "whitespace-nowrap rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring";
-
-/** The open alerts as the split the operator acts on — "1 error · 2 warnings" —
- * or "None open". Anything open that is neither is counted as info, so the
- * parts always add up to the open total. */
-function alertSplit(alerts: ReturnType<typeof alertPosture>): string {
-  if (alerts.open === 0) return "None open";
-  const info = alerts.open - alerts.error - alerts.warn;
-  return [
-    alerts.error > 0 ? `${formatInt(alerts.error)} ${alerts.error === 1 ? "error" : "errors"}` : null,
-    alerts.warn > 0 ? `${formatInt(alerts.warn)} ${alerts.warn === 1 ? "warning" : "warnings"}` : null,
-    info > 0 ? `${formatInt(info)} info` : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
-}
-
-// --- the verdict line ------------------------------------------------------
-function VerdictLine({
-  money,
-  moneyPeriod,
-  alerts,
-  watches,
-  nowMs,
-}: {
-  money: ReturnType<typeof ledgerMonth>;
-  moneyPeriod: string | null;
-  alerts: ReturnType<typeof alertPosture>;
-  watches: AssetDetailFor<"overview">["watches"];
-  nowMs: number;
-}) {
-  const moneyFact = money && moneyPeriod
-    ? `${formatPeriodMonth(moneyPeriod)} ${money.booking === "booked" ? "booked net so far" : "net"} ${formatSignedMoney(money.net, money.currency)}${money.booking === "forecast" ? " est." : ""}`
-    : "no money recorded";
-  const alertsFact = alerts.open === 0 ? "no open alerts" : `${alertSplit(alerts)} open`;
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 text-sm text-foreground" data-verdict-line>
-      <span className="tabular-nums">{moneyFact}</span>
-      <span aria-hidden className="text-muted-foreground">·</span>
-      <span className={alerts.error > 0 ? "text-error" : alerts.warn > 0 ? "text-warn" : undefined}>{alertsFact}</span>
-      <span aria-hidden className="text-muted-foreground">·</span>
-      <span className="tabular-nums">{betsFact(watches, nowMs)}</span>
-    </div>
-  );
-}
 
 /** Open checks show the scheduled date. Only a closed check has a result. */
 function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
@@ -402,14 +348,14 @@ function SearchMovers({ trends, assetId }: { trends: SearchQueryTrends | null; a
         <div className="px-4 pb-4 text-xs text-muted-foreground">{lane ? "Nothing moved this week" : "No search comparison yet"}</div>
       ) : (
         <div className="grid gap-x-6 gap-y-1 px-4 pb-3 @lg:grid-cols-2">
-          {[{ word: "Rising", rows: rising, tone: "text-trend-positive", arrow: "▲" }, { word: "Falling", rows: falling, tone: "text-trend-negative", arrow: "▼" }].map((column) => (
+          {[{ word: "Rising", rows: rising, tone: "text-trend-positive" }, { word: "Falling", rows: falling, tone: "text-trend-negative" }].map((column) => (
             <ul key={column.word} className="m-0 list-none p-0">
               <li className="m-0 py-1 text-xs font-semibold text-muted-foreground">{column.word}</li>
               {column.rows.length === 0 ? <li className="m-0 py-1 text-xs text-muted-foreground">none</li> : column.rows.map((mover) => (
                 <li key={mover.query} className="m-0 flex items-baseline justify-between gap-3 border-t border-border/60 py-1.5 text-[13px]" data-subject={`query:${mover.query}`}>
                   <span className="min-w-0 break-words">{mover.query}</span>
                   <span className={cn("shrink-0 tabular-nums", column.tone)}>
-                    {column.arrow} {position(mover.previousPosition)}→{position(mover.currentPosition)}
+                    {position(mover.previousPosition)} → {position(mover.currentPosition)}
                   </span>
                 </li>
               ))}
@@ -560,7 +506,7 @@ function WhatMatters({
       title="What matters"
       count={
         snapshot
-          ? <span className="grid gap-1"><span>{items.length} saved findings</span><AnalysisEvidence snapshot={snapshot} nowMs={nowMs} /></span>
+          ? <AnalysisEvidence snapshot={snapshot} nowMs={nowMs} />
           : undefined
       }
       action={items.length > 3 ? { label: "All findings", onClick: onAll } : undefined}
@@ -577,6 +523,7 @@ function WhatMatters({
       {items.slice(0, 3).map((insight, index) => {
         const meta = EXECUTIVE_INSIGHT_META[insight.kind];
         const Icon = meta.icon;
+        const figure = findingFigure(insight);
         return (
           <ListRow
             key={insight.key}
@@ -585,14 +532,14 @@ function WhatMatters({
             title={insight.title}
             caption={<><span>{meta.label} · Original analysis: {insight.confidence} confidence</span><RecommendationReview validity={assess(findingBasis(insight))} subject={`finding:${insight.key}`} passive /></>}
             captionWrap
-            value={findingFigure(insight).value}
-            valueLabel={savedEvidenceLabel(findingFigure(insight).label)}
-            defaultExpanded={index === 0}
+            value={figure && /^\d+$/.test(figure.value) ? formatInt(Number(figure.value)) : figure?.value}
+            valueLabel={figure ? savedEvidenceLabel(figure.label) : undefined}
+            defaultExpanded={!demoReadonly && index === 0}
             marks={{ "data-finding-row": insight.key }}
             // The finding's one decision sits on its row: a composer prefilled
             // from the finding, then File task.
-            rowActions={<FindingFileTask insight={insight} assetId={data.asset.id} />}
-            actions={
+            rowActions={demoReadonly ? undefined : <FindingFileTask insight={insight} assetId={data.asset.id} />}
+            actions={demoReadonly ? undefined :
               <FindingActions
                 insight={insight}
                 onWatch={onWatch}
@@ -621,20 +568,14 @@ function WhatMatters({
   );
 }
 
-/**
- * The row's right-hand figure: a `primary` whose value is a percentage the
- * title already prints steps aside for the first absolute count in the
- * finding's own evidence. A percentage the title does not carry stays.
- */
-export function findingFigure(insight: ExecutiveInsight): {
-  value: string;
-  label: string;
-} {
+/** Prefer new evidence to repeating the headline's percentage or rank. */
+export function findingFigure(insight: ExecutiveInsight) {
   const primary = insight.primary;
-  if (!primary.value.trim().endsWith("%")) return primary;
-  if (!insight.title.includes(primary.value.trim())) return primary;
-  const absolute = insight.evidence.find((row) => COUNT.test(row.value.trim()));
-  return absolute ? { value: absolute.value, label: absolute.label } : primary;
+  const value = primary.value.trim();
+  // Match the entire number so #1 stays distinct from #10, and 8% from 88%.
+  const figures = insight.title.match(/#[\d,.]*\d|\d[\d,.]*%/g);
+  if (!figures?.includes(value)) return primary;
+  return insight.evidence.find((row) => COUNT.test(row.value.trim()) && !insight.title.includes(row.value.trim()));
 }
 
 /** A whole number, with or without thousands separators. */
@@ -646,7 +587,7 @@ const COUNT = /^\d[\d,]*$/;
 const IDENTIFIER = /^[a-z0-9]+(-[a-z0-9]+)+$/;
 
 export function findingEvidence(insight: ExecutiveInsight): ExecutiveEvidence[] {
-  const figure = findingFigure(insight);
+  const figure = findingFigure(insight) ?? insight.primary;
   return insight.evidence
     .filter((row) => {
       const value = row.value.trim();
@@ -678,7 +619,6 @@ function FindingActions({
   onWatch: (seed: WatchSeed) => void;
   onDismiss: () => void;
 }) {
-  const demoReadonly = useDemoReadonly();
   return (
     <>
       <Button
@@ -686,7 +626,6 @@ function FindingActions({
         variant="ghost"
         size="sm"
         className="h-8 text-muted-foreground"
-        disabled={demoReadonly}
         onClick={() =>
           onWatch({
             subject: insight.title,
@@ -704,7 +643,6 @@ function FindingActions({
         size="sm"
         className="h-8 text-muted-foreground"
         onClick={onDismiss}
-        disabled={demoReadonly}
       >
         Dismiss
       </Button>
