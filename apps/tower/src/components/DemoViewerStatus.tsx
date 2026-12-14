@@ -33,12 +33,12 @@ export function DemoViewerStatus({ className, viewer = demoViewer(), nowMs }: {
 }
 function SampleStatus({ className, reset }: { className?: string; reset: () => void }) {
   const [confirm, setConfirm] = useState(false);
-  const tour = useContext(SampleTour);
+  const Tour = useContext(SampleTour);
   return <div role="region" aria-label="Demo workspace" className={cn(STATUS_CLASS, 'gap-x-2 py-1.5 bg-accent-soft/40 max-sm:justify-between', className)}>
     <span className="mr-auto text-pretty max-sm:basis-full" aria-live="polite">
       {confirm ? 'Clear your choices in this tab?' : <><strong className="mr-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent-text">Demo</strong>Sample data and simulated agents</>}
     </span>
-    {!confirm && tour}
+    {Tour && <Tour paused={confirm} />}
     {confirm ? <>
       <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Cancel</Button>
       <Button size="sm" onClick={reset}>Reset now</Button>

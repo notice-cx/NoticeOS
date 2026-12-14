@@ -202,6 +202,14 @@ async function rehearse(link, cluster, app, beforeDemo) {
       if (restart) await press('Skip tour', tab);
       await press(restart ? 'Take a tour' : 'Start tour', tab);
       await guide.waitFor();
+      if (restart) {
+        await press('Open navigation', tab);
+        const drawer = tab.getByRole('dialog', { name: 'Navigation' });
+        await drawer.waitFor();
+        await tab.keyboard.press('Escape');
+        await drawer.waitFor({ state: 'hidden' });
+        assert.ok(await guide.isVisible());
+      }
       const box = await guide.boundingBox();
       const { width, height } = tab.viewportSize();
       assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);

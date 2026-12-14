@@ -103,7 +103,7 @@ export function DemoWorkspace() {
   </main>;
   if (!sample) return null;
   return <ObservationTime.Provider value={sample.now}>
-    <SampleTour.Provider value={<DemoTour />}>
+    <SampleTour.Provider value={DemoTour}>
       <OwnedDesk runtime={sample.runtime} label="Notice demo" slug="demo" sampleTasks={sample.work.api}
         resetSample={() => {
           sample.runtime.retire();

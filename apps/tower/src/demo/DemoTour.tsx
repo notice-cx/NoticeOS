@@ -22,7 +22,7 @@ export function clearTour() {
   try { sessionStorage.removeItem(key); } catch { /* No stored visit. */ }
 }
 
-export function DemoTour() {
+export function DemoTour({ paused }: { paused: boolean }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [visit, setVisit] = useState<Visit>(restore);
@@ -37,7 +37,7 @@ export function DemoTour() {
     try { sessionStorage.setItem(key, String(active ? step : visit)); } catch { /* Tab storage is unavailable. */ }
   }, [active, visit, step]);
 
-  if (pathname === '/wall') return null;
+  if (paused || pathname === '/wall') return null;
   function go(index: number) {
     setVisit(index);
     if (index !== step) void navigate(visits[index]!);

@@ -46,6 +46,9 @@ export function TourTip({ target, children, end }: { target: string; children: R
     }
     const resize = new ResizeObserver(schedule);
     resize.observe(card);
+    // Collapsing the sidebar moves fixed-size controls without resizing them.
+    const main = document.querySelector('main');
+    if (main) resize.observe(main);
     function find() {
       const next = document.querySelector<HTMLElement>(target);
       // During the undo window the editable form disappears before the
@@ -74,6 +77,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
       schedule();
     }
     function onKey(event: KeyboardEvent) {
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
       if (event.key === 'Escape' && !event.defaultPrevented) close.current();
       if (event.key === 'Tab' && event.shiftKey && document.activeElement === card) {
         const control = anchor?.matches('a') ? anchor : anchor?.querySelector<HTMLElement>('a, [role="radio"]');
@@ -81,7 +85,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
       }
     }
     const changes = new MutationObserver(find);
-    changes.observe(document.querySelector('main') ?? document.body, { subtree: true, childList: true });
+    changes.observe(main ?? document.body, { subtree: true, childList: true });
     find();
     position();
     window.addEventListener('scroll', schedule, true);
@@ -106,5 +110,5 @@ export function TourTip({ target, children, end }: { target: string; children: R
         {children}
       </div>
     </section>
-  </>, document.body);
+  </>, document.querySelector('[data-notice-desk]') ?? document.body);
 }
