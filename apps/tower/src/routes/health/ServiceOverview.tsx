@@ -10,8 +10,12 @@ import { useNow } from '@/hooks/useNow';
 import { useWall } from '@/hooks/useWall';
 import { withSystemIssues } from '@/lib/wall-system-state';
 import { cn } from '@/lib/utils';
+import '../../../public/brand/workspace.css';
 
-export function ServiceOverview({ dataCurrent, degraded, unverified, setup, integrations }: { dataCurrent: boolean; degraded: number; unverified: number; setup: number; integrations: IntegrationStatus }) {
+export function ServiceOverview({ dataCurrent, degraded, unverified, setup, integrations, source }: {
+  dataCurrent: boolean; degraded: number; unverified: number; setup: number; integrations: IntegrationStatus;
+  source?: { label: string; to: string } | null;
+}) {
   const query = useWorkflows();
   const now = useNow(5_000);
   // The OS's own problems, in the Wall's and Home's words: this page names
@@ -50,20 +54,32 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
   }
   const Icon = issues ? TriangleAlert : !confirmed || unverified || noRuns || paused ? CircleHelp : HeartPulse;
   const tone = issues ? 'text-error' : !confirmed || unverified || noRuns || paused ? 'text-muted-foreground' : setup ? 'text-warn' : 'text-healthy';
-  const detail = [...systemIssues.slice(1).map(issue => issue.line), dataCurrent && degraded && !integrations.attention ? `${degraded} ${degraded === 1 ? 'source is' : 'sources are'} not working` : null].filter(Boolean).join(' · ');
+  const detail = [...systemIssues.slice(1).map(issue => issue.line), source?.label ??
+    (dataCurrent && degraded && !integrations.attention ? `${degraded} ${degraded === 1 ? 'source is' : 'sources are'} not working` : null)].filter(Boolean).join(' · ');
   const statusItems = [
     { label: 'Scheduler', icon: Timer, ok: scheduler && !payload?.runtime?.error, text: !scheduler ? 'Unconfirmed' : payload?.runtime?.error ? 'Settings refresh delayed' : 'Reporting', detail: scheduler && payload?.runtime?.error ? 'Previously confirmed schedules remain active' : null },
     { label: 'Live execution tracking', icon: Radio, ok: observations, text: observations ? 'Reporting' : 'Unconfirmed', detail: null },
     { label: 'Execution history', icon: Activity, ok: history, text: history ? 'Available' : 'Unavailable', detail: null },
     { label: 'Integrations', icon: Radio, ok: integrationsConfirmed && !integrations.attention && integrations.working > 0, failed: integrations.attention > 0, text: integrations.attention ? `${integrations.attention} ${integrations.attention === 1 ? 'connection needs' : 'connections need'} attention` : !integrationsConfirmed ? 'Unconfirmed' : integrations.working ? 'Reporting' : 'No active operations', detail: !integrations.available ? 'Monitoring coverage is incomplete' : integrations.affectedAssets.length ? `${productCount(integrations.affectedAssets.length)} affected` : integrations.unconfirmed ? `${integrations.unconfirmed} awaiting a result` : null },
   ];
-  return <section className="overflow-hidden rounded-xl border border-border bg-card" aria-label="System status">
-    <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 p-4 md:px-5 md:py-5", issues ? "bg-error/5" : "bg-muted/20")}>
-      <div className="flex min-w-0 items-center gap-3"><span className={cn('flex size-11 shrink-0 items-center justify-center rounded-control bg-card ring-1 ring-inset ring-current/15', tone)}><Icon className="size-5" aria-hidden /></span><div className="min-w-0 wrap-anywhere">
-        <h2 className="text-lg leading-tight font-semibold tracking-tight md:text-xl">{statusTitle()}</h2>
-        {detail ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{detail}</p> : null}
-      </div></div>
-      {payload && <time dateTime={payload.generatedAt} title={utcRunReference(payload.generatedAt)} className="text-xs text-muted-foreground tabular-nums max-sm:ms-14">Updated {workflowRunAge(payload.generatedAt, now).toLowerCase()}</time>}
+  return <section className="workspace-feature overflow-hidden" aria-label="System status"
+    data-tone={issues || setup ? 'attention' : tone === 'text-healthy' ? 'good' : undefined}>
+    <div className="flex flex-wrap items-center gap-4 p-5 @2xl:gap-6 @2xl:px-7 @2xl:py-6">
+      <div aria-hidden className={cn('relative flex size-14 shrink-0 items-center justify-center @xl:size-20', tone)}>
+        <svg className="absolute inset-0 size-full" viewBox="0 0 80 80" fill="none" stroke="currentColor">
+          <circle cx="40" cy="40" r="38" opacity=".45" strokeDasharray="1 5" strokeWidth="3" />
+          <circle cx="40" cy="40" r="30" opacity=".25" strokeWidth="3" />
+          <circle cx="40" cy="40" r="25" fill="currentColor" opacity=".12" />
+        </svg>
+        <Icon className="size-5 @xl:size-6" />
+      </div>
+      <div className="flex min-w-0 flex-1 basis-40 flex-col items-start gap-1 wrap-anywhere">
+        <h2 className="text-xl leading-tight font-semibold tracking-tight @xl:text-2xl">{statusTitle()}</h2>
+        {detail ? <p className="max-w-2xl text-sm text-secondary-foreground">{detail}</p> : null}
+        {payload && <time dateTime={payload.generatedAt} title={utcRunReference(payload.generatedAt)} className="text-xs text-muted-foreground tabular-nums">Updated {workflowRunAge(payload.generatedAt, now).toLowerCase()}</time>}
+      </div>
+      {source && <Link className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-card px-4 text-sm font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        to={source.to}>Check product sources <ArrowUpRight aria-hidden className="size-4 shrink-0" /></Link>}
     </div>
     {/* Only what is not fine: a cell that is fine says nothing; all four fine
         is no grid at all. */}
@@ -72,7 +88,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
       <p className={cn('text-sm font-medium', item.failed ? 'text-error' : item.ok ? 'text-healthy' : 'text-muted-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
     </div>)}</div> : null}
     {failures.length > 0 && <div className="space-y-1 border-t border-border p-3" aria-label="Failed background operations">{failures.slice(0, 3).map(({ definition, summary }) => <Link key={definition.id} to={`/health/operations/${definition.id}${summary.latest ? `?run=${encodeURIComponent(summary.latest.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">{definition.label}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{summary.latest && <time dateTime={summary.latest.startedAt} title={utcRunReference(summary.latest.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(summary.latest.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
-    <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border px-4 py-2 text-xs text-muted-foreground md:px-5">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border bg-card px-4 py-2 text-xs text-muted-foreground md:px-5">
       {integrations.attention ? (
         <Link to="/health#integration-health" className="inline-flex min-h-8 items-center gap-1 font-medium text-foreground underline underline-offset-4 max-sm:min-h-11">
           Review connections<ArrowUpRight className="size-3.5" aria-hidden />

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ArrowLeft, Bell, ChevronRight, Clock3, Pause, Plus, Repeat2, Settings2 } from 'lucide-react';
-import { EmptyState } from '@/components/EmptyState';
+import { WorkflowLead } from './WorkflowLead';
 import { PropertyFavicon } from '@/components/PropertyFavicon';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -37,11 +37,13 @@ export function AnalysisWorkflows() {
     setSearch(next);
   };
 
+  const create = writable && !creating && runbooks.length > 0 && !query.isError
+    ? <Button className="min-h-11" onClick={() => setCreating(true)}><Plus aria-hidden />Create workflow</Button>
+    : null;
   return <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 p-4 md:p-6">
     <PageHeader title="Workflows" actions={workflow || run ?
       <Button asChild variant="outline"><Link to="/workflows"><ArrowLeft aria-hidden />All workflows</Link></Button> :
-      writable && !creating && runbooks.length > 0 && !query.isError ?
-        <Button onClick={() => setCreating(true)}><Plus aria-hidden />Create workflow</Button> : null} />
+      null} />
     {!valid ? <p role="status" data-status-for="link:analysis-run" className="text-sm text-muted-foreground">This workflow or run link is invalid.</p>
       : workflow ? <SavedAnalysisWorkflow key={workflow} id={workflow} runId={run} runbooks={runbooks} writable={writable} open={open} />
         : query.isError ? <ReadFailed title="Couldn’t load analysis workflows" subject="read:analysis-workflows" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
@@ -50,8 +52,12 @@ export function AnalysisWorkflows() {
               setCreating(false);
               open(id);
             }} /> : <section aria-labelledby="saved-workflows" className="space-y-3">
-              <h2 id="saved-workflows" className="text-base font-semibold">Saved workflows</h2>
-              {query.data.workflows.length > 0 ? <ul className="divide-y divide-border rounded-xl border border-border bg-card p-2">
+              <WorkflowLead id="saved-workflows" action={create}
+                answer={query.data.workflows.length ? 'Saved workflows' : 'No saved workflows'}
+                detail={query.data.workflows.length ? 'Open a workflow to review its latest findings or check its schedule.'
+                  : create ? 'Check search traffic or visibility in AI answers. Run a review once or every week.'
+                    : writable ? 'No templates are available.' : 'A workspace owner or operator can create a workflow.'} />
+              {query.data.workflows.length > 0 && <ul className="divide-y divide-border rounded-panel border border-border bg-card p-2">
                 {query.data.workflows.map(item => {
                   const first = item.assetIds[0];
                   const site = first ? siteFor(first) : null;
@@ -74,7 +80,7 @@ export function AnalysisWorkflows() {
                     </Link>
                   </li>;
                 })}
-              </ul> : <EmptyState title="No saved workflows" hint={writable ? 'Choose a template to review search traffic or visibility in AI answers.' : 'A workspace owner or operator can create a workflow.'} />}
+              </ul>}
             </section>}
           </>}
     <nav aria-label="Workflow destinations" className="flex flex-wrap gap-1 border-t border-border pt-3">

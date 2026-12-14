@@ -30,7 +30,7 @@ export function SettingsPanel({
       count={caption}
       action={aside}
       bodyLayout="stack"
-      className={cn("text-card-foreground", className)}
+      className={cn("workspace-setting text-card-foreground", className)}
       {...marks}
     >
       {children}

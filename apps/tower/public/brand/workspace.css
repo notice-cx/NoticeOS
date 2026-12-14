@@ -1,0 +1,165 @@
+/* The drawings are decorative. Keep their fields separate from the text
+   so the page can reflow independently at larger type sizes. */
+.workspace-feature {
+  --feature: var(--brand-accent);
+  --glint: var(--brand-cyan);
+  background:
+    radial-gradient(ellipse 27rem 18rem at 98% 115%, color-mix(in oklch, var(--glint) 12%, transparent), transparent),
+    linear-gradient(105deg, var(--card) 18%, color-mix(in oklch, var(--feature) 11%, var(--card)));
+  border: 1px solid color-mix(in oklch, var(--feature) 14%, var(--border));
+  border-radius: var(--brand-radius-panel);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.workspace-feature[data-tone="attention"] {
+  --feature: var(--brand-warning);
+  --glint: var(--brand-danger);
+}
+
+.workspace-feature[data-tone="good"] {
+  --feature: var(--brand-success);
+}
+
+.workspace-drawing {
+  color: var(--accent-text);
+  position: relative;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.workspace-drawing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, currentColor 0.8px, transparent 1px) center/12px 12px;
+  opacity: .3;
+  mask-image: radial-gradient(ellipse, black 25%, transparent 72%);
+}
+
+.workspace-drawing > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workspace-drawing > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: var(--brand-radius-control);
+  box-shadow: 0 3px 10px color-mix(in oklch, var(--feature) 11%, transparent);
+}
+
+.workspace-drawing .integration-logo { position: relative }
+
+.workspace-feature :is([data-workflows-answer], [data-integrations-answer]) h2 {
+  font-size: clamp(1.375rem, 3cqi, 1.625rem);
+}
+
+.workspace-feature :is([data-workflows-answer], [data-integrations-answer]) h2 + span {
+  font-size: .875rem;
+}
+
+@container (width < 18rem) {
+  .workspace-drawing, .workspace-daylight > svg { display: none }
+
+  #health-view-panel :is([data-site-health-header], [data-site-health-row]) { column-gap: 0 }
+
+  #health-view-panel [data-fact] > button { min-width: 100% }
+
+  #health-view-panel [data-fact-header] {
+    justify-self: center;
+    align-self: end;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+
+  [data-integration-tile] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  [data-integration-tile] > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  [data-integration-tile] > :last-child { justify-self: end }
+}
+
+[data-integration-tile] [data-status-for] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-settings-tab] .workspace-setting {
+  padding: .375rem;
+  gap: .5rem;
+}
+
+[data-settings-tab] .workspace-setting > :first-child {
+  align-items: center;
+  padding-block-end: .875rem;
+  border-bottom: 1px solid var(--border);
+}
+
+[data-settings-tab] .workspace-setting > :first-child > h2 {
+  font-size: 1rem;
+  letter-spacing: -.025em;
+}
+
+[data-settings-tab] .workspace-setting:first-child > :first-child {
+  background: linear-gradient(105deg, var(--accent-soft), transparent 82%);
+  border-radius: var(--brand-radius-control);
+  border-color: transparent;
+}
+
+[data-settings-tab] .workspace-setting > :last-child:not(:first-child) {
+  padding-top: .375rem;
+}
+
+.workspace-daylight {
+  --sky: var(--brand-cyan);
+  --orb: var(--brand-warning);
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 78% 90%, color-mix(in oklch, var(--orb) 19%, transparent), transparent 50%),
+    linear-gradient(100deg, var(--card), color-mix(in oklch, var(--sky) 21%, var(--card)));
+}
+
+.workspace-daylight[data-night] {
+  --sky: var(--brand-accent);
+  --orb: var(--brand-violet);
+}
+
+.workspace-daylight > svg {
+  position: absolute;
+  z-index: -1;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: min(70%, 27rem);
+  mask-image: linear-gradient(90deg, transparent, black 56%);
+}
+
+@container (width < 30rem) {
+  .workspace-daylight > svg {
+    width: 86%;
+    inset-inline-end: -9%;
+    opacity: .88;
+    mask-image: linear-gradient(90deg, transparent 20%, black 62%);
+  }
+}
+
+@media (forced-colors: active) {
+  .workspace-drawing, .workspace-daylight > svg { display: none }
+}

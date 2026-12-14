@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import '../../public/brand/workspace.css';
 import { ArrowLeft, BadgeCheck, PanelsTopLeft } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router-dom';
@@ -34,25 +35,28 @@ function PersonalProfile() {
   const editable = profile?.editable === true && !backupPreview;
   const canSave = editable && name !== null && name !== profile.displayName && !save.isPending;
   const dirty = draft !== null && draft !== profile?.displayName;
-  return <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 md:p-6">
+  return <div className="mx-auto flex w-full max-w-[48rem] flex-col gap-5 p-4 md:p-6">
     <PageHeader title="Profile" actions={<Button asChild variant="ghost" className="min-h-11 text-sm">
       <Link to="/"><ArrowLeft aria-hidden />Back to workspace</Link>
     </Button>} />
     {read.isError ? <ReadFailed title="Couldn't load profile" subject="read:profile" error={read.error}
       retrying={read.isFetching} onRetry={() => void read.refetch()} /> : profile ? <>
-      <section aria-label="Personal details" className="grid min-w-0 gap-5 rounded-panel border bg-card p-5 sm:p-6">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-control bg-accent-soft text-xl leading-none font-semibold uppercase text-accent-text">
+      <section aria-label="Personal details" className="workspace-feature min-w-0 overflow-hidden">
+        <div className="relative isolate flex flex-wrap items-center gap-4 p-5 @md:gap-6 @md:p-8">
+          <svg aria-hidden viewBox="0 0 230 154" className="absolute end-0 inset-y-0 -z-10 h-full max-w-[44%] text-primary opacity-20" fill="none" stroke="currentColor">
+            {Array.from({ length: 13 }, (_, i) => <ellipse key={i} cx={145 + i * 6} cy="77" rx={40 + i * 4} ry="117" transform={`rotate(${i * 5 - 30} 145 77)`} />)}
+          </svg>
+          <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-panel bg-primary text-2xl leading-none font-semibold uppercase text-primary-foreground shadow-sm ring-4 ring-card @md:size-20 @md:text-3xl">
             {Array.from(profile.displayName.trim() || profile.email)[0]}
           </span>
-          <dl className="min-w-0">
+          <dl className="min-w-0 flex-1 basis-32">
             <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <BadgeCheck className="size-4" aria-hidden />Verified email
+              <BadgeCheck className="size-4 shrink-0 text-healthy" aria-hidden />Verified email
             </dt>
-            <dd className="mt-0.5 font-medium wrap-anywhere">{profile.email}</dd>
+            <dd className="mt-1 text-lg font-semibold tracking-tight wrap-anywhere @md:text-xl">{profile.email}</dd>
           </dl>
         </div>
-        {editable ? <form className="grid min-w-0 gap-4 border-t pt-5" onSubmit={event => {
+        {editable ? <form className="grid min-w-0 gap-4 border-t bg-card p-5 @md:p-8" onSubmit={event => {
           event.preventDefault();
           if (canSave && name !== null) save.mutate(name);
         }}>
@@ -71,13 +75,15 @@ function PersonalProfile() {
             {save.isSuccess ? <span role="status" data-status-for="profile:display-name" className="text-sm text-muted-foreground">Name saved.</span> : null}
             {save.isError ? <span role="alert" className="text-sm text-error">Couldn't save your name. Try again.</span> : null}
           </div>
-        </form> : <dl className="border-t pt-5">
+        </form> : <dl className="border-t bg-card p-5 @md:p-8">
           <dt className="text-sm text-muted-foreground">Display name</dt>
           <dd className="font-medium wrap-anywhere">{profile.displayName || 'No display name'}</dd>
         </dl>}
       </section>
-      {(workspaceLabel || workspaceRole) && <section aria-labelledby="current-workspace" className="flex items-center gap-3 px-2">
-        <PanelsTopLeft aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+      {(workspaceLabel || workspaceRole) && <section aria-labelledby="current-workspace" className="flex items-center gap-4 px-2">
+        <span className="grid size-11 shrink-0 place-items-center rounded-control bg-muted">
+          <PanelsTopLeft aria-hidden className="size-5 text-accent-text" />
+        </span>
         <dl className="min-w-0 flex-1">
           <dt id="current-workspace" className="text-sm text-muted-foreground">Current workspace</dt>
           <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium wrap-anywhere">

@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { Bell, Blocks, Brain, Building2, Database, FolderKanban, Monitor, Settings2, ShieldAlert, Users } from "lucide-react";
 import { Tabs, type TabSpec } from "@/components/Tabs";
 import { fieldClass } from "@/components/ui/field";
 
@@ -31,6 +32,12 @@ const TAB_LABEL: Record<SettingsTab, string> = {
   "task-projects": "Task projects",
   installation: "Installation",
   members: "Members",
+};
+
+const TAB_ICON = {
+  general: Settings2, members: Users, ai: Brain, "alert-rules": ShieldAlert,
+  notifications: Bell, "data-collection": Database, "tv-dashboard": Monitor,
+  ownership: Building2, "task-projects": FolderKanban, installation: Blocks,
 };
 
 export const SETTINGS_TAB_IDS = "settings-tab";
@@ -97,13 +104,13 @@ const GROUP = {
 
 export function SettingsTabs({ shown, current }: { shown: readonly SettingsTab[]; current: SettingsTab }) {
   const navigate = useNavigate();
-  const tabs: TabSpec[] = shown.map((key) => ({
-    group: GROUP[key],
-    key,
-    to: settingsPath(key),
-    label: TAB_LABEL[key],
-    end: key === "general",
-  }));
+  const tabs: TabSpec[] = shown.map((key) => {
+    const Icon = TAB_ICON[key];
+    return {
+      group: GROUP[key], key, to: settingsPath(key), label: TAB_LABEL[key], end: key === "general",
+      glyph: <Icon aria-hidden className="order-first size-4 shrink-0" />,
+    };
+  });
   return <>
     <select aria-label="Settings section" className={fieldClass + " min-h-11 w-full @4xl:hidden"}
       value={settingsPath(current)} onChange={event => navigate(event.target.value)}>
@@ -112,7 +119,7 @@ export function SettingsTabs({ shown, current }: { shown: readonly SettingsTab[]
       </optgroup>)}
     </select>
     <Tabs
-      className="hidden @4xl:block"
+      className="hidden @4xl:block [&_[role=tab]]:whitespace-normal"
       label="Settings sections"
       tabs={tabs}
       idBase={SETTINGS_TAB_IDS}

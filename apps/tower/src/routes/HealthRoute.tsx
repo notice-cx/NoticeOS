@@ -149,7 +149,8 @@ export function HealthRoute() {
         <HealthNavigation />
       </PageHeader>
       <TabPanel idBase="health-view" id="health-view-panel" activeKey="overview" className="gap-5">
-        <ServiceOverview dataCurrent={current} degraded={wiring?.failing ?? 0} unverified={wiring?.unchecked ?? 0} setup={wiring?.setup ?? 0} integrations={monitoring.status} />
+        <ServiceOverview dataCurrent={current} degraded={wiring?.failing ?? 0} unverified={wiring?.unchecked ?? 0}
+          source={current && wiring?.failing === 1 ? wiring.source : null} setup={wiring?.setup ?? 0} integrations={monitoring.status} />
         {data && !current ? (
           <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-warn/30 bg-warn/5 px-4 py-3 text-sm" data-status-for="snapshot:health">
             <StateChip tone="caution" label="Last recorded snapshot" subject="snapshot:health" />
@@ -240,17 +241,28 @@ function lanesOf(matrix: IntegrationsMatrix): Map<string, IntegrationCatalogRow>
 
 /** The sources no provider credential collects, as the register records them:
  * the counts the status summary speaks for beside the connections. */
-function wiringCounts(matrix: IntegrationsMatrix, nowMs: number): { failing: number; unchecked: number; setup: number } {
+function wiringCounts(matrix: IntegrationsMatrix, nowMs: number) {
   const counts = { failing: 0, unchecked: 0, setup: 0 };
+  let source: { label: string; to: string } | null = null;
   const lanes = lanesOf(matrix);
   for (const cell of allCells(matrix)) {
     if (laneProvider(cell.laneId) !== null) continue;
     const kind = laneStatus({ laneId: cell.laneId, assetId: cell.assetId, cell, scope: lanes.get(cell.laneId)?.scope, credentials: undefined, items: null, nowMs }).kind;
-    if (kind === "failing" || kind === "overdue") counts.failing += 1;
-    else if (kind === "not-checked") counts.unchecked += 1;
+    if (kind === "failing" || kind === "overdue") {
+      counts.failing += 1;
+      const product = matrix.assets.find(asset => asset.id === cell.assetId);
+      const lane = lanes.get(cell.laneId);
+      if (product && !product.isOs && lane) {
+        const name = integrationLabel(cell.laneId, lane.label);
+        source = {
+          label: `${product.displayName} · ${name} ${kind === "overdue" ? "is late" : "failed"}`,
+          to: `/assets/${encodeURIComponent(product.id)}/sources`,
+        };
+      }
+    } else if (kind === "not-checked") counts.unchecked += 1;
     else if (kind === "not-connected") counts.setup += 1;
   }
-  return counts;
+  return { ...counts, source };
 }
 
 const SHORT_LANE_NAME: Record<string, string> = {
