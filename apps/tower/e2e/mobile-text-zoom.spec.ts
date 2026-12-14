@@ -52,6 +52,15 @@ for (const state of ['empty', 'loading', 'error', 'populated'] as const) {
             await page.evaluate(() => scrollTo(0, 0));
             const actualFont = await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
             expect(actualFont / baselineFont).toBeCloseTo(scale, 1);
+            if (state === 'populated' && name === 'home') {
+              const brand = page.locator('.brand-lockup--compact');
+              const ratio = await brand.evaluate(el => {
+                const mark = el.querySelector('.notice-wordmark-mark')!.getBoundingClientRect();
+                const letters = getComputedStyle(el.querySelector('.brand-wordmark')!);
+                return mark.height / parseFloat(letters.fontSize);
+              });
+              expect(ratio, 'The Notice mark scales with the letters').toBeCloseTo(0.8, 2);
+            }
             const box = await answer.boundingBox();
             expect(box).not.toBeNull();
             const measurements = await main.evaluate(scope => {

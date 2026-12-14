@@ -29,6 +29,7 @@ The page uses one dedicated statistics request. The server reads work in progres
 
 The MCP tool `get_agent_stats` returns the same statistics. Omit `project` for workspace totals, or pass a project ID from `list_projects`.
 
+- If Ntasks is disconnected, **Set up Ntasks** opens **Settings** > **Task projects**. When no project is available, **Manage task projects** opens the same page.
 - A deployment with only the read-only snapshot shows **Not available in the read-only snapshot**.
 - Projects that could not be read are named in a banner; their work is absent from the figures, which are marked incomplete.
 - A failed refresh keeps the last successful read and shows **Couldn't refresh agent statistics**.

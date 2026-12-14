@@ -30,7 +30,7 @@ export function AgentsRoute() {
       {!read.live ? (
         <div className={PANEL}><EmptyState title="Not available in the read-only snapshot" hint="Open Agents in the local Notice app." /></div>
       ) : needsNtasks ? (
-        <ConnectNtasks />
+        <ConnectNtasks surface="agents" />
       ) : read.projects === 0 && !read.pending && !read.failed ? (
         <TaskHubUnavailable />
       ) : read.work === null ? (
