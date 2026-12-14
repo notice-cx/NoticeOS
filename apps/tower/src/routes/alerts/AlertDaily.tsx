@@ -10,7 +10,7 @@ export function AlertDaily() {
   })) ?? [];
   return (
     <section aria-label="Daily open-alert snapshots" className="min-w-0">
-      <div className="flex items-baseline justify-between gap-3"><h2 className="text-sm font-semibold">Open alerts by day</h2><span className="text-xs text-muted-foreground">UTC</span></div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="text-sm font-semibold">Open alerts by day</h2><span className="text-xs text-muted-foreground">UTC</span></div>
       {isError ? <div role="status" data-status-for="read:alert-daily" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <span>Couldn't load daily alert snapshots.{data ? " Showing the last successful read." : " Counts are unknown."}</span>
         <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>Try again</Button>

@@ -5,6 +5,7 @@ import { isAmber } from "@shared/freshness";
 import type { WallNextUp } from "@shared/wall";
 import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { Button } from "@/components/ui/button";
 import type { SiteLine } from "@/lib/sites-index";
 import { taskPath } from "@/lib/task-path";
@@ -44,11 +45,13 @@ export function ProductRequest({ label, card, question, to, all }: {
   const { pathname, search } = useLocation();
   return (
     <section aria-label={card ? "Your decision" : "Needs attention"} className="@container">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 py-2">
-        {card && <PropertyFavicon domain={card.id} icons={card.icons} displayName={card.displayName} className="hidden size-10 @md:flex" />}
-        <div className="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
-          <p className="text-sm font-medium text-accent-text">{label}{card && ` · ${card.displayName}`}</p>
-          <h2 className={cn("text-pretty font-semibold leading-tight", card ? "mt-0.5 text-base tracking-tight" : "mt-1.5 max-w-xl text-xl tracking-[-0.035em] @3xl:text-[1.625rem]")}>{question}</h2>
+      <ReadingColumn className="flex flex-wrap items-center gap-x-5 gap-y-3 py-2">
+        <div className="flex min-w-0 items-center gap-4">
+          {card && <PropertyFavicon domain={card.id} icons={card.icons} displayName={card.displayName} className="hidden size-10 @md:flex" />}
+          <div className="min-w-0 max-w-xl [overflow-wrap:anywhere]">
+            <p className="text-sm font-medium text-accent-text">{label}{card && ` · ${card.displayName}`}</p>
+            <h2 className={cn("text-pretty font-semibold leading-tight", card ? "mt-0.5 text-base tracking-tight" : "mt-1.5 text-xl tracking-[-0.035em] @3xl:text-[1.625rem]")}>{question}</h2>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Button asChild className="min-h-11 gap-2 px-4">
@@ -59,7 +62,7 @@ export function ProductRequest({ label, card, question, to, all }: {
             {all.label}
           </Link>}
         </div>
-      </div>
+      </ReadingColumn>
     </section>
   );
 }

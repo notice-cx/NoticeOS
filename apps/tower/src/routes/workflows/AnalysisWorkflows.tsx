@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { AnalysisRunbook, CreateAnalysisWorkflow } from '@shared/analysis-workflows';
 import { PageHeader } from '@/components/PageHeader';
+import { ReadingColumn } from '@/components/surface/SectionLayout';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -40,10 +41,11 @@ export function AnalysisWorkflows() {
   const create = writable && !creating && runbooks.length > 0 && !query.isError
     ? <Button className="min-h-11" onClick={() => setCreating(true)}><Plus aria-hidden />Create workflow</Button>
     : null;
-  return <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 p-4 md:p-6">
+  return <div className="workspace-page">
     <PageHeader title="Workflows" actions={workflow || run ?
       <Button asChild variant="outline"><Link to="/workflows"><ArrowLeft aria-hidden />All workflows</Link></Button> :
       null} />
+    <ReadingColumn className="flex flex-col gap-6">
     {!valid ? <p role="status" data-status-for="link:analysis-run" className="text-sm text-muted-foreground">This workflow or run link is invalid.</p>
       : workflow ? <SavedAnalysisWorkflow key={workflow} id={workflow} runId={run} runbooks={runbooks} writable={writable} open={open} />
         : query.isError ? <ReadFailed title="Couldn’t load analysis workflows" subject="read:analysis-workflows" error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
@@ -88,6 +90,7 @@ export function AnalysisWorkflows() {
       <Button asChild variant="ghost"><Link to="/health/operations"><Settings2 aria-hidden />Background operations</Link></Button>
       <Button asChild variant="ghost"><Link to="/settings/notifications"><Bell aria-hidden />Notifications</Link></Button>
     </nav>
+    </ReadingColumn>
   </div>;
 }
 
@@ -125,7 +128,7 @@ function NewAnalysisWorkflow({ runbooks, onCancel, onCreated }: { runbooks: read
     save.mutate({ name: name.trim(), template, assetIds: selected, trigger: weekly && timeZone ? { kind: 'weekly', weekday, hour, minute, timeZone } : { kind: 'manual' } });
   }
 
-  return <form className="max-w-3xl space-y-5 py-2" onSubmit={submit} aria-label="Create workflow">
+  return <form className="space-y-5 py-2" onSubmit={submit} aria-label="Create workflow">
     <h2 className="text-lg font-semibold">Create workflow</h2>
     <div className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-sm">Template * <select required className={fieldClass} value={template} onChange={event => {

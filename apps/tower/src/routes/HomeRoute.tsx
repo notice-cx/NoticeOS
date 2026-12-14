@@ -29,6 +29,7 @@ import { EventTimeline } from "@/components/viz/EventTimeline";
 import { IncidentList } from "@/components/viz/IncidentList";
 import { PortfolioRows, type PortfolioRow } from "@/components/viz/PortfolioRows";
 import { SectionLabel } from "@/components/surface/SectionLabel";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { StatTile } from "@/components/viz/StatTile";
 import { WallHealthStamp } from "@/components/wall/WallHealthStamp";
 import { useAssetDetail } from "@/hooks/useAssetDetail";
@@ -87,7 +88,7 @@ export function HomeRoute() {
   const guide = data ? firstRunSite(data.assets) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader
         title={briefing ? "Portfolio briefing" : "Home"}
         documentTitle={null}
@@ -129,10 +130,10 @@ export function HomeRoute() {
 
 function LatestBrief({ assets }: { assets: readonly AssetCard[] }) {
   const brief = usePortfolioBrief();
-  return <div>
+  return <ReadingColumn>
     <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={assets}
       refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
-  </div>;
+  </ReadingColumn>;
 }
 
 function HomeHelp({ setup }: { setup: boolean }) {
@@ -204,8 +205,10 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     <div className="@container flex flex-col gap-6 md:gap-8" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
       <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
         destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} />
-      <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
-        work={work.isError ? undefined : work.data} nowMs={nowMs} />
+      <ReadingColumn className="empty:hidden">
+        <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
+          work={work.isError ? undefined : work.data} nowMs={nowMs} />
+      </ReadingColumn>
       <div className="grid gap-8 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
         {money ? (
           <div className="@3xl:col-span-2 @6xl:col-span-12" data-surface-hero="">
@@ -214,7 +217,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
           </div>
         ) : null}
         <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-7 @3xl:gap-10 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
-          (issues.length > 0 || linkedModule) && "@3xl:grid-cols-2")} data-home-overview="">
+          (issues.length > 0 || linkedModule) && "@5xl:grid-cols-2")} data-home-overview="">
           {timeline && <>
             <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} /></div>
             <AgentsLine work={work.data} failed={work.isError} nowMs={nowMs} />

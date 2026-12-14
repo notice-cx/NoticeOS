@@ -3,6 +3,7 @@ import { useProductTaskPath } from "@/lib/product-task-links";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { Button } from "@/components/ui/button";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { useTaskService } from "@/hooks/useTaskService";
 import { useWork } from "@/hooks/useWork";
 import { TASKS_ROUTE } from "@/components/nav-items";
@@ -56,7 +57,7 @@ export function TasksTab({ data }: { data: AssetDetailFor<"tasks"> }) {
             ? <p className="m-0 text-sm">{open === 0 ? "No open tasks" : plural(open, "open task")}</p> : null}
       {groups.map(({ label, rows }) => {
         const unique = (rows ?? []).filter(row => !seen.has(row.id) && seen.add(row.id)).slice(0, 4);
-        return unique.length > 0 ? <div key={label} className="w-full">
+        return unique.length > 0 ? <ReadingColumn key={label}>
           <h2 className="mb-1 text-base font-semibold tracking-tight">{label}</h2>
           <ul className="-mx-2 divide-y divide-border">
             {unique.map(row => <li key={row.id}>
@@ -66,7 +67,7 @@ export function TasksTab({ data }: { data: AssetDetailFor<"tasks"> }) {
               </Link>
             </li>)}
           </ul>
-        </div> : null;
+        </ReadingColumn> : null;
       })}
       <div className="flex flex-wrap gap-2">
         {moreDecisions ? (

@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import { attachDeskSheet, deskIssues } from "./desk-layout";
+import { attachDeskSheet, deskIssues, sectionFrames } from "./desk-layout";
 import { mockHostedOwner } from "./hosted-owner";
 import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import { WALL_WIDGET_MIN_PX, wallWidgetHeightIsGiven } from "../src/lib/wall-editor";
@@ -170,6 +170,23 @@ test("desk layout catches broken names, labels, counts and missing context", des
   ]);
 });
 
+test("section frames require a shared selection", desktopOnly("exercises the same CSS checks at any width", PR_SMOKE), async ({ page }) => {
+  await page.setContent(`<main>
+    <style>.boxed { background: white; border-radius: 18px }</style>
+    <section class="boxed"><h2>Sources</h2><button>View</button></section>
+    <details style="border: 1px solid"><summary>Other sources</summary></details>
+    <div class="boxed" data-selection-group><button aria-pressed="true">28 days</button>
+      <section>Visitors</section><article class="boxed">Nested card</article>
+    </div>
+    <section class="boxed" data-selection-group>Missing control</section>
+    <section style="border-top: 1px solid">Daily metrics</section>
+    <button class="boxed">Save</button>
+  </main>`);
+  expect(await page.locator("main").evaluate(sectionFrames)).toEqual([
+    "section · Sources", "details · Other sources", "article · Nested card", "section · Missing control",
+  ]);
+});
+
 test("desk pages share the same content edges", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await addAssetByApi(page);
@@ -214,6 +231,7 @@ test("desk pages share the same content edges", async ({ page }, testInfo) => {
         return { route, left: box.left, width: box.width, titleLeft: title.left };
       }, route));
       await assertNoPageOverflow(page);
+      expect.soft(await scope.evaluate(sectionFrames), `Unexpected section frame at ${route}, ${width}px`).toEqual([]);
       expect.soft(await scope.evaluate(deskIssues), `${route} at ${width}`).toEqual([]);
     }
   }
@@ -2987,6 +3005,7 @@ test("every Sources row opens on a phone without widening the page, and long ref
   await reasons.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("[data-sonner-toast]").first()).toBeVisible();
   const turnedOff = integrations.getByText("Sources turned off", { exact: true });
+  expect(await page.locator("main").first().evaluate(sectionFrames), "Data sources section frames").toEqual([]);
   // The Save pointer can now rest on the Undo notification, pausing its timer.
   if (testInfo.project.name === "mobile") {
     await page.mouse.move(0, 0);
@@ -3026,6 +3045,9 @@ test("every Sources row opens on a phone without widening the page, and long ref
     await expect(page.locator(`[data-lane-config="${lane}"]`)).toHaveCount(0);
   }
   await assertSourcesFit(page, "with every source and disclosure open");
+  // A short source name and its action should stay within a single reading column.
+  const rootFont = await page.locator("html").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  expect(await integrations.evaluate(el => el.clientWidth)).toBeLessThanOrEqual(48 * rootFont + 1);
   expect(await rowEscapes(page)).toEqual([]);
 
   const mobile = testInfo.project.name === "mobile";
@@ -3470,6 +3492,7 @@ test("Home on seeded data shows money, waiting decisions and what is broken", { 
 
   const broken = page.locator("[data-incident-list]");
   await expect(broken).toBeVisible();
+  expect(await page.locator("main").first().evaluate(sectionFrames), "Home section frames").toEqual([]);
   const errorRow = broken.locator('[data-incident][data-state="error"]').first();
   await expect(errorRow).toBeVisible();
   await expect(page.locator("[data-home-timeline], [data-executive-brief]")).toHaveCount(0);
@@ -3506,6 +3529,7 @@ test("an asset opens from the portfolio, reads a figure and files a task from a 
 
   const numbers = page.locator("[data-overview-numbers]");
   await expect(numbers).toBeVisible();
+  expect(await page.locator("main").first().evaluate(sectionFrames), "Product section frames").toEqual([]);
   const moneyMeasure = numbers.locator('[data-measure="money"]');
   const peopleMeasure = numbers.locator('[data-measure="people"]');
   await expect(moneyMeasure.locator("[data-stat-figure]")).toContainText(/^\$[\d,]+$/);

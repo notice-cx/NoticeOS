@@ -100,7 +100,24 @@ Every screen is checked at desktop and phone widths against eight questions:
 7. Does every label, figure and sentence fit without clipping or mid-word breaks?
 8. Is colour limited to data, state and one primary action per region?
 
+The browser checks in `apps/tower/e2e/desk-layout.ts` inspect rendered section
+borders, backgrounds and shadows. Mark a group with `data-selection-group`
+only when it contains a selection control and the related results. The check
+still examines each section inside the group. Confirm the control changes
+the enclosed results when reviewing a new use.
+
 ### Layout fits the content
+
+Use `workspace-page` for shared margins, content width and spacing between
+sections. Keep wide tables and charts directly on the page. The TV layout
+editor allows extra space for its preview.
+
+Use `ReadingColumn` from `components/surface/SectionLayout.tsx` for short
+lists and forms. It limits the distance between a label and its action to
+48 rem. Use `SectionPair` for two related sections such as **Data sources**
+and **Daily metrics**. They share a row when at least 64 rem is available
+inside the page. Below that width they stack in reading order. A single
+section keeps the reading width.
 
 Keep the complete product, workspace and task names visible. Allow rows and
 labels to grow vertically. Wrap at word boundaries first and use

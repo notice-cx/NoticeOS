@@ -76,7 +76,7 @@ export function WorkflowStages({ definition, run, fresh = true, summarizedFailur
   return <div className="space-y-4">
     {run?.state === 'running' && fresh && !definition.local && <p className="text-sm text-muted-foreground">The collection is running. Individual stage results arrive when the worker responds.</p>}
     {run?.state === 'running' && !fresh && <p className="text-sm text-muted-foreground">Live stage progress is unconfirmed.</p>}
-    <div className="grid min-w-0 gap-4 rounded-panel border border-border bg-card p-3 sm:p-5">
+    <div data-selection-group="stage" className="grid min-w-0 gap-4 rounded-panel border border-border bg-card p-3 sm:p-5">
       <div className="min-w-0 overflow-x-auto p-1">
         <div className="flex min-h-48 flex-col items-stretch justify-center gap-3 md:flex-row md:items-center">
           {groups.map((group, index) => <div key={index} className="contents">

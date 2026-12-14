@@ -38,7 +38,7 @@ export function NtasksSignedInRoute() {
     return () => { current = false; };
   }, [search, runtime, storage, navigate]);
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader title="Tasks" />
       {failure === null ? (
         <p className="m-0 text-sm text-muted-foreground" role="status" data-status-for="tasks:ntasks-sign-in">Signing in to Ntasks…</p>

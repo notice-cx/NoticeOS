@@ -40,6 +40,7 @@ import { CopyCommand } from "@/components/CopyCommand";
 import { OwnerChip } from "@/components/OwnerChip";
 import { Meter } from "@/components/Meter";
 import { PageHeader } from "@/components/PageHeader";
+import { ReadingColumn } from "@/components/surface/SectionLayout";
 import { ReadFailed } from "@/components/ReadFailed";
 import { PageSkeleton } from "@/components/Skeleton";
 import { SavesPaused } from "@/components/SavesPaused";
@@ -164,7 +165,7 @@ export function SettingsRoute() {
     );
 
   return (
-    <div className="@container mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
+    <div className="@container workspace-page">
       <PageHeader title="Settings" description={runtime.owner.mode === 'hosted'
         ? workspaceLabel || 'Customer workspace' : showsInstallation ? 'Standalone installation' : undefined} />
       {/* When saves are paused the page says so once: every editor below shows
@@ -172,10 +173,10 @@ export function SettingsRoute() {
       <SavesPaused />
       <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[12rem_minmax(0,1fr)] @5xl:gap-9">
         <SettingsTabs shown={shown} current={tab} />
-        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0 max-w-4xl">
-          <div id={tab} className="flex min-w-0 flex-col gap-4" data-settings-tab={tab}>
+        <TabPanel id={SETTINGS_TAB_PANEL_ID} idBase={SETTINGS_TAB_IDS} activeKey={tab} className="w-full min-w-0">
+          <ReadingColumn id={tab} className="flex flex-col gap-4" data-settings-tab={tab}>
             {body}
-          </div>
+          </ReadingColumn>
         </TabPanel>
       </div>
     </div>
@@ -233,7 +234,7 @@ function GeneralSection({
   }, [anchor]);
   return (
     <>
-      <section id="clock" aria-label="Clock" className="@container overflow-hidden rounded-panel border border-border bg-card">
+      <section data-selection-group="time-zone" id="clock" aria-label="Clock" className="@container overflow-hidden rounded-panel border border-border bg-card">
         <ClockField settings={settings} />
       </section>
       <details id="budget" open={anchor === "budget" || undefined} className="border-t border-border">

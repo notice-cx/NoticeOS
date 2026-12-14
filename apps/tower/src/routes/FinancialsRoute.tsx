@@ -26,6 +26,7 @@ import { SegmentBar } from "@/components/SegmentBar";
 import { StateChip } from "@/components/StateChip";
 import { HeroChart, type HeroSeries } from "@/components/surface/HeroChart";
 import { SectionLabel, eyebrowClass } from "@/components/surface/SectionLabel";
+import { ReadingColumn, SectionPair } from "@/components/surface/SectionLayout";
 import { Sparkline } from "@/components/surface/Sparkline";
 import { StatusBanner } from "@/components/surface/StatusBanner";
 import { Button } from "@/components/ui/button";
@@ -519,13 +520,12 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 
   return (
     <div className="@container flex flex-col gap-5" data-money-ledger="">
-      <div className="grid grid-cols-1 items-start gap-8 @4xl:grid-cols-2 @4xl:gap-x-10 [&>*]:min-w-0">
+      <div className="flex min-w-0 flex-col gap-8">
         <MonthHero
           equation={equation}
           days={data.dailyRevenue ? monthDays(data.dailyRevenue) : null}
           lastMonth={lastMonthRevenue(data.months, shown.period, equation.currency)}
           pace={pace}
-          className="col-span-full"
         />
         <SiteMoneyRows
           rows={rows}
@@ -533,25 +533,17 @@ function Ledger({ data }: { data: FinancialsPayload }) {
           period={data.period}
           openPeriod={openPeriod}
           sites={sites}
-          className="col-span-full"
         />
-        {data.revenueLines && data.revenueLines.length > 0 ? (
-          <RevenueComposition
-            lines={data.revenueLines}
-            period={data.period}
-            className={data.costLines.length ? undefined : "col-span-full"}
-          />
-        ) : null}
-        {data.costLines.length > 0 ? (
-          <CostComposition
-            lines={data.costLines}
-            recurringCosts={data.recurringCosts}
-            period={data.period}
-            className={data.revenueLines?.length ? undefined : "col-span-full"}
-          />
-        ) : null}
+        <SectionPair>
+          {data.revenueLines && data.revenueLines.length > 0 ? (
+            <RevenueComposition lines={data.revenueLines} period={data.period} />
+          ) : null}
+          {data.costLines.length > 0 ? (
+            <CostComposition lines={data.costLines} recurringCosts={data.recurringCosts} period={data.period} />
+          ) : null}
+        </SectionPair>
         {upto.length >= 2 ? (
-          <section aria-label="Month by month" data-money-months="" className="col-span-full">
+          <section aria-label="Month by month" data-money-months="" className="min-w-0">
             <HeroChart
               title="Month by month"
               variant="bars"
@@ -582,7 +574,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 
       {rows.length > 0 ? (
         <Panel title="Reporting and coverage" count={formatPeriodMonthYear(data.period)} mark="coverage">
-          <MoneyReporting data={data} rows={rows} />
+          <ReadingColumn><MoneyReporting data={data} rows={rows} /></ReadingColumn>
         </Panel>
       ) : null}
 
@@ -900,8 +892,8 @@ function Costs({
 function DeclaredRunRate({ lines, total }: { lines: DeclaredLine[]; total: number }) {
   const iconsOf = useSiteIcons();
   return (
-    <div className="flex flex-col gap-2" data-declared-run-rate>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <ReadingColumn className="flex flex-col gap-2" data-declared-run-rate>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <SectionLabel title="Declared, by product" />
         <span className="text-sm font-semibold tabular-nums">
           {formatUsd(total, CENTS)}/mo
@@ -932,7 +924,7 @@ function DeclaredRunRate({ lines, total }: { lines: DeclaredLine[]; total: numbe
           );
         })}
       </ul>
-    </div>
+    </ReadingColumn>
   );
 }
 

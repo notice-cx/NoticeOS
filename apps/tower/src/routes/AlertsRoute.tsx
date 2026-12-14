@@ -29,6 +29,7 @@ import { worstSeverity } from "@/lib/severity";
 import { SeverityDot } from "@/components/SeverityDot";
 import { readingAge } from "@/components/surface/FinishLine";
 import { PageAnswer, type AnswerFigure } from "@/components/surface/PageAnswer";
+import { ReadingColumn, SectionPair } from "@/components/surface/SectionLayout";
 import { ReadFailed } from "@/components/ReadFailed";
 import { PageSkeleton } from "@/components/Skeleton";
 import { FilterBar } from "@/components/surface/FilterBar";
@@ -197,7 +198,7 @@ export function AlertsRoute() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader title="Alerts" meta={data && tab === "open" && (
         <span className="text-xs text-muted-foreground">{readingAge(data.generatedAt, now)}</span>
       )} />
@@ -210,8 +211,10 @@ export function AlertsRoute() {
         )
       ) : (
         <>
-          <AlertsAnswer items={data.attention} settled={settled.data} settledFailed={settled.isError} nowMs={now}
-            review={tab === "open" && shown.size === data.attention.length ? openHref : undefined} />
+          <ReadingColumn>
+            <AlertsAnswer items={data.attention} settled={settled.data} settledFailed={settled.isError} nowMs={now}
+              review={tab === "open" && shown.size === data.attention.length ? openHref : undefined} />
+          </ReadingColumn>
           <Tabs
             label="Alert views"
             tabs={tabs}
@@ -226,10 +229,10 @@ export function AlertsRoute() {
               <OpenView data={data} nowMs={now} focusId={focusedAlert(hash)} />
             )}
           </TabPanel>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] items-start gap-8 pt-3">
+          <SectionPair className="pt-3">
             <AlertWeek open={data.attention} settled={settled.data?.rows ?? []} assets={data.assets} nowMs={now} openHref={openHref} />
             <AlertDaily />
-          </div>
+          </SectionPair>
         </>
       )}
     </div>
@@ -308,7 +311,7 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
           marks={{ "data-alerts-answer": severity ?? "clear" }}
         />
         {first && review && <div className="mt-4 flex flex-wrap items-center gap-4">
-          {items.length > 1 && <p className="min-w-0 flex-[1_1_22rem] text-sm wrap-anywhere">
+          {items.length > 1 && <p className="min-w-0 text-sm wrap-anywhere">
             <span className="font-semibold">{isGrouped(first) ? "Several products" : first.assetDisplayName}</span>
             {` · ${translateAlert(first).headline}`}
             <span className="ml-2 inline-block text-xs text-muted-foreground">{alertVerificationLabel(first.verification, nowMs)}</span>
@@ -562,7 +565,7 @@ function HistoryView({
           />
         )
       ) : (
-        <>
+        <ReadingColumn className="flex flex-col gap-4">
           <AlertList label="Settled alerts" className="-mx-2">
             {data.rows.map((row) => (
               <AlertRow
@@ -581,7 +584,7 @@ function HistoryView({
             hasMore={data.hasMore}
             onPage={(offset) => setFilter("offset", offset === 0 ? "" : String(offset))}
           />
-        </>
+        </ReadingColumn>
       )}
     </>
   );

@@ -16,6 +16,7 @@ import { PageSkeleton } from "@/components/Skeleton";
 import { FilterControls, FilterFold, FilterToggle } from "@/components/surface/FilterBar";
 import { readingAge } from "@/components/surface/FinishLine";
 import { PageAnswer } from "@/components/surface/PageAnswer";
+import { ReadingColumn, SectionPair } from "@/components/surface/SectionLayout";
 import { fieldClass, fieldIconClass } from "@/components/ui/field";
 import { useConnections } from "@/hooks/useConnections";
 import { useNow } from "@/hooks/useNow";
@@ -142,7 +143,7 @@ export function AssetsRoute() {
   const sourcesAsset = hasChannels ? undefined : assets.find((asset) => asset.status !== "retired");
   const showChannels = hasChannels || sourcesAsset || assets.some((asset) => asset.product?.funnel?.largestDrop);
   const reports = (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+    <SectionPair>
       {showChannels ? <ChannelsModule cards={assets} missing={sourcesAsset ? (
         <div className="space-y-2 text-sm text-muted-foreground">
           <p>No channel totals are available for the listed products.</p>
@@ -154,7 +155,7 @@ export function AssetsRoute() {
         </div>
       ) : undefined} /> : null}
       <GapsModule cards={assets} readOnly={demoReadonly || readOnly !== null} />
-    </div>
+    </SectionPair>
   );
 
   const narrowing = [
@@ -192,8 +193,8 @@ export function AssetsRoute() {
           <EmptyState title="No products yet" />
         </section>
       ) : arranging ? (
-        <section aria-labelledby="assets-arrange-heading" data-surface-hero className="flex flex-col gap-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <ReadingColumn role="region" aria-labelledby="assets-arrange-heading" data-surface-hero className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-center gap-4">
             <h2 id="assets-arrange-heading" className="m-0 text-base font-semibold text-foreground">Arrange</h2>
             <Button asChild size="sm">
               <Link to={arrangeHref(false)} replace>
@@ -205,7 +206,7 @@ export function AssetsRoute() {
             This order applies to Home, Portfolio and the TV dashboard.
           </p>
           <LiveSiteArrange />
-        </section>
+        </ReadingColumn>
       ) : assets.length === 0 ? (
         <section data-surface-hero className="py-3">
           <EmptyState title="Every product is hidden" hint={<HiddenSites count={hidden} to={readOnly ? null : arrangeHref(true)} />} />

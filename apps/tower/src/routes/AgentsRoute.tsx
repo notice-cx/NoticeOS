@@ -6,6 +6,7 @@ import { RouteLoading } from "@/components/RouteLoading";
 import { ConnectNtasks, TaskHubUnavailable } from "@/components/TaskSourceSection";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { eyebrowClass } from "@/components/surface/SectionLabel";
+import { SectionPair } from "@/components/surface/SectionLayout";
 import { StatusBanner } from "@/components/surface/StatusBanner";
 import { StackedWeeks } from "@/components/viz/StackedWeeks";
 import { useAgentWork } from "@/hooks/useAgentWork";
@@ -27,7 +28,7 @@ export function AgentsRoute() {
   const read = useAgentWork();
   const needsNtasks = useNeedsNtasks();
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-7 md:gap-8 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader title="Agents" actions={read.live && !needsNtasks && read.work ? (
         <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
       ) : null} />
@@ -69,20 +70,22 @@ function AgentsBoard({ work, broken, complete, failed }: {
         Showing the last successful read.
       </StatusBanner>
       <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} />
-      <div data-surface-hero="">
-        <PageAnswer
-          className="items-center [&_h2]:text-xl [&_dt]:text-xs [&_dd]:text-lg"
-          answer={presentation.answer}
-          detail={change !== null && outcome.before !== null ? change === 0 ? "Unchanged from the previous week"
-            : `${formatInt(Math.abs(change))} ${change > 0 ? "more" : "fewer"} than the previous week (${formatInt(outcome.before)})` : undefined}
-          figures={presentation.figures}
-          marks={{ "data-agents-answer": "" }}
-        />
-      </div>
-      <FactoryModule cards={wall.data?.assets ?? []} work={snapshot.data ?? null} nowMs={now} />
+      <SectionPair>
+        <div data-surface-hero="">
+          <PageAnswer
+            className="items-center [&_h2]:text-xl [&_dt]:text-xs [&_dd]:text-lg"
+            answer={presentation.answer}
+            detail={change !== null && outcome.before !== null ? change === 0 ? "Unchanged from the previous week"
+              : `${formatInt(Math.abs(change))} ${change > 0 ? "more" : "fewer"} than the previous week (${formatInt(outcome.before)})` : undefined}
+            figures={presentation.figures}
+            marks={{ "data-agents-answer": "" }}
+          />
+        </div>
+        <FactoryModule cards={wall.data?.assets ?? []} work={snapshot.data ?? null} nowMs={now} />
+      </SectionPair>
       {weekly && (
         <section aria-label="Velocity" className={PANEL}>
-          <header className="flex flex-wrap items-baseline justify-between gap-3">
+          <header className="flex flex-wrap items-baseline gap-3">
             <h2 className={cn("m-0", eyebrowClass)}>Tasks closed each week</h2>
             <span className="text-xs text-muted-foreground">{broken.length > 0 ? "last 8 weeks · some projects are missing" : "last 8 weeks"}</span>
           </header>

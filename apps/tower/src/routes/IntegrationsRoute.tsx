@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import type { IntegrationProvider } from "@noticeos/contract";
 import { acceptedAs } from "@noticeos/contract/integrations";
-import { useEffect, useState } from "react";
+import { Children, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { GOOGLE_OAUTH_RESULT_PARAM, GOOGLE_OAUTH_START_PATH } from "@noticeos/contract/google-oauth";
@@ -32,6 +32,7 @@ import { sourceReportPath } from "@/routes/asset-detail/ReportSourceNext";
 import { ConnectBlockers } from "@/components/ConnectBlockers";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
+import { ReadingColumn, SectionPair } from "@/components/surface/SectionLayout";
 import { ReadFailed } from "@/components/ReadFailed";
 import {
   ProviderCard,
@@ -251,7 +252,7 @@ export function IntegrationsRoute() {
   const catalogHref = `/integrations${catalogParams.size ? `?${catalogParams}` : ""}`;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 p-4 md:p-6">
+    <div className="workspace-page">
       <PageHeader
         title={
           tempoSelected ? "Tempo MPP" : selected ? (
@@ -266,7 +267,7 @@ export function IntegrationsRoute() {
         documentTitle={tempoSelected ? "Tempo MPP" : selected ? providerName(selected.provider) : "Integrations"}
       />
       {reportPath && (!panel || readOnly) ? <Button asChild size="sm" variant="outline" className="self-start"><Link to={reportPath}>Return to report</Link></Button> : null}
-      {tempoSelected ? <TempoMppIntegration /> : isError ? (
+      {tempoSelected ? <ReadingColumn><TempoMppIntegration /></ReadingColumn> : isError ? (
         <ReadFailed title="Couldn't load integrations" subject="read:integrations" error={error} retrying={isFetching} onRetry={() => void refetch()} />
       ) : !data ? (
         <div className="grid min-h-[40vh] place-items-center text-muted-foreground">Loading integrations…</div>
@@ -276,7 +277,7 @@ export function IntegrationsRoute() {
               this page draws none: this says it. */}
           <ConnectBlockers blockers={blockers} />
           {selected ? (
-            <>
+            <ReadingColumn className="flex flex-col gap-6">
               <IntegrationHealthPanel data={monitoring.data} isError={monitoring.isError} nowMs={now} provider={selected.provider.id} />
               <div data-integration-detail>
                 <ProviderCard
@@ -318,7 +319,7 @@ export function IntegrationsRoute() {
                   onReplace={connectsInPanel(selected.provider) ? () => open(selected, "replace") : undefined}
                 />
               </div>
-            </>
+            </ReadingColumn>
           ) : cards.length === 0 ? (
             <EmptyState
               title="No integrations are available."
@@ -328,7 +329,7 @@ export function IntegrationsRoute() {
             <>
             <IntegrationsAnswer answer={integrationsAnswer(rows)} providers={[...(issues.size ? issues : connected.size ? connected : cards)]} />
             <section data-surface-hero aria-label="Providers" className="@container flex flex-col gap-6">
-              <div className="flex flex-wrap items-center gap-3">
+              <ReadingColumn className="flex flex-wrap items-center gap-3">
                 <div className="relative min-w-0 flex-[1_1_10rem]">
                   <Search className={fieldIconClass} aria-hidden />
                   <input type="search" aria-label="Find an integration" value={query} onChange={event => setQuery(event.target.value)}
@@ -342,12 +343,12 @@ export function IntegrationsRoute() {
                   aria-label={`Needs attention (${issues.size})`} aria-pressed={attentionOnly} onClick={() => setFilter(attentionOnly ? "all" : "attention")}>
                   <TriangleAlert /> <span className="hidden @md:inline">Needs attention</span><span className="@md:hidden">Issues</span> ({issues.size})
                 </Button>}
-              </div>
+              </ReadingColumn>
               {!visible.length && !includeTempo && <div role="status" className="flex flex-wrap items-center justify-between gap-3 py-5">
                 <p className="text-sm">{attentionOnly && !issues.size ? "No integrations need attention." : "No matching integrations."}</p>
                 <Button variant="outline" className="rounded-lg" onClick={() => { setQuery(""); setFilter("all"); }}>Clear filters</Button>
               </div>}
-              {integrationGroups(visible, monitoring.status.items).map((group) => {
+              <ProviderGroups>{integrationGroups(visible, monitoring.status.items).map((group) => {
                 // Failures lead each provider group.
                 const members = visible
                   .filter((status) => groupOf(status) === group)
@@ -381,7 +382,7 @@ export function IntegrationsRoute() {
                     </ul>
                   </section>
                 );
-              })}
+              })}</ProviderGroups>
             </section>
             </>
           )}
@@ -473,6 +474,20 @@ function IntegrationsAnswer({ answer, providers }: {
       </div>
     </div>
   </div>;
+}
+
+/** Keep the priority order down each column, including when a filter removes groups. */
+function ProviderGroups({ children }: { children: ReactNode }) {
+  const groups = Children.toArray(children);
+  if (groups.length === 0) return null;
+  if (groups.length === 1) return <ReadingColumn className="@container">{groups}</ReadingColumn>;
+  const split = Math.floor(groups.length / 2);
+  return (
+    <SectionPair>
+      <div className="@container flex min-w-0 flex-col gap-6">{groups.slice(0, split)}</div>
+      <div className="@container flex min-w-0 flex-col gap-6">{groups.slice(split)}</div>
+    </SectionPair>
+  );
 }
 
 /** The catalog's groups, in the order a founder looks for them. */
