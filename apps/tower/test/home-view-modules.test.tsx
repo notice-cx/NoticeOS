@@ -1,4 +1,4 @@
-import { render, screen, within } from "./render";
+import { fireEvent, render, screen, within } from "./render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -203,6 +203,20 @@ describe("the asset-health module", () => {
     const row = container.querySelector<HTMLElement>('[data-site-health-row="brief.example.com"]')!;
     expect(row).toHaveAttribute("data-tech-health", "watch");
     expect(row.querySelector("[data-site-health-note]")!.textContent).toBe("No report for 2 days");
+  });
+
+  it("keeps problems above a large portfolio and opens every remaining asset in place", () => {
+    const assets = [...Array.from({ length: 15 }, (_, i) => card(`site-${i}.example`)), cards[1]!];
+    const { container } = render(tree(<HealthModule cards={assets} issues={[]} />));
+    const shown = () => container.querySelectorAll("[data-site-health-row]");
+    expect(shown()[0]).toHaveAttribute("data-site-health-row", "slow.example.com");
+    expect(shown()).toHaveLength(5);
+    const toggle = screen.getByRole("button", { expanded: false, name: /Show all 16/ });
+    fireEvent.click(toggle);
+    expect(shown()).toHaveLength(16);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(shown()).toHaveLength(5);
   });
 
   it("draws one row per asset under one header of five facts", () => {

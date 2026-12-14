@@ -38,7 +38,7 @@ describe("the system map", () => {
     const { nodes, edges } = systemFlow({ credentials, items, system: system([{ job: "signals", outcome: "ran", startedAt: at(0.1), lastRanAt: at(0.1), failedRuns: 0, failingSince: null }]), nowMs: NOW });
     const sources = nodes.filter((node) => node.id.startsWith("source:"));
     expect(sources.map((node) => node.label)).toEqual(["Google", "Bing"]);
-    expect(sources[0]).toMatchObject({ state: "warn", since: at(6), caption: "1 of 3 assets failing" });
+    expect(sources[0]).toMatchObject({ state: "warn", since: at(6), caption: "1 of 3 products failing" });
     expect(sources[1]).toMatchObject({ state: "ok" });
     expect(nodes.find((node) => node.id === "collectors")).toMatchObject({ state: "warn", value: "1 of 2" });
     expect(edges.find((edge) => edge.from === "source:bing-webmaster")?.state).toBe("flowing");

@@ -1872,7 +1872,7 @@ describe("/financials — one asset states its money once", () => {
       months: month(82), properties: [site("journey.example", "Journey Example", 82)],
       overhead: none, costLines: [], dailyRevenue: daily,
     }));
-    expect(screen.queryByRole("heading", { name: "By asset" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "By product" })).toBeNull();
     expect(container.querySelector("[data-money-sites]")).toBeNull();
     expect(container.textContent).not.toMatch(/Sites, direct|Overhead|Total net|allocated/);
     openPanel("days");
@@ -1888,10 +1888,10 @@ describe("/financials — one asset states its money once", () => {
       months: month(82), properties: [site("journey.example", "Journey Example", 82)],
       overhead: { currency: 'USD', revenue: 0, cost: 20, net: -20 }, dailyRevenue: daily,
     }));
-    expect(screen.getByRole("heading", { name: "By asset" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "By product" })).toBeInTheDocument();
     expect(siteRows(container)).toEqual(["journey.example"]);
     expect(summaries(container)).toEqual(["overhead", "total"]);
-    expect(container.textContent).not.toContain("Assets, direct");
+    expect(container.textContent).not.toContain("Products, direct");
   });
 
   it("keeps the whole split with two assets even when only one earned this month", () => {
@@ -1900,7 +1900,7 @@ describe("/financials — one asset states its money once", () => {
       months: month(82), properties: [site("journey.example", "Journey Example", 82)],
       overhead: none, costLines: [], dailyRevenue: daily,
     }));
-    expect(screen.getByRole("heading", { name: "By asset" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "By product" })).toBeInTheDocument();
     expect(summaries(container)).toEqual([]);
     openPanel("days");
     expect(container.querySelector("[data-source-coverage]")).not.toBeNull();
@@ -1912,7 +1912,7 @@ describe("/financials — one asset states its money once", () => {
       properties: [site("journey.example", "Journey Example", 60), site("second.example", "Second Example", 22)],
       overhead: none,
     }));
-    expect(screen.getByRole("heading", { name: "By asset" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "By product" })).toBeInTheDocument();
     expect(siteRows(container)).toEqual(["journey.example", "second.example"]);
     expect(summaries(container)).toEqual([]);
   });
@@ -1966,7 +1966,7 @@ describe("/financials — New price", () => {
     const net = container.querySelector("[data-money-net]")?.textContent;
     const coverage = container.querySelector<HTMLElement>('[data-panel="coverage"]')!;
     fireEvent.click(within(coverage).getByRole("button"));
-    expect(coverage).toHaveTextContent("1 of 2 assets · 1 missing");
+    expect(coverage).toHaveTextContent("1 of 2 products · 1 missing");
     expect(coverage).toHaveTextContent("1 positive · 1 negative");
     const form = await openPrice();
     fillPrice(form);

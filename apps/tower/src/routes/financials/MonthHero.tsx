@@ -30,8 +30,10 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
   const reported = days?.days.filter((day) => day.v !== null).length ?? 0;
   const context: ReactNode[] = [
     open && pace ? <><b>{pace.daysLeft}</b> {pace.daysLeft === 1 ? "day" : "days"} left</> : null,
-    equation.confirmed !== null && equation.turnover !== null && equation.turnover > 0
-      ? <span data-money-confirmed="">{equation.confirmed === 0 ? "none confirmed yet" : <><b>{whole(equation.confirmed)}</b> of {whole(equation.turnover)} confirmed</>}</span>
+    currency !== null && equation.confirmed !== null && equation.turnover !== null && equation.turnover > 0
+      ? <span data-money-confirmed="">{equation.confirmed === 0
+        ? "Monthly totals are estimates"
+        : <><b>{whole(equation.confirmed)}</b> of {whole(equation.turnover)} confirmed{equation.confirmed < equation.turnover ? " so far" : ""}</>}</span>
       : null,
   ].filter((part) => part !== null);
 
@@ -40,11 +42,11 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
       aria-labelledby={id}
       data-surface-hero=""
       data-money-answer={open ? "open" : "closed"}
-      className={cn("@container relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-xl bg-card p-5 ring-1 ring-inset ring-border @md:p-6", className)}
+      className={cn("@container relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-panel bg-card bg-linear-to-br from-financial-revenue/5 to-transparent p-5 ring-1 ring-inset ring-border @md:p-6", className)}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-        <div className="flex min-w-0 flex-col gap-2.5">
-          <h2 id={id} className="m-0 text-xs font-medium whitespace-nowrap text-muted-foreground">
+        <div className="flex min-w-0 flex-col gap-3 @max-xl:w-full">
+          <h2 id={id} className="m-0 text-sm font-semibold">
             {formatPeriodMonthYear(equation.period)}
             {open ? " so far" : ""}
           </h2>
@@ -52,7 +54,7 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
           {context.length > 0 ? (
             <p className="m-0 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground [&_b]:font-semibold [&_b]:text-foreground">
               {context.map((part, index) => (
-                <span key={index} className="whitespace-nowrap">
+                <span key={index} className="min-w-0">
                   {index > 0 ? "· " : null}
                   {part}
                 </span>
@@ -79,14 +81,13 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
       {equation.revenue !== null && currency !== null && (lastMonth.revenue !== null || (open && pace)) ? (
         <PaceBar
           value={equation.revenue}
-          label={`${formatPeriodMonth(equation.period)}${open ? " so far" : ""}`}
+          label={`${formatPeriodMonth(equation.period)} revenue${open ? " so far" : ""}`}
           previousAtSameDay={null}
           previousTotal={lastMonth.revenue}
           previousLabel={formatPeriodMonth(lastMonth.period)}
           projected={open ? pace?.projected ?? null : null}
           tone="text-financial-revenue"
           format={whole}
-          showValue={false}
         />
       ) : null}
 
@@ -102,21 +103,21 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
 export function Equation({ equation }: { equation: MonthEquation }) {
   const { currency } = equation;
   return (
-    <dl className="m-0 flex flex-wrap items-end gap-x-2.5 gap-y-2 tabular-nums @md:gap-x-4" data-money-equation="">
+    <dl className="m-0 flex flex-col gap-y-1 tabular-nums @xl:flex-row @xl:flex-wrap @xl:items-end @xl:gap-x-4" data-money-equation="">
       <Term mark="money-revenue" label="Revenue">
-        <span className="text-figure-sm text-financial-revenue @md:text-figure">{formatMoney(equation.revenue, currency)}</span>
+        <span className="text-figure-sm text-financial-revenue @xl:text-figure">{formatMoney(equation.revenue, currency)}</span>
       </Term>
       <Operator>−</Operator>
       <Term mark="money-cost" label="Cost">
         {equation.costRecorded ? (
-          <span className="text-figure-sm text-foreground @md:text-figure">{formatMoney(equation.cost, currency)}</span>
+          <span className="text-figure-sm text-foreground @xl:text-figure">{formatMoney(equation.cost, currency)}</span>
         ) : (
           <span className="text-sm font-medium text-muted-foreground">none recorded</span>
         )}
       </Term>
       <Operator>=</Operator>
       <Term mark="money-net" label="Net">
-        <span className={cn("text-figure @md:text-display", equation.net !== null && equation.net < 0 ? "text-muted-foreground" : "text-foreground")}>
+        <span className={cn("text-figure @xl:text-display", equation.net !== null && equation.net < 0 ? "text-muted-foreground" : "text-foreground")}>
           {formatSignedMoney(equation.net, currency)}
         </span>
         {equation.costRecorded ? null : <span className="ms-2 text-sm font-medium text-muted-foreground">revenue only</span>}
@@ -127,18 +128,21 @@ export function Equation({ equation }: { equation: MonthEquation }) {
 
 function Term({ mark, label, children }: { mark: string; label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1" {...{ [`data-${mark}`]: "" }}>
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+    <div className={cn(
+      "flex min-w-0 items-center justify-between gap-2 @xl:flex-col @xl:items-start @xl:gap-1",
+      mark === "money-net" && "@max-xl:mt-1.5 @max-xl:border-t @max-xl:border-border @max-xl:pt-2",
+    )} {...{ [`data-${mark}`]: "" }}>
+      <dt className="text-sm font-medium text-muted-foreground @xl:text-xs">{label}</dt>
       {/* Every figure sits in a box as tall as the net's, so the three labels
           share one line however different the figures' sizes. */}
-      <dd className="m-0 flex min-h-[2.1rem] flex-wrap content-end items-baseline whitespace-nowrap leading-none @md:min-h-[2.9rem]">{children}</dd>
+      <dd className="m-0 flex min-w-0 flex-wrap content-end items-baseline justify-end text-end leading-none wrap-anywhere @xl:min-h-[2.9rem] @xl:justify-start @xl:text-start">{children}</dd>
     </div>
   );
 }
 
 function Operator({ children }: { children: ReactNode }) {
   return (
-    <div aria-hidden className="pb-0.5 text-figure-sm leading-none font-normal text-muted-foreground/70 @md:pb-1.5">
+    <div aria-hidden className="hidden pb-1.5 text-figure-sm leading-none font-normal text-muted-foreground/70 @xl:block">
       {children}
     </div>
   );
