@@ -230,18 +230,16 @@ describe("the sidebar lists the assets under Portfolio", () => {
     expect(row.querySelector("[data-property-favicon='meadow.example']")).not.toBeNull();
   });
 
-  // A titled element with no text joins the accessible name of whatever it
-  // sits inside (accname step 2I), so the favicon wrapper must carry no title.
-  // A long name wraps rather than truncating: a phone has no hover.
-  it("lets a long asset name wrap to two lines rather than cutting it off", () => {
+  it("shows the full product name without relying on hover", () => {
     state.assets = [asset("long.example", "The Very Long Name Of A Recipe And Meal Planning Asset")];
     renderSidebar("/");
 
     const name = within(assetRows()[0]!).getByText("The Very Long Name Of A Recipe And Meal Planning Asset");
-    expect(name).toHaveClass("line-clamp-2", "break-words");
-    expect(name).not.toHaveClass("truncate");
+    expect(name.className).not.toMatch(/\b(?:line-clamp-\d+|truncate)\b/);
   });
 
+  // A titled element with no text joins the accessible name of whatever it
+  // sits inside (accname step 2I), so the favicon wrapper must carry no title.
   it("names an asset row by the asset, not by its favicon", () => {
     renderSidebar("/");
 
