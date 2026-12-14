@@ -2,6 +2,9 @@ import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { SourceReading } from "@shared/connection-status";
+import { useRecommendationAssessor } from "@/components/AnalysisEvidence";
+import { nextProductWork } from "@/lib/next-work";
+import { taskPath } from "@/lib/task-path";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useCanEditWorkspace, useOwnerPreferences } from "@/lib/browser-context";
@@ -33,6 +36,10 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   const result = productStart(data, readings, nowMs, saved);
   const editing = !overview && (!saved || draft !== null);
   const goal = draft ?? result.goal;
+  const assess = useRecommendationAssessor();
+  const suggestion = overview && saved && "decisions" in data ? nextProductWork(data, saved, nowMs, assess) : null;
+  const work = suggestion?.mode === "protect" || (!("inspectionOnly" in result) && !result.access) ? suggestion : null;
+  const next = work ? { ...result, next: work.success, evidence: work.evidence } : result;
   if (overview && !saved) return null;
   if (!editing) return (
     <section className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-4" aria-labelledby={input}>
@@ -42,7 +49,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
           : <Button variant="ghost" onClick={() => edit(saved)}>Edit goal</Button>}
       </div>
       <p className="break-words text-lg font-medium">{result.goal}</p>
-      <NextCheck {...result} />
+      <NextCheck {...next} work={work} />
       {!overview && result.partial && <Link to={tabPath(asset.id, "overview")}
         className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
         Continue without more sources
@@ -79,10 +86,20 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   );
 }
 
-function NextCheck({ next, evidence, access }: ReturnType<typeof productStart>) {
+const headings = { protect: "Check this first", check: "Check before acting", prepare: "Prepare a test", wait: "Wait for evidence" };
+
+function NextCheck({ next, evidence, access, work }: ReturnType<typeof productStart> & {
+  work?: ReturnType<typeof nextProductWork>;
+}) {
   return <div className="max-w-3xl space-y-1 break-words border-l-2 border-primary pl-3 text-sm">
-    <h3 className="font-semibold">First check</h3>
+    <h3 className="font-semibold">{work ? headings[work.mode] : "First check"}</h3>
+    {work && <p>{work.title}</p>}
     <p>{next}</p>
     <p className="text-muted-foreground">{evidence} {access}</p>
+    {work && <p className="text-muted-foreground">{work.why} {work.stop}</p>}
+    {work?.task && <Link className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+      to={taskPath(work.task.taskId)}>
+      {work.task.status === "open" ? "Open existing task" : "Review previous task"} {work.task.taskId}
+    </Link>}
   </div>;
 }
