@@ -15,7 +15,7 @@ Notice enforces **one hard cap**: the monthly metered data spend.
 - Before every paid DataForSEO read, the amount is reserved against the cap. If the reservation would cross the cap, the read does not happen and the job records that it paused. The cap fails closed: an unreadable cap means no spend.
 - The Budget section shows a meter of this month's metered spend against the cap, and what happens when it is reached.
 
-Home briefings use the **OpenAI-compatible model** connected on Integrations. Local servers and remote HTTPS providers are supported. Remote requests may incur provider charges; configure a limit with the provider. Notice does not measure these charges or local computing costs. Portfolio briefing runs only on request. Disconnecting the model prevents generation. There is no model gateway or inference spending cap. An agent session's provider bill is outside Notice.
+On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-briefing) uses the **OpenAI-compatible model** connected on **Integrations**. Refreshing the briefing can incur provider charges. Set a limit with the provider. Notice does not cap model use or measure provider bills and local computing costs. Disconnecting the model prevents new briefings.
 
 ## Other budget settings
 

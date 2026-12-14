@@ -54,6 +54,14 @@ A count under the list shows how many of the installed workflows are listed.
 - **No workflows run here yet.** means none is installed; **No workflows match these filters.** means your filters hide them.
 - **This run is not in the retained execution history.** means a link pointed to a run old enough to have been dropped from the page's history.
 
+## Portfolio briefing
+
+On a standalone installation, open **Workflows** > **Portfolio briefing** > **View latest briefing**. Reading a saved briefing makes no model request. Choose **Back to Home** to return to your decisions.
+
+The briefing shows up to three findings, one at a time. **Next** shows the suggested action. Open **Details** to see the evidence and reasoning. Select a dot to pause on a finding.
+
+Choose **Refresh AI insights** to request new findings using the model connected on **Integrations**. If needed, choose **Connect a model** first. A remote provider may charge for a refresh. The model can return no findings if the evidence is insufficient. A failed refresh leaves the last useful findings visible with a warning.
+
 ## Weekly search review
 
 **Search review tasks** checks hourly for a fresh DataForSEO collection. It files one Ntasks assignment after the published panel includes that collection and skips reviews already filed for the same asset and collection date. A successful execution records the filing check. Open the assignment to see its report version, the reviewer’s findings and any follow-up. The workflow detail links to the [four-step search runbook](../20-signal-panels.md#weekly-search-review-workflow).
