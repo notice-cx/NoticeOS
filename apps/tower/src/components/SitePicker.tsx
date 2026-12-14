@@ -165,12 +165,12 @@ function SitePickerSession({
     const only = rows.length === 1 ? rows[0]! : null;
     return (
       <div className="flex flex-1 flex-col gap-4" data-site-picker={provider.id} data-sites-phase={phase.phase}>
-        <ul className="overflow-hidden rounded-xl border border-border">
+        <ul>
           {rows.map((row) => {
             const shown = phase.phase === "starting" || (result !== null && !result.ok) ? null : siteStatus?.(row.asset.id) ?? null;
             const kind: ConnectionKind = result !== null && !result.ok ? "not-checked" : shown?.kind ?? "collecting";
             return (
-              <li key={row.asset.id} className="flex min-h-14 items-center gap-3 border-t border-border px-4 py-3 first:border-t-0" data-site-row={row.asset.id} data-subject={`site:${provider.id}:${row.asset.id}`}>
+              <li key={row.asset.id} className="flex min-h-14 items-center gap-3 border-t border-border py-3 first:border-t-0" data-site-row={row.asset.id} data-subject={`site:${provider.id}:${row.asset.id}`}>
                 <PropertyFavicon domain={row.asset.domain ?? row.asset.id} icons={iconsOf(row.asset.id)} displayName={row.asset.label} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="wrap-anywhere font-medium">{row.asset.label}</span>
@@ -190,7 +190,7 @@ function SitePickerSession({
           {/* Saved as Not using in the same press: the reason in the
               operator's words, and the state the Data sources row now reads. */}
           {declinedRows.map((row) => (
-            <li key={row.asset.id} className="flex min-h-14 items-center gap-3 border-t border-border px-4 py-3 first:border-t-0" data-site-row={row.asset.id} data-site-decision="not-using" data-subject={`site:${provider.id}:${row.asset.id}`}>
+            <li key={row.asset.id} className="flex min-h-14 items-center gap-3 border-t border-border py-3 first:border-t-0" data-site-row={row.asset.id} data-site-decision="not-using" data-subject={`site:${provider.id}:${row.asset.id}`}>
               <PropertyFavicon domain={row.asset.domain ?? row.asset.id} icons={iconsOf(row.asset.id)} displayName={row.asset.label} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="wrap-anywhere font-medium">{row.asset.label}</span>
@@ -305,7 +305,7 @@ function SitePickerSession({
       {plan.rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No products yet</p>
       ) : (
-        <ul aria-label="Products" className="overflow-hidden rounded-xl border border-border">
+        <ul aria-label="Products">
           {plan.rows.map((row) => (
             <ChoiceRow
               key={row.asset.id}
@@ -343,9 +343,9 @@ function SitePickerSession({
           <h3 id={`${provider.id}-other-sites`} className="text-xs font-semibold text-muted-foreground">
             No matching product · <span className="tabular-nums">{others.length}</span>
           </h3>
-          <ul className="overflow-hidden rounded-xl border border-border">
+          <ul>
             {others.map((site) => (
-              <li key={site.ref} className="flex min-h-11 items-center gap-3 border-t border-border px-4 py-2 first:border-t-0" data-other-site={site.ref} data-subject={`account-site:${provider.id}:${site.ref}`}>
+              <li key={site.ref} className="flex min-h-11 items-center gap-3 border-t border-border py-2 first:border-t-0" data-other-site={site.ref} data-subject={`account-site:${provider.id}:${site.ref}`}>
                 <code className="min-w-0 flex-1 wrap-anywhere text-xs text-muted-foreground">{siteChoiceLabel(site)}</code>
                 {site.ready ? null : <StateChip tone="na" label="Not verified" subject={`account-site:${provider.id}:${site.ref}`} />}
               </li>
@@ -439,7 +439,7 @@ function ChoiceRow({
   }
   return (
     <li
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 first:border-t-0"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border py-3 first:border-t-0"
       data-site-row={row.asset.id}
       data-subject={subject}
       data-site-state={row.excluded ?? row.lanes.map((lane) => lane.state).join(" ")}

@@ -72,7 +72,7 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
 
   if (!slice.latest) {
     return (
-      <div className="@container flex flex-col gap-5">
+      <div className="@container flex flex-col gap-8">
         <section data-surface-hero="" aria-labelledby={answerId} className="flex flex-col gap-4">
           <PageAnswer id={answerId} answer={answer.answer}
             marks={{ "data-codebase-answer": "" }} />
@@ -89,10 +89,10 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
   const strip = (name: CodebaseWidget["strip"]) => widgets.filter((widget) => widget.strip === name);
 
   return (
-    <div className="@container flex flex-col gap-5">
+    <div className="@container flex flex-col gap-8">
       <section data-surface-hero="" aria-labelledby={answerId} className="flex flex-col gap-4">
         <PageAnswer id={answerId} answer={answer.answer} detail={answer.detail} marks={{ "data-codebase-answer": "" }} />
-        <Card className="overflow-hidden">
+        <Card>
           <KpiStrip columns={5} className="max-sm:grid-flow-row max-sm:grid-cols-2 max-sm:[&>:last-child]:col-span-2">
             {strip("code").map((widget) => (
               <WidgetKpi key={widget.key} widget={widget} report={report} />
@@ -283,7 +283,7 @@ function Languages({ report }: { report: CodebaseReport }) {
   return (
     <section className="flex flex-col gap-2" data-codebase-languages="">
       <SectionLabel title="Languages" caption={files === undefined ? undefined : `${formatInt(files)} files`} />
-      <Card className="flex flex-col gap-3 p-4">
+      <Card className="flex flex-col gap-3">
         <SegmentBar
           className="h-2.5"
           ariaLabel={`Code by language: ${shares.map((one) => `${one.name} ${share(one.share)}`).join(", ")}`}
@@ -338,7 +338,7 @@ function Findings({ slice, report, assetId, site }: { slice: CodebaseSlice; repo
       ) : canEdit && hasFindings && capabilities.reason === READ_ONLY_DEPLOYMENT ? (
         <p className="m-0 text-sm text-muted-foreground">{READ_ONLY_TASKS_HINT}</p>
       ) : null}
-      <div className="grid gap-3.5 @3xl:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid gap-6 @3xl:grid-cols-2 [&>*]:min-w-0">
         <ListPanel
           title="Repeated blocks"
           count={findings.duplicates.length > 0 ? shownOf(findings.duplicates.length, measures.duplicate_blocks) : undefined}
@@ -436,7 +436,7 @@ function CodebaseSetup({ assetId }: { assetId: string }) {
     </button>
   );
   return (
-    <Card id="codebase-setup" className="scroll-mt-4 flex flex-col gap-4 p-4" data-codebase-setup="">
+    <Card id="codebase-setup" className="scroll-mt-4 flex flex-col gap-4" data-codebase-setup="">
       <div role="group" aria-label="Ways to send a report" className="flex flex-wrap items-center gap-1.5">
         {choice("action", "GitHub Action")}
         {choice("local", "Local command")}

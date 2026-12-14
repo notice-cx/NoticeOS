@@ -63,10 +63,10 @@ export function ChangeRows({ title, caption, action, rows, against, scale, id, c
     <section
       id={id}
       aria-label={title}
-      className={cn("@container flex min-w-0 scroll-mt-4 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}
+      className={cn("@container flex min-w-0 scroll-mt-4 flex-col py-2", className)}
     >
-      <SectionLabel title={title} caption={caption} action={action} className="px-5 pb-2 pt-4" />
-      <div className={cn("hidden gap-x-4 border-b border-border/60 px-5 pb-1.5 text-micro text-muted-foreground @lg:grid", COLUMNS)} aria-hidden>
+      <SectionLabel title={title} caption={caption} action={action} className="pb-2" />
+      <div className={cn("hidden gap-x-4 border-b border-border/60 pb-1.5 text-micro text-muted-foreground @lg:grid", COLUMNS)} aria-hidden>
         <span />
         <span />
         <span className="flex flex-col gap-0.5">
@@ -111,7 +111,7 @@ function Row({ row, span, index }: { row: ChangeRow; span: number; index: number
       </span>
     </>
   );
-  const grid = cn("grid w-full items-center gap-x-4 gap-y-2 px-5 py-3 text-start", COLUMNS);
+  const grid = cn("grid w-full items-center gap-x-4 gap-y-2 py-3 text-start", COLUMNS);
   return (
     <li
       className="viz-arrive m-0 border-b border-border/40 last:border-b-0"

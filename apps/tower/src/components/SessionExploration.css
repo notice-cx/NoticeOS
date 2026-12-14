@@ -16,7 +16,7 @@
 .session-counting { color: var(--muted-foreground); font-size: .6875rem; }
 .session-counting summary { cursor: pointer; min-height: 2.75rem; padding-top: .8rem; }
 .session-counting p { max-width: 48rem; }
-.session-exit-insight { margin-top: 1rem; padding: .8rem 1rem; border-left: .2rem solid var(--journey-loss); background: color-mix(in oklab, var(--journey-loss) 7%, transparent); border-radius: 0 var(--brand-radius-panel) var(--brand-radius-panel) 0; }
+.session-exit-insight { margin-top: 1rem; padding-inline-start: 1rem; border-left: .2rem solid var(--journey-loss); }
 .session-exit-insight span { display: block; font-weight: 600; font-size: .6875rem; color: var(--journey-loss); margin-bottom: .2rem; }
 .session-change[data-trend=positive] strong { color: var(--trend-positive); }
 .session-change[data-trend=negative] strong { color: var(--trend-negative); }

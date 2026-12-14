@@ -140,12 +140,12 @@ function ClarityLead({ snapshot, aside }: { snapshot: ClaritySnapshot; aside?: R
   const value = (count: number | null) => count === null ? "Unknown" : formatInt(count);
   const observed = snapshot.collectedAt?.slice(0, 10) ?? snapshot.reportDate;
   return (
-    <section aria-labelledby={id} data-site-lead="clarity" className="overflow-hidden rounded-xl border border-border bg-card">
+    <section aria-labelledby={id} data-site-lead="clarity" className="min-w-0">
       <SectionLabel id={id} title="Session report · 72 hours"
         caption={`${snapshot.collectedAt ? "Collected" : "Reported"} ${formatCalendarDate(observed)}${snapshot.truncated ? " · Limited export" : ""}`}
-        className="border-b border-border/60 px-4 py-3">{aside}</SectionLabel>
+        className="border-b border-border/60 pb-3">{aside}</SectionLabel>
       {snapshot.page ? (
-        <div className="flex min-w-0 items-baseline gap-2 border-b border-border/60 px-4 py-2 text-xs text-muted-foreground">
+        <div className="flex min-w-0 items-baseline gap-2 border-b border-border/60 py-2 text-xs text-muted-foreground">
           <span className="shrink-0">Reported page</span>
           <a href={snapshot.page.url} className="min-w-0 wrap-anywhere underline underline-offset-4" title={snapshot.page.url}>
             {snapshot.page.url.replace(/^https?:\/\//, "")}
@@ -190,14 +190,14 @@ function TrafficLead({
     <section
       aria-labelledby={id}
       data-site-lead={source === "posthog" ? "posthog" : undefined}
-      className="overflow-hidden rounded-xl border border-border bg-card"
+      className="min-w-0"
     >
       {/* No explanation beside the title: each KPI names its own aggregate
           and its plotted method, and the chart legend names the provider. */}
       <SectionLabel
         id={id}
         title={`Traffic · last ${days} days`}
-        className="border-b border-border/60 px-4 py-3"
+        className="border-b border-border/60 pb-3"
       >
         {aside}
       </SectionLabel>
@@ -224,7 +224,7 @@ function TrafficLead({
       {/* No series anywhere in the strip, no chart: its dashes already say
           so once, and an empty 240px box would say it again. */}
       {selected ? (
-        <div className="border-t border-border/60 p-4">
+        <div className="border-t border-border/60 pt-4">
           <HeroChart rangeShown seriesLabelShown={selected.chartLabel}
             title={`${selected.chartLabel} · daily`}
             titleAside={selected.weekly ? <WeeklyChange weekly={selected.weekly} /> : null}
@@ -249,12 +249,12 @@ function RankingsLead({ snapshot, aside }: { snapshot: SearchIntelligenceSnapsho
   const { rankings } = snapshot;
   const reason = "Only the latest weekly report is kept";
   return (
-    <section aria-labelledby={id} data-site-lead="rankings" className="overflow-hidden rounded-xl border border-border bg-card">
+    <section aria-labelledby={id} data-site-lead="rankings" className="min-w-0">
       <SectionLabel
         id={id}
         title="Search position"
         caption={snapshot.observedAt ? `Weekly report · ${formatCalendarDate(snapshot.observedAt)}` : "Weekly report"}
-        className="border-b border-border/60 px-4 py-3"
+        className="border-b border-border/60 pb-3"
       >
         {aside}
       </SectionLabel>

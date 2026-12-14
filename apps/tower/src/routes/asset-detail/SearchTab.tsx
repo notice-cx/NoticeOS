@@ -66,7 +66,7 @@ export function SearchTab({
   const hero = moved ? "moves" : panel ? "panel" : hasDecisions ? "decisions" : "context";
 
   return (
-    <div id="search-evidence" className="@container flex scroll-mt-4 flex-col gap-5">
+    <div id="search-evidence" className="@container flex scroll-mt-4 flex-col gap-8">
       {data.executive ? <AnalysisEvidence snapshot={data.executive} /> : null}
       {moved ? (
         <div data-surface-hero="">
@@ -241,7 +241,7 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
 
   if (searched) {
     return (
-      <div id="search-evidence" data-search-start="numbers" className="flex scroll-mt-4 flex-col gap-3.5">
+      <div id="search-evidence" data-search-start="numbers" className="flex scroll-mt-4 flex-col gap-8">
         <div data-surface-hero>
           <PeriodSection label="Search period">
             <SearchPair
@@ -252,7 +252,7 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
             />
           </PeriodSection>
         </div>
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3" data-search-next>
+        <section className="flex flex-wrap items-center justify-between gap-3 py-2" data-search-next>
           <SectionLabel title="Tracked terms" caption="none yet" />
           <ReportSourceNext report="trackedSearch" assetTab="search" data={data} nowMs={nowMs} configuredHref={`${pathFor(id, "settings")}#tracked-panels`} />
         </section>
@@ -265,7 +265,7 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
       id="search-evidence"
       data-surface-hero
       data-search-start="none"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3"
+      className="flex flex-wrap items-center justify-between gap-3 py-2"
     >
       <EmptyState title="No search numbers yet" />
       <ReportSourceNext report="search" assetTab="search" data={data} nowMs={nowMs} />
@@ -337,7 +337,7 @@ function SearchContext({
         }
       />
 
-      <div className="grid gap-x-10 gap-y-5 rounded-xl bg-card p-5 ring-1 ring-inset ring-border @3xl:grid-cols-[minmax(12rem,1fr)_minmax(0,2.5fr)]">
+      <div className="grid gap-x-10 gap-y-5 pt-2 @3xl:grid-cols-[minmax(12rem,1fr)_minmax(0,2.5fr)]">
         {/* Ahrefs' "traffic value": the estimated visits priced as ads. The
             line under it says both halves, so it needs no hover. */}
         <div className="flex min-w-0 flex-col gap-1" {...cell("traffic-value")}>
@@ -360,11 +360,11 @@ function SearchContext({
       {/* The rankings above answer what the asset's search position is
           worth; links, AI mentions and competitors qualify that answer and
           are one press away with the rows they are drawn from. */}
-      <details className="rounded-xl bg-card ring-1 ring-inset ring-border">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center px-5 text-xs text-muted-foreground hover:text-foreground">
+      <details className="mt-3 border-t border-border">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium hover:underline focus-visible:outline-ring">
           More context · links, AI mentions, competitors
         </summary>
-        <div className="flex flex-col gap-5 px-5 pb-5">
+        <div className="flex flex-col gap-6 pt-2">
           <div className="grid gap-x-10 gap-y-6 @3xl:grid-cols-2">
             <ContextGroup title="Links" figure={links ? formatInt(links.referringDomains) : "—"} caption={links ? "linking domains point here" : "no link report"} marks={cell("linking-domains")}>
               <FunnelBars
@@ -562,20 +562,20 @@ function SearchContextRows({
   return (
     // One door, not four; the tables inside keep their own summaries, so
     // nothing about what is behind each one is hidden.
-    <details className="rounded-xl border border-border bg-card">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-xs text-muted-foreground hover:text-foreground">
+    <details className="border-t border-border">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium hover:underline focus-visible:outline-ring">
         The rows behind these numbers · {formatInt(tables.length)}{" "}
         {tables.length === 1 ? "table" : "tables"}
       </summary>
-      <div className="flex flex-col gap-1.5 px-3 pb-3">
+      <div className="divide-y divide-border/60 ps-4">
         {tables.map((table) => (
-          <details key={table.key} className="rounded-md border border-border/60">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center px-2.5 text-xs text-muted-foreground hover:text-foreground">
+          <details key={table.key}>
+            <summary className="min-h-11 cursor-pointer py-3 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-ring">
               {table.summary}
             </summary>
             {/* Its own horizontal scroller: a long anchor string must never
                 make the page scroll sideways. */}
-            <div className="overflow-x-auto px-2.5 pb-2.5">
+            <div className="overflow-x-auto pb-3">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-left text-muted-foreground">

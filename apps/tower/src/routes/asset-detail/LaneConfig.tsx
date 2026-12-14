@@ -28,7 +28,7 @@ export function LaneConfig({ lane, asset }: { lane: AssetIntegrationLane; asset:
   const open = cell.effective !== "skipped" && cell.effective !== "not-applicable"
     && (cell.effective === "needs-setup" || mapping.some(({ value }) => value === null || value === ""));
   return (
-    <details className="rounded-md border border-dashed border-border px-3 py-2" data-lane-config={cell.laneId} open={open}>
+    <details className="border-t border-border py-2" data-lane-config={cell.laneId} open={open}>
       <summary className="cursor-pointer text-xs font-medium text-foreground max-sm:flex max-sm:min-h-11 max-sm:items-center">
         {market ? "Market" : "Mapping"}
       </summary>
@@ -255,7 +255,7 @@ export function Ga4LaneConfig({ asset, config }: { asset: string; config: AssetG
 
 export function NotApplicableLanes({ lanes }: { lanes: AssetIntegrationLane[] }) {
   return (
-    <details className="w-full rounded-panel border bg-card px-4">
+    <details className="w-full border-t border-border">
       <summary className="cursor-pointer py-3 text-sm font-medium focus-visible:outline-ring">
         Why other sources don’t apply
       </summary>

@@ -81,22 +81,22 @@ export function ListPanel({
 
   return (
     <section
-      className={cn("flex flex-col rounded-panel border border-border bg-card", className)}
+      className={cn("flex min-w-0 flex-col py-2", className)}
       aria-label={regionLabel}
     >
       <SectionLabel
         title={title}
         caption={count}
         action={action ? { ...action, label: `${action.label} →` } : undefined}
-        className="px-4 pb-2 pt-3"
+        className="pb-2"
       />
 
       {rows.length === 0 ? (
-        <div className="px-4 pb-4 text-xs text-muted-foreground">
+        <div className="py-2 text-xs text-muted-foreground">
           {empty ?? "Nothing needs attention here."}
         </div>
       ) : shownGroups ? (
-        <ul className="m-0 flex list-none flex-col gap-1.5 p-2 pt-0">
+        <ul className="m-0 flex list-none flex-col gap-1.5 -mx-2 p-0">
           {shownGroups.map((group) => (
             <li key={group.key} className="m-0" data-list-group {...group.marks}>
               <h3 className="m-0 flex min-w-0 items-baseline gap-2 px-2 pb-0.5 pt-1">
@@ -112,7 +112,7 @@ export function ListPanel({
           ))}
         </ul>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-2 pt-0">{visible}</ul>
+        <ul className="m-0 flex list-none flex-col gap-0.5 -mx-2 p-0">{visible}</ul>
       )}
 
       {hiddenCount > 0 ? (
@@ -120,7 +120,7 @@ export function ListPanel({
           type="button"
           onClick={() => setShowAll((open) => !open)}
           className={cn(
-            "border-t border-border/60 px-4 py-2 text-start text-xs text-muted-foreground hover:text-foreground",
+            "border-t border-border/60 py-2 text-start text-xs text-muted-foreground hover:text-foreground",
             pillControlClass,
             "motion-safe:transition-colors",
           )}

@@ -2986,7 +2986,13 @@ test("every Sources row opens on a phone without widening the page, and long ref
   await reasons.getByLabel("Your reason", { exact: true }).fill(longId);
   await reasons.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("[data-sonner-toast]").first()).toBeVisible();
-  await integrations.getByText("Sources turned off", { exact: true }).click();
+  const turnedOff = integrations.getByText("Sources turned off", { exact: true });
+  // The Save pointer can now rest on the Undo notification, pausing its timer.
+  if (testInfo.project.name === "mobile") {
+    await page.mouse.move(0, 0);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+  }
+  await turnedOff.click();
   await expect(integrations.locator("[data-lane-reason]", { hasText: longId })).toBeVisible();
   await expect(integrations.locator("p", { hasText: longId })).toHaveCount(0);
   await assertSourcesFit(page, "after declining with a reason that names a long identifier");
@@ -3045,9 +3051,9 @@ for (const minutesAgo of [10, 40]) {
     await page.goto(`/assets/${JOURNEY_ASSET}`);
     const totals = page.getByRole("region", { name: "All-time totals" });
     await expect(totals).toBeVisible();
-    await expect(totals.locator(".bg-card")).toHaveCount(2);
+    await expect(totals.locator("[data-measure]")).toHaveCount(2);
     for (const [label, value] of [["Accounts", "1,284"], ["Leads", "312"]] as const) {
-      const card = totals.locator(".bg-card").filter({ has: page.getByText(label, { exact: true }) });
+      const card = totals.locator("[data-measure]").filter({ has: page.getByText(label, { exact: true }) });
       await expect(card).toContainText(value);
       const age = card.locator("[data-age-state]");
       await expect(age).toHaveText(minutesAgo === 40 ? "40m · stale" : "10m");

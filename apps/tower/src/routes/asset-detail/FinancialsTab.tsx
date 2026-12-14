@@ -38,7 +38,7 @@ export function FinancialsTab({ data, nowMs }: { data: AssetDetailFor<"financial
     catalog.id === "ad-network" && (cell.mapped || cell.effective === "live" || cell.effective === "degraded"))
     || history.bySource?.some(({ provider }) => provider === "mediavine");
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-8">
       {money && equation ? (
         <SiteMonth
           money={money}
@@ -113,7 +113,7 @@ function SiteMonth({
       aria-labelledby={id}
       data-surface-hero=""
       data-site-money-answer={money.booking}
-      className="@container relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-xl bg-card p-5 ring-1 ring-inset ring-border @md:p-6"
+      className="@container relative flex min-w-0 flex-col gap-5"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div className="flex min-w-0 flex-col gap-2.5">

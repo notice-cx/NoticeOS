@@ -51,7 +51,7 @@ export function StripeReport({ report, history, days, nowMs, part }: {
       <p className="m-0 text-xs text-muted-foreground">
         Subscriptions observed {formatTimestamp(latest.observedAt)}{stale ? ' · overdue' : ''}
       </p>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="Monthly recurring revenue" value={latest.mrrMinor} format={money} role="money" absent="Pricing not measured" />
         <StatTile label="Paid-plan customers" value={latest.paidCustomers} format={formatInt} absent="Pricing not measured" />
         <StatTile label="Trials" value={latest.trials} format={formatInt} />
@@ -72,7 +72,7 @@ export function StripeReport({ report, history, days, nowMs, part }: {
       </div>
       {growth ? <>
         <p className="m-0 text-xs text-muted-foreground">Subscription comparison · {formatTimestamp(growth.from)} to {formatTimestamp(growth.to)}</p>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatTile label="MRR change" value={growth.netMrrMinor} format={money} role="money" />
           <StatTile label="Customers added" value={growth.newCustomers} format={formatInt} />
           <StatTile label="Customers lost" value={growth.lostCustomers} format={formatInt} />
@@ -90,7 +90,7 @@ export function StripeReport({ report, history, days, nowMs, part }: {
       const cashMoney = (value: number) => formatMoney(minorToMajorUnits(value, source.currency), source.currency, { cents: true });
       return <div key={`${source.source}/${source.currency}`} className="flex flex-col gap-3">
         <p className="m-0 text-xs text-muted-foreground">Cash receipts · {history!.from} to {history!.to} · {measured.length} of {days} days with a breakdown</p>
-        {measured.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {measured.length ? <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-5">
           <StatTile label="Gross sales" value={total('salesMinor')} format={cashMoney} role="money" />
           <StatTile label="Refunds, net of reversals" value={total('refundsMinor')} format={cashMoney} />
           <StatTile label="Payment fees" value={total('feesMinor')} format={cashMoney} />

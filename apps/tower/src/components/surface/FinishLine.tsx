@@ -23,7 +23,7 @@ export function FinishLine({ line, age, quiet = false, className, marks }: Finis
     <Card
       kind="neutral"
       data-finish-line={quiet ? "quiet" : ""}
-      className={cn("flex min-h-20 flex-col items-center justify-center gap-1 border-dashed p-4 text-center", className)}
+      className={cn("flex min-h-20 flex-col items-center justify-center gap-1 py-4 text-center", className)}
       {...marks}
     >
       <span className="text-sm font-medium text-foreground">{line}</span>

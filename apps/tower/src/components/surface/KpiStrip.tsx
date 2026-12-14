@@ -40,12 +40,7 @@ export interface KpiStripProps {
   className?: string;
 }
 
-/**
- * One strip of KPIs with hairline dividers: the grid's own `gap-px` over a
- * border-coloured ground, which draws a hairline between cells in any
- * arrangement, including the wrapped rows a phone produces. It draws no outer
- * border; the page puts it inside the `Card` it shares with its chart.
- */
+/** Related readings align in columns. A selected reading also controls the chart. */
 export function KpiStrip({ children, columns = 6, className }: KpiStripProps) {
   // The row follows the cells actually drawn, not the `columns` asked for.
   const cells = Children.toArray(children).length;
@@ -78,7 +73,7 @@ export function KpiStrip({ children, columns = 6, className }: KpiStripProps) {
       // a class name.
       data-kpi-strip=""
       className={cn(
-        "grid gap-px bg-border/60",
+        "grid gap-x-4 gap-y-3",
         COLUMNS[columns] ?? COLUMNS[6],
         phone === "three" && PHONE_THREE,
         phone === "swipe" && PHONE_ROW,
@@ -248,8 +243,8 @@ export function Kpi({
   );
 
   const shell = cn(
-    "relative grid content-start gap-1 bg-card p-4 text-start max-sm:p-3",
-    selected && "bg-muted/40",
+    "relative grid content-start gap-1 py-2 text-start",
+    selected && "rounded-control bg-muted/40",
     className,
   );
 
@@ -268,7 +263,7 @@ export function Kpi({
   return (
     <div data-kpi={mark} data-kpi-selected={selected ? "" : undefined} aria-details={seriesChartId} {...gapMarks} className={cn(shell, interactive && "p-0 max-sm:p-0")}>
       {interactive ? <button type="button" aria-pressed={selected} onClick={onSelect}
-        className={cn("grid content-start gap-1 p-4 text-start max-sm:p-3", pillControlClass,
+        className={cn("grid content-start gap-1 rounded-control p-3 text-start", pillControlClass,
           "cursor-pointer hover:bg-muted/40 motion-safe:transition-colors")}>{body}</button> : body}
       {hasContext ? <InfoTooltip label={`About ${typeof label === "string" ? label : "this metric"}`}
         className="absolute end-1 top-1">

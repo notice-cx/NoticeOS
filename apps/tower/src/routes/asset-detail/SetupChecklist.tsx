@@ -16,13 +16,13 @@ export function SetupChecklistPanel({ setup, open = false }: { setup: SetupCheck
     <details
       id="setup"
       open={open || undefined}
-      className="scroll-mt-4 rounded-xl border border-border bg-card px-4"
+      className="scroll-mt-4 border-t border-border"
       data-setup
     >
       <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
         Data setup · <span className="tabular-nums">{setup.done} of {setup.total} done</span>
       </summary>
-      <ol className="m-0 flex list-none flex-col gap-3 p-0 pb-4" data-setup-checklist>
+      <ol className="m-0 flex list-none flex-col gap-3 p-0" data-setup-checklist>
         {setup.items.map((item) => (
           <SetupChecklistRow key={item.id} item={item} />
         ))}

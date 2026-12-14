@@ -412,7 +412,7 @@ export function HeroChart({
       <div
         data-hero-chart=""
         className={cn(
-          "flex items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground",
+          "flex items-center justify-center text-xs text-muted-foreground",
           className,
         )}
         style={{ height }}
@@ -941,7 +941,7 @@ export function HeroChart({
           {rangeShown ? "View data" : dataLabel}
         </summary>
         {dataOpen ? (
-          <div className="mt-2 max-h-72 overflow-auto rounded-md border border-border" tabIndex={0}
+          <div className="mt-2 max-h-72 overflow-auto" tabIndex={0}
             role="region" aria-label="Chart data table">
             <Table>
               <caption className="sr-only">Dated values for {shown.map((lane) => lane.name).join(", ")}</caption>

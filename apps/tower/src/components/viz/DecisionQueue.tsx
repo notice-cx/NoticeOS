@@ -103,8 +103,8 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
   const shown = open && !compact ? rows : rows.slice(0, limit);
 
   return (
-    <section aria-label={title} data-decision-queue="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      <header className="flex flex-col gap-3 px-5 pb-3 pt-4">
+    <section aria-label={title} data-decision-queue="" className={cn("@container flex min-w-0 flex-col py-2", className)}>
+      <header className="flex flex-col gap-3 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <h2 className={cn("m-0", eyebrowClass)}>{title}</h2>
@@ -157,21 +157,21 @@ export function DecisionQueue({ items, total = null, partial = false, totalNote,
       </header>
       {toolbar}
       {items.length === 0 ? (
-        <p className="m-0 border-t border-border/60 px-5 py-4 text-sm text-muted-foreground">{empty}</p>
+        <p className="m-0 border-t border-border/60 py-4 text-sm text-muted-foreground">{empty}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col border-t border-border/60 p-0">
           {shown}
         </ul>
       )}
       {compact && headerAction && count > shown.length && action ? (
-        <Link to={action.to} className="border-t border-border/60 px-5 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline">
+        <Link to={action.to} className="border-t border-border/60 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:underline">
           {action.label}
         </Link>
       ) : !compact && rows.length > limit ? (
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="border-t border-border/60 px-5 py-2.5 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="border-t border-border/60 py-2.5 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           {open ? "Show fewer" : `Show ${formatInt(rows.length - limit)} more`}
         </button>
@@ -194,7 +194,7 @@ export function QueueRow({ item, index, compact = false }: { item: QueueItem; in
   return (
     <li
       data-queue-item={item.id}
-      className="viz-arrive group grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-border/40 px-5 py-2.5 last:border-b-0 hover:bg-muted/30 focus-within:bg-muted/30 @lg:grid-cols-[auto_minmax(0,1fr)_auto]"
+      className="viz-arrive group grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-b border-border/40 py-2.5 last:border-b-0 hover:bg-muted/30 focus-within:bg-muted/30 @lg:grid-cols-[auto_minmax(0,1fr)_auto]"
       style={{ ["--viz-i" as string]: index }}
     >
       {/* Precise's mark for a task waiting for you; the line under the title

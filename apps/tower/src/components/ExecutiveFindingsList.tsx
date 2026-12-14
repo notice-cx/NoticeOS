@@ -257,7 +257,7 @@ export function ExecutiveFindingsList({
         />
       )}
       {showDismissed && dismissedItems.length > 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-3">
+        <div className="border-t border-border py-3">
           <h3 className="text-sm font-semibold text-foreground">
             Dismissed findings
           </h3>
@@ -281,8 +281,8 @@ export function ExecutiveFindingsList({
         items={snapshot.suppressedItems}
         shown={snapshot.items.length}
       />
-      <details className="rounded-lg border border-dashed border-border p-3">
-        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+      <details className="border-t border-border py-3">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground max-sm:py-3.5">
           How these findings are produced
         </summary>
         <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-muted-foreground">
@@ -309,7 +309,7 @@ function SuppressedFindings({
   return (
     <details
       data-suppressed-findings
-      className="rounded-lg border border-dashed border-border p-3"
+      className="border-t border-border py-3"
     >
       <summary className="cursor-pointer text-xs font-medium text-muted-foreground max-sm:py-3.5">
         <span className="tabular-nums font-semibold text-foreground">

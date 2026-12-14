@@ -68,11 +68,7 @@ export function SerpPanelBoard({
     <section
       data-serp-panel
       className={cn(
-        "@container min-w-0 rounded-panel border border-border bg-background/40 p-4",
-        failedCalls > 0 &&
-          (settledDegradation
-            ? "border-warn/35 bg-warn/5"
-            : "border-warn/65 bg-warn/10"),
+        "@container min-w-0 py-3",
         className,
       )}
       data-serp-panel-degradation={

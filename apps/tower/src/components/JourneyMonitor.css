@@ -237,10 +237,7 @@
 }
 
 .journey-chart {
-  padding: 20px 18px 15px;
-  border: 1px solid var(--border);
-  border-radius: var(--brand-radius-panel);
-  background: var(--card);
+  padding-block: 1rem;
 }
 
 .journey-chart-heading {
@@ -448,7 +445,6 @@
 .journey-baseline-plot i { display: block; height: 100%; background: linear-gradient(90deg,var(--journey-continuation),var(--journey-continuation-end)); box-shadow: inset 0 1px 0 var(--surface-highlight); transition: width .55s cubic-bezier(.22,1,.36,1); }
 .journey-baseline[data-available=false] .journey-baseline-plot { background: repeating-linear-gradient(135deg,var(--viz-track),var(--viz-track) 4px,var(--border) 4px,var(--border) 5px); }
 .journey-baseline-note { margin: 0 6px 18px; font-size: .6875rem !important; }
-.journey-kpi-visitors { background: color-mix(in oklab,var(--journey-continuation) 7%,var(--card)); }
 .journey-kpi-visitors .journey-kpi-number { color: var(--journey-continuation); }
 .journey-kpi-label svg { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
 .journey-kpi-basis { display: block; margin-top: 5px; font-size: .625rem; color: var(--muted-foreground); }
@@ -761,10 +757,8 @@
 }
 
 .journey-editor {
-  padding: 18px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--brand-radius-panel);
+  padding-block: 18px;
+  border-top: 1px solid var(--border);
   margin-top: 13px;
 }
 
@@ -887,10 +881,7 @@
 
 .journey-kpi {
   min-width: 0;
-  padding: 15px;
-  border-radius: var(--brand-radius-panel);
-  border: 1px solid var(--border);
-  background: var(--card);
+  padding-block: 12px;
 }
 
 .journey-kpi-label {
@@ -898,22 +889,6 @@
   font-size: .6875rem;
   color: var(--muted-foreground);
   margin-bottom: 10px;
-}
-
-.journey-kpi-outcome {
-  background: var(--journey-outcome-soft);
-}
-
-.journey-kpi-loss {
-  background: var(--journey-loss-soft);
-}
-
-.journey-kpi-change[data-trend=positive] {
-  background: color-mix(in oklab,var(--trend-positive) 5%,var(--card));
-}
-
-.journey-kpi-change[data-trend=negative] {
-  background: color-mix(in oklab,var(--trend-negative) 5%,var(--card));
 }
 
 .journey-kpi .journey-summary-rate strong {
@@ -1048,10 +1023,6 @@
     font-size: .6875rem;
   }
 
-  .journey-chart {
-    padding: 15px 10px 12px;
-  }
-
   .journey-step {
     grid-template-columns: minmax(0,1fr) max-content;
     gap: 4px 10px;
@@ -1118,10 +1089,6 @@
     overflow-wrap: anywhere;
   }
 
-  .journey-editor {
-    padding: 13px;
-  }
-
   .journey-editor-fields {
     grid-template-columns: 1fr;
   }
@@ -1171,10 +1138,6 @@
 
   .journey-data-table td:first-child {
     overflow-wrap: anywhere;
-  }
-
-  .journey-kpi {
-    padding: 12px;
   }
 
   .journey-kpi-label {

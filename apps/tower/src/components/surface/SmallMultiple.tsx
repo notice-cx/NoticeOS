@@ -22,11 +22,7 @@ export interface SmallMultipleStripProps {
   className?: string;
 }
 
-/**
- * A row of comparable measures in one bordered strip; the cells are
- * hairlines. Unlike `KpiStrip` it carries its own border, because it stands
- * under a section eyebrow rather than fusing to a chart.
- */
+/** Align related measures in columns with space for their trends. */
 export function SmallMultipleStrip({
   children,
   columns = 5,
@@ -35,7 +31,7 @@ export function SmallMultipleStrip({
   return (
     <div
       className={cn(
-        "grid gap-px overflow-hidden rounded-xl border border-border bg-border/60",
+        "grid gap-x-5 gap-y-4",
         COLUMNS[columns] ?? COLUMNS[5],
         className,
       )}
@@ -82,7 +78,7 @@ export function SmallMultiple({
   className,
 }: SmallMultipleProps) {
   return (
-    <div className={cn("grid content-start gap-1 bg-card p-4", className)}>
+    <div data-measure="" className={cn("grid min-w-0 content-start gap-1 py-1", className)}>
       <span className={eyebrowClass}>
         {label}
       </span>

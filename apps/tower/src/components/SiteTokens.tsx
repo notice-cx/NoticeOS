@@ -97,13 +97,13 @@ export function SiteTokens({ provider, sites, statusOf, remaining, cap, onSave, 
       {sites.length === 0 ? (
         <p className="text-sm text-muted-foreground">No products yet</p>
       ) : (
-        <ul aria-labelledby={headingId} className="overflow-hidden rounded-xl border border-border">
+        <ul aria-labelledby={headingId}>
           {sites.map((site) => {
             const row = rows[site.id] ?? { state: "idle" };
             const status = site.held ? statusOf(site.id) : null;
             const inputId = `${headingId}-${site.id}`;
             return (
-              <li key={site.id} className="flex flex-col gap-2 border-t border-border px-4 py-3 first:border-t-0" data-site-token-row={site.id}>
+              <li key={site.id} className="flex flex-col gap-2 border-t border-border py-3 first:border-t-0" data-site-token-row={site.id}>
                 <div className="flex min-h-7 items-center gap-3">
                   <PropertyFavicon domain={site.domain ?? site.id} icons={iconsOf(site.id)} displayName={site.label} />
                   <label htmlFor={inputId} className="min-w-0 flex-1 wrap-anywhere font-medium">{site.label}</label>

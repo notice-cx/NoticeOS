@@ -65,7 +65,7 @@ export function SearchPair({
         }
         action={action}
       />
-      <div className="grid min-w-0 gap-3.5 @4xl:grid-cols-2">
+      <div className="grid min-w-0 gap-6 @4xl:grid-cols-2">
         <TrendPanel
           title="Clicks"
           trends={searchTrends(performance.webSearchClicks)}
@@ -201,7 +201,7 @@ export function TrendPanel({
 
   return (
     <article
-      className="min-w-0 rounded-xl border border-border bg-card p-4"
+      className="min-w-0 border-t border-border/60 pt-3"
       data-growth-chart={title}
     >
       <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">

@@ -40,7 +40,7 @@ export interface SectionLabelProps {
 }
 
 /**
- * The desk's one section heading: Precise's 14px semibold title in Text, sentence case, one quiet
+ * The shared section heading uses a sentence case title, one quiet
  * caption saying what the section is, and a link at the right that takes the
  * question elsewhere. `ListPanel` composes it as its header.
  */
@@ -54,7 +54,7 @@ export function SectionLabel({
 }: SectionLabelProps) {
   return (
     <div className={cn("flex flex-wrap items-baseline gap-x-2.5 gap-y-1", className)}>
-      <h2 id={id} className={cn("m-0", eyebrowClass)}>
+      <h2 id={id} className="m-0 text-base font-semibold tracking-tight text-foreground">
         {title}
       </h2>
       {caption ? (

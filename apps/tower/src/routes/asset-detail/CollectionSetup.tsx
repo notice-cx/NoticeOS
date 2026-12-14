@@ -175,9 +175,9 @@ export function CardTotalsCard({ asset, stored }: { asset: string; stored: JsonV
     <Panel title="Card totals" count={current.length > 0 ? String(current.length) : undefined}>
       {current.length > 0 ? (
         <div className="flex flex-col gap-2">
-          <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+          <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">
             {current.map((card) => (
-              <li key={card.metric} className="inline-flex items-baseline gap-2 rounded-md border border-border px-2.5 py-1.5 text-sm">
+              <li key={card.metric} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm wrap-anywhere">
                 <span className="font-medium">{card.label}</span>
                 <code className="font-mono text-xs text-muted-foreground">{card.metric}</code>
               </li>

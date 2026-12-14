@@ -77,8 +77,8 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
   const warnings = items.length - errors;
 
   return (
-    <section id={id} tabIndex={tabIndex} aria-label={title} data-incident-list="" className={cn("flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pb-3 pt-4">
+    <section id={id} tabIndex={tabIndex} aria-label={title} data-incident-list="" className={cn("flex min-w-0 flex-col py-2", className)}>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className={cn("m-0 whitespace-nowrap", eyebrowClass)}>{title}</h2>
           {items.length > 0 ? (
@@ -95,7 +95,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
         ) : null}
       </header>
       {items.length === 0 ? (
-        <p className="m-0 border-t border-border/60 px-5 py-4 text-sm text-muted-foreground">{empty}</p>
+        <p className="m-0 border-t border-border/60 py-4 text-sm text-muted-foreground">{empty}</p>
       ) : compact ? (
         <>
           <ul className="m-0 list-none border-t border-border/60 p-0">
@@ -103,7 +103,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
               <IncidentRow key={row.key} incident={row} nowMs={nowMs} quiet={false} fresh={incidentGroup(row, nowMs, marker) === "new"} index={index} compact />
             ))}
           </ul>
-          {items.length > 3 ? <p className="m-0 border-t border-border/60 px-5 py-2.5 text-xs text-muted-foreground">Showing 3 of {formatInt(items.length)} problems</p> : null}
+          {items.length > 3 ? <p className="m-0 border-t border-border/60 py-2.5 text-xs text-muted-foreground">Showing 3 of {formatInt(items.length)} problems</p> : null}
         </>
       ) : (
         groups.map(({ group, rows }) => {
@@ -116,7 +116,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
                   type="button"
                   aria-expanded={!folded}
                   onClick={() => setShowOld((value) => !value)}
-                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 px-5 py-2.5 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 py-2.5 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 self-center motion-safe:transition-transform", !folded && "rotate-90")} />
                   <span className="whitespace-nowrap font-medium">
@@ -125,7 +125,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
                   {folded ? <span className="col-start-2">{rows.map((row) => `${row.title} on ${row.site}`).join(" · ")}</span> : null}
                 </button>
               ) : (
-                <h3 className="m-0 px-5 pb-1 pt-2.5 text-micro font-medium text-muted-foreground">{GROUP_TITLE[group]}</h3>
+                <h3 className="m-0 pb-1 pt-2.5 text-micro font-medium text-muted-foreground">{GROUP_TITLE[group]}</h3>
               )}
               {folded ? null : (
                 <ul className="m-0 list-none p-0">
@@ -163,7 +163,7 @@ function IncidentRow({ incident, nowMs, quiet, fresh, index, compact = false }: 
       </span>
     </>
   );
-  const row = "relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-5 py-2.5";
+  const row = "relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 ps-3 py-2.5";
   return (
     <li data-incident={incident.key} data-state={incident.severity} className="viz-arrive @container" style={{ ["--viz-i" as string]: index }}>
       {incident.to ? (

@@ -61,7 +61,7 @@ export function ActivityTab({
   onSeedDone: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-6">
       <TimelineSection data={data} nowMs={nowMs} seed={seed} onSeedDone={onSeedDone} />
       {/* The weekly panel review's obligation: an overdue badge on the Wall
           means "open this page and act", and the page must name what is owed.
@@ -72,7 +72,7 @@ export function ActivityTab({
         review={data.panelReview}
         latestPanelDate={data.latestPanelDate}
         nowMs={nowMs}
-        className="px-1"
+        className="px-0"
       />
       <ReclamationSection reclamation={data.reclamation} />
       {/* No "about this history": the timeline's own Record action says it is
@@ -238,7 +238,7 @@ function TimelineSection({
       {/* `#timeline` is a live deep link: an alert's change chip points at it,
           and `HASH_TAB` brings the page to this tab to land on it. */}
       <Hero id="timeline">
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-6">
           {writable || items.length > 0 || data.annotations.olderCount > 0 ? <ListPanel
             title="Timeline"
             action={writable ? {
@@ -290,8 +290,8 @@ function ActivityPicture({ data, nowMs }: { data: AssetDetailFor<"activity">; no
   if (events.length < 2) return null;
   const lanes = ACTIVITY_LANES.filter((lane) => events.some((event) => event.lane === lane.id));
   return (
-    <details open={events.length > 2} className="rounded-panel bg-card px-5 py-4 ring-1 ring-inset ring-border">
-      <summary className="cursor-pointer rounded-control py-2 text-sm font-medium focus-visible:outline-ring">Changes over the last {ACTIVITY_WINDOW_DAYS} days</summary>
+    <details open={events.length > 2} className="border-t border-border">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium focus-visible:outline-ring">Changes over the last {ACTIVITY_WINDOW_DAYS} days</summary>
       <EventTimeline
         lanes={lanes}
         events={events}

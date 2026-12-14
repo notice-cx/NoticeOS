@@ -39,7 +39,7 @@ export function TasksTab({ data }: { data: AssetDetailFor<"tasks"> }) {
   const moreDecisions = waiting > Math.min(4, spoke?.waiting?.length ?? 0);
   if (work && spoke === null) {
     return (
-      <section id="tasks" aria-label="Tasks" className="flex scroll-mt-4 flex-col items-start gap-3 rounded-panel bg-card p-5 ring-1 ring-inset ring-border" data-tasks-unwired="">
+      <section id="tasks" aria-label="Tasks" className="flex scroll-mt-4 flex-col items-start gap-6" data-tasks-unwired="">
         <p className="m-0 text-sm font-medium">No task project for this product</p>
         <Button asChild size="sm" variant="outline">
           <Link to={TASK_SOURCES_PATH}>Add a task project</Link>
@@ -48,7 +48,7 @@ export function TasksTab({ data }: { data: AssetDetailFor<"tasks"> }) {
     );
   }
   return (
-    <section id="tasks" aria-label="Tasks" className="flex scroll-mt-4 flex-col items-start gap-3 rounded-panel bg-card p-5 ring-1 ring-inset ring-border" data-asset-tasks="">
+    <section id="tasks" aria-label="Tasks" className="flex scroll-mt-4 flex-col items-start gap-6" data-asset-tasks="">
       {/* Open excludes work in progress. It cannot total the groups below. */}
       {isError || spoke?.ok === false ? <p className="m-0 text-sm text-warn">{open === null ? "Tasks couldn’t load" : "Showing the last available tasks"}</p>
         : !work ? <p className="m-0 text-sm text-muted-foreground">Loading tasks…</p>
@@ -58,9 +58,9 @@ export function TasksTab({ data }: { data: AssetDetailFor<"tasks"> }) {
         const unique = (rows ?? []).filter(row => !seen.has(row.id) && seen.add(row.id)).slice(0, 4);
         return unique.length > 0 ? <div key={label} className="w-full">
           <h2 className="mb-1 text-base font-semibold tracking-tight">{label}</h2>
-          <ul className="divide-y divide-border">
+          <ul className="-mx-2 divide-y divide-border">
             {unique.map(row => <li key={row.id}>
-              <Link to={toTask(row.id)} className="flex min-h-12 items-center gap-3 rounded-control py-3 pe-3 ps-2 text-sm font-medium outline-none hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-ring">
+              <Link to={toTask(row.id)} className="flex min-h-12 items-center gap-3 rounded-control px-2 py-3 text-sm font-medium outline-none hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="min-w-0 flex-1 wrap-anywhere">{row.choices?.question || row.title}</span>
                 <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               </Link>

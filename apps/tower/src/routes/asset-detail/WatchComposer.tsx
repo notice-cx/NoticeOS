@@ -235,7 +235,7 @@ export function WatchComposer({
 
   return (
     <form
-      className="mb-3 flex flex-col gap-2.5 rounded-lg border border-border bg-background/40 p-3"
+      className="mb-3 flex flex-col gap-2.5 border-y border-border py-3"
       aria-label="Register an outcome check"
       onSubmit={(event) => {
         event.preventDefault();
