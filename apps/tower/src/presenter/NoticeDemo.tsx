@@ -1,0 +1,261 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, CirclePause, Clock3, Play, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { dismissBootSplash } from "@/lib/boot-splash";
+import trail from "../trail.webp";
+import pinwell from "../pinwell.webp";
+
+type Product = { id: string; name: string; prefix: string };
+type Snapshot = {
+  visitor?: boolean; revision: string; assets: Product[];
+  stage: "ask" | "held" | "running" | "early" | "complete";
+  result: null | { total: number; days: number; change: number; target: number; verdict: "early" | "met" | "missed" };
+  fixed: boolean; allowed: boolean; paused: boolean; pinwellPaused: boolean;
+  pinwellTask: string | null; trailTask: string | null; model: string | null;
+  working: string | null; issue: string | null; receipt: unknown;
+};
+type Work = { id: string; title: string; description: string; status: string; acceptance: string; comments: string[] };
+type Screen = "today" | "products" | "activity" | "trail" | "pinwell";
+const prefix = "/demo/data/p/";
+const isPresenter = /^\/demo\/present(?:\/|$)/u.test(location.pathname);
+const base = isPresenter ? "/demo/present" : "/demo";
+const paths = { today: "", products: "/products", activity: "/activity", trail: "/products/trail-notes", pinwell: "/products/pinwell" };
+function screen(): Screen {
+  return (Object.keys(paths) as Screen[]).find(key => base + paths[key] === location.pathname) ?? "today";
+}
+const read = async (path: string, init?: RequestInit) => {
+  const result = await fetch(path, { ...init, cache: "no-store", redirect: "error" });
+  if (!result.ok) throw new Error(result.status === 409 ? "This decision changed. Review the latest version." :
+    result.status === 403 ? "Open the private presenter link from the launcher." : "Demo unavailable. Try again.");
+  return result.json();
+};
+const number = (value: number) => value.toLocaleString("en-US");
+
+function Handoff({ id, revision }: { id: string; revision: string }) {
+  const [task, setTask] = useState<Work>();
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    const c = new AbortController();
+    void read(prefix + "task/" + id, { signal: c.signal }).then((work: Work) => {
+      if (!c.signal.aborted) { setTask(work); fail(false); }
+    }).catch(() => { if (!c.signal.aborted) fail(true); });
+    return () => c.abort();
+  }, [id, revision]);
+  return <details className="nd-record">
+    <summary>Ntasks · {id} <span>{failed ? "Unavailable" : task?.status === "closed" ? "Complete" : "View task"}</span></summary>
+    {failed ? <p>Couldn’t read this task. Reload to try again.</p> : task?.id === id ? <>
+      <h3>{task.title}</h3><p>{task.description}</p><p>{task.acceptance}</p>
+      {task.comments.map((c, i) => <p key={i}>{c}</p>)}
+    </> : <p>Opening Ntasks…</p>}
+  </details>;
+}
+
+function PageLink({ path, children }: { path: string; children: ReactNode }) {
+  return <a target="_blank" rel="noreferrer" href={prefix + "example/" + path}>{children}<ArrowUpRight size={15} /></a>;
+}
+
+export function NoticeDemo() {
+  const [s, set] = useState<Snapshot>();
+  const [view, show] = useState<Screen>(screen);
+  const [pending, wait] = useState(false);
+  const [readError, warnRead] = useState("");
+  const [error, warn] = useState("");
+  const [reset, confirm] = useState(false);
+  const serial = useRef(0);
+  const load = useCallback(async () => {
+    const n = ++serial.current;
+    try {
+      const data = await read(isPresenter ? prefix + "state" : "/demo/data/public");
+      if (n === serial.current) { set(data); warnRead(""); }
+    } catch (cause) { if (n === serial.current && cause instanceof Error) warnRead(cause.message); }
+  }, []);
+  useEffect(() => {
+    document.title = ({ today: "Today", trail: "Trail Notes", pinwell: "Pinwell", products: "Products", activity: "Activity" })[view] + " · Notice";
+  }, [view]);
+  useEffect(() => {
+    const back = () => { confirm(false); show(screen()); };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+  useEffect(() => {
+    dismissBootSplash();
+    const key = new URLSearchParams(location.hash.slice(1)).get("key");
+    if (key && isPresenter) {
+      history.replaceState(null, "", location.pathname);
+      void read(prefix + "session", { method: "POST", headers: { "x-notice-demo": key } }).then(load).catch(e => warn(e.message));
+    } else void load();
+    const refresh = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [load]);
+  useEffect(() => {
+    if (!s?.working || pending) return;
+    let ended = false;
+    let tick: number;
+    async function refreshWork() {
+      await load();
+      if (!ended) tick = window.setTimeout(refreshWork, 600);
+    }
+    tick = window.setTimeout(refreshWork, 600);
+    return () => { ended = true; clearTimeout(tick); };
+  }, [load, pending, s?.working]);
+  function go(to: Screen) {
+    if (screen() !== to) history.pushState(null, "", base + paths[to]);
+    confirm(false); show(to);
+    window.scrollTo({ top: 0 });
+  }
+  async function act(command: string) {
+    if (pending || !s) return;
+    ++serial.current;
+    wait(true); warn("");
+    try {
+      const data = await read(prefix + "act", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ command, revision: s.revision }) });
+      ++serial.current;
+      set(data); warnRead("");
+      if (command === "reset") go("today");
+    } catch (cause) {
+      warn(cause instanceof Error ? cause.message : "Action failed.");
+      await load();
+    } finally { wait(false); }
+  }
+  const message = (readError || error) && <p className="nd-error" role="alert">{readError || error} <a href={location.pathname}>Reload</a></p>;
+  if (!s) return <main className="nd">{message || <p>Opening Notice…</p>}</main>;
+  const { stage, result, working, paused, fixed, pinwellPaused } = s;
+  const disabled = !!working || pending || !!s.receipt;
+  const button = (command: string, label: string, secondary = false, blocked = disabled) =>
+    <Button variant={secondary ? "outline" : "default"} disabled={blocked} onClick={() => void act(command)}>{label}</Button>;
+  const here = view === "trail" || view === "pinwell";
+  const change = result && (result.change > 0 ? "+" : "") + result.change + "%";
+  const outcome = stage === "complete";
+  const under = result?.verdict === "missed";
+  const ask = stage === "ask";
+  const first = ask ? "Move the map above the directions?" : stage === "held" ? "The map change is on hold" :
+    stage === "running" ? "The map is above the directions" : stage === "early" ? "Visits are up. Give it three more weeks." :
+    under ? "Visits rose " + result?.change + "%, short of the 10% goal" : "Visits reached the goal";
+  const why = ask ? "Visits fell from 8,000 to 6,000 after the redesign. Try the old layout for 28 days to see if visits recover to 6,600." :
+    stage === "held" ? "Hikers still see directions first. No change has been made." :
+    stage === "running" ? "Hikers now see the route before they read the directions. Notice will compare the next 28 days with the previous 6,000 visits." :
+    stage === "early" ? "The first week brought " + number(result!.total) + " visits, " + change + " against the previous weekly average. It’s too early to judge." :
+    "The test ended with " + number(result!.total) + " visits. " + (under ?
+      "That’s " + number(result!.target - result!.total) + " short of the goal. Check which routes lost visitors before expanding." :
+      "Check similar routes before expanding. The map alone may not explain the difference.");
+  const controls = !isPresenter ? null : ask ? <>
+    {button("approve", "Approve 28-day test", false, disabled || paused)}
+    {button("hold", "Hold off", true)}
+  </> : stage === "held" ? button("reconsider", "Review again", true) : outcome ? null :
+    button(stage === "running" ? "week" : "finish", stage === "running" ? "Load day 7" : "Load day 28", false, disabled || paused);
+  const trailWork = s.trailTask && <Handoff id={s.trailTask} revision={s.revision} />;
+  const pinWork = s.pinwellTask && <Handoff id={s.pinwellTask} revision={s.revision} />;
+  const links = isPresenter && <div className="nd-actions">
+    <PageLink path="trail">Open Trail Notes</PageLink>
+    {stage !== "ask" && stage !== "held" && <PageLink path="trail-before">Previous layout</PageLink>}
+  </div>;
+  const story = <section className="nd-story">
+    <img src={trail} alt="" />
+    <div className="nd-story-copy">
+      <div className="nd-mark"><span>{ask ? "Your decision" : stage === "held" ? "On hold" : outcome ? "28-day result" : stage === "early" ? "Day 7" : "Test started"}</span> Trail Notes</div>
+      <h2>{first}</h2><p>{why}</p>
+      {result && <p>Sample visits · Day {result.days} of 28</p>}
+      <div className="nd-actions">{controls}
+        {view !== "trail" && <button onClick={() => go("trail")}>{ask ? "See why" : "View details"}<ChevronRight /></button>}
+      </div>
+      {working === "approve" && <p role="status">Creating the task and checking the trail page…</p>}
+    </div>
+  </section>;
+  const repair = <section className="nd-repair">
+    <div className="nd-mark"><span>{fixed ? "Verified" : "Help center"}</span> Pinwell</div>
+    <h2>{fixed ? "The browser guide opens again" : "Fix a broken help link?"}</h2>
+    <p>{fixed ? "The agent replaced the missing link and opened the correct guide. The signup test stayed untouched." :
+      "Researchers get a missing page when they try to learn how to save a paper. Allow the agent to change this link once. The signup form stays as it is."}</p>
+    {isPresenter && <>
+      <div className="nd-actions">
+        {!fixed && !s.model && <span>Local agent unavailable. No repair can run.</span>}
+        {!fixed && s.model && !s.allowed && button("repair", "Allow one repair", false, disabled || paused || pinwellPaused)}
+        {s.allowed && button("revoke", "Withdraw permission", true, pending)}
+        {!fixed && button(pinwellPaused ? "resumePinwell" : "pausePinwell", pinwellPaused ? "Resume Pinwell" : "Pause Pinwell", true, pending)}
+      </div>
+      {working === "repair" && <p role="status">{fixed ? "Recording the repair in Ntasks…" : "The agent is checking the available guides…"}</p>}
+      <div className="nd-actions"><PageLink path="pinwell">Open Pinwell help</PageLink>
+        {fixed && <PageLink path="pinwell-before">Original broken link</PageLink>}
+      </div>
+      {pinWork}
+    </>}
+  </section>;
+  const portfolio = [
+    { to: "trail", photo: trail, name: "Trail Notes", note: "Hiking routes",
+      status: ask ? "Needs your decision" : stage === "held" ? "On hold" : outcome ? "Result ready" : "Measuring visits" },
+    { to: "pinwell", photo: pinwell, name: "Pinwell", note: "Research library",
+      status: fixed ? "Help link fixed" : working === "repair" ? "Repairing help link" : "Watching signups" },
+  ] as const;
+  const rows = portfolio.map(({to, name, note, photo, status}) =>
+    <button className="nd-row" key={to} aria-label={name + " · " + status} onClick={() => go(to)}>
+      <img src={photo} alt="" /><span><strong>{name}</strong><small>{note}</small></span>
+      <span className="nd-status">{status}</span><ChevronRight size={18} />
+    </button>);
+  const waiting = <section className="nd-story"><img src={pinwell} alt="" />
+    <div className="nd-story-copy">
+      <div className="nd-mark"><Clock3 size={16}/> Watching signups</div>
+      <h2>Give the shorter signup form more time</h2>
+      <p>Researchers have used the new form for just one week. Changing it again now would make the result harder to interpret. Notice will check after four weeks.</p>
+    </div>
+  </section>;
+  const tabs = [["today", "Today"], ["products", "Products"], ["activity", "Activity"]] as const;
+  return <div className="nd">
+    <header><div className="nd-bar">
+      <button className="nd-logo" aria-label="Notice home" onClick={() => go("today")} />
+      <nav aria-label="Workspace">{tabs.map(([key, name]) =>
+        <button key={key} aria-current={(here ? "products" : view) === key ? "page" : undefined} onClick={() => go(key)}>{name}</button>)}
+      </nav>
+      <span className="nd-flag">{isPresenter ? "Demo · Presenter" : "Demo · Read only"}</span>
+    </div></header>
+    <main>
+      <div className="nd-title">
+        <h1>{here ? <><button onClick={() => go("products")} aria-label="Back to products"><ArrowLeft /></button>
+          {view === "trail" ? "Trail Notes" : "Pinwell"}</> : tabs.find(([key]) => key === view)?.[1]}</h1>
+        {isPresenter && <button className="nd-pause" disabled={pending} onClick={() => void act(paused ? "resume" : "pause")}>
+          {paused ? <Play size={16}/> : <CirclePause size={16}/>}{paused ? "Resume agents" : "Pause agents"}</button>}
+      </div>
+      {message}
+      {paused && <p className="nd-error" role="status">All agents are paused.</p>}
+      {s.issue && <div className="nd-error" role="status">{s.issue} {!!s.receipt && button("sync", "Retry Ntasks", true, !!working || paused || pending)}</div>}
+      {view === "today" && <>
+        {story}
+        <h3>Your products</h3>{rows}
+        <button className="nd-all" onClick={() => go("products")}>All {s.assets.length} products <ArrowRight size={16}/></button>
+      </>}
+      {view === "products" && <>{rows}{s.assets.filter(a => !["pw","tn"].includes(a.prefix)).map(a =>
+        <div key={a.id} className="nd-row"><span className="nd-initial">{a.name[0]}</span><strong>{a.name}</strong><span className="nd-status">No decisions</span></div>)}</>}
+      {view === "trail" && <>
+        {story}
+        <section className="nd-repair">
+          <h3>Why the map?</h3>
+          <p>After the redesign, hikers have to scroll past directions to see the route. Visits fell by a quarter over 28 days. The timing suggests a possible cause, but it doesn’t prove one.</p>
+          <p>Holding off keeps directions first. Approval changes only the example trail page. The goal is 600 more visits over 28 days.</p>
+          {links}
+          {trailWork}
+        </section>
+      </>}
+      {view === "pinwell" && <>{waiting}{repair}</>}
+      {view === "activity" && <>
+        <section className="nd-repair"><h2>Trail Notes</h2><p>{first}</p>{trailWork}
+          <button className="nd-all" onClick={() => go("trail")}>Review Trail Notes <ArrowRight size={16}/></button>
+        </section>
+        <section className="nd-repair"><h2>Pinwell</h2>
+          <p>{fixed ? <><Check size={16}/> Help link verified</> : working === "repair" ? "Checking the browser guide…" :
+            pinwellPaused ? "Agent paused" : "Waiting for four weeks of signup data."}</p>
+          {s.model && <p>Local agent · {s.model}</p>}{pinWork}
+          <button className="nd-all" onClick={() => go("pinwell")}>Review Pinwell <ArrowRight size={16}/></button>
+        </section>
+      </>}
+      <footer>
+        <span>Notice demo · Sample data</span>
+        {isPresenter && (reset ? <div className="nd-actions">
+          <span>Clear presenter changes and tasks?</span>
+          {button("reset", "Reset now", true, !!working || pending)}
+          <button onClick={() => confirm(false)}>Cancel</button>
+        </div> : <button disabled={!!working || pending} onClick={() => confirm(true)}><RotateCcw size={14}/> Reset demo</button>)}
+      </footer>
+    </main>
+  </div>;
+}

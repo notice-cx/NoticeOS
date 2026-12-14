@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { rehearsal, Conflict } from './presenter/session.mjs';
+import { evaluate, visits } from './presenter/observations.mjs';
+
+function fixture(t, choose, overrides = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'notice-repair-'));
+  const tasks = [], outcomes = [];
+  let idle;
+  const workspace = {
+    assets: [], close() {},
+    async start(prefix) { tasks.push(prefix); return prefix + '-test'; },
+    async record(...args) { outcomes.push(args); },
+    ...overrides,
+  };
+  const session = rehearsal(root, workspace, choose ? { name: 'test', choose } : null, state => {
+    if (!state.working) idle?.();
+  });
+  t.after(async () => { await session.close(); rmSync(root, { recursive: true, force: true }); });
+  const command = action => session.act(action, session.state.revision);
+  return {
+    ...session, root, tasks, outcomes, command,
+    run(action) {
+      return new Promise(resolve => { idle = resolve; command(action); });
+    },
+    read(file) { return readFileSync(join(root, file + '.html'), 'utf8'); },
+  };
+}
+
+test('insufficient evidence cannot trigger a rollout or turn a week into a result', () => {
+  for (const sample of [[], visits.slice(1), Array(28), [-1, ...visits.slice(1)]]) {
+    assert.throws(() => evaluate(sample));
+  }
+  assert.equal(evaluate(Array(7).fill(900)).verdict, 'early');
+  assert.equal(evaluate(visits).verdict, 'missed');
+  assert.equal(evaluate(Array(28).fill(240)).verdict, 'met');
+});
+
+test('permission is one action on the original product only', async t => {
+  const a = fixture(t, () => 'capture'), b = fixture(t);
+  const original = a.read('pinwell');
+  assert.equal(b.state.model, null);
+  assert.throws(() => b.command('repair'), Conflict);
+  assert.throws(() => a.command('billing'), Conflict);
+  assert.throws(() => a.command('finish'), Conflict);
+  const revision = a.state.revision;
+  a.command('hold');
+  assert.throws(() => a.command('approve'), Conflict);
+  a.command('reconsider');
+  assert.throws(() => a.act('approve', revision), Conflict);
+  assert.equal(a.read('trail'), a.read('trail-before'));
+  assert.equal(a.read('pinwell'), original);
+  await a.run('repair');
+  assert.equal(a.read('pinwell'), original.replace('/old-guide', '/guide/capture'));
+  assert.equal(a.read('pinwell-before'), original);
+  assert.equal(b.read('pinwell'), original);
+  assert.equal(b.outcomes.length, 0);
+  assert.throws(() => a.command('repair'), Conflict);
+  assert.equal(a.outcomes.length, 1);
+});
+
+for (const action of ['pause', 'pausePinwell', 'revoke']) {
+  test(action + ' invalidates even an uncooperative in-flight agent across resume and retry', async t => {
+    const started = Promise.withResolvers(), late = Promise.withResolvers();
+    const a = fixture(t, () => { started.resolve(); return late.promise; });
+    const running = a.run('repair');
+    await started.promise;
+    const revision = a.state.revision;
+    try {
+      a.command(action);
+      if (action !== 'revoke') {
+        a.command(action === 'pause' ? 'resume' : 'resumePinwell');
+      }
+    } finally {
+      late.resolve('capture');
+    }
+    await running;
+    assert.equal(a.read('pinwell'), a.read('pinwell-before'));
+    assert.equal(a.outcomes.length, 0);
+    assert.equal(a.state.allowed, false);
+    assert.throws(() => a.act('repair', revision), Conflict);
+    await a.run('repair');
+    assert.equal(a.state.fixed, true);
+    assert.deepEqual(a.tasks, ['pw']);
+    assert.equal(a.outcomes.length, 1);
+  });
+}
+
+test('bad suggestion, unavailable destination and changed originals refuse replacement', async t => {
+  let choice = 'invite';
+  const a = fixture(t, () => choice);
+  await a.run('repair');
+  assert.equal(a.read('pinwell'), a.read('pinwell-before'));
+  choice = 'capture';
+  const guide = a.read('capture');
+  writeFileSync(join(a.root, 'capture.html'), '');
+  await a.run('repair');
+  assert.equal(a.read('pinwell'), a.read('pinwell-before'));
+  writeFileSync(join(a.root, 'capture.html'), guide);
+  writeFileSync(join(a.root, 'pinwell.html'), 'Changed by owner');
+  await a.run('repair');
+  assert.equal(a.read('pinwell'), 'Changed by owner');
+  assert.equal(a.outcomes.length, 0);
+  writeFileSync(join(a.root, 'pinwell.html'), a.read('pinwell-before'));
+  await a.run('repair');
+  assert.equal(a.state.fixed, true);
+  assert.equal(a.state.issue, null);
+  assert.equal(a.outcomes.length, 1);
+});
+
+test('a failed task receipt retries the receipt alone', async t => {
+  let calls = 0, records = 0;
+  const a = fixture(t, () => { calls++; return 'capture'; }, {
+    async record() { if (++records === 1) throw new Error('Unavailable'); },
+  });
+  await a.run('repair');
+  assert.ok(a.state.receipt);
+  assert.equal(a.state.fixed, true);
+  assert.throws(() => a.command('repair'), Conflict);
+  await a.run('sync');
+  assert.equal(a.state.receipt, null);
+  assert.equal(calls, 1);
+  assert.equal(records, 2);
+});
+
+test('the map waits for approval and stops if paused during task creation', async t => {
+  const gate = Promise.withResolvers();
+  const a = fixture(t, null, { start() { return gate.promise; } });
+  const first = a.run('approve');
+  try { a.command('pause'); }
+  finally { gate.resolve('tn-test'); }
+  await first;
+  assert.equal(a.read('trail'), a.read('trail-before'));
+  assert.throws(() => a.command('approve'), Conflict);
+  a.command('resume');
+  await a.run('approve');
+  assert.notEqual(a.read('trail'), a.read('trail-before'));
+  assert.throws(() => a.command('approve'), Conflict);
+  assert.throws(() => a.command('finish'), Conflict);
+  await a.run('week');
+  assert.equal(a.state.result.verdict, 'early');
+  await a.run('finish');
+  assert.equal(a.state.result.total, 6240);
+  assert.equal(a.state.result.change, 4);
+  assert.equal(a.outcomes.length, 3);
+});
+
+test('the verified repair consumes permission before the task board confirms it', async t => {
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const a = fixture(t, () => 'capture', {
+    async record() { started.resolve(); await finish.promise; },
+  });
+  const run = a.run('repair');
+  const permission = a.state.revision;
+  await started.promise;
+  try {
+    assert.notEqual(a.state.revision, permission);
+    assert.equal(a.state.fixed, true);
+    assert.equal(a.state.allowed, false);
+    assert.equal(a.state.working, 'repair');
+    assert.throws(() => a.act('revoke', permission), Conflict);
+  } finally {
+    finish.resolve();
+  }
+  await run;
+  assert.equal(a.state.working, null);
+});

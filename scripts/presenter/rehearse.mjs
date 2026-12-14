@@ -1,0 +1,200 @@
+// Browser proof for the local event workspace. Never accepts a remote URL.
+import { JOURNEY_BROWSERS } from '../../apps/tower/e2e/journey-browsers.mjs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+// Seed and compare both unrelated fixtures on the disposable server used
+// by --check. No connection string or database can be supplied by a caller.
+export async function checkWorkspace(link, cluster) {
+  cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,list_position)
+    SELECT workspace_id,'example.com',slug,'live',1 FROM noticeos.workspaces WHERE slug IN ('east','west');`);
+  const rows = () => cluster.sql(`SELECT w.slug,w.workspace_id,
+    (SELECT md5(jsonb_agg(a ORDER BY asset_id)::text) FROM noticeos.assets a WHERE a.workspace_id=w.workspace_id) AS assets,
+    (SELECT md5(jsonb_agg(c ORDER BY document_key)::text) FROM noticeos.config_documents c WHERE c.workspace_id=w.workspace_id) AS config
+    FROM noticeos.workspaces w WHERE w.slug IN ('east','west') ORDER BY w.slug`);
+  const prior = rows();
+  assert.equal(prior.length, 2);
+  try { await rehearse(link); }
+  catch (error) {
+    console.error(String(error.stack).replace(/#key=[a-f0-9]+/gu, ''));
+    throw new Error('Browser rehearsal failed.');
+  }
+  assert.deepEqual(rows(), prior);
+  console.log('Both customer workspaces retained their products and configuration.');
+}
+
+async function rehearse(link) {
+  process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;
+  const { chromium } = createRequire(new URL('../../apps/tower/package.json', import.meta.url))('@playwright/test');
+  if (!/^http:\/\/127\.0\.0\.1:\d{4,5}\/demo\/present#key=[a-f0-9]{64}$/u.test(link)) throw new Error('Local presenter link required.');
+  const { origin, pathname } = new URL(link);
+  const home = origin + pathname.slice(0, -8);
+  const data = home + '/data/';
+  const browser = await chromium.launch({ args: ['--disable-background-networking', '--disable-component-update'] });
+  const blocked = [], errors = [];
+  try {
+    async function isolated() {
+      const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 840 } });
+      await context.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin === origin) return route.continue();
+        blocked.push(url.origin);
+        return route.abort();
+      });
+      context.on('page', page => page.on('pageerror', error => errors.push(error.name)));
+      return context;
+    }
+    const visitor = await isolated(), presenter = await isolated();
+    const page = await presenter.newPage(), publicPage = await visitor.newPage();
+    page.setDefaultTimeout(15000);
+    const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
+    const click = name => button(name).click();
+    const heading = name => page.getByRole('heading', { name }).first().waitFor({ timeout: 100000 });
+    const get = (context, path) => context.request.get(data + path, { maxRedirects: 0 });
+    const state = async () => (await get(presenter, 'p/state')).json();
+    const submit = (context, revision, command, from = origin) => context.request.post(data + 'p/act', {
+      data: { command, revision }, headers: { origin: from }, maxRedirects: 0,
+    });
+    const open = async name => {
+      const [example] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name, exact: true }).click()]);
+      await example.waitForLoadState();
+      return example;
+    };
+    async function trail(above) {
+      const example = await open('Open Trail Notes');
+      const sections = await example.locator('section').allTextContents();
+      assert.equal(sections.length, 2);
+      assert.match(sections[above ? 0 : 1], /Route map/u);
+      await example.close();
+    }
+    async function guide(broken) {
+      const example = await open('Open Pinwell help');
+      const [response] = await Promise.all([
+        example.waitForResponse(res => res.request().isNavigationRequest()),
+        example.getByRole('link', { name: /Save a paper/u }).click(),
+      ]);
+      assert.equal(response.status(), broken ? 404 : 200);
+      if (!broken) assert.match(await example.locator('body').innerText(), /Save to Pinwell/u);
+      await example.close();
+    }
+    const publicState = async () => (await get(visitor, 'public')).json();
+    const initial = await publicState();
+    assert.equal(initial.visitor, true);
+    assert.equal(initial.assets.length, 5);
+    await publicPage.goto(origin);
+    await publicPage.locator('#sign-in-email').waitFor();
+    await publicPage.getByRole('link', { name: 'Explore the demo' }).click();
+    await publicPage.waitForURL(home);
+    await publicPage.locator('.nd-row').first().waitFor();
+    assert.equal(await publicPage.locator('.nd-actions .bg-primary').count(), 0);
+    for (const path of ['p/state', 'p/example/pinwell', 'p/state?workspace=east']) {
+      assert.equal((await get(visitor, path)).status(), 403);
+    }
+    await publicPage.getByRole('button', { name: /^Pinwell ·/u }).click();
+    await publicPage.waitForURL(home + '/products/pinwell');
+    await publicPage.goBack();
+    await publicPage.waitForURL(home);
+    await page.goto(link);
+    await button('Hold off').waitFor();
+    assert.equal(new URL(page.url()).hash, '');
+    const initialRevision = (await state()).revision;
+    assert.equal((await get(presenter, 'p/state?workspace=west')).status(), 403);
+    await click('Pause agents');
+    await button('Resume agents').waitFor();
+    assert.equal(await button('Approve 28-day test').isDisabled(), true);
+    await click('Resume agents');
+    assert.equal((await submit(visitor, initialRevision, 'approve')).status(), 403);
+    assert.equal((await submit(presenter, initialRevision, 'approve', 'https://example.com')).status(), 403);
+    async function pinwell(pass) {
+      await click(/^Pinwell ·/u);
+      await page.reload();
+      await page.waitForURL(home + '/present/products/pinwell');
+      await guide(true);
+      if (pass === 1) {
+        await click('Pause Pinwell');
+        await button('Resume Pinwell').waitFor();
+        assert.equal(await button('Allow one repair').isDisabled(), true);
+        await click('Resume Pinwell');
+        await click('Allow one repair');
+        await click('Withdraw permission');
+        await button('Allow one repair').waitFor();
+        await guide(true);
+      }
+      await click('Allow one repair');
+      await heading(/guide opens again/u);
+      await guide(false);
+      const { fixed, pinwellTask } = await state();
+      assert.equal(fixed, true);
+      assert.equal((await get(visitor, 'p/task/' + pinwellTask)).status(), 403);
+      const task = page.locator('summary');
+      await task.getByText('Complete').waitFor();
+      await task.click();
+      await page.locator('details h3').waitFor();
+      console.log('Pinwell', pinwellTask, '404 → 200, verified task');
+      await click('Today');
+    }
+    for (let pass = 1; pass <= 2; pass++) {
+      const start = performance.now();
+      if (pass === 1) await pinwell(pass);
+      const before = await state();
+      await click('Hold off');
+      await button('Review again').waitFor();
+      await page.reload();
+      await click('Review again');
+      assert.equal((await submit(presenter, before.revision, 'approve')).status(), 409);
+      await click('See why');
+      await trail(false);
+      await click('Approve 28-day test');
+      await button('Load day 7').waitFor();
+      await trail(true);
+      await page.locator('summary').click();
+      await page.locator('details h3').waitFor();
+      const { trailTask } = await state();
+      await click('Load day 7');
+      await button('Load day 28').waitFor();
+      const early = await state();
+      assert.equal(early.result.total, 1590);
+      assert.equal(early.result.verdict, 'early');
+      await click('Load day 28');
+      await page.locator('summary').getByText('Complete').waitFor();
+      const complete = await state();
+      assert.equal(complete.result.total, 6240);
+      assert.equal(complete.result.change, 4);
+      assert.equal(complete.result.verdict, 'missed');
+      assert.equal(complete.trailTask, trailTask);
+      const task = await (await get(presenter, 'p/task/' + trailTask)).json();
+      assert.ok(task.comments.some(text => text.includes('6,240')));
+      console.log('Trail Notes', trailTask, 'hold → reload → approve →', early.result.total, '→', complete.result.total, 'goal missed');
+      await click('Today');
+      if (pass === 2) await pinwell(pass);
+      await page.reload();
+      await button('Reset demo').waitFor();
+      assert.equal((await state()).fixed, true);
+      await click('Reset demo');
+      await click('Reset now');
+      await button('Hold off').waitFor();
+      const fresh = await state();
+      assert.equal(fresh.fixed, false);
+      assert.equal(fresh.trailTask, null);
+      assert.equal((await get(presenter, 'p/task/' + trailTask)).status(), 403);
+      assert.equal((await submit(presenter, before.revision, 'approve')).status(), 409);
+      assert.deepEqual(await publicState(), initial);
+      console.log('Pass', pass, 'including reset', Math.round(performance.now() - start), 'ms');
+    }
+    await button('Today').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(home + '/present/products');
+    for (const width of [320, 390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 840 });
+      await page.emulateMedia({ colorScheme: width === 390 || width === 1024 ? 'dark' : 'light' });
+      for (const action of ['Today', 'Products', /^Pinwell ·/u, 'Activity']) {
+        await click(action);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      }
+    }
+    assert.deepEqual(blocked, []);
+    assert.deepEqual(errors, []);
+    console.log('Visitor unchanged. No page errors or off-origin browser requests.');
+  } finally { await browser.close(); }
+}

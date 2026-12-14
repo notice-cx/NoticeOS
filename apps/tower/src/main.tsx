@@ -5,10 +5,15 @@ import "@/index.css";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("#root not found");
-const createEntry = createPageEntryFactory();
+const root = createRoot(rootEl);
 armBootSplash();
 
 // No StrictMode: every installation serves this entry through Vite, in React's
 // development build, where StrictMode mounts each page twice and so sends every
 // read twice. The tests that need its rehearsal render with it themselves.
-createRoot(rootEl).render(<BrowserEntry createEntry={createEntry} />);
+if (document.querySelector('meta[name="notice-cloud"][content="demo"]') &&
+  /^\/demo(?:\/|$)/u.test(location.pathname)) {
+  void import("@/presenter/NoticeDemo").then(({ NoticeDemo }) => root.render(<NoticeDemo />));
+} else {
+  root.render(<BrowserEntry createEntry={createPageEntryFactory()} />);
+}

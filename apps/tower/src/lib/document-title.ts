@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useDemoReadonly } from "@/lib/browser-context";
 
-const PRODUCT = "NoticeOS";
+const PRODUCT = typeof document !== "undefined" && document.querySelector('meta[name="notice-cloud"][content="demo"]') ? "Notice" : "NoticeOS";
 /** The title the page shipped with (index.html, or the demo's head): Home
  * keeps it, because it describes the product rather than one screen. */
 const shipped = typeof document === "undefined" ? PRODUCT : document.title;
