@@ -72,6 +72,19 @@ describe('fixed hosted identity entry', () => {
     expect((await handleAuthRequest(request(), { ...f.env, NOTICEOS_IDENTITY_EDGE: undefined }, f.open)).status).toBe(403);
     expect(f.opened).toEqual([]); expect(f.messages).toEqual([]);
   });
+  it('accepts an HTTPS tunnel sign-in only through the authenticated native gateway', async () => {
+    const f = fixture(), key = randomBytes(32).toString('base64url');
+    const env = { ...f.env, NOTICEOS_IDENTITY_EDGE: 'local-tunnel', NOTICEOS_LOCAL_PEER_PROOF: key };
+    const proof = (value: string) => request('request', { 'x-noticeos-local-peer-proof': value }, false);
+    expect((await handleAuthRequest(request(), env, f.open)).status).toBe(403);
+    expect((await handleAuthRequest(proof(randomBytes(32).toString('base64url')), env, f.open)).status).toBe(403);
+    for (const mode of ['local-loopback', 'local-network']) {
+      expect((await handleAuthRequest(proof(key), { ...env, NOTICEOS_IDENTITY_EDGE: mode }, f.open)).status).toBe(403);
+    }
+    expect(f.opened).toEqual([]);
+    expect((await handleAuthRequest(proof(key), env, f.open)).status).toBe(200);
+    expect(f.opened[0]?.peerAddress).toBe('192.0.2.22');
+  });
   it('refuses other auth operations, CSRF, malformed selectors and missing delivery before identity', async () => {
     const f = fixture();
     const probes = [new Request(origin + '/api/auth/sign-up/email'), request('request', { origin: 'https://foreign.example.test' }),

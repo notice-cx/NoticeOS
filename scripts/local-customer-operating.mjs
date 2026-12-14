@@ -87,7 +87,7 @@ export function readComposeCustomerOperating(file, plan, bootstrap) {
   let config, operating;
   try {
     const { towerOrigin, ...declaration } = JSON.parse(privateFile(file));
-    if (towerOrigin !== (plan.googleSetup ? plan.savedTowerOrigin : plan.localTowerOrigin)) throw refused();
+    if (towerOrigin !== (plan.googleSetup ? plan.savedTowerOrigin : plan.tunnelOrigin ?? plan.localTowerOrigin)) throw refused();
     config = declaration;
     if (config.format !== 'noticeos-compose-customer/1' || !config.database || !Array.isArray(config.workspaces)
       || config.workspaces.length !== 1 || Object.keys(config.database).length !== 2

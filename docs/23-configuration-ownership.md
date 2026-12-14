@@ -84,7 +84,11 @@ subrequests and ignores arbitrary forwarded-address headers. This follows
 [Cloudflare's documented header behavior](https://developers.cloudflare.com/fundamentals/reference/http-headers/).
 The [local customer runner](../scripts/README.md#run-local-customer-workspaces)
 uses a server-declared loopback profile. Its gateway verifies the socket peer
-and supplies an in-memory proof that a browser cannot set. Delivery uses the configured
+and supplies an in-memory proof that a browser cannot set. A Compose tunnel
+can specify one public HTTPS origin with a loopback-only published port.
+It uses the native gateway proof and the immediate socket peer for rate
+limits. The gateway checks the Host and strips forwarded client addresses.
+Delivery uses the configured
 `NOTICEOS_IDENTITY_EMAIL` binding and server-selected sender after the code
 transaction commits. No real sender or hosted auth profile is enabled by the
 checked-in standalone configuration. The actual Tower proof in

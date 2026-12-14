@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
@@ -34,15 +35,72 @@ function prepareCustomer(cluster, workspaceId, serviceId) {
   { vars: { workspace: workspaceId, service: serviceId, defaults: JSON.stringify(releasedDefaultDocuments()), owner: randomUUID(), email } });
 }
 
-async function customerSession({ publicOrigin: origin, outbox }) {
-  const send = (path, body) => fetch(origin + path, { method: 'POST',
-    headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+async function customerSession({ publicOrigin: origin, outbox }, send = (path, body) => fetch(origin + path, { method: 'POST',
+  headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) })) {
   assert.equal((await send(EMAIL_CODE_PATHS.request, { email })).status, 202);
   const message = JSON.parse(readFileSync(join(outbox, readdirSync(outbox)[0]), 'utf8'));
   const otp = message.text.match(/\b(\d{6})\.$/u)[1];
   const verified = await send(EMAIL_CODE_PATHS.verify, { email, otp });
   assert.equal(verified.status, 200);
-  return verified.headers.getSetCookie().map(header => header.split(';')[0]).join('; ');
+  const cookies = verified.headers.getSetCookie();
+  if (origin.startsWith('https:')) assert.ok(cookies.length && cookies.every(header =>
+    /;\s*Secure(?:;|$)/iu.test(header) && /HttpOnly/iu.test(header) && /SameSite=Lax/iu.test(header)));
+  return cookies.map(header => header.split(';')[0]).join('; ');
+}
+
+// Simulate TLS termination by sending the original public Host over a
+// loopback socket. None of the public-looking names is resolved.
+const hostname = 'cloud.example.test', origin = 'https://' + hostname;
+const tunnelEnv = { NOTICEOS_HOST_TOWER_ADDRESS: '127.0.0.1', NOTICEOS_HOST_TOWER_PORT: '16449', TOWER_ALLOWED_HOSTS: hostname };
+
+test('the HTTPS customer origin needs an explicit hostname and a loopback-only published port', () => {
+  assert.equal(composeCustomerPlan(tunnelEnv, origin).url, origin);
+  for (const towerOrigin of ['http://' + hostname, origin + '/', origin + ':8443', origin + '?host=other', 'https://user@' + hostname,
+    'https://127.0.0.1', 'https://host.local', 'https://*.example.test', 'https://other.example.test']) {
+    assert.throws(() => composeCustomerPlan(tunnelEnv, towerOrigin));
+  }
+  for (const fields of [{ NOTICEOS_HOST_TOWER_ADDRESS: '0.0.0.0' }, { NOTICEOS_HOST_TOWER_ADDRESS: '192.168.0.2' },
+    { TOWER_ALLOWED_HOSTS: '*' }, { TOWER_ALLOWED_HOSTS: '' }, { NOTICEOS_CUSTOMER_GOOGLE_SETUP: '1' }]) {
+    assert.throws(() => composeCustomerPlan({ ...tunnelEnv, ...fields }, origin));
+  }
+});
+
+async function checkTunnel(app, port, workspaceId, cluster) {
+  const http = (path, headers = {}, body) => new Promise((resolve, reject) => {
+    const req = request({ hostname: '127.0.0.1', port, path, method: body ? 'POST' : 'GET',
+      headers: { host: hostname, 'x-forwarded-proto': 'https', 'cf-connecting-ip': '192.0.2.1',
+        'x-forwarded-for': '192.0.2.2', 'x-noticeos-trusted-peer': '192.0.2.3',
+        ...(body ? { origin, 'content-type': 'application/json' } : {}), ...headers } }, reply => {
+      const chunks = [];
+      reply.on('data', chunk => chunks.push(chunk));
+      reply.on('end', () => {
+        const headers = reply.rawHeaders.flatMap((name, index, all) => index % 2 ? [] : [[name, all[index + 1]]]);
+        resolve(new Response(chunks.length ? Buffer.concat(chunks) : null, { status: reply.statusCode, headers }));
+      });
+      reply.on('error', reject);
+    });
+    req.on('error', reject);
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+  assert.equal(app.publicOrigin, origin);
+  assert.equal((await http('/', { host: 'elsewhere.example.test', 'x-forwarded-host': hostname })).status, 400);
+  for (const invalid of [{ origin: 'https://other.example.test' }, { origin: 'null' }, { 'x-forwarded-host': 'other.example.test' },
+    { 'x-forwarded-proto': 'http' }, { 'x-forwarded-port': '80' }, { forwarded: 'host=other.example.test' }, { 'cf-worker': hostname }]) {
+    assert.equal((await http(EMAIL_CODE_PATHS.request, invalid, { email })).status, 403);
+  }
+  assert.deepEqual(readdirSync(app.outbox), []);
+  for (const page of ['/', '/demo', '/sign-in']) {
+    const reply = await http(page, { accept: 'text/html' });
+    assert.equal(reply.status, 200, page);
+    assert.match(await reply.text(), /<meta name="notice-cloud" content="demo">/u);
+  }
+  assert.equal((await http('/demo/../api/session')).status, 404);
+  const cookie = await customerSession(app, (path, body) => http(path, {}, body));
+  const headers = { cookie, [WORKSPACE_SELECTION_HEADER]: workspaceId };
+  const session = await (await http('/api/session', headers)).json();
+  assert.equal(session.selectedWorkspace.slug, 'east');
+  assert.equal((await (await http('/demo/data/public', headers)).json()).visitor, true);
+  assert.deepEqual(cluster.sql('SELECT DISTINCT ip_address FROM noticeos_identity.auth_session'), [{ ip_address: '127.0.0.1' }]);
 }
 
 test('the deployed customer server shares only the configured synthetic catalog with visitors', { timeout: 120000 }, async t => {
@@ -57,13 +115,13 @@ test('the deployed customer server shares only the configured synthetic catalog 
     if (!db) return;
     const workspaceId = randomUUID(), serviceId = randomUUID(), demoWorkspaceId = randomUUID();
     prepareCustomer(db.cluster, workspaceId, serviceId);
-    const configure = id => {
+    const configure = (id, target = plan) => {
       const file = join(root, 'customer.json');
-      writeFileSync(file, JSON.stringify({ format: 'noticeos-compose-customer/1', demoWorkspaceId: id,
+      writeFileSync(file, JSON.stringify({ format: 'noticeos-compose-customer/1', demoWorkspaceId: id, towerOrigin: target.tunnelOrigin,
         identitySecret: 'fixture'.repeat(8), workspaces: [{ workspaceId, serviceId }], mailRecipients: [email],
         database: { identity: 'postgresql://noticeos_identity:fixture@postgres/product',
           grant: 'postgresql://noticeos_service_grant:fixture@postgres/product' } }), { mode: 0o600 });
-      const config = readComposeCustomerOperating(file, plan, { DATABASE_URL: 'postgresql://noticeos_app:fixture@postgres/product',
+      const config = readComposeCustomerOperating(file, target, { DATABASE_URL: 'postgresql://noticeos_app:fixture@postgres/product',
         CREDENTIALS_KEY: 'A'.repeat(43) + '=' });
       // The container hostname is never contacted. Use the fixture's three restricted roles.
       return { ...config, address: db.address, identityAddress: db.identityDatabase, grantAddress: db.grantConnectionString };
@@ -78,6 +136,14 @@ test('the deployed customer server shares only the configured synthetic catalog 
 
     const artifactRoot = join(root, 'app');
     await buildCustomer(root, artifactRoot);
+    const tunnel = { ...composeCustomerPlan({ ...tunnelEnv, NOTICEOS_HOST_TOWER_PORT: String(port) }, origin), root: source.root };
+    const hosted = configure(demoWorkspaceId, tunnel);
+    await verifyComposeCustomerWorkspace(tunnel.url, hosted);
+    const target = await openCustomerTarget(tunnel, hosted, join(root, 'tunnel'), join(root, 'tunnel.json'));
+    app = await startPreparedCustomer(tunnel, target, { deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: port } });
+    await checkTunnel(app, port, workspaceId, db.cluster);
+    await app.close();
+    app = undefined;
     const host = await openCustomerTarget(plan, operating, join(root, 'customer'), join(root, 'target.json'));
     app = await startPreparedCustomer(plan, host, { deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: port } });
     const get = (route, headers, method = 'GET') => fetch(url + route, { headers, method, redirect: 'manual' });

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { request } from 'node:http';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { isPrivateTowerOrigin } from '../../scripts/browser-request-policy.mjs';
+import { isTunnelOrigin } from '../../scripts/customer-tunnel.mjs';
 import { NEW_INSTALL_NAMES, readResourceNames } from '../../scripts/resource-names.mjs';
 import { ContainerRefusal } from './development.mjs';
 import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH } from '../../scripts/customer-backup.mjs';
@@ -72,7 +73,13 @@ export function composeCustomerPlan(env, towerOrigin) {
   const local = { root: '/opt/noticeos', url: `http://127.0.0.1:${port}`, port, doorPort: 5173 };
   if (towerOrigin === undefined && address === '127.0.0.1') return googleSetup ? { ...local, googleSetup } : local;
   const hosts = (env.TOWER_ALLOWED_HOSTS ?? '').split(/[,\s]+/u);
-  if (!isPrivateTowerOrigin(towerOrigin)) throw new ContainerRefusal('Set towerOrigin to the exact home-network Tower address in the private customer configuration.');
+  if (isTunnelOrigin(towerOrigin)) {
+    if (address !== '127.0.0.1' || googleSetup || !hosts.includes(new URL(towerOrigin).hostname)) {
+      throw new ContainerRefusal('HTTPS requires a loopback-only Tower port, an allowed hostname and Google setup mode off.');
+    }
+    return { ...local, url: towerOrigin, tunnelOrigin: towerOrigin };
+  }
+  if (!isPrivateTowerOrigin(towerOrigin)) throw new ContainerRefusal('Set towerOrigin to an exact HTTPS or home-network Tower address.');
   const url = new URL(towerOrigin);
   if (url.port !== String(port) || !hosts.includes(url.hostname)
     || (address !== '0.0.0.0' && address !== '127.0.0.1' && !(isIP(address) === 4 && isPrivateTowerOrigin(`http://${address}:${port}`)))) {
