@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { isAmber } from "@shared/freshness";
 import type { WallNextUp } from "@shared/wall";
 import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
-import { ProductCover } from "@/components/ProductCover";
+import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { Button } from "@/components/ui/button";
 import type { SiteLine } from "@/lib/sites-index";
 import { taskPath } from "@/lib/task-path";
@@ -44,13 +44,12 @@ export function ProductRequest({ label, card, question, to, all }: {
   const { pathname, search } = useLocation();
   return (
     <section aria-label={card ? "Your decision" : "Needs attention"} className="@container">
-      <div className={cn("grid min-w-0 overflow-hidden rounded-panel bg-accent-soft/55 ring-1 ring-inset ring-primary/15",
-        card && "@md:grid-cols-[24%_minmax(0,1fr)]")}>
-        {card && <ProductCover id={card.id} name={card.displayName} className="h-24 @md:h-auto @md:min-h-32" />}
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-3 p-5 @3xl:px-7">
+      <div className="min-w-0 rounded-panel bg-accent-soft/55 ring-1 ring-inset ring-primary/15">
+        <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3", card ? "px-4 py-3" : "p-5 @3xl:px-7")}>
+          {card && <PropertyFavicon domain={card.id} icons={card.icons} displayName={card.displayName} className="hidden size-10 @md:flex" />}
           <div className="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
             <p className="text-sm font-medium text-accent-text">{label}{card && ` · ${card.displayName}`}</p>
-            <h2 className="mt-1.5 max-w-xl text-balance text-xl font-semibold leading-tight tracking-[-0.035em] @3xl:text-[1.625rem]">{question}</h2>
+            <h2 className={cn("text-pretty font-semibold leading-tight", card ? "mt-0.5 text-base tracking-tight" : "mt-1.5 max-w-xl text-xl tracking-[-0.035em] @3xl:text-[1.625rem]")}>{question}</h2>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Button asChild className="min-h-11 gap-2 px-4">

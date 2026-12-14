@@ -145,18 +145,15 @@ function renderPage(data: FinancialsPayload | undefined, entry = "/financials") 
 
 const picker = () => screen.getByRole("combobox", { name: "Accounting period" });
 
-/* A signed estimated adjustment is still unchecked money, counted by its size
-   in the turnover nobody has confirmed. A signed sum would hide it: 100 booked +
-   (−10) estimated reads as a fully confirmed 90. */
-it('counts signed estimated adjustments as unconfirmed money, never on the net', () => {
+it('shows a negative estimated adjustment alongside confirmed revenue', () => {
   const { container } = renderPage(payload({ months: [{ period: '2026-08',
     booked: { currency: 'USD', revenue: 100, cost: 0, net: 100 },
     estimated: { currency: 'USD', revenue: -10, cost: 0, net: -10 },
     total: { currency: 'USD', revenue: 90, cost: 0, net: 90 },
   }] }));
-  expect(container.querySelector('[data-money-confirmed]')).toHaveTextContent('$100 of $110 confirmed');
+  expect(container.querySelector('[data-money-confirmed]')).toHaveTextContent('$100 confirmed revenue');
+  expect(container.querySelector('[data-money-confirmed]')).toHaveTextContent('-$10 estimated revenue');
   expect(container.querySelector('[data-money-net] dd')).toHaveTextContent('+$90');
-  expect(container.querySelector('[data-money-answer]')).not.toHaveTextContent('estimate');
 });
 
 it('shows daily portfolio coverage before asset contributions and keeps monthly costs outside its bars', () => {
@@ -770,8 +767,10 @@ describe("/financials — the first screen answers the whole question", () => {
     expect(container.querySelector("[data-money-cost] dd")).toHaveTextContent("$200");
     expect(container.querySelector("[data-money-net] dd")).toHaveTextContent("+$241");
     expect(container.querySelector("[data-money-equation]")).toHaveTextContent("Revenue$441−Cost$200=Net+$241");
-    // Booked $300 of revenue; the month moved $300 + $140.94 + $200 in all.
-    expect(container.querySelector("[data-money-confirmed]")).toHaveTextContent("$300 of $641 confirmed");
+    const split = container.querySelector("[data-money-confirmed]");
+    expect(split).toHaveTextContent("$300 confirmed revenue");
+    expect(split).toHaveTextContent("$141 estimated revenue");
+    expect(split).toHaveTextContent("$200 estimated cost");
   });
 
   it("says a cost nobody recorded is none recorded, never $0, and the net is revenue only", () => {
@@ -1799,7 +1798,7 @@ describe("/financials — the month, drawn", () => {
     expect(container.querySelector("[data-money-answer] [data-pace-bar]")).toBeNull();
   });
 
-  it("paces an open month with the number Home and the TV state, against last month's ledger", () => {
+  it.each([0, 20])("only projects the full month when the forecast covers it ($%i booked)", (booked) => {
     const points = Array.from({ length: 30 }, (_, index) => ({ date: `2026-09-${String(index + 1).padStart(2, "0")}`, cumulativeMinor: (index + 1) * 1500, projected: index >= 21 }));
     wall.data = {
       portfolio: { netTrendCurrency: 'USD', netTrendAllCurrency: 'USD', period: "2026-09", periodIsCurrent: true, booked: none, forecast: usd(315),
@@ -1810,14 +1809,20 @@ describe("/financials — the month, drawn", () => {
     };
     const { container } = renderPage(payload({
       period: "2026-09", periods: ["2026-08", "2026-09"], periodIsCurrent: true,
-      months: [month("2026-08", 400), month("2026-09", 315, 20)],
+      months: [month("2026-08", 400), { ...month("2026-09", 315, 20), booked: usd(booked), total: usd(315 + booked, 20) }],
       properties: [site("meadow.example", "Meadow Board", 315, 400, "2026-09")],
     }), "/financials?period=2026-09");
     const hero = container.querySelector<HTMLElement>("[data-money-answer]")!;
     expect(hero).toHaveAttribute("data-money-answer", "open");
     const pace = hero.querySelector("[data-pace-bar]")!;
-    expect(pace).toHaveTextContent("projected $450 · Aug total $400");
-    expect(pace.querySelector("[data-pace-projection]")).not.toBeNull();
+    expect(pace).toHaveTextContent("Aug total $400");
+    if (booked) {
+      expect(pace.querySelector("[data-pace-projection]")).toBeNull();
+      expect(hero.querySelector("[data-money-revenue]")).toHaveTextContent("$335");
+    } else {
+      expect(pace).toHaveTextContent("projected $450");
+      expect(pace.querySelector("[data-pace-projection]")).not.toBeNull();
+    }
     // The site's change is where it is heading, an estimate in neutral ink.
     const change = container.querySelector('[data-money-site="meadow.example"] [data-money-change]')!;
     expect(change).toHaveAttribute("data-money-change", "heading");

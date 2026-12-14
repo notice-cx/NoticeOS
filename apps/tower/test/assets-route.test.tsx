@@ -245,7 +245,7 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(screen.getAllByRole("button", { name: "Add a product" })).toHaveLength(1);
   });
 
-  it("leads with the first listed decision and keeps its project on the review link", () => {
+  it("keeps the first listed decision scoped to visible products and preserves its project", () => {
     const decision = { ask: "approve" as const, title: "Try a shorter form?", ageDays: 1, releases: 2 };
     const next = { capturedAt: "2026-08-01T11:59:30.000Z", oldestAgeDays: 1, working: [], decisions: [
       { ...decision, asset: "meadow.example", id: "hidden" },
@@ -258,6 +258,9 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(screen.getByRole("link", { name: "All decisions" })).toHaveAttribute("href", "/tasks?view=waiting");
     unmount();
 
+    const narrowed = renderAssets("/assets?product=unlisted-product", ASSETS, hidden, false, next);
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+    narrowed.unmount();
     const urgent = renderAssets("/assets", ASSETS, undefined, false, next);
     expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
     urgent.unmount();

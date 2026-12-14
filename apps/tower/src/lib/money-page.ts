@@ -6,7 +6,7 @@
 import { minorToMajorUnits, moneyCurrency } from "@noticeos/contract/money";
 import type { BarStripContributor, BarStripPoint } from "@/components/viz/BarStrip";
 import { portfolioPartialDates, type PortfolioDailyRevenue } from "@shared/daily-revenue";
-import type { FinancialMonth, FinancialProperty, FinancialsPayload, MoneyFigure } from "@shared/financials";
+import type { FinancialMonth, FinancialProperty, FinancialsPayload } from "@shared/financials";
 import type { RevenueProjection } from "@shared/revenue-projection";
 import type { SeriesPointOrGap } from "@shared/surface";
 
@@ -30,19 +30,11 @@ export interface MonthEquation {
   /** False when no cost line exists and the total is zero: costs nobody
    * recorded, not costs of zero. The net is then revenue only. */
   costRecorded: boolean;
-  /** Settled money against the month's whole turnover, both as MAGNITUDES:
-   * revenue and cost are each checked against a statement, and a negative
-   * estimated adjustment is still money nobody has checked. */
-  confirmed: number | null;
-  turnover: number | null;
+  /** A single product's equation is already limited to one booking state. */
+  breakdown: Pick<FinancialMonth, "booked" | "estimated"> | null;
 }
 
-const magnitude = (figure: MoneyFigure) =>
-  figure.currency === null ? null : Math.abs(figure.revenue ?? 0) + Math.abs(figure.cost ?? 0);
-
 export function monthEquation(month: FinancialMonth, openPeriod: string, costLines: number): MonthEquation {
-  const confirmed = magnitude(month.booked);
-  const estimated = magnitude(month.estimated);
   return {
     period: month.period,
     open: month.period >= openPeriod,
@@ -52,8 +44,7 @@ export function monthEquation(month: FinancialMonth, openPeriod: string, costLin
     net: month.total.net,
     // An unknown cost (mixed currencies) is not "none recorded".
     costRecorded: costLines > 0 || month.total.cost !== 0,
-    confirmed,
-    turnover: confirmed === null || estimated === null ? null : confirmed + estimated,
+    breakdown: { booked: month.booked, estimated: month.estimated },
   };
 }
 

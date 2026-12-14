@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { SegmentBar } from "@/components/SegmentBar";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { PaceBar } from "@/components/viz/PaceBar";
-import { formatPercent, formatPeriodMonth, formatPeriodMonthLong, formatSeriesDate, formatUsd } from "@/lib/format";
+import { formatPercent, formatPeriodMonth, formatPeriodMonthLong, formatPeriodMonthYear, formatSeriesDate, formatUsd } from "@/lib/format";
 import type { HomeMoney } from "@/lib/home-money";
 import type { YesterdayTotal } from "@/lib/wall-revenue";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,9 @@ export const SHARE_FILL = ["bg-financial-revenue", "bg-financial-revenue/65", "b
  */
 export function MoneyHero({ money, yesterday, className, assetSharesInTable = false }: { money: HomeMoney; yesterday: YesterdayTotal | null; className?: string; assetSharesInTable?: boolean }) {
   const month = formatPeriodMonthLong(money.period);
+  const label = money.periodIsCurrent ? `Revenue, ${month} so far` : `Revenue, ${formatPeriodMonthYear(money.period)}`;
+  const { excludedRevenue } = money;
+  const mixed = excludedRevenue !== null && excludedRevenue !== 0;
   const contributors = money.contributors ?? [];
   // Colours follow product identity, so even a subset can reuse a colour.
   const totalsOnly = new Set(contributors.map(source => source.tone)).size < contributors.length;
@@ -31,30 +34,36 @@ export function MoneyHero({ money, yesterday, className, assetSharesInTable = fa
   const shareFill = (id: string, index: number) => money.contributors?.find((source) => source.id === id)?.tone ?? SHARE_FILL[Math.min(index, SHARE_FILL.length - 1)]!;
   return (
     <section
-      aria-label={`Revenue, ${month} so far`}
+      aria-label={label}
       data-money-hero=""
       className={cn("@container/money relative flex min-w-0 flex-col gap-5 rounded-panel bg-financial-revenue/[0.055] p-5 sm:px-7 sm:py-6", className)}
     >
       <div className={cn("grid min-w-0 items-center gap-5 @3xl/money:gap-12",
         money.days.length >= 3 && "@3xl/money:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
         <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-          <span className="text-sm font-medium text-secondary-foreground">Revenue, {month} so far</span>
+          <span className="text-sm font-medium text-secondary-foreground">{label}</span>
           {money.soFar === null ? (
             <span className="text-figure-sm text-muted-foreground" data-money-figure="">not reported yet</span>
           ) : (
             <span className="flex flex-wrap items-baseline gap-x-2" data-money-figure="">
               <span className="text-display tabular-nums text-foreground">{usd(money.soFar)}</span>
-              {money.estimated ? (
-                <span className="text-sm font-medium text-muted-foreground">est.</span>
-              ) : null}
+              <span className="text-sm font-medium text-muted-foreground">{money.estimated ? "estimated" : "confirmed"}</span>
             </span>
           )}
+          {mixed && money.periodIsCurrent && money.projected !== null ? (
+            <span className="text-sm text-muted-foreground">Projected for {month} <b className="font-semibold tabular-nums text-foreground">{usd(money.projected)}</b></span>
+          ) : null}
+          {mixed ? (
+            <Link to={`/financials?period=${money.period}`} className="text-sm text-secondary-foreground underline underline-offset-4 hover:text-foreground">
+              Excludes {Math.abs(excludedRevenue) < 1 ? cents(excludedRevenue) : usd(excludedRevenue)} in {money.estimated ? "confirmed" : "estimated"} revenue
+            </Link>
+          ) : null}
           <YesterdayRevenue total={yesterday} />
           {money.projected === null && money.waiting ? <span className="text-xs text-muted-foreground">{money.waiting}</span> : null}
-          {money.soFar !== null && (money.projected !== null || money.previousTotal !== null) ? (
+          {!mixed && money.soFar !== null && (money.projected !== null || money.previousTotal !== null) ? (
             <PaceBar
               value={money.soFar}
-              label={`${formatPeriodMonth(money.period)} so far`}
+              label={label}
               previousAtSameDay={null}
               previousTotal={money.previousTotal}
               previousLabel={money.previousPeriod ? formatPeriodMonth(money.previousPeriod) : "Last month"}
