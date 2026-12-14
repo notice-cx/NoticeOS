@@ -192,7 +192,9 @@ describe("the Health tab on the asset page", () => {
 
     await waitFor(() => expect(container.querySelector('[data-health-tab="watch"]')).not.toBeNull());
     expect(screen.getByRole("tab", { name: /^Health/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.replace(/\d+$/, "").trim())).toEqual([
+    fireEvent.click(screen.getByRole("button", { name: "All sections" }));
+    const menu = within(await screen.findByRole("dialog", { name: "All product sections" }));
+    expect(menu.getAllByRole("link").map((item) => item.textContent?.replace(/\d+$/, "").trim())).toEqual([
       "Overview", "Growth", "Journeys", "Money", "Search", "Codebase", "Health", "Alerts", "Tasks", "Activity", "Data sources", "Settings",
     ]);
   });
