@@ -8,7 +8,7 @@ import { evaluate, visits } from './presenter/observations.mjs';
 import { visitorLimit } from './demo-visitor.mjs';
 
 test('public demo bursts spare customers, the presenter and other rehearsal instances', () => {
-  const limit = visitorLimit(() => 0);
+  const limit = visitorLimit({ now: () => 0 });
   const read = (path, method = 'GET') => limit(method, new URL(path, 'http://127.0.0.1'));
   for (let i = 0; i < 8; i++) assert.equal(read('/demo'), undefined);
   for (const path of ['/demo', '/demo/products/trail-notes', '/demo/activity?tab=1']) {
@@ -23,12 +23,12 @@ test('public demo bursts spare customers, the presenter and other rehearsal inst
   for (const path of ['/east', '/demo-team', '/api/wall', '/demo/', '/demo/present', '/demo/present/products',
     '/demo/data/p/state', '/demo/data/public?workspace=west']) assert.equal(read(path), undefined);
   assert.equal(read('/demo/data/public', 'POST'), undefined);
-  assert.equal(visitorLimit(() => 0)('GET', new URL('http://127.0.0.1/demo')), undefined);
+  assert.equal(visitorLimit({ now: () => 0 })('GET', new URL('http://127.0.0.1/demo')), undefined);
 });
 
 test('visitor reads recover gradually without accumulating unlimited idle credit', () => {
   let time = 0;
-  const limit = visitorLimit(() => time);
+  const limit = visitorLimit({ now: () => time });
   const read = () => limit('GET', new URL('http://127.0.0.1/demo'));
   for (let i = 0; i < 8; i++) read();
   time = 124;
@@ -39,6 +39,28 @@ test('visitor reads recover gradually without accumulating unlimited idle credit
   time = 60_000;
   for (let i = 0; i < 8; i++) assert.equal(read(), undefined);
   assert.equal(read().status, 429);
+});
+
+test('the isolated preview admits a group once and replenishes only eight visits per second', () => {
+  let time = 0;
+  const limit = visitorLimit({ now: () => time, previewOnly: true });
+  function admit(count) {
+    for (const pathname of ['/demo', '/demo/data/public']) {
+      const url = new URL(pathname, 'http://127.0.0.1');
+      for (let i = 0; i < count; i++) assert.equal(limit('GET', url), undefined);
+      const busy = limit('GET', url);
+      assert.equal(busy.status, 429);
+      assert.equal(busy.headers.get('retry-after'), '1');
+      assert.equal(busy.headers.get('cache-control'), 'no-store');
+    }
+  }
+  admit(48);
+  time += 1000;
+  admit(8);
+  time += 1000;
+  admit(8);
+  time += 60_000;
+  admit(48);
 });
 
 function fixture(t, choose, overrides = {}) {

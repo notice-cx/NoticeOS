@@ -116,7 +116,15 @@ async function checkPreview(root, artifactRoot) {
       assert.doesNotMatch(asset.headers.get('content-type'), /text\/html/u);
     }
     const snapshot = '/demo/data/public';
-    assert.equal((await (await http(snapshot)).json()).visitor, true);
+    const catalog = DEMO_ASSETS.filter(a => !a.isOs).map(({ id, name, prefix }) => ({ id, name, prefix }));
+    await Promise.all(Array.from({ length: 32 }, async () => {
+      const page = await http('/demo');
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /<meta name="notice-preview" content="demo">/u);
+      const data = await http(snapshot);
+      assert.equal(data.status, 200);
+      assert.deepEqual(await data.json(), { visitor: true, assets: catalog });
+    }));
     for (const path of ['/api/session', '/api/mcp', '/sign-in', '/system', '/east', '/_noticeos/ready', '/index.html',
       '/manifest.json', '/assets/../index.html', '/demo/data/p/state', '/demo/present', snapshot + '?workspace=other']) {
       assert.ok([403, 404].includes((await http(path)).status), path);

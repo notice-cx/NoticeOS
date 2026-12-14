@@ -1,12 +1,13 @@
 // The hosted server and the rehearsal each keep pages and their
 // snapshots separate so opening a page can't spend its data read.
 const visitsPerSecond = 8;
+const previewBurst = 48;
 
-function allowance(now) {
-  let tokens = visitsPerSecond, last = now();
+function allowance(now, capacity) {
+  let tokens = capacity, last = now();
   return () => {
     const time = now();
-    tokens = Math.min(visitsPerSecond, tokens + (time - last) * visitsPerSecond / 1000);
+    tokens = Math.min(capacity, tokens + (time - last) * visitsPerSecond / 1000);
     last = time;
     if (tokens < 1) return false;
     tokens--;
@@ -14,8 +15,11 @@ function allowance(now) {
   };
 }
 
-export function visitorLimit(now = () => performance.now()) {
-  const page = allowance(now), snapshot = allowance(now);
+export function visitorLimit({ now = () => performance.now(), previewOnly = false } = {}) {
+  // Only the isolated preview can admit a room at once. It refills at the
+  // same rate as the rehearsal and the shared customer server.
+  const capacity = previewOnly === true ? previewBurst : visitsPerSecond;
+  const page = allowance(now, capacity), snapshot = allowance(now, capacity);
   return (method, { pathname, search }) => {
     if (method !== 'GET' && method !== 'HEAD') return;
     if (!/^\/demo(?:\/|$)/u.test(pathname) || /^\/demo\/present(?:\/|$)/u.test(pathname)) return;

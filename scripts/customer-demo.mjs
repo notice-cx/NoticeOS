@@ -38,7 +38,7 @@ export async function openCustomerDemo(operating, trustedOrigin, localTowerOrigi
   const { demoWorkspaceId: workspaceId } = operating;
   await verifyAddresses(operating, trustedOrigin, localTowerOrigin);
   const store = openWorkspaceStore(operating.address, { workspaceId, maxConnections: 1 });
-  const limit = visitorLimit();
+  const limit = visitorLimit({ previewOnly: operating.previewOnly });
   // Check lifecycle and the complete public catalog on each read. Never
   // serialize database rows, customer labels or a rehearsal's private state.
   async function read() {
