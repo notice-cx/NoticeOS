@@ -265,7 +265,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
         {definition.kind === "exploration" ? <p>Each session counts once in every section it reaches. Section audiences can overlap.</p>
           : assetReported ? <p>Entries count on the day of the first step. Weekly totals require a report for every day from Monday through Sunday.</p>
           : <>
-            <p>Visitors are active users in the same Google Analytics property and time zone. Only people who completed the steps in order count toward completion. Drop-off compares consecutive steps.</p>
+            <p>Visitors are active users in the same GA4 property and time zone. Only people who completed the steps in order count toward completion. Drop-off compares consecutive steps.</p>
             <p>Dates mark the start of each Monday–Sunday week. Complete weeks are ready for collection on Tuesday, after a two-day reporting delay.</p>
           </>}
         <p>Changing the definition starts a new series. Incomplete and sampled reports are excluded from comparisons.</p>
