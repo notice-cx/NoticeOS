@@ -144,3 +144,21 @@ test('the map waits for approval and stops if paused during task creation', asyn
   assert.equal(a.state.result.change, 4);
   assert.equal(a.outcomes.length, 3);
 });
+
+test('the verified repair consumes permission before the task board confirms it', async t => {
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const a = fixture(t, () => 'capture', {
+    async record() { started.resolve(); await finish.promise; },
+  });
+  const run = a.run('repair');
+  const permission = a.state.revision;
+  await started.promise;
+  assert.notEqual(a.state.revision, permission);
+  assert.equal(a.state.fixed, true);
+  assert.equal(a.state.allowed, false);
+  assert.equal(a.state.working, 'repair');
+  assert.throws(() => a.act('revoke', permission), Conflict);
+  finish.resolve();
+  await run;
+  assert.equal(a.state.working, null);
+});

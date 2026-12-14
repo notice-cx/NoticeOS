@@ -28,7 +28,7 @@ after opening. Keep that file private. `--port` changes the default 6860.
 PostgreSQL uses the port two above it.
 
 1. On “Today”, open “Pinwell” to see why the signup test needs more time.
-   Open “Open Pinwell help” and follow the broken link. Choose “Allow one
+   Choose “Open Pinwell help” and follow the broken link. Choose “Allow one
    repair”. The local model selects a guide from three choices. Notice can
    change only that one link on an example page. Check the old and new links.
 2. Open “Trail Notes”. Choose “Hold off”, reload, then “Review again”.
@@ -45,8 +45,8 @@ PostgreSQL uses the port two above it.
 repair. After resuming, allow a new attempt. If Ntasks could not confirm a
 saved change, use “Retry Ntasks” to record it without changing the page again.
 
-To verify, run the same command with `--check` and a matching Playwright
-Chromium installation. It starts a fresh instance, rehearses both orders,
+To verify, install Chromium once with `pnpm --dir apps/tower run journey:install`.
+Run the same demo command with `--check`. It starts a fresh instance, rehearses both orders,
 checks visitor restrictions and customer data, then shuts down.
 `node --test scripts/presenter.test.mjs` covers failed checks and retries.
 This local rehearsal changes no hosted service or customer product.

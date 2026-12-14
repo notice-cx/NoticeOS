@@ -58,6 +58,7 @@ export function NoticeDemo() {
   const [s, set] = useState<Snapshot>();
   const [view, show] = useState<Screen>(screen);
   const [pending, wait] = useState(false);
+  const [readError, warnRead] = useState("");
   const [error, warn] = useState("");
   const [reset, confirm] = useState(false);
   const serial = useRef(0);
@@ -65,8 +66,8 @@ export function NoticeDemo() {
     const n = ++serial.current;
     try {
       const data = await read(isPresenter ? prefix + "state" : "/demo/data/public");
-      if (n === serial.current) set(data);
-    } catch (cause) { if (n === serial.current && cause instanceof Error) warn(cause.message); }
+      if (n === serial.current) { set(data); warnRead(""); }
+    } catch (cause) { if (n === serial.current && cause instanceof Error) warnRead(cause.message); }
   }, []);
   useEffect(() => {
     document.title = ({ today: "Today", trail: "Trail Notes", pinwell: "Pinwell", products: "Products", activity: "Activity" })[view] + " · Notice";
@@ -111,14 +112,14 @@ export function NoticeDemo() {
       const data = await read(prefix + "act", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ command, revision: s.revision }) });
       ++serial.current;
-      set(data);
+      set(data); warnRead("");
       if (command === "reset") go("today");
     } catch (cause) {
       warn(cause instanceof Error ? cause.message : "Action failed.");
       await load();
     } finally { wait(false); }
   }
-  const message = error && <p className="nd-error" role="alert">{error} <a href={location.pathname}>Reload</a></p>;
+  const message = (readError || error) && <p className="nd-error" role="alert">{readError || error} <a href={location.pathname}>Reload</a></p>;
   if (!s) return <main className="nd">{message || <p>Opening Notice…</p>}</main>;
   const { stage, result, working, paused, fixed, pinwellPaused } = s;
   const disabled = !!working || pending || !!s.receipt;
@@ -174,7 +175,7 @@ export function NoticeDemo() {
         {s.allowed && button("revoke", "Withdraw permission", true, pending)}
         {!fixed && button(pinwellPaused ? "resumePinwell" : "pausePinwell", pinwellPaused ? "Resume Pinwell" : "Pause Pinwell", true, pending)}
       </div>
-      {working === "repair" && <p role="status">The agent is checking the available guides…</p>}
+      {working === "repair" && <p role="status">{fixed ? "Recording the repair in Ntasks…" : "The agent is checking the available guides…"}</p>}
       <div className="nd-actions"><PageLink path="pinwell">Open Pinwell help</PageLink>
         {fixed && <PageLink path="pinwell-before">Original broken link</PageLink>}
       </div>
@@ -185,7 +186,7 @@ export function NoticeDemo() {
     { to: "trail", photo: trail, name: "Trail Notes", note: "Hiking routes",
       status: ask ? "Needs your decision" : stage === "held" ? "On hold" : outcome ? "Result ready" : "Measuring visits" },
     { to: "pinwell", photo: pinwell, name: "Pinwell", note: "Research library",
-      status: working === "repair" ? "Repairing help link" : fixed ? "Help link fixed" : "Watching signups" },
+      status: fixed ? "Help link fixed" : working === "repair" ? "Repairing help link" : "Watching signups" },
   ] as const;
   const rows = portfolio.map(({to, name, note, photo, status}) =>
     <button className="nd-row" key={to} aria-label={name + " · " + status} onClick={() => go(to)}>

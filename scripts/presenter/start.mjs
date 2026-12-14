@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, existsSync, rmSync, mkdirSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { findPostgres } from '../postgres-dev.mjs';
+import { findPostgres } from '../postgres-tools.mjs';
 import { startPlan } from '../start.mjs';
 import { openDevelopmentStart } from '../start-development.mjs';
 import { startLocalCustomer } from '../local-customer.mjs';
@@ -28,12 +28,18 @@ mkdirSync(home);
 const plan = startPlan({ dir: home, port });
 const origin = new URL(plan.url).origin;
 let db, app, agent, demo, closing;
+let starting = true;
+const stop = new AbortController();
+for (const signal of ['SIGHUP', 'SIGTERM', 'SIGINT']) process.on(signal, () => {
+  stop.abort();
+  if (!starting) void close();
+});
 async function close() {
   if (closing) return;
   closing = true;
   try {
-    await app?.close();
-    await demo?.close();
+    try { await app?.close(); }
+    finally { await demo?.close(); }
   } finally {
     agent?.close();
     db?.close();
@@ -46,8 +52,11 @@ try {
   if (pg?.major !== 18) throw new Error('PostgreSQL 18 is required.');
   db = openDevelopmentStart(plan, { profile: 'hosted', tools: { ...pg, ipcrm: null, ipcs: null } });
   agent = await localModel(root, values.models && resolve(values.models), values.model);
+  stop.signal.throwIfAborted();
   demo = await openRehearsal({ db, root, tools, agent, origin });
+  stop.signal.throwIfAborted();
   app = await startLocalCustomer(plan, db, { demo });
+  stop.signal.throwIfAborted();
   const link = origin + '/demo/present#key=' + demo.key;
   console.log('Read-only workspace  ' + origin + '/demo');
   if (values.check) {
@@ -63,7 +72,7 @@ try {
     }
     console.log('Local model · ' + (agent?.name ?? 'not available'));
     console.log('Keep this window open. Press Control+C to stop.');
-    for (const signal of ['SIGHUP','SIGTERM','SIGINT']) process.once(signal, () => { void close(); });
+    starting = false;
   }
 } catch (error) {
   console.error('Demo stopped.', String(error.message).split('\n')[0].replace(/(postgresql:|secret|password|token).*/iu, '[private]').slice(0,200));

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { generateDemoScenario } from '../demo-scenario.mjs';
@@ -9,6 +10,7 @@ import { applyDemoNtasksProvision, createDemoTaskGateway, createDemoTaskService,
 import { demoNtasksSeed } from '../demo-ntasks-seed.mjs';
 import { v4Miniflare } from '../miniflare-v4.mjs';
 
+const run = promisify(execFile);
 const workerRequire = createRequire(new URL('../../workers/ingest/package.json', import.meta.url));
 const { Miniflare, Log } = v4Miniflare(createRequire(workerRequire.resolve('wrangler/package.json')));
 
@@ -22,17 +24,17 @@ export function scenarioForDemo() {
 export async function openWorkspace(root, tools, scenario) {
   const { workspaceId } = scenario.manifest;
   const file = name => join(root, name);
-  const migrate = (...args) => execFileSync(process.execPath, [join(tools, 'tools/migrate/src/cli.ts'), ...args],
-    { cwd: root, stdio: 'pipe', timeout: 30000, env: { PATH: process.env.PATH, HOME: root, TMPDIR: root } });
+  const migrate = (...args) => run(process.execPath, [join(tools, 'tools/migrate/src/cli.ts'), ...args],
+    { cwd: root, timeout: 8000, killSignal: 'SIGKILL', env: { PATH: process.env.PATH, HOME: root, TMPDIR: root } });
   writeFileSync(file('request.json'), JSON.stringify(demoNtasksProvisionRequest(scenario)));
-  migrate('provision', '--from', file('request.json'), '--out', file('provision.json'));
+  await migrate('provision', '--from', file('request.json'), '--out', file('provision.json'));
   const provision = JSON.parse(readFileSync(file('provision.json'), 'utf8'));
   const seed = demoNtasksSeed(scenario);
   // These projects share the public scenario's identities. Start with clean
   // boards so the unrelated simulated history cannot answer this decision.
   writeFileSync(file('seed.json'), JSON.stringify({ ...seed, tasks: [] }));
   writeFileSync(file('seed.token'), provision.tokens.seed + '\n', { mode: 0o600 });
-  migrate('seed', '--from', file('seed.json'), '--out', file('backup.json'));
+  await migrate('seed', '--from', file('seed.json'), '--out', file('backup.json'));
   const worker = new Miniflare({
     ...demoNtasksWorker({ bundleRoot: join(tools, 'dist'), authSecret: randomBytes(32).toString('hex'), workspaceId }),
     host: '127.0.0.1', port: 0, cf: false, resourcePersistencePath: file('store'),
@@ -41,7 +43,7 @@ export async function openWorkspace(root, tools, scenario) {
   try {
     const origin = (await worker.ready).origin;
     await applyDemoNtasksProvision(await worker.getD1Database('DB'), provision);
-    migrate('load', '--api', origin, '--token-file', file('seed.token'), '--from', file('backup.json'));
+    await migrate('load', '--api', origin, '--token-file', file('seed.token'), '--from', file('backup.json'));
     const tasks = createDemoTaskService({ ntasks: demoNtasks({ origin, workspaceId, token: provision.tokens.demo }) });
     const projects = new Map(seed.projects.map(p => [p.prefix, p.id]));
     const viewer = createDemoTaskGateway({ workspaceId, ntasks: demoNtasks({ origin, workspaceId }) });

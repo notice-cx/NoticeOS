@@ -17,8 +17,9 @@ export async function localModel(root, models, name) {
   mkdirSync(join(own, 'blobs'));
   copyFileSync(manifest, join(own, relative, match[2]));
   const { layers, config } = JSON.parse(readFileSync(manifest, 'utf8'));
-  for (const { digest } of [...layers, config]) {
-    if (!/^sha256:[a-f0-9]{64}$/u.test(digest)) throw new Error('Invalid model blob');
+  const digests = new Set([...layers, config].map(item => item.digest));
+  for (const digest of digests) {
+    if (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(digest)) throw new Error('Invalid model blob');
     const blob = join('blobs', digest.replace(':', '-'));
     if (!existsSync(join(models, blob))) return null;
     symlinkSync(join(models, blob), join(own, blob));

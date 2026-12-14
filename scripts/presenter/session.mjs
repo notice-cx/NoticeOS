@@ -15,13 +15,14 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
     paused: false, pinwellPaused: false, allowed: false, fixed: false, model: agent?.name ?? null,
     working: null, issue: null, receipt: null,
   };
-  let flight = null;
+  let flight = null, job;
   function refresh() { state.revision = randomUUID(); changed(state); }
   function requireState(condition) {
     if (!condition) throw new Conflict('This decision has changed. Check the latest version.');
   }
   async function record(id, text, done) {
     state.receipt = { id, text, done };
+    refresh();
     await workspace.record(id, text, done);
     state.receipt = null;
   }
@@ -101,7 +102,7 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
     const controller = new AbortController();
     flight = controller;
     refresh();
-    void perform(action, controller.signal).catch(() => {
+    job = perform(action, controller.signal).catch(() => {
       if (state.receipt) state.issue = 'The change was saved, but Ntasks has not confirmed the update.';
       else if (controller.signal.aborted) state.issue = 'Work stopped before the page changed. Review it before trying again.';
       else if (action === 'repair') state.issue = 'The agent could not verify the repair. The original link is still in place.';
@@ -115,6 +116,6 @@ export function rehearsal(root, workspace, agent, changed = () => {}) {
   }
   return {
     state, act, page: copies.page, read: workspace.read,
-    close() { flight?.abort(); return workspace.close(); },
+    async close() { flight?.abort(); await job; await workspace.close(); },
   };
 }

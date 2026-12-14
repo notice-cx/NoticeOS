@@ -37,7 +37,17 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
   const assets = products.map(p => ({ ...p, prefix: scenario.assets.find(a => a.id === p.id).prefix }));
   const key = randomBytes(32).toString('hex');
   const cookie = 'notice_rehearsal_' + new URL(origin).port + '=' + randomBytes(32).toString('hex');
-  let pending = Promise.resolve(), replacing = false, active;
+  let pending = Promise.resolve(), replacing, active, closing;
+  const retired = new Set();
+  async function dispose(run) {
+    try { await run.close(); retired.delete(run); }
+    catch { retired.add(run); console.warn('Could not clean up a retired rehearsal.'); }
+  }
+  async function replace() {
+    const old = active;
+    active = await fresh();
+    await dispose(old);
+  }
   function save(state) {
     const data = JSON.stringify(state);
     pending = pending.catch(() => {}).then(() => store.write(tx => tx.execute(
@@ -67,11 +77,21 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
   try { active = await fresh(); } catch (error) { await store.close(); throw error; }
   const publicView = { ...active.state, revision: 'visitor', model: null, visitor: true };
   const read = async () => {
-    await pending;
+    const observed = pending;
+    try { await observed; }
+    catch {
+      // A failed save may be the last operation (e.g. Hold). Retry the
+      // newest state on read, without replaying its page or task effects.
+      if (observed === pending && !replacing && !closing) save(active.state);
+      await pending;
+    }
     const [row] = await store.read(tx => tx.query(
       "SELECT body::text AS state FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key='demo-rehearsal'", [workspaceId]));
     const saved = JSON.parse(row.state);
-    if (saved.revision !== active.state.revision) throw new Conflict();
+    if (saved.revision !== active.state.revision) {
+      if (observed !== pending && !replacing && !closing) return read();
+      throw new Conflict();
+    }
     return json(saved);
   };
   // Only the explicit rehearsal server opts the hosted UI into the visitor
@@ -103,7 +123,7 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
       return json({ ok: true }, 200, { 'set-cookie': cookie + '; HttpOnly; SameSite=Strict; Path=' + base + (origin.startsWith('https:') ? '; Secure' : '') });
     }
     if (!req.headers.get('cookie')?.split(/; */u).includes(cookie)) return refuse();
-    if (replacing) return json({ error: 'Reset in progress.' }, 409);
+    if (replacing || closing) return json({ error: 'Reset in progress.' }, 409);
     try {
       if (req.method === 'GET') {
         if (action === 'state') return await read();
@@ -128,15 +148,12 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
       }
       if (req.method !== 'POST' || req.headers.get('content-type') !== 'application/json' || action !== 'act') return refuse();
       const { revision, command } = await req.json().catch(() => null) ?? {};
-      if (typeof command !== 'string' || replacing || active.state.revision !== revision) throw new Conflict();
+      if (typeof command !== 'string' || replacing || closing || active.state.revision !== revision) throw new Conflict();
       if (command === 'reset') {
         if (active.state.working) throw new Conflict();
-        replacing = true;
-        try {
-          const old = active;
-          active = await fresh();
-          await old.close();
-        } finally { replacing = false; }
+        replacing = replace();
+        try { await replacing; }
+        finally { replacing = null; }
       } else active.act(command, revision);
       return await read();
     } catch (error) {
@@ -146,6 +163,14 @@ export async function openRehearsal({ db, root, tools, agent, origin }) {
   }
   return {
     workspaceId, key, serve,
-    async close() { await active.close(); await pending.catch(() => {}); await store.close(); },
+    close() {
+      return closing ??= (async () => {
+        await replacing?.catch(() => {});
+        await dispose(active);
+        for (const run of [...retired]) await dispose(run);
+        await pending.catch(() => {});
+        await store.close();
+      })();
+    },
   };
 }
