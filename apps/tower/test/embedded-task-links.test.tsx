@@ -54,7 +54,7 @@ it("runs the real sample decision page without sending requests or selecting a s
     </MemoryRouter>
   </BrowserRuntimeProvider>);
   try {
-    expect(await screen.findByRole("heading", { level: 1, name: /Bluff Trail/ })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
     fireEvent.click(await screen.findByRole("radio", { name: /Keep directions first/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
     fireEvent.click((await screen.findAllByRole("button", { name: "Undo" }))[0]!);
