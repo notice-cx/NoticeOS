@@ -2722,6 +2722,22 @@ describe("buildWallPayload — the card's asset icons", () => {
     expect(cards.get("pebble.example")!.icons).toBeNull();
   });
 
+  it("carries just the cover key and only for the product’s current domain", async () => {
+    const id = "b".repeat(64);
+    await ctx.call.write(tx => tx.execute(
+      `INSERT INTO noticeos.asset_icons (workspace_id, asset_id, read_at, outcome, detail)
+       SELECT workspace_id, asset_id, '2026-07-04T04:00:00Z', 'no-icon',
+              json_build_object('cover', json_build_object('id', $1::text, 'bytes', 'not-in-the-wall',
+                'domain', CASE WHEN asset_id = 'meadow.example' THEN domain ELSE 'former.example' END))
+         FROM noticeos.assets WHERE asset_id IN ('meadow.example', 'northwind.example')`, [id],
+    ));
+    await storeIconRead("meadow.example", "2026-07-05T04:00:00.000Z", "unreachable", null, null);
+    const wall = await buildWallPayload(ctx.call, OPTIONS);
+    expect(wall.assets.find(card => card.id === "meadow.example")?.icons?.cover).toBe(id);
+    expect(wall.assets.find(card => card.id === "northwind.example")?.icons?.cover).toBeUndefined();
+    expect(JSON.stringify(wall)).not.toContain("not-in-the-wall");
+  });
+
   it("names an asset no read has reached by the time of its unreachable read", async () => {
     await storeIconRead("pebble.example", "2026-07-05T04:00:00.000Z", "unreachable", null, null);
 

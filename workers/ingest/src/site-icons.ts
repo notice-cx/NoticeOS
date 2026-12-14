@@ -12,6 +12,7 @@
 import type { SiteIconOutcome } from '@noticeos/contract';
 import { EGRESS_NOT_ASKED, EgressGate, type EgressRunOutcome } from './egress.js';
 import { askHome, eligibleAssets, type HygieneAsset } from './hygiene.js';
+import { fetchSiteCover } from './site-cover.js';
 
 /** Honest identification, with a product token of its own. */
 export const SITE_ICONS_USER_AGENT =
@@ -47,6 +48,7 @@ export interface DeclaredHead {
   /** The first `<base href>`, as written; null when the head has none. */
   base: string | null;
   icons: DeclaredIcon[];
+  images: string[];
 }
 
 /** The best icon for each scheme, as an absolute address. */
@@ -60,8 +62,8 @@ const COMMENT = /<!--[\s\S]*?-->/g;
 const RAW_TEXT = /<(script|style|template|textarea|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
 /** Where the head ends, or an element a truncated read left open. */
 const HEAD_END = /<\/head\s*>|<body[\s>]|<script\b/i;
-/** A `<link>` or `<base>` tag; a quoted value may hold a `>`. */
-const TAG = /<(link|base)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+/** Head declarations; a quoted value may hold a `>`. */
+const TAG = /<(link|base|meta)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const DARK_SCHEME = /prefers-color-scheme\s*:\s*dark/i;
 
@@ -106,13 +108,20 @@ function iconKind(rel: string): IconKind | null {
   return null;
 }
 
-/** Every icon a page's head declares and its `<base href>`, in document order. */
+/** Collect icon links and social image declarations in one pass over the head. */
 export function parseDeclaredIcons(html: string): DeclaredHead {
-  const head: DeclaredHead = { base: null, icons: [] };
+  const head: DeclaredHead = { base: null, icons: [], images: [] };
   for (const match of headOf(html).matchAll(TAG)) {
     const attributes = attributesOf(match[2] ?? '');
+    const tag = match[1]!.toLowerCase();
+    if (tag === 'meta') {
+      const key = (attributes.get('property') ?? attributes.get('name'))?.trim();
+      const content = attributes.get('content')?.trim();
+      if (content && key && /^og:image(?::url|:secure_url)?$/i.test(key)) head.images.push(content);
+      continue;
+    }
     const href = attributes.get('href');
-    if (match[1]!.toLowerCase() === 'base') {
+    if (tag === 'base') {
       if (head.base === null && href !== undefined) head.base = href;
       continue;
     }
@@ -127,6 +136,15 @@ export function parseDeclaredIcons(html: string): DeclaredHead {
     });
   }
   return head;
+}
+
+/** An unavailable social card should never invalidate a site's icon read. */
+export async function readSiteCover(head: DeclaredHead, pageUrl: string, domain: string, fetchImpl: typeof fetch) {
+  try {
+    return await fetchSiteCover(head.images, head.base, pageUrl, domain, fetchImpl, SITE_ICONS_USER_AGENT);
+  } catch {
+    return null;
+  }
 }
 
 /** Dark when the media query asks for prefers-color-scheme: dark; light otherwise, no query included. */
@@ -192,7 +210,10 @@ function webAddress(href: string, base: string | URL): string | null {
  * from after redirects.
  */
 export function chooseSiteIcons(html: string, pageUrl: string): ChosenIcons {
-  const head = parseDeclaredIcons(html);
+  return iconsFromHead(parseDeclaredIcons(html), pageUrl);
+}
+
+function iconsFromHead(head: DeclaredHead, pageUrl: string): ChosenIcons {
   const base = (head.base === null ? null : webAddress(head.base, pageUrl)) ?? pageUrl;
   const best: Record<IconScheme, { url: string; rank: [number, number, number] } | null> = { light: null, dark: null };
   head.icons.forEach((icon, index) => {
@@ -325,20 +346,39 @@ async function iconTableExists(env: IngestEnv): Promise<boolean> {
 
 async function storeRead(
   env: IngestEnv,
-  asset: string,
+  target: SiteIconTarget,
   at: string,
   outcome: SiteIconOutcome,
   icons: ChosenIcons,
   page: PageRead,
+  image: Awaited<ReturnType<typeof readSiteCover>>,
 ): Promise<void> {
-  const detail = { pageUrl: page.url, status: page.status, ...(page.error ? { error: page.error } : {}) };
-  await env.STORE.write((tx) =>
-    tx.execute(
+  const { asset, domain } = target;
+  await env.STORE.write(async (tx) => {
+    // The domain may have changed during the network read. Keep the bytes
+    // only once per version, so a daily check doesn't copy the same image.
+    let cover;
+    if (image) {
+      const [site] = await tx.query<{ saved: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM noticeos.asset_icons i
+            WHERE i.workspace_id = a.workspace_id AND i.asset_id = a.asset_id
+              AND i.detail #>> '{cover,domain}' = a.domain
+              AND i.detail #>> '{cover,id}' = $3 AND i.detail #> '{cover,bytes}' IS NOT NULL
+         ) AS saved
+           FROM noticeos.assets a
+          WHERE a.asset_id = $1 AND a.domain = $2 AND a.status <> 'retired' AND NOT a.is_os`,
+        [asset, domain, image.id],
+      );
+      if (site) cover = site.saved ? { domain, id: image.id } : { domain, ...image };
+    }
+    const detail = { pageUrl: page.url, status: page.status, ...(page.error ? { error: page.error } : {}), cover };
+    await tx.execute(
       `INSERT INTO noticeos.asset_icons (workspace_id, asset_id, read_at, outcome, light_url, dark_url, detail)
        VALUES ($1::uuid, $2, $3::timestamptz, $4, $5, $6, $7::json)`,
       [tx.workspaceId, asset, at, outcome, icons.light, icons.dark, JSON.stringify(detail)],
-    ),
-  );
+    );
+  });
 }
 
 /**
@@ -364,10 +404,12 @@ export async function runSiteIcons(env: IngestEnv, opts: SiteIconsOptions = {}):
         result.reads.push({ asset: target.asset, outcome: 'unmeasured', light: null, dark: null });
         continue;
       }
-      const icons = page.html === null ? { light: null, dark: null } : chooseSiteIcons(page.html, page.url);
+      const head = page.html === null ? null : parseDeclaredIcons(page.html);
+      const icons = head ? iconsFromHead(head, page.url) : { light: null, dark: null };
       const outcome: SiteIconOutcome =
         page.html === null ? 'unreachable' : icons.light !== null || icons.dark !== null ? 'read' : 'no-icon';
-      await storeRead(env, target.asset, at, outcome, icons, page);
+      const image = head ? await readSiteCover(head, page.url, target.domain, fetchImpl) : null;
+      await storeRead(env, target, at, outcome, icons, page, image);
       result.reads.push({ asset: target.asset, outcome, ...icons });
     } catch (error) {
       result.failed.push({ asset: target.asset, error: errorText(error) });

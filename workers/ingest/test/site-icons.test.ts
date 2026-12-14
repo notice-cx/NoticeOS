@@ -218,6 +218,29 @@ const NORTHWIND: SiteIconTarget = { asset: 'northwind.example', domain: 'northwi
 const PEBBLE: SiteIconTarget = { asset: 'pebble.example', domain: 'pebble.example' };
 
 describe('the daily icon read', () => {
+  it('stores image bytes once per product and ignores a cover from a former domain', async () => {
+    const bytes = 'UklGRigAAABXRUJQVlA4TBsAAAAv38E7AAdQs/5H/wMCkqT//8mI/mf85z//DwIA';
+    const head = () => html('<head><meta property="og:image" content="/share.webp"></head>');
+    const picture = () => new Response(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)), {
+      headers: { 'Content-Type': 'image/webp' },
+    });
+    const { fetchImpl, calls } = stubOrigin({
+      'https://meadow.example/': head, 'https://meadow.example/share.webp': picture,
+      'https://northwind.example/': head, 'https://northwind.example/share.webp': picture,
+    });
+    for (const [index, target] of [MEADOW, MEADOW, NORTHWIND, { ...PEBBLE, domain: MEADOW.domain }].entries()) {
+      const result = await runSiteIcons(env, { fetchImpl, nowMs: NOW + index, assets: [target] });
+      expect(result.failed).toEqual([]);
+      expect(result.reads[0]?.outcome).toBe('no-icon');
+    }
+    const rows = await storedReads();
+    expect(rows[0]!.detail.cover).toMatchObject({ domain: MEADOW.domain, mime: 'image/webp', bytes });
+    expect(rows[1]!.detail.cover).toEqual({ domain: MEADOW.domain, id: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(rows[2]!.detail.cover).toMatchObject({ domain: NORTHWIND.domain, bytes });
+    expect(rows[3]!.detail.cover).toBeUndefined();
+    expect(calls).toHaveLength(8);
+  });
+
   it('stores a read, a page with no icon and an unreachable page, one row each', async () => {
     const { fetchImpl, calls } = stubOrigin({
       ...EGRESS_UP,

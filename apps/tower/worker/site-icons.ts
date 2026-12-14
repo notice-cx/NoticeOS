@@ -4,7 +4,7 @@
 // read (config/tower.json `/sites`). Every surface draws `card.icons`, so this
 // is the one place an address set there wins.
 
-import type { SiteIcons } from "@noticeos/contract/site-icons";
+import { SITE_COVER_ID, type SiteIcons } from "@noticeos/contract/site-icons";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { configRegister, fieldOf, fieldRefusal } from "../shared/config-registers";
 import { SITE_ICON_KEY, type SiteIconScheme } from "../shared/site-display";
@@ -13,7 +13,7 @@ import { SITE_ICON_KEY, type SiteIconScheme } from "../shared/site-display";
  * it found the page unreachable after that. */
 export const NEWEST_SITE_ICONS_SQL = `
 WITH reached AS (
-  SELECT DISTINCT ON (asset_id) asset_id, light_url, dark_url, read_at, outcome
+  SELECT DISTINCT ON (asset_id) asset_id, light_url, dark_url, read_at, outcome, detail
     FROM noticeos.asset_icons
    WHERE outcome <> 'unreachable'
    ORDER BY asset_id, read_at DESC
@@ -23,12 +23,15 @@ WITH reached AS (
    ORDER BY asset_id, read_at DESC
 )
 SELECT n.asset_id AS asset, r.light_url AS light, r.dark_url AS dark, r.read_at AS "readAt", r.outcome,
+       CASE WHEN r.detail #>> '{cover,domain}' = a.domain THEN r.detail #>> '{cover,id}' END AS cover,
        CASE WHEN n.outcome = 'unreachable' THEN n.read_at END AS "unreachableAt"
   FROM newest n
+  JOIN noticeos.assets a ON a.asset_id = n.asset_id
   LEFT JOIN reached r ON r.asset_id = n.asset_id`;
 
 type Row = {
   asset: string;
+  cover: string | null;
   light: string | null;
   dark: string | null;
   readAt: string | null;
@@ -38,6 +41,7 @@ type Row = {
 
 /** One site's icons as the store holds them, before an address set here. */
 export interface StoredSiteIcons {
+  cover?: string;
   light: string | null;
   dark: string | null;
   readAt: string | null;
@@ -63,6 +67,7 @@ export async function loadSiteIcons(store: WorkspaceStore): Promise<Map<string, 
       {
         light: row.light,
         dark: row.dark,
+        ...(row.cover && SITE_COVER_ID.test(row.cover) ? { cover: row.cover } : {}),
         readAt: row.readAt === null ? null : javascriptInstant(row.readAt),
         outcome: row.outcome === null ? null : row.outcome === "read" ? "read" : "no-icon",
         unreachableAt: row.unreachableAt === null ? null : javascriptInstant(row.unreachableAt),
@@ -95,6 +100,7 @@ export function cardIcons(
   if (stored === undefined && set.light === undefined && set.dark === undefined) return null;
   const read = { light: stored?.light ?? null, dark: stored?.dark ?? null };
   return {
+    ...(stored?.cover ? { cover: stored.cover } : {}),
     light: set.light ?? read.light,
     dark: set.dark ?? read.dark,
     readAt: stored?.readAt ?? null,
