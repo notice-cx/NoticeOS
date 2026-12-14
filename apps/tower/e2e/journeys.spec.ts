@@ -3515,7 +3515,7 @@ test("a one-asset install hides redundant comparisons and filters with one choic
   await main.getByRole("tab", { name: "Money", exact: true }).click();
   await expect(page).toHaveURL(/\/financials$/);
   await expect(main.locator("[data-money-answer]")).toBeVisible();
-  await expect(main.getByRole("heading", { name: "By asset" })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: "By product" })).toHaveCount(0);
   await page.goBack();
   await expect(main.getByRole("tab", { name: "Products", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goForward();

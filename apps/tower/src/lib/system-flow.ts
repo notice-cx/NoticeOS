@@ -13,7 +13,7 @@ import { scheduledLanePosture } from "@/components/ScheduledLanes";
 import { backupFailureLine, backupStatus, isBackupLane, lastGoodCopy, type BackupState } from "@/lib/backups";
 import type { FlowEdge, FlowNode, FlowState } from "@/components/viz/FlowGraph";
 import { formatAge } from "@shared/freshness";
-import { siteCount } from "@shared/site-noun";
+import { productCount } from "@shared/site-noun";
 
 const PROVIDER_STATE: Record<ConnectionKind, FlowState> = {
   working: "ok",
@@ -82,7 +82,7 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
       icon: Plug,
       state,
       since: failing.length > 0 ? since : null,
-      caption: failing.length > 0 ? `${failing.length} of ${siteCount(status.sites.length)} failing` : PROVIDER_WORD[status.kind],
+      caption: failing.length > 0 ? `${failing.length} of ${productCount(status.sites.length)} failing` : PROVIDER_WORD[status.kind],
       href: "/integrations",
     };
   });

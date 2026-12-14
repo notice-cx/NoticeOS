@@ -1,3 +1,5 @@
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { tabPath } from "@/routes/asset-detail/AssetTabs";
 import type { AssetCard } from "@shared/wall";
@@ -68,14 +70,33 @@ const ROW = "grid grid-cols-5 items-center gap-x-2 @md:grid-cols-[minmax(0,1fr)_
 const NAME_CELL = "col-span-full @md:col-span-1";
 
 /**
- * Every listed site's technical health as one grid: a row per site, five dots
+ * Each listed site's technical health as one grid: a row per site, five dots
  * (up, speed, errors, search, code) under one header, and the row's problems
  * in words beside it.
  */
 export function HealthModule({ cards, issues, nowMs = null }: { cards: readonly AssetCard[]; issues: readonly WallIssue[]; nowMs?: number | null }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const order = { trouble: 0, watch: 1, fine: 2, unknown: 3 };
+  const rows = cards.map(card => ({ card, health: techHealth(card, issues, nowMs) }))
+    .sort((a, b) => order[a.health.key] - order[b.health.key]);
+  const problems = rows.filter(({ health }) => health.key === "trouble" || health.key === "watch").length;
+  const unmeasured = rows.filter(({ health }) => health.key === "unknown").length;
+  const summary = [
+    problems ? `${problems} need${problems === 1 ? "s" : ""} attention` : null,
+    unmeasured ? `${unmeasured} not measured` : null,
+  ].filter(Boolean).join(" · ");
+  const limit = Math.max(5, problems);
+
   return (
-    <section aria-label="Asset health" className="flex flex-col gap-3 rounded-xl bg-card p-5 ring-1 ring-inset ring-border">
-      <SectionLabel title="Asset health" />
+    <section aria-label="Product health" className="flex flex-col gap-3 rounded-xl bg-card p-5 ring-1 ring-inset ring-border">
+      <SectionLabel title="Product health" caption={summary} className="items-center">
+        {rows.length > limit && (
+          <Button variant="outline" aria-controls={listId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Show fewer" : `Show all ${rows.length}`}
+          </Button>
+        )}
+      </SectionLabel>
       <div className="@container flex flex-col">
         <div aria-hidden className={cn(ROW, "pb-1 text-micro text-muted-foreground")} data-site-health-header="">
           <span className={cn(NAME_CELL, "hidden @md:block")} />
@@ -84,15 +105,14 @@ export function HealthModule({ cards, issues, nowMs = null }: { cards: readonly 
           ))}
           <span className="hidden @2xl:block" />
         </div>
-        <ul className="m-0 flex list-none flex-col p-0">
-          {cards.map((card) => {
-            const health = techHealth(card, issues, nowMs);
+        <ul id={listId} className="m-0 flex list-none flex-col p-0">
+          {(expanded ? rows : rows.slice(0, limit)).map(({ card, health }) => {
             const note = healthNote(health);
             const problem = health.key === "trouble" || health.key === "watch";
             return (
-              <li key={card.id} className={cn(ROW, "gap-y-1 border-t border-border/60 py-2")} data-site-health-row={card.id} data-tech-health={health.key}>
-                <Link to={tabPath(card.id, "health")} className={cn(NAME_CELL, "flex min-w-0 items-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline")}>
-                  <PropertyFavicon domain={card.id} icons={card.icons} displayName={card.displayName} />
+              <li key={card.id} className={cn(ROW, "gap-y-0.5 border-t border-border/60 py-2")} data-site-health-row={card.id} data-tech-health={health.key}>
+                <Link to={tabPath(card.id, "health")} className={cn(NAME_CELL, "flex min-w-0 items-center gap-2.5 text-sm max-sm:min-h-11 font-medium text-foreground underline-offset-4 hover:underline")}>
+                  <PropertyFavicon className="size-6" domain={card.id} icons={card.icons} displayName={card.displayName} />
                   <span className="min-w-0 break-words">{card.displayName}</span>
                 </Link>
                 {FACT_KEYS.map((key) => {
@@ -104,7 +124,7 @@ export function HealthModule({ cards, issues, nowMs = null }: { cards: readonly 
                   );
                 })}
                 <span
-                  className={cn("col-span-full text-xs @2xl:col-span-1", problem ? "text-foreground" : "text-muted-foreground")}
+                  className={cn("col-span-full text-xs @2xl:col-span-1", problem ? "font-medium text-foreground" : "text-muted-foreground")}
                   data-site-health-note=""
                 >
                   {note}

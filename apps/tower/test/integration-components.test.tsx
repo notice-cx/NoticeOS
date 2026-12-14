@@ -177,7 +177,7 @@ describe("IntegrationMatrix — the derived lane leads and reads as derived", ()
       "Nightly report",
     ]);
     expect(groups[0]!.heading).toContain("Provider accounts");
-    expect(groups[1]!.heading).toContain("The asset's own wiring");
+    expect(groups[1]!.heading).toContain("Product connections");
   });
 
   it("gives the derived cell no edit link — there is no declared value to change", () => {
@@ -395,7 +395,7 @@ describe("HealthRoute — month-to-date data spend", () => {
     await findByText("$6.50");
     expect(
       openSpend().querySelector("[data-spend-unattributed]")?.textContent,
-    ).toBe("Research, not tied to an asset$0.30");
+    ).toBe("Unassigned research$0.30");
     expect(container.textContent).toContain("of $25 in Jul");
 
   });

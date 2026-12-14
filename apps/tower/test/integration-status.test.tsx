@@ -22,7 +22,7 @@ const connected = (id: string): IntegrationProviderStatus => ({
 const failing = (patch: Partial<IntegrationHealthItem> = {}) => item({ capability: 'ga4-daily', label: 'Analytics daily reports', failure: 'access', code: 'access', lastSuccessAt: null, ...patch });
 const healthy = (patch: Partial<IntegrationHealthItem> = {}) => item({ capability: 'ga4-daily', label: 'Analytics daily reports', state: 'healthy', failure: null, code: null, lastSuccessAt: AT, ...patch });
 
-it('counts assets failing now, never report dates an outage left behind', () => {
+it('counts products failing now, never report dates an outage left behind', () => {
   const data = payload([
     ...['a', 'b', 'c'].map((asset) => healthy({ id: asset, asset })),
     failing({ id: 'd', asset: 'd' }),
@@ -57,7 +57,7 @@ it('groups connections by provider, then asset: one row per provider with its on
   expect([...rows].map((row) => row.getAttribute('data-connection-row'))).toEqual(['bing-webmaster']);
   const bing = rows[0]!;
   expect(bing.querySelector('[data-status-for="integration:bing-webmaster"][data-connection]')).toHaveAttribute('data-connection', 'working');
-  expect(bing).toHaveTextContent('1 asset failing');
+  expect(bing).toHaveTextContent('1 product failing');
   expect(bing.querySelectorAll('[data-site]')).toHaveLength(1);
   expect(bing.querySelector('[data-site="pt.test"] [data-connection]')).toHaveAttribute('data-connection', 'failing');
   fireEvent.click(screen.getByRole('button', { name: /^All/ }));
@@ -81,11 +81,11 @@ it('states the four connection counts from the one derivation, and declares thei
   const counts = connectionCounts(providers.map((entry) => connectionStatus(entry.provider.id, entry.credential, currentHealth(data, false, NOW).items)));
   expect(counts).toEqual({ sitesFailing: 1, sitesOverdue: 0, reportsMissing: 1, sitesWorking: 3 });
   const kpi = (label: string) => container.querySelector(`[data-connections] [data-kpi="${label}"]`)!;
-  expect(kpi('Assets failing')).toHaveTextContent(String(counts.sitesFailing));
-  expect(kpi('Assets overdue')).toHaveTextContent(String(counts.sitesOverdue));
+  expect(kpi('Products failing')).toHaveTextContent(String(counts.sitesFailing));
+  expect(kpi('Products overdue')).toHaveTextContent(String(counts.sitesOverdue));
   expect(kpi('Reports missing')).toHaveTextContent(String(counts.reportsMissing));
-  expect(kpi('Assets working')).toHaveTextContent(String(counts.sitesWorking));
-  for (const label of ['Assets failing', 'Assets overdue', 'Reports missing', 'Assets working']) {
+  expect(kpi('Products working')).toHaveTextContent(String(counts.sitesWorking));
+  for (const label of ['Products failing', 'Products overdue', 'Reports missing', 'Products working']) {
     expect(kpi(label)).toHaveAttribute('data-series', 'unavailable');
     expect(kpi(label)).toHaveAttribute('data-series-reason', CONNECTION_HISTORY_GAP);
   }

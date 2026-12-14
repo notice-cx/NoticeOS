@@ -30,7 +30,7 @@ import { legacyEnvProviders } from "@shared/integrations-page";
 import { useBrowserRuntime } from "@/lib/browser-context";
 import { ageMs, formatAge } from "@shared/freshness";
 import { evidenceInstant } from "@shared/signal-liveness";
-import { siteCount } from "@shared/site-noun";
+import { productCount } from "@shared/site-noun";
 import { IntegrationMatrix } from "@/components/IntegrationMatrix";
 import { IntegrationSummaryStrip } from "@/components/IntegrationSummaryStrip";
 import { PageHeader } from "@/components/PageHeader";
@@ -136,58 +136,62 @@ export function HealthRoute() {
   const { providers, monitoring, credentials, items } = useConnections();
   const onEnv = legacyEnvProviders(providers.data, useBrowserRuntime().owner.mode === 'standalone');
   const now = useNow(5_000);
-  const current = Boolean(data && !isError && now - Date.parse(data.generatedAt) >= -10_000 && now - Date.parse(data.generatedAt) < 90_000);
+  const snapshotAge = data ? now - Date.parse(data.generatedAt) : null;
+  const current = !isError && snapshotAge !== null && snapshotAge >= -10_000 && snapshotAge < 90_000;
   const wiring = data ? wiringCounts(data, now) : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
       <PageHeader
         title="System health"
-        actions={<Link className="inline-flex min-h-9 items-center rounded-md border border-border px-3 text-sm font-medium hover:bg-muted/40" to="/integrations">Manage integrations</Link>}
-      />
-
-      <HealthNavigation />
-      <TabPanel idBase="health-view" id="health-view-panel" activeKey="overview" className="space-y-6">
-      <ServiceOverview dataCurrent={current} degraded={wiring?.failing ?? 0} unverified={wiring?.unchecked ?? 0} setup={wiring?.setup ?? 0} integrations={monitoring.status} />
-      <PortfolioAssetHealth nowMs={now} />
-      <SystemMap credentials={credentials} items={items} nowMs={now} />
-      <JobRuns nowMs={now} />
-      <IntegrationHealthPanel data={monitoring.data} isError={monitoring.isError} nowMs={now} providers={providers.data?.providers} />
-      {data && !current ? (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-2 text-sm" data-status-for="snapshot:health">
-          <StateChip tone="caution" label="Last recorded snapshot" subject="snapshot:health" />
-          <span className="text-xs tabular-nums text-muted-foreground">{formatAge(ageMs(now, data.generatedAt))} old</span>
-          <Button size="sm" variant="outline" onClick={() => void refetch()}>Retry</Button>
-        </div>
-      ) : null}
-
-      {!data ? (
-        <div className="grid min-h-[40vh] flex-1 place-items-center text-muted-foreground">
-          {isPending ? "Loading data connection health…" : "Data connection health is unavailable."}
-        </div>
-      ) : (
-        <Layers
-          matrix={data}
-          nowMs={now}
-          credentials={credentials}
-          items={items}
-          expiring={expiringCount(providers.data, now)}
-          credentialCount={providers.data?.providers?.length ?? 0}
-        />
-      )}
-      <StatusBanner
-        open={onEnv.length > 0}
-        subject="credentials:legacy"
-        lead={
-          onEnv.length === 1
-            ? "One connection uses a legacy credential"
-            : `${onEnv.length} connections use legacy credentials`
-        }
-        severity={null}
-        action={{ label: "Manage connection", to: "/integrations" }}
+        actions={<Button asChild variant="outline"><Link to="/integrations">Manage integrations</Link></Button>}
       >
-        {onEnv.join(", ")} — manage this connection in Integrations.
-      </StatusBanner>
+        <HealthNavigation />
+      </PageHeader>
+      <TabPanel idBase="health-view" id="health-view-panel" activeKey="overview" className="gap-5">
+        <ServiceOverview dataCurrent={current} degraded={wiring?.failing ?? 0} unverified={wiring?.unchecked ?? 0} setup={wiring?.setup ?? 0} integrations={monitoring.status} />
+        {data && !current ? (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-warn/30 bg-warn/5 px-4 py-3 text-sm" data-status-for="snapshot:health">
+            <StateChip tone="caution" label="Last recorded snapshot" subject="snapshot:health" />
+            <span className="me-auto tabular-nums">{snapshotAge !== null && snapshotAge >= 1_000 ? `Connection data is ${formatAge(snapshotAge)} old.` : "Connection freshness is unknown."}</span>
+            <Button size="sm" variant="outline" onClick={() => void refetch()}>Retry</Button>
+          </div>
+        ) : null}
+
+        {!data ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-border bg-card px-4 py-3 text-sm">
+            <span>{isPending ? "Loading data connection health…" : "Data connection health is unavailable."}</span>
+            {!isPending && <Button variant="outline" onClick={() => void refetch()}>Retry</Button>}
+          </div>
+        ) : null}
+
+        <PortfolioAssetHealth nowMs={now} />
+        <IntegrationHealthPanel data={monitoring.data} isError={monitoring.isError} nowMs={now} providers={providers.data?.providers} />
+        <SystemMap credentials={credentials} items={items} nowMs={now} />
+        <JobRuns nowMs={now} />
+        {data && (
+          <Layers
+            matrix={data}
+            nowMs={now}
+            credentials={credentials}
+            items={items}
+            expiring={expiringCount(providers.data, now)}
+            credentialCount={providers.data?.providers?.length ?? 0}
+          />
+        )}
+        <StatusBanner
+          open={onEnv.length > 0}
+          subject="credentials:legacy"
+          lead={
+            onEnv.length === 1
+              ? "One connection uses a legacy credential"
+              : `${onEnv.length} connections use legacy credentials`
+          }
+          severity={null}
+          action={{ label: "Manage connection", to: "/integrations" }}
+        >
+          {onEnv.join(", ")} — manage this connection in Integrations.
+        </StatusBanner>
       </TabPanel>
     </div>
   );
@@ -381,7 +385,7 @@ function Layers({
               caption={item.unlocks.join(" · ")}
               value={item.cells}
               valueLabel={item.cells === 1 ? "source" : "sources"}
-              actions={<Link className="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4" to={onSite ? `/assets/${encodeURIComponent(item.key)}/sources` : '/integrations'}>{onSite ? 'Open asset sources' : 'Open integrations'}</Link>}
+              actions={<Link className="inline-flex min-h-11 items-center text-xs font-medium underline underline-offset-4" to={onSite ? `/assets/${encodeURIComponent(item.key)}/sources` : '/integrations'}>{onSite ? 'Open product sources' : 'Open integrations'}</Link>}
             />
           );
         })}
@@ -410,8 +414,8 @@ function Layers({
       ) : null}
 
       <Panel
-        title={matrix.assets.length > 1 ? "Every source, asset by asset" : "Every source"}
-        count={`${applicable} ${applicable === 1 ? "source" : "sources"} · ${siteCount(matrix.assets.length)}`}
+        title={matrix.assets.length > 1 ? "Sources by product" : "Every source"}
+        count={`${applicable} ${applicable === 1 ? "source" : "sources"} · ${productCount(matrix.assets.length)}`}
         mark="audit"
       >
         <IntegrationSummaryStrip
@@ -578,7 +582,7 @@ function DataSpend({
               data-spend-unattributed
             >
               <span className="min-w-0 break-words text-muted-foreground">
-                Research, not tied to an asset
+                Unassigned research
               </span>
               <span className="shrink-0 tabular-nums text-foreground">
                 {formatUsd(spend.unattributedUsd, { cents: true })}

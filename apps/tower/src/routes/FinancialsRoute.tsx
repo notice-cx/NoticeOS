@@ -431,7 +431,7 @@ function PortfolioRevenue({ history, sites }: { history: PortfolioDailyRevenue; 
   const coverage = (sites ?? history.sources.length) > 1 && history.sources.length > 0;
   const sourceNames = new Map(history.sources.map(source => [source.asset, source.displayName]));
   // A day owes only the sources already reporting by then.
-  const names = (assets: readonly string[]) => assets.map(asset => sourceNames.get(asset) ?? 'Unknown asset').join(', ');
+  const names = (assets: readonly string[]) => assets.map(asset => sourceNames.get(asset) ?? 'Unknown product').join(', ');
   const notesByDate = Object.fromEntries(history.coverage.map(({ date, reported, missingAssets, pendingAssets = [] }) => [date, [
     `${reported} of ${reported + missingAssets.length + pendingAssets.length} daily sources reported`,
     ...(missingAssets.length ? [`Missing: ${names(missingAssets)}`] : []),
@@ -906,7 +906,7 @@ function DeclaredRunRate({ lines, total }: { lines: DeclaredLine[]; total: numbe
   return (
     <div className="flex flex-col gap-2" data-declared-run-rate>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <SectionLabel title="Declared, by asset" />
+        <SectionLabel title="Declared, by product" />
         <span className="text-sm font-semibold tabular-nums">
           {formatUsd(total, CENTS)}/mo
         </span>
@@ -928,7 +928,7 @@ function DeclaredRunRate({ lines, total }: { lines: DeclaredLine[]; total: numbe
                 ariaLabel={`${line.displayName} is ${percent}% of the declared monthly cost`}
                 title={`${percent}% of the declared monthly cost`}
                 segments={[
-                  { name: "asset", value: line.perMonth, fill: "bg-foreground/70" },
+                  { name: "product", value: line.perMonth, fill: "bg-foreground/70" },
                   { name: "rest", value: total - line.perMonth, fill: "bg-muted-foreground/25" },
                 ]}
               />
