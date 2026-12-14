@@ -27,12 +27,18 @@ Colour, type and spacing live once in CSS; components use tokens and never
 repeat hex or pixel literals (outside a single-mark token). `pnpm generate`
 syncs Precise's `--precise-*` tokens from `@notice-cx/ntasks-ui` into
 `apps/tower/public/brand/precise.css`; `apps/tower/public/brand/notice.css`
-defines neutrals, brand accent, semantic hues, 6 px control and 12 px panel
-radii, and motion durations ([brand](brand.md)). `apps/tower/src/index.css`
-maps both into `@theme inline` (`THEME_TEXT_SIZES` in `lib/utils.ts`),
-defines the 4 px (`--radius-sm`) and 8 px (`--radius-lg`) radii, and enables
-Inter's `cv05` and `cv08` feature settings on `body`. The signed-in workspace
-and navigation drawer use warmer neutrals with 8 px controls and 14 px panels.
+defines neutrals, brand accent, semantic hues, corner radii and motion
+durations ([brand](brand.md)). `apps/tower/src/index.css` maps both into
+`@theme inline` and enables Inter's `cv05` and `cv08` on `body`.
+The signed-in workspace and navigation drawer use warmer neutrals.
+
+- **Controls and labels** use `rounded-control` (8 px) on buttons, fields,
+  status labels and logo tiles. The `md` and `lg` aliases share this radius.
+- **Containers** use `rounded-panel` (12 px) on panels, menus, dialogs and
+  popovers. The `xl` and `2xl` aliases share this radius. A nested action
+  keeps its control corners. Adjoining segments can share straight edges.
+- **Small marks** use `rounded-sm` (4 px) on keyboard hints and chart details.
+  Keep circular status dots, avatars, radio buttons and switch ends.
 
 - **Attention (`error` / `warn` / `info`):** Flag severities only (red, amber,
   slate grey), always paired with a word or glyph. `urgent` sits between `warn`

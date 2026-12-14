@@ -22,7 +22,7 @@ export const pillControlClass =
   "outline-none max-sm:min-h-11 focus-visible:ring-[3px] focus-visible:ring-ring";
 
 /** The pill box. No colour: the border's colour is state. */
-export const pillClass = "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs";
+export const pillClass = "inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-xs";
 
 /** A picker's pressed pair: picked takes the accent, unpicked has no edge and answers a hover. */
 export function pillPickerStateClass(picked: boolean): string {

@@ -134,7 +134,7 @@ export function TuneRuleAction({
               role="dialog"
               aria-label={`Tune rule — ${ruleLabel(ruleId)}`}
               style={{ position: "fixed", top: pos.top, left: pos.left, width: PANEL_WIDTH }}
-              className="z-50 max-h-[70vh] overflow-y-auto rounded-lg border border-border bg-background p-3 text-left shadow-xl"
+              className="z-50 max-h-[70vh] overflow-y-auto rounded-panel border border-border bg-background p-3 text-left shadow-xl"
             >
               <TuneRulePanelLive
                 asset={asset}
@@ -295,7 +295,7 @@ export function RuleTunePanel({
       {/* The scope is the lead fact, stated once for the panel rather than
           under every field; the replay below names its own asset. */}
       <span
-        className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground"
+        className="inline-flex w-fit items-center gap-1.5 rounded-control border border-border px-2 py-0.5 text-xs font-medium text-foreground"
         data-rule-tune-scope
       >
         <Globe className="size-3.5 shrink-0" aria-hidden />

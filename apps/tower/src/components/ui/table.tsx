@@ -13,7 +13,7 @@ const STACKED =
   "@max-[40rem]:block " +
   "@max-[40rem]:[&_thead]:hidden " +
   "@max-[40rem]:[&_tbody]:block " +
-  "@max-[40rem]:[&_tr]:mb-2 @max-[40rem]:[&_tr]:block @max-[40rem]:[&_tr]:rounded-md @max-[40rem]:[&_tr]:border @max-[40rem]:[&_tr]:border-border " +
+  "@max-[40rem]:[&_tr]:mb-2 @max-[40rem]:[&_tr]:block @max-[40rem]:[&_tr]:rounded-panel @max-[40rem]:[&_tr]:border @max-[40rem]:[&_tr]:border-border " +
   "@max-[40rem]:[&_tbody:last-child_tr:last-child]:mb-0 " +
   "@max-[40rem]:[&_td]:flex @max-[40rem]:[&_td]:flex-wrap @max-[40rem]:[&_td]:items-baseline @max-[40rem]:[&_td]:justify-between " +
   "@max-[40rem]:[&_td]:gap-x-3 @max-[40rem]:[&_td]:gap-y-1 @max-[40rem]:[&_td]:border-0 @max-[40rem]:[&_td]:px-3 @max-[40rem]:[&_td]:py-1.5 @max-[40rem]:[&_td]:text-left " +

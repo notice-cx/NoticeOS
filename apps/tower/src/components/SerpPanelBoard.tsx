@@ -68,7 +68,7 @@ export function SerpPanelBoard({
     <section
       data-serp-panel
       className={cn(
-        "@container min-w-0 rounded-lg border border-border bg-background/40 p-4",
+        "@container min-w-0 rounded-panel border border-border bg-background/40 p-4",
         failedCalls > 0 &&
           (settledDegradation
             ? "border-warn/35 bg-warn/5"
@@ -613,7 +613,7 @@ function PanelCoverage({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-micro font-semibold tabular-nums",
+        "inline-flex items-center gap-1.5 rounded-control border px-2 py-0.5 text-micro font-semibold tabular-nums",
         settled
           ? "border-warn/30 bg-warn-soft text-warn"
           : "border-warn/55 bg-warn-soft text-warn",

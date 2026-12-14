@@ -19,6 +19,14 @@ const sizes = [...new Set([...css.matchAll(/--text-([a-z0-9-]+?):/g)].map((match
 /** Every text colour the theme declares (`--color-<name>:`). */
 const colours = [...new Set([...css.matchAll(/--color-([a-z0-9-]+):/g)].map((match) => match[1]!))];
 
+it("merges semantic corners with per-instance overrides", () => {
+  expect(cn("rounded-control", "rounded-none")).toBe("rounded-none");
+  expect(cn("rounded-xl", "rounded-control")).toBe("rounded-control");
+  expect(cn("rounded-control", "rounded-panel")).toBe("rounded-panel");
+  expect(cn("rounded-t-panel", "rounded-t-none")).toBe("rounded-t-none");
+  expect(cn("rounded-panel", "rounded-b-none")).toBe("rounded-panel rounded-b-none");
+});
+
 describe("cn keeps the theme's type steps", () => {
   it("names exactly the type steps index.css declares", () => {
     expect(sizes.length).toBeGreaterThan(10);

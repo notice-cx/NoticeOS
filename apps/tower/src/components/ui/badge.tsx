@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 // Neutral chrome only: severity colour lives in the severity-aware components
 // (AgeBadge, SeverityDot) so the colour system stays in one place.
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",
+  "inline-flex items-center gap-1 rounded-control border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors",
   {
     variants: {
       variant: {

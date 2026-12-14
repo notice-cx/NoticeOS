@@ -39,7 +39,9 @@ export const THEME_TEXT_SIZES = [
   "meta",
 ] as const;
 
-const twMerge = extendTailwindMerge({ extend: { theme: { text: [...THEME_TEXT_SIZES] } } });
+const twMerge = extendTailwindMerge({
+  extend: { theme: { text: [...THEME_TEXT_SIZES], radius: ["control", "panel"] } },
+});
 
 /** shadcn's class combiner: clsx for conditionals, tailwind-merge to dedupe. */
 export function cn(...inputs: ClassValue[]): string {

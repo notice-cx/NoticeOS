@@ -54,7 +54,7 @@ export function OwnerChip({ path, hint, className }: OwnerChipProps) {
         className,
       )}
     >
-      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors group-hover:bg-muted group-hover:text-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring">
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-control border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors group-hover:bg-muted group-hover:text-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring">
         {copied ? (
           <Check className="size-3 shrink-0" aria-hidden />
         ) : (

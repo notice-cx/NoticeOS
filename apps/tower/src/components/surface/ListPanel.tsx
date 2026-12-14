@@ -78,7 +78,7 @@ export function ListPanel({
 
   return (
     <section
-      className={cn("flex flex-col rounded-xl border border-border bg-card", className)}
+      className={cn("flex flex-col rounded-panel border border-border bg-card", className)}
       aria-label={title}
     >
       <SectionLabel

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * label in Text 2. Below `sm` every size grows to the 44px thumb target.
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-md font-medium transition-[background-color,color,filter] duration-[var(--brand-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center whitespace-nowrap rounded-control font-medium transition-[background-color,color,filter] duration-[var(--brand-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
