@@ -92,6 +92,10 @@ function normalise(html: string): string {
 }
 
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) });
+function settingsLink() {
+  fireEvent.click(screen.getByRole("button", { name: "All sections" }));
+  return within(screen.getByRole("dialog", { name: "All product sections" })).getByRole("link", { name: "Settings" });
+}
 const panel = () => screen.getByRole("tabpanel");
 const showing = () => panel().getAttribute("aria-labelledby");
 /** The panel's neutral frame (`RouteLoading`), never a tab's own status line. */
@@ -141,7 +145,7 @@ describe("the asset page reads one view per tab", () => {
     await waitFor(() => expect(loadingFrame()).toBeNull());
 
     for (const [key, label] of [["alerts", "Alerts"], ["tasks", "Tasks"], ["settings", "Settings"]] as const) {
-      fireEvent.click(tab(label));
+      fireEvent.click(key === "settings" ? settingsLink() : tab(label));
       await waitFor(() => expect(showing()).toBe(`asset-tab-${key}`));
       expect(loadingFrame(), key).toBeNull();
       await waitFor(() => expect(stub.views()).toContain(key));
@@ -196,7 +200,7 @@ describe("the asset page reads one view per tab", () => {
     storeStub();
     const { client } = renderAt("overview");
     await waitFor(() => expect(showing()).toBe("asset-tab-overview"));
-    fireEvent.click(tab("Settings"));
+    fireEvent.click(settingsLink());
     await waitFor(() => expect(showing()).toBe("asset-tab-settings"));
     await waitFor(() => expect(loadingFrame()).toBeNull());
 

@@ -54,7 +54,7 @@ export const AGENTS_ROUTE = "/agents";
  * The sidebar and command palette share these destinations. Keeping them here
  * lets the palette load independently of the shell that mounts it.
  */
-export const NAV_ITEMS: NavItem[] = [
+export const DAILY_ITEMS: NavItem[] = [
   { to: "/", label: "Home", icon: House, end: true, keywords: ["overview", "desk", "start"] },
   {
     to: ASSETS_ROUTE,
@@ -62,10 +62,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Globe,
     keywords: ["assets", "sites", "properties", "domains", "growth", "traffic", "journeys"],
   },
-  { to: "/alerts", label: "Alerts", icon: Bell, keywords: ["flags", "attention", "warnings"] },
   { to: TASKS_ROUTE, label: "Tasks", icon: ListTodo, keywords: ["work", "queue", "ntasks", "todo"] },
-  { to: "/workflows", label: "Workflows", icon: GitBranch, keywords: ["runbooks", "analysis", "automation", "runs", "delivery"] },
   { to: AGENTS_ROUTE, label: "Agents", icon: Bot, keywords: ["agents", "models", "velocity", "leaderboard", "who closed"] },
+  { to: "/alerts", label: "Alerts", icon: Bell, keywords: ["flags", "attention", "warnings"] },
+];
+
+export const WORKSPACE_ITEMS: NavItem[] = [
+  { to: "/workflows", label: "Workflows", icon: GitBranch, keywords: ["runbooks", "analysis", "automation", "runs", "delivery"] },
   {
     to: "/health",
     label: "System health",
@@ -80,6 +83,8 @@ export const NAV_ITEMS: NavItem[] = [
     keywords: ["integrations", "connected accounts", "connect", "credentials", "api key", "providers", "secrets"],
   },
 ];
+
+export const NAV_ITEMS = [...DAILY_ITEMS, ...WORKSPACE_ITEMS];
 
 export const SETTINGS_ITEM: NavItem = {
   to: "/settings", label: "Settings", icon: Settings, keywords: ["workspace settings", "configuration", "preferences", "notifications"],

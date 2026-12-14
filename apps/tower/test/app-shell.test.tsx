@@ -139,10 +139,10 @@ describe("the sidebar is the desk's only navigation", () => {
     const expected: [string, string][] = [
       ["Home", "/"],
       ["Portfolio", "/assets"],
-      ["Alerts", "/alerts"],
       ["Tasks", "/tasks"],
-      ["Workflows", "/workflows"],
       ["Agents", "/agents"],
+      ["Alerts", "/alerts"],
+      ["Workflows", "/workflows"],
       ["System health", "/health"],
       ["Integrations", "/integrations"],
       ["Settings", "/settings"],
