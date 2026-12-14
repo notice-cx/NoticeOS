@@ -167,7 +167,7 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
     sparkProvisionalFrom: new Date(nowMs).toISOString().slice(0, 10),
   });
 
-  return <section ref={section} id="integration-health" tabIndex={-1} aria-labelledby={headingId} className="scroll-mt-20 overflow-hidden rounded-xl border border-border bg-card outline-none md:scroll-mt-6" data-connections>
+  return <section ref={section} id="integration-health" tabIndex={-1} aria-labelledby={headingId} className="@container/connections scroll-mt-20 overflow-hidden rounded-panel border border-border bg-card outline-none md:scroll-mt-6" data-connections>
     <div className="flex flex-wrap items-center justify-between gap-3 p-4 md:px-6">
       <h2 id={headingId} className="flex items-center gap-2 text-base font-semibold"><Plug className="size-4 text-muted-foreground" aria-hidden />Connections</h2>
       <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">
@@ -175,7 +175,7 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
         {data ? <>Updated <Age at={data.generatedAt} nowMs={nowMs} /></> : null}
       </span>
     </div>
-    <KpiStrip columns={4} className="border-t border-border">
+    <KpiStrip columns={2} className="border-t border-border @3xl/connections:grid-cols-4">
       <Kpi label="Assets failing" value={known ? counts.sitesFailing : '—'} valueTone={known && counts.sitesFailing ? 'error' : 'default'} caption="latest attempt" improvement="down" {...history('sitesFailing')} />
       <Kpi label="Assets overdue" value={known ? counts.sitesOverdue : '—'} valueTone={known && counts.sitesOverdue ? 'warn' : 'default'} caption="past schedule" improvement="down" {...history('sitesOverdue')} />
       <Kpi label="Reports missing" value={known ? counts.reportsMissing : '—'} caption="not yet re-collected" improvement="down" {...history('reportsMissing')} />

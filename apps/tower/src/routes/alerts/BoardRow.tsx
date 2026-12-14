@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 /** The columns every row and the board's column heads share. Under 42rem the
  * reading drops under the title and the age keeps its own label. */
 export const ROW_GRID =
-  "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(10rem,12rem)_3.5rem_auto]";
+  "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(10rem,12rem)_6rem_auto]";
 
 /** A wide board under a pointer: the verbs float over the row's end while it
  * is pointed at or focused, so no column is spent on buttons nobody is

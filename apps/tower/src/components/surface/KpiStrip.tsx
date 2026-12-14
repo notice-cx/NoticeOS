@@ -29,7 +29,7 @@ const COLUMNS: Record<number, string> = {
  */
 const PHONE_THREE = "max-sm:grid-cols-[repeat(3,minmax(min-content,1fr))] max-sm:overflow-x-auto max-sm:overscroll-x-contain";
 const PHONE_ROW =
-  "max-sm:grid-cols-none max-sm:grid-flow-col max-sm:auto-cols-[minmax(44%,max-content)] " +
+  "max-sm:grid-cols-none max-sm:grid-flow-col max-sm:auto-cols-[minmax(max(44%,12rem),max-content)] " +
   "max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:snap-x max-sm:snap-mandatory " +
   "max-sm:[scrollbar-width:none] max-sm:[&>*]:snap-start";
 
