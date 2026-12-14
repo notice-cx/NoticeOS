@@ -68,7 +68,11 @@ describe('social covers from the icon read', () => {
     let calls = 0;
     expect(await read(async () => { calls++; return Response.redirect('https://example.org/art'); })).toBeNull();
     expect(calls).toBe(1);
-    expect(await read(async () => { throw new Error('Origin unavailable'); })).toBeNull();
+    expect(await read(async () => { throw new Error('Origin unavailable'); })).toBe('unavailable');
+    for (const status of [408, 429, 503]) {
+      expect(await read(async () => new Response(null, { status }))).toBe('unavailable');
+    }
+    expect(await read(async () => new Response(null, { status: 404 }))).toBeNull();
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {

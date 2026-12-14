@@ -88,6 +88,8 @@ export function readTempoMppSettings(value) {
     }
     return { chainId: value.chainId, wallet: value.wallet, token: value.token, startBlock: value.startBlock, enabled: value.enabled, mappings };
 }
+/** A saved cover choice references a local image by its SHA-256 or forces the fallback. */
+export const SITE_COVER_PATTERN = '^(?:pattern|[0-9a-f]{64})$';
 export const ADSENSE_SITE_PATTERN = '^accounts/pub-[0-9]+/sites/[A-Za-z0-9_-]+$';
 const ADSENSE_SITE = new RegExp(ADSENSE_SITE_PATTERN, 'u');
 export function isAdSenseSite(value) {

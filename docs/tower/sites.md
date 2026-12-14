@@ -55,7 +55,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
 - **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
 - **Data sources** groups working connections and lists setup actions and problems separately. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**, then **Icons**: what Notice found the last time it read the asset's home page (**Icons declared**, **Nothing declared**, **Page unreachable** or **Not read yet**), when that was, such as **Read 2h ago**, and **Read again**. Under them, **Light icon** and **Dark icon** each show one icon on a white square and on a black square, its address, and a field for an address of your own. An asset with no domain, a retired asset and the System have no **Icons**: the daily read does not cover them. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
@@ -98,6 +98,18 @@ If a reading is missing, expand it and choose **Review data sources →**. For *
 - On **Settings**, the cards hold everything that applies to this one asset.
 - On **Identity**, **Read again** reads the asset's home page now, the same read the **Search accessibility checks** job makes once a day, and shows what it found and when.
 - On **Identity**, type an image address in **Light icon** or **Dark icon** and press **Save** to draw that image in place of the icon the page declares: **Light icon** on light screens, **Dark icon** on dark screens and the TV. The message names the change, such as **Saved — Light icon for Northwind**, with **Undo**, and the icon reads **Set here** with the page's own address under it as **From the page**. Save an empty field to draw the page's icon again.
+
+## Product covers
+
+A product’s cover follows its website’s social preview by default. **Settings** → **Identity** → **Cover and icons** shows when Notice last checked the home page. **Read again** requests a fresh check where the installation allows it.
+
+- **Keep this image** keeps the current cover even when the website changes. When a new preview arrives, **Keep new image** replaces the saved cover with the one shown beside the button.
+- **Use pattern** keeps the patterned design. This works well for a social image that repeats the product name or contains a lot of text.
+- **Follow website** restores automatic updates. **Undo** reverses the last saved choice.
+
+The daily home page check reads `og:image` and its URL variants. It tries one HTTPS image on the registered domain or its `www` counterpart, subject to the workspace’s permitted origins. Images on a separate CDN and redirects are skipped. A static landscape PNG, JPEG or WebP must be at least 480 × 240 pixels, at most 4,096 pixels wide, no more than 8 million pixels and no more than 1 MiB.
+
+Notice serves the saved copy from the product’s workspace. A temporary outage of the page or image leaves the previous cover in place. Removing the preview from the page clears the automatic cover. If no suitable cover is available, the product shows its pattern. Trail Notes and Pinwell keep their built-in illustrations in the demo.
 
 ## Where each asset shows
 

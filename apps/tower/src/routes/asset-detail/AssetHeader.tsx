@@ -109,7 +109,7 @@ export function Header({
   return <div className="@container/product">
     <div className="grid gap-5 @3xl/product:gap-8 @3xl/product:grid-cols-[minmax(0,1fr)_38%]">
       <ProductCover id={asset.id} name={asset.displayName}
-        className="h-28 rounded-panel @sm/product:h-40 @3xl/product:col-start-2 @3xl/product:row-start-1 @3xl/product:h-auto @3xl/product:min-h-44">
+        className="h-28 rounded-panel @sm/product:h-40 data-[website-cover]:aspect-[1.91] data-[website-cover]:h-auto data-[website-cover]:w-full @3xl/product:col-start-2 @3xl/product:row-start-1 @3xl/product:h-auto @3xl/product:min-h-44">
         <PropertyFavicon
           domain={asset.domain || asset.id}
           icons={iconsOf(asset.id)}

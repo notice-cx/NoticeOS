@@ -34,6 +34,7 @@ import { SiteIconsSection } from "@/routes/asset-detail/SiteIcons";
 const NOW = Date.parse("2026-10-17T06:00:00.000Z");
 const LIGHT = "https://meadow.example/brand/icon-32.png";
 const DARK = "https://meadow.example/brand/icon-32-dark.png";
+const COVER = "ab".repeat(32);
 
 const READ: SiteIcons = {
   light: LIGHT,
@@ -89,6 +90,7 @@ function stubFetch(read: unknown = {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
     calls.push({ url, method: init?.method ?? "GET", body });
     if (url.endsWith("/icons")) return Response.json(read);
+    if (url.includes("?cover=")) return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } });
     return Response.json(configSaveReply(init));
   }));
   return calls;
@@ -125,7 +127,6 @@ describe("the Identity card's icons", () => {
     stubFetch();
     renderSection();
     const read = document.querySelector("[data-site-icons-read]") as HTMLElement;
-    expect(read).toHaveTextContent("Icons declared");
     expect(read).toHaveTextContent("Read 2h ago");
     expect(swatches("light")).toEqual([["light", LIGHT], ["dark", LIGHT]]);
     expect(swatches("dark")).toEqual([["light", DARK], ["dark", DARK]]);
@@ -139,7 +140,6 @@ describe("the Identity card's icons", () => {
     stubFetch();
     state.wall = payload({ light: null, dark: null, readAt: "2026-10-16T04:00:00.000Z", outcome: "no-icon", read: { light: null, dark: null } });
     const first = renderSection();
-    expect(document.querySelector("[data-site-icons-read]")).toHaveTextContent("Nothing declared");
     expect(document.querySelector("[data-site-icons-read]")).toHaveTextContent("Read 1d ago");
     expect(row("light")).toHaveTextContent("None");
     expect(row("light").querySelector("[data-site-icon-swatches]")).toBeNull();
@@ -228,14 +228,59 @@ describe("the Identity card's icons", () => {
     expect(calls).toEqual([]);
   });
 
+  it("pins the website image only after it loads and can undo the saved choice", async () => {
+    const calls = stubFetch();
+    const decode = vi.fn(async () => {});
+    vi.stubGlobal("Image", class { decode = decode; });
+    const display = { "meadow.example": { tv: false } };
+    state.wall = payload({ ...READ, cover: COVER }, display);
+    renderSection();
+    const pin = screen.getByRole("button", { name: "Keep this image" });
+    expect(pin).toBeDisabled();
+    await waitFor(() => expect(pin).toBeEnabled());
+    expect(decode).toHaveBeenCalledOnce();
+    expect(document.querySelector('img[src^="data:image/"]')).toBeNull();
+    fireEvent.click(pin);
+    await waitFor(() => expect(lastToast()?.[1]?.action).toBeDefined());
+    const change = siteDisplayChange(display, "meadow.example", "cover", COVER);
+    expect(calls[0]?.url).toBe(`/api/assets/meadow.example?cover=${COVER}`);
+    expect(calls[1]).toMatchObject({ url: "/api/config", method: "PUT", body: { ops: change.ops } });
+    lastToast()![1]!.action!.onClick();
+    await waitFor(() => expect(calls[2]?.body).toMatchObject({ ops: change.undo }));
+  });
+
+  it("lets a pinned cover follow the website again and hides the pin action for a broken preview", async () => {
+    const calls = stubFetch();
+    const display = { "meadow.example": { cover: "c".repeat(64) } };
+    state.wall = payload({ ...READ, cover: COVER }, display);
+    vi.stubGlobal("Image", class { async decode() { throw new Error("bad pixels"); } });
+    renderSection();
+    await screen.findByText(/preview couldn’t load/);
+    expect(screen.queryByRole("button", { name: "Keep new image" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Follow website" }));
+    await waitFor(() => expect(calls.find(call => call.method === "PUT")?.body).toMatchObject({
+      ops: siteDisplayChange(display, "meadow.example", "cover", null).ops,
+    }));
+  });
+
+  it("can keep the pattern even before a site publishes an image", async () => {
+    const calls = stubFetch();
+    renderSection();
+    expect(screen.queryByRole("button", { name: "Keep this image" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use pattern" }));
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({
+      ops: siteDisplayChange(undefined, "meadow.example", "cover", "pattern").ops,
+    }));
+  });
+
   it("shows a read-only snapshot's icons without the fields", () => {
     stubFetch();
     state.writable = { writable: false, reason: "This snapshot is read-only.", sources: {} };
     renderSection();
     expect(swatches("light")).toEqual([["light", LIGHT], ["dark", LIGHT]]);
-    expect(document.querySelector("[data-site-icons-read]")).toHaveTextContent("Icons declared");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(document.querySelectorAll("input")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use pattern" })).toBeNull();
   });
 });

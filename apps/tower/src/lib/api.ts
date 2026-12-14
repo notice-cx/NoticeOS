@@ -42,7 +42,8 @@ import {
 } from "@shared/connection-status";
 import type { CalendarUpcoming } from "@noticeos/contract/calendar-upcoming";
 import { GA4_PULSE_MINUTES, type Ga4RealtimePayload } from "@noticeos/contract/ga4-realtime";
-import type { SiteIconsReadResult } from "@noticeos/contract/site-icons";
+import { ASSET_ID_MAX, CONFIG_ASSET_KEY_RE } from "@noticeos/contract/configuration";
+import { SITE_COVER_BYTE_LIMIT, SITE_COVER_ID, type SiteIconsReadResult } from "@noticeos/contract/site-icons";
 import { VIEW_PREFERENCE_PATH, parseViewChoice, type ViewChoice } from "@shared/views";
 import type {
   AnnotationKind,
@@ -425,6 +426,22 @@ async function fetchAssetDetailRequest(fetch: ApiTransport,
     ...lane, catalog: { ...lane.catalog, label: integrationLabel(lane.catalog.id, lane.catalog.label) },
   }));
   return payload;
+}
+
+/** Fetch the stored image through this workspace's transport. An img src
+ * alone cannot carry its workspace and session headers. */
+async function fetchProductCoverRequest(fetch: ApiTransport, asset: string, digest: string, signal?: AbortSignal): Promise<string | null> {
+  if (asset.length > ASSET_ID_MAX || !CONFIG_ASSET_KEY_RE.test(asset) || !SITE_COVER_ID.test(digest)) return null;
+  const response = await fetch(`/api/assets/${encodeURIComponent(asset)}?cover=${digest}`, { signal, redirect: "error" });
+  const mime = response.headers.get("content-type");
+  if (response.status !== 200 || !mime || !["image/jpeg", "image/png", "image/webp"].includes(mime) ||
+      Number(response.headers.get("content-length")) > SITE_COVER_BYTE_LIMIT) {
+    await response.body?.cancel();
+    return null;
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > SITE_COVER_BYTE_LIMIT) return null;
+  return `data:${mime};base64,${base64Bytes(bytes)}`;
 }
 
 /** One exact query's provider-final daily history, loaded only for its composer. */
@@ -1768,6 +1785,7 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     fetchGa4Realtime: bind(fetchGa4RealtimeRequest),
     fetchCalendarUpcoming: bind(fetchCalendarUpcomingRequest),
     fetchAssetDetail: bind(fetchAssetDetailRequest),
+    fetchProductCover: bind(fetchProductCoverRequest),
     fetchWatchQueryHistory: bind(fetchWatchQueryHistoryRequest),
     fetchIntegrations: bind(fetchIntegrationsRequest),
     fetchSettings: bind(fetchSettingsRequest),
@@ -1873,6 +1891,7 @@ export const {
   fetchGa4Realtime,
   fetchCalendarUpcoming,
   fetchAssetDetail,
+  fetchProductCover,
   fetchWatchQueryHistory,
   fetchIntegrations,
   fetchSettings,

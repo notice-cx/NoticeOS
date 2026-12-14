@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor } from "./render";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SiteIcons } from "@noticeos/contract/site-icons";
 import { PropertyFavicon, propertyIconSources } from "@/components/PropertyFavicon";
@@ -23,6 +24,27 @@ function initial(container: HTMLElement): string | null {
 afterEach(() => document.documentElement.classList.remove("light"));
 
 describe("Product identity", () => {
+  it("uses the product’s selected image, keeps it through a site change and falls back locally", () => {
+    const client = new QueryClient();
+    const id = "meadow.example", selected = "a".repeat(64), latest = "b".repeat(64);
+    const wall = (cover?: string) => client.setQueryData(["wall"], {
+      assets: [{ id, icons: { cover: latest } }], dashboard: { sites: { [id]: { cover } } },
+    });
+    const picture = "data:image/webp;base64,AQID";
+    client.setQueryData(["product-cover", id, selected], picture);
+    client.setQueryData(["product-cover", id, latest], "data:image/png;base64,AQID");
+    wall(selected);
+    const { container } = render(<QueryClientProvider client={client}>
+      <ProductCover id={id} name="Meadow" />
+    </QueryClientProvider>);
+    expect(container.querySelector("img")).toHaveAttribute("src", picture);
+    act(() => { wall(); });
+    expect(container.querySelector("img")?.src).toMatch(/^data:image\/png/);
+    act(() => { wall("pattern"); });
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[data-initial]")).toHaveAttribute("data-initial", "M");
+  });
+
   it.each(["pinwell.example", "trailnotes.example"])("keeps the cover and icon local to %s", (id) => {
     const { container, rerender } = render(<>
       <ProductCover id={id} name="Library" />

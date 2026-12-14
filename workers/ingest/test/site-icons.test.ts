@@ -241,6 +241,28 @@ describe('the daily icon read', () => {
     expect(calls).toHaveLength(8);
   });
 
+  it('keeps the last preview through a temporary outage until the page removes it', async () => {
+    const preview = '<head><meta property="og:image" content="/share.webp"></head>';
+    const bytes = 'UklGRigAAABXRUJQVlA4TBsAAAAv38E7AAdQs/5H/wMCkqT//8mI/mf85z//DwIA';
+    for (const [index, status] of [200, 503, null, 503].entries()) {
+      const { fetchImpl } = stubOrigin({
+        'https://meadow.example/': () => html(status === null ? '<head></head>' : preview),
+        'https://meadow.example/share.webp': () => new Response(Buffer.from(bytes, 'base64'), {
+          status: status ?? 404, headers: { 'Content-Type': 'image/webp' },
+        }),
+      });
+      const result = await runSiteIcons(env, { fetchImpl, nowMs: NOW + index, assets: [MEADOW] });
+      expect(result.failed).toEqual([]);
+    }
+    const rows = await storedReads();
+    const saved = rows[1]!.detail.cover;
+    expect(saved).toEqual({ domain: MEADOW.domain, id: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(rows[0]!.detail.cover).toEqual(expect.objectContaining({ bytes }));
+    expect(rows[0]!.detail.cover).toMatchObject(saved as object);
+    expect(rows[2]!.detail.cover).toBeUndefined();
+    expect(rows[3]!.detail.cover).toBeUndefined();
+  });
+
   it('stores a read, a page with no icon and an unreachable page, one row each', async () => {
     const { fetchImpl, calls } = stubOrigin({
       ...EGRESS_UP,

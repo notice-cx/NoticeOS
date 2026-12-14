@@ -143,7 +143,7 @@ export async function readSiteCover(head: DeclaredHead, pageUrl: string, domain:
   try {
     return await fetchSiteCover(head.images, head.base, pageUrl, domain, fetchImpl, SITE_ICONS_USER_AGENT);
   } catch {
-    return null;
+    return 'unavailable' as const;
   }
 }
 
@@ -358,7 +358,19 @@ async function storeRead(
     // The domain may have changed during the network read. Keep the bytes
     // only once per version, so a daily check doesn't copy the same image.
     let cover;
-    if (image) {
+    if (image === 'unavailable') {
+      // Only the newest reachable page counts. An older cover must not
+      // reappear after the site deliberately removed its preview.
+      const [previous] = await tx.query<{ id: string | null }>(
+        `SELECT CASE WHEN i.detail #>> '{cover,domain}' = a.domain THEN i.detail #>> '{cover,id}' END AS id
+           FROM noticeos.asset_icons i JOIN noticeos.assets a USING (workspace_id, asset_id)
+          WHERE i.asset_id = $1 AND a.domain = $2 AND a.status <> 'retired' AND NOT a.is_os
+            AND i.outcome <> 'unreachable' AND i.read_at < $3::timestamptz
+          ORDER BY i.read_at DESC LIMIT 1`,
+        [asset, domain, at],
+      );
+      if (previous?.id) cover = { domain, id: previous.id };
+    } else if (image) {
       const [site] = await tx.query<{ saved: boolean }>(
         `SELECT EXISTS (
            SELECT 1 FROM noticeos.asset_icons i

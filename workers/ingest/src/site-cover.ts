@@ -90,6 +90,7 @@ export async function fetchSiteCover(images: string[], base: string | null, page
   // URL normalizes an explicit default port away.
   const extraAuthority = /^(?:https?:)?[/\\]{2,}[^/\\?#]*[:@]/i;
   if (extraAuthority.test(pageUrl) || !allowed(new URL(pageUrl)) || (base && extraAuthority.test(base.trim()))) return null;
+  if (base !== null && !URL.canParse(base, pageUrl)) return null;
   const root = base === null ? pageUrl : new URL(base, pageUrl).href;
   // One additional GET at most. The injected transport can further restrict the
   // allowed origins for this particular workspace and product.
@@ -103,6 +104,10 @@ export async function fetchSiteCover(images: string[], base: string | null, page
       signal: AbortSignal.timeout(5_000),
     };
     const response = await fetchImpl(url.href, request);
+    if (response.status === 408 || response.status === 429 || response.status >= 500) {
+      await response.body?.cancel();
+      return 'unavailable' as const;
+    }
     const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
     const valid = mime === 'image/png' ? png : mime === 'image/jpeg' ? jpeg : mime === 'image/webp' ? webp : null;
     if (!mime || !valid || response.status !== 200 || response.redirected || !response.body

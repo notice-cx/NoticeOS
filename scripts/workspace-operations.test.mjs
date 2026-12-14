@@ -314,6 +314,23 @@ test('config keeps ordinary clock changes and denies protected or mixed semantic
   }
 });
 
+test('cover choices and undo are limited to a single product and cannot change other display settings', async () => {
+  const file = 'config/tower.json', digest = 'a'.repeat(64);
+  const change = op => towerOperation(config([{ file, ...op }]));
+  for (const [pointer, value] of [['/sites', { 'example.com': { cover: digest } }], ['/sites/example.com', { cover: 'pattern' }]]) {
+    assert.equal((await change({ kind: 'file-json-insert', pointer, value })).action, 'settings.write');
+    assert.equal((await change({ kind: 'file-json-delete', pointer, expect: value })).action, 'settings.write');
+  }
+  const pointer = '/sites/example.com/cover';
+  assert.equal((await change({ kind: 'file-json-set', pointer, expectAbsent: true, value: digest })).action, 'settings.write');
+  assert.equal((await change(set(file, pointer, null, digest))).action, 'settings.write');
+  assert.equal((await ingestOperation('applyConfigOps', config([set(file, pointer, digest, 'pattern')]))).action, 'settings.write');
+  assert.equal((await change({ kind: 'file-json-delete', pointer, expect: digest })).action, 'settings.write');
+  await assert.rejects(change(set(file, pointer, 'https://example.com/logo.png', 'pattern')), OperationRefused);
+  await assert.rejects(change({ kind: 'file-json-delete', pointer: '/sites/example.com', expect: { cover: digest, tv: true } }), OperationRefused);
+  await assert.rejects(change({ kind: 'file-json-insert', pointer: '/sites', value: { 'example.com': { cover: digest }, 'b.example.com': {} } }), OperationRefused);
+});
+
 test('declared ordinary fields remain distinct from protected funnels and ancestor replacement', async () => {
   const lane = (pointer, value, expect) => set('config/integrations.json', pointer, value, expect);
   assert.equal((await towerOperation(config([lane('/assets/example.com/ga4/propertyId', '12345', '23456')]))).action, 'settings.write');

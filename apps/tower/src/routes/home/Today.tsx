@@ -103,7 +103,7 @@ export function Today(props: FocusProps) {
     focus.asset && "@3xl:grid-cols-[minmax(0,1fr)_38%] @5xl:grid-cols-[minmax(0,1fr)_42%]",
   )}>
     {focus.asset && <ProductCover id={focus.asset} name={focus.label}
-      className="h-32 rounded-panel @sm:h-44 @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56" />}
+      className="h-32 rounded-panel @sm:h-44 data-[website-cover]:aspect-[1.91] data-[website-cover]:h-auto data-[website-cover]:w-full @3xl:col-start-2 @3xl:row-start-1 @3xl:h-auto @3xl:min-h-56" />}
     <div className="flex min-w-0 flex-col items-start justify-center gap-5 @3xl:py-5 @5xl:py-7">
       <div className="min-w-0 max-w-full" aria-live="polite" aria-atomic="true">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-semibold">
