@@ -1162,6 +1162,20 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(product.textContent).toBe(before);
   });
 
+  it("offers all sections in the jump menu and carries only the selected range", async () => {
+    stubFetch(200, payload());
+    const view = renderPath("/assets/meadow.example?range=7&status=open");
+    fireEvent.click(await screen.findByRole("button", { name: "All sections" }));
+    const menu = within(screen.getByRole("dialog", { name: "All product sections" }));
+    expect(menu.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(
+      screen.getAllByRole("tab").map(tab => tab.getAttribute("href")),
+    );
+    fireEvent.click(menu.getByRole("link", { name: "Settings" }));
+    await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example/settings?range=7"));
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("dialog", { name: "All product sections" })).toBeNull();
+  });
+
   it("puts each tab in the URL and mounts only the active tab's sections", async () => {
     stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example");
