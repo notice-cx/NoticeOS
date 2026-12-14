@@ -79,7 +79,7 @@ function AgentsBoard({ work, broken, complete, failed }: {
           <section aria-label="Velocity" className={PANEL}>
             <header className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className={cn("m-0", eyebrowClass)}>Tasks closed each week</h2>
-              <span className="text-xs text-muted-foreground">{complete ? "last 8 weeks" : "last 8 weeks · some projects are missing"}</span>
+              <span className="text-xs text-muted-foreground">{broken.length > 0 ? "last 8 weeks · some projects are missing" : "last 8 weeks"}</span>
             </header>
             <StackedWeeks weeks={work.velocity.weeks} keys={work.velocity.keys} names={work.velocity.names} unit="tasks"
               ariaLabel="Tasks closed a week, by model" className="min-h-56" />

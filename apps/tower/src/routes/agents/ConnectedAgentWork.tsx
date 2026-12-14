@@ -17,6 +17,11 @@ interface Props {
   failed: boolean;
 }
 
+function updated(age: number | null) {
+  if (age === null) return "";
+  return age < 60_000 ? " · Updated just now" : ` · Updated ${formatAge(age)} ago`;
+}
+
 /** A task assignment is the last report from Ntasks. Only the tool running
  * the agent can confirm a pause, a change in direction or actual spend. */
 export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
@@ -47,7 +52,7 @@ export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
           <span className="min-w-0 wrap-anywhere">
             <span className="block font-medium group-hover:underline">{item.title}</span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {product} · {agent}{age !== null ? " · Updated " + formatAge(age) + " ago" : ""}
+              {product} · {agent}{updated(age)}
             </span>
           </span>
           <span className={cn("flex items-center gap-1.5 justify-self-start rounded-tag px-2 py-1 text-xs font-medium max-sm:col-start-2 max-sm:row-start-2",
@@ -73,7 +78,7 @@ export function ConnectedAgentWork({ work, failed, nowMs }: Props) {
           {lead.product}
         </div>
         <h2 className="mt-3 text-balance text-xl leading-tight font-semibold tracking-tight sm:text-2xl">{lead.item.title}</h2>
-        <p className="mt-2 text-sm text-muted-foreground">{lead.agent}{lead.age !== null && " · Updated " + formatAge(lead.age) + " ago"}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{lead.agent}{updated(lead.age)}</p>
         {request && <p className="mt-3 text-sm">Waiting for your decision · {request.choices?.question || request.title}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <Button asChild className="h-10 rounded-lg px-4">
