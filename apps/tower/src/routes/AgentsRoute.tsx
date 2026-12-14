@@ -32,7 +32,7 @@ export function AgentsRoute() {
         <Button asChild variant="outline" className="rounded-lg"><Link to="/tasks">Review tasks →</Link></Button>
       ) : null} />
       {!read.live ? (
-        <div className={PANEL}><EmptyState title="Not available in the read-only snapshot" hint="Open Agents in the local Notice app." /></div>
+        <div className={PANEL}><EmptyState title="Live task data is unavailable" /></div>
       ) : needsNtasks ? (
         <ConnectNtasks surface="agents" />
       ) : read.projects === 0 && !read.pending && !read.failed ? (

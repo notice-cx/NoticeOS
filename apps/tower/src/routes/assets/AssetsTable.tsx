@@ -16,6 +16,7 @@ const cents = (value: number) => formatUsd(value, { cents: true });
 export function AssetsTable({ lines, className }: { lines: readonly SiteLine[]; className?: string }) {
   return (
     <PortfolioRows
+      showHeader={false}
       rows={lines.map((line) => ({
         ...line.row,
         icon: <PropertyFavicon domain={line.card.id} icons={line.card.icons} displayName={line.card.displayName} className="size-10 text-sm" />,

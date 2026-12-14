@@ -210,7 +210,6 @@ export function AddSitePanel({
           </span>
           Not launched yet
         </button>
-        <p className="w-full border-t pt-4 text-sm text-muted-foreground">Next, set a goal and choose which reports to connect.</p>
         <Button type="submit" className="min-h-11 w-full rounded-lg text-sm" disabled={adding || blocked !== null || domain.trim() === "" || issue !== null}>
           {adding ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {adding ? "Adding" : "Add product"}

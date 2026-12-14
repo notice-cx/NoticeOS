@@ -103,16 +103,7 @@ function funnelSteps(worst: WorstFunnel): FunnelStep[] | null {
     : null;
 }
 
-function FunnelSide({ cards }: { cards: readonly AssetCard[] }) {
-  const worst = worstFunnel(cards);
-  if (!worst) {
-    const read = cards.some((card) => card.product);
-    return (
-      <p className="m-0 text-sm text-muted-foreground" data-channels-funnel="none">
-        {read ? "No funnel declared yet" : "Not joined yet"}
-      </p>
-    );
-  }
+function FunnelSide({ worst }: { worst: WorstFunnel }) {
   const steps = funnelSteps(worst);
   const whole = steps !== null && steps.length > 2;
   const between = whole ? `“${worst.drop.fromStep}” and “${worst.drop.toStep}”` : "these two steps";
@@ -147,13 +138,14 @@ function FunnelSide({ cards }: { cards: readonly AssetCard[] }) {
  */
 export function ChannelsModule({ cards, missing }: { cards: readonly AssetCard[]; missing?: ReactNode }) {
   const shares = channelShares(cards);
+  const worst = worstFunnel(cards);
   return (
     <section aria-label="Where visitors come from" className="grid content-start gap-5 rounded-xl bg-card p-5 ring-1 ring-inset ring-border @container" data-home-channels="">
       <SectionLabel title="Where visitors come from · 4 weeks" />
-      <div className="grid gap-5 @2xl:grid-cols-2">
+      <div className={cn("grid gap-5", worst && "@2xl:grid-cols-2")}>
         {shares === null || shares.length === 0 ? (
           missing ?? <p className="m-0 text-sm text-muted-foreground" data-channels-empty="">
-            {shares === null ? "Not joined yet" : "No visits were recorded in this period."}
+            {shares === null ? "No visitor sources reported yet." : "No visits were recorded in this period."}
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -176,7 +168,7 @@ export function ChannelsModule({ cards, missing }: { cards: readonly AssetCard[]
             ))}
           </ul>
         )}
-        <FunnelSide cards={cards} />
+        {worst && <FunnelSide worst={worst} />}
       </div>
     </section>
   );

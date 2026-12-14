@@ -555,20 +555,19 @@ describe("/alerts — the portfolio's open exceptions", () => {
       expect(lines(["error", "error", "warn"])).toBe("3 open alerts, 2 errors, 1 warning");
     });
 
-    it("stays portfolio-wide while a filter narrows the list, and ends an unfiltered list", () => {
+    it("keeps the overall count when filtered and provides a direct review link on the full list", () => {
       const both = [
         alert({ id: 1, severity: "error" }),
         alert({ id: 2, severity: "warn", asset: "acorn.example", assetDisplayName: "Areas" }),
       ];
       const filtered = renderAlerts(both, "/alerts?asset=meadow.example");
-      // A filtered list is not a finished one.
       expect(answer(filtered.container)).toBe("2 open alerts, 1 error, 1 warning");
       expect(screen.getByText("1 of 2 open")).toBeInTheDocument();
-      expect(filtered.container.querySelector("[data-finish-line]")).toBeNull();
+      expect(screen.queryByRole("link", { name: "Review alert" })).toBeNull();
       filtered.unmount();
 
-      const whole = renderAlerts(both);
-      expect(whole.container.querySelector("[data-finish-line]")).toHaveTextContent("That's every open alert.");
+      renderAlerts(both);
+      expect(screen.getByRole("link", { name: "Review alert" })).toHaveAttribute("href", "/alerts#alert-1");
     });
 
     it("names the oldest open alert's age beside the answer", () => {

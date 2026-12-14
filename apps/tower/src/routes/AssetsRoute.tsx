@@ -166,7 +166,7 @@ export function AssetsRoute() {
   return (
     <PortfolioPage
       tab="assets"
-      actions={
+      actions={!demoReadonly &&
         <AddSiteButton>
           <Plus aria-hidden /> Add a product
         </AddSiteButton>
@@ -202,7 +202,7 @@ export function AssetsRoute() {
             </Button>
           </div>
           <p className="m-0 text-sm text-muted-foreground">
-            Drag a product by its handle or move it with its arrows. Home, this page and the TV use this order.
+            This order applies to Home, Portfolio and the TV dashboard.
           </p>
           <LiveSiteArrange />
         </section>
@@ -227,7 +227,9 @@ export function AssetsRoute() {
             <div className="flex min-w-0 flex-col gap-4">
               <PageAnswer answer={answer.line} detail={answer.detail} figures={figures}
                 className="items-center [&_dl]:gap-x-8 [&_dt]:mb-1 [&_dd]:text-2xl [&_h2]:font-semibold [&_h2]:tracking-[-0.04em] sm:[&_h2]:text-3xl" />
-              <HealthSplit parts={parts} value={health} onPick={(value) => setFilter("health", value)} />
+              {parts.length > 1 || health !== "all" ? (
+                <HealthSplit parts={parts} value={health} onPick={(value) => setFilter("health", value)} />
+              ) : null}
             </div>
             {decision}
           </div>
@@ -261,7 +263,7 @@ export function AssetsRoute() {
                     value={status}
                     onChange={(event) => setFilter("status", event.target.value)}
                   >
-                    <option value="all">All stages · {assets.length}</option>
+                    <option value="all">All stages</option>
                     {statusOptions.map((value) => (
                       <option key={value} value={value}>
                         {assetStatusLabel(value)} · {statusCounts.get(value) ?? 0}

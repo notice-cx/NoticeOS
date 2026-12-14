@@ -295,7 +295,8 @@ describe("the agents' week", () => {
     const { container } = render(tree(<FactoryModule cards={[watched]} work={null} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} />));
 
     expect(container.querySelector("[data-home-factory]")).toHaveTextContent("1 confirmed · 2 being watched");
-    expect(container.querySelector("[data-factory-latest]")).toHaveTextContent("Latest betFirst Asset · Worked");
+    expect(container.querySelector("[data-factory-latest]")).toHaveTextContent("Worked");
+    expect(screen.getByRole("link", { name: "First Asset" })).toHaveAttribute("href", "/assets/first.example.com/activity");
   });
 
   it("opens a finished task's page from its line", () => {
@@ -358,7 +359,7 @@ describe("where visitors come from", () => {
     expect(funnel).toHaveTextContent("90 people left between these two steps.");
     expect(funnel.querySelector('[data-funnel-step="to"] .bg-warn')).not.toBeNull();
     expect(funnel.querySelector('[data-funnel-step="from"] .bg-warn')).toBeNull();
-    expect(container.querySelector("[data-channels-empty]")).toHaveTextContent("Not joined yet");
+    expect(container.querySelector("[data-channels-empty]")).toHaveTextContent("No visitor sources reported yet.");
   });
 
   it("draws every step of the worst funnel, the biggest drop coloured, in a box its content's height", () => {
@@ -390,12 +391,12 @@ describe("where visitors come from", () => {
     expect(section).not.toHaveClass("h-full");
   });
 
-  it("says no funnel is declared, or that nothing is joined yet", () => {
+  it("omits unrelated funnel notices when no step comparison is available", () => {
     const declared = render(tree(<ChannelsModule cards={[card("a.example.com", { product: product() })]} />));
-    expect(declared.container.querySelector("[data-channels-funnel]")).toHaveTextContent("No funnel declared yet");
+    expect(declared.container.querySelector("[data-channels-funnel]")).toBeNull();
     declared.unmount();
     const none = render(tree(<ChannelsModule cards={[card("a.example.com")]} />));
-    expect(none.container.querySelector("[data-channels-funnel]")).toHaveTextContent("Not joined yet");
+    expect(none.container.querySelector("[data-channels-funnel]")).toBeNull();
   });
 });
 

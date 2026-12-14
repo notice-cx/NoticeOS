@@ -115,11 +115,11 @@ describe("agentsWeek lines", () => {
     expect(week.latest).toEqual([
       { title: "Dropped idea", site: "Acorn", line: "duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
       { title: "Faster sign-up page", site: "Acorn", line: "Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
-      { title: "Latest bet", site: "Acorn", line: "Worked" },
+      { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Worked" },
     ]);
     expect(agentsWeek(cards, null, NOW).latest).toEqual([
-      { title: "Latest bet", site: "Acorn", line: "Worked" },
-      { title: "Latest bet", site: "Birch", line: "We'll know in 3 days" },
+      { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Worked" },
+      { title: "Latest check", site: "Birch", project: "b.example.com", line: "Next check in 3 days" },
     ]);
   });
 
@@ -138,8 +138,9 @@ describe("agentsWeek lines", () => {
     expect(line({ outcome: "kill_confirmed", closedAt })).toBe("Did not help");
     expect(line({ outcome: "inconclusive", closedAt })).toBe("No clear result");
     expect(line({ outcome: "unmeasurable", closedAt })).toBe("Could not be measured");
-    expect(line({ nextCheckDate: "2026-10-20" })).toBe("We'll know in 1 day");
-    expect(line({ nextCheckDate: "2026-10-19" })).toBe("We'll know soon");
+    expect(line({ nextCheckDate: "2026-10-20" })).toBe("Next check in 1 day");
+    expect(line({ nextCheckDate: "2026-10-19" })).toBe("Check due today");
+    expect(line({ nextCheckDate: "2026-10-18" })).toBe("Check overdue");
     expect(line({})).toBe("Still being watched");
   });
 });

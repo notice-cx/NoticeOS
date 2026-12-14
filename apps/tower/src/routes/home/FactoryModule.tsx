@@ -5,6 +5,7 @@ import { SectionLabel } from "@/components/surface/SectionLabel";
 import { agentsWeek } from "@/lib/agents-week";
 import { formatInt } from "@/lib/format";
 import { taskPath } from "@/lib/task-path";
+import { tabPath } from "@/routes/asset-detail/AssetTabs";
 
 /** Recorded outcomes and task evidence, below the activity statistics. */
 export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCard[]; work: WorkPayload | null; nowMs: number }) {
@@ -22,11 +23,13 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
             <li key={`${line.title}-${index}`} className="flex flex-wrap items-baseline gap-x-2 text-sm" data-factory-task={line.task}>
               {line.task ? (
                 <Link to={taskPath(line.task, line.project)} className="text-foreground underline-offset-4 hover:underline">{line.title}</Link>
+              ) : line.project && line.site ? (
+                <Link to={tabPath(line.project, "activity")} className="text-foreground underline-offset-4 hover:underline">{line.site}</Link>
               ) : (
                 <span className="text-foreground">{line.title}</span>
               )}
               <span className="text-xs text-muted-foreground">
-                {line.site ? `${line.site} · ` : ""}
+                {line.task && line.site ? `${line.site} · ` : ""}
                 {line.line}
               </span>
             </li>
