@@ -17,6 +17,7 @@ import { type AgentStats } from "@noticeos/contract/agent-stats";
 import { Link } from "react-router-dom";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ConnectedAgentWork } from "./agents/ConnectedAgentWork";
 import { PANEL, WorkerRows } from "./agents/agent-panels";
 
 /** Model activity from a dedicated server-side statistics read. */
@@ -27,7 +28,7 @@ export function AgentsRoute() {
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-4 md:p-6">
       <PageHeader title="Agents" />
       {!read.live ? (
-        <div className={PANEL}><EmptyState title="Not available in the read-only snapshot" hint="Open Agents in the local NoticeOS." /></div>
+        <div className={PANEL}><EmptyState title="Not available in the read-only snapshot" hint="Open Agents in the local Notice app." /></div>
       ) : needsNtasks ? (
         <ConnectNtasks />
       ) : read.projects === 0 && !read.pending && !read.failed ? (
@@ -44,6 +45,9 @@ export function AgentsRoute() {
 function AgentsBoard({ work, broken, complete, failed }: {
   work: AgentStats; broken: readonly string[]; complete: boolean; failed: boolean;
 }) {
+  const now = useNow();
+  const wall = useWall();
+  const snapshot = useWork({ watch: false });
   const presentation = agentReport(work);
   const outcome = agentOutcome(work);
   const change = outcome.count - outcome.before;
@@ -56,6 +60,7 @@ function AgentsBoard({ work, broken, complete, failed }: {
       <StatusBanner open={failed} severity="warn" subject="agents:refresh" lead="Couldn't refresh agent statistics">
         Showing the last successful read.
       </StatusBanner>
+      <ConnectedAgentWork nowMs={now} work={snapshot.data} failed={failed || snapshot.isError} />
       <div data-surface-hero="" className="flex flex-col gap-5">
         <PageAnswer
           answer={presentation.answer}
@@ -80,17 +85,10 @@ function AgentsBoard({ work, broken, complete, failed }: {
           </section>
         ) : null}
         {work.workers.length > 0 ? <WorkerRows workers={work.workers} /> : null}
-        <AgentWorkOutcomes />
+        <FactoryModule cards={wall.data?.assets ?? []} work={snapshot.data ?? null} nowMs={now} />
       </div>
     </>
   );
-}
-
-function AgentWorkOutcomes() {
-  const now = useNow();
-  const wall = useWall();
-  const work = useWork({ watch: false });
-  return <FactoryModule cards={wall.data?.assets ?? []} work={work.data ?? null} nowMs={now} />;
 }
 
 export default AgentsRoute;

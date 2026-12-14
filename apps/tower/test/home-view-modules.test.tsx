@@ -297,7 +297,7 @@ describe("the agents' week", () => {
     const { container } = render(tree(<FactoryModule cards={[card("first.example.com")]} work={work} nowMs={Date.parse("2026-10-19T12:00:00.000Z")} />));
 
     const line = container.querySelector<HTMLElement>('[data-factory-task="fa-1w2"]')!;
-    expect(within(line).getByRole("link", { name: "Faster sign-up page" })).toHaveAttribute("href", "/tasks/fa-1w2");
+    expect(within(line).getByRole("link", { name: "Faster sign-up page" })).toHaveAttribute("href", "/tasks/fa-1w2?project=first.example.com");
   });
 });
 
