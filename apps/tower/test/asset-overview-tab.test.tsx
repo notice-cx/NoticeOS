@@ -400,7 +400,7 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     const numbers = container.querySelector<HTMLElement>("[data-overview-numbers]")!;
     const stats = [...numbers.querySelectorAll<HTMLElement>("[data-stat]")];
     expect(stats.map((one) => one.getAttribute("data-stat"))).toEqual([
-      "Net, July", "Visitors a day, 28 days", "Search clicks, 28 days", "Signups, latest report",
+      "Net, July", "Daily visitors, 28 days", "Search clicks, 28 days", "Signups, latest report",
     ]);
     expect(stats.map((one) => one.getAttribute("data-stat-role"))).toEqual(["money", "people", "people", "context"]);
     // Every figure carries its recent days, at stat scale.
@@ -416,6 +416,34 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     // Clicks are Google plus Bing on the same days: 28 × (10 + 5).
     expect(figureOf(measure(container, "search"))).toBe("420");
     expect(figureOf(measure(container, "product"))).toBe("59");
+  });
+
+  it("keeps a zero signed-in count on its own report date, separate from daily visitors", async () => {
+    const body = payload();
+    body.wiring.lastPulseDate = LAST_DAY;
+    body.metrics.push({ name: "signed_in_users", last24h: 0, avg7d: 8, total: 305, series: days(3, i => 2 - i) });
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(figureOf(measure(container, "people"))).toBe("91");
+    const product = measure(container, "product");
+    expect(figureOf(product)).toBe("0");
+    expect(product).toHaveTextContent("Signed-in users");
+    expect(product).toHaveTextContent("Distinct accounts in 24h · Jul 5, 2026 report");
+    expect(screen.getByRole("region", { name: "Product use" })).not.toHaveTextContent("Signed-in users");
+  });
+
+  it("keeps the signed-in count in Product use when an alert leads the overview", async () => {
+    const body = payload();
+    body.wiring.lastPulseDate = LAST_DAY;
+    body.metrics.push({ name: "signed_in_users", last24h: 32, avg7d: null, total: null, series: days(1, () => 32) });
+    body.flags.open = [signupsAlert("2026-07-05T03:00:00.000Z")];
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    const strip = await screen.findByRole("region", { name: "Product use" });
+    expect(measure(container, "product")).toHaveTextContent("Signups");
+    expect(strip).toHaveTextContent("Signed-in users");
+    expect(strip).toHaveTextContent(/32\s*Distinct accounts in 24h · Jul 5, 2026 report/);
   });
 
   it("names the window each change is made against, and its direction", async () => {
@@ -438,7 +466,7 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     // The figures count to their new readings.
     await waitFor(() => expect(figureOf(measure(container, "people"))).toBe("112"), { timeout: 3000 });
     await waitFor(() => expect(figureOf(measure(container, "search"))).toBe("105"), { timeout: 3000 });
-    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Visitors a day, 7 days");
+    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors, 7 days");
     expect(figureOf(measure(container, "money"))).toBe(money);
     expect(figureOf(measure(container, "product"))).toBe("59");
     expect(getByTestId("url").textContent).toBe("/assets/meadow.example?range=7");
@@ -506,7 +534,7 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     const { container } = renderOverview();
     await screen.findByRole("tablist");
     // The chart names the days it covers.
-    const plot = within(chartOf(container)).getByRole("group", { name: "Visitors a day by day, Jun 8 to Jul 5" });
+    const plot = within(chartOf(container)).getByRole("group", { name: "Daily visitors by day, Jun 8 to Jul 5" });
     fireEvent.focus(plot);
     expect(within(plot).getByRole("status")).toHaveTextContent("Jul 5120 visitors · still counting");
     fireEvent.keyDown(plot, { key: "ArrowLeft" });
@@ -670,7 +698,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
   });
 
-  it("draws people a day from product analytics when that is where the asset's people are", async () => {
+  it("shows daily visitors from PostHog when Google Analytics is missing", async () => {
     const body = noTraffic();
     const productDays = Array.from({ length: 28 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 27), people: 100, pageviews: 500, sessions: 140 }));
     body.executive = { ...body.executive!, product: {
@@ -681,7 +709,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     stubJsonFetch(body);
     const { container } = renderOverview();
     await screen.findByRole("tablist");
-    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "People a day, 28 days");
+    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors, 28 days");
     expect(figureOf(measure(container, "people"))).toBe("100");
     expect(chartOf(container)).toHaveTextContent("PostHog");
   });

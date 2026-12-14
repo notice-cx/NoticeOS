@@ -4,6 +4,7 @@ import type { CodebaseMeasureKey, CodebaseReport, CodebaseSlice } from "@shared/
 import type { SignalTrend } from "@shared/wall";
 import type { PulseMetric } from '@shared/asset-detail';
 import { useRange } from './useRange';
+import { reportMetrics, SIGNED_IN_USERS } from "./report-metrics";
 import { comparableCodebaseReports } from '@noticeos/contract/codebase-instrument';
 import { CopyCommand } from "@/components/CopyCommand";
 import { DeltaChip, performanceTone } from "@/components/DeltaChip";
@@ -99,7 +100,7 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
             </KpiStrip>
           </div>
           <CodeChart slice={slice} today={today} deploys={deploys}
-            activeUsers={data.performance.activeUsers} metrics={data.metrics} site={data.asset.displayName} />
+            activeUsers={data.performance.activeUsers} metrics={reportMetrics(data)} site={data.asset.displayName} />
         </Card>
       </section>
 
@@ -174,6 +175,8 @@ function ChangeChip({ widget }: { widget: CodebaseWidget }) {
 
 const codeLines = (measures: CodebaseReport["measures"]) => measures.code_lines ?? null;
 
+const metricLabel = (name: string) => name === SIGNED_IN_USERS ? "Signed-in users" : name.replaceAll('_', ' ');
+
 function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
   slice: CodebaseSlice;
   today: string;
@@ -220,7 +223,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
       {visitors ? (
         <HeroChart
           series={[{
-            name: "Visitors a day",
+            name: "Daily visitors",
             points: [...(activeUsers.contextSeries ?? []), ...activeUsers.series],
             tone: "traffic",
             provisionalFrom: activeUsers.provisionalFrom,
@@ -231,18 +234,18 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
           annotations={deploys}
           provisionalFrom={activeUsers.provisionalFrom}
           emptyLabel="No visitors reported in this range"
-          ariaLabel={`${site} visitors a day over the last ${range} days`}
+          ariaLabel={`${site} daily visitors over the last ${range} days`}
         />
       ) : null}
       {behavior ? <div className="flex flex-col gap-2">
         {metric ? <>
           {metrics.length > 1 ? <label className="text-xs">Product measure <select aria-label="Product measure" value={metric.name}
             onChange={event => setMetricName(event.target.value)} className="rounded border border-border bg-card px-2 py-1">
-            {metrics.map(one => <option key={one.name} value={one.name}>{one.name.replaceAll('_', ' ')}</option>)}
+            {metrics.map(one => <option key={one.name} value={one.name}>{metricLabel(one.name)}</option>)}
           </select></label> : null}
-          <HeroChart series={[{ name: metric.name.replaceAll('_', ' '), points: metric.series, tone: 'primary' }]}
+          <HeroChart series={[{ name: metricLabel(metric.name), points: metric.series, tone: 'primary' }]}
             range={range} end={today} height={160} annotations={deploys} average={false}
-            emptyLabel="No product reports in this range" ariaLabel={`${site} ${metric.name.replaceAll('_', ' ')} over the last ${range} days`}
+            emptyLabel="No product reports in this range" ariaLabel={`${site} ${metricLabel(metric.name)} over the last ${range} days`}
             footnote="Daily product reports. Missing dates stay unreported." />
         </> : <p className="text-sm text-muted-foreground">No product behavior has been reported.</p>}
       </div> : null}

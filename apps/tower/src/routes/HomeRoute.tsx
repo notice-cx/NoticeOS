@@ -55,8 +55,7 @@ import { siteHealth } from "@/lib/site-health";
 import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
 import { incidentsFromIssues, timelineFromWall } from "@/lib/viz-adapters";
-import { weekOnWeek } from "@/lib/sites-index";
-import { completeDays } from "@/lib/wall-sites";
+import { portfolioAudience } from "@/lib/sites-index";
 import { type WallIssue } from "@/lib/wall-issues";
 import { hasRevenueSource, yesterdayTotal } from "@/lib/wall-revenue";
 import { portfolioIssues, issueDestination } from "@/lib/portfolio-issues";
@@ -268,14 +267,14 @@ function VisitorsLast28Days({ assets }: { assets: readonly AssetCard[] }) {
       size="figure"
       to="/assets"
       history={people && people.series.length >= 3 ? (
-        <BarStrip contributors={people.contributors} partial={people.partial} data={people.series} tone="text-traffic" baseline={usual !== null ? { value: usual, label: `usual ${formatInt(usual)}` } : null} ariaLabel="Visitors a day, last 28 days" className="h-20" />
+        <BarStrip contributors={people.contributors} partial={people.partial} data={people.series} tone="text-traffic" baseline={usual !== null ? { value: usual, label: `usual ${formatInt(usual)}` } : null} ariaLabel="Daily visitors, last 28 days" className="h-20" />
       ) : null}
-      context={people ? <>as of <b>{formatSeriesDate(people.date)}</b>{reported.length < DEFAULT_RANGE_DAYS ? ` · ${reported.length} of ${DEFAULT_RANGE_DAYS} days reported` : people.partial.length > 0 ? " · some products have missing days" : null}</> : null}
+      context={people ? <>Daily counts added through <b>{formatSeriesDate(people.date)}</b>{reported.length < DEFAULT_RANGE_DAYS ? ` · ${reported.length} of ${DEFAULT_RANGE_DAYS} days reported` : people.partial.length > 0 ? " · some products have missing days" : null}</> : null}
     />
   );
 }
 
-/** The sites compared: health, people a day, yesterday's money and its
+/** The sites compared: health, daily visitors, yesterday's money and its
  * change and share of the month. */
 function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[]; issues: readonly WallIssue[]; money: HomeMoney | null; nowMs: number }) {
   const total = money?.bySite.reduce((sum, site) => sum + site.amount, 0) ?? 0;
@@ -290,10 +289,7 @@ function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[];
       icon: <PropertyFavicon domain={asset.id} icons={asset.icons} displayName={asset.displayName} className="size-9 text-sm" />,
       to: sitePath(asset),
       health: { word: health.word, tone: health.key === "off-track" ? "error" : health.key === "at-risk" ? "warn" : "quiet" },
-      people: asset.activeUsers.series,
-      peopleProvisionalFrom: asset.activeUsers.provisionalFrom,
-      peopleLatest: settledPeople(asset),
-      peopleChange: weekOnWeek(completeDays(asset.activeUsers)),
+      ...portfolioAudience(asset),
       revenue: yesterday?.amount ?? null,
       revenueChange: yesterday?.changePercent ?? null,
       share: earned !== null && total > 0 ? earned / total : null,
@@ -303,13 +299,6 @@ function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[];
   return <PortfolioRows rows={rows} formatMoney={cents} showSources={false}
     action={{ label: "All products →", to: "/assets" }}
     className="h-full [&>header]:flex-wrap [&>header]:gap-y-1 [&>header>a]:whitespace-normal" />;
-}
-
-/** A site's visitors on its latest settled day, or null when nothing settled. */
-function settledPeople(asset: AssetCard): number | null {
-  const { series, provisionalFrom } = asset.activeUsers;
-  const settled = series.filter((point) => provisionalFrom === null || point.t < provisionalFrom);
-  return settled.at(-1)?.v ?? null;
 }
 
 /** "6 PM yesterday" — the window's start as a clock reading, on the reader's

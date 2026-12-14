@@ -829,8 +829,8 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     };
     stubFetch(200, data);
     const { container, findByText } = renderPath("/assets/meadow.example?range=7");
-    await findByText("Visitors a day, 7 days");
-    const users = container.querySelector('[data-stat="Visitors a day, 7 days"]');
+    await findByText("Daily visitors, 7 days");
+    const users = container.querySelector('[data-stat="Daily visitors, 7 days"]');
     expect(users).toHaveTextContent("120");
     expect(users).toHaveTextContent("20%");
     expect(container.querySelector("[data-overview-chart]")).not.toBeNull();
@@ -842,14 +842,14 @@ describe("AssetDetailRoute — material state on the current screens", () => {
     data.performance.activeUsers = { ...emptyTrend(), series: [{ t: "2026-07-14", v: 12 }] };
     stubFetch(200, data);
     const { container, findByText } = renderPath("/assets/meadow.example?range=7");
-    await findByText("Visitors a day, 7 days");
+    await findByText("Daily visitors, 7 days");
     const report = materialAsset(container, "signal-freshness");
     expect(report).toHaveTextContent("No report");
     expect(report.querySelector("svg")).not.toBeNull();
     expect(report.querySelector(".lucide-check")).toBeNull();
     // One reported day is a named absence, never a figure or a change.
-    expect(container.querySelector('[data-stat="Visitors a day, 7 days"]')).toHaveTextContent("too few days yet");
-    expect(container.querySelector('[data-stat="Visitors a day, 7 days"] [data-tone]')).toBeNull();
+    expect(container.querySelector('[data-stat="Daily visitors, 7 days"]')).toHaveTextContent("too few days yet");
+    expect(container.querySelector('[data-stat="Daily visitors, 7 days"] [data-tone]')).toBeNull();
     expect(report).not.toHaveTextContent("Healthy");
   });
 
@@ -1021,7 +1021,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     const { container, findByText } = renderRoute("meadow.example", "", "growth");
 
     await findByText("Audience");
-    expect(container.textContent).toContain("Active users");
+    expect(container.textContent).toContain("Daily visitors");
     expect(container.textContent).toContain("Sessions");
     expect(container.textContent).toContain("Clicks");
     expect(container.textContent).toContain("Impressions");
@@ -1069,7 +1069,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     stubFetch(200, few);
     const one = renderRoute("meadow.example", "", "growth");
     await one.findByText("Audience");
-    const activeUsers = one.container.querySelector<HTMLElement>('[data-growth-chart="Active users"]')!;
+    const activeUsers = one.container.querySelector<HTMLElement>('[data-growth-chart="Daily visitors"]')!;
     const marker = within(activeUsers).getByRole("button", { name: "Event on Jul 4, 2026: July title batch" });
     expect(one.container.textContent).not.toContain("July title batch");
     fireEvent.focus(marker);
@@ -1092,7 +1092,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     stubFetch(200, many);
     const lots = renderRoute("meadow.example", "", "growth");
     await lots.findByText("Audience");
-    const marked = lots.container.querySelector<HTMLElement>('[data-growth-chart="Active users"]')!;
+    const marked = lots.container.querySelector<HTMLElement>('[data-growth-chart="Daily visitors"]')!;
     expect(within(marked).getAllByRole("button", { name: /Event on .*: Batch/ })).toHaveLength(5);
     expect(lots.container.querySelector("#performance [data-section-events]")).toBeNull();
     expect(lots.container.querySelector("#performance [data-section-mark]")).toBeNull();
@@ -3241,10 +3241,10 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
         .querySelector(`[data-growth-chart="${chart}"] [data-growth-delta] [data-tone]`)
         ?.getAttribute("data-tone");
     expect(
-      container.querySelector('[data-growth-chart="Active users"] [data-growth-delta]')
+      container.querySelector('[data-growth-chart="Daily visitors"] [data-growth-delta]')
         ?.textContent,
     ).toContain('%');
-    expect(tone("Active users")).not.toBe("neutral");
+    expect(tone("Daily visitors")).not.toBe("neutral");
     expect(tone("Clicks")).not.toBe("neutral");
     expect(tone("Impressions")).not.toBe("neutral");
 

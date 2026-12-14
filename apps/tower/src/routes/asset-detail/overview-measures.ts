@@ -5,6 +5,7 @@ import type { FlagRecord, ProductDay, PulseMetric } from "@shared/asset-detail";
 import { humanizeMetric, translateAlert } from "@shared/alert-language";
 import { revenueCalendarDate, revenueNoun, revenueTimeZone, siteRevenueWindow } from "@shared/daily-revenue";
 import { productReportSummary } from "@shared/product-reports";
+import { reportMetrics, SIGNED_IN_USERS } from "./report-metrics";
 import { shiftLabel, type RangeDays } from "@shared/surface";
 import type { SeriesPoint, SignalTrend } from "@shared/wall";
 import type { BarStripPoint } from "@/components/viz/BarStrip";
@@ -34,7 +35,7 @@ export interface MeasureAlert extends DailyMeasureAlert {
 
 export interface Measure {
   key: MeasureKey;
-  /** What the figure is: "Visitors a day". */
+  /** What the figure is: "Daily visitors". */
   name: string;
   /** Over which window: "28 days", "September", "latest report". */
   window: string;
@@ -65,7 +66,7 @@ export interface Measure {
   reported: { days: number; of: number } | null;
   /** The nightly-report metric a product figure states. */
   metric: string | null;
-  /** The newest day the figure is from, when its source is late. */
+  /** The report date for signed-in accounts or a late source. */
   asOf: string | null;
 }
 
@@ -214,13 +215,13 @@ function productTrend(days: readonly ProductDay[], pick: (day: ProductDay) => nu
 function peopleMeasure(data: AssetDetailFor<"overview">, days: RangeDays): Measure | null {
   const { activeUsers } = data.performance;
   if (hasPoints(activeUsers)) {
-    return trafficMeasure({ key: "people", name: "Visitors a day", unit: "visitors", kind: "mean", sources: [{ name: "GA4", trend: activeUsers }], days });
+    return trafficMeasure({ key: "people", name: "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "GA4", trend: activeUsers }], days });
   }
   const product = data.executive?.product?.webDaily?.days ?? [];
   const people = productTrend(product, (day) => day.people);
   if (!hasPoints(people)) return null;
   const sampled = product.some((day) => (day.sampledEvents ?? 0) > 0);
-  const measure = trafficMeasure({ key: "people", name: sampled ? "Observed people a day" : "People a day", unit: "people", kind: "mean", sources: [{ name: "PostHog", trend: people }], days });
+  const measure = trafficMeasure({ key: "people", name: sampled ? "Observed daily visitors" : "Daily visitors", unit: "visitors", kind: "mean", sources: [{ name: "PostHog", trend: people }], days });
   return sampled ? { ...measure, comparison: null, usual: null } : measure;
 }
 
@@ -401,7 +402,7 @@ const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(
  * since its last one, so they draw as missing rather than as the end.
  */
 function productMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs: number, reportLate: boolean): Measure | null {
-  const metrics = data.metrics.filter((metric) => metric.series.length > 0);
+  const metrics = reportMetrics(data).filter((metric) => metric.series.length > 0);
   if (metrics.length === 0) return null;
   const alerted = metricAlert(data.flags.open, metrics);
   const metric = alerted?.metric ?? metrics[0]!;
@@ -422,7 +423,7 @@ function productMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs
   const prior = summary.previousMean;
   const flag = alerted?.flag ?? null;
   const baseline = flag ? number(flag.ruleInputs?.baselinePerDay) : null;
-  const unit = humanizeMetric(metric.name);
+  const unit = metric.name === SIGNED_IN_USERS ? "signed-in users" : humanizeMetric(metric.name);
   // The onset on the chart's own axis: an older condition starts at its left
   // edge, and one dated after the newest report sits on that report.
   const onset = flag ? flag.firstFiredAt.slice(0, 10) : null;
@@ -467,7 +468,7 @@ function productMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs
     unit,
     reported: null,
     metric: metric.name,
-    asOf: reportLate && today > newest ? newest : null,
+    asOf: metric.name === SIGNED_IN_USERS ? data.wiring.lastPulseDate : reportLate && today > newest ? newest : null,
   };
 }
 

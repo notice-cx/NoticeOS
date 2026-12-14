@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { useAssetTabPath } from "./AssetTabs";
 import { ledgerMonth } from "./overview-metrics";
+import { SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { chartedMeasure, landmarks, overviewMeasures, partialDays, type Measure, type MeasureKey } from "./overview-measures";
 import { timelineAnnotations, watchSpans } from "./shared";
 import { watchSeriesLabel } from "@shared/watch-windows";
@@ -170,7 +171,8 @@ function MeasureContext({ measure, data, days }: { measure: Measure; data: Asset
     );
   }
   if (measure.key === "product") {
-    const asOf = measure.asOf ? <>Latest report <b>{formatSeriesDate(measure.asOf)}</b></> : null;
+    const asOf = !measure.asOf ? null : measure.metric === SIGNED_IN_USERS
+      ? signedInCaption(measure.asOf) : <>Latest report <b>{formatSeriesDate(measure.asOf)}</b></>;
     if (measure.alert) {
       return <>{asOf}{asOf ? " · " : null}Alert since <b>{formatSeriesDate(measure.alert.onset)}</b>{!asOf && measure.usual ? <> · normally <b>~{formatInt(Math.round(measure.usual.value))}</b> a day</> : null}</>;
     }

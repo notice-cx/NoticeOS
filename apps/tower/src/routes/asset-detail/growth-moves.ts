@@ -140,7 +140,7 @@ export function growthMoves(performance: AssetDetailPayload["performance"], days
   const { google: viewsGoogle, bing: viewsBing } = performance.webSearchImpressions;
   const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
   const moves = [
-    countMove({ key: "active-users", group: "audience", label: "Active users", unit: "a day", kind: "mean", sources: [{ name: "GA4", trend: performance.activeUsers }], format: formatInt }, days),
+    countMove({ key: "active-users", group: "audience", label: "Daily visitors", unit: "on average", kind: "mean", sources: [{ name: "GA4", trend: performance.activeUsers }], format: formatInt }, days),
     countMove({ key: "sessions", group: "audience", label: "Sessions", unit: "visits", kind: "sum", sources: [{ name: "GA4", trend: performance.sessions }], format: formatInt }, days),
     countMove({ key: "page-views", group: "audience", label: "Page views", unit: "pages opened", kind: "sum", sources: [{ name: "GA4", trend: performance.pageViews }], format: formatInt }, days),
     countMove({ key: "events", group: "audience", label: "Events", unit: "tracked actions", kind: "sum", sources: [{ name: "GA4", trend: performance.events }], format: formatInt }, days),

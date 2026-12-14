@@ -181,7 +181,16 @@ describe("which measure the chart opens on", () => {
 });
 
 describe("the hero row's measures", () => {
-  it("does not compare observed people across a sampling change", () => {
+  it("never substitutes a previous signed-in reading for an invalid, undated or missing count", () => {
+    const body = overview();
+    for (const last24h of [null, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, 20]) {
+      body.wiring.lastPulseDate = last24h === 20 ? null : LAST;
+      body.metrics = [{ name: "signed_in_users", last24h, total: 50, avg7d: 12, series: [{ t: "2026-07-04", v: 18 }] }];
+      expect(overviewMeasures(body, 7, NOW).some(m => m.metric === "signed_in_users")).toBe(false);
+    }
+  });
+
+  it("does not compare observed daily visitors across a sampling change", () => {
     const data = overview((body) => {
       body.performance.activeUsers = trend([]);
       body.performance.sessions = trend([]);
@@ -196,12 +205,12 @@ describe("the hero row's measures", () => {
       body.executive!.product = product;
     });
     const measure = overviewMeasures(data, 28, NOW).find((one) => one.key === "people")!;
-    expect(measure.comparison).toBeNull();
+    expect(measure).toMatchObject({ name: "Observed daily visitors", unit: "visitors", comparison: null });
     expect(measure.usual).toBeNull();
     const lead = siteLead(data, 28, NOW);
     expect(lead.kind).toBe("traffic");
     if (lead.kind !== "traffic") throw new Error("expected product traffic");
-    expect(lead.metrics.find((metric) => metric.key === "people")?.delta).toBeNull();
+    expect(lead.metrics.find((metric) => metric.key === "people")).toMatchObject({ label: "Observed daily visitors", delta: null });
   });
 
   it("leads with money, then people, search and the product figure, leaving out what the asset lacks", () => {

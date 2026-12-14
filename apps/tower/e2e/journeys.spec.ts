@@ -3588,7 +3588,7 @@ test("a revenue-first and a PostHog-first asset each open on their own number", 
   const firstStat = main.locator('[role="tabpanel"] [data-overview-numbers] [data-stat]').first();
   for (const [seed, lead, number] of [
     ["/__journey/revenue-history?traffic=none", "money", "Ad revenue, 28 days"],
-    ["/__journey/posthog", "people", "People a day, 28 days"],
+    ["/__journey/posthog", "people", "Daily visitors, 28 days"],
   ] as const) {
     expect((await request.post("/__journey/reset")).ok()).toBe(true);
     expect((await request.post("/api/assets", { headers: { origin },

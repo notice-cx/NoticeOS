@@ -79,18 +79,18 @@ export function GrowthTab({
           caption={
             <SectionCaption
               label="About audience charts"
-              text="Google Analytics, daily · the bold line is the 7-day average"
+              text="Google Analytics counts active visitors with or without a sign-in. The bold line shows the 7-day average."
               caveat={sectionCaveat(audience, days)}
             />
           }
         />
         <div className="grid min-w-0 gap-3.5 @4xl:grid-cols-2">
           <TrendPanel
-            title="Active users"
+            title="Daily visitors"
             trends={[{ name: "GA4", tone: "primary", trend: performance.activeUsers }]}
             days={days}
             aggregate="mean"
-            unit="a day"
+            unit="on average"
             format={formatInt}
             asset={data.asset.displayName}
             timeline={timeline}

@@ -1,5 +1,5 @@
 // The Sites index read into the kit's portfolio rows, once: each site's one
-// health word, its people a day over the last four weeks, yesterday's money
+// health word, daily visitors over the last four weeks, yesterday's money
 // against the same weekday a week before, its share of the month so far and
 // its data sources, with the orderings the page offers. Every figure comes
 // from the derivation Home and the Wall already use; a figure nobody reported
@@ -84,10 +84,7 @@ export function siteLines(
         name: card.displayName,
         to: sitePath(card),
         health: { word: health.word, tone: rowTone(health.key) },
-        people: card.activeUsers.series,
-        peopleProvisionalFrom: card.activeUsers.provisionalFrom,
-        peopleLatest: completeDays(card.activeUsers).at(-1)?.v ?? null,
-        peopleChange: weekOnWeek(completeDays(card.activeUsers)),
+        ...portfolioAudience(card),
         revenue: yesterday?.amount ?? null,
         revenueChange: yesterday?.changePercent ?? null,
         share: earned !== null && total > 0 ? earned / total : null,
@@ -96,6 +93,21 @@ export function siteLines(
       },
     };
   });
+}
+
+/** Traffic can include signed-in visitors. Match the report date, never
+ * subtract accounts from analytics counts or carry an older count forward. */
+export function portfolioAudience(card: Pick<AssetCard, "activeUsers" | "signedInUsers">) {
+  const days = completeDays(card.activeUsers);
+  const latest = days.at(-1);
+  return {
+    people: card.activeUsers.series,
+    peopleProvisionalFrom: card.activeUsers.provisionalFrom,
+    peopleLatest: latest?.v ?? null,
+    latestVisitorDate: latest?.t,
+    peopleChange: weekOnWeek(days),
+    signedIn: latest ? card.signedInUsers?.find(point => point.t === latest.t) : card.signedInUsers?.at(-1),
+  };
 }
 
 /** The latest settled day against the same weekday a week before, as a signed

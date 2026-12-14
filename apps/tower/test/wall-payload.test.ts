@@ -2282,6 +2282,33 @@ async function seedPulseEdges(ctx: TestStore) {
 }
 
 describe("buildWallPayload — the pulse read stays bounded as history grows", () => {
+  it("keeps signed-in counts on completed report dates with corrections, gaps and measured zero", async () => {
+    const ctx = await createTestStore();
+    const asset = "meadow.example";
+    await insertAsset(ctx, asset, "Meadow Board", "live", 0, 0);
+    await insertAsset(ctx, "pebble.example", "Pebble Works", "live", 0, 0);
+    await insertPulse(ctx, "pebble.example", dayBefore(1), MEADOW_RECEIVED, { signups: { last24h: 41 } });
+    const send = (days: number, count: number | null) =>
+      storeReport(ctx.call, {
+        asset, date: dayBefore(days), receivedAt: MEADOW_RECEIVED,
+        envelope: { metrics: { signed_in_users: { last24h: count } } },
+      });
+    await send(29, 91);
+    await send(28, 19);
+    await send(3, 6);
+    await send(2, null);
+    await send(0, 57);
+    await send(3, 0);
+    await insertPulse(ctx, asset, dayBefore(1), MEADOW_RECEIVED, { signups: { last24h: 4 } });
+
+    const { assets } = await buildWallPayload(ctx.call, OPTIONS);
+    expect(assets.find((card) => card.id === asset)).toMatchObject({
+      reportDays: 4,
+      signedInUsers: [{ t: dayBefore(28), v: 19 }, { t: dayBefore(3), v: 0 }],
+    });
+    expect(assets.find((card) => card.id === "pebble.example")!.signedInUsers).toBeUndefined();
+  });
+
   it("first and last arrival and the 28-day count are exactly the grouped read's", async () => {
     const ctx = await createTestStore();
     await seedPulseEdges(ctx);

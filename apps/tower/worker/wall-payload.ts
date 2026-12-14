@@ -555,6 +555,7 @@ export async function buildWallPayload(
         declaredNoReport: declaredNoReport.has(a.id),
       }),
       activeUsers: signalTrends.activeUsers,
+      signedInUsers: pulseCoverage.get(a.id)?.signedInUsers,
       reportedGa4Day: reportedGa4Days?.get(a.id),
       ...revenueByAsset.get(a.id)!,
       // Two providers, one measurement, one column; the merge is `shared/wall.ts`'s.

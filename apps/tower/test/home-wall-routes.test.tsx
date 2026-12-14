@@ -1052,12 +1052,12 @@ describe("Home — the answer, the money and what is broken", () => {
     const { container } = renderHome("/#home-timeline");
     const tile = container.querySelector<HTMLElement>('[data-stat="Visitors in the last 28 days"]')!;
     expect(tile.querySelector("[data-stat-figure]")).toHaveTextContent("4,150");
-    expect(within(tile).getByRole("img", { name: /^Visitors a day, last 28 days, Jul 2 to Jul 29/ })).toBeInTheDocument();
+    expect(within(tile).getByRole("img", { name: /^Daily visitors, last 28 days, Jul 2 to Jul 29/ })).toBeInTheDocument();
     expect(tile.querySelectorAll("[data-bar]")).toHaveLength(28);
     expect(tile.querySelector('[data-bar="2026-07-29"]')).toHaveAttribute("data-state", "partial");
     expect(tile.querySelectorAll('[data-bar="2026-07-28"] [data-contributor]')).toHaveLength(2);
     expect(tile.querySelector("[data-bar-legend]")).toHaveTextContent("Second Site");
-    expect(tile).toHaveTextContent(/as of Jul 29/);
+    expect(tile).toHaveTextContent(/Daily counts added through Jul 29/);
     expect(tile).toHaveTextContent("some products have missing days");
     expect(tile).not.toHaveTextContent("vs a week before");
   });

@@ -5,6 +5,7 @@
 
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { SETUP_BASELINE_DAYS } from "../shared/asset-setup";
+import type { SeriesPoint } from "../shared/wall";
 
 /**
  * First and last arrival and the 28-day report count, per asset.
@@ -27,16 +28,23 @@ export const PULSE_COVERAGE_SQL = `SELECT a.asset_id AS asset,
        (SELECT p.received_at FROM noticeos.current_pulses p
          WHERE p.workspace_id = a.workspace_id AND p.asset_id = a.asset_id
          ORDER BY p.received_at LIMIT 1) AS first,
-       (SELECT count(*) FROM noticeos.current_pulses p
+       recent.*
+  FROM noticeos.assets a
+ CROSS JOIN LATERAL (
+        SELECT count(*)::int AS "reportDays",
+               json_object_agg_strict(p.pulse_date, p.envelope #> '{metrics,signed_in_users,last24h}'
+                                      ORDER BY p.pulse_date)::text AS "signedInUsers"
+          FROM noticeos.current_pulses p
          WHERE p.workspace_id = a.workspace_id AND p.asset_id = a.asset_id
            AND p.pulse_date >= ($1::timestamptz AT TIME ZONE 'UTC')::date - $2::int
-           AND p.pulse_date < ($1::timestamptz AT TIME ZONE 'UTC')::date)::int AS "reportDays"
-  FROM noticeos.assets a`;
+           AND p.pulse_date < ($1::timestamptz AT TIME ZONE 'UTC')::date
+       ) recent`;
 
 export interface PulseCoverage {
   latest: string;
   first: string;
   reportDays: number;
+  signedInUsers?: SeriesPoint[];
 }
 
 /**
@@ -60,13 +68,28 @@ export async function readPulseCoverage(
   const out = new Map<string, PulseCoverage>();
   for (const row of rows) {
     if (row.latest === null || row.first === null) continue;
+    // The same bounded read supplies both coverage and daily counts. A late
+    // report still belongs to its original day, never to the arrival date.
+    const signedInUsers: SeriesPoint[] = [];
+    if (row.signedInUsers) {
+      for (const [t, v] of Object.entries<unknown>(JSON.parse(row.signedInUsers))) {
+        if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) signedInUsers.push({ t, v });
+      }
+    }
     out.set(row.asset, {
       latest: javascriptInstant(row.latest),
       first: javascriptInstant(row.first),
       reportDays: row.reportDays,
+      ...(signedInUsers.length ? { signedInUsers } : {}),
     });
   }
   return out;
 }
 
-type CoverageRow = { asset: string; latest: string | null; first: string | null; reportDays: number };
+type CoverageRow = {
+  asset: string;
+  latest: string | null;
+  first: string | null;
+  reportDays: number;
+  signedInUsers: string | null;
+};

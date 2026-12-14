@@ -88,7 +88,7 @@ describe("shared/product — the section's arithmetic", () => {
 });
 
 describe("ProductJourney", () => {
-  it("charts weighted totals while labelling people and funnels as observed", () => {
+  it("charts estimated totals alongside observed daily visitors", () => {
     const product: ProductSnapshot = {
       ...PRODUCT,
       webDaily: {
@@ -103,7 +103,7 @@ describe("ProductJourney", () => {
     const section = container.querySelector("[data-product-journey]")!;
     expect(section.textContent).toContain("Estimated page views33");
     expect(section.textContent).toContain("Estimated sessions18");
-    expect(section.textContent).toContain("Observed people a day2");
+    expect(section.textContent).toContain("Observed daily visitors2");
     expect(within(section as HTMLElement).getByRole("img", { name: "Estimated page views trend" })).toBeInTheDocument();
     expect(section.querySelector("[data-funnel-conversion]")!.textContent).toBe("6.5% finish · 8.2% the week before");
   });
@@ -129,7 +129,7 @@ describe("ProductJourney", () => {
 
     expect(section.textContent).toContain("daily average, 28 days");
     expect(section.textContent.match(/Aug 26–Sep 22, 2026/g)).toHaveLength(1);
-    for (const name of ["People a day trend", "Page views trend", "Sessions trend"]) {
+    for (const name of ["Daily visitors trend", "Page views trend", "Sessions trend"]) {
       expect(within(section as HTMLElement).getByRole("img", { name })).toBeInTheDocument();
     }
 
@@ -256,7 +256,7 @@ describe("ProductJourney", () => {
     const section = container.querySelector("[data-product-journey]")!;
     expect(section.textContent).toContain("not collected");
     expect(section.textContent).toContain("No funnel has been collected yet.");
-    expect(section.textContent).not.toMatch(/People a day0/);
+    expect(section.textContent).not.toMatch(/Daily visitors0/);
     expect(section.textContent).toContain("—");
   });
 

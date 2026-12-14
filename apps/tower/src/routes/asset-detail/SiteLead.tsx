@@ -46,7 +46,7 @@ export interface SignalKpi {
   format: (value: number) => string;
   selectable: boolean;
   /** Latest complete 7 days against the 7 before, for a measure whose chart
-   * carries last week's marks (daily users). */
+   * carries last week's marks (daily visitors). */
   weekly?: WeeklyComparison;
 }
 
@@ -268,7 +268,7 @@ function RankingsLead({ snapshot, aside }: { snapshot: SearchIntelligenceSnapsho
   );
 }
 
-/** "Latest 7 days vs the 7 before" beside the daily-users chart. A window
+/** "Latest 7 days vs the 7 before" beside the daily visitor chart. A window
  * across a reporting-timezone change retains its number and colour; the
  * estimate marker identifies adjusted boundaries. */
 function WeeklyChange({ weekly }: { weekly: WeeklyComparison }) {
@@ -309,8 +309,8 @@ function signalMetrics(data: SiteLeadData, days: number): SignalKpi[] {
     signalKpi({
       key: "activeUsers",
       // Repeated visitors cannot be summed into a period-unique audience.
-      label: "Avg. daily users",
-      chartLabel: "Active users",
+      label: "Daily visitors",
+      chartLabel: "Visitors",
       kind: "mean",
       trends: [{ name: "GA4", tone: "primary", trend: performance.activeUsers }],
       lastWeek: performance.activeUsers,
@@ -373,8 +373,8 @@ function productMetrics(days: readonly ProductDay[], range: number): SignalKpi[]
   return [
     signalKpi({
       key: "people",
-      label: sampled ? "Observed people a day" : "People a day",
-      chartLabel: "People",
+      label: sampled ? "Observed daily visitors" : "Daily visitors",
+      chartLabel: sampled ? "Observed visitors" : "Visitors",
       kind: "mean",
       trends: [{ name: "PostHog", tone: "primary", trend: productTrend(days, (day) => day.people) }],
       days: range,
@@ -397,7 +397,7 @@ function productMetrics(days: readonly ProductDay[], range: number): SignalKpi[]
       format: formatCompact,
     }),
   ].map((metric) => sampled && metric.key === "people"
-    ? { ...metric, delta: null, note: "Observed sample; comparison unavailable" }
+    ? { ...metric, delta: null, note: "Observed sample · comparison unavailable" }
     : metric);
 }
 

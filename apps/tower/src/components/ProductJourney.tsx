@@ -156,10 +156,10 @@ function UseStrip({ product }: { product: ProductSnapshot }) {
 
   return (
     <>
-    {sampled ? <p className="m-0 text-xs text-muted-foreground">Some visits are sampled. Page views and sessions are estimates; people and funnel steps show only observed activity.</p> : null}
+    {sampled ? <p className="m-0 text-xs text-muted-foreground">Some visits are sampled. Page views and sessions are estimates. Visitor counts and funnel steps show only observed activity.</p> : null}
     <SmallMultipleStrip columns={3}>
       <SmallMultiple
-        label={sampled ? "Observed people a day" : "People a day"}
+        label={sampled ? "Observed daily visitors" : "Daily visitors"}
         value={people === null ? "—" : formatInt(Math.round(people))}
         secondary={people === null ? missing : `daily average, ${formatInt(days.length)} days`}
         secondaryBelow

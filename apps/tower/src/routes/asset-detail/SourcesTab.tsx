@@ -17,6 +17,7 @@ import type {
 } from "@shared/asset-detail";
 import { assetSetupChecklist } from "@shared/asset-setup";
 import { productReportSummary } from "@shared/product-reports";
+import { reportMetrics, SIGNED_IN_USERS } from "./report-metrics";
 import { NIGHTLY_REPORT_LANE_ID, PROPERTY_DATA_SOURCE_IDS, UPTIME_LANE_ID, integrationLabel, type AssetIntegrationLane, type AssetIntegrations, type IntegrationEvidence } from "@shared/integrations";
 import { ageMs, formatAge } from "@shared/freshness";
 import { integrationFailureMessage, type IntegrationHealthItem } from "@noticeos/contract/integration-health";
@@ -125,7 +126,7 @@ export function SourcesTab({
           so an empty panel here would say it a third time. */}
       {data.metrics.length > 0 || data.freshness.pulseReceivedAt !== null ? (
         <PulseMetricsSection
-          metrics={data.metrics}
+          metrics={reportMetrics(data)}
           reportDate={data.wiring.lastPulseDate}
           pulseReceivedAt={data.freshness.pulseReceivedAt}
           nowMs={nowMs}
@@ -555,6 +556,7 @@ function numOrDash(n: number | null): string {
 /** The envelope's metric key as a sentence subject — "plansSaved" → "Plans
  * saved". One humaniser for the desk: this is `translateAlert`'s. */
 function metricLabel(metric: string): string {
+  if (metric === SIGNED_IN_USERS) return "Signed-in users";
   const words = humanizeMetric(metric);
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : metric;
 }

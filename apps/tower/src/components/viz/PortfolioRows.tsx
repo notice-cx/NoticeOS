@@ -26,11 +26,13 @@ export interface PortfolioRow {
   icon?: ReactNode;
   to?: string;
   health: { word: string; tone: "quiet" | "warn" | "error" };
-  /** People a day over the recent weeks; empty when nothing reported yet. */
+  /** Daily visitors over the recent weeks; empty when nothing reported yet. */
   people: readonly SeriesPoint[];
   peopleProvisionalFrom?: string | null;
   /** The latest settled day's people, or null. */
   peopleLatest: number | null;
+  signedIn?: SeriesPoint;
+  latestVisitorDate?: string;
   /** Signed percent of that day against the same weekday a week before; null when not comparable. */
   peopleChange?: number | null;
   /** Yesterday's revenue, or null without a report. A measured zero stays zero. */
@@ -126,7 +128,7 @@ export function PortfolioRows({ rows, formatMoney, title = "Portfolio", action, 
           <span role="columnheader">Product</span>
           {columns.map((key) => (
             <span key={key} role="columnheader" data-portfolio-column={key} className={columnVisibility(key, showWork, true)}>
-              {key === "people" ? <><span>People a day</span><span className="w-14 text-end">Latest</span></> : key === "revenue" ? "Revenue yesterday" : key === "share" ? "Share of month" : key === "work" ? "Delivery" : "Sources"}
+              {key === "people" ? <><span>Daily visitors</span><span className="w-14 text-end">Latest</span></> : key === "revenue" ? "Revenue yesterday" : key === "share" ? "Share of month" : key === "work" ? "Delivery" : "Sources"}
             </span>
           ))}
         </div>
@@ -187,7 +189,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
   const last = row.people.at(-1)?.t;
   // Every line carries its own dates: a new site's line is shorter than its
   // neighbours', and a line nobody can place in time answers nothing.
-  const people = row.people.length >= 3 && first && last ? (
+  const visitors = row.people.length >= 3 && first && last ? (
     <>
       <span className="flex min-w-0 flex-1 flex-col">
         <Sparkline
@@ -196,7 +198,7 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
           area
           average={false}
           provisionalFrom={row.peopleProvisionalFrom ?? null}
-          ariaLabel={`${row.name}: people a day, ${formatSeriesDate(first)} to ${formatSeriesDate(last)}`}
+          ariaLabel={`${row.name}: daily visitors, ${formatSeriesDate(first)} to ${formatSeriesDate(last)}`}
           size="wide"
           className="min-w-0"
         />
@@ -206,6 +208,9 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
         </span>
       </span>
       <span className="flex w-14 shrink-0 flex-col items-end tabular-nums">
+        {row.latestVisitorDate && row.latestVisitorDate !== last && (
+          <time className="text-micro text-muted-foreground" dateTime={row.latestVisitorDate}>{formatSeriesDate(row.latestVisitorDate)}</time>
+        )}
         <span className="text-xs text-foreground">{row.peopleLatest === null ? "" : formatInt(row.peopleLatest)}</span>
         {row.peopleChange != null ? (
           <WeeklyDelta value={row.peopleChange} />
@@ -224,6 +229,17 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
     </span>
   ) : (
     <span className="text-xs text-muted-foreground">no visitors reported</span>
+  );
+  const people = (
+    <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="@lg:hidden text-micro font-medium text-muted-foreground">Daily visitors</span>
+      <span className="flex min-w-0 items-center gap-2">{visitors}</span>
+      {row.signedIn && <span className="flex flex-wrap items-baseline justify-between gap-x-1 text-micro tabular-nums text-accent-text"
+        title="Distinct accounts active while signed in during the product’s 24-hour report. Visitors can include the same people.">
+        <span>Signed-in users <time className="text-muted-foreground" dateTime={row.signedIn.t}>{formatSeriesDate(row.signedIn.t)}</time></span>
+        <strong className="text-xs font-semibold">{formatInt(row.signedIn.v)}</strong>
+      </span>}
+    </span>
   );
   const work = row.work
     ? <>
