@@ -27,6 +27,9 @@ export function useWork({ enabled = true, watch = true }: { enabled?: boolean; w
     staleTime: 15_000,
     enabled,
     ...(watch ? {} : {
+      // The embedded task page owns its own cache. A quick return after
+      // answering can still be inside this query's normal freshness window.
+      refetchOnMount: 'always' as const,
       refetchOnWindowFocus: 'always' as const,
       retry: (count: number, error: Error) => !(error instanceof AppReleaseError) && !workspaceReadDenied(error) && count < 1,
     }),

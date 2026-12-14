@@ -1,4 +1,4 @@
-import { Activity, Cable, Check, Plus } from "lucide-react";
+import { Activity, Cable, Check, CircleHelp, Plus } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { sourceReadings, type ConnectionReads } from "@shared/connection-status";
@@ -20,6 +20,7 @@ import { ReadFailed } from "@/components/ReadFailed";
 import { PageSkeleton } from "@/components/Skeleton";
 import { SeverityDot } from "@/components/SeverityDot";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, CardContent } from "@/components/ui/card";
 import { pillControlClass } from "@/components/ui/pill";
 import { BarStrip } from "@/components/viz/BarStrip";
@@ -43,7 +44,7 @@ import { useWallFeed } from "@/hooks/useWallFeed";
 import { useTasksLive } from "@/hooks/useTasks";
 import { useWork } from "@/hooks/useWork";
 import { formatInt, formatSeriesDate, formatUsd } from "@/lib/format";
-import { AGENTS_ROUTE } from "@/components/nav-items";
+import { AGENTS_ROUTE, INTEGRATIONS_ROUTE } from "@/components/nav-items";
 import { useBrowserRuntime } from "@/lib/browser-context";
 import { peopleInLast28Days } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney, type HomeMoney } from "@/lib/home-money";
@@ -85,10 +86,13 @@ export function HomeRoute() {
       <PageHeader
         title="Home"
         documentTitle={null}
-        actions={data && drawn && !guide ? <>
-          <Census generatedAt={data.generatedAt} nowMs={now} />
-          {connections.snapshot ? <WallHealthStamp snapshot={connections.snapshot} timeZone={data.osTimeZone} className="text-xs" /> : null}
-        </> : null}
+        actions={<>
+          <HomeHelp setup={!!guide} />
+          {data && drawn && !guide ? <>
+            <Census generatedAt={data.generatedAt} nowMs={now} />
+            {connections.snapshot ? <WallHealthStamp snapshot={connections.snapshot} timeZone={data.osTimeZone} className="text-xs" /> : null}
+          </> : null}
+        </>}
       />
 
       {!data || !drawn ? (
@@ -110,6 +114,29 @@ export function HomeRoute() {
       )}
     </div>
   );
+}
+
+function HomeHelp({ setup }: { setup: boolean }) {
+  const heading = setup ? "Getting started" : "How decisions work";
+  const link = "inline-flex min-h-11 items-center font-medium underline underline-offset-4";
+  return <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="ghost" size="sm"><CircleHelp aria-hidden />Help</Button>
+    </PopoverTrigger>
+    <PopoverContent aria-label={heading} align="end" className="space-y-2 text-sm">
+      <h2 className="font-semibold">{heading}</h2>
+      {setup ? (
+        <p>Add a product and connect a source. Home shows your portfolio once the first numbers arrive.</p>
+      ) : <>
+        <p>Urgent problems come first, then approvals that hold up work, then other decisions.</p>
+        <p>Open a request to check the latest details and answer. “Leave pending” sets it aside for this visit.</p>
+      </>}
+      <div className="flex flex-wrap gap-x-4 border-t">
+        <Link className={link} to={INTEGRATIONS_ROUTE}>Integrations</Link>
+        <Link className={link} to="/health">System health</Link>
+      </div>
+    </PopoverContent>
+  </Popover>;
 }
 
 // --- the board ----------------------------------------------------------------

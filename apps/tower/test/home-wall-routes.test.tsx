@@ -1170,6 +1170,22 @@ describe("Home — Today", () => {
     fireEvent.click(within(focus).getByRole("button", { name: "Show pending again" }));
     expect(focus.querySelector("a")).toHaveAttribute("href", "/tasks/md-change");
   });
+  it("offers connection and diagnostic links without replacing the current decision", async () => {
+    withSecondSite();
+    payload.attention = [];
+    workState.data = workPayload(portfolio());
+    const { container } = renderHome();
+    const first = () => container.querySelector("section[aria-labelledby='today-title'] a")?.getAttribute("href");
+    const before = first();
+    const help = screen.getByRole("button", { name: "Help" });
+    fireEvent.click(help);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+    expect(within(dialog).getByRole("link", { name: "System health" })).toHaveAttribute("href", "/health");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(help).toHaveFocus());
+    expect(first()).toBe(before);
+  });
   it("distinguishes a quiet portfolio from a partly observed one", () => {
     withSecondSite();
     payload.attention = [];
