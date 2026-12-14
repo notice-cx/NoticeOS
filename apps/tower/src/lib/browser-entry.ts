@@ -3,8 +3,16 @@ import type { ApiTransport } from './api';
 import { createBrowserRuntime } from './browser-runtime';
 import { fetchBrowserSession, tabSelectionKey, type BrowserSession, type WorkspaceChoice } from './browser-session';
 import { createBrowserAuth } from './browser-auth';
-import { parseEmailEnrollmentLanding, type EmailEnrollmentLanding } from '../../../../scripts/identity-protocol.mjs';
+import { customerAddress, parseEmailEnrollmentLanding, type EmailEnrollmentLanding } from '../../../../scripts/identity-protocol.mjs';
 import type { AgentAccessLanding } from '../../../../scripts/agent-access.mjs';
+
+// These are instance endpoints, never organization names. Unrecognized
+// workspace links must not use a different selection remembered in the tab.
+function namedWorkspace(path: string) {
+  if (path === '/' || path === '/sign-in' || path === '/tasks/signed-in') return null;
+  const part = path.split('/')[1] ?? '';
+  return customerAddress(part) ? part : '';
+}
 
 /** Capture at document entry, outside React's repeated effect setup. */
 export function captureBrowserLanding(page: Window): EmailEnrollmentLanding {
@@ -35,6 +43,7 @@ export function createBrowserEntry(options: {
    * needed, then decides on the agent page instead of opening a workspace. */
   agent?: AgentAccessLanding;
   base?: string;
+  workspacePaths?: boolean;
   compiledDemoWorkspace?: string;
   appRelease?: ReturnType<typeof createAppRelease>;
   onRetire?: () => void;
@@ -90,6 +99,24 @@ export function createBrowserEntry(options: {
   function remember(session: { principalId: string; sessionId: string }, selected: string) {
     try { storage?.setItem(tabSelectionKey(session), selected); } catch { /* A tab can work without storage. */ }
   }
+  async function target(session: Extract<BrowserSession, { mode: 'hosted' }>, signal: AbortSignal) {
+    const name = namedWorkspace(options.page.location.pathname);
+    if (!session.session || options.agent?.kind === 'agent') return undefined;
+    if (!options.workspacePaths || name === null) return remembered(session.session);
+    if (!name) return undefined;
+    let page = session;
+    for (;;) {
+      const match = page.workspaces.find(workspace => workspace.slug === name);
+      if (match) return match.status === 'active' ? match.workspaceId : undefined;
+      const after = page.nextCursor;
+      if (!after) return undefined;
+      const more = await readSession({ base: options.base, after, signal });
+      if (more.mode !== 'hosted' || !samePerson(session, more) || (more.nextCursor !== null && more.nextCursor <= after)) {
+        throw new Error('Workspace list changed.');
+      }
+      page = more;
+    }
+  }
   function ready(session: BrowserSession) {
     let owner;
     let label: string | null = null;
@@ -118,6 +145,15 @@ export function createBrowserEntry(options: {
       if (session.selectedWorkspace === null) {
         set({ phase: 'choose', session, choices: session.workspaces, runtime: null, label: null, loadingMore: false });
         return;
+      }
+      const slug = session.selectedWorkspace.slug;
+      if (options.workspacePaths && slug) {
+        if (!customerAddress(slug)) throw new Error('Reserved workspace address.');
+        const { pathname, search, hash } = options.page.location;
+        if (namedWorkspace(pathname) !== slug) {
+          const suffix = pathname === '/tasks/signed-in' ? pathname + search + hash : '';
+          options.page.history.replaceState(null, '', '/' + slug + suffix);
+        }
       }
       owner = { mode: 'hosted' as const, principalId: session.session.principalId, sessionId: session.session.sessionId,
         workspaceId: session.selectedWorkspace.workspaceId, clientGeneration: ++generation };
@@ -163,7 +199,9 @@ export function createBrowserEntry(options: {
       let session = await readSession({ base: options.base, signal });
       if (!current(ticket)) return;
       if (session.mode === 'hosted' && session.session && !(landing.kind === 'enrollment' && !enrollmentCompleted)) {
-        const selected = remembered(session.session);
+        const address = options.workspacePaths ? namedWorkspace(options.page.location.pathname) : null;
+        const selected = await target(session, signal);
+        if (!current(ticket)) return;
         if (selected !== undefined) {
           let selectedSession;
           try { selectedSession = await readSession({ base: options.base, selected, signal }); }
@@ -175,6 +213,9 @@ export function createBrowserEntry(options: {
           }
           if (!current(ticket)) return;
           if (!samePerson(session, selectedSession)) { void refresh(); return; }
+          if (address !== null && (selectedSession.mode !== 'hosted' || selectedSession.selectedWorkspace?.slug !== address)) {
+            throw new Error('Workspace address changed.');
+          }
           session = selectedSession;
         }
       }
@@ -231,6 +272,7 @@ export function createBrowserEntry(options: {
     if (session?.mode !== 'hosted' || !session.session) return;
     relinquish();
     set({ phase: 'checking', session: null, choices: [], runtime: null, label: null, loadingMore: false });
+    if (options.workspacePaths) options.page.history.replaceState(null, '', '/');
     try { storage?.removeItem(tabSelectionKey(session.session)); } catch { /* No stored choice. */ }
     void refresh();
   }
@@ -271,7 +313,7 @@ export function createBrowserEntry(options: {
     } catch { if (current(ticket)) await refresh(); return; }
     enrollmentCompleted = true;
     // The agent page keeps its signed query; it leaves for the agent anyway.
-    if (options.agent?.kind !== 'agent') options.page.history.replaceState(null, '', '/');
+    if (options.agent?.kind !== 'agent' && (!options.workspacePaths || options.page.location.pathname === '/sign-in')) options.page.history.replaceState(null, '', '/');
     await refresh();
   }
   async function signedIn() { await completeSignIn(); }
@@ -299,7 +341,8 @@ export function createBrowserEntry(options: {
     try {
       session = await readSession({ base: options.base, signal: probe.signal });
       if (!live()) return;
-      const selected = session.mode === 'hosted' && session.session ? remembered(session.session) : undefined;
+      const selected = session.mode === 'hosted' && session.session ? await target(session, probe.signal) : undefined;
+      if (!live()) return;
       if (selected !== undefined) {
         const selectedSession = await readSession({ base: options.base, selected, signal: probe.signal });
         if (!live()) return;
@@ -332,6 +375,7 @@ export function createBrowserEntry(options: {
     appRelease,
     snapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    workspacePaths: options.workspacePaths === true,
     refresh, revalidate, choose, loadMore, switchWorkspace, logout, signedIn, joinInvitation,
     auth: createBrowserAuth(fetch),
     get enrollment() { return landing.kind === 'enrollment' && !enrollmentCompleted ? landing.enrollment : undefined; },

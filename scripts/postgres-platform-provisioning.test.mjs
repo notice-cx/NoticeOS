@@ -75,6 +75,7 @@ test('malformed platform commands open no connection and accept no caller readin
   try {
     const base = { workspaceId: randomUUID(), slug: 'fixture', displayName: 'Fixture', intendedEmail: 'first@example.test', expiresAt: new Date(Date.now() + 60000).toISOString() };
     for (const command of [{ ...base, workspaceId: 'invalid' }, { ...base, slug: '../path' },
+      ...['system', 'api', 'agent-access', 'sign-in', 'demo', 'assets'].map(slug => ({ ...base, slug })),
       { ...base, displayName: ' bad' }, { ...base, intendedEmail: 'invalid' },
       { ...base, expiresAt: 'invalid' }, { ...base, ready: true },
       Object.defineProperty({ ...base }, '__proto__', { value: {}, enumerable: true })]) {

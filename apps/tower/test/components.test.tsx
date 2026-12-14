@@ -1329,6 +1329,7 @@ describe("ScheduledLanesPanel — silence and failure are visible states", () =>
         ]}
         nowMs={NOW}
       />,
+      { wrapper: MemoryRouter },
     );
     const rows = container.querySelectorAll("[data-scheduled-lane]");
     expect(rows).toHaveLength(2);
@@ -1342,6 +1343,7 @@ describe("ScheduledLanesPanel — silence and failure are visible states", () =>
   it("calls an empty record unknown instead of healthy", () => {
     const { container } = render(
       <ScheduledLanesPanel lanes={[]} nowMs={NOW} />,
+      { wrapper: MemoryRouter },
     );
     expect(container.textContent).toContain("Scheduled runs not yet recorded");
     const empty = container.querySelector("[data-scheduled-empty]");
@@ -1359,6 +1361,7 @@ describe("ScheduledLanesPanel — silence and failure are visible states", () =>
         ]}
         nowMs={NOW}
       />,
+      { wrapper: MemoryRouter },
     );
     const rows = container.querySelectorAll("[data-scheduled-lane]");
     expect(rows[0]).toHaveAttribute("data-scheduled-lane", "backup");

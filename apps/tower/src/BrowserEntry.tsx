@@ -90,7 +90,7 @@ export function AppUpdateNotice({ release, reload = reloadPage, onReadRecovery }
       return;
     }
     recoveryNotified.current = false;
-    if (state === 'current' || window.location.pathname !== '/wall') return;
+    if (state === 'current' || !/^\/(?:[a-z0-9-]+\/)?wall$/u.test(window.location.pathname)) return;
     let controller: AbortController | null = null;
     let closed = false;
     let checking = false;
@@ -121,12 +121,13 @@ function EntryView({ entry }: { entry: Entry }) {
   const state = useSyncExternalStore(entry.subscribe, entry.snapshot, entry.snapshot);
   const release = useSyncExternalStore(entry.appRelease.subscribe, entry.appRelease.snapshot, entry.appRelease.snapshot);
   useEffect(() => {
-    if (state.phase === 'ready' && release === 'current' && window.location.pathname === '/wall') {
+    if (state.phase === 'ready' && release === 'current' && /^\/(?:[a-z0-9-]+\/)?wall$/u.test(window.location.pathname)) {
       try { window.sessionStorage.removeItem(DISPLAY_RELOAD_KEY); } catch { /* The display can work without storage. */ }
     }
   }, [state.phase, release]);
   if (state.phase === 'ready' && state.runtime) {
     return <OwnedDesk key={state.runtime.ownerKey} runtime={state.runtime} label={state.label} entry={entry}
+      slug={entry.workspacePaths && state.session?.mode === 'hosted' ? state.session.selectedWorkspace?.slug : undefined}
       role={state.session?.mode === 'hosted' ? state.session.selectedWorkspace?.role : undefined}
       backupPreview={state.session?.mode === 'hosted' ? state.session.backupPreview : undefined}
       googleSetupRequired={state.session?.mode === 'hosted' ? state.session.googleSetupRequired : undefined} />;
@@ -169,18 +170,19 @@ function EntryView({ entry }: { entry: Entry }) {
   </main>;
 }
 
-function OwnedDesk({ runtime, label, entry, role, backupPreview, googleSetupRequired }: {
+function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, googleSetupRequired }: {
   runtime: NonNullable<ReturnType<Entry['snapshot']>['runtime']>; label: string | null; entry: Entry;
+  slug?: string;
   role?: 'owner' | 'operator' | 'viewer';
   backupPreview?: true;
   googleSetupRequired?: true;
 }) {
   const [router, setRouter] = useState<ReturnType<typeof createTowerRouter> | null>(null);
   useEffect(() => {
-    const owned = createTowerRouter();
+    const owned = createTowerRouter(slug ? '/' + slug : undefined);
     setRouter(owned);
     return () => owned.dispose();
-  }, []);
+  }, [slug]);
   if (!router) return <main className="p-6"><EmptyState title="Opening workspace…" /></main>;
   return <BrowserRuntimeProvider value={{ runtime, workspaceLabel: label,
     workspaceRole: role, backupPreview, googleSetupRequired, refreshSession: entry.refresh, revalidateSession: entry.revalidate,
@@ -196,6 +198,7 @@ export function createPageEntryFactory() {
   const agent = parseAgentAccessLanding(window.location.href);
   return () => createBrowserEntry({ origin: window.location.origin, fetch: window.fetch.bind(window), page: window, landing, agent,
     base: base === '/' ? undefined : base,
+    workspacePaths: !!document.querySelector('meta[name="notice-cloud"]'),
     compiledDemoWorkspace: demoViewer()?.workspaceId,
     onRetire: () => toast.dismiss(),
   });

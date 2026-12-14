@@ -2,6 +2,7 @@
  * Existing installations require operator-approved schema/role maintenance.
  * Preparation grants no membership; activation requires real task verification.
  */
+import { customerAddress } from '../../../scripts/identity-protocol.mjs';
 import { Pool } from 'pg';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import { openIdentity } from './identity.mjs';
@@ -81,7 +82,7 @@ function boundedConnection(input: string): string {
 function preparation(input: unknown) {
   const row = record(input, ['workspaceId', 'slug', 'displayName', 'intendedEmail', 'expiresAt']);
   const workspaceId = uuid(row.workspaceId);
-  if (typeof row.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,62}$/u.test(row.slug)
+  if (!customerAddress(row.slug)
     || typeof row.displayName !== 'string' || row.displayName.length < 1 || row.displayName.length > 80
     || row.displayName.trim() !== row.displayName || /[\u0000-\u001f\u007f]/u.test(row.displayName)) refuse();
   return Object.freeze({ workspaceId, slug: row.slug, displayName: row.displayName,
