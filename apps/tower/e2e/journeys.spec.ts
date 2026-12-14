@@ -1,4 +1,6 @@
 import { writeFile } from "node:fs/promises";
+import { attachDeskSheet, deskIssues } from "./desk-layout";
+import { mockHostedOwner } from "./hosted-owner";
 import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import { WALL_WIDGET_MIN_PX, wallWidgetHeightIsGiven } from "../src/lib/wall-editor";
 import type { Locator, Page } from "@playwright/test";
@@ -154,30 +156,74 @@ async function assertContained(locator: Locator) {
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.parentBottom + 1);
 }
 
+test("desk layout catches broken names, labels, counts and missing context", desktopOnly("uses fixed CSS widths"), async ({ page }) => {
+  await page.setContent(`<main style="font: 16px monospace">
+    <a style="display:block;width:5ch;overflow-wrap:anywhere">Juniper</a>
+    <dl style="width:6ch"><dt>New visits</dt><dd style="margin:0">120 visits</dd></dl>
+    <p style="width:6ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">A long sentence</p>
+    <div data-kpi="Sales">42</div>
+    <div data-kpi="Orders" data-series="unavailable" data-series-reason="First day">10</div>
+  </main>`);
+  expect(await page.locator("main").evaluate(deskIssues)).toEqual([
+    "split word: Juniper", "stacked label: New visits", "stacked label: 120 visits",
+    "text overflow: A long sentence", "missing comparison: Sales",
+  ]);
+});
+
 test("desk pages share the same content edges", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   await addAssetByApi(page);
-  const widths = testInfo.project.name === "mobile" ? [390] : [1440, 1920];
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const frames: { route: string; left: number; width: number; titleLeft: number }[] = [];
-    for (const route of ["/", "/assets", "/financials", "/integrations", "/settings"]) {
-      await page.goto(route);
-      const header = page.locator("main [data-page-header]");
-      await expect(header).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      frames.push(await header.evaluate((element, route) => {
+  for (const setup of ["/__journey/wall-feed", "/__journey/task-source"]) {
+    expect((await page.request.post(setup)).ok()).toBe(true);
+  }
+  await page.route("**/api/workflows*", route => route.fulfill({ json: {
+    ...buildWorkflowHistory([], [], [], Date.parse(JOURNEY_NOW)), generatedAt: JOURNEY_NOW,
+    historyAvailable: true, overrides: null, runtime: null, runtimeFresh: false, observationsFresh: false,
+  } }));
+  const widths = testInfo.project.name === "mobile" ? [390] : [1440, 1100, 820, 1920];
+  const wide = ["/", "/assets", "/financials", "/integrations", "/settings"];
+  const routes = [...wide, "/assets/new", `/assets/${JOURNEY_ASSET}`, "/alerts", "/tasks", "/agents",
+    "/workflows", "/health", "/health/operations", "/wall/edit", "/profile"];
+  const sheets = widths.map(width => ({
+    width,
+    shots: [] as { route: string; src: string }[],
+    frames: [] as { route: string; left: number; width: number; titleLeft: number }[],
+  }));
+  // Load each route once. Resizing also exercises the transition to a narrower layout.
+  for (const route of routes) {
+    if (route === "/profile") await mockHostedOwner(page);
+    await page.goto(route);
+    const header = page.locator("main [data-page-header]");
+    await expect(header).toBeVisible();
+    const scope = page.locator(route === "/assets/new" ? '[role="dialog"]' : "main");
+    await expect(scope).toBeVisible();
+    await expect(page.locator("#boot-splash, main [data-skeleton]")).toHaveCount(0);
+    await expect(page).toHaveURL(url => url.pathname === route);
+    if (route === "/profile") await expect(scope.locator('[data-status-for="read:profile"]')).toHaveCount(0);
+    await expect(scope.locator("[data-read-failed]")).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
+    for (const { width, shots, frames } of sheets) {
+      if (width === 1920 && !wide.includes(route)) continue;
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const shot = await page.screenshot({ animations: "disabled" });
+      shots.push({ route, src: `data:image/png;base64,${shot.toString("base64")}` });
+      // The product cover and centered profile form contain their own headings.
+      if (route !== `/assets/${JOURNEY_ASSET}` && route !== "/profile") frames.push(await header.evaluate((element, route) => {
         const box = element.getBoundingClientRect();
         const title = element.querySelector("h1")!.getBoundingClientRect();
         return { route, left: box.left, width: box.width, titleLeft: title.left };
       }, route));
       await assertNoPageOverflow(page);
-      await page.screenshot({ path: testInfo.outputPath(`desk-edges-${route.slice(1) || "home"}-${width}.png`) });
+      expect.soft(await scope.evaluate(deskIssues), `${route} at ${width}`).toEqual([]);
     }
+  }
+  for (const { width, shots, frames } of sheets) {
+    await attachDeskSheet(page, testInfo, width, shots);
     const expected = frames[0]!;
     for (const frame of frames) {
-      expect(frame.left, `${frame.route} header left at ${width}`).toBeCloseTo(expected.left, 0);
-      expect(frame.width, `${frame.route} header width at ${width}`).toBeCloseTo(expected.width, 0);
-      expect(frame.titleLeft, `${frame.route} title left at ${width}`).toBeCloseTo(expected.titleLeft, 0);
+      expect.soft(frame.left, `${frame.route} header left at ${width}`).toBeCloseTo(expected.left, 0);
+      expect.soft(frame.width, `${frame.route} header width at ${width}`).toBeCloseTo(expected.width, 0);
+      expect.soft(frame.titleLeft, `${frame.route} title left at ${width}`).toBeCloseTo(expected.titleLeft, 0);
     }
   }
 });
