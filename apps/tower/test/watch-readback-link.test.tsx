@@ -39,6 +39,7 @@ function show(watch: WatchWindowItem) {
 describe("a closed watch's recorded readback", () => {
   it("opens the existing task without claiming a decision or successful outcome", () => {
     show({ ...closed, readbackTaskId: "task-a2.1" });
+    expect(screen.getByText(/another test/i)).toBeVisible();
     const link = screen.getByRole("link", { name: "Readback task-a2.1" });
     expect(link).toHaveAttribute("href", "/tasks/task-a2.1");
     expect(screen.queryByText(/decision recorded|ship confirmed|resolved/i)).toBeNull();
