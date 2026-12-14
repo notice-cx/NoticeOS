@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
+import { startCloudPreview } from './cloud-preview.mjs';
 import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { startPreparedCustomer } from './local-customer-attach.mjs';
@@ -65,8 +66,8 @@ test('the HTTPS customer origin needs an explicit hostname and a loopback-only p
   }
 });
 
-async function checkTunnel(app, port, workspaceId, cluster) {
-  const http = (path, headers = {}, body) => new Promise((resolve, reject) => {
+function localTunnel(port) {
+  return (path, headers = {}, body) => new Promise((resolve, reject) => {
     const req = request({ hostname: '127.0.0.1', port, path, method: body ? 'POST' : 'GET',
       headers: { host: hostname, 'x-forwarded-proto': 'https', 'cf-connecting-ip': '192.0.2.1',
         'x-forwarded-for': '192.0.2.2', 'x-noticeos-trusted-peer': '192.0.2.3',
@@ -82,6 +83,61 @@ async function checkTunnel(app, port, workspaceId, cluster) {
     req.on('error', reject);
     req.end(body ? JSON.stringify(body) : undefined);
   });
+}
+
+async function checkPreview(root, artifactRoot) {
+  const port = await availableCustomerPort();
+  const source = startPlan({ dir: join(root, 'preview-db'), port });
+  const db = openDevelopmentStart(source, { profile: 'hosted' });
+  let app;
+  try {
+    const demoWorkspaceId = randomUUID();
+    provisionDemo(db.cluster, { manifest: { workspaceId: demoWorkspaceId }, assets: DEMO_ASSETS });
+    const options = { origin, artifactRoot, demoWorkspaceId, listenPort: port, bridgePeer: '127.0.0.1',
+      connectionString: db.address, identityDatabase: db.identityDatabase, identitySecret: 'fixture'.repeat(8) };
+    for (const fields of [{ bridgePeer: '0.0.0.0' }, { origin: 'http://' + hostname }, { demoWorkspaceId: randomUUID() },
+      { identityDatabase: db.address }, { identityDatabase: new URL('/other', db.identityDatabase).href }]) {
+      await assert.rejects(startCloudPreview({ ...options, ...fields }));
+    }
+    app = await startCloudPreview(options);
+    const http = localTunnel(port);
+    const health = () => http('/_noticeos/ready', { host: '127.0.0.1:5173' });
+    assert.equal((await health()).status, 204);
+    assert.equal((await http('/', { host: 'other.example.test' })).status, 400);
+    assert.equal((await http('/demo', { 'x-forwarded-host': 'other.example.test' })).status, 403);
+    const page = await (await http('/')).text();
+    assert.match(page, /<meta name="notice-preview" content="demo">/u);
+    assert.match(await (await http('/demo/products/pinwell')).text(), /<meta name="notice-cloud" content="demo">/u);
+    const resources = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/gu)].map(match => match[1]);
+    assert.ok(resources.some(path => path.endsWith('.js')));
+    for (const path of resources) {
+      const asset = await http(path);
+      assert.equal(asset.status, 200, path);
+      assert.doesNotMatch(asset.headers.get('content-type'), /text\/html/u);
+    }
+    const snapshot = '/demo/data/public';
+    assert.equal((await (await http(snapshot)).json()).visitor, true);
+    for (const path of ['/api/session', '/api/mcp', '/sign-in', '/system', '/east', '/_noticeos/ready', '/index.html',
+      '/manifest.json', '/assets/../index.html', '/demo/data/p/state', '/demo/present', snapshot + '?workspace=other']) {
+      assert.ok([403, 404].includes((await http(path)).status), path);
+    }
+    for (const path of ['/', snapshot, '/demo/data/p/approve', EMAIL_CODE_PATHS.request]) {
+      assert.equal((await http(path, { 'x-notice-demo': 'forged' }, { email })).status, 404);
+    }
+    assert.deepEqual(db.cluster.sql('SELECT 1 FROM noticeos_identity.auth_session'), []);
+    assert.deepEqual(db.cluster.sql('SELECT 1 FROM noticeos.job_runs'), []);
+    prepareCustomer(db.cluster, randomUUID(), randomUUID());
+    assert.equal((await health()).status, 404);
+    assert.equal((await http(snapshot)).status, 503);
+    await app.close();
+    await assert.rejects(startCloudPreview(options), /synthetic workspace/u);
+  } finally {
+    try { await app?.close(); } finally { db.close(); }
+  }
+}
+
+async function checkTunnel(app, port, workspaceId, cluster) {
+  const http = localTunnel(port);
   assert.equal(app.publicOrigin, origin);
   assert.equal((await http('/', { host: 'elsewhere.example.test', 'x-forwarded-host': hostname })).status, 400);
   for (const invalid of [{ origin: 'https://other.example.test' }, { origin: 'null' }, { 'x-forwarded-host': 'other.example.test' },
@@ -136,6 +192,7 @@ test('the deployed customer server shares only the configured synthetic catalog 
 
     const artifactRoot = join(root, 'app');
     await buildCustomer(root, artifactRoot);
+    await t.test('the demo-only preview has no auth, work or private routes', () => checkPreview(root, artifactRoot));
     const tunnel = { ...composeCustomerPlan({ ...tunnelEnv, NOTICEOS_HOST_TOWER_PORT: String(port) }, origin), root: source.root };
     const hosted = configure(demoWorkspaceId, tunnel);
     await verifyComposeCustomerWorkspace(tunnel.url, hosted);

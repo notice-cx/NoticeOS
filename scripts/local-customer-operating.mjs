@@ -35,6 +35,15 @@ function localDatabase(value, role, plan, compose) {
   return url;
 }
 
+export function previewDatabases(connectionString, identityDatabase, plan, compose) {
+  try {
+    const app = localDatabase(connectionString, ROLES.app, plan, compose);
+    const identity = localDatabase(identityDatabase, ROLES.identity, plan, compose);
+    if (app.host !== identity.host || app.pathname !== identity.pathname) throw refused();
+    return { connectionString: app.href, identityDatabase: identity.href };
+  } catch { throw new CustomerOperatingRefused('Preview requires the app and identity roles on one private database.'); }
+}
+
 function taskOrigin(value, plan, databasePort) {
   if (value === undefined) return null;
   if (typeof value !== 'string') throw refused();

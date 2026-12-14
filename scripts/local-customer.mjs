@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { APP_RELEASE_HEADER, isAppApiPath, releaseMismatch } from '../apps/tower/shared/app-release.ts';
 import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtifact } from './hosted-demo-server.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
-import { openCustomerDemo } from './customer-demo.mjs';
+import { openCustomerDemo, previewClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
 import { customerCollectionPolicy } from './customer-collection-policy.mjs';
@@ -134,7 +134,17 @@ async function requestBody(request) {
   return Buffer.concat(chunks);
 }
 
-function customerServer(publicOrigin, runtime, peerProof, admits, { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor }) {
+function listenCustomer(server, plan, deployment) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    const address = deployment?.bridgePeer && deployment.bridgePeer !== HOST ? '0.0.0.0' : HOST;
+    server.listen(deployment?.listenPort ?? plan.port, address,
+      () => { server.off('error', reject); resolve(); });
+  });
+}
+
+function customerServer(publicOrigin, runtime, peerProof, admits,
+  { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor, previewOnly }) {
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 30000);
@@ -193,6 +203,11 @@ function customerServer(publicOrigin, runtime, peerProof, admits, { release, bri
       }
       const rawPath = request.url.split('?', 1)[0];
       const demoPath = url.pathname === '/demo' || url.pathname.startsWith('/demo/');
+      if (previewOnly && (!['GET', 'HEAD'].includes(request.method) || url.search || rawPath !== url.pathname
+        || (!demoPath && !runtime.serves(url.pathname)))) {
+        reply.writeHead(404, { 'cache-control': 'no-store', connection: 'close' }).end();
+        return;
+      }
       if (!demo && (demoPath || /^demo(?:\/|$)/u.test(decodeURIComponent(rawPath.split('/')[1])))
           && (!visitor || !demoPath || rawPath !== url.pathname)) {
         reply.writeHead(404, { 'cache-control': 'no-store' }).end();
@@ -342,7 +357,7 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
 export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
-  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo }) {
+  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false }) {
   if (demo && (deployment || operating || shadowAdmission)) throw new Error('Presenter mode requires a disposable server.');
   const localTowerOrigin = deployment && plan.localTowerOrigin;
   if (localTowerOrigin && !isPrivateTowerOrigin(localTowerOrigin)) throw new Error('Invalid private Tower origin.');
@@ -355,6 +370,10 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   if (plan.url !== publicOrigin && plan.url !== publicOrigin + '/') throw new Error('Customer runtime requires its configured origin.');
   if (shadowAdmission && (startSchedules || grantConnectionString || ntasksOrigin || fixtureProvider || operating || deployment)) {
     throw new Error('Customer shadow cannot start providers or schedules.');
+  }
+  if (previewOnly && (!tunnelOrigin || deployment.backup || !operating?.demoWorkspaceId || workspaces.length
+      || startSchedules || grantConnectionString || ntasksOrigin || deliver || credentialsKey || fixtureProvider)) {
+    throw new Error('Preview requires only the isolated demo workspace.');
   }
   const localBindings = localTowerOrigin ? { NOTICEOS_LOCAL_TOWER_ORIGIN: localTowerOrigin } : {};
   const siteReports = operating?.siteReports ? { NOTICEOS_LOCAL_SITE_REPORTS: '1' } : {};
@@ -384,13 +403,19 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   try {
     if (operating?.demoWorkspaceId !== undefined) {
       visitor = await openCustomerDemo({ address: connectionString, demoWorkspaceId: operating.demoWorkspaceId,
-        workspaces, identityAddress: identityDatabase, identitySecret }, publicOrigin, localTowerOrigin);
+        workspaces, identityAddress: identityDatabase, identitySecret, previewOnly }, publicOrigin, localTowerOrigin);
     }
     if (state) await buildCustomer(state, artifactRoot);
-    operating?.signal.throwIfAborted();
+    if (!previewOnly) operating?.signal.throwIfAborted();
     const artifact = readHostedArtifact(artifactRoot);
-    const { assets } = JSON.parse(readFileSync(path.join(artifactRoot, artifact.tower.modulesRoot, 'wrangler.json'), 'utf8'));
     const peerProof = randomBytes(32).toString('base64url');
+    if (previewOnly) {
+      server = customerServer(publicOrigin, previewClient(artifactRoot, artifact), peerProof, undefined,
+        { previewOnly, visitor, bridgePeer: deployment.bridgePeer, ready: () => !closing && visitor.ready() });
+      await listenCustomer(server, plan, deployment);
+      return Object.freeze({ publicOrigin, close });
+    }
+    const { assets } = JSON.parse(readFileSync(path.join(artifactRoot, artifact.tower.modulesRoot, 'wrangler.json'), 'utf8'));
     const scheduleProof = randomBytes(32).toString('base64url');
     const paidScheduleProof = randomBytes(32).toString('base64url');
     const backupProof = randomBytes(32).toString('base64url');
@@ -496,12 +521,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
               request.headers.set(BACKUP_HEADER, backupProof);
               return backupTrigger.fetch(request);
             } } });
-      await new Promise((resolve, reject) => {
-        server.once('error', reject);
-        const address = deployment?.bridgePeer && deployment.bridgePeer !== HOST ? '0.0.0.0' : HOST;
-        server.listen(deployment?.listenPort ?? plan.port, address,
-          () => { server.off('error', reject); resolve(); });
-      });
+      await listenCustomer(server, plan, deployment);
     };
     if (backup) await listen(); // A backup due at startup may need the sidecar's gateway immediately.
     if (startSchedules) {
