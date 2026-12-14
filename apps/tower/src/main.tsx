@@ -13,7 +13,11 @@ armBootSplash();
 // read twice. The tests that need its rehearsal render with it themselves.
 if (document.querySelector('meta[name="notice-cloud"][content="demo"]') &&
   /^\/demo(?:\/|$)/u.test(location.pathname)) {
-  void import("@/presenter/NoticeDemo").then(({ NoticeDemo }) => root.render(<NoticeDemo />));
+  if (/^\/demo\/present(?:\/|$)/u.test(location.pathname)) {
+    void import("@/presenter/NoticeDemo").then(({ NoticeDemo }) => root.render(<NoticeDemo />));
+  } else {
+    void import("@/presenter/Visit").then(({ Visit }) => root.render(<Visit />));
+  }
 } else {
   root.render(<BrowserEntry createEntry={createPageEntryFactory()} />);
 }
