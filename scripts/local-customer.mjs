@@ -65,7 +65,7 @@ function provision(cluster, publicOrigin, deliver) {
       COMMIT;`, { vars: { workspace_id: workspaceId, service_id: serviceId, invitation: invitationId,
       slug: entry.slug, display_name: entry.displayName, email: entry.email, inviter, defaults } });
     const url = emailEnrollmentUrl(publicOrigin, { kind: 'invitation', id: invitationId });
-    deliver({ from: MAIL_SENDER, to: entry.email, subject: 'Join your NoticeOS workspace', text: `Join your workspace: ${url}` });
+    deliver({ from: MAIL_SENDER, to: entry.email, subject: 'Join your Notice workspace', text: `Join your workspace: ${url}` });
     return Object.freeze({ workspaceId, serviceId, email: entry.email, url });
   });
 }
@@ -88,7 +88,7 @@ function renewFirstInvitations(cluster, settings, deliver) {
           WHERE other.organization_id = invitation.organization_id AND other.id <> invitation.id
             AND other.email = invitation.email AND other.status = 'pending' AND other.expires_at > now())
       RETURNING invitation.id;`, { vars: { id, workspace: workspace.workspaceId, email } });
-    if (renewed.length) deliver({ from: MAIL_SENDER, to: email, subject: 'Join your NoticeOS workspace',
+    if (renewed.length) deliver({ from: MAIL_SENDER, to: email, subject: 'Join your Notice workspace',
       text: `Join your workspace: ${workspace.url}` });
   }
 }

@@ -241,8 +241,8 @@ async function userProof(root, state, runtime, otp) {
   let delivered = false;
   const login = openEmailCodeLogin({ connectionString: runtime.identityDatabase, trustedOrigin: runtime.publicOrigin,
     sessionSecret: runtime.identitySecret, peerAddress: HOST, async deliver(message) {
-      mail({ from: 'noticeos@example.test', to: message.email, subject: 'Your NoticeOS sign-in code',
-        text: `Your NoticeOS sign-in code is ${message.code}.` });
+      mail({ from: 'noticeos@example.test', to: message.email, subject: 'Your Notice sign-in code',
+        text: `Your Notice sign-in code is ${message.code}.` });
       delivered = true;
     } });
   const action = otp === undefined ? 'request' : 'verify';

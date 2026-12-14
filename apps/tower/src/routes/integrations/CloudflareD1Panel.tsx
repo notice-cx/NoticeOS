@@ -84,7 +84,7 @@ export function CloudflareD1Panel({ inventory, names, canSave, onChanged }: {
     </fieldset>}
     {nightly ? <span className="text-sm text-muted-foreground">Selected databases join nightly backups.</span> : null}
     {nightly && Object.values(receipts).some(receipt => receipt.state === 'complete') && <div className="space-y-1 text-sm">
-      <p>Export stored in NoticeOS. Full backups create fresh exports and copy completed sets to the configured sync folder.</p>
+      <p>Export stored in Notice. Full backups create fresh exports and copy completed sets to the configured sync folder.</p>
       <Link className="font-medium underline underline-offset-4" to="/health/operations/backup">View full backup history</Link>
     </div>}
     <span className="text-sm text-muted-foreground">Export temporarily blocks database queries.</span>

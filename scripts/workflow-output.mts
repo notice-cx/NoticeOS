@@ -29,7 +29,7 @@ const REASONS: Readonly<Record<string, string>> = {
   stripe_scope_incomplete: 'A site on this Stripe account has collection disabled',
 };
 const REQUEST_FAILURES: Readonly<Record<string, string>> = {
-  request_timeout: 'Request timed out', request_failed: 'Request failed', os_egress_down: 'NoticeOS could not reach the internet',
+  request_timeout: 'Request timed out', request_failed: 'Request failed', os_egress_down: 'Notice could not reach the internet',
 };
 const DETAILS: readonly unknown[] = ['No Mediavine report is due.', 'Mediavine needs to be reconnected.'];
 const VERDICTS: readonly unknown[] = ['ship_confirmed', 'kill_confirmed', 'inconclusive', 'unmeasurable'];

@@ -96,7 +96,7 @@ async function sendMail(config, intendedEmail, message) {
     child.once('close', code => resolve(code === 0));
   });
   child.stdin.on('error', () => undefined);
-  child.stdin.end(`From: ${config.from}\nTo: ${intendedEmail}\nSubject: Your NoticeOS sign-in code\nContent-Type: text/plain; charset=utf-8\n\nYour NoticeOS sign-in code is ${message.code}.\n`);
+  child.stdin.end(`From: ${config.from}\nTo: ${intendedEmail}\nSubject: Your Notice sign-in code\nContent-Type: text/plain; charset=utf-8\n\nYour Notice sign-in code is ${message.code}.\n`);
   if (!await finished) throw new Error('Mail delivery refused.');
 }
 
@@ -154,8 +154,8 @@ async function runOwnerEnrollment(args, input, { newWorkspace = false, smtpLaunc
       async deliver(message) {
         if (smtp) {
           if (!/^\d{6}$/u.test(message.code)) throw new Error('Mail delivery refused.');
-          await smtp({ from: plan.smtp.from, to: message.email, subject: 'Your NoticeOS sign-in code',
-            text: `Your NoticeOS sign-in code is ${message.code}.` });
+          await smtp({ from: plan.smtp.from, to: message.email, subject: 'Your Notice sign-in code',
+            text: `Your Notice sign-in code is ${message.code}.` });
         } else await sendMail(plan.mail, plan.intendedEmail, message);
         delivered = true;
       } });

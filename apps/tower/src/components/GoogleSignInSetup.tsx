@@ -48,10 +48,10 @@ type Upload =
 export function LocalGoogleSignInHelp() {
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm text-muted-foreground">
-      <p>Tower is available only on the Mac running NoticeOS until you close Google setup.</p>
+      <p>Tower is available only on the Mac running Notice until you close Google setup.</p>
       <ol className="list-decimal space-y-3 ps-5">
         <li className="space-y-2">
-          <p>On that Mac, open Terminal in the NoticeOS installation folder. Run this command to open setup.</p>
+          <p>On that Mac, open Terminal in the Notice installation folder. Run this command to open setup.</p>
           <CopyCommand command="./noticeos customer-google-setup open" label="the command to open Google setup" mark={{ "data-google-setup-open": "" }} />
         </li>
         <li>Open the <code>127.0.0.1</code> address it prints. Sign in to Tower with your usual account, choose the same workspace, then return to this connection in Integrations.</li>
@@ -158,7 +158,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
     <div className="flex flex-1 flex-col gap-4" data-google-setup="self-hosted">
       <ol className="flex flex-col gap-3">
         <Step n={1} label={adsense ? "Enable AdSense Management API" : "Turn on the 3 APIs"} href={adsense ? "https://console.cloud.google.com/apis/library/adsense.googleapis.com" : GOOGLE_CONSOLE.apis}>
-          {adsense ? <p className="text-sm text-muted-foreground">Use a project dedicated to NoticeOS AdSense. Disconnecting revokes access for this Google account across that project’s apps.</p> : null}
+          {adsense ? <p className="text-sm text-muted-foreground">Use a project dedicated to Notice AdSense. Disconnecting revokes access for this Google account across that project’s apps.</p> : null}
         </Step>
         <Step n={2} label="Create a web client" href={GOOGLE_CONSOLE.client}>
           {adsense ? <p className="mb-2 text-sm text-muted-foreground">Choose Web application. Add this address under Authorized redirect URIs. Leave JavaScript origins empty and the AI-powered agent box unchecked.</p> : null}
@@ -227,7 +227,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
       ) : null}
       {adsense ? <details className="text-sm text-muted-foreground">
         <summary className="cursor-pointer">Where to set read-only access</summary>
-        <p className="mt-2">In Google Auth Platform → Data Access, add this scope. NoticeOS requests it when you continue with Google.</p>
+        <p className="mt-2">In Google Auth Platform → Data Access, add this scope. Notice requests it when you continue with Google.</p>
         <CopyCommand command={ADSENSE_READ_SCOPE} mark={{ "data-adsense-read-scope": "" }} />
       </details> : serviceAccount}
       {start}

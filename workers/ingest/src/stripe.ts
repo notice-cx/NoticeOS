@@ -195,7 +195,7 @@ class StripeFailure extends Error {
 }
 
 function failureFrom(answer: Exclude<StripeAnswer, { kind: 'ok' }>): StripeFailure {
-  if (answer.kind === 'rate-limited') return new StripeFailure('stripe_rate_limit', 'Stripe asked NoticeOS to slow down.');
+  if (answer.kind === 'rate-limited') return new StripeFailure('stripe_rate_limit', 'Stripe asked Notice to slow down.');
   if (answer.kind === 'refused') return new StripeFailure(`stripe_http_${answer.status}`, `Stripe refused the key (HTTP ${answer.status}).`);
   return new StripeFailure(`stripe_http_${answer.status}`, `Stripe answered HTTP ${answer.status}.`);
 }
@@ -243,7 +243,7 @@ async function readStripeList(apiKey: string, path: string, params: Record<strin
     if (answer.kind !== 'ok') throw failureFrom(answer);
     const body = stripeRecord(answer.body);
     if (!body || !Array.isArray(body.data) || typeof body.has_more !== 'boolean' || (body.has_more && body.data.length === 0)) {
-      throw new StripeFailure('stripe_invalid_response', 'Stripe sent a list NoticeOS could not read.');
+      throw new StripeFailure('stripe_invalid_response', 'Stripe sent a list Notice could not read.');
     }
     for (const value of body.data) {
       const row = stripeRecord(value);
@@ -267,7 +267,7 @@ async function readTransactions(apiKey: string, gte: number, lt: number, fetchIm
   }, fetchImpl, account);
   return rows.map((value) => {
     const row = balanceTransaction(value);
-    if (!row) throw new StripeFailure('stripe_invalid_response', 'Stripe sent a transaction NoticeOS could not read.');
+    if (!row) throw new StripeFailure('stripe_invalid_response', 'Stripe sent a transaction Notice could not read.');
     return row;
   });
 }
@@ -279,7 +279,7 @@ export async function discoverStripeProducts(apiKey: string, fetchImpl: typeof f
     const products = await readStripeList(apiKey, '/products', {}, fetchImpl);
     const sites = products.map(({ id, name, active }) => {
       if (!stripeProductId(id) || typeof name !== 'string' || typeof active !== 'boolean') {
-        throw new StripeFailure('stripe_invalid_response', 'Stripe sent a product NoticeOS could not read.');
+        throw new StripeFailure('stripe_invalid_response', 'Stripe sent a product Notice could not read.');
       }
       return { lane: STRIPE_LANE, ref: id, label: name, host: null, mapping: {}, ready: active };
     });
@@ -743,7 +743,7 @@ export async function runStripeRevenue(env: IngestEnv, options: StripeOptions = 
       keyAnswered = true;
       const currencies = [...balanceCurrencies(balance.body)];
       if (currencies.length !== 1) {
-        throw new StripeFailure('stripe_currency_config', 'This Stripe account does not hold exactly one currency; NoticeOS records one.');
+        throw new StripeFailure('stripe_currency_config', 'Notice needs a Stripe account with a single currency.');
       }
       const currency = currencies[0]!;
       let written = 0;

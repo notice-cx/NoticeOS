@@ -55,7 +55,7 @@ test('ordinary Tower email-code entry preserves invitation, delivery and session
             if(!reply.ok)throw new Error('Captured delivery refused');return {messageId:'fixture'};}
         }`, serviceBindings: { CAPTURE: async request => {
           const message = await request.json();
-          if (message.subject === 'Join your NoticeOS workspace') {
+          if (message.subject === 'Join your Notice workspace') {
             const landing = parseEmailEnrollmentLanding(message.text.slice('Join your workspace: '.length));
             assert.equal(landing.kind, 'enrollment'); assert.equal(landing.enrollment.kind, 'invitation');
             const saved = (await admin.query('SELECT email,status FROM noticeos_identity.auth_invitation WHERE id=$1', [landing.enrollment.id])).rows[0];

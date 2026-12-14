@@ -127,7 +127,7 @@ export function queryTaskHandoff({
     // Typographic quotes, as the copy toast uses: a query containing its own
     // straight quotes would otherwise read as three nested pairs.
     title: `${LANE_IMPERATIVE[assessment.lane]} “${row.query.trim()}”`,
-    summary: `From the NoticeOS saved query decision for ${asset.id}: ${assessment.label}. Original suggested step: ${assessment.action}`,
+    summary: `From the Notice saved query decision for ${asset.id}: ${assessment.label}. Original suggested step: ${assessment.action}`,
     applicabilityReview: recommendationHandoffCaveat(validity),
     priority: LANE_PRIORITY[assessment.lane],
   };

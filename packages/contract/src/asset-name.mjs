@@ -5,7 +5,7 @@
 // payload, feed row and message that names an asset goes through
 // `assetDisplayName`. The OS is known by `is_os`, never by its id.
 /** The product's name. */
-export const PRODUCT_NAME = 'NoticeOS';
+export const PRODUCT_NAME = 'Notice';
 /** The name a person reads for the OS's own row. */
 export const SYSTEM_NAME = 'System';
 /** The name a person reads for one row of `assets`: the System's name for the

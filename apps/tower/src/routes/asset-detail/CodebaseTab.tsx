@@ -439,7 +439,7 @@ function CodebaseSetup({ assetId }: { assetId: string }) {
         <div>
           <Steps steps={[
             <>
-              <span>In the NoticeOS folder, run this with the path to your code:</span>
+              <span>Open your Notice checkout and run this command with the path to your code.</span>
               <CopyCommand command={localCommand(assetId)} mark={{ "data-codebase-command": "" }} />
             </>,
             "The report reads the code without running it and arrives here.",

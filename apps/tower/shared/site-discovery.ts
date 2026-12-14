@@ -33,7 +33,7 @@ export const COLLECT_REFUSAL_LABEL: Record<CollectNowRefusal, string> = {
   "in-flight": "Already collecting · try again soon",
   "not-connected": "Not connected",
   "no-sites": "Nothing to collect",
-  "database-update-required": "Apply the NoticeOS database update before collecting AdSense revenue",
+  "database-update-required": "Apply the Notice database update before collecting AdSense revenue",
   "not-supported": "Collects on its schedule",
   "over-cap": "Over the monthly data cap",
 };
