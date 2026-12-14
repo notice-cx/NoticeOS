@@ -86,6 +86,9 @@ test('product names and labels fit every screen at portrait and phone widths and
         if (await expand.isVisible()) await expand.click();
         await expect(drawer.getByText(displayName, { exact: true })).toBeVisible();
         expect.soft(await drawer.evaluate(clippedLabels), label).toEqual([]);
+        const cutInitials = await drawer.locator('[data-property-favicon]').evaluateAll(tiles =>
+          tiles.filter(tile => tile.scrollHeight > tile.clientHeight + 1).map(tile => tile.getAttribute('data-property-favicon')));
+        expect.soft(cutInitials, label).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(drawer).toBeHidden();
       }

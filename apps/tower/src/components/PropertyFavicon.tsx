@@ -66,7 +66,7 @@ export function PropertyFavicon({
         <span
           aria-hidden
           data-initial={initial}
-          className="grid size-full place-items-center rounded-tag bg-muted [grid-area:1/1] before:content-[attr(data-initial)]"
+          className="grid size-full place-items-center rounded-tag bg-muted [grid-area:1/1] before:text-[0.9em] before:leading-none before:content-[attr(data-initial)]"
         />
       ) : null}
       {src !== undefined ? (

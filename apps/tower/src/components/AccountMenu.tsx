@@ -22,7 +22,7 @@ export function AccountMenu({ className, align, compact = false }: { className?:
     <PopoverTrigger asChild>
       <Button type="button" variant="ghost" aria-label="Account menu" aria-description={workspaceLabel} title={compact ? undefined : workspaceLabel}
         className={cn('h-auto min-h-11 min-w-0 gap-2 py-1 rounded-lg px-2', className)}>
-        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold uppercase text-accent-text">
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-xs leading-none font-semibold uppercase text-accent-text">
           {Array.from(workspaceLabel.trim())[0]}
         </span>
         <span data-sidebar-label className="min-w-0 text-start whitespace-normal wrap-anywhere max-md:sr-only">{compact ? `Account · ${workspaceLabel}` : workspaceLabel}</span>
