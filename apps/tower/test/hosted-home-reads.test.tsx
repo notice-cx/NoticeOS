@@ -27,7 +27,7 @@ const wall = '/api/wall';
 const feed = '/api/wall/feed';
 const work = '/api/work';
 const briefing = '/api/portfolio-brief';
-const watched = [wall, feed, work, health, providers];
+const watched = [wall, work, health, providers];
 const windowMs = 11 * 60_000;
 const empty = { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] };
 const projectId = '44444444-4444-4444-8444-444444444444';
@@ -141,17 +141,17 @@ it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i a
     expect(screen.getByRole('link', { name: 'Private decision before action' })).toBeVisible();
     expect(ui.container.querySelector('[data-app-sidebar]')).not.toBeNull();
     expect(ui.container.querySelector('[data-nav-alarm]')).toHaveAttribute('data-nav-alarm', 'warn');
-    expect(ui.container.querySelector('[data-health-snapshot] time')).toHaveAttribute('datetime', initialTime);
+    expect(ui.container.querySelector('[data-health-snapshot="saved"]')).toBeNull();
+    expect(f.count(feed)).toBe(0);
     const paths = sites === 1 ? [...watched, detail] : watched;
     expect(paths.map(f.count)).toEqual(paths.map(() => 1));
     expect(f.deniedOrUnknown).toEqual([]);
     expect(f.count(detail)).toBe(sites === 1 ? 1 : 0);
     if (sites === 1) expect(ui.container.querySelector('[data-overview-numbers]')).not.toBeNull();
 
-    // Briefing availability is qualified separately. It is excluded only
-    // from the measurement of the other Home and shell read paths.
-    const core = () => f.reads.filter(path => path !== briefing);
-    const entry = core();
+    expect(f.count(briefing)).toBe(0);
+    const core = () => f.reads;
+    const entry = core().slice();
     expect(entry.slice().sort()).toEqual([...paths, '/api/tasks/capabilities'].sort());
     await elapsed(windowMs);
     expect(core()).toEqual(entry);
@@ -162,7 +162,7 @@ it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i a
     focusManager.setFocused(true);
     await elapsed(100);
     expect(core().slice(entry.length).sort()).toEqual([...paths].sort());
-    expect(ui.container.querySelector('[data-health-snapshot] time')?.getAttribute('datetime')).not.toBe(initialTime);
+    expect(ui.container.querySelector('[data-health-snapshot="saved"]')).toBeNull();
 
     if (sites === 1) {
       fireEvent.click(screen.getByRole('button', { name: 'File fixture task' }));
@@ -181,14 +181,14 @@ it('clears a decision in both places on a quick return from the embedded task pa
   const before = home(f);
   try {
     await elapsed(100);
-    expect(before.container.querySelectorAll('a[href="/tasks/fixture-decision"]')).toHaveLength(2);
+    expect(before.container.querySelectorAll('a[href="/tasks/fixture-decision?project=first.example"]')).toHaveLength(2);
   } finally { before.unmount(); }
   f.answer();
   const after = home(f);
   try {
     await elapsed(100);
     expect(f.count(work)).toBe(2);
-    expect(after.container.querySelectorAll('a[href="/tasks/fixture-decision"]')).toHaveLength(0);
+    expect(after.container.querySelectorAll('a[href="/tasks/fixture-decision?project=first.example"]')).toHaveLength(0);
     expect(after.container.querySelector('section[aria-labelledby="today-title"] a')).toBeNull();
   } finally { after.unmount(); f.runtime.retire(); }
 });

@@ -2267,8 +2267,8 @@ test("empty install → saved asset → fake connection and mapping → real met
 
   // Home's decisions open each task's own page in the Ntasks UI under /tasks.
   await page.goto("/?range=7");
-  await expect(page.getByRole("link", { name: /Review the synthetic launch copy/ })).toHaveAttribute("href", /\/tasks\/jt-review$/);
-  await expect(page.getByRole("link", { name: /Approve the synthetic launch/ })).toHaveAttribute("href", /\/tasks\/jt-approve$/);
+  await expect(page.getByRole("link", { name: /Review the synthetic launch copy/ })).toHaveAttribute("href", `/tasks/jt-review?project=${JOURNEY_ASSET}`);
+  await expect(page.getByRole("link", { name: /Approve the synthetic launch/ })).toHaveAttribute("href", `/tasks/jt-approve?project=${JOURNEY_ASSET}`);
   const status = async () => (await (await page.request.get("/__journey/status")).json()) as {
     tasks: { id: string; title: string; metadata: Record<string, unknown> | null }[];
   };
@@ -2405,6 +2405,7 @@ async function recordDraws(page: Page, read: string) {
       for (const width of [1440, 900, 390]) {
         await page.setViewportSize({ width, height: 1000 });
         await page.goto("/");
+        await page.getByRole("link", { name: "Recent activity", exact: true }).click();
         const overview = page.locator("[data-home-overview]");
         await expect(overview).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
@@ -2497,7 +2498,7 @@ test("an open Home hears of new feed events through the change stream, and reads
   // numbers, which draws the feed: its read, and no other, follows.
   await page.route("**/api/wall", (route) => route.fulfill({ json: wallFixturePayload() }));
   const homeStream = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/changes");
-  await page.goto("/");
+  await page.goto("/#home-timeline");
   await homeStream;
   await expect(page.locator("[data-home-timeline]")).toHaveCount(1);
   await page.waitForTimeout(1_500);
@@ -3387,7 +3388,7 @@ test("Home guides a new asset to its first number, then becomes the dashboard", 
   await assertNoPageOverflow(page);
 });
 
-test("Home on seeded data shows money, waiting decisions and what is broken", { tag: PR_SMOKE }, async ({ page }) => {
+test("Home on seeded data shows money, waiting decisions and what is broken", { tag: PR_SMOKE }, async ({ page }, info) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await addAssetByApi(page);
@@ -3418,10 +3419,16 @@ test("Home on seeded data shows money, waiting decisions and what is broken", { 
   await expect(broken).toBeVisible();
   const errorRow = broken.locator('[data-incident][data-state="error"]').first();
   await expect(errorRow).toBeVisible();
-  await assertNoPageOverflow(page);
+  await expect(page.locator("[data-home-timeline], [data-executive-brief]")).toHaveCount(0);
+  const viewport = page.viewportSize()!;
+  for (const width of viewport.width === 1440 ? [820, 1100, 1440] : [viewport.width]) {
+    await page.setViewportSize({ width, height: viewport.height });
+    await assertNoPageOverflow(page);
+    await page.screenshot({ path: info.outputPath(`home-${width}.png`), fullPage: true, animations: "disabled" });
+  }
 
   await approvalItem.locator("a").click();
-  await expect(page).toHaveURL(/\/tasks\/jt-approve$/);
+  await expect(page).toHaveURL(`/tasks/jt-approve?project=${JOURNEY_ASSET}`);
   await page.goto("/");
   await errorRow.locator("a").click();
   await expect(page).toHaveURL(new RegExp(`/assets/${JOURNEY_ASSET.replace(".", "\\.")}`));

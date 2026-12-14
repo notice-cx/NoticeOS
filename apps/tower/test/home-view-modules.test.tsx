@@ -158,7 +158,7 @@ describe("Home's combined revenue card", () => {
     expect(hero.textContent?.match(/projected/gi)).toHaveLength(1);
     expect(within(hero).getByRole("img", { name: /^Revenue a day, October/ })).toBeInTheDocument();
     expect(container.querySelector('[data-stat="Revenue, yesterday"]')).toBeNull();
-    expect(container.querySelector('[data-stat="Visitors in the last 28 days"]')).not.toBeNull();
+    expect(container.querySelector('[data-stat="Visitors in the last 28 days"]')).toBeNull();
   });
 
   it.each([

@@ -122,12 +122,14 @@ toggle; **Money** (`/financials`) opens from the Portfolio tab and command
 palette. Legacy routes (`/properties`, `/properties/:id`) and deep-link hashes
 redirect intact.
 
-- **Home & Portfolio:** Home draws the month's revenue (`MoneyHero` with
-  `PaceBar` and `BarStrip`), visitors, agents, waiting decisions, open problems,
-  `PortfolioRows` and the 24-hour `EventTimeline` (when a workspace has one
+- **Home & Portfolio:** Home opens with the most urgent problem or decision.
+  The weekly review shows recent results and a draft order for new ideas.
+  Home shows revenue when available, waiting decisions, open problems and
+  `PortfolioRows`. “Recent activity” opens visitors, agent work and the 24-hour
+  `EventTimeline`. The portfolio briefing opens from its operation page. When a workspace has one
   asset and it is listed in the Home and Sites list, Home renders `OneSiteLead`
   with overview numbers and a link to the asset; when that asset is hidden from
-  the list, `OneSiteLead` is omitted). Portfolio compares displayed assets (those
+  the list, `OneSiteLead` is omitted. Portfolio compares displayed assets (those
   with the Home and Sites list switch enabled, via `PortfolioRows`) with
   URL-backed filters and sorting, while portfolio-wide money and visitor
   figures still include all assets; Money shows portfolio revenue − cost = net.

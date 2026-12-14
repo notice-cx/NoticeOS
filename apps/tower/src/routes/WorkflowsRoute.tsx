@@ -228,7 +228,7 @@ function RunSettings({ collapsed, expanded, children }: { collapsed: boolean; ex
 
 function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface }) {
   const queryClient = useQueryClient();
-
+  const { runtime } = useBrowserContext();
   const demoReadonly = useDemoReadonly();
   const base = workflowBasePath(surface);
   const breadcrumb = surface === 'system' ? [{ label: 'System health', to: '/health' }, { label: 'Background operations', to: base }] : [{ label: 'Workflows', to: base }];
@@ -289,6 +289,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
   return <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
     <PageHeader title={definition.label} description={definition.source} breadcrumb={breadcrumb}
       actions={selected?.finishedAt ? <WorkflowStateLabel state={selected.state} /> : summary && data ? <WorkflowStateLabel state={workflowState(summary, data)} /> : undefined} />
+    {id === 'portfolio-brief' && runtime.owner.mode !== 'hosted' && <Link to="/#home-briefing" className="self-start font-medium text-accent-text underline underline-offset-4">View latest briefing</Link>}
     {id === 'panel-review' && <p className="max-w-prose text-sm text-muted-foreground">
       This job files a task when weekly search data is ready. The reviewer records findings on that task.{' '}
       <a className="font-medium text-foreground underline underline-offset-4" href="https://docs.notice.cx/20-signal-panels#weekly-search-review-workflow">Read the weekly search runbook</a>

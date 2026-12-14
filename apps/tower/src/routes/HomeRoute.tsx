@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { sourceReadings, type ConnectionReads } from "@shared/connection-status";
 import { firstRunSite, firstRunSteps, sitePath, type FirstRunStep, type FirstRunStepKey } from "@shared/first-run";
 import { viewCovers } from "@shared/asset-detail-views";
-import { ageMs, formatAge, isAmber } from "@shared/freshness";
+import { ageMs, isAmber } from "@shared/freshness";
 import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
 import { actorKey, actorName } from "@shared/tasks";
 import { DEFAULT_RANGE_DAYS } from "@shared/surface";
@@ -35,10 +35,10 @@ import { useAssetDetail } from "@/hooks/useAssetDetail";
 import { useConnections } from "@/hooks/useConnections";
 import { useFirstDraw } from "@/hooks/useFirstDraw";
 import { useNow } from "@/hooks/useNow";
-import { usePortfolioBrief } from '@/hooks/usePortfolioBrief';
+import { usePortfolioBrief } from "@/hooks/usePortfolioBrief";
+import { ExecutiveBrief } from "@/routes/home/ExecutiveBrief";
 import { Today, type WaitingRow } from "@/routes/home/Today";
 import { HomeWeeklyReview } from "@/routes/home/HomeWeeklyReview";
-import { ExecutiveBrief } from '@/routes/home/ExecutiveBrief';
 import { useWall } from "@/hooks/useWall";
 import { useWallFeed } from "@/hooks/useWallFeed";
 import { useTasksLive } from "@/hooks/useTasks";
@@ -50,6 +50,7 @@ import { peopleInLast28Days } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney, type HomeMoney } from "@/lib/home-money";
 import { openAlertsLabel } from "@/lib/severity";
 import { siteHealth } from "@/lib/site-health";
+import { taskPath } from "@/lib/task-path";
 import { cn } from "@/lib/utils";
 import { incidentsFromIssues, timelineFromWall } from "@/lib/viz-adapters";
 import { weekOnWeek } from "@/lib/sites-index";
@@ -68,7 +69,10 @@ export function HomeRoute() {
   const watch = useBrowserRuntime().owner.mode !== "hosted";
   const wall = useWall();
   const { data, isError, error, isFetching, refetch } = wall;
-  const feed = useWallFeed();
+  const location = useLocation();
+  const activity = location.hash === "#home-activity" || location.hash === "#home-timeline";
+  const briefing = watch && location.hash === "#home-briefing";
+  const feed = useWallFeed(activity);
   const now = useNow();
   const connections = useConnections(watch);
   // Every read the first screen draws from starts now and the screen is drawn
@@ -84,14 +88,18 @@ export function HomeRoute() {
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
       <PageHeader
-        title="Home"
+        title={briefing ? "Portfolio briefing" : "Home"}
         documentTitle={null}
         actions={<>
           <HomeHelp setup={!!guide} />
-          {data && drawn && !guide ? <>
-            <Census generatedAt={data.generatedAt} nowMs={now} />
-            {connections.snapshot ? <WallHealthStamp snapshot={connections.snapshot} timeZone={data.osTimeZone} className="text-xs" /> : null}
-          </> : null}
+          {data && drawn && (!guide || briefing) && <>
+            <Link to={{ search: location.search, hash: activity || briefing ? "" : "#home-activity" }}
+              className="inline-flex min-h-10 items-center text-sm font-medium text-accent-text underline-offset-4 hover:underline">
+              {briefing ? "Back to Home" : activity ? "Close activity" : "Recent activity"}
+            </Link>
+            {connections.snapshot && connections.snapshot.state !== "saved" &&
+              <WallHealthStamp snapshot={connections.snapshot} timeZone={data.osTimeZone} className="text-xs" />}
+          </>}
         </>}
       />
 
@@ -101,6 +109,8 @@ export function HomeRoute() {
         ) : (
           <PageSkeleton subject="read:home" shape="board" />
         )
+      ) : briefing ? (
+        <LatestBrief assets={data.assets} />
       ) : guide ? (
         <FirstRun
           steps={firstRunSteps(
@@ -114,6 +124,14 @@ export function HomeRoute() {
       )}
     </div>
   );
+}
+
+function LatestBrief({ assets }: { assets: readonly AssetCard[] }) {
+  const brief = usePortfolioBrief();
+  return <div>
+    <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={assets}
+      refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
+  </div>;
 }
 
 function HomeHelp({ setup }: { setup: boolean }) {
@@ -148,9 +166,8 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
   data: WallPayload; feed: WallFeedPayload | null; connections: ConnectionReads;
   work: Pick<ReturnType<typeof useWork>, "data" | "isError">; nowMs: number; watch: boolean;
 }) {
-  const brief = usePortfolioBrief();
   const location = useLocation();
-  const linkedModule = location.hash === "#home-problems" ? "problems" : location.hash === "#home-timeline" ? "timeline" : null;
+  const linkedModule = location.hash === "#home-problems" ? "problems" : location.hash === "#home-timeline" || location.hash === "#home-activity" ? "timeline" : null;
   useEffect(() => {
     if (!linkedModule) return;
     const target = document.getElementById(location.hash.slice(1));
@@ -168,12 +185,9 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
   const oneSite = data.assets.length === 1 && listed.length === 1 ? listed[0]! : null;
   const since = feed?.since ?? null;
   const recentIssues = issues.filter((issue) => since !== null && issue.since !== null && issue.since >= since);
-  const timelineSites = linkedModule === "timeline"
-    ? data.assets.filter((asset) => listed.includes(asset) || recentIssues.some((issue) => issue.assets.includes(asset.id)))
-    : listed;
-  const timeline = timelineFromWall(
-    timelineSites,
-    issues.filter((issue) => !aboutHidden(issue.assets) || (linkedModule === "timeline" && recentIssues.includes(issue))),
+  const timeline = linkedModule === "timeline" && timelineFromWall(
+    data.assets.filter((asset) => listed.includes(asset) || recentIssues.some((issue) => issue.assets.includes(asset.id))),
+    issues.filter((issue) => !aboutHidden(issue.assets) || recentIssues.includes(issue)),
     (feed?.items ?? []).filter((item) => item.asset === null || !aboutHidden([item.asset])),
     sitePath,
   );
@@ -198,11 +212,14 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
               assetSharesInTable={money.bySite.every(site => listed.some(asset => asset.id === site.id))} />
           </div>
         ) : null}
-        <div className="grid content-start items-start gap-5 @3xl:col-span-2 @3xl:grid-cols-2 @6xl:col-span-12 [&>*]:min-w-0" data-home-overview="">
-          <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} /></div>
-          <AgentsLine work={work.data} failed={work.isError} nowMs={nowMs} />
+        <div id="home-activity" tabIndex={-1} className={cn("grid scroll-mt-6 content-start items-start gap-5 empty:hidden @3xl:col-span-2 @6xl:col-span-12 [&>*]:min-w-0",
+          (issues.length > 0 || linkedModule) && "@3xl:grid-cols-2")} data-home-overview="">
+          {timeline && <>
+            <div className="min-w-0" data-home-visitors=""><VisitorsLast28Days assets={data.assets} /></div>
+            <AgentsLine work={work.data} failed={work.isError} nowMs={nowMs} />
+          </>}
           <DecidePanel work={work.data} failed={work.isError} nowMs={nowMs} />
-          <IncidentList
+          {(issues.length > 0 || linkedModule === "problems") && <IncidentList
             id="home-problems"
             tabIndex={-1}
             className="scroll-mt-6 outline-none"
@@ -212,17 +229,13 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
             compact={linkedModule !== "problems"}
             action={{ label: "All alerts →", to: "/alerts" }}
             empty="Nothing is broken."
-          />
+          />}
         </div>
         <div className="@3xl:col-span-2 @6xl:col-span-12" data-home-sites="">
           {oneSite ? <OneSiteLead site={oneSite} connections={connections} nowMs={nowMs} watch={watch} />
             : <Sites assets={listed} issues={issues} money={money} nowMs={nowMs} />}
         </div>
-        <div className="@3xl:col-span-2 @6xl:col-span-12">
-          <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={data.assets}
-            refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
-        </div>
-        <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 rounded-xl bg-card px-5 py-4 outline-none ring-1 ring-inset ring-border @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
+        {timeline && <section id="home-timeline" tabIndex={-1} aria-labelledby="home-timeline-title" className="flex scroll-mt-6 flex-col gap-4 rounded-xl bg-card px-5 py-4 outline-none ring-1 ring-inset ring-border @3xl:col-span-2 @6xl:col-span-12" data-home-timeline="">
           <SectionLabel id="home-timeline-title" title="Problems and activity" caption="Last 24 hours" />
           <EventTimeline
             lanes={timeline.lanes}
@@ -233,7 +246,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
             marker={since ? { at: since, label: `Since ${sinceClock(since, nowMs)}` } : undefined}
             ariaLabel="What happened in the last 24 hours"
           />
-        </section>
+        </section>}
       </div>
     </div>
   );
@@ -398,7 +411,7 @@ function queueItem(row: WaitingRow, nowMs: number): QueueItem {
     project: row.project,
     kind: row.item.issueType === "gate" ? "approval" : "question",
     ageDays: age === null ? null : age / DAY_MS,
-    to: `/tasks/${encodeURIComponent(row.item.id)}`,
+    to: taskPath(row.item.id, row.asset),
   };
 }
 
@@ -412,6 +425,7 @@ export function DecidePanel({ work, failed, nowMs }: { work: WorkPayload | undef
   const total = measured.reduce((sum, project) => sum + project.counts.waiting!, 0);
   const hasSnapshot = work !== undefined && work.capturedAt !== null;
   const stale = hasSnapshot && isAmber(nowMs, work.capturedAt, WORK_POLL_CADENCE_HOURS);
+  if (!failed && hasSnapshot && !stale && complete && !total && !ordered.length) return null;
   const note = !hasSnapshot ? undefined : complete ? (stale ? "outdated" : undefined) : total > 0 ? "partial read" : "count unknown";
   const empty =
     failed && !hasSnapshot
@@ -497,16 +511,6 @@ function OneSiteNumbers({ data, connections, nowMs }: {
   </>;
 }
 
-/** How old the reading is. The age is the payload's own `generatedAt` rather
- * than a per-source freshness: the question is "am I looking at a stale tab". */
-function Census({ generatedAt, nowMs }: { generatedAt: string; nowMs: number }) {
-  return (
-    <span className="text-xs text-muted-foreground" data-portfolio-census>
-      updated {formatAge(ageMs(nowMs, generatedAt))} ago
-    </span>
-  );
-}
-
 // --- first run --------------------------------------------------------------
 
 /** First-run steps: add a site, connect its first source, see its first
@@ -530,11 +534,11 @@ export function FirstRun({
 }) {
   return (
     <Card data-first-run>
-      <CardContent className="flex flex-col gap-5 p-5">
+      <CardContent className="@container flex flex-col gap-5 p-5">
         <h2 className="m-0 text-base font-semibold text-foreground">
           Your assets’ traffic, money and open work, in one place
         </h2>
-        <ol className="grid gap-3 md:grid-cols-3">
+        <ol className="grid gap-3 @4xl:grid-cols-3">
           {steps.map((step, index) => {
             const Icon = step.state === "done" ? Check : FIRST_RUN_ICON[step.key];
             return (
@@ -577,11 +581,11 @@ function FirstRunAction({ step }: { step: FirstRunStep }) {
   }
   if (step.state === "current") {
     return step.key === "add" || step.to === null ? (
-      <AddSiteButton size="sm" className="mt-0.5 self-start">
+      <AddSiteButton size="sm" className="mt-0.5 h-auto min-h-8 max-w-full self-start whitespace-normal py-1.5 text-left">
         {step.title}
       </AddSiteButton>
     ) : (
-      <Button asChild size="sm" className="mt-0.5 self-start">
+      <Button asChild size="sm" className="mt-0.5 h-auto min-h-8 max-w-full self-start whitespace-normal py-1.5 text-left">
         <Link to={step.to}>{step.title}</Link>
       </Button>
     );

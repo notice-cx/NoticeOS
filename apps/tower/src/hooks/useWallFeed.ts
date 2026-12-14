@@ -11,12 +11,13 @@ import { ApiError } from '@/lib/api';
  * never clears `data` on error) and the column says it is reconnecting.
  * While the change stream delivers it, it is read only when it changed.
  */
-export function useWallFeed() {
+export function useWallFeed(enabled = true) {
   const runtime = useBrowserRuntime();
   const hosted = runtime.owner.mode === 'hosted';
   const pushed = useChangesPushed();
   const query = useQuery<WallFeedPayload>({
     queryKey: ["wall-feed"],
+    enabled,
     queryFn: ({ signal }) => runtime.api.fetchWallFeed(signal),
     refetchInterval: hosted || pushed ? false : WALL_FEED_POLL_MS,
     refetchIntervalInBackground: false,

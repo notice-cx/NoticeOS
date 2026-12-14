@@ -190,8 +190,8 @@ export const WALL_PAYLOAD_INVENTORY = {
   // The MCP `list_properties` tool hands the WHOLE band to agents, so the band
   // keeps fields no screen draws: `bookedDelta` (the last two closed months),
   // `residue`, `daysIn` and `trendGranularity` reach agents only.
-  portfolio: { class: "material-current", placement: "primary-content", destination: "RevenueHero + Home and Assets net; MCP list_properties returns the whole band" },
-  system: { class: "material-current", placement: "fixed-horizon", destination: "AttentionTicker problems + Home System tile" },
+  portfolio: { class: "material-current", placement: "primary-content", destination: "Home revenue and Portfolio totals. MCP list_properties returns the whole band" },
+  system: { class: "material-current", placement: "fixed-horizon", destination: "Home problems, System health and the TV attention ticker" },
   dashboard: { class: "configuration", placement: "primary-content", destination: "WallStrip countdown + the saved Wall layout" },
   assets: { class: "material-current", placement: "primary-content", destination: "SiteRows + WallLoop" },
   attention: { class: "material-current", placement: "fixed-horizon", destination: "AttentionTicker problems + SiteRows issue marks" },
