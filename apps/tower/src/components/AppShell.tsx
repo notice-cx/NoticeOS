@@ -1,3 +1,4 @@
+import "../../public/brand/shell.css";
 import { useBrowserRuntime, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { AccountMenu } from '@/components/AccountMenu';
 import { BrandLockup } from "@/components/BrandLockup";
@@ -50,11 +51,11 @@ export { NAV_ITEMS, TV_ITEM, PAGE_ITEMS, type NavItem } from "@/components/nav-i
 
 // `max-md:min-h-11`: below `md` the only sidebar in the DOM is the drawer's,
 // whose rows must meet the thumb target.
-const ITEM_BASE = "flex min-h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-nav font-medium outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring [&>svg]:text-muted-foreground";
-const ITEM_ACTIVE = "bg-accent-soft text-accent-text [&>svg]:text-accent-text";
+const ITEM_BASE = "flex min-h-10 shrink-0 items-center gap-3 rounded-control px-3 text-sm font-medium outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring [&>svg]:text-muted-foreground";
+const ITEM_ACTIVE = "bg-accent-soft font-semibold text-accent-text [&>svg]:text-accent-text notice-nav-active";
 const ITEM_IDLE = "text-secondary-foreground hover:bg-muted hover:text-foreground";
 
-const ASSET_ROW_BASE = "flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-label outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring";
+const ASSET_ROW_BASE = "flex min-h-9 w-full items-center gap-3 rounded-control px-2.5 py-1 text-sm outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring";
 
 /** Above this many assets the nav shows the leading slice plus "All products…". */
 const NAV_ASSET_LIMIT = 12;
@@ -169,7 +170,7 @@ export function Sidebar({
       data-app-sidebar
       data-sidebar-compact={compact || undefined}
     >
-      <div className={cn("flex min-h-15 items-center", compact ? "justify-center" : "justify-between")}>
+      <div className={cn("flex min-h-17 items-center", compact ? "justify-center" : "justify-between")}>
         {!compact && <Link to="/" onClick={onNavigate} className="px-5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <BrandLockup />
         </Link>}
@@ -180,7 +181,7 @@ export function Sidebar({
         </Button>}
       </div>
 
-      <div className="px-3 pb-3">
+      <div className="px-3 pb-4">
         <button
           type="button"
           onClick={() => {
@@ -401,7 +402,7 @@ function AssetNav({
   }
 
   return (
-    <div className="mt-3 flex shrink-0 flex-col gap-1 border-t pt-2">
+    <div className="mt-4 flex shrink-0 flex-col gap-1 border-t pt-3">
       <button
         type="button"
         aria-expanded={open}
@@ -410,7 +411,7 @@ function AssetNav({
         onClick={toggle}
         className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground outline-none max-md:min-h-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
-        Products {ordered && <span className="font-normal tabular-nums">{ordered.length}</span>}
+        Products {ordered && <span className="rounded-full bg-muted px-1.5 font-medium tabular-nums">{ordered.length}</span>}
         <ChevronRight aria-hidden className={cn("ml-auto size-4 motion-safe:transition-transform", open && "rotate-90")} />
       </button>
 
@@ -445,7 +446,7 @@ function AssetNav({
                       domain={asset.id}
                       icons={asset.icons}
                       displayName={asset.displayName}
-                      className="size-5"
+                      className="size-6"
                     />
                     <span className="min-w-0 flex-1 wrap-anywhere">{asset.displayName}</span>
                     {asset.worstSeverity === "error" || asset.worstSeverity === "warn" ? (

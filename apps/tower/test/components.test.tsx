@@ -3721,11 +3721,11 @@ describe("phone mode — the thumb floor the desk's densities are under", () => 
       </>,
     );
     const [small, icon, normal] = [...container.querySelectorAll("button")];
-    expect(small!.className).toContain("h-6.5");
+    expect(small!.className).toContain("h-7.5");
     expect(small!.className).toContain("max-sm:min-h-11");
-    expect(icon!.className).toContain("size-7.5");
+    expect(icon!.className).toContain("size-9");
     expect(icon!.className).toContain("max-sm:size-11");
-    expect(normal!.className).toContain("h-7.5");
+    expect(normal!.className).toContain("h-9");
     expect(normal!.className).toContain("max-sm:min-h-11");
   });
 

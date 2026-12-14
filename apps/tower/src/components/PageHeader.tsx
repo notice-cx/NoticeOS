@@ -77,16 +77,16 @@ export function PageHeader({
         </nav>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-        <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+        <div className="flex min-w-0 flex-col gap-1.5">
           {eyebrow ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1">{eyebrow}</div> : null}
-          <h1 className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-2xl leading-tight font-semibold tracking-[-0.035em] wrap-anywhere md:text-[1.75rem]">
+          <h1 className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[1.6875rem] leading-[1.12] font-semibold tracking-[-0.04em] wrap-anywhere md:text-[clamp(1.875rem,2.5vw,2.25rem)]">
             {title}
           </h1>
           {description || meta ? (
             <div className="flex flex-wrap items-center gap-2">
               {description ? (
-                <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{description}</p>
+                <p className="max-w-prose text-[0.9375rem] leading-relaxed text-secondary-foreground">{description}</p>
               ) : null}
               {meta}
             </div>
