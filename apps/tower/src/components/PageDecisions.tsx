@@ -566,7 +566,7 @@ function LikelyCause() {
   return (
     <span
       data-likely-cause
-      className="ml-1.5 inline-flex items-center rounded-sm bg-muted px-1 align-[1px] text-xs font-medium text-foreground"
+      className="ml-1.5 inline-flex items-center rounded-tag bg-muted px-1 align-[1px] text-xs font-medium text-foreground"
     >
       Likely cause
     </span>

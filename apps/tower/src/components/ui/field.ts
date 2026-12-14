@@ -12,7 +12,7 @@
  * the room the chevron (index.css) sits in.
  */
 export const fieldClass =
-  "h-7.5 rounded-md bg-background px-2.25 text-label text-foreground outline-none ring-1 ring-inset ring-border transition-[box-shadow] duration-[var(--brand-fast)] placeholder:text-muted-foreground max-sm:min-h-11 focus-visible:ring-primary focus-visible:shadow-[0_0_0_3px_var(--color-accent-soft)] aria-[invalid=true]:ring-error aria-[invalid=true]:focus-visible:outline-solid aria-[invalid=true]:focus-visible:outline-2 aria-[invalid=true]:focus-visible:outline-offset-2 aria-[invalid=true]:focus-visible:outline-ring disabled:opacity-45 [&:is(textarea)]:h-auto [&:is(textarea)]:py-1.5 [&:is(select)]:pe-9";
+  "h-7.5 rounded-control bg-background px-2.25 text-label text-foreground outline-none ring-1 ring-inset ring-border transition-[box-shadow] duration-[var(--brand-fast)] placeholder:text-muted-foreground max-sm:min-h-11 focus-visible:ring-primary focus-visible:shadow-[0_0_0_3px_var(--color-accent-soft)] aria-[invalid=true]:ring-error aria-[invalid=true]:focus-visible:outline-solid aria-[invalid=true]:focus-visible:outline-2 aria-[invalid=true]:focus-visible:outline-offset-2 aria-[invalid=true]:focus-visible:outline-ring disabled:opacity-45 [&:is(textarea)]:h-auto [&:is(textarea)]:py-1.5 [&:is(select)]:pe-9";
 
 export const fieldIconClass =
   "pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground";

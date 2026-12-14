@@ -73,7 +73,7 @@ export function PanelReviewBadge({
       title={facts(face.label)}
       data-panel-review={state}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-tag px-1.5 py-0.5 text-xs font-medium tabular-nums",
         face.tone,
         className,
       )}

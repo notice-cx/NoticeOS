@@ -92,8 +92,8 @@ const EDGE_WORD: Record<FlowEdgeState, string> = { flowing: "flowing", idle: "id
 // Kept out of `cn`: tailwind-merge reads an unknown `text-*` step as a colour
 // and would drop the size beside one.
 const AGE_BADGE: Partial<Record<FlowState, string>> = {
-  error: "shrink-0 rounded-full bg-error px-1.5 text-micro font-semibold tabular-nums text-error-foreground",
-  warn: "shrink-0 rounded-full border border-warn/50 px-1.5 text-micro font-medium tabular-nums text-warn",
+  error: "shrink-0 rounded-tag bg-error px-1.5 text-micro font-semibold tabular-nums text-error-foreground",
+  warn: "shrink-0 rounded-tag border border-warn/50 px-1.5 text-micro font-medium tabular-nums text-warn",
 };
 
 const SURFACE = {
@@ -518,7 +518,7 @@ export function FlowGraph({
               data-flow-edge-label={`${e.from.id}->${e.to.id}`}
               style={{ left: at.x, top: at.y }}
               className={cn(
-                "absolute inline-flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-medium",
+                "absolute inline-flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-tag border px-2 py-0.5 font-medium",
                 at.beside ? "translate-x-2" : "-translate-x-1/2",
                 cut.bg,
                 broken ? "border-error/60 text-error" : "border-border text-muted-foreground",

@@ -46,7 +46,7 @@ export function Stepper({ steps, activeIndex, terminal = null, className }: Step
                  pressable, so there is no thumb floor and no focus ring. */
               className={cn(
                 pillClass,
-                "rounded-full px-2.5 font-medium",
+                "rounded-tag px-2.5 font-medium",
                 current && "border-foreground bg-foreground/10 text-foreground",
                 done && "border-transparent bg-muted text-foreground",
                 !done && !current && "border-border text-muted-foreground",
@@ -75,7 +75,7 @@ export function Stepper({ steps, activeIndex, terminal = null, className }: Step
             aria-current="step"
             className={cn(
               pillClass,
-              "rounded-full border-foreground bg-foreground/10 px-2.5 font-medium text-foreground",
+              "rounded-tag border-foreground bg-foreground/10 px-2.5 font-medium text-foreground",
             )}
           >
             {terminal.label}

@@ -81,7 +81,7 @@ export function StateChip({
       title={title}
       data-status-for={subject}
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-tag border px-2 py-0.5 text-xs font-medium",
         t.chip,
         className,
       )}

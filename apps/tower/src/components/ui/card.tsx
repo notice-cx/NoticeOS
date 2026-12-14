@@ -18,7 +18,7 @@ export function Card({ className, kind, ...props }: CardProps) {
   return (
     <div
       data-surface-kind={kind}
-      className={cn("rounded-xl bg-card text-card-foreground ring-1 ring-inset ring-border", className)}
+      className={cn("rounded-panel bg-card text-card-foreground ring-1 ring-inset ring-border", className)}
       {...props}
     />
   );

@@ -77,7 +77,7 @@ export function Sheet({ labelledBy, onClose, closeLabel = "Close", header, child
         className={cn(
           "relative flex w-full flex-col overflow-y-auto border-border bg-card shadow-xl",
           center
-            ? "max-h-full max-w-[440px] gap-4 rounded-[14px] border p-5"
+            ? "max-h-full max-w-[440px] gap-4 rounded-panel border p-5"
             : "h-full gap-5 p-5 md:max-w-[430px] md:border-l",
           className,
         )}

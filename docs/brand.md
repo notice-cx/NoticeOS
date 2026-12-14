@@ -81,10 +81,15 @@ sentence case and regular or medium weights; headings use semibold. Use
 tabular numerals for metrics. The reference shows the display and interface
 ramps separately.
 
-Use spacing in steps of 4px: 4, 8, 12, 16, 24, 32 and 40px. Keys and badges have
-a 4px corner radius, controls 6px, menus and popovers 8px and panels 12px. Existing dense TV layouts keep their own
-dimensions. Use 44px touch targets and a clear keyboard focus ring. Feedback
-animations take 150ms; panel animations take 220ms. Respect the reduced-motion
+Use spacing in steps of 4px, including 4, 8, 12, 16, 24, 32 and 40px.
+Compact status labels, counters and 20–24px icons use 8px corners. Controls,
+fields and larger logo tiles use 12px corners, including inside panels. Panels,
+menus, popovers and dialogs use 20px corners. Status dots, avatars, switches
+and map pins keep their recognizable shapes. Dense TV layouts keep their
+own dimensions.
+
+Use 44px touch targets and a clear keyboard focus ring. Feedback animations
+take 150ms and panel animations take 220ms. Respect the reduced-motion
 setting and avoid decorative animation that never stops.
 
 ## Product voice

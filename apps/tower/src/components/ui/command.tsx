@@ -19,7 +19,7 @@ export const Command = React.forwardRef<
   <CommandPrimitive
     ref={ref}
     className={cn(
-      "flex h-full w-full flex-col overflow-hidden rounded-xl bg-card text-card-foreground",
+      "flex h-full w-full flex-col overflow-hidden rounded-panel bg-card text-card-foreground",
       className,
     )}
     {...props}
@@ -102,7 +102,7 @@ export function CommandDialog({
         aria-modal="true"
         aria-label={label}
         onKeyDown={containDialogTab}
-        className="relative w-full max-w-xl overflow-hidden rounded-xl border border-border bg-card shadow-pop"
+        className="relative w-full max-w-xl overflow-hidden rounded-panel border border-border bg-card shadow-pop"
       >
         <Command label={label} className={className} {...props}>
           {children}
@@ -178,7 +178,7 @@ export const CommandItem = React.forwardRef<
     ref={ref}
     className={cn(
       // The palette is a touch surface on a phone: rows meet the thumb floor.
-      "relative flex cursor-default select-none items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted-foreground outline-none max-sm:min-h-11 data-[selected=true]:bg-muted data-[selected=true]:text-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+      "relative flex cursor-default select-none items-center gap-2.5 rounded-control px-2.5 py-2 text-sm text-muted-foreground outline-none max-sm:min-h-11 data-[selected=true]:bg-muted data-[selected=true]:text-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
       className,
     )}
     {...props}

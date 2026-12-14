@@ -32,7 +32,7 @@ export function ChangeChip({ changes, firedAt, to, interactive = false, classNam
   const body = (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground",
+        "inline-flex items-center gap-1 rounded-tag border border-border px-2 py-0.5 text-xs text-muted-foreground",
         interactive && "transition-colors hover:border-foreground/30 hover:text-foreground",
         className,
       )}
