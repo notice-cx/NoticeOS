@@ -36,7 +36,7 @@ const DAY_MS = 86_400_000;
 export const OUTCOME_WORDS: Readonly<Record<WatchOutcome, string>> = {
   ship_confirmed: "Worked",
   kill_confirmed: "Did not help",
-  inconclusive: "Changed nothing",
+  inconclusive: "No clear result",
   unmeasurable: "Could not be measured",
 };
 

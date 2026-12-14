@@ -10,6 +10,14 @@ description: "How the business is doing, what is broken and what needs your atte
 
 ## What you see
 
+**Today** shows the most urgent problem or decision first. **Leave pending** sets a request aside for this visit. It stays open on Tasks.
+
+**Weekly review** appears below Today when there are ready improvements or recent results. Expand it to see up to three suggestions across products and up to three recent checks from the past seven days. An unclear result means the evidence was inconclusive.
+
+Choose **Put first** to preview what moves later for a week. **Wait a week** brings the idea back after seven days. **Stop idea** leaves it out until you choose **Bring back**. Confirm with **Update draft** or use **Undo** to reverse your last edit.
+
+The draft stays in this browser for this sign-in. It leaves the shared Ntasks order and maintenance unchanged. Extra spending and releases need their own approval. You can leave the plan alone when nothing needs to change.
+
 **Executive briefing.** Home shows one full-width finding and its next action at a time. **Details** expands the supporting observation and reasoning. Up to three findings rotate every 7 seconds; vertical dots select a finding and pause rotation. Interaction, open Details and reduced-motion preferences pause automatic changes. Measurement periods appear naturally in the prose. The model reviews bounded summaries across finances, acquisition, product performance, delivery, measured outcomes and operational health. It can return no findings when the evidence adds no useful judgment.
 
 **Refresh AI insights** requests a new briefing and animates while generation runs. Generation runs only on request. Saved insights persist in Postgres through restarts; reading Home never starts a model request. A failed refresh keeps the last useful findings visible with a warning and a link to the execution details. Outdated results are labelled. A disconnected model has a **Connect a model** link to Integrations.
