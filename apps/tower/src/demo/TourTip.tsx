@@ -8,6 +8,9 @@ const clamp = (n: number, max: number) => Math.max(margin, Math.min(n, max - mar
 // The desk and embedded tasks have different scroll containers. Keep the spotlight
 // outside both, so the real controls remain clickable and keep their focus styles.
 export function TourTip({ target, children, end }: { target: string; children: ReactNode; end: () => void }) {
+  // A saved tour can render before the desk mounts. React replaces the
+  // portal nodes when the host changes, so rebind the observers too.
+  const host = document.querySelector('[data-notice-desk]') ?? document.body;
   const tip = useRef<HTMLElement>(null);
   const shade = useRef<SVGPathElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
@@ -120,7 +123,7 @@ export function TourTip({ target, children, end }: { target: string; children: R
       window.removeEventListener('resize', schedule);
       window.removeEventListener('keydown', onKey);
     };
-  }, [target]);
+  }, [target, host]);
 
   return createPortal(<>
     <svg aria-hidden className="pointer-events-none fixed inset-0 z-[35] size-full text-accent-text">
@@ -133,5 +136,5 @@ export function TourTip({ target, children, end }: { target: string; children: R
         {children}
       </div>
     </section>
-  </>, document.querySelector('[data-notice-desk]') ?? document.body);
+  </>, host);
 }
