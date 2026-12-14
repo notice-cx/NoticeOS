@@ -12,6 +12,7 @@ import { APP_RELEASE_HEADER, isAppApiPath, releaseMismatch } from '../apps/tower
 import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtifact } from './hosted-demo-server.mjs';
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { openCustomerDemo } from './customer-demo.mjs';
+import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
 import { customerCollectionPolicy } from './customer-collection-policy.mjs';
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
@@ -110,7 +111,7 @@ export function localMailbox(outbox, accepts = email => /^[a-z0-9.!#$%&'*+\/=?^_
 function gatewayHeaders(request, peerProof) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
-    if (value === undefined || /^(?:cf-|mf-|x-forwarded-|x-noticeos-local-|x-noticeos-trusted-peer$|forwarded$|connection$|transfer-encoding$|upgrade$)/u.test(name)) continue;
+    if (value === undefined || /^(?:cf-|mf-|x-forwarded-|x-real-ip$|x-noticeos-local-|x-noticeos-trusted-peer$|forwarded$|connection$|transfer-encoding$|upgrade$)/u.test(name)) continue;
     for (const field of Array.isArray(value) ? value : [value]) headers.append(name, field);
   }
   headers.set('cf-connecting-ip', request.socket.remoteAddress);
@@ -186,6 +187,10 @@ function customerServer(publicOrigin, runtime, peerProof, admits, { release, bri
       const privatePeer = localTowerOrigin && isPrivateTowerOrigin(`http://${peer}:5173`);
       if (peer !== HOST && peer !== bridgePeer && !privatePeer) throw new Error('Local connection required.');
       const url = requestTarget(publicOrigin, request);
+      if (url.protocol === 'https:' && !tunnelHeadersMatch(url, request.headers)) {
+        reply.writeHead(403, { 'cache-control': 'no-store' }).end();
+        return;
+      }
       const rawPath = request.url.split('?', 1)[0];
       const demoPath = url.pathname === '/demo' || url.pathname.startsWith('/demo/');
       if (!demo && (demoPath || /^demo(?:\/|$)/u.test(decodeURIComponent(rawPath.split('/')[1])))
@@ -342,8 +347,12 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   const localTowerOrigin = deployment && plan.localTowerOrigin;
   if (localTowerOrigin && !isPrivateTowerOrigin(localTowerOrigin)) throw new Error('Invalid private Tower origin.');
   if (plan.googleSetup && (!deployment?.bridgePeer || localTowerOrigin)) throw new Error('Google setup requires the loopback Compose Tower.');
-  const publicOrigin = localTowerOrigin || `http://${HOST}:${plan.port}`;
-  if (plan.url !== publicOrigin && plan.url !== publicOrigin + '/') throw new Error('Customer runtime requires its loopback origin.');
+  const { tunnelOrigin } = plan;
+  if (tunnelOrigin !== undefined && (!isTunnelOrigin(tunnelOrigin) || !deployment?.bridgePeer || localTowerOrigin || plan.googleSetup)) {
+    throw new Error('Customer HTTPS requires a private tunnel origin.');
+  }
+  const publicOrigin = tunnelOrigin || localTowerOrigin || `http://${HOST}:${plan.port}`;
+  if (plan.url !== publicOrigin && plan.url !== publicOrigin + '/') throw new Error('Customer runtime requires its configured origin.');
   if (shadowAdmission && (startSchedules || grantConnectionString || ntasksOrigin || fixtureProvider || operating || deployment)) {
     throw new Error('Customer shadow cannot start providers or schedules.');
   }
@@ -427,11 +436,12 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         return e.SCHEDULE.fetch(r);
       }}`, bindings: { PROOF: proof },
       serviceBindings: { SCHEDULE: { name: service, entrypoint: 'CustomerSchedule' } } });
+    const edge = tunnelOrigin ? 'local-tunnel' : localTowerOrigin ? 'local-network' : 'local-loopback';
     runtime = new Miniflare({ host: HOST, port: 0, cf: { colo: 'LOCAL' }, inspectorPort: undefined,
       resourcePersistencePath: workerState,
       log: new Log(0), handleStructuredLogs: () => undefined,
       telemetry: { enabled: false }, workers: [
-        { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: localTowerOrigin ? 'local-network' : 'local-loopback', NOTICEOS_LOCAL_PEER_PROOF: peerProof,
+        { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: edge, NOTICEOS_LOCAL_PEER_PROOF: peerProof,
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
           ...(membershipMail ? { NOTICEOS_IDENTITY_MAIL_WORKSPACES: workspaces.map(workspace => workspace.workspaceId) } : {}),
           NOTICEOS_IDENTITY_EMAIL_FROM: mailFrom },

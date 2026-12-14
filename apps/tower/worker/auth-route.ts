@@ -18,17 +18,20 @@ function refuse(): never { throw new Error('Identity entry unavailable'); }
 /** The configured gateway supplies the peer used for sign-in limits. */
 export function edgePeer(request: Request, env: AuthEntryBindings): string {
   const mode = env[PRODUCT_ENV.identityEdge.name];
-  if (mode === 'local-loopback' || mode === 'local-network') {
+  if (mode === 'local-loopback' || mode === 'local-network' || mode === 'local-tunnel') {
     // The native gateway replaces this proof after checking its socket peer.
     const expected = env.NOTICEOS_LOCAL_PEER_PROOF, proof = request.headers.get('x-noticeos-local-peer-proof');
     const origin = new URL(workspaceEntryOrigin(env));
     const key = /^[A-Za-z0-9_-]{43}$/u;
-    const validOrigin = mode === 'local-loopback' ? origin.hostname === '127.0.0.1'
+    const validOrigin = mode === 'local-tunnel' ? origin.protocol === 'https:' && !localTowerOrigin(env)
+      : mode === 'local-loopback' ? origin.protocol === 'http:' && origin.hostname === '127.0.0.1'
       : origin.origin === localTowerOrigin(env) && isPrivateTowerOrigin(origin.origin);
-    if (origin.protocol !== 'http:' || !validOrigin
+    if (!validOrigin
       || typeof expected !== 'string' || !key.test(expected) || !proof || !key.test(proof)
       || !timingSafeEqual(Buffer.from(expected), Buffer.from(proof))) refuse();
     if (mode === 'local-loopback') return '127.0.0.1';
+    // In tunnel mode the gateway supplies the immediate peer. Sign-ins
+    // share its allowance even when a caller varies forwarded headers.
     const peer = request.headers.get('cf-connecting-ip');
     if (!peer || !isIP(peer)) refuse();
     return peer;
