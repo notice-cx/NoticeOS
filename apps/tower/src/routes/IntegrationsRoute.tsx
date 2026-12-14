@@ -1,7 +1,7 @@
 import { useBrowserContext, useCanEditWorkspace } from '@/lib/browser-context';
 import { useOwnerToast } from '@/lib/browser-context';
 import { useTowerApi } from '@/lib/browser-context';
-import { ArrowLeft, Cable, Check, Search, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Cable, Check, ChevronRight, Search, TriangleAlert } from "lucide-react";
 import "../../public/brand/workspace.css";
 import { fieldClass, fieldIconClass } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -262,7 +262,7 @@ export function IntegrationsRoute() {
             </>
           ) : "Integrations"
         }
-        breadcrumb={selected || tempoSelected ? [{ label: "Integrations", to: catalogHref }] : undefined}
+        breadcrumb={selected || tempoSelected ? [{ label: "All integrations", to: catalogHref, icon: <ArrowLeft aria-hidden className="size-4" /> }] : undefined}
         documentTitle={tempoSelected ? "Tempo MPP" : selected ? providerName(selected.provider) : "Integrations"}
       />
       {reportPath && (!panel || readOnly) ? <Button asChild size="sm" variant="outline" className="self-start"><Link to={reportPath}>Return to report</Link></Button> : null}
@@ -318,12 +318,6 @@ export function IntegrationsRoute() {
                   onReplace={connectsInPanel(selected.provider) ? () => open(selected, "replace") : undefined}
                 />
               </div>
-              <Link
-                to={catalogHref}
-                className="inline-flex min-h-11 items-center gap-2 self-start text-sm text-muted-foreground hover:text-foreground"
-              >
-                <ArrowLeft className="size-4" aria-hidden /> All integrations
-              </Link>
             </>
           ) : cards.length === 0 ? (
             <EmptyState
@@ -560,7 +554,7 @@ function IntegrationRow({
           <span className="block text-sm font-semibold">{name}</span>
           {offer && <span className="block text-xs text-muted-foreground">{offer}</span>}
         </div>
-        <span className={cn("flex max-w-full flex-wrap items-center gap-1.5 @2xl:ms-auto @2xl:justify-end", !readOnly && offer && shown.kind === "not-connected" && "sr-only")}>
+        <span className={cn("flex max-w-full flex-wrap items-center gap-1.5 @2xl:ms-auto @2xl:justify-end", !readOnly && shown.kind === "not-connected" && "sr-only")}>
           {shown.kind !== "not-connected" && (expiry.state === "warn" || expiry.state === "expired") ? (
             <StateChip
               label={expiry.state === "expired" ? "Key expired" : `Expires in ${expiry.daysRemaining}d`}
@@ -584,8 +578,10 @@ function IntegrationRow({
           {verb}
         </Button>
       ) : (
-        <Button asChild size="sm" variant="ghost" className="min-h-9 rounded-lg px-3 text-sm">
-          <Link to={href} aria-label={`${readOnly ? 'View' : verb} ${name}`}>{readOnly ? 'View' : verb}</Link>
+        <Button asChild size="sm" variant="ghost" className="min-h-11 min-w-11 rounded-lg px-3 text-sm">
+          <Link to={href} aria-label={`${readOnly ? 'View' : verb} ${name}`}>
+            {readOnly ? <ChevronRight aria-hidden className="size-4" /> : verb}
+          </Link>
         </Button>
       )}
     </li>

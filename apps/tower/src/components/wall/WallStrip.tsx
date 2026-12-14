@@ -17,6 +17,7 @@ import {
   type CalendarReadState,
 } from "@/lib/meetings";
 import { demoDocumentUrl } from "@/lib/demo-visit";
+import { useDemoReadonly } from "@/lib/browser-context";
 import { cn } from "@/lib/utils";
 
 // One cohesive read-only header: local time/date, the next meeting and the
@@ -155,6 +156,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
     </span>
   ) : null;
   const emoji = countdown?.emoji?.trim() ?? "";
+  const demo = useDemoReadonly();
   const version = compiledSourceVersion();
   const liveSource = compiledLiveSource();
   const release = compiledAppRelease();
@@ -208,7 +210,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
         <span className="wall-strip-brand-primary">
           <BrandLockup size="text" className="text-wall-strip-brand! leading-[1.3]!" />
         </span>
-        <span
+        {!demo && <span
           className="wall-strip-version text-wall-strip-label font-normal text-muted-foreground tabular-nums"
           title={version ? `Commit ${version.commit} · ${version.committedAt}${version.modified ? " · local edits" : ""}` : "Source commit unavailable"}
           data-strip-version
@@ -220,7 +222,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
             <time dateTime={version.committedAt}>{versionDate}</time>
             {version.modified && !liveSource ? <span> · local edits</span> : null}
           </> : <span>{release ? `Build ${release.slice(0, 7)}` : "Version unavailable"}</span>}
-        </span>
+        </span>}
       </a>
       {weather ? <WallWeather state={weather} unit={weatherUnit} /> : null}
       <div className="wall-strip-widget wall-strip-clock" data-strip-clock-group>

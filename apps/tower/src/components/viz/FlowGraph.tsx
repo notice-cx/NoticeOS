@@ -75,16 +75,16 @@ export interface FlowGraphProps {
   className?: string;
 }
 
-const STATE: Record<FlowState, { word: string; Glyph: LucideIcon | null; frame: string; rule: string; tile: string; glyph: string; ink: string }> = {
-  ok: { word: "Working", Glyph: CircleCheck, frame: "border-border bg-card text-foreground", rule: "bg-healthy/45", tile: "bg-muted text-muted-foreground", glyph: "text-healthy", ink: "text-muted-foreground" },
-  finished: { word: "Done", Glyph: CircleCheck, frame: "border-border bg-card text-foreground", rule: "bg-muted-foreground/30", tile: "bg-muted text-muted-foreground", glyph: "text-muted-foreground", ink: "text-muted-foreground" },
-  active: { word: "Running", Glyph: null, frame: "border-healthy/45 bg-card text-foreground", rule: "bg-healthy", tile: "bg-healthy-soft text-healthy", glyph: "text-healthy", ink: "text-healthy" },
-  warn: { word: "At risk", Glyph: TriangleAlert, frame: "border-warn/60 bg-card text-foreground", rule: "bg-warn", tile: "bg-warn-soft text-warn", glyph: "text-warn", ink: "text-warn" },
-  error: { word: "Failing", Glyph: CircleX, frame: "border-error bg-error-soft text-foreground shadow-lg shadow-error/25 ring-4 ring-error/15", rule: "bg-error", tile: "bg-error text-error-foreground", glyph: "text-error", ink: "text-error" },
-  idle: { word: "Idle", Glyph: Circle, frame: "border-border bg-card text-muted-foreground", rule: "bg-muted-foreground/30", tile: "bg-muted text-muted-foreground", glyph: "text-muted-foreground", ink: "text-muted-foreground" },
+const STATE: Record<FlowState, { word: string; Glyph: LucideIcon | null; frame: string; tile: string; glyph: string; ink: string }> = {
+  ok: { word: "Working", Glyph: CircleCheck, frame: "border-border bg-card text-foreground", tile: "bg-muted text-muted-foreground", glyph: "text-healthy", ink: "text-muted-foreground" },
+  finished: { word: "Done", Glyph: CircleCheck, frame: "border-border bg-card text-foreground", tile: "bg-muted text-muted-foreground", glyph: "text-muted-foreground", ink: "text-muted-foreground" },
+  active: { word: "Running", Glyph: null, frame: "border-healthy/45 bg-card text-foreground", tile: "bg-healthy-soft text-healthy", glyph: "text-healthy", ink: "text-healthy" },
+  warn: { word: "At risk", Glyph: TriangleAlert, frame: "border-warn/60 bg-card text-foreground", tile: "bg-warn-soft text-warn", glyph: "text-warn", ink: "text-warn" },
+  error: { word: "Failing", Glyph: CircleX, frame: "border-error bg-error-soft text-foreground", tile: "bg-error text-error-foreground", glyph: "text-error", ink: "text-error" },
+  idle: { word: "Idle", Glyph: Circle, frame: "border-border bg-card text-muted-foreground", tile: "bg-muted text-muted-foreground", glyph: "text-muted-foreground", ink: "text-muted-foreground" },
   // The hatch is drawn in the frame's ink, so a fainter ink keeps the text
   // legible over it; the label and the state word set their own.
-  absent: { word: "Not connected", Glyph: Unplug, frame: "viz-hatch border-dashed border-border bg-background text-muted-foreground/55", rule: "", tile: "bg-muted text-muted-foreground", glyph: "text-muted-foreground", ink: "text-muted-foreground" },
+  absent: { word: "Not connected", Glyph: Unplug, frame: "viz-hatch border-dashed border-border bg-background text-muted-foreground/55", tile: "bg-muted text-muted-foreground", glyph: "text-muted-foreground", ink: "text-muted-foreground" },
 };
 
 const EDGE_WORD: Record<FlowEdgeState, string> = { flowing: "flowing", idle: "idle", broken: "broken" };
@@ -606,7 +606,7 @@ function NodeCard({ node, nowMs, column, grow, dense, register }: { node: FlowNo
   const ageText = age === null ? null : formatAge(age);
   const Icon = node.icon;
   const className = cn(
-    "viz-arrive relative flex w-full min-w-0 flex-col gap-1 rounded-lg border pr-3 pl-4 text-left",
+    "viz-arrive relative flex w-full min-w-0 flex-col gap-1 rounded-lg border px-3 text-left",
     dense ? "py-2" : "py-3",
     spec.frame,
     grow && "grow",
@@ -616,7 +616,6 @@ function NodeCard({ node, nowMs, column, grow, dense, register }: { node: FlowNo
   const word = node.stateLabel ?? spec.word;
   const content = (
     <>
-      {spec.rule ? <span aria-hidden className={cn("absolute left-1 w-1 rounded-full", dense ? "inset-y-2" : "inset-y-3", spec.rule)} /> : null}
       <span className="flex min-w-0 items-center gap-2">
         {Icon ? (
           <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-md", spec.tile)}>

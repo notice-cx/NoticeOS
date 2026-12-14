@@ -32,6 +32,8 @@ export interface TuneRateProps {
   stat: AlertRuleStat | null;
   /** The window the counts cover, so the sentence states its own scope. */
   windowDays: number;
+  /** A list of rules states the shared period once above the rows. */
+  windowInHeading?: boolean;
   /** File the proposal's task somewhere else; the gallery passes a fake. */
   onFileTask?: FileTaskButtonProps["onFile"];
   /** Stand in for the write lane's own answer, so the gallery can show the
@@ -46,6 +48,7 @@ export interface TuneRateProps {
 export function TuneRate({
   stat,
   windowDays,
+  windowInHeading = false,
   onFileTask,
   taskCapabilities,
   rememberDecline = true,
@@ -61,13 +64,14 @@ export function TuneRate({
         data-tune-rate="never-fired"
       >
         <CircleDashed className="size-3.5 shrink-0" aria-hidden />
-        No firings yet — nothing in the last {windowDays} days.
+        {windowInHeading ? "No alerts" : `No alerts in the last ${windowDays} days`}
       </p>
     );
   }
 
   const share = tuneShare(stat);
-  const fired = `${stat.fired} fired in ${windowDays} days`;
+  const period = windowInHeading ? "" : ` in ${windowDays} days`;
+  const fired = `${stat.fired} ${stat.fired === 1 ? "alert" : "alerts"}${period}`;
 
   return (
     <div className={cn("flex flex-col gap-1", className)} data-tune-rate={stat.ruleId}>
@@ -126,8 +130,7 @@ export function TuneRate({
           className="text-[11px] leading-snug tabular-nums text-muted-foreground"
           data-tune-rate-tunes
         >
-          Tuned {stat.tunes} {stat.tunes === 1 ? "time" : "times"} in {windowDays}{" "}
-          days
+          Tuned {stat.tunes} {stat.tunes === 1 ? "time" : "times"}{period}
         </p>
       ) : null}
 

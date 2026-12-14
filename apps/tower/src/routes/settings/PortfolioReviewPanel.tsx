@@ -53,7 +53,7 @@ export function PortfolioReviewPanel({ settings }: { settings: SettingsPayload['
     : outcome?.kind === 'refused' ? { state: 'refused', refusal: outcome.refusal } : { state: 'idle' };
   return <SettingsPanel id="portfolio-review" title="AI portfolio review" aside={!writable ? <PanelLock /> : undefined}>
     <fieldset disabled={disabled} className="min-w-0 space-y-3">
-      <legend className="mb-3 text-sm text-muted-foreground">Products included in portfolio review</legend>
+      <legend className="sr-only">Products included in portfolio review</legend>
       <div className="grid gap-3 @4xl:grid-cols-2">
         <label className="flex min-h-14 items-center gap-3 rounded-control border p-4 text-sm font-medium has-checked:border-primary/60 has-checked:bg-accent-soft has-enabled:cursor-pointer">
           <input type="radio" name={name} checked={draft === null} onChange={() => { setDraft(null); setOutcome(null); }} className="size-4 shrink-0 accent-primary" />All products

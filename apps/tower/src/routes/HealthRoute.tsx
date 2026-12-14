@@ -28,7 +28,7 @@ import {
 import { laneProvider, laneStatus, type ConnectionKind } from "@shared/connection-status";
 import { legacyEnvProviders } from "@shared/integrations-page";
 import { useBrowserRuntime } from "@/lib/browser-context";
-import { ageMs, formatAge } from "@shared/freshness";
+import { formatAge } from "@shared/freshness";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { productCount } from "@shared/site-noun";
 import { IntegrationMatrix } from "@/components/IntegrationMatrix";
@@ -53,6 +53,7 @@ import { connectionUrgency } from "@/routes/operating-views";
 import { HealthModule } from "@/routes/home/HealthModule";
 import { useSiteIssues } from "@/hooks/useSiteIssues";
 import { useWall } from "@/hooks/useWall";
+import { workflowRunAge } from "@shared/workflows";
 
 function FreshnessChart({
   sources,
@@ -83,7 +84,6 @@ function FreshnessChart({
     <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="Source history">
     <p className="text-xs text-muted-foreground tabular-nums">{shown} daily snapshots · {missing ? `${missing} ${missing === 1 ? 'day' : 'days'} without a recorded snapshot` : 'No gaps in this period'}</p>
     <HeroChart
-      title="Oldest source evidence · daily snapshots"
       series={[{ name: "Stalest source", points, tone: "neutral" }]}
       variant="step"
       range={range}
@@ -366,6 +366,8 @@ function Layers({
     counts[kind] = (counts[kind] ?? 0) + 1;
   }
   const applicable = cells.length - (counts["not-applicable"] ?? 0);
+  const products = matrix.assets.filter(asset => !asset.isOs).length;
+  const scope = [products ? productCount(products) : null, products < matrix.assets.length ? "System" : null].filter(Boolean).join(" + ");
   const todo = otherSources(matrix);
   const reports = lastReports(matrix, nowMs).sort((a, b) => {
     const urgency = (id: string) => Math.max(0, ...cells.filter((cell) => cell.laneId === id).map((cell) => connectionUrgency(statusOf(cell))));
@@ -380,7 +382,6 @@ function Layers({
     <>
       <ListPanel
         title="Other sources"
-        action={{ label: "Manage integrations", to: "/integrations" }}
         count={todo.length === 0 ? undefined : <span className="tabular-nums">{todo.length}</span>}
         limit={3}
         empty="Nothing to set up"
@@ -417,8 +418,7 @@ function Layers({
                     {shortLaneName(report.id, report.label)}
                   </span>
                 }
-                value={formatAge(ageMs(nowMs, report.at))}
-                secondary="ago"
+                value={workflowRunAge(report.at, nowMs).toLowerCase()}
               />
             ))}
           </SmallMultipleStrip>
@@ -427,7 +427,7 @@ function Layers({
 
       <Panel
         title={matrix.assets.length > 1 ? "Sources by product" : "Every source"}
-        count={`${applicable} ${applicable === 1 ? "source" : "sources"} · ${productCount(matrix.assets.length)}`}
+        count={`${applicable} ${applicable === 1 ? "source" : "sources"}${scope ? ` · ${scope}` : ""}`}
         mark="audit"
       >
         <IntegrationSummaryStrip

@@ -1,7 +1,7 @@
 import { Activity, ArrowUpRight, CircleHelp, HeartPulse, Radio, Timer, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { backgroundWorkSummary, installedWorkflows, workflowState, workflowRunAge } from '@shared/workflows';
-import { utcRunReference } from '@shared/scheduled-jobs';
+import { installedWorkflows, workflowState, workflowRunAge } from '@shared/workflows';
+import { SCHEDULES_WAITING, utcRunReference } from '@shared/scheduled-jobs';
 import type { IntegrationStatus } from '@shared/integration-status';
 import { productCount } from '@shared/site-noun';
 import { WorkflowStateLabel } from '@/components/WorkflowVisuals';
@@ -56,11 +56,16 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
   const tone = issues ? 'text-error' : !confirmed || unverified || noRuns || paused ? 'text-muted-foreground' : setup ? 'text-warn' : 'text-healthy';
   const detail = [...systemIssues.slice(1).map(issue => issue.line), source?.label ??
     (dataCurrent && degraded && !integrations.attention ? `${degraded} ${degraded === 1 ? 'source is' : 'sources are'} not working` : null)].filter(Boolean).join(' · ');
+  const waiting = payload?.runtime?.error === SCHEDULES_WAITING;
   const statusItems = [
-    { label: 'Scheduler', icon: Timer, ok: scheduler && !payload?.runtime?.error, text: !scheduler ? 'Unconfirmed' : payload?.runtime?.error ? 'Settings refresh delayed' : 'Reporting', detail: scheduler && payload?.runtime?.error ? 'Previously confirmed schedules remain active' : null },
-    { label: 'Live execution tracking', icon: Radio, ok: observations, text: observations ? 'Reporting' : 'Unconfirmed', detail: null },
-    { label: 'Execution history', icon: Activity, ok: history, text: history ? 'Available' : 'Unavailable', detail: null },
-    { label: 'Integrations', icon: Radio, ok: integrationsConfirmed && !integrations.attention && integrations.working > 0, failed: integrations.attention > 0, text: integrations.attention ? `${integrations.attention} ${integrations.attention === 1 ? 'connection needs' : 'connections need'} attention` : !integrationsConfirmed ? 'Unconfirmed' : integrations.working ? 'Reporting' : 'No active operations', detail: !integrations.available ? 'Monitoring coverage is incomplete' : integrations.affectedAssets.length ? `${productCount(integrations.affectedAssets.length)} affected` : integrations.unconfirmed ? `${integrations.unconfirmed} awaiting a result` : null },
+    { label: 'Scheduler', icon: Timer, ok: scheduler && !payload?.runtime?.error,
+      text: !scheduler ? 'Schedule not confirmed' : waiting ? 'Waiting for saved schedules' : 'Using previous schedules', detail: null },
+    { label: 'Running jobs', icon: Radio, ok: observations, text: 'No current data', detail: null },
+    { label: 'Run history', icon: Activity, ok: history, text: 'Unavailable', detail: null },
+    { label: 'Integrations', icon: Radio, ok: integrationsConfirmed && !integrations.attention && integrations.working > 0, failed: integrations.attention > 0,
+      text: integrations.attention ? `${integrations.attention} ${integrations.attention === 1 ? 'connection needs' : 'connections need'} attention`
+        : !integrations.available ? 'Monitoring incomplete' : integrations.unconfirmed ? `${integrations.unconfirmed} awaiting a result` : 'No active checks',
+      detail: integrations.attention && !integrations.available ? 'Monitoring incomplete' : integrations.affectedAssets.length ? `${productCount(integrations.affectedAssets.length)} affected` : null },
   ];
   return <section className="workspace-feature overflow-hidden" aria-label="System status"
     data-tone={issues || setup ? 'attention' : tone === 'text-healthy' ? 'good' : undefined}>
@@ -85,7 +90,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
         is no grid at all. */}
     {statusItems.some((item) => !item.ok) ? <div className="grid divide-y divide-border border-t border-border md:auto-cols-fr md:grid-flow-col md:divide-x md:divide-y-0" data-status-cells>{statusItems.filter((item) => !item.ok).map((item) => <div key={item.label} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-3 md:block md:space-y-1 md:px-5">
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><item.icon className="size-3.5" aria-hidden />{item.label}</div>
-      <p className={cn('text-sm font-medium', item.failed ? 'text-error' : item.ok ? 'text-healthy' : 'text-muted-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
+      <p className={cn('text-sm font-medium', item.failed ? 'text-error' : 'text-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
     </div>)}</div> : null}
     {failures.length > 0 && <div className="space-y-1 border-t border-border p-3" aria-label="Failed background operations">{failures.slice(0, 3).map(({ definition, summary }) => <Link key={definition.id} to={`/health/operations/${definition.id}${summary.latest ? `?run=${encodeURIComponent(summary.latest.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">{definition.label}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{summary.latest && <time dateTime={summary.latest.startedAt} title={utcRunReference(summary.latest.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(summary.latest.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
     <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border bg-card px-4 py-2 text-xs text-muted-foreground md:px-5">
@@ -93,7 +98,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
         <Link to="/health#integration-health" className="inline-flex min-h-8 items-center gap-1 font-medium text-foreground underline underline-offset-4 max-sm:min-h-11">
           Review connections<ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
-      ) : <p>{backgroundWorkSummary(installedWorkflows(data))}</p>}
-      <Link to="/health/operations" className="inline-flex min-h-8 items-center gap-1 font-medium text-foreground hover:underline max-sm:min-h-11">{failures.length > 3 ? `Inspect all ${failures.length} failures` : 'View background operations'}<ArrowUpRight className="size-3.5" aria-hidden /></Link></div>
+      ) : null}
+      <Link to="/health/operations" className="ms-auto inline-flex min-h-8 items-center gap-1 font-medium text-foreground hover:underline max-sm:min-h-11">{failures.length > 3 ? `Inspect all ${failures.length} failures` : 'View background operations'}<ArrowUpRight className="size-3.5" aria-hidden /></Link></div>
   </section>;
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, CircleDashed, CircleHelp, Clock3, TriangleAlert } from "lucide-react";
+import { CircleDashed, CircleHelp, Clock3, TriangleAlert } from "lucide-react";
 import type { AcceptedAs } from "@noticeos/contract/integrations";
 import {
   connectionFacts,
@@ -25,9 +25,9 @@ const FROM_REGISTER: Record<IntegrationHealthState, ConnectionKind | "not-applic
 
 /** Tone and glyph per status: connectivity green only with proof, severity for
  * a failure or a late result, neutral gray for everything not yet proven. */
-const LOOK: Record<SourceKind, { tone: StateChipProps["tone"]; glyph?: ReactNode; dot?: "hollow" }> = {
-  working: { tone: "connected", glyph: <Check className="size-3" /> },
-  "key-accepted": { tone: "connected", glyph: <Check className="size-3" /> },
+const LOOK: Record<SourceKind, { tone: StateChipProps["tone"]; glyph?: ReactNode; dot?: "hollow" | "none" }> = {
+  working: { tone: "connected", dot: "none" },
+  "key-accepted": { tone: "connected", dot: "none" },
   failing: { tone: "critical", glyph: <TriangleAlert className="size-3" /> },
   overdue: { tone: "caution", glyph: <Clock3 className="size-3" /> },
   collecting: { tone: "neutral", glyph: <CircleDashed className="size-3" /> },
@@ -72,7 +72,7 @@ export interface IntegrationStateChipProps {
 
 /**
  * The one renderer of a connection's status, so a status never reads
- * differently on two screens. The glyph carries the meaning with the word.
+ * differently on two screens. Only exceptions need a separate mark.
  */
 export function IntegrationStateChip({ state, accepted = "key", count, subject, lane, className }: IntegrationStateChipProps) {
   const kind = state in FROM_REGISTER ? FROM_REGISTER[state as IntegrationHealthState] : (state as ConnectionKind);

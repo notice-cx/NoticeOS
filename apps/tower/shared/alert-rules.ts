@@ -126,15 +126,20 @@ export const RULE_LABELS: Record<string, string> = {
   "flow-lowvol-window": "Drop at low volume",
   "flow-pct-drop": "Drop against baseline",
   "flow-seasonal-baseline": "Drop against the season",
-  "asset-declared": "The asset's own threshold",
+  "codebase-growth": "Rapid code growth",
+  "codebase-duplication": "Repeated code",
+  "codebase-unused": "Unused files and packages",
+  "codebase-complexity": "More functions are hard to change",
+  "codebase-vulnerabilities": "Packages with known vulnerabilities",
+  "asset-declared": "Product threshold",
   "asset-pull-failed": "Pull failed",
   "ingest-freshness": "Nightly report overdue",
   "hygiene-home-unreachable": "Home page check",
   "hygiene-sitemap": "Sitemap check",
   "hygiene-page-structure": "Page check",
   "hygiene-security-headers": "Security headers check",
-  "os-egress-down": "OS egress down",
-  "watch-window-closed": "Watch window closed",
+  "os-egress-down": "Network unavailable",
+  "watch-window-closed": "Outcome check completed",
 };
 
 /** The operator's name for a rule, falling back to the id the store holds. */

@@ -271,7 +271,7 @@ function ClockField({ settings }: { settings: SettingsPayload }) {
           autosave
           control={{ type: "select", options: zoneOptions(clock.timeZone, localTimezone()) }}
         />
-        <p className="mt-2 text-sm text-muted-foreground">This sets when each reporting day starts for all products.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Reporting days start at midnight in this time zone.</p>
       </div>
     </>
   );
@@ -391,9 +391,9 @@ function TvDashboardSection({
         title="Layout"
         aside={readOnly ? <Button asChild variant="outline" size="sm"><Link to="/wall">View TV dashboard</Link></Button> :
           <Button asChild variant="outline" size="sm">
-            <Link to="/wall/edit">
-              <LayoutDashboard className="size-4" />
-              Edit layout
+            <Link to="/wall/edit" aria-label="Edit layout">
+              <LayoutDashboard aria-hidden className="size-4" />
+              Edit
             </Link>
           </Button>
         }
@@ -614,7 +614,7 @@ function AlertRulesSection({ settings }: { settings: SettingsPayload }) {
         </SettingsPanel>
       )}
 
-      <SettingsPanel title="Replay">
+      <SettingsPanel title="Test rules on past reports">
         {assets.length === 0 ? (
           <p
             className="flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -652,7 +652,7 @@ function AlertRuleRecord() {
   // read is in flight beats a "no firings yet" the store never confirmed.
   if (!data) {
     return isError ? (
-      <SettingsPanel title="Answered by tuning" data-alert-rule-record="unavailable">
+      <SettingsPanel title="Alerts that led to rule changes" data-alert-rule-record="unavailable">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <CircleDashed className="size-3.5 shrink-0" aria-hidden />
           Tuning history unavailable
@@ -662,7 +662,7 @@ function AlertRuleRecord() {
   }
 
   return (
-    <SettingsPanel title="Answered by tuning" caption={`last ${data.windowDays} days`} data-alert-rule-record>
+    <SettingsPanel title="Alerts that led to rule changes" caption={`last ${data.windowDays} days`} data-alert-rule-record>
       {data.rules.length === 0 ? (
         <p
           className="flex items-center gap-1.5 text-xs leading-snug text-muted-foreground"
@@ -684,7 +684,7 @@ function AlertRuleRecord() {
               <span className="text-xs text-foreground" title={stat.ruleId}>
                 {ruleLabel(stat.ruleId)}
               </span>
-              <TuneRate stat={stat} windowDays={data.windowDays} />
+              <TuneRate stat={stat} windowDays={data.windowDays} windowInHeading />
             </li>
           ))}
         </ul>
@@ -1106,7 +1106,6 @@ function EntitiesSection({ settings }: { settings: SettingsPayload }) {
           addFields={["slug", "name", "form", "jurisdiction"]}
           headed={false}
           slug="declare-an-entity"
-          emptyHint="No products have an owner"
           commit="auto"
         />
       </SettingsPanel>
@@ -1254,7 +1253,7 @@ function InstallationSection() {
       <SettingsPanel title="Version">
         <KnobRow
           className={PANEL_ROW}
-          label="Version"
+          label="Installed revision"
           value={facts.commit ? <code className="font-mono text-xs">{facts.commit.slice(0, 12)}</code> : <span className="text-sm text-muted-foreground">Unknown</span>}
           explain={facts.live ? "Live source from a checkout; git updates it." : undefined}
         />
@@ -1302,7 +1301,7 @@ function ProjectSite({ id, name }: { id: string; name: string | undefined }) {
 function BoardProjects() {
   const query = useTaskService();
   const projects = query.data?.projects;
-  return <SettingsPanel title="Task projects" aside={<Button asChild variant="outline" size="sm"><Link to="/tasks">Open tasks</Link></Button>}>
+  return <SettingsPanel title="Project prefixes" aside={<Button asChild variant="outline" size="sm"><Link to="/tasks">Open tasks</Link></Button>}>
     {query.isError || !query.isPending && !projects ? <ReadFailed title="Couldn't load task projects" subject="read:task-service"
       error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
       : !projects ? <p role="status" className="text-sm text-muted-foreground">Loading projects…</p>

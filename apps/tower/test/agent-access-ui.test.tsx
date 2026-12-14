@@ -37,9 +37,9 @@ it('asks a signed-in person to allow the agent once, and sends the browser on', 
   vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, href: window.location.href, assign } as Location);
   const landing = captureBrowserLanding(window), agent = parseAgentAccessLanding(window.location.href);
   render(<BrowserEntry createEntry={() => createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing, agent })} />);
-  expect(await screen.findByText('Connect Example agent')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Connect Example agent' })).toBeTruthy();
   expect(screen.getByText('Create, claim, update, comment on and close tasks')).toBeTruthy();
-  expect(screen.getByText('Your role in a workspace still limits it.')).toBeTruthy();
+  expect(screen.getByText('Your role in each workspace limits what the agent can do.')).toBeTruthy();
   expect(screen.queryByText('Operated')).toBeNull();
   fireEvent.click(screen.getByText('Allow'));
   await waitFor(() => expect(assign).toHaveBeenCalledWith('http://127.0.0.1:33418/callback?code=c&state=s'));

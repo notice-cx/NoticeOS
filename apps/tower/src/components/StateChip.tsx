@@ -48,7 +48,7 @@ export interface StateChipProps {
   title?: string;
   /** `hollow` renders the dot as a ring — the "hollow notch" for an operator-
    * declined (skipped) state. Default `solid`. */
-  dot?: "solid" | "hollow";
+  dot?: "solid" | "hollow" | "none";
   /** Draws a soft halo on the dot — the "this still needs you" affordance for an
    * unresolved state (needs-setup), keeping it within the tone's own color. */
   attention?: boolean;
@@ -90,7 +90,7 @@ export function StateChip({
         <span aria-hidden className="inline-flex shrink-0 items-center">
           {glyph}
         </span>
-      ) : (
+      ) : dot === "none" ? null : (
         <span
           aria-hidden
           className={cn(

@@ -6,11 +6,11 @@ import { SettingsPanel } from "./SettingsPanel";
 export function NotificationsPanel({ dailyRevenue }: { dailyRevenue: boolean }) {
   return (
     <SettingsPanel id="discord" title="Discord" aside={
-      <Link to="/integrations?provider=discord" className="text-sm underline underline-offset-4">Manage Discord connection</Link>
+      <Link to="/integrations?provider=discord" aria-label="Manage Discord connection" className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Manage connection</Link>
     }>
       <KnobEditor
         label="Daily revenue"
-        explain="When a product reports revenue for the day, send the amount, time, change from last week and outlook for the month."
+        explain="Send each product’s daily revenue, report time, change from last week and monthly outlook."
         current={dailyRevenue}
         format={(value) => value === true ? "On" : "Off"}
         makeOp={(value, current) => ({
