@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The Notice identity: the app wears the Notice mark, a NoticeOS wordmark in
+// The Notice identity: the app wears the Notice mark, a Notice wordmark in
 // Stack Sans Notch and the website's blue, and the blue is a brand colour
 // only. It may mark an action, a selection or focus, never a severity, a
 // state or a data series.
@@ -15,7 +15,7 @@ const png = (file: string) => {
   expect([...bytes.subarray(0, 8)], `${file} is a PNG`).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 };
-describe("the NoticeOS favicon set", () => {
+describe("the Notice favicon set", () => {
   const html = read("index.html");
 
   it("serves the website's icons: the dark N for light tab bars, the white N for dark ones", () => {

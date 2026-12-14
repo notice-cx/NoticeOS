@@ -34,8 +34,8 @@ describe('local replay document transport', () => {
   });
   it('the actual Wall Home anchor retains its document visit while ordinary Home remains unchanged', () => {
     const props = { system: {} as SystemBand, assets: [], nowMs: Date.parse('2026-10-01T00:00:00.000Z') };
-    const view = render(<WallStrip {...props} />); expect(screen.getByRole('link', { name: /NoticeOS/i })).toHaveAttribute('href', '/');
+    const view = render(<WallStrip {...props} />); expect(screen.getByRole('link', { name: 'Notice home' })).toHaveAttribute('href', '/');
     vi.stubGlobal('__DEMO_VIEWER__', descriptor); window.history.replaceState(null, '', `/visit/${A}/wall`); view.rerender(<WallStrip {...props} />);
-    expect(screen.getByRole('link', { name: /NoticeOS/i })).toHaveAttribute('href', `/visit/${A}/`);
+    expect(screen.getByRole('link', { name: 'Notice home' })).toHaveAttribute('href', `/visit/${A}/`);
   });
 });

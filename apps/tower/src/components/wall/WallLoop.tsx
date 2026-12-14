@@ -90,7 +90,7 @@ export function WallLoop({ data, connections, nowMs, timeZone }: WallLoopProps) 
         nowMs={nowMs}
         surface="background"
         dense
-        ariaLabel="The loop NoticeOS runs"
+        ariaLabel="How Notice checks product changes"
       />
     </section>
   );
