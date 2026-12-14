@@ -7,7 +7,11 @@ import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { cloudDocument, visitorLimit } from './demo-visitor.mjs';
 import { customerAddress } from './identity-protocol.mjs';
 
-const pages = new Set(['/demo', '/demo/products', '/demo/products/trail-notes', '/demo/products/pinwell', '/demo/activity']);
+const pages = new Set([
+  '/demo', '/demo/products', '/demo/agents', '/demo/tasks', '/demo/results', '/demo/activity',
+  '/demo/products/trail-notes', '/demo/products/pinwell', '/demo/products/light-brief',
+  '/demo/products/weeknight-pantry', '/demo/products/fresh-rows',
+]);
 const catalog = DEMO_ASSETS.filter(item => !item.isOs).map(({ id, name, prefix }) => ({ id, name, prefix }));
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 const deny = status => new Response(null, { status, headers });

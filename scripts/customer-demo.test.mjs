@@ -85,6 +85,26 @@ function localTunnel(port) {
   });
 }
 
+// Split requests between the two customer fixtures to stay within each
+// server's initial allowance. The preview can accept both sets at once.
+const workspacePages = ['/demo', '/demo/products', '/demo/agents', '/demo/tasks', '/demo/results', '/demo/activity'];
+const productPages = ['/demo/products/trail-notes', '/demo/products/pinwell', '/demo/products/light-brief',
+  '/demo/products/weeknight-pantry', '/demo/products/fresh-rows'];
+const unsupportedPages = ['/demo/agents?workspace=east', '/demo/tasks/tn-1', '/demo/results/',
+  '/demo/products/private', '/demo/products/fresh-rows/settings'];
+
+async function checkPublicPages(get, paths, headers = {}) {
+  for (const path of paths) {
+    const page = await get(path, { ...headers, accept: 'text/html' });
+    assert.equal(page.status, 200, path);
+    assert.equal(page.headers.get('cache-control'), 'no-store', path);
+    assert.equal(page.headers.get('set-cookie'), null, path);
+    const html = await page.text();
+    assert.match(html, /<meta name="notice-cloud" content="demo">/u, path);
+    assert.doesNotMatch(html, /Private customer product|owner@example\.test/u, path);
+  }
+}
+
 async function checkPreview(root, artifactRoot) {
   const port = await availableCustomerPort();
   const source = startPlan({ dir: join(root, 'preview-db'), port });
@@ -107,7 +127,7 @@ async function checkPreview(root, artifactRoot) {
     assert.equal((await http('/demo', { 'x-forwarded-host': 'other.example.test' })).status, 403);
     const page = await (await http('/')).text();
     assert.match(page, /<meta name="notice-preview" content="demo">/u);
-    assert.match(await (await http('/demo/products/pinwell')).text(), /<meta name="notice-cloud" content="demo">/u);
+    await checkPublicPages(http, [...workspacePages, ...productPages]);
     const resources = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/gu)].map(match => match[1]);
     assert.ok(resources.some(path => path.endsWith('.js')));
     for (const path of resources) {
@@ -125,11 +145,11 @@ async function checkPreview(root, artifactRoot) {
       assert.equal(data.status, 200);
       assert.deepEqual(await data.json(), { visitor: true, assets: catalog });
     }));
-    for (const path of ['/api/session', '/api/mcp', '/sign-in', '/system', '/east', '/_noticeos/ready', '/index.html',
+    for (const path of [...unsupportedPages, '/api/session', '/api/mcp', '/sign-in', '/system', '/east', '/_noticeos/ready', '/index.html',
       '/manifest.json', '/assets/../index.html', '/demo/data/p/state', '/demo/present', snapshot + '?workspace=other']) {
       assert.ok([403, 404].includes((await http(path)).status), path);
     }
-    for (const path of ['/', snapshot, '/demo/data/p/approve', EMAIL_CODE_PATHS.request]) {
+    for (const path of [...workspacePages, ...productPages, '/', snapshot, '/demo/data/p/approve', EMAIL_CODE_PATHS.request]) {
       assert.equal((await http(path, { 'x-notice-demo': 'forged' }, { email })).status, 404);
     }
     assert.deepEqual(db.cluster.sql('SELECT 1 FROM noticeos_identity.auth_session'), []);
@@ -163,6 +183,7 @@ async function checkTunnel(app, port, workspaceId, cluster) {
   const headers = { cookie, [WORKSPACE_SELECTION_HEADER]: workspaceId };
   const session = await (await http('/api/session', headers)).json();
   assert.equal(session.selectedWorkspace.slug, 'east');
+  await checkPublicPages(http, productPages, headers);
   assert.equal((await (await http('/demo/data/public', headers)).json()).visitor, true);
   assert.deepEqual(cluster.sql('SELECT DISTINCT ip_address FROM noticeos_identity.auth_session'), [{ ip_address: '127.0.0.1' }]);
 }
@@ -220,7 +241,8 @@ test('the deployed customer server shares only the configured synthetic catalog 
     const session = await (await get('/api/session', customer)).json();
     assert.equal(session.selectedWorkspace.slug, 'east');
     assert.equal((await get('/api/session', { cookie, [WORKSPACE_SELECTION_HEADER]: demoWorkspaceId })).status, 403);
-    for (const path of ['/', '/east/agents', '/demo', '/demo/products', '/demo/products/trail-notes', '/demo/products/pinwell', '/demo/activity']) {
+    await checkPublicPages(get, workspacePages, customer);
+    for (const path of ['/', '/east/agents']) {
       const page = await get(path, { ...customer, accept: 'text/html' });
       assert.equal(page.status, 200, path);
       assert.match(await page.text(), /<meta name="notice-cloud" content="demo">/u, path);
@@ -230,11 +252,11 @@ test('the deployed customer server shares only the configured synthetic catalog 
     assert.equal(publicRead.headers.get('set-cookie'), null);
     assert.equal(publicRead.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await publicRead.json(), expected);
-    for (const path of [snapshot + '?workspace=' + workspaceId, '/demo/present', '/demo/data/p/state', '/demo/api/session',
+    for (const path of [...unsupportedPages, snapshot + '?workspace=' + workspaceId, '/demo/present', '/demo/data/p/state', '/demo/api/session',
       '/demo/' + workspaceId, '/demo/data/p/example/trail', '/demo/data/p/task/tn-1']) {
       assert.equal((await get(path, forged)).status, 403, path);
     }
-    for (const path of [snapshot, '/demo', '/demo/data/p/session', '/demo/data/p/approve']) {
+    for (const path of [...workspacePages, ...productPages, snapshot, '/demo/data/p/session', '/demo/data/p/approve']) {
       assert.equal((await get(path, forged, 'POST')).status, 403);
     }
     assert.equal((await get('/%64emo/data/public', forged)).status, 404);
