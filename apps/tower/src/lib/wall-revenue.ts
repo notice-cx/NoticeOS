@@ -40,10 +40,8 @@ export function cumulativeRevenueSources(
 
 /**
  * A site with a daily revenue source: the Worker built its month from saved
- * reports, whatever state that projection is in. This is the site rows' own
- * test — a site this says `false` for is the row that reads "no revenue
- * source" — so the Wall never counts a site in one place that it calls
- * sourceless in another.
+ * reports, whatever state that projection is in. The portfolio rows and
+ * the Wall use the same test for including a site in yesterday's figures.
  */
 export function hasRevenueSource(asset: Pick<AssetCard, "revenueProjection">): boolean {
   return asset.revenueProjection !== undefined && asset.revenueProjection.status !== "no-revenue";

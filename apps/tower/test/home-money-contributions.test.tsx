@@ -50,4 +50,22 @@ describe("Home revenue contributions", () => {
     const swapped = homeMoney(portfolio, [asset("a.example", 300), asset("b.example", 100)])!;
     expect(swapped.contributors).toEqual(money.contributors);
   });
+
+  it("shows totals when colours repeat, distinguishing partial, missing and zero days", () => {
+    const money = homeMoney(portfolio, Array.from({ length: 7 }, (_, i) => asset(`${i}.example`, 100)))!;
+    money.days = [
+      money.days[0]!,
+      { t: "2026-10-02", v: 1, contributions: { "0.example": 1 } },
+      { t: "2026-10-03", v: null },
+      { t: "2026-10-04", v: 0, contributions: Object.fromEntries(money.contributors!.map(({ id }) => [id, 0])) },
+    ];
+    const { container } = render(<MemoryRouter><MoneyHero money={money} yesterday={null} assetSharesInTable /></MemoryRouter>);
+    const day = (date: string) => container.querySelector<HTMLElement>(`[data-bar="${date}"]`);
+    expect(container.querySelector("[data-bar-legend], [data-contributor]")).toBeNull();
+    expect(day("2026-10-01")?.title).toContain("$7.00");
+    expect(day("2026-10-02")).toHaveAttribute("data-state", "partial");
+    expect(day("2026-10-03")).toHaveAttribute("data-state", "unreported");
+    expect(day("2026-10-04")?.title).toContain("$0.00");
+    expect(day("2026-10-04")).toHaveAttribute("data-state", "now");
+  });
 });

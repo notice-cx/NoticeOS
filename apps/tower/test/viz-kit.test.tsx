@@ -225,7 +225,37 @@ describe("PortfolioRows", () => {
     const name = screen.getByText("Lantern Works");
     expect(name.className).not.toContain("truncate");
     expect(name.getAttribute("title")).toBe("Lantern Works");
-    expect(screen.getAllByText("no revenue").length).toBeGreaterThan(0);
+    expect(screen.getByRole("cell", { name: "Not reported" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "Unavailable" })).toBeTruthy();
+    expect(screen.queryByText("$0.00")).toBeNull();
+  });
+
+  it("shows short histories by date and keeps reported zeroes distinct from gaps", () => {
+    const point = { t: "2026-10-09", v: 0 };
+    const row = {
+      id: "first", name: "First", health: { word: "On track", tone: "quiet" as const },
+      people: [point], peopleLatest: 0, revenue: 0, share: 0, sources: [],
+    };
+    const { container } = render(
+      <MemoryRouter>
+        <PortfolioRows
+          formatMoney={(n) => formatUsd(n, { cents: true })}
+          rows={[row, {
+            ...row, id: "second", name: "Second", revenue: null, share: null,
+            people: [point, { t: "2026-10-10", v: 1 }], peopleProvisionalFrom: "2026-10-10",
+          }]}
+        />
+      </MemoryRouter>,
+    );
+    const [first, second] = container.querySelectorAll("[data-portfolio-row]");
+    expect(first).toHaveTextContent("Oct 9 0 visitors");
+    expect(first).not.toHaveTextContent("still counting");
+    expect(first).toHaveTextContent("$0.00");
+    expect(first).toHaveTextContent("0%");
+    expect(second).toHaveTextContent("Oct 9 0 visitors");
+    expect(second).toHaveTextContent("Oct 10 1 visitor (still counting)");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByText("no visitors reported")).toBeNull();
   });
 
   it("dates every people line and names a failing source in words", () => {
@@ -235,8 +265,8 @@ describe("PortfolioRows", () => {
         <PortfolioRows
           formatMoney={(n) => formatUsd(n, { cents: true })}
           rows={[{
-            id: "p", name: "Lantern Works", health: { word: "At risk", tone: "warn" }, people, peopleLatest: 127, peopleChange: 5.8,
-            revenue: null, share: null,
+            id: "p", name: "Lantern Works", health: { word: "At risk", tone: "warn" }, people, peopleLatest: 127, peopleChange: 0,
+            revenue: 3.45, revenueChange: -0.03, share: 0.0003,
             sources: [{ label: "Bing", state: "failing" }, { label: "GA4", state: "working" }, { label: "Uptime", state: "overdue" }],
           }]}
         />
@@ -245,6 +275,8 @@ describe("PortfolioRows", () => {
     const dates = [...container.querySelectorAll("[data-portfolio-dates]")].map((el) => el.textContent);
     expect(dates[0]).toBe("Aug 26Sep 22");
     expect(screen.getAllByRole("img", { name: "Lantern Works: people a day, Aug 26 to Sep 22" }).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Down less than 0.1% from the same day last week")).toHaveTextContent("<0.1%");
+    expect(screen.getAllByLabelText("Unchanged from the same day last week")[0]).toHaveTextContent("0%");
     expect(screen.getByText("1 of 3 data sources live; Bing failing, Uptime late")).toBeTruthy();
   });
 });

@@ -21,8 +21,8 @@ Each Asset has an **Asset type**: **Website (marketing/landing)**, **Web app (Sa
 | Column | What it holds |
 |---|---|
 | **Asset** | its name, and under it its status: **On track**, **Monitor only**, **At risk**, **Off track**, **Retired**, coloured only when it is a problem |
-| **People a day** | the last four weeks as a line, and the latest finished day's count |
-| **Yesterday** | yesterday's revenue and its change on the same day a week before |
+| **People a day** | The latest finished day's count and up to four weeks of history. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
+| **Revenue yesterday** | Yesterday's revenue and its change from the same day a week before. |
 | **Share of month** | the asset's part of the month's revenue so far |
 | **Sources** | one mark per data source, coloured by its state, and how many are live of the ones the asset uses |
 
@@ -115,7 +115,7 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 
 ## States and labels
 
-- An asset that reported nothing shows a label in its row: **no visitors reported**, **no revenue**, never a zero.
+- **no visitors reported** means the visitor history is empty. **Not reported** means yesterday’s revenue is missing. A reported zero appears as **$0.00**. The **Share of month** column shows **Unavailable** when there is no share to calculate.
 - With no assets the page shows **No assets yet**; with one, it is that asset's row.
 - **2 hidden** beside the count is how many assets have their **Home and Portfolio** switch off. **Every asset is hidden** means every asset's switch is off.
 - An asset with no numbers yet opens on **Data sources** instead of an empty Overview.
