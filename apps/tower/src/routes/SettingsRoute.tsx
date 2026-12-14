@@ -104,7 +104,8 @@ import {
  * needs a paragraph.
  */
 export function SettingsRoute() {
-  const { runtime, workspaceLabel, sampleTasks } = useBrowserContext();
+  const context = useBrowserContext();
+  const { runtime, workspaceLabel } = context;
   const managesMembers = useCanManageMembers();
   // Only a standalone installation has a folder, ports and versions of its own to show.
   const showsInstallation = runtime.owner.mode === 'standalone';
@@ -155,7 +156,7 @@ export function SettingsRoute() {
       />
     ) : tab === 'ownership' ? (
       <EntitiesSection settings={data} />
-    ) : runtime.owner.mode === "demo" && sampleTasks ? (
+    ) : runtime.owner.mode === "demo" && "sampleTasks" in context && context.sampleTasks ? (
       <BoardProjects />
     ) : (
       <TaskHubSection settings={data} />
