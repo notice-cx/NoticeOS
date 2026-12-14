@@ -1,4 +1,4 @@
-import "./WorkspaceShell.css";
+import "../../public/brand/shell.css";
 import { useBrowserRuntime, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { AccountMenu } from '@/components/AccountMenu';
 import { BrandLockup } from "@/components/BrandLockup";
