@@ -5,7 +5,7 @@
  */
 import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
+import { SITE_COVER_PATTERN, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import type { WorkspaceAction } from './workspace-admission.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, isRowToken, matchKnob, matchRegister } from './config-registers.mjs';
@@ -504,6 +504,27 @@ const ordinaryRegisters = new Set([
   'asset-lane', 'asset-counters', 'asset-pull', 'domain-costs',
   'recurring-costs', 'serp-panel-queries', 'serp-panel-assets', 'signal-panels', 'entities',
 ]);
+// The first cover choice can create the site row or its parent map. Undo
+// may remove only that same single-field shape, never other site settings.
+function coverChange(tokens: string[], op: Record<string, unknown>): boolean {
+  if (tokens[0] !== 'sites' || tokens.length > 3) return false;
+  let value = op.kind === 'file-json-delete' ? op.expect : op.value;
+  if (tokens.length === 3) {
+    if (tokens[2] !== 'cover' || op.kind === 'file-json-insert') return false;
+    if (op.kind === 'file-json-set' && value === null) return true;
+  } else {
+    if (op.kind === 'file-json-set') return false;
+    if (tokens.length === 1) {
+      const map = record(value);
+      if (Object.keys(map).length !== 1) return false;
+      value = Object.values(map)[0];
+    }
+    const row = record(value);
+    if (Object.keys(row).length !== 1) return false;
+    value = row.cover;
+  }
+  return typeof value === 'string' && new RegExp(SITE_COVER_PATTERN).test(value);
+}
 /** Classify semantics only; existing schema/field/concurrency validation stays
  * in config-documents and the writer. New targets never inherit admission.
  */
@@ -542,6 +563,7 @@ function configAction(ops: unknown): WorkspaceAction {
       protectedOp = true; continue;
     }
     if (op.file === 'config/tower.json') {
+      if (coverChange(tokens, op)) continue;
       if (tokens.length !== 1 || !['wall', 'countdown', 'view'].includes(tokens[0]!)) refuse();
       continue;
     }

@@ -75,6 +75,19 @@ describe("readSiteDisplay", () => {
     expect(() => readSiteDisplay({ "a.example": { darkIcon: true } })).toThrow(/sites\.a\.example\.darkIcon must be an address/u);
   });
 
+  it("admits only an automatic cover, the pattern or a local digest through both validators", () => {
+    const register = configRegister("site-display");
+    for (const cover of [null, "pattern", "a0".repeat(32)]) {
+      const row = { tv: true, cover };
+      expect(readSiteDisplay({ "a.example": row })?.["a.example"]).toEqual(row);
+      expect(rowRefusal(register, row)).toBeNull();
+    }
+    for (const cover of ["", true, "https://example.com/card.jpg", "A".repeat(64), "a".repeat(63), "a".repeat(65), "g".repeat(64)]) {
+      expect(() => readSiteDisplay({ "a.example": { cover } })).toThrow(/sites\.a\.example\.cover/);
+      expect(rowRefusal(register, { cover })).not.toBeNull();
+    }
+  });
+
   it("is one part of config/tower.json: a broken map is refused alone, the layout and countdown still read", () => {
     const read = readDashboardConfig({ countdown: { emoji: "🌁", label: "Trip", targetAt: "2026-11-16T08:00:00.000Z" }, sites: { "a.example": { tv: 1 } } });
     expect(read.countdown?.label).toBe("Trip");

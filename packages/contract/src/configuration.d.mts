@@ -75,6 +75,8 @@ export type TempoMppSettings = {
     }[];
 };
 export declare function readTempoMppSettings(value: unknown): TempoMppSettings | null;
+/** A saved cover choice references a local image by its SHA-256 or forces the fallback. */
+export declare const SITE_COVER_PATTERN = "^(?:pattern|[0-9a-f]{64})$";
 export declare const ADSENSE_SITE_PATTERN = "^accounts/pub-[0-9]+/sites/[A-Za-z0-9_-]+$";
 export declare function isAdSenseSite(value: unknown): value is string;
 export declare function adSenseAssignments(register: unknown): {

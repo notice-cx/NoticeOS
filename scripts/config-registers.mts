@@ -27,6 +27,7 @@ import {
   DOMAIN_RE,
   POSTHOG_HOSTS,
   POSTHOG_PROJECT_ID_SOURCE,
+  SITE_COVER_PATTERN,
   posthogFunnelsRefusal,
 } from '../packages/contract/src/configuration.mjs';
 import type { JsonValue } from '../packages/contract/src/configuration.mjs';
@@ -1052,7 +1053,7 @@ export const CONFIG_REGISTERS: Record<ConfigRegisterKey, ConfigRegister> = {
     keyField: null,
     addableContainer: true,
     label: 'Where each asset shows',
-    describe: 'where one asset shows and the icons it uses',
+    describe: 'where one asset shows and the cover and icons it uses',
     owner: 'config/tower.README.md',
     surface: "Portfolio → Arrange, Settings → Assets, and the asset's Settings tab (Identity, Where it shows)",
     fields: [
@@ -1081,6 +1082,14 @@ export const CONFIG_REGISTERS: Record<ConfigRegisterKey, ConfigRegister> = {
         type: 'boolean',
         required: false,
         describe: 'the asset’s Work widget in the TV Portfolio',
+      },
+      {
+        name: 'cover',
+        label: 'Cover',
+        type: 'string',
+        required: false,
+        pattern: SITE_COVER_PATTERN,
+        describe: 'pattern or a saved image’s lowercase SHA-256 digest. Omit to follow the website image',
       },
       // The same ceiling the store keeps on a read icon address (migration 0017).
       {

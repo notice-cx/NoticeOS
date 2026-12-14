@@ -14,6 +14,7 @@ import { loadBanking } from './banking';
 import { buildIntegrationsMatrix, integrationsDeps } from "./integrations-payload";
 import { buildSettingsPayload } from "./settings-payload";
 import { listedAssets } from "./asset-registry";
+import { readSiteCover } from "./site-cover";
 import { buildWallPayload, type BuildOptions } from "./wall-payload";
 import { readPortfolioSummary, type PortfolioSummaryStore } from './portfolio-summary';
 import { handleWallFeedRequest } from "./wall-feed";
@@ -209,6 +210,11 @@ export async function handleStoredRead(request: Request, {
       });
     }
   }
+  if (url.searchParams.has("cover") && /^\/api\/assets\/[^/]+$/.test(url.pathname)) {
+    if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+    return readSiteCover(url, store, config);
+  }
+
   // Desk-only asset drill-down. IDs contain dots (example.com) and are the
   // assets PK, so the whole remainder of the path is the id.
   if (request.method === "GET" && /^\/api\/assets\/[^/]+$/.test(url.pathname)) {

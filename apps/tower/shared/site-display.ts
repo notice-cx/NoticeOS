@@ -1,7 +1,7 @@
 // Where each site shows: a row on Home and on the Sites page (`list`), every
 // per-site widget on the TV (`tv`), and its Work widget in the TV Portfolio (`work`); and
 // the icon addresses that replace the ones read from its pages (`lightIcon`,
-// `darkIcon`). What the operator set is stored in `config/tower.json` at
+// `darkIcon`) and the optional cover choice. What the operator set is stored in `config/tower.json` at
 // `/sites` (the `site-display` register in scripts/config-registers.mts). A
 // retired site is hidden on every surface regardless of its saved switches.
 // A stage move preserves those switches for Restore. `siteShownOn` is the one reading every screen uses;
@@ -12,7 +12,7 @@
 // register at every write and every seeded document, and again by the Worker
 // before it draws one (apps/tower/worker/site-icons.ts).
 
-import { ASSET_TYPES, isAssetType, type AssetType } from "@noticeos/contract/configuration";
+import { ASSET_TYPES, SITE_COVER_PATTERN, isAssetType, type AssetType } from "@noticeos/contract/configuration";
 import { isRetired } from "./asset-setup";
 import type { FileJsonDeleteOp, FileJsonInsertOp, FileJsonSetOp, JsonValue } from "./changeset";
 import { toPointer } from "./changeset";
@@ -31,8 +31,13 @@ export type SiteIconScheme = keyof typeof SITE_ICON_KEY;
 export type SiteIconKey = (typeof SITE_ICON_KEY)[SiteIconScheme];
 const SITE_ICON_KEYS: readonly string[] = Object.values(SITE_ICON_KEY);
 
-/** Per-asset type, visibility switches and icon overrides. Missing type means Website. */
-export type SiteDisplayRow = Partial<ShownOn> & Partial<Record<SiteIconKey, string>> & { assetType?: AssetType | null };
+const COVER_CHOICE = new RegExp(SITE_COVER_PATTERN, "u");
+
+export type SiteDisplayRow = Partial<ShownOn> & Partial<Record<SiteIconKey, string>> & {
+  assetType?: AssetType | null;
+  /** Missing or null follows the website. A digest keeps a specific image. */
+  cover?: string | null;
+};
 
 /** What the operator set, by site id, as stored. A missing site or key is
  * one nobody set. */
@@ -103,7 +108,7 @@ export function siteIconAddresses(display: SiteDisplay | null | undefined, site:
 
 /**
  * The stored `/sites` map, read whole: an object of sites, each an object
- * holding the type, three switches as true or false and two icon
+ * holding the type, cover choice, three switches as true or false and two icon
  * addresses as text. `undefined` for absent or `null`, which is nothing saved
  * yet; throws, naming what is wrong, for anything else.
  */
@@ -123,6 +128,11 @@ export function readSiteDisplay(value: unknown): SiteDisplay | undefined {
         if (held === null) { read.assetType = null; continue; }
         if (!isAssetType(held)) throw new Error(`config/tower.json sites.${site}.assetType must be one of ${ASSET_TYPES.join(", ")}`);
         read.assetType = held;
+      } else if (key === "cover") {
+        if (held !== null && (typeof held !== "string" || !COVER_CHOICE.test(held))) {
+          throw new Error(`config/tower.json sites.${site}.cover must be pattern or a lowercase SHA-256 digest`);
+        }
+        read.cover = held;
       } else if ((SHOWN_ON as readonly string[]).includes(key)) {
         if (typeof held !== "boolean") throw new Error(`config/tower.json sites.${site}.${key} must be true or false`);
         read[key as ShownOnSurface] = held;
@@ -130,7 +140,7 @@ export function readSiteDisplay(value: unknown): SiteDisplay | undefined {
         if (typeof held !== "string") throw new Error(`config/tower.json sites.${site}.${key} must be an address`);
         read[key as SiteIconKey] = held;
       } else {
-        throw new Error(`config/tower.json sites.${site}.${key} is not one of ${[...SHOWN_ON, ...SITE_ICON_KEYS, "assetType"].join(", ")}`);
+        throw new Error(`config/tower.json sites.${site}.${key} is not one of ${[...SHOWN_ON, ...SITE_ICON_KEYS, "assetType", "cover"].join(", ")}`);
       }
     }
     out[site] = read;
@@ -149,7 +159,7 @@ export interface SiteDisplayChange {
 /** One switch flipped, as `siteDisplayChange` writes it. */
 export type ShownOnChange = SiteDisplayChange;
 
-type SiteDisplayKey = ShownOnSurface | SiteIconKey | "assetType";
+type SiteDisplayKey = keyof SiteDisplayRow;
 
 /**
  * Set or clear one key of one site, guarded by the map as the page read it. A

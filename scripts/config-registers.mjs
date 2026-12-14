@@ -16,7 +16,7 @@
 // config/changesets/README.md.
 /** Configuration references have their own spelling rule; the portable
  * contract owns the stricter creation vocabulary. */
-import { ADSENSE_SITE_PATTERN, ASSET_ID_MAX, ASSET_ID_RE, ASSET_STATUSES, ASSET_TYPES, CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE, DISPLAY_NAME_MAX, DOMAIN_RE, POSTHOG_HOSTS, POSTHOG_PROJECT_ID_SOURCE, posthogFunnelsRefusal, } from '../packages/contract/src/configuration.mjs';
+import { ADSENSE_SITE_PATTERN, ASSET_ID_MAX, ASSET_ID_RE, ASSET_STATUSES, ASSET_TYPES, CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE, DISPLAY_NAME_MAX, DOMAIN_RE, POSTHOG_HOSTS, POSTHOG_PROJECT_ID_SOURCE, SITE_COVER_PATTERN, posthogFunnelsRefusal, } from '../packages/contract/src/configuration.mjs';
 export { ASSET_ID_SOURCE };
 import { PRODUCT_USE_GROUPS, PRODUCT_USE_EVENT_MAX_LENGTH, PRODUCT_USE_LABEL_MAX_LENGTH, PRODUCT_USE_EVENT_PATTERN, } from '../packages/contract/src/product-use.mjs';
 /** The token that marks the per-asset hole in a container pointer. A register
@@ -770,7 +770,7 @@ export const CONFIG_REGISTERS = {
         keyField: null,
         addableContainer: true,
         label: 'Where each asset shows',
-        describe: 'where one asset shows and the icons it uses',
+        describe: 'where one asset shows and the cover and icons it uses',
         owner: 'config/tower.README.md',
         surface: "Portfolio → Arrange, Settings → Assets, and the asset's Settings tab (Identity, Where it shows)",
         fields: [
@@ -799,6 +799,14 @@ export const CONFIG_REGISTERS = {
                 type: 'boolean',
                 required: false,
                 describe: 'the asset’s Work widget in the TV Portfolio',
+            },
+            {
+                name: 'cover',
+                label: 'Cover',
+                type: 'string',
+                required: false,
+                pattern: SITE_COVER_PATTERN,
+                describe: 'pattern or a saved image’s lowercase SHA-256 digest. Omit to follow the website image',
             },
             // The same ceiling the store keeps on a read icon address (migration 0017).
             {

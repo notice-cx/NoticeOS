@@ -1553,9 +1553,17 @@ history as a manual run.
 
 **The request:** one GET of `https://<domain>/`, and of `https://www.<domain>/`
 when the bare host returns no response or a 404, as
-`NoticeOS-Icons/1.0 (+https://www.notice.cx; site icon read)`. Redirects are
-followed by the lane, at most five; no cookie is sent; the whole read stops
-after 10 seconds; the body is read only to the end of its head, at most 256 KB.
+`NoticeOS-Icons/1.0 (+https://www.notice.cx; asset icon read)`. Redirects are
+followed up to five times. Each home page request has a 10-second timeout,
+sends no cookies and reads through the end of the head or 256 KB.
+
+When the head declares an eligible `og:image`, one additional HTTPS GET has a
+five-second timeout and follows no redirects. Only the product domain and
+its `www` counterpart qualify, subject to the workspace’s allowed origins.
+Notice checks the file format, dimensions and 1 MiB limit before saving
+a preview in `asset_icons.detail`. Identical reads reference the saved
+image by digest within that workspace, product and domain. Temporary
+image failures keep the previous reference. A removed preview clears it.
 
 **What it keeps:** the head's `<link>` tags whose `rel` holds `icon` (which
 includes `shortcut icon`), `apple-touch-icon` or `apple-touch-icon-precomposed`.

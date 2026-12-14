@@ -13,7 +13,7 @@ const WALL_KEY = ["wall"] as const;
  * landed, for an id the read does not carry, and outside a query client (the
  * component gallery, a unit test).
  */
-export function useCachedSite() {
+function useCachedWall<T>(select: (wall: WallPayload | undefined) => T) {
   const client = useContext(QueryClientContext);
   const subscribe = useCallback(
     (changed: () => void) =>
@@ -24,7 +24,19 @@ export function useCachedSite() {
         : () => {},
     [client],
   );
-  const cards = useSyncExternalStore(subscribe, () => client?.getQueryData<WallPayload>(WALL_KEY)?.assets);
+  return useSyncExternalStore(subscribe, () => select(client?.getQueryData<WallPayload>(WALL_KEY)));
+}
+
+export function useCachedCover(id: string) {
+  return useCachedWall(wall => {
+    const choice = wall?.dashboard?.sites?.[id]?.cover;
+    if (choice === "pattern") return undefined;
+    return choice ?? wall?.assets?.find(asset => asset.id === id)?.icons?.cover;
+  });
+}
+
+export function useCachedSite() {
+  const cards = useCachedWall(wall => wall?.assets);
   return useCallback(
     // A payload held from an older shape may carry no site list.
     (site: string) => (Array.isArray(cards) ? cards.find((card) => card.id === site) ?? null : null),

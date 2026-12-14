@@ -1,4 +1,4 @@
-import { useCanEditWorkspace, useOwnerMutation, useTowerApi } from "@/lib/browser-context";
+import { useCanEditWorkspace, useDemoReadonly, useOwnerMutation, useTowerApi } from "@/lib/browser-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import type {
@@ -17,6 +17,7 @@ import {
   type SiteIconScheme,
 } from "@shared/site-display";
 import { StateChip, type StateTone } from "@/components/StateChip";
+import { productIllustration, useCoverImage } from "@/components/ProductCover";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -29,9 +30,7 @@ import { cn } from "@/lib/utils";
 /** What the newest read of the home page found, in the card's words. */
 type ReadStatus = "read" | "no-icon" | "unreachable" | "never";
 
-const READ_STATUS: Readonly<Record<ReadStatus, { label: string; tone: StateTone }>> = {
-  read: { label: "Icons declared", tone: "neutral" },
-  "no-icon": { label: "Nothing declared", tone: "na" },
+const READ_STATUS: Partial<Record<ReadStatus, { label: string; tone: StateTone }>> = {
   unreachable: { label: "Page unreachable", tone: "caution" },
   never: { label: "Not read yet", tone: "na" },
 };
@@ -86,6 +85,7 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
   const { data } = useWall();
   const { writable } = useConfigWritable();
   const canEdit = useCanEditWorkspace();
+  const demo = useDemoReadonly();
   const { readSiteIcons } = useTowerApi();
   const cache = useQueryClient();
   const save = useStructuralSave();
@@ -103,15 +103,19 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
     onSuccess: (result: SiteIconsReadResult) => {
       setAnswer(result);
       void cache.invalidateQueries({ queryKey: ["wall"] });
+      if (result.ok) void cache.invalidateQueries({ queryKey: ["product-cover", assetId] });
     },
   });
 
   if (data === undefined) return null;
   // `?? []`: a poll held from a restart, or a fixture built for another slice,
   // may carry no site list, and a card that threw would take the tab with it.
-  const card = readStateOf((data.assets ?? []).find((site) => site.id === assetId)?.icons);
+  const icons = (data.assets ?? []).find((site) => site.id === assetId)?.icons;
+  const card = readStateOf(icons);
   const shown = pressedState(card, answer) ?? card;
-  if (!canEdit && shown.status === "never" && !SCHEMES.some(scheme => set[scheme])) return null;
+  const cover = display?.[assetId]?.cover ?? null;
+  const showCover = !demo && !productIllustration(assetId) && (canEdit || !!icons?.cover || cover !== null);
+  if (!showCover && !canEdit && shown.status === "never" && !SCHEMES.some(scheme => set[scheme])) return null;
   const status = READ_STATUS[shown.status];
   const register = configRegister("site-display");
 
@@ -131,9 +135,9 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
 
   return (
     <div className="flex flex-col gap-1 pt-3" data-site-icons={assetId}>
-      <SectionLabel title="Icons" />
+      <SectionLabel title={showCover ? "Cover and icons" : "Icons"} />
       <div className="flex flex-wrap items-center gap-2 py-1" data-site-icons-read>
-        <StateChip tone={status.tone} label={status.label} subject={`icons:${assetId}`} />
+        {status && <StateChip tone={status.tone} label={status.label} subject={`icons:${assetId}`} />}
         {shown.at !== null ? (
           <span className="text-xs tabular-nums text-muted-foreground" data-site-icons-read-at>
             Read {formatAge(ageMs(nowMs, shown.at))} ago
@@ -154,6 +158,13 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
         </Button>}
         <ReadAnswer assetId={assetId} answer={answer} failed={readAgain.isError} />
       </div>
+      {showCover && <CoverSetting key={JSON.stringify([assetId, shown.at, icons?.cover])} assetId={assetId} latest={icons?.cover} choice={cover}
+        editable={canEdit && writable && !data.dashboard?.refused?.sites}
+        onSave={value => save({
+          ...siteDisplayChange(display, assetId, "cover", value),
+          label: `Cover for ${siteName}`,
+          slug: changesetSlug(assetId, "cover"),
+        })} />}
       <div>
         {SCHEMES.map((scheme) => {
           const setHere = scheme in asked ? (asked[scheme] ?? null) : (set[scheme] ?? null);
@@ -174,6 +185,51 @@ export function SiteIconsSection({ assetId, siteName, nowMs }: { assetId: string
       </div>
     </div>
   );
+}
+
+/** A website can publish a new preview while the owner keeps an older cover. */
+function CoverSetting({ assetId, latest, choice, editable, onSave }: {
+  assetId: string;
+  latest: string | undefined;
+  choice: string | null;
+  editable: boolean;
+  onSave: (value: string | null) => Promise<boolean>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const preview = useCoverImage(assetId, latest);
+  const pinned = choice && choice !== "pattern" ? choice : null;
+  const saved = useCoverImage(assetId, pinned ?? undefined);
+  const changed = !!pinned && !!latest && pinned !== latest;
+  const status = latest && preview === null ? "The website preview couldn’t load."
+    : pinned && saved === null ? "The saved cover couldn’t load. A pattern is shown instead."
+    : changed ? "The website has a new preview. Your saved cover is still in use."
+    : pinned ? "Your saved cover stays in place when the website changes."
+    : choice === "pattern" ? "The cover uses a pattern."
+    : latest ? "The cover follows the website’s preview."
+    : "No website preview is available yet.";
+
+  async function choose(value: string | null) {
+    if (!editable || saving || choice === value) return;
+    setSaving(true);
+    try { await onSave(value); } finally { setSaving(false); }
+  }
+  return <div className="flex flex-wrap items-center gap-3 border-b border-border py-3">
+    {choice && latest !== choice && preview && <img src={preview} alt="Website preview"
+      className="w-56 max-w-full rounded-control" />}
+    <div className="min-w-0 flex-[1_1_15rem]">
+      <p className="text-sm text-secondary-foreground">{status}</p>
+      {editable && <div className="mt-2 flex flex-wrap gap-2">
+        {latest && latest !== choice && preview !== null &&
+          <Button type="button" size="sm" variant="outline" disabled={saving || !preview} onClick={() => void choose(latest)}>
+            {changed ? "Keep new image" : "Keep this image"}
+          </Button>}
+        {choice !== null && <Button type="button" size="sm" variant="outline" disabled={saving}
+          onClick={() => void choose(null)}>Follow website</Button>}
+        {choice !== "pattern" && <Button type="button" size="sm" variant="outline" disabled={saving}
+          onClick={() => void choose("pattern")}>Use pattern</Button>}
+      </div>}
+    </div>
+  </div>;
 }
 
 /** How a press ended when it stored no read, in one line beside Read again. */
