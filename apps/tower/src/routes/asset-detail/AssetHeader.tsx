@@ -7,6 +7,7 @@ import { CADENCE_HOURS } from "@shared/wall";
 import { AgeBadge, NoNightlyReport } from "@/components/AgeBadge";
 import { DataSourceIcons } from "@/components/DataSourceIcons";
 import { PageHeader } from "@/components/PageHeader";
+import { ProductCover } from "@/components/ProductCover";
 import { useConnections } from "@/hooks/useConnections";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
 import { useSiteIcons } from "@/hooks/useSiteIcons";
@@ -50,19 +51,14 @@ export function Header({
   const iconsOf = useSiteIcons();
   // The identity row is the heading: the page header renders it inside its
   // `h1` rather than repeating the name above a separate identity strip.
-  return (
+  const header = (
     <PageHeader
+      className="min-w-0 justify-center gap-3 p-4 [overflow-wrap:anywhere] @3xl/product:p-6"
       breadcrumb={[{ label: "Portfolio", to: "/assets" }]}
       documentTitle={asset.displayName}
       title={
         <>
-          <PropertyFavicon
-            domain={asset.domain || asset.id}
-            icons={iconsOf(asset.id)}
-            displayName={asset.displayName}
-            className="size-7"
-          />
-          {asset.displayName}
+          <span className="min-w-0 text-2xl tracking-tight">{asset.displayName}</span>
           {/* The verdict: one word from the one derivation Home's sites strip
               reads (`siteHealth`); its hover keeps the count. */}
           <StateChip
@@ -127,4 +123,17 @@ export function Header({
       }
     />
   );
+  return <div className="@container/product">
+    <div className="grid overflow-hidden rounded-2xl border border-border bg-card @3xl/product:grid-cols-[24%_minmax(0,1fr)]">
+      <ProductCover id={asset.id} name={asset.displayName} className="h-20 @sm/product:h-28 @3xl/product:h-auto">
+        <PropertyFavicon
+          domain={asset.domain || asset.id}
+          icons={iconsOf(asset.id)}
+          displayName={asset.displayName}
+          className="relative size-14 rounded-xl bg-card text-3xl shadow-raise"
+        />
+      </ProductCover>
+      {header}
+    </div>
+  </div>;
 }

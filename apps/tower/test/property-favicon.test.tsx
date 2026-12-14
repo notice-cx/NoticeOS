@@ -2,6 +2,7 @@ import { act, fireEvent, render, waitFor } from "./render";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SiteIcons } from "@noticeos/contract/site-icons";
 import { PropertyFavicon, propertyIconSources } from "@/components/PropertyFavicon";
+import { ProductCover } from "@/components/ProductCover";
 
 const LIGHT = "https://www.example.com/brand/icon-32.png";
 const DARK = "https://www.example.com/brand/icon-32-dark.png";
@@ -20,6 +21,21 @@ function initial(container: HTMLElement): string | null {
 }
 
 afterEach(() => document.documentElement.classList.remove("light"));
+
+describe("Product identity", () => {
+  it.each(["pinwell.example", "trailnotes.example"])("keeps the cover and icon local to %s", (id) => {
+    const { container, rerender } = render(<>
+      <ProductCover id={id} name="Library" />
+      <PropertyFavicon domain={id} displayName="Library" />
+    </>);
+    const src = drawn(container)?.getAttribute("src");
+    expect(src).toMatch(/^\/(?!\/)/);
+    expect(container.querySelector("[data-product-cover] img")).toHaveAttribute("src", src);
+    rerender(<ProductCover id="unrelated.example" name="Pinwell" />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[data-initial]")).toHaveAttribute("data-initial", "P");
+  });
+});
 
 describe("PropertyFavicon draws the icon an asset declares for the surface", () => {
   it("draws the dark icon on a dark surface when the asset declares both", () => {

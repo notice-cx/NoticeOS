@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { SiteIcons } from "@noticeos/contract/site-icons";
 import { useAppliedTheme, type Theme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
+import { productIllustration } from "@/components/ProductCover";
 
 export interface PropertyFaviconProps {
   domain: string;
@@ -36,7 +37,8 @@ export function PropertyFavicon({
 }: PropertyFaviconProps) {
   const demoReadonly = useDemoReadonly();
   const applied = useAppliedTheme();
-  const sources = demoReadonly
+  const cover = productIllustration(domain);
+  const sources = cover ? [cover] : demoReadonly
     ? [demoFaviconUrl(domain)]
     : propertyIconSources(domain, icons, scheme ?? applied);
   const chain = sources.join(" ");
@@ -72,7 +74,7 @@ export function PropertyFavicon({
           src={src}
           alt=""
           aria-hidden
-          className={cn("size-full object-contain [grid-area:1/1]", loaded ? null : "opacity-0")}
+          className={cn("size-full [grid-area:1/1]", cover ? "rounded-[22%] object-cover" : "object-contain", !loaded && "opacity-0")}
           decoding="async"
           loading="lazy"
           referrerPolicy="no-referrer"

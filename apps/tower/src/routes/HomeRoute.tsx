@@ -285,7 +285,7 @@ function Sites({ assets, issues, money, nowMs }: { assets: readonly AssetCard[];
     return {
       id: asset.id,
       name: asset.displayName,
-      icon: <PropertyFavicon domain={asset.id} icons={asset.icons} displayName={asset.displayName} />,
+      icon: <PropertyFavicon domain={asset.id} icons={asset.icons} displayName={asset.displayName} className="size-9 text-sm" />,
       to: sitePath(asset),
       health: { word: health.word, tone: health.key === "off-track" ? "error" : health.key === "at-risk" ? "warn" : "quiet" },
       people: asset.activeUsers.series,

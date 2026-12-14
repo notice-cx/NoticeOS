@@ -7,6 +7,7 @@ import { isAmber } from "@shared/freshness";
 import { WORK_POLL_CADENCE_HOURS, type WorkItem, type WorkPayload } from "@shared/work";
 import type { WallIssue } from "@/lib/wall-issues";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ProductCover } from "@/components/ProductCover";
 
 export interface WaitingRow {
   item: WorkItem;
@@ -31,6 +32,7 @@ interface FocusProps {
 
 interface Focus {
   label: string;
+  asset?: string;
   title: string;
   detail?: string | null;
   to: string | null;
@@ -46,7 +48,8 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusPro
   const urgent = issues.find(issue => issue.severity === "error");
   const warning = issues.find(issue => issue.severity === "warn");
   const issue = (problem: WallIssue) => ({
-    label: problem.site, title: problem.line, to: destination(problem),
+    label: problem.site, asset: problem.assets.length === 1 ? problem.assets[0] : undefined,
+    title: problem.line, to: destination(problem),
     action: "Review problem", urgent: problem.severity === "error",
     detail: problem.conditions.includes("rollback-failure")
       ? "Recovery failed. Check the affected product before making another change." : null,
@@ -70,7 +73,7 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusPro
       other.asset === asset && other.item.id !== item.id && other.item.parent === item.parent) : [];
     const gate = item.issueType === "gate";
     return {
-      label: project, title: item.choices?.question || item.title,
+      label: project, asset, title: item.choices?.question || item.title,
       detail: suggestion?.label, evidence: suggestion?.detail, related,
       wait: gate ? "This change waits for your approval." : "The request stays open until you answer.",
       // A work snapshot has no proposal version. Only the task page can
@@ -100,10 +103,12 @@ export function Today(props: FocusProps) {
   const hold = focus.hold;
   const split = Boolean(hold && focus.detail);
   return <section aria-labelledby="today-title" className={cn(
-    "min-w-0 overflow-hidden rounded-2xl bg-card ring-1 ring-inset [overflow-wrap:anywhere]",
+    "grid min-w-0 overflow-hidden rounded-2xl bg-card ring-1 ring-inset [overflow-wrap:anywhere]",
+    focus.asset && "@3xl:grid-cols-[24%_minmax(0,1fr)]",
     focus.urgent ? "ring-error/40" : hold ? "ring-primary/25" : "ring-border",
   )}>
-    <div className={cn("grid items-center gap-5 p-5 sm:p-7", split && "@3xl:grid-cols-[1.2fr_1fr] @3xl:gap-x-9")}>
+    {focus.asset && <ProductCover id={focus.asset} name={focus.label} className="h-20 @sm:h-28 @3xl:row-span-2 @3xl:h-auto" />}
+    <div className={cn("grid min-w-0 items-center gap-5 p-5 sm:p-7", split && "@5xl:grid-cols-[1.15fr_1fr] @5xl:gap-x-7")}>
       <div className="min-w-0" aria-live="polite" aria-atomic="true">
         <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
           <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
@@ -111,13 +116,13 @@ export function Today(props: FocusProps) {
             <Icon aria-hidden className="size-3.5" />
             {focus.urgent ? "Needs attention" : hold ? "Your decision" : "Today"}
           </span>
-          <span className="min-w-0 text-muted-foreground">{focus.label}</span>
+          <span className="min-w-0 font-semibold">{focus.label}</span>
         </div>
         <h2 id="today-title" className="mt-3 max-w-3xl text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{focus.title}</h2>
         {!split && focus.detail && <p className="mt-3 max-w-2xl text-base">{focus.detail}</p>}
         {!split && focus.wait && <p className="mt-2 text-sm text-muted-foreground">{focus.wait}</p>}
       </div>
-      {split && <div className="min-w-0 rounded-xl bg-accent-soft px-4 py-4 @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:p-5">
+      {split && <div className="min-w-0 rounded-xl bg-accent-soft p-4 @5xl:col-start-2 @5xl:row-span-2 @5xl:row-start-1 @5xl:p-5">
         <p className="text-xs font-medium text-accent-text">Recommended</p>
         <p className="mt-1 text-base font-semibold">{focus.detail}</p>
         {focus.evidence && <p className="mt-2 text-sm leading-relaxed">{focus.evidence}</p>}
