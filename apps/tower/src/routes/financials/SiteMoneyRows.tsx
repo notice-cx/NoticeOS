@@ -69,7 +69,7 @@ export function SiteMoneyRows({
 
   return (
     <section aria-labelledby={id} data-money-sites="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="px-5 pt-4 pb-2" />
+      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="px-5 pt-5 pb-3 [&_h2]:text-base" />
       <div role="table" aria-labelledby={id} className="flex flex-col pb-1">
         <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 @max-lg:gap-x-2 @max-lg:px-4 text-micro font-medium text-muted-foreground", COLUMNS)}>
           <span role="columnheader">Product</span>
@@ -118,9 +118,9 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
         <Link
           to={`/assets/${encodeURIComponent(property.asset)}/financials`}
           title={property.displayName}
-          className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline max-sm:-my-3 max-sm:inline-flex max-sm:min-h-11"
+          className="flex min-w-0 items-center gap-2.5 rounded-control text-sm font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring max-sm:-my-3 max-sm:inline-flex max-sm:min-h-11"
         >
-          <PropertyFavicon className="size-6" domain={property.asset} icons={iconsOf(property.asset)} displayName={property.displayName} />
+          <PropertyFavicon className="size-9 rounded-control" domain={property.asset} icons={iconsOf(property.asset)} displayName={property.displayName} />
           <span className="min-w-0 wrap-anywhere">{property.displayName}</span>
         </Link>
       </span>
@@ -148,7 +148,7 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       <span role="cell" className="hidden text-end text-sm whitespace-nowrap tabular-nums text-muted-foreground @2xl:block">
         {formatMoney(figure.cost, figure.currency, CENTS)}
       </span>
-      <span role="cell" className={cn("hidden text-end text-sm whitespace-nowrap tabular-nums @lg:block", netClass(figure.net))}>
+      <span role="cell" className={cn("hidden text-end text-base font-semibold whitespace-nowrap tabular-nums @lg:block", netClass(figure.net))}>
         {formatSignedMoney(figure.net, figure.currency, CENTS)}
       </span>
     </div>
@@ -190,7 +190,7 @@ function Share({ name, share, index }: { name: string; share: number; index: num
         data-revenue-share={name}
         className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-viz-track"
       >
-        <span className="viz-grow-x block h-full rounded-full bg-financial-revenue/70" style={{ width: `${Math.max(2, share * 100)}%`, "--viz-i": index } as CSSProperties} />
+        <span className="viz-grow-x block h-full rounded-full bg-financial-revenue/70" style={{ width: `${Math.max(0, share * 100)}%`, "--viz-i": index } as CSSProperties} />
       </span>
       <span aria-hidden className="w-9 shrink-0 text-end text-micro tabular-nums text-muted-foreground">
         {percent}%

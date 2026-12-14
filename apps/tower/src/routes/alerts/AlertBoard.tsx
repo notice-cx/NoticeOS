@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { translateAlert } from "@shared/alert-language";
 import { siteAddress } from "@shared/first-run";
-import { ageMs, firstSeenAge, formatAge } from "@shared/freshness";
+import { ageMs } from "@shared/freshness";
 import type { AttentionItem } from "@shared/wall";
 import { ALERT_EVIDENCE_QUESTION, Recurrence, alertPopoverEvidence } from "@/components/AlertRow";
 import { AlertVerification } from "@/components/AlertVerification";
@@ -24,7 +24,7 @@ import { alertTaskHandoff, isGrouped, memberNames } from "@/lib/attention";
 import { formatInt } from "@/lib/format";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import { cn } from "@/lib/utils";
-import { AlertMark, BoardRow, ROW_GRID } from "@/routes/alerts/BoardRow";
+import { AlertMark, BoardRow, DetectedAge, ROW_GRID } from "@/routes/alerts/BoardRow";
 
 /**
  * The open alerts as one board: a section per site, worst site first, each
@@ -143,10 +143,10 @@ function SiteSection({ site, nowMs, focusId }: { site: BoardSite; nowMs: number;
     .join(" · ");
   return (
     <li className="m-0 border-t border-border/60 first:border-t-0" data-alert-site={site.key}>
-      <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2 px-5 pt-3 text-sm">
+      <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2.5 px-5 pt-4 pb-1 text-base">
         {site.asset ? (
           <>
-            <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-7" />
+            <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-8 rounded-control" />
             <Link to={sitePath(site.asset)} className="inline-flex min-w-0 items-center font-semibold wrap-anywhere text-foreground underline-offset-4 max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={site.name}>
               {site.name}
             </Link>
@@ -257,8 +257,7 @@ function OpenAlertRow({ item, nowMs, focused, quiet = false, showSite = false }:
         </>
       }
       evidence={<Reading item={item} />}
-      age={firstSeenAge(ageMs(nowMs, item.firstFiredAt))}
-      ageLabel="first detected"
+      age={ageMs(nowMs, item.firstFiredAt)}
       rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} />}
       actions={
         <>
@@ -313,12 +312,11 @@ function GroupedAlertRow({ item, nowMs, focused, quiet = false }: { item: Attent
       caption={
         <>
           <AlertVerification verification={item.verification} firstDetectedAt={item.firstFiredAt} nowMs={nowMs} interactive={false} />
-          {` · ${alert.hint ?? memberNames(item) ?? "Grouped assets"}`}
+          {` · ${alert.hint ?? memberNames(item) ?? "Grouped products"}`}
         </>
       }
       evidence={<Reading item={item} />}
-      age={firstSeenAge(ageMs(nowMs, item.firstFiredAt))}
-      ageLabel="first detected"
+      age={ageMs(nowMs, item.firstFiredAt)}
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <EvidencePopover
@@ -335,7 +333,7 @@ function GroupedAlertRow({ item, nowMs, focused, quiet = false }: { item: Attent
             <Drill interactive to={openSite(member.asset)} className="font-medium">
               {member.assetDisplayName}
             </Drill>
-            <span className="tabular-nums text-muted-foreground">First detected {formatAge(ageMs(nowMs, member.firedAt))} ago</span>
+            <span className="tabular-nums text-muted-foreground">First detected <DetectedAge ms={ageMs(nowMs, member.firedAt)} /></span>
             <AlertVerification verification={member.verification} firstDetectedAt={member.firedAt} nowMs={nowMs} />
             <FlagActions flagId={member.id} assetId={member.asset} />
           </span>

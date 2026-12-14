@@ -33,6 +33,7 @@ export function RevenueComposition({
     <section aria-labelledby={id} data-revenue-composition="" className={cn("@container flex min-w-0 flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-inset ring-border", className)}>
       <SectionLabel
         id={id}
+        className="border-b border-border pb-3 [&_h2]:text-base"
         title="By source"
         caption={<span className="tabular-nums">{formatMoney(total.revenue, total.currency, { cents: true })} in {formatPeriodMonthLong(period)}</span>}
       />
@@ -44,21 +45,17 @@ export function RevenueComposition({
           const label = stripe ? "Stripe revenue" : line.label ?? line.source ?? family;
           return (
             <li key={`${line.family}:${line.source ?? "none"}:${line.currency}`} className="flex min-w-0 flex-col gap-1.5" data-revenue-line={line.source ?? ""}>
-              <div className="flex min-w-0 items-baseline justify-between gap-3">
-                <span className="min-w-0 break-words text-sm font-medium text-foreground" title={label}>
+              <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <span className="min-w-0 text-sm font-medium wrap-anywhere text-foreground" title={label}>
                   {label}
                   {line.rows > 1 ? <span className="ms-1.5 text-xs font-normal tabular-nums text-muted-foreground">×{line.rows}</span> : null}
                 </span>
-                <span className="shrink-0 text-sm tabular-nums text-foreground">{formatMoney(line.amount, line.currency, { cents: true })}</span>
+                <span className="min-w-0 text-sm font-semibold wrap-anywhere tabular-nums text-foreground">{formatMoney(line.amount, line.currency, { cents: true })}</span>
               </div>
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span aria-hidden className="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-viz-track">
-                  {share !== null ? (
-                    <span className="viz-grow-x block h-full rounded-full bg-financial-revenue" style={{ width: `${Math.max(2, share * 100)}%`, "--viz-i": index } as CSSProperties} />
-                  ) : null}
-                </span>
-                {stripe ? null : <span className="shrink-0 text-micro whitespace-nowrap text-muted-foreground" data-revenue-family={line.family}>{family}</span>}
-              </div>
+              {stripe || label === family ? null : <span className="text-xs wrap-anywhere text-muted-foreground" data-revenue-family={line.family}>{family}</span>}
+              {share !== null && <span aria-hidden className="h-2 overflow-hidden rounded-tag bg-viz-track">
+                <span className="viz-grow-x block h-full bg-financial-revenue/85" style={{ width: `${share * 100}%`, "--viz-i": index } as CSSProperties} />
+              </span>}
             </li>
           );
         })}

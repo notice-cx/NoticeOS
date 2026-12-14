@@ -482,10 +482,8 @@ function SourceCoverage({ history }: { history: PortfolioDailyRevenue }) {
 /**
  * The month, drawn. Laid out by its own width rather than the window's: the
  * desk's sidebar or a portrait monitor leaves the page less than the
- * viewport. The month as an equation with its days, its pace and its sites
- * leads; the cost side of the equation sits beside it; then every site ranked
- * by what it earned, and the months before. Everything read one cell at a
- * time is a collapsed panel underneath.
+ * viewport. Lead with the whole month and its products, then sources and
+ * costs. The individual entries stay in collapsed panels underneath.
  */
 function Ledger({ data }: { data: FinancialsPayload }) {
   // How many sites the installation has, from the sidebar's own read already
@@ -519,43 +517,39 @@ function Ledger({ data }: { data: FinancialsPayload }) {
 
   return (
     <div className="@container flex flex-col gap-5" data-money-ledger="">
-      <div className="grid gap-5 @3xl:grid-cols-2 @6xl:grid-cols-12 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 items-start gap-5 @4xl:grid-cols-2 [&>*]:min-w-0">
         <MonthHero
           equation={equation}
           days={data.dailyRevenue ? monthDays(data.dailyRevenue) : null}
           lastMonth={lastMonthRevenue(data.months, shown.period, equation.currency)}
           pace={pace}
-          className={cn("@3xl:col-span-2", data.costLines.length > 0 ? "@6xl:col-span-8" : "@6xl:col-span-12")}
+          className="col-span-full"
         />
-        {/* A cost side with nothing behind it is a box for nothing: the
-            equation already says none was recorded. */}
-        {data.costLines.length > 0 ? (
-          <CostComposition
-            lines={data.costLines}
-            recurringCosts={data.recurringCosts}
-            period={data.period}
-            className="self-start @3xl:col-span-2 @6xl:col-span-4"
-          />
-        ) : null}
-        {/* The month's revenue by source: ads, subscriptions and the rest,
-            each under the name its source gives it. */}
-        {data.revenueLines && data.revenueLines.length > 0 ? (
-          <RevenueComposition
-            lines={data.revenueLines}
-            period={data.period}
-            className="@3xl:col-span-2 @6xl:col-span-12"
-          />
-        ) : null}
         <SiteMoneyRows
           rows={rows}
           overhead={data.overhead}
           period={data.period}
           openPeriod={openPeriod}
           sites={sites}
-          className="@3xl:col-span-2 @6xl:col-span-12"
+          className="col-span-full"
         />
+        {data.revenueLines && data.revenueLines.length > 0 ? (
+          <RevenueComposition
+            lines={data.revenueLines}
+            period={data.period}
+            className={data.costLines.length ? undefined : "col-span-full"}
+          />
+        ) : null}
+        {data.costLines.length > 0 ? (
+          <CostComposition
+            lines={data.costLines}
+            recurringCosts={data.recurringCosts}
+            period={data.period}
+            className={data.revenueLines?.length ? undefined : "col-span-full"}
+          />
+        ) : null}
         {upto.length >= 2 ? (
-          <section aria-label="Month by month" data-money-months="" className="rounded-xl bg-card px-5 pt-4 pb-3 ring-1 ring-inset ring-border @3xl:col-span-2 @6xl:col-span-12">
+          <section aria-label="Month by month" data-money-months="" className="rounded-xl bg-card px-5 pt-4 pb-3 ring-1 ring-inset ring-border col-span-full">
             <HeroChart
               title="Month by month"
               variant="bars"

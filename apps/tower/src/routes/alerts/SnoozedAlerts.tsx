@@ -1,5 +1,5 @@
 import { translateAlert } from "@shared/alert-language";
-import { ageMs, formatAge } from "@shared/freshness";
+import { ageMs } from "@shared/freshness";
 import type { SnoozedItem } from "@shared/wall";
 import { ALERT_EVIDENCE_QUESTION, alertPopoverEvidence } from "@/components/AlertRow";
 import { AlertVerification } from "@/components/AlertVerification";
@@ -60,8 +60,7 @@ export function SnoozedAlerts({ items, nowMs }: { items: readonly SnoozedItem[];
                   <SnoozeUntil until={item.snoozeUntil} nowMs={nowMs} className="flex-wrap [&>*]:whitespace-nowrap" />
                 </>
               }
-              age={formatAge(ageMs(nowMs, item.firstFiredAt))}
-              ageLabel="first detected"
+              age={ageMs(nowMs, item.firstFiredAt)}
               ageLabelAlways
               actions={<FlagActions flagId={item.id} assetId={item.asset} snoozed />}
             >

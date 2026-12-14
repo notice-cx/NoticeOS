@@ -1,3 +1,8 @@
+import { ArrowDown, Bell, BellRing } from "lucide-react";
+import { translateAlert } from "@shared/alert-language";
+import { alertVerificationLabel } from "@/components/AlertVerification";
+import { isGrouped } from "@/lib/attention";
+import { cn } from "@/lib/utils";
 import { isRetired } from "@shared/asset-setup";
 import { useEffect } from "react";
 import type {
@@ -6,7 +11,7 @@ import type {
   Severity,
   WallPayload,
 } from "@shared/wall";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ALERT_HISTORY_MAX_LIMIT,
   type AlertHistoryPageRefusal,
@@ -40,7 +45,7 @@ import { AlertDaily } from "@/routes/alerts/AlertDaily";
 import { AlertBoard } from "@/routes/alerts/AlertBoard";
 import { AlertWeek } from "@/routes/alerts/AlertWeek";
 import { SnoozedAlerts } from "@/routes/alerts/SnoozedAlerts";
-import { alertNormal } from "@/lib/alerts-board";
+import { alertBoard, alertNormal } from "@/lib/alerts-board";
 
 const SEVERITIES: { value: Severity | "all"; label: string }[] = [
   { value: "all", label: "Any severity" },
@@ -204,7 +209,8 @@ export function AlertsRoute() {
         )
       ) : (
         <>
-          <AlertsAnswer items={data.attention} settled={settled.data} settledFailed={settled.isError} nowMs={now} />
+          <AlertsAnswer items={data.attention} settled={settled.data} settledFailed={settled.isError} nowMs={now}
+            review={tab === "open" && shown.size === data.attention.length ? openHref : undefined} />
           <Tabs
             label="Alert views"
             tabs={tabs}
@@ -263,21 +269,53 @@ export function settledThisWeek(payload: AlertHistoryPayload | undefined, nowMs:
   };
 }
 
-function AlertsAnswer({ items, settled, settledFailed, nowMs }: { items: AttentionItem[]; settled: AlertHistoryPayload | undefined; settledFailed: boolean; nowMs: number }) {
+function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
+  items: AttentionItem[]; settled: AlertHistoryPayload | undefined; settledFailed: boolean; nowMs: number;
+  review?: (item: AttentionItem) => string;
+}) {
   const severity = worstSeverity(items.map((item) => item.severity));
+  const board = review ? alertBoard(items, nowMs) : null;
+  const recent = board?.sites.flatMap(site => site.items);
+  // Within one severity, lead with a measured change when we have one.
+  const priority = recent?.filter(item => item.severity === severity);
+  const first = priority?.find(item => alertNormal(item)) ?? priority?.[0] ?? board?.longStanding[0];
+  const Icon = items.length ? BellRing : Bell;
   const ages = items.map((item) => ageMs(nowMs, item.firstFiredAt)).filter((age): age is number => age !== null);
   const week = settledFailed ? null : settledThisWeek(settled, nowMs);
   const figures: AnswerFigure[] = [];
   if (ages.length > 0) figures.push({ label: "Oldest", value: firstSeenAge(Math.max(...ages)), mark: "alerts-oldest" });
   if (week) figures.push({ label: "Settled this week", value: `${formatInt(week.count)}${week.exact ? "" : "+"}`, mark: "alerts-settled" });
   return (
-    <PageAnswer
-      className="items-center [&_h2]:flex-nowrap [&_h2]:text-xl [&_dd]:text-base [&_dt]:text-xs"
-      answer={alertsLine(items)}
-      mark={severity === null ? null : <SeverityDot severity={severity} />}
-      figures={figures}
-      marks={{ "data-surface-hero": "", "data-alerts-answer": severity ?? "clear" }}
-    />
+    <section data-surface-hero="" className={cn(
+      "relative isolate flex items-center gap-6 overflow-hidden rounded-panel border border-border bg-card bg-linear-to-r to-transparent p-5 sm:p-6",
+      severity === "error" ? "from-error-soft/70 text-error" : severity === "warn" ? "from-warn-soft/70 text-warn" : "from-accent-soft/70 text-accent-text",
+    )}>
+      <div aria-hidden className="relative hidden size-24 shrink-0 place-items-center lg:grid">
+        <svg viewBox="0 0 180 180" className="absolute size-36" fill="none" stroke="currentColor">
+          {[34, 48, 63, 80].map((r, index) => <circle key={r} cx="90" cy="90" r={r} opacity={.24 - index * .05} />)}
+          <path d="M90 90 26 42 A80 80 0 0 1 74 11Z" fill="currentColor" opacity=".09" />
+          <circle cx="52" cy="61" r="4" fill="currentColor" />
+        </svg>
+        <Icon className="size-8" strokeWidth={1.7} />
+      </div>
+      <div className="min-w-0 flex-1 text-foreground">
+        <PageAnswer
+          className="items-center [&_h2]:flex-nowrap [&_dt]:text-xs"
+          answer={alertsLine(items)}
+          mark={severity === null ? null : <SeverityDot severity={severity} size="lg" className="lg:sr-only" />}
+          figures={figures}
+          marks={{ "data-alerts-answer": severity ?? "clear" }}
+        />
+        {first && review && <div className="mt-4 flex flex-wrap items-center gap-4">
+          <p className="min-w-0 flex-[1_1_22rem] text-sm wrap-anywhere">
+            <span className="font-semibold">{isGrouped(first) ? "Several products" : first.assetDisplayName}</span>
+            {` · ${translateAlert(first).headline}`}
+            <span className="ml-2 inline-block text-xs text-muted-foreground">{alertVerificationLabel(first.verification, nowMs)}</span>
+          </p>
+          <Button asChild className="h-11 px-4"><Link to={review(first)}>Review alert<ArrowDown aria-hidden /></Link></Button>
+        </div>}
+      </div>
+    </section>
   );
 }
 
@@ -406,7 +444,7 @@ function OpenView({ data, nowMs, focusId }: { data: WallPayload; nowMs: number; 
       ) : null}
       {/* A list the eye can finish: every open alert is above. */}
       {filtered.length > 0 && !filtering ? (
-        <FinishLine line="That's every open alert." age={readingAge(data.generatedAt, nowMs)} />
+        <FinishLine line="That's every open alert." className="min-h-0 flex-row flex-wrap gap-x-2 border-0 bg-transparent p-1 shadow-none ring-0 [&>span]:text-xs [&>span]:text-muted-foreground" age={readingAge(data.generatedAt, nowMs)} />
       ) : null}
       {filtered.length > 0 ? null : filtering ? (
         // A filtered blank is not an all-clear: saying "All clear" here

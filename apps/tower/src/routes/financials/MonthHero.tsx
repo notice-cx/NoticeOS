@@ -42,11 +42,11 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
       aria-labelledby={id}
       data-surface-hero=""
       data-money-answer={open ? "open" : "closed"}
-      className={cn("@container relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-panel bg-card bg-linear-to-br from-financial-revenue/5 to-transparent p-5 ring-1 ring-inset ring-border @md:p-6", className)}
+      className={cn("@container relative flex min-w-0 flex-col gap-5 overflow-hidden rounded-panel bg-card bg-linear-to-br from-financial-revenue/12 via-transparent to-financial-cost/5 p-5 ring-1 ring-inset ring-border @md:p-7", className)}
     >
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
         <div className="flex min-w-0 flex-col gap-3 @max-xl:w-full">
-          <h2 id={id} className="m-0 text-sm font-semibold">
+          <h2 id={id} className="m-0 text-base font-semibold tracking-tight">
             {formatPeriodMonthYear(equation.period)}
             {open ? " so far" : ""}
           </h2>
@@ -63,7 +63,8 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
           ) : null}
         </div>
         {days && reported >= 3 ? (
-          <div className="flex max-w-sm min-w-0 flex-[1_1_16rem] flex-col gap-1.5" data-money-days="">
+          <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-2 @4xl:max-w-md" data-money-days="">
+            <span className="text-xs font-medium text-muted-foreground">Daily revenue</span>
             <BarStrip
               data={days.days}
               partial={days.partial}
@@ -71,7 +72,7 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
               baseline={days.usualDay !== null ? { value: days.usualDay, label: `usual ${cents(days.usualDay)} a day` } : null}
               format={cents}
               ariaLabel={`Revenue a day, ${month}`}
-              className="h-20"
+              className="h-24 [&_.text-spark]:text-financial-revenue/70"
             />
             {days.short.length > 0 ? <ShortSources short={days.short} /> : null}
           </div>
@@ -97,7 +98,7 @@ export function MonthHero({ equation, days, lastMonth, pace, className }: MonthH
 
 /**
  * Revenue − cost = net. The net is the answer, so it is the largest figure;
- * revenue wears its identity ink, cost and the operators stay neutral. A cost
+ * the two inputs share their colours with their breakdowns below. A cost
  * nobody recorded is named, and the net then says it is revenue only.
  */
 export function Equation({ equation }: { equation: MonthEquation }) {
@@ -110,14 +111,14 @@ export function Equation({ equation }: { equation: MonthEquation }) {
       <Operator>−</Operator>
       <Term mark="money-cost" label="Cost">
         {equation.costRecorded ? (
-          <span className="text-figure-sm text-foreground @xl:text-figure">{formatMoney(equation.cost, currency)}</span>
+          <span className="text-figure-sm text-financial-cost @xl:text-figure">{formatMoney(equation.cost, currency)}</span>
         ) : (
           <span className="text-sm font-medium text-muted-foreground">none recorded</span>
         )}
       </Term>
       <Operator>=</Operator>
       <Term mark="money-net" label="Net">
-        <span className={cn("text-figure @xl:text-display", equation.net !== null && equation.net < 0 ? "text-muted-foreground" : "text-foreground")}>
+        <span className={cn("text-4xl font-semibold tracking-tight @xl:text-5xl", equation.net !== null && equation.net < 0 ? "text-muted-foreground" : "text-foreground")}>
           {formatSignedMoney(equation.net, currency)}
         </span>
         {equation.costRecorded ? null : <span className="ms-2 text-sm font-medium text-muted-foreground">revenue only</span>}
@@ -132,10 +133,10 @@ function Term({ mark, label, children }: { mark: string; label: string; children
       "flex min-w-0 items-center justify-between gap-2 @xl:flex-col @xl:items-start @xl:gap-1",
       mark === "money-net" && "@max-xl:mt-1.5 @max-xl:border-t @max-xl:border-border @max-xl:pt-2",
     )} {...{ [`data-${mark}`]: "" }}>
-      <dt className="text-sm font-medium text-muted-foreground @xl:text-xs">{label}</dt>
+      <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
       {/* Every figure sits in a box as tall as the net's, so the three labels
           share one line however different the figures' sizes. */}
-      <dd className="m-0 flex min-w-0 flex-wrap content-end items-baseline justify-end text-end leading-none wrap-anywhere @xl:min-h-[2.9rem] @xl:justify-start @xl:text-start">{children}</dd>
+      <dd className="m-0 flex min-w-0 flex-wrap content-end items-baseline [&>span]:min-w-0 justify-end text-end leading-none wrap-anywhere @xl:min-h-[2.9rem] @xl:justify-start @xl:text-start">{children}</dd>
     </div>
   );
 }

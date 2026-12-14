@@ -20,6 +20,10 @@ export function costSourceLabel(source: string | null, recurringCosts: readonly 
     const id = source.slice("metered:".length);
     return integrationLabel(id, id);
   }
+  if (source.startsWith("inference:")) {
+    const provider = source.slice("inference:".length);
+    return provider ? `Model usage · ${integrationLabel(provider, provider.replace(/[-_]+/gu, " "))}` : "Model usage";
+  }
   if (source === "domains") return "Domain orders";
   return source;
 }
