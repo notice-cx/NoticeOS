@@ -86,7 +86,7 @@ export function WallHealth({ assets, issues, nowMs = null, snapshot, timeZone }:
       {rows.length === 0 ? (
         <div className="flex items-center gap-3 rounded-lg bg-muted/60 px-4 py-3 text-wall-body text-muted-foreground">
           <HeartPulse className="size-6 shrink-0" aria-hidden />
-          No assets yet
+          No products yet
         </div>
       ) : (
         <div

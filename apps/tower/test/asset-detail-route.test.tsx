@@ -5038,7 +5038,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
       a.getAttribute("href"),
     );
     expect(pointers).toContain("/settings#alert-rules");
-    expect(container.textContent).toContain("All assets' rules →");
+    expect(container.textContent).toContain("Portfolio rules →");
     // One Save per editable field: display name, automation, nightly report.
     // This fixture pushes, so neither pull knob renders.
     expect(container.querySelectorAll("[data-knob-editor]")).toHaveLength(3);
@@ -5229,7 +5229,7 @@ describe("AssetDetailRoute — failed detail read", () => {
     stubFetch(404, { error: "asset_not_found" });
     const { container, findByText } = renderRoute("does.not.exist");
 
-    await findByText("No such asset");
+    await findByText("Product not found");
     expect(container.textContent).not.toContain("Couldn't load this asset");
   });
 

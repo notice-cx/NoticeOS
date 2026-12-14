@@ -541,18 +541,18 @@ describe("the command palette", () => {
     expect(document.querySelector("[data-route-loading]")).toBeNull();
     expect(document.body.innerHTML).toBe(before);
 
-    const mounted = whenMounted(() => screen.queryByRole("dialog", { name: "Search pages and assets" }));
+    const mounted = whenMounted(() => screen.queryByRole("dialog", { name: "Search pages and products" }));
     await act(async () => {
       code.release("palette");
       expect(await preloadCommandPalette()).toBe(true);
     });
     const dialog = await mounted;
-    expect(document.activeElement).toBe(within(dialog).getByPlaceholderText("Search pages and assets…"));
+    expect(document.activeElement).toBe(within(dialog).getByPlaceholderText("Search pages and products…"));
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(screen.getByRole("dialog", { name: "Search pages and assets" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Search pages and products" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -577,8 +577,8 @@ describe("the command palette", () => {
     expect(document.activeElement).toBe(link);
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Search pages and assets" });
-    const field = within(dialog).getByPlaceholderText("Search pages and assets…");
+    const dialog = await screen.findByRole("dialog", { name: "Search pages and products" });
+    const field = within(dialog).getByPlaceholderText("Search pages and products…");
     await waitFor(() => expect(document.activeElement).toBe(field));
 
     fireEvent.keyDown(window, { key: "Escape" });

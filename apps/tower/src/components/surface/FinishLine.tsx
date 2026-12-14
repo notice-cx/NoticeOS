@@ -1,4 +1,4 @@
-import { ageMs, formatAge } from "@shared/freshness";
+import { formatAge } from "@shared/freshness";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export interface FinishLineProps {
   /** The one sentence. */
   line: string;
-  /** "data as of 4m ago", "read 1m ago"; null when there is no reading age. */
+  /** "Updated 4m ago", "read 1m ago"; null when there is no reading age. */
   age?: string | null;
   /** The list was empty from the start: the line is the whole list. */
   quiet?: boolean;
@@ -32,8 +32,9 @@ export function FinishLine({ line, age, quiet = false, className, marks }: Finis
   );
 }
 
-/** "data as of 4m ago": how old the reading behind a finished list is. */
+/** A future timestamp can’t establish when a list was last updated. */
 export function readingAge(generatedAt: string | null, nowMs: number): string {
-  const age = generatedAt ? ageMs(nowMs, generatedAt) : null;
-  return `data as of ${age === null ? "unknown" : `${formatAge(age)} ago`}`;
+  const age = generatedAt ? nowMs - Date.parse(generatedAt) : NaN;
+  if (!Number.isFinite(age) || age < 0) return "Update time unknown";
+  return age < 60_000 ? "Updated just now" : `Updated ${formatAge(age)} ago`;
 }

@@ -113,14 +113,14 @@ export function CommandPalette({
 
   if (inline) {
     return (
-      <Command label="Search pages and assets" className="border border-border">
+      <Command label="Search pages and products" className="border border-border">
         {body}
       </Command>
     );
   }
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} label="Search pages and assets">
+    <CommandDialog open={open} onOpenChange={onOpenChange} label="Search pages and products">
       {body}
     </CommandDialog>
   );
@@ -198,12 +198,12 @@ function PaletteBody({
         autoFocus
         value={query}
         onValueChange={onQueryChange}
-        placeholder="Search pages and assets…"
+        placeholder="Search pages and products…"
       />
       <CommandList>
         {/* Every typed query has a task destination, force-mounted below,
             so an empty state would be untrue. */}
-        {trimmed ? null : <CommandEmpty>No page or asset matches.</CommandEmpty>}
+        {trimmed ? null : <CommandEmpty>No page or product matches.</CommandEmpty>}
 
         {recentItems.length > 0 ? (
           <CommandGroup heading="Recent">
@@ -245,7 +245,7 @@ function PaletteBody({
         </CommandGroup>
 
         {assets.length > 0 ? (
-          <CommandGroup heading="Assets">
+          <CommandGroup heading="Products">
             {assets
               .filter((asset) => !recentSet.has(assetValue(asset.id)))
               .map((asset) => (

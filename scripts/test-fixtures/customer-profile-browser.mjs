@@ -91,7 +91,7 @@ export async function useCustomerProfileBrowser({ origin, outbox, email, workspa
   await page.getByRole('link', { name: 'Back to workspace', exact: true }).click();
   await expect(page).toHaveURL(origin + '/');
   await page.keyboard.press((await page.evaluate(() => /Mac/u.test(navigator.platform))) ? 'Meta+k' : 'Control+k');
-  const search = page.getByRole('dialog', { name: 'Search pages and assets', exact: true });
+  const search = page.getByRole('dialog', { name: 'Search pages and products', exact: true });
   await search.getByRole('combobox').fill('personal details');
   await search.getByRole('option', { name: 'Profile', exact: true }).click();
   await expect(page).toHaveURL(origin + '/profile');

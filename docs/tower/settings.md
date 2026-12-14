@@ -23,7 +23,7 @@ Open **Data costs and review time** to adjust how Notice values review time or l
 
 ### Alert rules
 
-The two thresholds every asset is tested against, marked **All assets**: **Anomaly sensitivity** (lower means fewer, surer alerts) and **Longest window** (quieter metrics pool up to this many days). Beside **Longest window**, a bar shows the window as a share of four weeks, and a line shows the quietest daily average still tested. A replay over the fields shows what each value would have fired on your own data. Under them, a record shows how often each rule has been tuned.
+The **All products** label marks rules that apply across your portfolio. Lower **Anomaly sensitivity** for fewer alerts. **Longest window** sets how many days of data Notice can combine for quieter metrics. The preview shows how the proposed settings would have affected past alerts.
 
 ### Data collection
 
@@ -33,11 +33,11 @@ Under the schedules are the search panels' history window (**Each pass requests*
 
 ### TV dashboard
 
-**TV layout** with **Edit layout**, which opens the Wall editor. Under it, **Assets**: the same list as **Arrange** on the Portfolio page, every asset in your order with its grip, **Move up** and **Move down**, and its three switches, **Home and Portfolio**, **TV** and **Work in TV Portfolio** (see [Where each asset shows](/tower/sites#where-each-asset-shows)). Each move and each switch saves at once with **Undo**. Then the countdown the top strip can show, with **Set a countdown** or its three fields.
+Select **Edit layout** to open the Wall editor. **Products** lists the same products as **Arrange** in Portfolio. Reorder them or change where they appear with the [display switches](/tower/sites#where-each-asset-shows). Changes save immediately and include **Undo**.
 
 ### Ownership
 
-**Legal entities**: one row per entity that owns assets (slug, name, form, jurisdiction), edited in place. **Assets by owner** lists what each entity owns. An asset's owner is changed on its own Settings tab, in **Identity**.
+**Legal entities** lists each owner and its legal details. **Products by owner** shows what each one owns. To change a product’s owner, open that product’s **Settings** tab and choose **Identity**.
 
 ### Task projects
 

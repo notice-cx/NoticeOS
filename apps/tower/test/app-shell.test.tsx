@@ -23,7 +23,7 @@ vi.mock("@/components/CommandPalette", async () => {
   await paletteLoad.pending;
   return {
     CommandPalette: ({ open }: { open: boolean }) => open
-      ? <div role="dialog" aria-label="Search pages and assets" /> : null,
+      ? <div role="dialog" aria-label="Search pages and products" /> : null,
   };
 });
 
@@ -494,7 +494,7 @@ describe("the small-screen drawer", () => {
         paletteLoad.finish();
         await import("@/components/CommandPalette");
       });
-      expect(screen.queryByRole("dialog", { name: "Search pages and assets" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "Search pages and products" })).toBeNull();
       expect(main.closest("[inert]")).not.toBeNull();
 
       fireEvent.keyDown(window, { key: "Escape" });

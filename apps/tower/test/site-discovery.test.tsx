@@ -465,10 +465,10 @@ describe("the picker", () => {
     renderPicker();
     const rows = screen.getAllByRole("listitem").filter((item) => item.hasAttribute("data-site-row"));
     expect(rows.map((row) => row.getAttribute("data-site-row"))).toEqual(["journey.example", "mapped.example", "second.example", "declined.example"]);
-    expect(within(rows[2]!).getByRole("combobox", { name: "Asset for Second" })).toBeTruthy();
+    expect(within(rows[2]!).getByRole("combobox", { name: "Data source for Second" })).toBeTruthy();
     expect(within(rows[3]!).getByText("Not using")).toBeTruthy();
     expect(screen.getByText("https://blog.journey.example/")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 2 assets");
+    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 2 products");
   });
 
   it("preserves explicit choices and reasons, but refreshes untouched suggestions and Start guards", async () => {
@@ -481,7 +481,7 @@ describe("the picker", () => {
     fireEvent.click(within(journey()).getByRole("checkbox"));
     fireEvent.click(within(journey()).getByRole("button", { name: "Replaced by another tool" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Mapped/ }));
-    const mapping = screen.getByRole("combobox", { name: "Asset for Second" });
+    const mapping = screen.getByRole("combobox", { name: "Data source for Second" });
     fireEvent.change(mapping, { target: { value: "https://shop.example/" } });
     mapping.focus();
     const refreshed: SitesPayload = {
@@ -522,12 +522,12 @@ describe("the picker", () => {
       <MemoryRouter><SitePicker provider={BING} payload={payload} onStart={onStart} onClose={() => {}} /></MemoryRouter>
     );
     const view = render(panel(PAYLOAD));
-    fireEvent.change(screen.getByRole("combobox", { name: "Asset for Second" }), { target: { value: "https://shop.example/" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Data source for Second" }), { target: { value: "https://shop.example/" } });
     view.rerender(panel({
       ...PAYLOAD,
       discovery: account([bingSite("https://journey.example/"), bingSite("https://shop.example/"), bingSite("https://second.example/")]),
     }));
-    expect(screen.getByRole("combobox", { name: "Asset for Second" })).toHaveValue("https://shop.example/");
+    expect(screen.getByRole("combobox", { name: "Data source for Second" })).toHaveValue("https://shop.example/");
     expect(screen.getByRole("checkbox", { name: /Second/ })).toBeChecked();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start collecting/ })); });
     expect(onStart).toHaveBeenCalledWith({
@@ -543,13 +543,13 @@ describe("the picker", () => {
     const view = render(panel(PAYLOAD));
     fireEvent.click(screen.getByRole("checkbox", { name: /Journey/ }));
     fireEvent.click(screen.getByRole("button", { name: "Replaced by another tool" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Asset for Second" }), { target: { value: "https://shop.example/" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Data source for Second" }), { target: { value: "https://shop.example/" } });
     view.rerender(panel({ ...PAYLOAD, discovery: { ok: false, provider: "bing-webmaster", checkedAt: AT, reason: "refused" } }));
     expect(screen.queryByRole("button", { name: /Start collecting/ })).toBeNull();
     view.rerender(panel(PAYLOAD, true));
     expect(screen.queryByRole("button", { name: /Start collecting/ })).toBeNull();
     view.rerender(panel({ ...PAYLOAD }));
-    expect(screen.getByRole("combobox", { name: "Asset for Second" })).toHaveValue("https://shop.example/");
+    expect(screen.getByRole("combobox", { name: "Data source for Second" })).toHaveValue("https://shop.example/");
     expect(screen.getByRole("checkbox", { name: /Journey/ })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Replaced by another tool" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -560,7 +560,7 @@ describe("the picker", () => {
       <MemoryRouter><SitePicker provider={BING} payload={payload} onStart={onStart} onClose={() => {}} /></MemoryRouter>
     );
     const view = render(panel(PAYLOAD));
-    fireEvent.change(screen.getByRole("combobox", { name: "Asset for Second" }), { target: { value: "https://shop.example/" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Data source for Second" }), { target: { value: "https://shop.example/" } });
     view.rerender(panel({
       ...PAYLOAD,
       discovery: account([
@@ -597,12 +597,12 @@ describe("the picker", () => {
     );
     const view = render(panel());
     fireEvent.click(screen.getByRole("checkbox", { name: /Journey/ }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Asset for Second" }), { target: { value: "https://shop.example/" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Data source for Second" }), { target: { value: "https://shop.example/" } });
     view.rerender(panel(integrationProvider("mediavine")!, MEDIAVINE_PAYLOAD));
     expect(screen.getByRole("checkbox", { name: /Journey/ })).toBeChecked();
     view.rerender(panel());
     expect(screen.getByRole("checkbox", { name: /Journey/ })).toBeChecked();
-    expect(screen.getByRole("combobox", { name: "Asset for Second" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Data source for Second" })).toHaveValue("");
     fireEvent.click(screen.getByRole("checkbox", { name: /Journey/ }));
     view.unmount();
     render(panel());
@@ -620,7 +620,7 @@ describe("the picker", () => {
   it("starts with the ticked rows, then shows each one's status from the connection model", async () => {
     const { onStart } = renderPicker({ siteStatus: (id) => (id === "journey.example" ? { kind: "working", site: null } : null) });
     fireEvent.click(screen.getByRole("checkbox", { name: /Mapped/ }));
-    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 asset");
+    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 product");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start collecting/ })); });
     expect(onStart).toHaveBeenCalledWith({ ops: [laneFieldOp("journey.example", "bing-webmaster", "siteUrl", null, "https://journey.example/")], assets: ["journey.example"], declined: [] });
     const started = document.querySelector('[data-sites-phase="started"]')!;
@@ -636,13 +636,13 @@ describe("the picker", () => {
     expect(within(row()).getByText("Still collected")).toBeTruthy();
     const chips = within(row()).getByRole("group", { name: "Why not use Journey?" });
     expect(within(chips).queryAllByRole("button", { pressed: true })).toHaveLength(0);
-    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 asset");
+    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 product");
 
     fireEvent.click(within(chips).getByRole("button", { name: "Not relevant for this asset" }));
     expect(row().dataset.siteDecision).toBe("not-using");
     expect(within(row()).getByText("Not using")).toBeTruthy();
     expect(within(row()).queryByText("Still collected")).toBeNull();
-    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 asset · 1 not using");
+    expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 product · 1 not using");
 
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start collecting/ })); });
     expect(onStart).toHaveBeenCalledWith({
@@ -682,7 +682,7 @@ describe("the picker", () => {
     );
     const untouched = render(panel(undefined));
     untouched.rerender(panel(PAYLOAD));
-    expect(document.activeElement?.textContent).toBe("Start collecting · 2 assets");
+    expect(document.activeElement?.textContent).toBe("Start collecting · 2 products");
     untouched.unmount();
 
     // Tabbed to Replace while the list loaded: the list arriving leaves focus
@@ -734,7 +734,7 @@ describe("the picker", () => {
     expect(document.querySelector("[data-spend-week]")?.textContent).toBe("≈ $0.45");
     expect(document.querySelector("[data-spend-month]")?.textContent).toBe("$3.10 of $25");
     expect(document.querySelector("[data-spend-preview]")).toHaveTextContent(/Held pending price\s*\$0\.25\s*Available\s*\$21\.65/u);
-    expect(screen.getByRole("button", { name: /Start weekly reports/ }).textContent).toBe("Start weekly reports · 1 asset");
+    expect(screen.getByRole("button", { name: /Start weekly reports/ }).textContent).toBe("Start weekly reports · 1 product");
   });
 
   it("keeps billing an unticked DataForSEO asset in the weekly figure until it is declined", () => {
@@ -759,7 +759,7 @@ describe("the picker", () => {
     expect(within(second).getByText("Still collected")).toBeTruthy();
     fireEvent.click(within(second).getByRole("button", { name: "Don't use this product" }));
     expect(document.querySelector("[data-spend-week]")?.textContent).toBe("≈ $0.50");
-    expect(screen.getByRole("button", { name: /Start weekly reports/ }).textContent).toBe("Start weekly reports · 1 asset · 1 not using");
+    expect(screen.getByRole("button", { name: /Start weekly reports/ }).textContent).toBe("Start weekly reports · 1 product · 1 not using");
   });
 });
 
@@ -960,7 +960,7 @@ describe("Google's two kinds of asset on one row", () => {
       const grant = grants()[0]!;
       expect(grant.getAttribute("data-site-grant")).toBe("gsc");
       expect(grant.textContent).toContain(SERVICE_ACCOUNT.account);
-      const list = screen.getByRole("list", { name: "Assets" });
+      const list = screen.getByRole("list", { name: "Products" });
       expect(list.contains(grant)).toBe(false);
       expect(list.compareDocumentPosition(grant) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(grant.parentElement!.contains(screen.getByRole("button", { name: "Read again" }))).toBe(true);

@@ -34,7 +34,7 @@ export function useSiteMove(): {
       busy.current = true;
       try {
         const result = await mutateAsync({ asset, to, expectRevision });
-        toast.success(expectRevision ? "Asset order restored" : "Asset order saved", {
+        toast.success(expectRevision ? "Product order restored" : "Product order saved", {
           ...(expectRevision === undefined && result.undoTo !== null
             ? { action: { label: "Undo", onClick: () => { void save(asset, result.undoTo!, result.revision); } } }
             : {}),

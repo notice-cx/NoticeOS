@@ -510,7 +510,7 @@ describe("what state a credential is in", () => {
       ]),
     );
     const served = document.querySelector("[data-served-assets]");
-    expect(served).toHaveTextContent("Used by 2 assets");
+    expect(served).toHaveTextContent("Used by 2 products");
     expect(
       within(served as HTMLElement).getByRole("link", { name: /meadow\.example/ }),
     ).toHaveAttribute("href", "/assets/meadow.example/sources");
@@ -556,7 +556,7 @@ describe("what state a credential is in", () => {
       },
     });
     const note = document.querySelector('[data-property-map="retired"]');
-    expect(note).toHaveTextContent("All Google data sources are mapped on their assets");
+    expect(note).toHaveTextContent("Each Google data source is linked to a product");
     expect(document.querySelector('[data-property-map="needed"]')).toBeNull();
   });
 
@@ -858,7 +858,7 @@ describe("a per-asset credential says which assets it actually covers", () => {
       ],
     });
     const list = document.querySelector("[data-served-assets]");
-    expect(list).toHaveTextContent("2 of 3 assets have a key");
+    expect(list).toHaveTextContent("2 of 3 products have a key");
     expect(document.querySelector('[data-served-asset="meadow.example"]')).toHaveAttribute(
       "data-asset-key",
       "set",
@@ -1025,11 +1025,11 @@ describe("the connect form is generated from the field schema", () => {
   it("opens scope help without opening a form, testing, saving or disconnecting", () => {
     renderCard(status("dataforseo", DATAFORSEO_FIELDS, { source: "store" }));
     expect(screen.getByText("Shared account")).toBeVisible();
-    expect(screen.queryByText("One account covers every asset.")).toBeNull();
+    expect(screen.queryByText("One account covers every product.")).toBeNull();
     const help = screen.getByRole("button", { name: "About dataforseo account scope" });
     expect(help.parentElement?.closest("button, a, label")).toBeNull();
     fireEvent.click(help);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("One account covers every asset.");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("One account covers every product.");
     expect(document.querySelector("[data-connect-form]")).toBeNull();
     expect(api.save).not.toHaveBeenCalled();
     expect(api.test).not.toHaveBeenCalled();
@@ -1345,7 +1345,7 @@ describe("disconnecting", () => {
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
 
     const confirm = screen.getByRole("group", { name: "Disconnect dataforseo" });
-    expect(within(confirm).getByRole("list", { name: "Assets that stop" })).toHaveTextContent("meadow.example");
+    expect(within(confirm).getByRole("list", { name: "Products affected" })).toHaveTextContent("meadow.example");
     expect(document.querySelector("[data-disconnect-effects]")).toHaveTextContent("Login deleted · no undo");
     expect(confirm.querySelector("input")).toBeNull();
     expect(api.remove).not.toHaveBeenCalled();
@@ -2509,9 +2509,9 @@ describe("integration discovery and guided setup", () => {
 
   it("keeps a failed connection’s evidence visible while choosing assets", () => {
     renderCard(status("dataforseo", DATAFORSEO_FIELDS, { source: "store", lastError: "The provider refused the request.", lastUsedAt: iso(HOUR), lastOkAt: null }), { guided: true });
-    fireEvent.click(screen.getByRole("button", { name: "Choose assets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
     expect(screen.getByText("The provider refused the request.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "View assets" })).toHaveAttribute("href", "/assets");
+    expect(screen.getByRole("link", { name: "View products" })).toHaveAttribute("href", "/assets");
   });
 });
 

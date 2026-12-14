@@ -45,7 +45,7 @@ The figures are counts of the code, not a grade. An asset with 2% repeated code 
 
 You need three things. Whoever runs your Notice installation has the last two.
 
-- **The asset id.** On the asset's **Settings** tab, under **Identity**, it is the **Asset id**, such as `example.com`.
+- **The asset id.** Open the product’s **Settings** tab. Under **Identity**, copy the **Product ID**, such as `example.com`.
 - **The asset's token.** Each asset has one secret that the installation checks on every report the asset sends; the nightly report and the codebase report use the same one. The installation keeps it in its bootstrap secrets as the asset's entry in `ASSET_TOKENS` ([Secrets and credentials](/operate/secrets-and-credentials)). The Tower never shows its value.
 - **For the GitHub Action only, the ingest address.** The address at which the installation receives reports, such as `https://ingest.example.com`. It is not the Tower's address. An installation that runs on one computer and is not reachable from the internet has no such address; use the local command instead.
 
@@ -271,7 +271,7 @@ The growth and hard-to-change alerts need a compatible report from 28 to 45 days
 
 ## If it didn't work
 
-- `The ingest refused the report (401)`: the token does not match the asset id. Check the `asset` value against **Asset id** on the asset's **Settings** tab, and the token with whoever runs the installation.
+- `The ingest refused the report (401)` means the token does not match the asset id. Check `asset` against **Product ID** in the product’s **Settings** tab. Confirm the token with whoever runs the installation.
 - `The ingest refused the report (422)`: the installation does not accept this report's shape, usually because it runs an older version. Whoever runs it updates it with `pnpm os:update`.
 - The workflow run succeeds but nothing arrives: one of the two secrets is missing, and the report was kept as the artifact `noticeos-codebase-report` on the run.
 - The local command stops with `The app is not running`: start the installation, then run the command again.

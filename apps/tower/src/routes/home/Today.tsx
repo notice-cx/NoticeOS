@@ -111,7 +111,7 @@ export function Today(props: FocusProps) {
     <div className={cn("grid min-w-0 items-center gap-5 p-5 sm:p-7", split && "@5xl:grid-cols-[1.15fr_1fr] @5xl:gap-x-7")}>
       <div className="min-w-0" aria-live="polite" aria-atomic="true">
         <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
-          <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs",
+          <span className={cn("inline-flex items-center gap-1.5 rounded-tag px-2 py-1 text-xs",
             focus.urgent ? "bg-error-soft text-error" : hold ? "bg-accent-soft text-accent-text" : "bg-muted text-muted-foreground")}>
             <Icon aria-hidden className="size-3.5" />
             {focus.urgent ? "Needs attention" : hold ? "Your decision" : "Today"}

@@ -14,11 +14,11 @@ export function NotFound({ id }: { id: string }) {
   return (
     <div className="grid flex-1 place-items-center">
       <div className="flex flex-col items-start gap-3">
-        <EmptyState title="No such asset" hint={<span className="font-mono">{id}</span>} />
+        <EmptyState title="Product not found" hint={<span className="font-mono">{id}</span>} />
         <Button asChild variant="outline" size="sm">
           <Link to="/assets">
             <ArrowLeft className="size-4" />
-            All assets
+            All products
           </Link>
         </Button>
       </div>

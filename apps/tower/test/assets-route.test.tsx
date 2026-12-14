@@ -7,6 +7,7 @@ import type { SiteDisplay } from "@shared/site-display";
 
 const state = vi.hoisted(() => ({
   data: null as WallPayload | null,
+  generatedAt: "2026-08-01T12:00:00.000Z",
   isPending: false,
   readOnly: null as string | null,
 }));
@@ -118,7 +119,7 @@ const ASSETS: AssetCard[] = [
 /** Only the slices `/assets` reads; every other band is another page's business. */
 function payload(assets: AssetCard[]): WallPayload {
   return {
-    generatedAt: "2026-08-01T12:00:00.000Z",
+    generatedAt: state.generatedAt,
     portfolio: { netTrendCurrency: 'USD', netTrendAllCurrency: 'USD',
       period: "2026-08",
       periodIsCurrent: true,
@@ -194,6 +195,7 @@ function pressed(group: string): string[] {
 
 afterEach(() => {
   state.data = null;
+  state.generatedAt = "2026-08-01T12:00:00.000Z";
   state.isPending = false;
   state.readOnly = null;
   window.localStorage.clear();
@@ -522,7 +524,18 @@ describe("/assets — the comparison arrives with a second site", () => {
     expect(machinery(container)).toEqual(none);
     expect(shown(container)).toEqual(["meadow.example"]);
     expect(screen.queryByText("No products match these filters")).toBeNull();
-    expect(container.querySelector("[data-assets-age]")).toHaveTextContent("updated");
+    expect(container.querySelector("[data-assets-age]")).toHaveTextContent("Updated just now");
+  });
+
+  it.each([
+    ["2026-08-01T11:59:01.000Z", "Updated just now"],
+    ["2026-08-01T11:59:00.000Z", "Updated 1m ago"],
+    ["2026-08-01T12:01:00.000Z", "Update time unknown"],
+    ["", "Update time unknown"],
+  ])("uses the report clock without treating invalid times as recent (%s)", (generatedAt, label) => {
+    state.generatedAt = generatedAt;
+    const { container } = renderAssets();
+    expect(container.querySelector("[data-assets-age]")).toHaveTextContent(label);
   });
 
   it("with two assets, compares them", () => {

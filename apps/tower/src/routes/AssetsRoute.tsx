@@ -3,7 +3,6 @@ import { ArrowDownUp, ArrowRight, Plus, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ASSET_STATUS_LABEL, assetStatusLabel } from "@shared/asset-detail";
-import { ageMs, formatAge } from "@shared/freshness";
 import { siteDisplayOf, sitesShownOn } from "@shared/site-display";
 import { sitePath } from "@shared/first-run";
 import { AddSiteButton } from "@/components/AddSite";
@@ -14,6 +13,7 @@ import { ASSETS_ROUTE, SITES_ARRANGE_PARAM } from "@/components/nav-items";
 import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/Skeleton";
 import { FilterControls, FilterFold, FilterToggle } from "@/components/surface/FilterBar";
+import { readingAge } from "@/components/surface/FinishLine";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { fieldClass, fieldIconClass } from "@/components/ui/field";
 import { useConnections } from "@/hooks/useConnections";
@@ -168,7 +168,7 @@ export function AssetsRoute() {
       }
       meta={data && all.length > 0 ? (
         <span className="text-xs text-muted-foreground" data-assets-age>
-          updated {formatAge(ageMs(now, data.generatedAt))} ago
+          {readingAge(data.generatedAt, now)}
         </span>
       ) : undefined}
     >

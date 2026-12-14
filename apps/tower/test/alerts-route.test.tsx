@@ -201,7 +201,7 @@ it("keeps the alert reading and actions available with explicit filters", () => 
   ], "/alerts?asset=meadow.example&severity=warn&kind=anomaly");
   const row = container.querySelector<HTMLElement>('[data-alert-row="1"]')!;
   fireEvent.click(row.querySelector("button[aria-expanded]")!);
-  expect(screen.getByRole("combobox", { name: "Asset" })).toHaveValue("meadow.example");
+  expect(screen.getByRole("combobox", { name: "Product" })).toHaveValue("meadow.example");
   expect(screen.getByRole("combobox", { name: "Severity" })).toHaveValue("warn");
   expect(container.querySelectorAll("[data-alert-row]")).toHaveLength(1);
   expect(row).toHaveTextContent("12");
@@ -305,7 +305,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
     // The strip stays portfolio-wide; the panel says what a filter left on screen.
     expect(answer(container)).toBe("2 open alerts, 1 error, 1 warning");
     expect(screen.getByText("1 of 2 open")).toBeInTheDocument();
-    expect(screen.getByLabelText("Asset")).toHaveValue("acorn.example");
+    expect(screen.getByLabelText("Product")).toHaveValue("acorn.example");
   });
 
   it("narrows by severity and kind from the same query string", () => {
@@ -352,7 +352,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
       alert({ id: 2, asset: "acorn.example", assetDisplayName: "Areas", message: "Clicks fell off a cliff" }),
     ]);
 
-    fireEvent.change(screen.getByLabelText("Asset"), {
+    fireEvent.change(screen.getByLabelText("Product"), {
       target: { value: "acorn.example" },
     });
 
@@ -379,7 +379,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
       }),
     ]);
 
-    fireEvent.change(screen.getByLabelText("Asset"), {
+    fireEvent.change(screen.getByLabelText("Product"), {
       target: { value: "acorn.example" },
     });
 
@@ -640,17 +640,17 @@ describe("/alerts — the portfolio's open exceptions", () => {
     const data = payload([alert()]);
     state.data = { ...data, assets: data.assets.map((row, index) => index === 0 ? { ...row, status: "retired" } : row) };
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[url]}><Routes><Route path="/alerts/:tab?" element={<AlertsRoute />} /></Routes></MemoryRouter></QueryClientProvider>);
-    expect(screen.getByLabelText("Asset")).toHaveAttribute("id", url === "/alerts/history" ? "alert-history-asset" : "alerts-asset");
-    expect(within(screen.getByLabelText("Asset")).queryByRole("option", { name: "Meadow Board" })).toBeNull();
-    expect(within(screen.getByLabelText("Asset")).getByRole("option", { name: "Areas" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Product")).toHaveAttribute("id", url === "/alerts/history" ? "alert-history-asset" : "alerts-asset");
+    expect(within(screen.getByLabelText("Product")).queryByRole("option", { name: "Meadow Board" })).toBeNull();
+    expect(within(screen.getByLabelText("Product")).getByRole("option", { name: "Areas" })).toBeInTheDocument();
   });
 
   it("offers every asset in the store as a filter, not only the ones alerting", () => {
     renderAlerts([alert()]);
 
-    const select = screen.getByLabelText("Asset");
+    const select = screen.getByLabelText("Product");
     const options = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Every asset", "Meadow Board", "Areas"]);
+    expect(options).toEqual(["All products", "Meadow Board", "Areas"]);
   });
 
   it("offers no asset filter with one asset to pick, unless a link already narrows", () => {
@@ -667,12 +667,12 @@ describe("/alerts — the portfolio's open exceptions", () => {
     };
 
     const plain = oneSite("/alerts");
-    expect(screen.queryByLabelText("Asset")).toBeNull();
-    expect(screen.queryByText("Every asset")).toBeNull();
+    expect(screen.queryByLabelText("Product")).toBeNull();
+    expect(screen.queryByText("All products")).toBeNull();
     plain.unmount();
 
     oneSite("/alerts?asset=meadow.example");
-    expect(screen.getByLabelText("Asset")).toHaveValue("meadow.example");
+    expect(screen.getByLabelText("Product")).toHaveValue("meadow.example");
   });
 
   /** The list is one board: a section per site, worst first, the week's

@@ -148,7 +148,7 @@ describe("the Data collection card under the switch", () => {
     const { card, id } = mountCard(["meadow.example"]);
     expect(id).toBe("meadow.example");
     expect(card.getByRole("button", { name: "No report" })).toHaveAttribute("aria-pressed", "true");
-    for (const gone of ["The asset sends it", "Report endpoint", "Auth source", "Schedule", "Last report"]) {
+    for (const gone of ["The product sends it", "Report endpoint", "Auth source", "Schedule", "Last report"]) {
       expect(card.queryByText(gone)).toBeNull();
     }
     expect(card.queryByText(/data-freshness/i)).toBeNull();
@@ -157,7 +157,7 @@ describe("the Data collection card under the switch", () => {
   it("restores every row on Expected, with the auth source as a pointer and a short state", () => {
     const { card } = mountCard(null);
     expect(card.getByRole("button", { name: "Expected" })).toHaveAttribute("aria-pressed", "true");
-    for (const shown of ["The asset sends it", "Report endpoint", "Auth source", "Schedule", "Last report"]) {
+    for (const shown of ["The product sends it", "Report endpoint", "Auth source", "Schedule", "Last report"]) {
       expect(card.getByText(shown)).toBeInTheDocument();
     }
     expect(card.getByText("Never shown")).toBeInTheDocument();

@@ -91,12 +91,12 @@ function modeChip(mode: "pull" | "push", assetId: string): ReactNode {
   return (
     <StateChip
       tone="neutral"
-      label={mode === "pull" ? "We fetch it" : "The asset sends it"}
+      label={mode === "pull" ? "We fetch it" : "The product sends it"}
       subject={`collection:${assetId}`}
       title={
         mode === "pull"
-          ? "The OS fetches this asset's metrics endpoint on a schedule."
-          : "This asset sends its own nightly report to the OS."
+          ? "Notice collects data from this product on a schedule."
+          : "This product sends its nightly report to Notice."
       }
     />
   );
@@ -271,7 +271,7 @@ function IdentityCard({ asset, nowMs }: { asset: AssetInfo; nowMs: number }) {
           }
         />
         <KnobRow
-          label="Asset id"
+          label="Product ID"
           value={
             <FixedValue field="asset-id">
               <span className="font-mono text-xs">{asset.id}</span>
@@ -592,14 +592,14 @@ function AlertRulesCard({ rules }: { rules: RulesInForce }) {
   return (
     <Panel
       title="Alert rules in force"
-      count={rules.hasOverride ? "per-asset override" : "no per-asset override"}
+      count={rules.hasOverride ? "Custom rules" : "Portfolio defaults"}
       // Where every site's rules change: the header's "All →" slot.
       action={
         <Link
           to="/settings#alert-rules"
           className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline max-sm:-my-2.5 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
         >
-          All assets' rules →
+          Portfolio rules →
         </Link>
       }
     >

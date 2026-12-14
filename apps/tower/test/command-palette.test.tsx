@@ -75,11 +75,11 @@ function renderShell(path = "/") {
 
 function openWithShortcut() {
   fireEvent.keyDown(window, { key: "k", metaKey: true });
-  return screen.getByRole("dialog", { name: "Search pages and assets" });
+  return screen.getByRole("dialog", { name: "Search pages and products" });
 }
 
 function paletteInput() {
-  return screen.getByPlaceholderText("Search pages and assets…");
+  return screen.getByPlaceholderText("Search pages and products…");
 }
 
 /** The rows cmdk is currently rendering, in DOM order. */
@@ -115,7 +115,7 @@ describe("opening and closing", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    expect(screen.getByRole("dialog", { name: "Search pages and assets" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Search pages and products" })).toBeInTheDocument();
   });
 
   it("ignores a bare k, so it cannot eat what the operator is typing", () => {
@@ -131,7 +131,7 @@ describe("opening and closing", () => {
     // Two sidebars are in the DOM by design (the desktop column and the
     // small-screen drawer's source).
     fireEvent.click(screen.getAllByRole("button", { name: /Search/ })[0]!);
-    expect(screen.getByRole("dialog", { name: "Search pages and assets" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Search pages and products" })).toBeInTheDocument();
   });
 
   it("closes on Escape and on the backdrop", () => {
@@ -142,7 +142,7 @@ describe("opening and closing", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 
     openWithShortcut();
-    fireEvent.click(screen.getByRole("button", { name: "Close search pages and assets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close search pages and products" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -246,7 +246,7 @@ describe("what it lists", () => {
 
     fireEvent.change(paletteInput(), { target: { value: "zzzzzzzz" } });
 
-    expect(screen.queryByText("No page or asset matches.")).toBeNull();
+    expect(screen.queryByText("No page or product matches.")).toBeNull();
     expect(screen.getByText("Search tasks for “zzzzzzzz”")).toBeInTheDocument();
   });
 });
@@ -277,7 +277,7 @@ describe("navigating", () => {
     const dialog = openWithShortcut();
 
     fireEvent.change(paletteInput(), { target: { value: "reorder" } });
-    fireEvent.click(within(dialog).getByText("Arrange the assets"));
+    fireEvent.click(within(dialog).getByText("Arrange products"));
 
     expect(screen.getByTestId("path")).toHaveTextContent("/assets");
     expect(screen.getByTestId("search")).toHaveTextContent("?arrange=1");
@@ -292,7 +292,7 @@ describe("navigating", () => {
     expect(rows()).toEqual([`Open task ${id}Enter`]);
     // A force-mounted row is the only thing left on screen, so the empty
     // state must not be here.
-    expect(screen.queryByText("No page or asset matches.")).toBeNull();
+    expect(screen.queryByText("No page or product matches.")).toBeNull();
 
     fireEvent.keyDown(paletteInput(), { key: "Enter" });
     expect(screen.getByTestId("path")).toHaveTextContent(`/tasks/${id}`);

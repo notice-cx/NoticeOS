@@ -30,7 +30,7 @@ import {
   type StartPlan,
 } from "@shared/site-discovery";
 import { marketLabel } from "@shared/site-markets";
-import { siteCount } from "@shared/site-noun";
+import { productCount } from "@shared/site-noun";
 import { DeclineReasons } from "@/components/DeclineReasons";
 import { IntegrationStateChip } from "@/components/IntegrationStateChip";
 import { Meter } from "@/components/Meter";
@@ -236,7 +236,7 @@ function SitePickerSession({
         ) : (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
-            Finding assets
+            Finding products
           </p>
         )}
         {onEditMappings && (failed || refused) ? <Button type="button" variant="outline" onClick={onEditMappings}>Edit mappings</Button> : null}
@@ -258,7 +258,7 @@ function SitePickerSession({
   const grants = listingGrants(plan, selection, discovery, onRetry ? `press ${READ_AGAIN}` : "reload this page");
   const metered = payload?.spend ?? null;
   const verb = metered ? "Start weekly reports" : savedOnly ? "Collect now" : "Start collecting";
-  const count = siteCount(confirmed.length);
+  const count = productCount(confirmed.length);
   // A press that only declines is a save, not a start; a press that does
   // both says both.
   const label = [confirmed.length > 0 || notUsing === 0 ? `${verb} · ${count}` : "Save", notUsing > 0 ? `${notUsing} not using` : null]
@@ -303,9 +303,9 @@ function SitePickerSession({
     <div className="flex flex-1 flex-col gap-4" data-site-picker={provider.id} data-sites-phase="choosing">
       {onEditMappings ? <Button type="button" variant="outline" size="sm" className="self-start" onClick={onEditMappings}>Edit mappings</Button> : null}
       {plan.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No assets yet</p>
+        <p className="text-sm text-muted-foreground">No products yet</p>
       ) : (
-        <ul aria-label="Assets" className="overflow-hidden rounded-xl border border-border">
+        <ul aria-label="Products" className="overflow-hidden rounded-xl border border-border">
           {plan.rows.map((row) => (
             <ChoiceRow
               key={row.asset.id}
@@ -341,7 +341,7 @@ function SitePickerSession({
       {others.length > 0 ? (
         <section aria-labelledby={`${provider.id}-other-sites`} className="flex flex-col gap-2">
           <h3 id={`${provider.id}-other-sites`} className="text-xs font-semibold text-muted-foreground">
-            No matching asset · <span className="tabular-nums">{others.length}</span>
+            No matching product · <span className="tabular-nums">{others.length}</span>
           </h3>
           <ul className="overflow-hidden rounded-xl border border-border">
             {others.map((site) => (
@@ -470,12 +470,12 @@ function ChoiceRow({
       {choosable.map((lane) => (
         <select
           key={lane.lane}
-          aria-label={`${LANE_PICK[lane.lane]?.pick ?? "Asset"} for ${row.asset.label}`}
+          aria-label={`${LANE_PICK[lane.lane]?.pick ?? "Data source"} for ${row.asset.label}`}
           value={selection.picks[row.asset.id]?.[lane.lane] ?? ""}
           onChange={(event) => onPick(lane, event.target.value)}
           className={cn(fieldClass, "h-11 max-w-full basis-full px-2 text-sm sm:h-9 sm:basis-auto")}
         >
-          <option value="">{LANE_PICK[lane.lane]?.pick ?? "Choose asset"}</option>
+          <option value="">{LANE_PICK[lane.lane]?.pick ?? "Choose a data source"}</option>
           {lane.choices.map((site) => (
             <option key={site.ref} value={site.ref}>
               {siteChoiceLabel(site)}

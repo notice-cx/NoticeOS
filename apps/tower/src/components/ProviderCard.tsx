@@ -37,7 +37,7 @@ import {
   type ProviderMeterReading,
 } from "@shared/integrations-page";
 import { acceptedAs, connectionFailureLabel, exactUsd, probeOutcomeLabel } from "@noticeos/contract/integrations";
-import { siteNoun } from "@shared/site-noun";
+import { productCount } from "@shared/site-noun";
 import { type EnvImportBlock } from "@shared/env-import";
 import { ageMs, formatAge } from "@shared/freshness";
 import { connectionStatus, type ConnectionStatus } from "@shared/connection-status";
@@ -125,8 +125,8 @@ export interface ProviderCardProps {
 }
 
 const SCOPE_NOTE: Record<string, string> = {
-  shared: "One account covers every asset.",
-  "per-asset": "Entered once per asset.",
+  shared: "One account covers every product.",
+  "per-asset": "Enter once for each product.",
 };
 
 /**
@@ -169,7 +169,7 @@ export function ProviderCard({
   >(connected && state !== "legacy-env" ? "verify" : "connect");
   const setupSteps = [
     { id: "connect", label: "Connect" },
-    { id: "assets", label: "Choose assets" },
+    { id: "assets", label: "Choose products" },
     { id: "verify", label: "Verify" },
     { id: "settings", label: "Settings" },
   ] as const;
@@ -207,7 +207,7 @@ export function ProviderCard({
             {provider.scope === "shared"
               ? "Shared account"
               : provider.scope === "per-asset"
-                ? "Per-asset credentials"
+                ? "Credentials for each product"
                 : provider.scope}
             <InfoTooltip label={`About ${provider.label} account scope`}>
               {SCOPE_NOTE[provider.scope] ?? provider.scope}
@@ -323,9 +323,9 @@ export function ProviderCard({
               <StateChip tone="neutral" label="Whole workspace" subject={`sites:${provider.id}`} />
             ) : (
               <>
-                <StateChip tone="na" label="No assets yet" subject="portfolio:sites" />
+                <StateChip tone="na" label="No products yet" subject="portfolio:sites" />
                 <Link to="/assets" className="inline-flex min-h-11 items-center underline underline-offset-4">
-                  View assets
+                  View products
                 </Link>
               </>
             )}
@@ -478,7 +478,7 @@ export function ProviderCard({
             className="self-start"
             onClick={() => setStep("assets")}
           >
-            Continue to assets
+            Continue to products
           </Button>
         )}
         {guided && step === "assets" && (
@@ -576,7 +576,7 @@ function ProbeResultValues({ result, children }: { result: ProbeResult; children
   const values: { key: string; label: string; mono?: boolean }[] = [];
   if (result.failure) values.push({ key: "failure", label: connectionFailureLabel(result.failure) });
   else if (result.status !== undefined) values.push({ key: "status", label: `HTTP ${result.status}` });
-  if (facts.sites !== undefined) values.push({ key: "sites", label: `${facts.sites} ${siteNoun(facts.sites)}` });
+  if (facts.sites !== undefined) values.push({ key: "sites", label: productCount(facts.sites) });
   if (facts.databases !== undefined) values.push({ key: "databases", label: `${facts.databases} ${facts.databases === 1 ? "database" : "databases"}` });
   if (facts.projects !== undefined) values.push({ key: "projects", label: `${facts.projects} ${facts.projects === 1 ? "project" : "projects"}` });
   if (facts.region !== undefined) values.push({ key: "region", label: facts.region.toUpperCase() });
@@ -949,10 +949,10 @@ function ServedAssets({
     <div className={expanded ? "space-y-3" : "flex flex-wrap items-center gap-x-3 gap-y-1"} data-served-assets>
       <span className="text-xs text-muted-foreground">
         {perAsset
-          ? `${held} of ${rows.length} ${rows.length === 1 ? "asset has" : "assets have"} a key`
+          ? `${held} of ${rows.length} ${rows.length === 1 ? "product has" : "products have"} a key`
           : rows.length === 1
             ? "Used by"
-            : `Used by ${rows.length} assets`}
+            : `Used by ${productCount(rows.length)}`}
       </span>
       <ul className={expanded ? "grid gap-2 sm:grid-cols-2" : "flex flex-wrap items-center gap-x-3 gap-y-1"}>
         {rows.map((row) => {
@@ -1197,7 +1197,7 @@ function PropertyMapNote({ map }: { map: CredentialPropertyMapUse }) {
         data-property-map="retired"
       >
         <Check className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0">All Google data sources are mapped on their assets.</span>
+        <span className="min-w-0">Each Google data source is linked to a product.</span>
       </div>
     );
   }

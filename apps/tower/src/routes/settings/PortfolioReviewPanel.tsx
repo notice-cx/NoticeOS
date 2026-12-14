@@ -53,10 +53,10 @@ export function PortfolioReviewPanel({ settings }: { settings: SettingsPayload['
     : outcome?.kind === 'refused' ? { state: 'refused', refusal: outcome.refusal } : { state: 'idle' };
   return <SettingsPanel id="portfolio-review" title="AI portfolio review" aside={!writable ? <PanelLock /> : undefined}>
     <fieldset disabled={disabled} className="space-y-3">
-      <legend className="sr-only">Assets included in portfolio review</legend>
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="radio" name={name} checked={draft === null} onChange={() => { setDraft(null); setOutcome(null); }} className="size-4 accent-primary" />All assets</label>
-      {draft === null ? <p className="text-xs text-muted-foreground">Includes new assets automatically.</p> : null}
-      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="radio" name={name} checked={draft !== null} onChange={() => { setDraft(settings.assets.map(asset => asset.id)); setOutcome(null); }} className="size-4 accent-primary" />Choose assets</label>
+      <legend className="sr-only">Products included in portfolio review</legend>
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="radio" name={name} checked={draft === null} onChange={() => { setDraft(null); setOutcome(null); }} className="size-4 accent-primary" />All products</label>
+      {draft === null ? <p className="text-xs text-muted-foreground">Includes new products automatically.</p> : null}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="radio" name={name} checked={draft !== null} onChange={() => { setDraft(settings.assets.map(asset => asset.id)); setOutcome(null); }} className="size-4 accent-primary" />Choose products</label>
       {draft !== null ? <div className="divide-y divide-border rounded-lg border border-border">
         {assets.map(asset => <label key={asset.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
           <input type="checkbox" checked={draft.includes(asset.id)} className="size-4 shrink-0 accent-primary" onChange={event => {
@@ -64,10 +64,10 @@ export function PortfolioReviewPanel({ settings }: { settings: SettingsPayload['
           }} />
           <span className="min-w-0"><span className="block break-words font-medium">{asset.displayName}</span>{asset.displayName !== asset.id ? <span className="block break-all text-xs text-muted-foreground">{asset.id}</span> : null}</span>
         </label>)}
-        {assets.length === 0 ? <p className="p-3 text-sm text-muted-foreground">No assets available.</p> : null}
+        {assets.length === 0 ? <p className="p-3 text-sm text-muted-foreground">No products available.</p> : null}
       </div> : null}
     </fieldset>
-    {draft?.length === 0 ? <p className="text-sm text-muted-foreground">No assets selected. Portfolio review will not run.</p> : null}
-    <div className="flex flex-wrap items-center gap-3"><Button type="button" disabled={disabled || same(saved, draft)} onClick={() => void save()}>Save asset selection</Button><InlineSaveState save={state} subject="field:AI portfolio review" /></div>
+    {draft?.length === 0 ? <p className="text-sm text-muted-foreground">No products selected. Portfolio review will not run.</p> : null}
+    <div className="flex flex-wrap items-center gap-3"><Button type="button" disabled={disabled || same(saved, draft)} onClick={() => void save()}>Save selection</Button><InlineSaveState save={state} subject="field:AI portfolio review" /></div>
   </SettingsPanel>;
 }

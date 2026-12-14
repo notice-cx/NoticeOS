@@ -42,7 +42,7 @@ Choose **Close activity** to return to the daily view.
 ## What you can do
 
 - Open a product from **Portfolio** or the activity timeline.
-- Open Money from **Yesterday**. Open Portfolio from **Visitors in the last 28 days** or **All assets →**.
+- Open Money from **Yesterday**. Open Portfolio from **Visitors in the last 28 days** or **All products →**.
 - On a standalone installation, open [Workflows](/tower/workflows#portfolio-briefing) > **Portfolio briefing** > **View latest briefing** to read the saved findings.
 - On first use, **Add your first product** opens setup. **Use \<zone>** saves your device's time zone for the daily figures.
 

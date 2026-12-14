@@ -157,7 +157,7 @@ describe("the one system state", () => {
       issue.key.startsWith("source-"),
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ site: "2 assets", line: "Uptime collection failing", assets: ["a.example", "b.example"] });
+    expect(rows[0]).toMatchObject({ site: "2 products", line: "Uptime collection failing", assets: ["a.example", "b.example"] });
     expect(failingSources(assets, NO_READS, NOW).size).toBe(rows.length);
   });
 
@@ -380,7 +380,7 @@ describe("the strip", () => {
   it("never draws source/system aggregate failures in the header", () => {
     const view = strip({ system: { ...HEALTHY, hasPulse: false, spendTodayUsd: 9 }, assets: [site("a.example", "degraded")] });
     expect(view.container.querySelector("[data-system-state]")).toBeNull();
-    expect(view.container.textContent).not.toMatch(/sources? failing|OS report missing|Over daily data pace/);
+    expect(view.container.textContent).not.toMatch(/sources? failing|System report missing|Over daily data pace/);
   });
 
   it.each([

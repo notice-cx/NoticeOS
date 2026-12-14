@@ -97,7 +97,7 @@ describe("the Wall's issue list", () => {
     });
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({
-      site: "2 assets",
+      site: "2 products",
       assets: ["northwind.example", "acorn.example"],
       mark: "Report alert",
       conditions: ["open-flags"],
@@ -194,7 +194,7 @@ describe("the Wall's issue list", () => {
     };
     const issues = wallIssues({ assets: SITES, attention: [], connections, nowMs: NOW });
     expect(issues).toEqual([
-      expect.objectContaining({ severity: "error", site: "2 assets", line: "GA4 collection failing", mark: "GA4 failing", since: null }),
+      expect.objectContaining({ severity: "error", site: "2 products", line: "GA4 collection failing", mark: "GA4 failing", since: null }),
     ]);
     expect(siteMark(issues, "northwind.example")).toEqual({ severity: "error", label: "GA4 failing", more: 0 });
     expect(siteMark(issues, "meadow.example")).toBeNull();
