@@ -134,6 +134,7 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
         SERIES_INK[charted.key])} data-surface-hero="">
         <DailyMeasureChart
           measure={charted}
+          labelledByTile={daily.includes(charted)}
           landmarks={landmarks(charted)}
           tone={INK[charted.key]}
           changes={timelineAnnotations(data.annotations.items, data.osTimeZone)}

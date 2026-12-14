@@ -34,6 +34,8 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
     return definition ? [{ definition, summary, state: workflowState(summary, data) }] : [];
   }) ?? [];
   const failures = operations.filter((item) => item.state === 'failed');
+  const operationsLink = failures.length > 3 ? `Inspect all ${failures.length} failures`
+    : !recent || payload?.runtime?.error ? 'View background operations' : null;
   const covered = internal.every((definition) => operations.some((item) => item.definition.id === definition.id && item.state !== 'unknown'));
   const noRuns = operations.some((item) => item.state === 'never');
   const paused = operations.some((item) => item.state === 'paused');
@@ -93,12 +95,19 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
       <p className={cn('text-sm font-medium', item.failed ? 'text-error' : 'text-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
     </div>)}</div> : null}
     {failures.length > 0 && <div className="space-y-1 border-t border-border p-3" aria-label="Failed background operations">{failures.slice(0, 3).map(({ definition, summary }) => <Link key={definition.id} to={`/health/operations/${definition.id}${summary.latest ? `?run=${encodeURIComponent(summary.latest.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">{definition.label}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{summary.latest && <time dateTime={summary.latest.startedAt} title={utcRunReference(summary.latest.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(summary.latest.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
-    <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border bg-card px-4 py-2 text-xs text-muted-foreground md:px-5">
-      {integrations.attention ? (
-        <Link to="/health#integration-health" className="inline-flex min-h-8 items-center gap-1 font-medium text-foreground underline underline-offset-4 max-sm:min-h-11">
-          Review connections<ArrowUpRight className="size-3.5" aria-hidden />
-        </Link>
-      ) : null}
-      <Link to="/health/operations" className="ms-auto inline-flex min-h-8 items-center gap-1 font-medium text-foreground hover:underline max-sm:min-h-11">{failures.length > 3 ? `Inspect all ${failures.length} failures` : 'View background operations'}<ArrowUpRight className="size-3.5" aria-hidden /></Link></div>
+    {integrations.attention > 0 || operationsLink ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border bg-card px-4 py-2 text-xs text-muted-foreground md:px-5">
+        {integrations.attention > 0 && (
+          <Link to="/health#integration-health" className="inline-flex min-h-8 items-center gap-1 font-medium text-foreground underline underline-offset-4 max-sm:min-h-11">
+            Review connections<ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        )}
+        {operationsLink && (
+          <Link to="/health/operations" className="ms-auto inline-flex min-h-8 items-center gap-1 font-medium text-foreground hover:underline max-sm:min-h-11">
+            {operationsLink}<ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        )}
+      </div>
+    ) : null}
   </section>;
 }

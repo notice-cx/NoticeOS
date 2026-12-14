@@ -1,4 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { READ_ONLY_DEPLOYMENT, READ_ONLY_TASKS_HINT, TASK_PROJECTS_PATH, taskOperationAvailable } from "@shared/tasks";
+import { useTasksLive } from "@/hooks/useTasks";
+import { useNeedsNtasks } from "@/hooks/useTaskService";
+import { useCanEditWorkspace } from "@/lib/browser-context";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { CodebaseMeasureKey, CodebaseReport, CodebaseSlice } from "@shared/codebase";
 import type { SignalTrend } from "@shared/wall";
@@ -88,7 +93,7 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
       <section data-surface-hero="" aria-labelledby={answerId} className="flex flex-col gap-4">
         <PageAnswer id={answerId} answer={answer.answer} detail={answer.detail} marks={{ "data-codebase-answer": "" }} />
         <Card className="overflow-hidden">
-          <KpiStrip columns={5}>
+          <KpiStrip columns={5} className="max-sm:grid-flow-row max-sm:grid-cols-2 max-sm:[&>:last-child]:col-span-2">
             {strip("code").map((widget) => (
               <WidgetKpi key={widget.key} widget={widget} report={report} />
             ))}
@@ -307,8 +312,13 @@ function shownOf(shown: number, total: number | undefined): string {
 
 function Findings({ slice, report, assetId, site }: { slice: CodebaseSlice; report: CodebaseReport; assetId: string; site: string }) {
   const { measures, findings } = report;
+  const capabilities = useTasksLive();
+  const canEdit = useCanEditWorkspace();
+  const hasFindings = Boolean(findings.duplicates.length || findings.complexFunctions.length || findings.unused.length || measures.vulnerable_dependencies);
+  const canFile = canEdit && hasFindings && taskOperationAvailable(capabilities, "create");
+  const needsConnection = useNeedsNtasks(canFile);
   const source = findingSource(slice);
-  const task = (title: string, subject: string): ReactNode => (
+  const task = (title: string, subject: string): ReactNode => !canFile || needsConnection ? null : (
     <FileTaskButton
       label="Make a task"
       variant="outline"
@@ -321,6 +331,13 @@ function Findings({ slice, report, assetId, site }: { slice: CodebaseSlice; repo
   return (
     <section className="flex flex-col gap-2" data-codebase-findings="">
       <SectionLabel title="Findings" caption="From the latest report" />
+      {canFile && needsConnection ? (
+        <Link to={TASK_PROJECTS_PATH} className="w-fit text-sm font-medium underline underline-offset-4">
+          Connect Ntasks to create tasks from these findings
+        </Link>
+      ) : canEdit && hasFindings && capabilities.reason === READ_ONLY_DEPLOYMENT ? (
+        <p className="m-0 text-sm text-muted-foreground">{READ_ONLY_TASKS_HINT}</p>
+      ) : null}
       <div className="grid gap-3.5 @3xl:grid-cols-2 [&>*]:min-w-0">
         <ListPanel
           title="Repeated blocks"

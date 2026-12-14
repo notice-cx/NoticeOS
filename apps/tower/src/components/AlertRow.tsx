@@ -155,7 +155,7 @@ export function AlertRow({
   // not its record yet.
   const tunedAndOpen = !history && flag.disposition === "tune";
   const settled = !snoozed && Boolean(flag.disposition ?? flag.resolvedAt) && !tunedAndOpen;
-  const openMs = alertOpenMs(flag);
+  const openMs = history ? alertOpenMs(flag) : null;
   const owed = !snoozed && flag.liveness.state === "awaiting-decision";
   const recordedClosed = settled && flag.verification?.state === "recorded-closed";
 
@@ -203,18 +203,11 @@ export function AlertRow({
         ) : (
           alert.hint
         )}
+        {openMs !== null && <>{" "}<OpenSpan flag={flag} openMs={openMs} /></>}
       </>}
       below={evidence ? <div className="pb-2 pe-2 ps-9" data-alert-evidence="">{evidence}</div> : undefined}
-      /* A settled row's value is its open span; an open row's is its age from
-         onset, not from the latest re-reading. */
-      value={
-        history && openMs !== null ? (
-          <OpenSpan flag={flag} />
-        ) : (
-          formatAge(ageMs(nowMs, flag.firstFiredAt))
-        )
-      }
-      valueLabel={history ? (openMs !== null ? "open for" : "first detected") : "first detected"}
+      value={openMs === null ? formatAge(ageMs(nowMs, flag.firstFiredAt)) : null}
+      valueLabel="first detected"
       // Snooze and Resolve sit on the row; Mark read and Tune wait in the
       // opened row, after the evidence.
       rowActions={history || snoozed ? undefined : <FlagActions flagId={flag.id} assetId={assetId} only={["snooze", "resolve"]} />}
@@ -400,10 +393,8 @@ const SPAN_CEILING_MS = 30 * 24 * HOUR_MS;
 
 /** How long this alert was open, as a rule whose length is the duration on a
  * log scale from an hour to a month. Neutral ink: severity owns the row's
- * colour. Renders nothing when there is no closing time to measure to. */
-function OpenSpan({ flag }: { flag: FlagRecord }) {
-  const openMs = alertOpenMs(flag);
-  if (openMs === null) return null;
+ * colour. Narrow rows keep the duration alongside the resolution time. */
+function OpenSpan({ flag, openMs }: { flag: FlagRecord; openMs: number }) {
   const fraction =
     openMs <= HOUR_MS
       ? 0
@@ -415,17 +406,16 @@ function OpenSpan({ flag }: { flag: FlagRecord }) {
   const label = formatAge(openMs);
   return (
     <span
-      className="inline-flex items-center gap-1.5 tabular-nums font-normal text-muted-foreground"
+      role="img"
+      aria-label={`Open for ${label}`}
+      className="inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums font-normal text-muted-foreground"
       data-alert-open-span={label}
       title={`Open for ${label} — from ${new Date(flag.firstFiredAt).toISOString()} to ${new Date(
         flag.resolvedAt ?? flag.dispositionAt ?? flag.firstFiredAt,
       ).toISOString()}.`}
     >
-      <span
-        role="img"
-        aria-label={`Open for ${label}`}
-        className="inline-flex items-center"
-      >
+      {flag.resolvedAt || (flag.disposition && flag.disposition !== "snooze") ? "· " : null}open for {label}
+      <span className="hidden items-center @lg/list-row:inline-flex">
         <span className="size-1.5 rounded-full bg-muted-foreground/70" />
         <span
           className="h-px bg-muted-foreground/40"
@@ -433,7 +423,6 @@ function OpenSpan({ flag }: { flag: FlagRecord }) {
         />
         <span className="size-1.5 rounded-full border border-muted-foreground/70" />
       </span>
-      {label}
     </span>
   );
 }

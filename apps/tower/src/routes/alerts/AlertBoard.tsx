@@ -67,7 +67,7 @@ export function AlertBoard({
 
       <ul className="m-0 list-none p-0">
         {board.sites.map((site) => (
-          <SiteSection key={site.key} site={site} nowMs={nowMs} focusId={focusId} />
+          <SiteSection key={site.key} site={site} nowMs={nowMs} focusId={focusId} showCounts={total > 1 || filtering} />
         ))}
       </ul>
 
@@ -133,7 +133,7 @@ function ColumnHeads({ reading, rows, count }: { reading: boolean; rows: boolean
   );
 }
 
-function SiteSection({ site, nowMs, focusId }: { site: BoardSite; nowMs: number; focusId: number | null }) {
+function SiteSection({ site, nowMs, focusId, showCounts }: { site: BoardSite; nowMs: number; focusId: number | null; showCounts: boolean }) {
   const sitePath = useSitePath();
   const iconsOf = useSiteIcons();
   const errors = site.items.filter((item) => item.severity === "error").length;
@@ -158,8 +158,9 @@ function SiteSection({ site, nowMs, focusId }: { site: BoardSite; nowMs: number;
           </>
         )}
         {/* Read as "Plume Studio 2 warnings"; a flex gap is not a space. */}
-        {" "}
-        <span className={cn("rounded-tag px-2 py-1 text-xs font-medium tabular-nums", errors ? "bg-error-soft text-error" : "bg-warn-soft text-warn")}>{counts}</span>
+        {showCounts && <>{" "}
+          <span className={cn("rounded-tag px-2 py-1 text-xs font-medium tabular-nums", errors ? "bg-error-soft text-error" : "bg-warn-soft text-warn")}>{counts}</span>
+        </>}
       </h3>
       <ul className="m-0 list-none px-2 pb-2">
         {site.items.map((item) => (

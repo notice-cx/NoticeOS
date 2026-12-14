@@ -456,11 +456,9 @@ function IntegrationsAnswer({ answer, providers }: {
   answer: ReturnType<typeof integrationsAnswer>; providers: IntegrationProviderStatus[];
 }) {
   const shown = providers.slice(0, 4);
-  const names = shown.map(status => providerName(status.provider)).join(" · ");
   return <div className="workspace-feature" data-tone={answer.mark === "problem" ? "attention" : undefined}>
     <div className="flex flex-wrap items-center justify-between gap-3 p-5 @2xl:px-7">
-      <PageAnswer className="min-w-0 flex-1 basis-56" answer={answer.answer}
-        detail={answer.detail ?? (providers.length > shown.length ? `${names} and ${providers.length - shown.length} more` : shown.length > 1 ? names : undefined)}
+      <PageAnswer className="min-w-0 flex-1 basis-56" answer={answer.answer} detail={answer.detail}
         marks={{ "data-integrations-answer": answer.mark }} />
       <div aria-hidden className="workspace-drawing h-20 w-[17rem] max-w-full">
         <svg viewBox="0 0 272 80" className="opacity-65">

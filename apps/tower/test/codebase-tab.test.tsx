@@ -8,6 +8,8 @@ import { everyTabPayload } from "./asset-detail-fixture";
 import { codebaseReport, NO_CODEBASE } from "./codebase-fixture";
 import { loadAssetTabs } from "./lazy-code";
 import { stubJsonFetch } from "./stub-fetch";
+import { TASK_SERVICE_KEY } from "@/hooks/useTaskService";
+import { TASK_PROJECTS_PATH } from "@shared/tasks";
 import { releaseAnnotationNote } from '@noticeos/contract/release-annotations';
 import { timelineAnnotations } from '@/routes/asset-detail/shared';
 
@@ -22,10 +24,13 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const NOW = Date.parse("2026-07-05T14:00:00.000Z");
 
-function renderCodebase(payload: AssetDetailPayload) {
+function renderCodebase(payload: AssetDetailPayload, connected = true) {
   stubJsonFetch(payload);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["tasks-live"], { live: true, reason: null });
+  client.setQueryData(TASK_SERVICE_KEY, { required: true, connected });
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/assets/meadow.example/codebase"]}>
         <Routes>
           <Route path="/assets/:id/:tab?" element={<AssetDetailRoute />} />
@@ -121,6 +126,13 @@ describe("Codebase tab with reports", () => {
     expect(unused.textContent).toContain("Not measured");
     expect(unused.textContent).toContain("Unused code is checked in JavaScript, TypeScript and Python only.");
     expect(container.querySelector("[data-codebase-answer] h2")?.textContent).toBe("The code has 900 lines.");
+  });
+
+  it("offers one setup link instead of unavailable filing buttons when Ntasks is disconnected", async () => {
+    const { container } = renderCodebase(everyTabPayload(), false);
+    const link = await screen.findByRole("link", { name: /Connect Ntasks to create tasks/ });
+    expect(link).toHaveAttribute("href", TASK_PROJECTS_PATH);
+    expect(container.querySelector("[data-codebase-findings] [data-file-task]")).toBeNull();
   });
 
   it("draws visitors under the code's chart on request, and every finding offers Make a task", async () => {

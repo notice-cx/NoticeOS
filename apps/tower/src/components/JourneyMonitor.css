@@ -1,6 +1,7 @@
 .journey-monitor {
   --journey-row-height: 96px;
   --journey-label-width: 170px;
+  --journey-value-width: max(96px, 7rem);
   display: grid;
   grid-template-columns: 180px minmax(0,1fr);
   gap: 28px;
@@ -263,7 +264,7 @@
 .journey-ruler {
   display: flex;
   justify-content: space-between;
-  margin: 0 108px 4px calc(var(--journey-label-width) + 18px);
+  margin: 0 calc(var(--journey-value-width) + 18px) 4px calc(var(--journey-label-width) + 18px);
   font-size: .6875rem;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
@@ -298,7 +299,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: var(--journey-label-width) minmax(0,1fr) 96px;
+  grid-template-columns: var(--journey-label-width) minmax(0,1fr) var(--journey-value-width);
   gap: 12px;
   align-items: center;
   text-align: left;
@@ -316,7 +317,7 @@
 }
 
 .journey-step-label>small {
-  width: 13px;
+  white-space: nowrap;
   padding-top: 2px;
   flex-shrink: 0;
   font-size: .6875rem;
@@ -405,6 +406,7 @@
 }
 
 .journey-step-count strong {
+  white-space: nowrap;
   font-size: 1.75rem;
   font-weight: 600;
   letter-spacing: -.02em;
@@ -432,7 +434,7 @@
 
 .journey-baseline {
   display: grid;
-  grid-template-columns: var(--journey-label-width) minmax(0,1fr) 96px;
+  grid-template-columns: var(--journey-label-width) minmax(0,1fr) var(--journey-value-width);
   gap: 12px;
   align-items: center;
   padding: 15px 6px;
@@ -565,7 +567,7 @@
 
 .journey-history-plot {
   width: 100%;
-  min-height: 225px;
+  min-height: 190px;
 }
 
 .journey-history-plot svg {
@@ -1051,7 +1053,7 @@
   }
 
   .journey-step {
-    grid-template-columns: minmax(0,1fr) 78px;
+    grid-template-columns: minmax(0,1fr) max-content;
     gap: 4px 10px;
     min-height: var(--journey-row-height);
     padding: 9px 6px;
@@ -1067,12 +1069,16 @@
     grid-row: 1;
   }
 
+  .journey-step-count strong {
+    font-size: clamp(1.125rem, 7cqi, 1.75rem);
+  }
+
   .journey-ruler {
     display: none;
   }
 
   .journey-baseline {
-    grid-template-columns: minmax(0,1fr) 96px;
+    grid-template-columns: minmax(0,1fr) max-content;
     gap: 12px;
   }
 
@@ -1225,13 +1231,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.journey-history-reading>div {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .journey-history-reading strong {
   font-size: 1.85rem;
   line-height: 1.1;
@@ -1239,7 +1238,7 @@
   color: var(--journey-outcome);
 }
 
-.journey-history-reading span,.journey-history-reading p {
+.journey-history-reading p {
   font-size: .6875rem;
   color: var(--muted-foreground);
 }

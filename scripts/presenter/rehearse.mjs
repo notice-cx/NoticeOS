@@ -94,7 +94,7 @@ async function customerLinks(context, origin, cluster, { workspaces, outbox }) {
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth), 390);
   await second.goto(origin + '/west/assets/example.com/sources');
   await opened(second, 'West');
-  await second.getByRole('heading', { name: 'Data sources', exact: true }).first().waitFor();
+  await second.getByRole('region', { name: 'Data sources', exact: true }).waitFor();
   assert.equal(await second.getByText(goal, { exact: true }).count(), 0);
   assert.equal(await second.getByRole('button', { name: 'Save goal' }).count(), 0);
   await undo.click();
@@ -267,9 +267,10 @@ async function rehearse(link, cluster, app, beforeDemo) {
     assert.equal(await started(other).count(), 0);
     assert.equal(await other.evaluate(() => document.documentElement.scrollWidth), 390);
     await other.goto(home + '/assets/pinwell.example/tasks');
-    await other.getByRole('link', { name: 'Decide', exact: true }).click();
-    await other.waitForURL(home + '/tasks?*');
-    await other.locator('a[href*="/tasks/pw-help"]').first().waitFor();
+    const pinwellDecision = other.locator('main a[href*="/tasks/pw-help"]').first();
+    await pinwellDecision.click();
+    await other.waitForURL(home + '/tasks/pw-help');
+    await other.getByRole('radio', { name: /Use the new guide/ }).waitFor();
     await other.getByRole('button', { name: 'Reset demo' }).click();
     await other.getByRole('button', { name: 'Reset now' }).click();
     await other.waitForURL(home);

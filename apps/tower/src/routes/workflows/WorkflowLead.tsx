@@ -1,9 +1,23 @@
-import { CalendarClock, FileChartColumn, ScanSearch } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { SCHEDULES_WAITING } from '@shared/scheduled-jobs';
+import { ArrowUpRight, CalendarClock, FileChartColumn, ScanSearch } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { PageAnswer } from '@/components/surface/PageAnswer';
 import { Button } from '@/components/ui/button';
-import { WORKFLOW_STATE_LABEL, type WorkflowState } from '@shared/workflows';
+import { WORKFLOW_STATE_LABEL, type WorkflowsPayload, type WorkflowState } from '@shared/workflows';
 import '../../../public/brand/workspace.css';
+
+export function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
+  if (data.runtimeFresh && !data.runtime?.error && data.historyAvailable && data.observationsFresh) return null;
+  return <div role="status" data-status-for="system:scheduler" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-3 text-sm">
+    <p>{!data.runtimeFresh ? 'The scheduler hasn’t reported recently, so we can’t confirm what’s running.'
+      : !data.historyAvailable ? 'Run history is unavailable, so we can’t confirm which jobs succeeded.'
+      : !data.observationsFresh ? 'The last run reports are too old to confirm what’s running.'
+      : data.runtime?.error === SCHEDULES_WAITING ? 'Saved schedules could not be read. Jobs are waiting for them.'
+      : 'The scheduler could not refresh its settings. Previously confirmed schedules remain active.'}</p>
+    <Link className="inline-flex min-h-8 items-center gap-1 font-medium underline underline-offset-4" to="/health">Check system health <ArrowUpRight className="size-3.5" aria-hidden /></Link>
+  </div>;
+}
 
 export const ATTENTION = new Set<WorkflowState>(['failed', 'unknown']);
 

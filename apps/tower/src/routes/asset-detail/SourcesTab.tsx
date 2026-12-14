@@ -209,32 +209,40 @@ function IntegrationsSection({
   });
   const skipped = entries.filter(({ reading }) => reading.kind === "not-using");
   const notApplicable = integrations.lanes.filter((l) => l.cell.declared === "not-applicable" && l.cell.note?.trim());
-  const direct = applicable.filter(({ lane }) => PROPERTY_DATA_SOURCE_IDS.has(lane.catalog.id) || lane.catalog.id === NIGHTLY_REPORT_LANE_ID);
-  const optional = applicable.filter((entry) => !direct.includes(entry));
+  // Keep a source's editor mounted when a status refresh changes its position.
+  // Editors also have a second list for setup. Viewers see the configured sources together.
+  const direct = applicable.filter(({ lane }) => !canEdit || PROPERTY_DATA_SOURCE_IDS.has(lane.catalog.id) || lane.catalog.id === NIGHTLY_REPORT_LANE_ID);
+  const optional = applicable.filter(entry => !direct.includes(entry));
+  const working = direct.filter(({ reading }) => reading.kind === "working").length;
+  const otherWorking = optional.filter(({ reading }) => reading.kind === "working").length;
+  const allWorking = working > 0 && working === direct.length;
   // The first source still to connect carries the page's one primary action;
   // every other Connect is the outline weight. The same rule picks Home's
   // next first-run step (`firstToConnect`).
   const firstConnect = firstToConnect(direct.map(({ lane, reading }) => ({
     id: lane.cell.laneId, label: lane.catalog.label, kind: reading.kind, provider: reading.provider,
   })))?.id ?? null;
+  const row = ({ lane, reading }: (typeof entries)[number]) => (
+    <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} primary={lane.cell.laneId === firstConnect} onConnect={openPanel} />
+  );
   return (
     <div id="integrations" className="flex scroll-mt-4 flex-col gap-2">
       <ListPanel
-        title="Data sources"
+        regionLabel="Data sources"
+        title={allWorking ? `${working} ${working === 1 ? "source" : "sources"} working` : "Connections"}
+        count={!allWorking && working > 0 ? `${working} working` : undefined}
         limit={7}
         empty="No active sources yet."
         // Every row carries its own Connect; this is the way to all of them.
         action={{ label: "All integrations", to: "/integrations" }}
       >
-        {direct.map(({ lane, reading }) => (
-          <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} primary={lane.cell.laneId === firstConnect} onConnect={openPanel} />
-        ))}
+        {direct.map(row)}
       </ListPanel>
       {/* The sources beyond the site's own data, revenue and deploys, as a
           second list. `ListPanel` keeps three rows and discloses the rest. */}
       {optional.length > 0 ? (
-        <ListPanel title="More sources" count={<span className="tabular-nums">{optional.length}</span>} limit={3}>
-          {optional.map(({ lane, reading }) => <LaneRow key={lane.cell.laneId} lane={lane} reading={reading} asset={asset} ga4Config={ga4Config} nowMs={nowMs} onConnect={openPanel} />)}
+        <ListPanel title="More sources" count={otherWorking > 0 ? `${otherWorking} working` : undefined} limit={3}>
+          {optional.map(row)}
         </ListPanel>
       ) : null}
       {skipped.length > 0 && (
@@ -365,13 +373,18 @@ function LaneRow({
   const nightly = kind === "not-connected" && cell.laneId === NIGHTLY_REPORT_LANE_ID
     ? <Link to="/health" className="inline-flex min-h-11 w-fit items-center text-sm font-medium underline underline-offset-4">Nightly report in System health →</Link>
     : null;
+  const status = connect || kind === "not-using" ? undefined : <IntegrationStateChip state={kind} subject={subject} lane={catalog.id} />;
+  const summarized = kind === "working" && catalog.id !== UPTIME_LANE_ID;
   return (
     <ListRow
       hideMarker
       marks={{ "data-subject": subject }}
       rowActions={details || action ? <>{details}{action}</> : undefined}
       rowActionsInline={!stripe}
-      title={stripe ? <span className="inline-flex items-center gap-2"><IntegrationLogo provider="stripe" size="small" />{label}</span> : label}
+      title={<>
+        {stripe ? <span className="inline-flex items-center gap-2"><IntegrationLogo provider="stripe" size="small" />{label}</span> : label}
+        {summarized && <span className="sr-only"> {status}</span>}
+      </>}
       caption={
         declined ? <span data-lane-reason>{declined}</span> : kind === "failing" && failure ? <span className="text-error">{integrationFailureMessage(failure)}</span>
           : uptime?.polarity === "against" ? <span className="text-error">{uptime.detail || "Home page could not be reached"}</span>
@@ -379,7 +392,7 @@ function LaneRow({
               : kind === "collecting" && site === null && provider ? <NextRun provider={provider} nowMs={nowMs} />
                 : undefined
       }
-      value={connect || kind === "not-using" ? undefined : <IntegrationStateChip state={kind} subject={subject} lane={catalog.id} />}
+      value={summarized ? undefined : status}
       // The one decision the file owns, in use or Not using with a reason
       // chip, as the expanded row's action. A derived source has no cell to
       // decide on.

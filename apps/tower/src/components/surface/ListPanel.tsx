@@ -29,6 +29,8 @@ export interface ListPanelGroup {
 export interface ListPanelProps {
   /** The eyebrow. One or two words: "Needs you", "What matters". */
   title: string;
+  /** A stable name when the visible heading changes with the data. */
+  regionLabel?: string;
   /** The quiet count beside it — "10 urgent · 67 open". Never a sentence. */
   count?: ReactNode;
   /** The header's one link out. */
@@ -53,6 +55,7 @@ export interface ListPanelProps {
  */
 export function ListPanel({
   title,
+  regionLabel = title,
   count,
   action,
   limit = 3,
@@ -79,7 +82,7 @@ export function ListPanel({
   return (
     <section
       className={cn("flex flex-col rounded-panel border border-border bg-card", className)}
-      aria-label={title}
+      aria-label={regionLabel}
     >
       <SectionLabel
         title={title}

@@ -563,6 +563,7 @@ describe("/alerts — the portfolio's open exceptions", () => {
       const filtered = renderAlerts(both, "/alerts?asset=meadow.example");
       expect(answer(filtered.container)).toBe("2 open alerts, 1 error, 1 warning");
       expect(screen.getByText("1 of 2 open")).toBeInTheDocument();
+      expect(within(board()).getByRole("heading", { level: 3, name: "Meadow Board 1 error" })).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Review alert" })).toBeNull();
       filtered.unmount();
 
@@ -622,11 +623,12 @@ describe("/alerts — the portfolio's open exceptions", () => {
     });
   });
 
-  it("keeps the recurrence chip on the row's own line", () => {
+  it("keeps severity and recurrence on a single alert without repeating the count in its product heading", () => {
     renderAlerts([
       alert({ id: 1, severity: "error", occurrences: 4, firstFiredAt: "2026-07-30T12:00:00.000Z" }),
     ]);
 
+    expect(within(board()).getByRole("heading", { level: 3, name: "Meadow Board" })).toBeInTheDocument();
     const row = screen.getByRole("button", { name: /Signups well below normal/ });
     expect(row.textContent).toContain("4× in 2d");
     // The shape carries the severity and its word is read aloud, so the

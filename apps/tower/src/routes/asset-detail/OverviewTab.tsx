@@ -227,22 +227,9 @@ export function OverviewTab({
             data={data}
             nowMs={nowMs}
             onWatch={onWatch}
-            onAll={() => setAllFindings(true)}
           />
         </div>
       </div>
-
-      <div className="grid gap-5 @3xl:grid-cols-2 [&>*]:min-w-0">
-        <OutcomeChecks watches={data.watches} handoffs={data.handoffTasks} assetId={data.asset.id} nowMs={nowMs} />
-        <SearchMovers trends={data.executive?.searchQueries ?? null} assetId={data.asset.id} />
-      </div>
-
-      {/* The product figure the hero row leads with is not stated twice. */}
-      <ProductUse assetId={data.asset.id}
-        metrics={reportMetrics(data).filter((metric) => metric.name !== product?.metric)}
-        reportDate={data.wiring.lastPulseDate} receivedAt={data.wiring.lastPulseReceivedAt} nowMs={nowMs} />
-
-      <SiteTotals counters={data.counters} nowMs={nowMs} />
 
       {data.executive && data.executive.items.length > 0 ? (
         <details
@@ -269,6 +256,19 @@ export function OverviewTab({
           ) : null}
         </details>
       ) : null}
+
+      <div className="grid gap-5 @3xl:grid-cols-2 [&>*]:min-w-0">
+        <OutcomeChecks watches={data.watches} handoffs={data.handoffTasks} assetId={data.asset.id} nowMs={nowMs} />
+        <SearchMovers trends={data.executive?.searchQueries ?? null} assetId={data.asset.id} />
+      </div>
+
+      {/* The product figure the hero row leads with is not stated twice. */}
+      <ProductUse assetId={data.asset.id}
+        metrics={reportMetrics(data).filter((metric) => metric.name !== product?.metric)}
+        reportDate={data.wiring.lastPulseDate} receivedAt={data.wiring.lastPulseReceivedAt} nowMs={nowMs} />
+
+      <SiteTotals counters={data.counters} nowMs={nowMs} />
+
 
       {/* No "about these numbers": each fact is drawn on the surface that
           owns it. */}
@@ -470,12 +470,10 @@ function WhatMatters({
   data,
   nowMs,
   onWatch,
-  onAll,
 }: {
   data: AssetDetailFor<"overview">;
   nowMs: number;
   onWatch: (seed: WatchSeed) => void;
-  onAll: () => void;
 }) {
   const demoReadonly = useDemoReadonly();
   const toast = useOwnerToast();
@@ -509,7 +507,6 @@ function WhatMatters({
           ? <AnalysisEvidence snapshot={snapshot} nowMs={nowMs} />
           : undefined
       }
-      action={items.length > 3 ? { label: "All findings", onClick: onAll } : undefined}
       // A state, not a sentence: the empty panel names what it holds in the
       // panel's own noun, never an internal job the operator cannot start.
       empty={
@@ -524,13 +521,17 @@ function WhatMatters({
         const meta = EXECUTIVE_INSIGHT_META[insight.kind];
         const Icon = meta.icon;
         const figure = findingFigure(insight);
+        const validity = assess(findingBasis(insight));
         return (
           <ListRow
             key={insight.key}
             tone={meta.tone}
             glyph={<Icon className={`size-3 ${meta.text}`} aria-hidden />}
             title={insight.title}
-            caption={<><span>{meta.label} · Original analysis: {insight.confidence} confidence</span><RecommendationReview validity={assess(findingBasis(insight))} subject={`finding:${insight.key}`} passive /></>}
+            caption={<>
+              <span>{meta.label} · {validity.state === "unverified" ? `${insight.confidence} confidence at analysis` : `Original analysis: ${insight.confidence} confidence`}</span>
+              <RecommendationReview validity={validity} subject={`finding:${insight.key}`} passive />
+            </>}
             captionWrap
             value={figure && /^\d+$/.test(figure.value) ? formatInt(Number(figure.value)) : figure?.value}
             valueLabel={figure ? savedEvidenceLabel(figure.label) : undefined}
@@ -560,7 +561,7 @@ function WhatMatters({
                 </div>
               ))}
             </dl>
-            <RecommendationReview validity={assess(findingBasis(insight))} subject={`finding:${insight.key}`} />
+            <RecommendationReview validity={validity} subject={`finding:${insight.key}`} />
           </ListRow>
         );
       })}
