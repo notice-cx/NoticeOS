@@ -56,7 +56,7 @@ const ITEM_IDLE = "text-secondary-foreground hover:bg-muted hover:text-foregroun
 
 const ASSET_ROW_BASE = "flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-label outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring";
 
-/** Above this many assets the nav shows the leading slice plus "All assets…". */
+/** Above this many assets the nav shows the leading slice plus "All products…". */
 const NAV_ASSET_LIMIT = 12;
 
 /** Where the sidebar remembers the asset list: whether it is open, and how
@@ -406,11 +406,11 @@ function AssetNav({
         type="button"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={open ? "Collapse the asset list" : "Expand the asset list"}
+        aria-label={open ? "Collapse the product list" : "Expand the product list"}
         onClick={toggle}
         className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground outline-none max-md:min-h-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
-        Assets {ordered && <span className="font-normal tabular-nums">{ordered.length}</span>}
+        Products {ordered && <span className="font-normal tabular-nums">{ordered.length}</span>}
         <ChevronRight aria-hidden className={cn("ml-auto size-4 motion-safe:transition-transform", open && "rotate-90")} />
       </button>
 
@@ -470,7 +470,7 @@ function AssetNav({
                 onClick={onNavigate}
                 className={cn(ASSET_ROW_BASE, ITEM_IDLE, "pl-2")}
               >
-                All assets…
+                All products…
               </Link>
             </li>
           ) : null}
@@ -485,7 +485,7 @@ function AssetNav({
               }
             >
               <Plus aria-hidden className="size-4 shrink-0" />
-              Add an asset
+              Add a product
             </NavLink>
           </li>}
         </ul>

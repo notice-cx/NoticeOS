@@ -161,7 +161,7 @@ export function AssetsRoute() {
       tab="assets"
       actions={
         <AddSiteButton>
-          <Plus aria-hidden /> Add an asset
+          <Plus aria-hidden /> Add a product
         </AddSiteButton>
       }
       meta={data && all.length > 0 ? (
@@ -182,7 +182,7 @@ export function AssetsRoute() {
         )
       ) : all.length === 0 ? (
         <section data-surface-hero data-assets-empty className="rounded-xl border border-border bg-card px-4 py-3">
-          <EmptyState title="No assets yet" />
+          <EmptyState title="No products yet" />
         </section>
       ) : arranging ? (
         <section aria-labelledby="assets-arrange-heading" data-surface-hero className="flex flex-col gap-3">

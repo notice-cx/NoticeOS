@@ -17,7 +17,11 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 ### Overview
 
-**The status.** One line sums up the page: **Checks are reporting normally**, or the most serious system issue, in the same words Home uses: **Needs attention**, **Current health is unconfirmed** or **Some connections need setup**. The line under it lists the rest, and **Updated** shows how recent the data is. Only the checks that are not fine get a cell of their own: **Scheduler**, **Live execution tracking**, **Execution history** and **Integrations**. Up to three failed background operations follow, each opening its run, and the footer lists what runs in the background, with **View background operations**.
+**System status** shows the most serious known issue and the checks that still need attention. Up to three failed operations open their exact runs. **View background operations** opens the full list. If the connection report is old or unavailable, **Retry** requests a fresh one.
+
+**Product health** puts problems first. Each product opens its own health page. The first five rows and every problem are visible immediately. Use **Show all** for the rest.
+
+**Connections** lists the status of each provider and the time of each product's last successful check. **Review connections** jumps here from the status summary when a connection needs attention.
 
 **How the System runs.** One diagram of Notice's own parts: the connected providers feeding the **Collectors**, the collectors filling the **Store**, the store serving the **Tower and Wall** and copied by the **Backups**, and the **Scheduled runs** driving the collectors. The broken part is outlined in red; a part that nothing measures yet is shown as idle, not as healthy. **Backups** shows the age of the newest completed backup (**last good copy 12d ago**, or **no good copy yet**), amber after one failed scheduled backup and red after two, dated from the first failure.
 
@@ -25,15 +29,13 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 **Scheduled jobs · last 7 days.** One row per background job and one cell per day, with a count of runs, failures and missed days. A failure is the one thing coloured red; a missed day is amber; a hatched day is one the history no longer holds; it does not mean the job did not run. When nothing is wrong it shows **Nothing failed or missed**.
 
-**Connections.** One status per provider connection, and under each the assets it serves with the time of their last success.
-
-**Other sources.** What to do about the sources no provider account collects, such as an asset's own nightly report, uptime or deploy history: one row per action, with the sources it would restore and **Open asset sources** or **Open integrations**.
+**Other sources** covers checks such as uptime, nightly reports and deploy history. Each row names the affected sources and where to fix them.
 
 **Oldest source evidence.** Once three days are recorded, a daily line of how old the stalest source's newest evidence was, failed attempts included, with the days no snapshot was kept counted above it.
 
 **Latest evidence.** The five sources whose latest data arrived longest ago, each with how long ago.
 
-**Every source, asset by asset.** The full grid: every data source against every asset, each cell its status, with a strip counting the statuses.
+**Sources by product** shows the status of each data source for each product.
 
 **Credential expiry and data costs.** **Expiring**: how many credentials expire within 14 days. **Data spend**: the month's metered spend against the monthly data cap, with **Cap reached** when it is all spent.
 
@@ -45,7 +47,7 @@ The jobs that keep Notice running: collection, freshness checks, the Notice repo
 
 - Select a failed operation, a red cell in **Scheduled jobs**, or a job's name to open its run and see which stage failed.
 - **Edit schedule** on a job's page changes when it runs. A collection's schedule is edited with the collection instead: the job's page offers **Edit in Integrations** for one a connection feeds, or **Edit in Settings** for one no connection feeds.
-- **Open asset sources** or **Open integrations** on an **Other sources** row to fix what it names.
+- **Open product sources** or **Open integrations** on an **Other sources** row to fix what it names.
 - **Manage integrations** to reconnect a failing provider.
 - **Retry** on the **Last recorded snapshot** banner to fetch the data again.
 

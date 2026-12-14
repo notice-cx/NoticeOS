@@ -262,7 +262,7 @@ describe("the Health page is layered", () => {
     );
     expect(headings).toHaveLength(3);
     expect(headings[1]).toContain("Provider accounts");
-    expect(headings[2]).toContain("The asset's own wiring");
+    expect(headings[2]).toContain("Product connections");
     // The order is the argument: the OS first, then accounts, then wiring.
     expect(headings[0]).toBe("The OS itself");
 
@@ -293,7 +293,7 @@ describe("/health — the page leads with what to unblock next", () => {
     const { container, queryByRole } = renderRoute(blocked);
     const strip = container.querySelector("[data-connections] [data-kpi-strip]")!;
     expect([...strip.querySelectorAll("[data-kpi]")].map((kpi) => kpi.getAttribute("data-kpi"))).toEqual([
-      "Assets failing", "Assets overdue", "Reports missing", "Assets working",
+      "Products failing", "Products overdue", "Reports missing", "Products working",
     ]);
     for (const retired of ["Verified working", "Not verified", "Degraded", "Not set up"]) {
       expect(container.querySelector(`[data-kpi="${retired}"]`)).toBeNull();
@@ -368,7 +368,7 @@ describe("/health — the page leads with what to unblock next", () => {
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
     // The grid's own status word leads the row; for uptime, what is down: the site.
-    expect(row.textContent).toContain("Asset down");
+    expect(row.textContent).toContain("Product down");
     expect(row.textContent).toContain("Meadow Board");
     expect(row.textContent).not.toContain("Northwind");
     fireEvent.click(row.querySelector("button")!);
@@ -509,7 +509,7 @@ describe("/health — the page leads with what to unblock next", () => {
     // lays its contents out.
     expect(closed.hasAttribute("data-panel-open")).toBe(false);
     expect(closed.querySelector("table")).toBeNull();
-    expect(getByText("Every source, asset by asset")).toBeInTheDocument();
+    expect(getByText("Sources by product")).toBeInTheDocument();
 
     const audit = openPanel("audit");
     expect(audit.textContent).toContain("Google Search Console");

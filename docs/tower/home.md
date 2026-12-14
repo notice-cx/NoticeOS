@@ -44,7 +44,7 @@ Choose **Close activity** to return to the daily view.
 - Open a product from **Portfolio** or the activity timeline.
 - Open Money from **Yesterday**. Open Portfolio from **Visitors in the last 28 days** or **All assets →**.
 - On a standalone installation, open [Workflows](/tower/workflows#portfolio-briefing) > **Portfolio briefing** > **View latest briefing** to read the saved findings.
-- On first use, **Add your first asset** opens setup. **Use \<zone>** saves your device's time zone for the daily figures.
+- On first use, **Add your first product** opens setup. **Use \<zone>** saves your device's time zone for the daily figures.
 
 ## States and labels
 
@@ -55,6 +55,6 @@ Choose **Close activity** to return to the daily view.
 ## Related guides
 
 - [Install in five minutes](/start/quickstart)
-- [Add your first asset](/guides/add-your-first-site)
+- [Add your first product](/guides/add-your-first-site)
 - [Tasks](/tower/tasks) and [Portfolio](/tower/sites)
 - The design in [doc 14, Design](../14-design.md#surfaces-as-built)

@@ -6,7 +6,7 @@ import { ASSETS_ROUTE, PORTFOLIO_MONEY_ROUTE } from "@/components/nav-items";
 const TAB_IDS = "portfolio-tab";
 const PANEL_ID = "portfolio-panel";
 const tabs: TabSpec[] = [
-  { key: "assets", to: ASSETS_ROUTE, label: "Assets", end: true },
+  { key: "assets", to: ASSETS_ROUTE, label: "Products", end: true },
   { key: "money", to: PORTFOLIO_MONEY_ROUTE, label: "Money", end: true },
 ];
 

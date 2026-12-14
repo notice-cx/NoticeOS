@@ -392,8 +392,8 @@ async function createAsset(page: Page, failSetup = false) {
   await expect(page.locator("[data-first-run]")).toBeVisible();
   await assertNoPageOverflow(page);
   for (const step of await page.locator("[data-first-run-step]").all()) await assertContained(step);
-  await keyboardActivate(page, page.getByRole("button", { name: "Add your first asset", exact: true }));
-  const sheet = page.getByRole("dialog", { name: "Add an asset" });
+  await keyboardActivate(page, page.getByRole("button", { name: "Add your first product", exact: true }));
+  const sheet = page.getByRole("dialog", { name: "Add a product" });
   await expect(sheet).toBeVisible();
   // A question asked over Home, not a page of its own.
   await expect(page).toHaveURL(/\/$/);
@@ -413,7 +413,7 @@ async function createAsset(page: Page, failSetup = false) {
   }
   await expect(page).toHaveURL(new RegExp(`/assets/${JOURNEY_ASSET.replace(".", "\\.")}/sources$`));
   await expect(page.getByRole("heading", { name: /^Journey Example/, level: 1 })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Add an asset" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Add a product" })).toHaveCount(0);
   const state = await (await page.request.get("/__journey/status")).json();
   expect(state.assets).toHaveLength(1);
   expect(state.requests.filter((row: { method: string; path: string }) => row.method === "POST" && row.path === "/api/assets")).toHaveLength(1);
@@ -560,7 +560,7 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   }
   const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
   if (await menu.isVisible()) await menu.click();
-  const expand = page.getByRole('button', { name: 'Expand the asset list', exact: true });
+  const expand = page.getByRole('button', { name: 'Expand the product list', exact: true });
   if (await expand.isVisible()) await expand.click();
   await expect.poll(() => ids('[data-nav-asset]:visible', 'data-nav-asset')).toEqual(reordered);
   await page.goto('/wall'); await page.reload();
@@ -2674,9 +2674,9 @@ for (const { status, leaveRestore } of [
     try {
       await page.goto("/assets/new");
       await requestedWall;
-      const sheet = page.getByRole("dialog", { name: "Add an asset" });
+      const sheet = page.getByRole("dialog", { name: "Add a product" });
       await sheet.getByLabel("Domain", { exact: true }).fill(domain);
-      await sheet.getByRole("button", { name: "Add asset", exact: true }).click();
+      await sheet.getByRole("button", { name: "Add product", exact: true }).click();
       const issue = sheet.locator('[data-add-site-issue="exists"]');
       await expect(issue).toContainText("Already added");
       await expect(issue.getByRole("link")).toHaveText(`Open ${id}`);
@@ -3351,8 +3351,8 @@ test("Home first-run actions keep their destinations and phone touch targets in 
 
   await page.goto("/");
   await expect(guide).toBeVisible();
-  await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Add your first asset");
-  await expect(guide.getByRole("link", { name: "See your first number" })).toHaveCount(0);
+  await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Add your first product");
+  await expect(guide.getByRole("link", { name: "Check for data" })).toHaveCount(0);
   const connect = guide.getByRole("link", { name: "Connect a source", exact: true });
   await expect(connect).toHaveAttribute("href", "/integrations");
   await checkActions("empty");
@@ -3368,7 +3368,7 @@ test("Home first-run actions keep their destinations and phone touch targets in 
   await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Connect Bing Webmaster Tools");
   await expect(guide.getByRole("link", { name: "Connect Bing Webmaster Tools", exact: true }))
     .toHaveAttribute("href", `/integrations?connect=bing-webmaster&asset=${JOURNEY_ASSET}`);
-  const number = guide.getByRole("link", { name: "See your first number", exact: true });
+  const number = guide.getByRole("link", { name: "Check for data", exact: true });
   await expect(number).toHaveAttribute("href", `/assets/${JOURNEY_ASSET}`);
   await checkActions("added");
   await keyboardFocus(page, number);
@@ -3399,7 +3399,7 @@ test("Home first-run actions keep their destinations and phone touch targets in 
   } }));
   await page.goto("/");
   await expect(guide.locator('[data-first-run-state="done"]')).toHaveCount(2);
-  await expect(guide.locator('[data-first-run-state="current"]')).toContainText("See your first number");
+  await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Check for data");
   await expect(guide.getByRole("link", { name: "Connect Bing Webmaster Tools", exact: true })).toHaveCount(0);
   await expect(number).toHaveAttribute("href", `/assets/${JOURNEY_ASSET}`);
   await checkActions("collecting");
@@ -3561,9 +3561,9 @@ test("a one-asset install hides redundant comparisons and filters with one choic
   await main.getByRole("tab", { name: "Money", exact: true }).click();
   await expect(page).toHaveURL(/\/financials$/);
   await expect(main.locator("[data-money-answer]")).toBeVisible();
-  await expect(main.getByRole("heading", { name: "By asset" })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: "By product" })).toHaveCount(0);
   await page.goBack();
-  await expect(main.getByRole("tab", { name: "Assets", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(main.getByRole("tab", { name: "Products", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goForward();
   await expect(main.getByRole("tab", { name: "Money", exact: true })).toHaveAttribute("aria-selected", "true");
   // The site's Search tab opens on its Bing numbers and the one step to
@@ -4101,7 +4101,7 @@ test("Settings stays within reach while the portfolio navigation scrolls", { tag
   }
   const main = page.getByRole("navigation", { name: "Main", exact: true });
   await expect(main.getByRole("link", { name: "Integrations" })).toHaveAttribute("aria-current", "page");
-  const expand = main.getByRole("button", { name: "Expand the asset list" });
+  const expand = main.getByRole("button", { name: "Expand the product list" });
   if (await expand.isVisible()) await expand.click();
   const settings = page.getByRole("navigation", { name: "Workspace", exact: true }).getByRole("link", { name: "Settings" });
   const position = await settings.boundingBox();
@@ -4121,7 +4121,7 @@ test("Settings stays within reach while the portfolio navigation scrolls", { tag
 test("keyboard navigation keeps focus on the new Portfolio tab", desktopOnly("keyboard focus is the same across viewport widths", PR_SMOKE), async ({ page }) => {
   await page.goto("/assets");
   const portfolio = page.getByRole("tablist", { name: "Portfolio", exact: true });
-  const assets = portfolio.getByRole("tab", { name: "Assets", exact: true });
+  const assets = portfolio.getByRole("tab", { name: "Products", exact: true });
   const money = portfolio.getByRole("tab", { name: "Money", exact: true });
   await assets.focus();
   await page.keyboard.press("ArrowRight");

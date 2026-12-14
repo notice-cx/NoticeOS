@@ -324,7 +324,7 @@ Each field declares a **type** (`string`, `number`, `integer`, `boolean`,
 saying what it means — the same line the Tower shows under the input and the
 refusal quotes back. A value that breaks a rule is refused naming the file, the
 pointer, the field by its label and the rule. An asset's row in the store is
-declared the same way (`SITE_ROW_FIELDS`), so Add an asset and
+declared the same way (`SITE_ROW_FIELDS`), so Add a product and
 the other asset lanes refuse in the same words ("Domain must be a hostname such
 as example.com"); `store-asset-id` is the store's id spelling and `asset-id`
 the configuration key's.

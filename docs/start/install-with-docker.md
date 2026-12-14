@@ -91,9 +91,9 @@ Each command runs in a short-lived container from the Notice image. That contain
 
 ## Get your first useful view
 
-1. On **Home**, select **Add your first asset**.
-2. On the new asset's **Data sources** tab, select **Connect** on a source.
-3. Open the asset's **Overview** to see its first readings.
+1. On **Home**, select **Add your first product**.
+2. On the new product's **Data sources** tab, select **Connect** on a source.
+3. Open the product's **Overview** to see its first readings.
 
 Provider credentials go in on the **Integrations** page, where they are encrypted in the store. See [Secrets and credentials](/operate/secrets-and-credentials).
 
@@ -175,7 +175,7 @@ It returns to the version before the last update the same way, after you type `r
 
 - `~/noticeos/noticeos status` prints the folder first, then `postgres`, `backup` and `noticeos` running and healthy, `database: has every migration this code carries` and `update: current`.
 - **Settings** > **Installation** shows the folder, the Tower's port and **Current** under **Updates**.
-- **Home** shows three steps: **Add your first asset**, **Connect a source** and **See your first number**.
+- **Home** shows **Add your first product**, **Connect a source** and **Check for data**.
 
 ## If it didn't work
 
@@ -188,6 +188,6 @@ It returns to the version before the last update the same way, after you type `r
 
 ## Next steps
 
-- [Add your first asset](/guides/add-your-first-site)
+- [Add your first product](/guides/add-your-first-site)
 - [Daily operations](/operate/daily-operations)
 - [Run with Docker](/start/run-with-docker)

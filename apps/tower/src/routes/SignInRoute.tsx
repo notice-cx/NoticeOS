@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
+import { cn } from '@/lib/utils';
 import type { BrowserEntry } from '@/lib/browser-entry';
 import { useDocumentTitle } from '@/lib/document-title';
 
@@ -14,7 +15,19 @@ export function SignInRoute({ entry }: { entry: BrowserEntry }) {
   const [failed, setFailed] = useState(false);
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  const emailField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
+  const invitation = entry.enrollment?.kind === 'invitation';
   useDocumentTitle('Sign in');
+  useEffect(() => {
+    if (busy) return;
+    if (sent) {
+      codeField.current?.focus();
+      if (failed) codeField.current?.select();
+    } else if (request.current) {
+      emailField.current?.focus();
+    }
+  }, [sent, busy, failed]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; request.current?.abort(); }; }, []);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,19 +51,26 @@ export function SignInRoute({ entry }: { entry: BrowserEntry }) {
     } finally { if (mounted.current) setBusy(false); }
   }
   return <form className="flex flex-col gap-4" onSubmit={event => void submit(event)}>
-    <h1 className="text-lg font-semibold">Sign in</h1>
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium" htmlFor="sign-in-email">Email *</label>
-      <input className={`${fieldClass} w-full`} id="sign-in-email" type="email" autoComplete="email" required value={email} disabled={busy || sent}
-        onChange={event => setEmail(event.target.value)} />
+    <div className="space-y-2">
+      <h1 className="text-2xl font-semibold tracking-tight">{sent ? 'Check your email' : invitation ? 'Join workspace' : 'Sign in'}</h1>
+      {sent ? <p className="text-sm leading-relaxed text-muted-foreground">
+        Enter the six-digit code for <strong className="font-medium text-foreground wrap-anywhere">{email}</strong>.
+      </p> : invitation ? <p className="text-sm leading-relaxed text-muted-foreground">Use the email address that received the invitation.</p> : null}
     </div>
     {sent ? <div className="space-y-1.5">
       <label className="block text-sm font-medium" htmlFor="sign-in-code">Email code *</label>
-      <input className={`${fieldClass} w-full`} id="sign-in-code" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6}
-        pattern="[0-9]{6}" value={otp} disabled={busy} onChange={event => setOtp(event.target.value)} />
-    </div> : null}
+      <input ref={codeField} className={cn(fieldClass, 'h-12 w-full px-3 text-center text-xl tracking-[0.35em] tabular-nums')}
+        id="sign-in-code" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6}
+        pattern="[0-9]{6}" value={otp} disabled={busy} onChange={event => { setOtp(event.target.value); setFailed(false); }} />
+    </div> : <div className="space-y-1.5">
+      <label className="block text-sm font-medium" htmlFor="sign-in-email">Email *</label>
+      <input ref={emailField} className={cn(fieldClass, 'h-11 w-full px-3 text-base')} id="sign-in-email" type="email"
+        autoComplete="email" required value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setFailed(false); }} />
+    </div>}
     {failed ? <span role="status" data-status-for="sign-in" className="text-sm text-error">{sent ? 'Code not accepted. Try again.' : 'Code could not be sent. Try again.'}</span> : null}
-    <Button type="submit" disabled={busy}>{busy ? 'Working…' : sent ? entry.enrollment?.kind === 'invitation' ? 'Sign in and join' : 'Sign in' : 'Send code'}</Button>
-    {sent ? <Button type="button" variant="ghost" disabled={busy} onClick={() => { setSent(false); setOtp(''); setFailed(false); }}>Change email</Button> : null}
+    <Button className="min-h-11 text-sm" type="submit" disabled={busy}>
+      {busy ? sent ? 'Signing in…' : 'Sending code…' : sent ? invitation ? 'Sign in and join' : 'Sign in' : 'Send code'}
+    </Button>
+    {sent ? <Button type="button" className="min-h-11 text-sm" variant="ghost" disabled={busy} onClick={() => { setSent(false); setOtp(''); setFailed(false); }}>Change email</Button> : null}
   </form>;
 }

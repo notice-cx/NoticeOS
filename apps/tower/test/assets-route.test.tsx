@@ -225,14 +225,14 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(within(row(container, "meadow.example")).getByText("0 of 1 data sources live")).toBeInTheDocument();
   });
 
-  it("offers Add an asset as the page's one primary action, opened over the page", () => {
+  it("offers Add a product as the page's one primary action, opened over the page", () => {
     const { container } = renderAssets();
 
     // A button, not a link (test/add-site.test.tsx pins what it opens).
-    const action = screen.getByRole("button", { name: "Add an asset" });
+    const action = screen.getByRole("button", { name: "Add a product" });
     expect(action).toHaveAttribute("data-add-site-open");
     expect(container.querySelector("[data-page-header]")?.contains(action)).toBe(true);
-    expect(screen.getAllByRole("button", { name: "Add an asset" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Add a product" })).toHaveLength(1);
   });
 
   it("opens with one answer: which assets need attention, each named a way in", () => {
@@ -342,7 +342,7 @@ describe("/assets — the stage", () => {
     const { container } = renderAssets("/assets?status=retired");
 
     expect(screen.getByText("No assets match these filters")).toBeInTheDocument();
-    expect(screen.queryByText("No assets yet")).toBeNull();
+    expect(screen.queryByText("No products yet")).toBeNull();
     expect(shown(container)).toEqual([]);
     const summary = container.querySelector<HTMLElement>("[data-assets-summary]")!;
     expect(summary).toHaveTextContent("0 of 4 assets · stage: retired");
@@ -452,7 +452,7 @@ describe("/assets — assets hidden by their own switch", () => {
   it("says every asset is hidden rather than that there are none", () => {
     const { container } = renderAssets("/assets", ASSETS.slice(0, 2), { "meadow.example": { list: false }, "northwind.example": { list: false } });
     expect(screen.getByText("Every asset is hidden")).toBeInTheDocument();
-    expect(screen.queryByText("No assets yet")).toBeNull();
+    expect(screen.queryByText("No products yet")).toBeNull();
     expect(container.querySelector("[data-assets-hidden]")).toHaveTextContent("2 hidden");
   });
 });
@@ -472,12 +472,12 @@ describe("/assets — the comparison arrives with a second site", () => {
   }
   const none = { answer: null, split: null, filters: null, order: null, stage: null, summary: null };
 
-  it("with no assets, is its header, Add an asset and one empty state", () => {
+  it("with no assets, is its header, Add a product and one empty state", () => {
     const { container } = renderAssets("/assets", []);
     expect(machinery(container)).toEqual(none);
-    expect(screen.getByText("No assets yet")).toBeInTheDocument();
+    expect(screen.getByText("No products yet")).toBeInTheDocument();
     expect(container.querySelector("[data-assets-empty]")).toHaveAttribute("data-surface-hero");
-    expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Add an asset" })]);
+    expect(screen.getAllByRole("button")).toEqual([screen.getByRole("button", { name: "Add a product" })]);
     expect(container.querySelector("[data-assets-age]")).toBeNull();
   });
 

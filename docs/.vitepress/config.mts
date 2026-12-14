@@ -99,7 +99,7 @@ export default defineConfig({
       {
         text: 'Guides',
         items: [
-          { text: 'Add your first asset', link: '/guides/add-your-first-site' },
+          { text: 'Add your first product', link: '/guides/add-your-first-site' },
           { text: 'Connect data sources', link: '/guides/connect-data-sources' },
           { text: 'Connect Google', link: '/guides/connect-google' },
           { text: 'Connect a task project', link: '/guides/connect-a-task-project' },

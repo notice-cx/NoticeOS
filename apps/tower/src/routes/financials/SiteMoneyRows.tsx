@@ -69,10 +69,10 @@ export function SiteMoneyRows({
 
   return (
     <section aria-labelledby={id} data-money-sites="" className={cn("@container flex min-w-0 flex-col rounded-xl bg-card ring-1 ring-inset ring-border", className)}>
-      <SectionLabel id={id} title="By asset" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="px-5 pt-4 pb-2" />
+      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="px-5 pt-4 pb-2" />
       <div role="table" aria-labelledby={id} className="flex flex-col pb-1">
-        <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 text-micro font-medium text-muted-foreground", COLUMNS)}>
-          <span role="columnheader">Asset</span>
+        <div role="row" className={cn("grid gap-x-4 border-b border-border/60 px-5 pb-1.5 @max-lg:gap-x-2 @max-lg:px-4 text-micro font-medium text-muted-foreground", COLUMNS)}>
+          <span role="columnheader">Product</span>
           <span role="columnheader" className="hidden @3xl:block">Margin · net by month</span>
           <span role="columnheader" className="text-end">
             Revenue<span className="@lg:hidden"> · net</span>
@@ -84,11 +84,11 @@ export function SiteMoneyRows({
         {rows.map((row, index) => (
           <SiteRow key={row.property.asset} row={row} index={index} period={period} openPeriod={openPeriod} />
         ))}
-        {subtotal ? <SummaryRow label="Assets, direct" figure={direct} mark="direct" strong /> : null}
+        {subtotal ? <SummaryRow label="Products, direct" figure={direct} mark="direct" strong /> : null}
         {overheadExists ? (
           <SummaryRow
             label="Overhead"
-            caption="shared, allocated to no asset"
+            caption="not assigned to a product"
             figure={overhead}
             mark="overhead"
             cost
@@ -111,20 +111,17 @@ function SiteRow({ row, index, period, openPeriod }: { row: SiteMoneyRow; index:
       role="row"
       data-subject={`asset:${property.asset}`}
       data-money-site={property.asset}
-      className={cn("viz-arrive grid items-center gap-x-4 border-b border-border/40 px-5 py-2.5 hover:bg-muted/30", COLUMNS)}
+      className={cn("viz-arrive grid items-center gap-x-4 border-b border-border/40 px-5 py-2.5 @max-lg:gap-x-2 @max-lg:px-4 hover:bg-muted/30", COLUMNS)}
       style={{ "--viz-i": index } as CSSProperties}
     >
-      <span role="rowheader" className="flex min-w-0 items-center gap-2.5">
-        <PropertyFavicon domain={property.asset} icons={iconsOf(property.asset)} displayName={property.displayName} />
-        {/* The name is the row's one way out, so on a phone it takes the 44px
-            thumb floor: `inline-flex` grows the box and `-my-3` gives the row
-            its height back. */}
+      <span role="rowheader" className="flex min-w-0 items-center">
         <Link
           to={`/assets/${encodeURIComponent(property.asset)}/financials`}
           title={property.displayName}
-          className="min-w-0 break-words text-sm font-medium text-foreground hover:underline max-sm:-my-3 max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center"
+          className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline max-sm:-my-3 max-sm:inline-flex max-sm:min-h-11"
         >
-          {property.displayName}
+          <PropertyFavicon className="size-6" domain={property.asset} icons={iconsOf(property.asset)} displayName={property.displayName} />
+          <span className="min-w-0 wrap-anywhere">{property.displayName}</span>
         </Link>
       </span>
       <span role="cell" className="hidden min-w-0 flex-col gap-1 @3xl:flex">

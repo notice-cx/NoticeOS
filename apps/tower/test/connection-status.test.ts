@@ -145,7 +145,7 @@ describe("a connection's one status", () => {
     expect(result.sites[0]!.overflow).toEqual({ count: 44, atLeast: true });
   });
 
-  it("is Working · 1 asset failing when one asset of several is refused and the rest work", () => {
+  it("is Working · 1 product failing when one asset of several is refused and the rest work", () => {
     const items = [
       ...["meadow.example", "northwind.example", "ferns.example"].flatMap((asset) => site(asset, "bing-webmaster")),
       item({ provider: "bing-webmaster", capability: "bing-daily", asset: "puffin.example", state: "failing", lastSuccessAt: null, failure: "access", code: "access" }),
@@ -155,7 +155,7 @@ describe("a connection's one status", () => {
     expect(status.sitesFailing).toBe(1);
     expect(status.sites[0]).toMatchObject({ key: "puffin.example", kind: "failing" });
     expect(status.sites[0]!.failure?.failure).toBe("access");
-    expect(connectionFacts(status).map((fact) => fact.label)).toEqual(["1 asset failing"]);
+    expect(connectionFacts(status).map((fact) => fact.label)).toEqual(["1 product failing"]);
     expect(needsOperator(status)).toBe(1);
   });
 
@@ -170,7 +170,7 @@ describe("a connection's one status", () => {
     const failing = (asset: string) => item({ asset, state: "failing", lastSuccessAt: null, failure: "access", code: "access" });
     const status = connectionStatus("google", credential(), [failing("a.test"), failing("b.test"), ...site("c.test")]);
     expect(status.kind).toBe("failing");
-    expect(connectionFacts(status).map((fact) => fact.label)).toEqual(["2 assets failing"]);
+    expect(connectionFacts(status).map((fact) => fact.label)).toEqual(["2 products failing"]);
     const all = connectionStatus("google", credential(), [failing("a.test"), failing("b.test")]);
     expect(all.kind).toBe("failing");
     expect(connectionFacts(all)).toEqual([]);

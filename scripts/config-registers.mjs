@@ -47,7 +47,7 @@ export const CONFIG_REGISTERS = {
         label: 'Asset data sources',
         describe: "one asset's data sources",
         owner: 'config/integrations.README.md',
-        surface: 'Add an asset (/assets/new)',
+        surface: 'Add a product (/assets/new)',
         assetRegister: true,
     },
     // The per-asset lane register the Sources tab edits. One row is one (asset,
@@ -217,7 +217,7 @@ export const CONFIG_REGISTERS = {
         label: 'Asset counter cards',
         describe: "one asset's counter cards",
         owner: 'config/counters.README.md',
-        surface: "Add an asset, then the asset's Settings tab (Card totals)",
+        surface: "Add a product, then the asset's Settings tab (Card totals)",
         assetRegister: true,
     },
     'asset-pull': {
@@ -229,7 +229,7 @@ export const CONFIG_REGISTERS = {
         label: 'Asset metrics endpoints',
         describe: "one asset's own metrics endpoint",
         owner: 'config/pull.README.md',
-        surface: "Add an asset, then the asset's Settings tab (Fetch from an endpoint)",
+        surface: "Add a product, then the asset's Settings tab (Fetch from an endpoint)",
         assetRegister: true,
     },
     // The money registers /financials edits.
@@ -775,7 +775,7 @@ export const CONFIG_REGISTERS = {
         surface: "Portfolio → Arrange, Settings → Assets, and the asset's Settings tab (Identity, Where it shows)",
         fields: [
             {
-                name: 'assetType', label: 'Asset type', type: 'enum', required: false,
+                name: 'assetType', label: 'Product type', type: 'enum', required: false,
                 values: ASSET_TYPES,
                 describe: 'website (marketing/landing), web app (SaaS), or mobile app; defaults to website',
             },

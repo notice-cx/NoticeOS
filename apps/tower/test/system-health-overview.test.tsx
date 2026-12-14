@@ -56,5 +56,6 @@ describe('System Health status evidence', () => {
     mock.data!.workflows = WORKFLOW_DEFINITIONS.map((definition) => ({ id: definition.id, active: null, history: [], runs: [], latest: { id: `${definition.id}@latest`, workflowId: definition.id, definitionVersion: 1, startedAt: '2026-09-09T11:59:00Z', finishedAt: '2026-09-09T11:59:10Z', state: 'succeeded', steps: null } }));
     mount(true, { current: true, available: true, items: [], providers: [], attention: 1, failing: 1, unconfirmed: 0, working: 1, idle: 0, affectedAssets: ['meadow.example'] });
     expect(document.querySelector('[data-status-cells] .text-error')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Review connections' })).toHaveAttribute('href', '/health#integration-health');
   });
 });
