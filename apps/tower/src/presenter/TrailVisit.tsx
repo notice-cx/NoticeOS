@@ -1,15 +1,6 @@
 import { useState } from "react";
-import { ArrowRight, Check, Map, Mountain, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Check, Map } from "lucide-react";
 import trail from "../trail.webp";
-
-type Stage = "ask" | "held" | "running" | "early" | "complete";
-interface Props {
-  stage: Stage;
-  setStage: (stage: Stage) => void;
-  paused: boolean;
-  onNext: () => void;
-}
 
 const stops = [
   { x: 162, y: 154, name: "Beach", mile: "0 mi", text: "Start at the beach and follow the bluff path north." },
@@ -48,7 +39,7 @@ function RouteMap({ stop, select }: { stop: number; select: (index: number) => v
   </section>;
 }
 
-function TrailPage({ approved }: { approved: boolean }) {
+export function TrailPage({ approved }: { approved: boolean }) {
   const [first, setFirst] = useState(approved);
   const [stop, select] = useState(0);
   const routeMap = <RouteMap stop={stop} select={select}/>;
@@ -83,61 +74,4 @@ function TrailPage({ approved }: { approved: boolean }) {
     </section>
     {!first && routeMap}
   </section>;
-}
-
-const story = {
-  ask: ["Your decision", "Move the map above the directions?", "Visits fell 25% after the redesign. Hikers now have to scroll past directions to see the route."],
-  held: ["On hold", "Directions stay first", "The page hasn’t changed. Compare both layouts before deciding whether to start the test."],
-  running: ["Test started", "The map comes first", "The example page now opens with the route above the directions. Notice will compare visits over two 28-day periods."],
-  early: ["Day 7 of 28", "Visits are up 6% so far", "The first week brought 90 more visits than the previous weekly average. Wait three more weeks before deciding."],
-  complete: ["Day 28 of 28", "Visits rose 4% but missed the goal", "The test finished 360 visits short. Check which routes still lose visitors before changing more pages."],
-} as const;
-const next = { ask: "running", held: "ask", running: "early", early: "complete", complete: "ask" } as const;
-const action = { ask: "Approve 28-day test", held: "Review again", running: "Load day 7", early: "Load day 28", complete: "Try Pinwell" };
-
-function Visits({ stage }: { stage: Stage }) {
-  const rows: [string, number][] = stage === "early" ? [["Weekly average", 1500], ["First week", 1590]] :
-    stage === "complete" ? [["Previous", 6000], ["Map first", 6240], ["Goal", 6600]] :
-    stage === "running" ? [["Previous", 6000], ["Goal", 6600]] :
-    [["Before redesign", 8000], ["After redesign", 6000], ["Goal", 6600]];
-  return <figure className="space-y-3 border-y py-5 text-sm">
-    <figcaption className="font-semibold">{stage === "early" ? "Visits over 7 days" : "Visits over 28 days"}</figcaption>
-    {rows.map(([label, value], i) => <div key={label} className="grid grid-cols-[7rem_1fr_3rem] items-center gap-3">
-      <span>{label}</span>
-      <div aria-hidden className="h-2.5 rounded-full bg-muted">
-        <div className={`h-full rounded-full ${label === "Goal" ? "border border-dashed border-muted-foreground" : i === 0 ? "bg-spark" : "bg-traffic"}`}
-          style={{ width: value / (stage === "early" ? 1700 : 8000) * 100 + "%" }}/>
-      </div>
-      <span className="text-right font-medium tabular-nums">{value.toLocaleString("en-US")}</span>
-    </div>)}
-    {stage === "early" && <p className="text-muted-foreground">The 28-day goal is 6,600 visits, up from 6,000.</p>}
-  </figure>;
-}
-
-export function TrailVisit({ stage, setStage, paused, onNext }: Props) {
-  const [status, question, reason] = story[stage];
-  const approved = stage !== "ask" && stage !== "held";
-  const complete = stage === "complete";
-  return <div className="grid items-start gap-8 font-[family-name:system-ui] [&_button]:cursor-pointer [&_button]:focus-visible:outline-2 [&_button]:focus-visible:outline-offset-2 [&_button]:focus-visible:outline-ring motion-reduce:[&_button]:transition-none lg:grid-cols-[0.85fr_1.15fr] lg:gap-14">
-    <section className="grid min-w-0 gap-5 lg:py-6">
-      <div className="flex items-center gap-2 text-sm font-semibold">
-        <Mountain size={20} className="text-accent-text"/>Trail Notes <span className="font-normal text-muted-foreground">· {status}</span>
-      </div>
-      <div aria-live="polite" aria-atomic="true">
-        <h1 className="text-3xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance sm:text-[2.5rem]">{question}</h1>
-        <p className="mt-3 leading-relaxed text-secondary-foreground">{reason}</p>
-      </div>
-      <Visits stage={stage}/>
-      <p className="text-sm leading-relaxed text-muted-foreground">{approved ?
-        "Comparing visits before and after the move can’t tell us how much of the change the map caused." :
-        "Try the map first on this example page for 28 days. Holding off keeps the directions first."}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={!complete && paused} onClick={() => complete ? onNext() : setStage(next[stage])}
-          className="min-h-11 rounded-lg px-4 text-sm">{action[stage]}<ArrowRight size={16}/></Button>
-        {stage === "ask" && <Button variant="ghost" className="min-h-11 px-3 text-sm" disabled={paused} onClick={() => setStage("held")}>Hold off</Button>}
-        {complete && <Button variant="ghost" className="min-h-11 px-3 text-sm" disabled={paused} onClick={() => setStage("ask")}><RotateCcw/>Replay test</Button>}
-      </div>
-    </section>
-    <TrailPage key={stage} approved={approved}/>
-  </div>;
 }
