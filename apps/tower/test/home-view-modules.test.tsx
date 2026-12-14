@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "./render";
+import { fireEvent, render, screen, waitFor, within } from "./render";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -88,6 +88,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/api")>(),
   fetchTasksCapabilities: async () => ({ live: true, reason: null }),
   fetchTaskProjects: async () => [],
+  fetchTaskService: async () => ({ required: true, connected: true }),
 }));
 
 vi.mock("@/hooks/useWall", () => ({ useWall: () => ({ data: state.payload, isError: false, isPending: false }) }));
@@ -409,13 +410,26 @@ describe("worth a look", () => {
     const cards = Array.from({ length: 5 }, (_, index) => card(`site-${index}.example.com`, { displayName: `Asset ${index}`, codebase: null }));
     const { container } = render(tree(<GapsModule cards={cards} />));
 
-    // Five sites each earn nothing, have no task project and send no code
-    // report: fifteen gaps, eight listed.
+    // Five products lack revenue, task and code data. Only eight gaps fit.
     expect(container.querySelector("[data-home-gaps]")).toHaveAttribute("data-home-gaps", "8");
     expect(within(container).getByRole("region", { name: "Worth a look" })).toHaveTextContent("Worth a look8");
     expect(container.querySelectorAll("[data-business-gap]")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Show 5 more" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Make a task for Asset 0 earns nothing" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make a task for No revenue data for Asset 0" })).toBeInTheDocument();
+  });
+
+  it("carries an unavailable report into the right project without diagnosing setup", async () => {
+    const onFileTask = vi.fn();
+    const product = card("acorn.example.com", {
+      displayName: "Acorn",
+      dataSources: [{ id: "gsc", label: "Search Console", state: "needs-setup", mapped: true, observedAt: null }],
+    });
+    render(tree(<GapsModule cards={[product]} onFileTask={onFileTask} />));
+    const title = "Analytics reports unavailable for Acorn";
+    const button = screen.getByRole("button", { name: `Make a task for ${title}` });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(onFileTask).toHaveBeenCalledWith({ project: product.id, title });
   });
 
   it("omits the opportunity list on a complete portfolio", () => {

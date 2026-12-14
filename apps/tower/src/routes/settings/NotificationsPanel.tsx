@@ -10,7 +10,7 @@ export function NotificationsPanel({ dailyRevenue }: { dailyRevenue: boolean }) 
     }>
       <KnobEditor
         label="Daily revenue"
-        explain="Send each product’s daily revenue, report time, change from last week and monthly outlook."
+        explain="Daily revenue updates show each product’s earnings, report time, change from last week and monthly outlook."
         current={dailyRevenue}
         format={(value) => value === true ? "On" : "Off"}
         makeOp={(value, current) => ({

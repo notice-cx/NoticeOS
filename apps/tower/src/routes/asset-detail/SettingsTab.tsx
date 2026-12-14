@@ -664,12 +664,13 @@ function PanelSettings({
   if (!searchLive && tracked === 0 && !refreshOn) {
     return (
       <Panel id="tracked-panels" title="Tracked search terms">
+        <p className="text-sm text-muted-foreground">This product has no active search source.</p>
         <Link
           to={`/assets/${encodeURIComponent(assetId)}/sources`}
           className="inline-flex min-h-11 items-center text-sm font-medium text-foreground underline-offset-4 hover:underline sm:min-h-0"
           data-tracked-terms-needs-search
         >
-          Connect a search source first →
+          Connect a search source →
         </Link>
       </Panel>
     );
@@ -906,7 +907,7 @@ function CollectRefusal({ assetId, error, capDisabled }: { assetId: string; erro
   return (
     <p role="status" data-status-for={`serp-panel-collect:${assetId}`} className="m-0 flex flex-wrap items-center gap-2 text-sm text-warn" data-collect-refusal={error}>
       <TriangleAlert className="size-4 shrink-0" aria-hidden />
-      {capDisabled ? "Set a positive monthly data cap to collect." : COLLECT_REFUSAL_LABEL[error]}
+      {capDisabled ? "Collection is paused because the monthly data cap is $0." : COLLECT_REFUSAL_LABEL[error]}
       {error === "over-cap" ? (
         <Link to="/settings#budget" className="text-xs underline underline-offset-4">
           Data cap

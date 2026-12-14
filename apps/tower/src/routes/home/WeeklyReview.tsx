@@ -147,7 +147,7 @@ export function WeeklyReview({ ideas, results, nowMs, preferences, readOnly }: P
         {ordered.map(idea => {
           const entry = placed(idea);
           const held = entry?.choice === "later" || entry?.choice === "stop";
-          const label = entry?.choice === "stop" ? "Stopped" : entry?.choice === "later" ? `Wait until ${date(entry.at + WEEK_MS)}`
+          const label = entry?.choice === "stop" ? "Stopped" : entry?.choice === "later" ? `On hold until ${date(entry.at + WEEK_MS)}`
             : idea === focus ? entry ? `First until ${date(entry.at + WEEK_MS)}` : "First" : "Can wait";
           const choose = (choice: Change["choice"]) => {
             setFailed(false);
@@ -161,13 +161,13 @@ export function WeeklyReview({ ideas, results, nowMs, preferences, readOnly }: P
             <p className="text-muted-foreground">{entry?.choice === "stop" ? idea.revisit : idea.reason}</p>
             {!readOnly && (change ? <div className="space-y-3 border-l-2 border-primary pl-3">
               <p role="status">
-                {change.choice === "first" && <>Put {idea.product} first for one week.</>}
-                {change.choice === "later" && <>Bring this idea back on {date(nowMs + WEEK_MS)}.</>}
-                {change.choice === "stop" && <>Leave this idea out until you bring it back. {idea.revisit}</>}
-                {change.choice === "restore" && <>Return this idea to the suggested order.</>}
+                {change.choice === "first" && <>{idea.product} would go first for one week.</>}
+                {change.choice === "later" && <>This idea would return on {date(nowMs + WEEK_MS)}.</>}
+                {change.choice === "stop" && <>This idea would stay out of the draft until you bring it back. {idea.revisit}</>}
+                {change.choice === "restore" && <>This idea would return to its suggested position.</>}
                 {preview && preview !== focus && (preview === idea
-                  ? focus && <> “{focus.title}” for {focus.product} moves later.</>
-                  : <> {preview.product} goes first with “{preview.title}”.</>)}
+                  ? focus && <> “{focus.title}” for {focus.product} would move later.</>
+                  : <> {preview.product} would go first with “{preview.title}”.</>)}
               </p>
               <p className="text-muted-foreground">Extra spending and releases need separate approval.</p>
               <div className="flex flex-wrap gap-2">

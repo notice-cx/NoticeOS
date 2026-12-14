@@ -5,8 +5,7 @@ import { businessGaps } from "@/lib/business-gaps";
 import { formatInt } from "@/lib/format";
 
 /**
- * What the portfolio is missing as a business, ranked: sites that earn
- * nothing, sites nothing measures, and the newest readings' opportunities.
+ * Missing reports come before opportunities from the newest readings.
  * Each row files a task through the same composer a finding files one with,
  * opened on the gap's site's project with the gap as its title.
  */

@@ -157,6 +157,14 @@ the fonts load. Include new screens and tabs in its route list.
 
 ### Screen composition
 
+- **Review each way in.** Read the page as a first-time visitor, someone
+  following a direct link without seeing the introduction, and someone coming
+  back after acting. For each path, list what the person has already seen,
+  what they still need to know and what their choice would change.
+- **Avoid instructions before context.** Introduce what a product does and
+  what went wrong before asking for a decision. Show the relevant part of the
+  product when its layout matters. A direct link to a task must make sense on
+  its own. After a choice, show the outcome. Keep action labels direct.
 - **Each message adds information.** State a conclusion once per screen; omit
   summaries or descriptions that paraphrase nearby numbers, labels or controls.
 - **Annotate in place & disclose progressively.** Label values, events and

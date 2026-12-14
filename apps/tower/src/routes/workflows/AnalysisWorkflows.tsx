@@ -56,8 +56,8 @@ export function AnalysisWorkflows() {
             }} /> : <section aria-labelledby="saved-workflows" className="space-y-3">
               <WorkflowLead id="saved-workflows" action={create}
                 answer={query.data.workflows.length ? 'Saved workflows' : 'No saved workflows'}
-                detail={query.data.workflows.length ? 'Open a workflow to review its latest findings or check its schedule.'
-                  : create ? 'Check search traffic or visibility in AI answers. Run a review once or every week.'
+                detail={query.data.workflows.length ? undefined
+                  : create ? 'A workflow can check search traffic or visibility in AI answers once or every week.'
                     : writable ? 'No templates are available.' : 'A workspace owner or operator can create a workflow.'} />
               {query.data.workflows.length > 0 && <ul className="divide-y divide-border border-t border-border">
                 {query.data.workflows.map(item => {

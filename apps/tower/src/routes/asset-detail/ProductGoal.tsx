@@ -142,7 +142,7 @@ function GoalEditor({ data, readings, nowMs, overview }: Props) {
   );
 }
 
-const headings = { protect: "Check this first", check: "Check before acting", prepare: "Prepare a test", wait: "Wait for evidence" };
+const headings = { protect: "Immediate risk", check: "What needs checking", prepare: "Finding to explore", wait: "Why this can wait" };
 
 function NextCheck({ next, evidence, access, work }: ReturnType<typeof productStart> & {
   work?: ReturnType<typeof nextProductWork>;
@@ -151,8 +151,8 @@ function NextCheck({ next, evidence, access, work }: ReturnType<typeof productSt
   return <div className="max-w-3xl space-y-1 break-words border-l-2 border-primary pl-3 text-sm">
     <h3 className="font-semibold">{work ? headings[work.mode] : "First check"}</h3>
     {work && <p>{work.title}</p>}
-    <p>{next}</p>
     <p className="text-muted-foreground">{evidence} {access}</p>
+    <p>{next}</p>
     {work && <p className="text-muted-foreground">{work.why} {work.stop}</p>}
     {work?.task && <Link className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
       to={taskPath(work.task.taskId)}>

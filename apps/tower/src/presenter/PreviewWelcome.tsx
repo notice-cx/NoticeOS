@@ -17,14 +17,13 @@ export function PreviewWelcome() {
     </header>
     <section className="my-auto grid items-center gap-8 py-10 sm:py-16 md:grid-cols-[0.95fr_1.05fr] md:gap-12 lg:gap-20">
       <div>
-        <h1 className="max-w-lg text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.045em] sm:text-5xl lg:text-6xl">Run your products with AI agents.</h1>
+        <h1 className="max-w-lg text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.045em] sm:text-5xl lg:text-6xl">Two products need your decision.</h1>
         <p className="mt-5 max-w-sm text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
-          Notice finds problems, ships fixes and checks the results. You decide which changes need your say.
+          In this demo, you’re the founder of two fictional products. Your answers determine what the simulated agents work on next.
         </p>
         <a href="/demo" className="mt-7 inline-flex min-h-12 items-center gap-4 rounded-lg bg-primary px-5 font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
           Explore the demo <ArrowRight aria-hidden className="size-5" />
         </a>
-        <p className="mt-4 text-sm text-muted-foreground">Sample products and simulated agent activity</p>
       </div>
       <nav aria-label="Try a product" className="flex min-w-0 flex-col gap-5">
         <a href="/demo/tasks/tn-map1?project=trailnotes.example" className="group block rounded-xl outline-offset-4">
@@ -34,7 +33,7 @@ export function PreviewWelcome() {
           <div className="mt-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-accent-text">Trail Notes</p>
-              <p className="mt-1 text-balance text-xl font-semibold tracking-tight group-hover:underline sm:text-2xl">Should hikers see the map first?</p>
+              <p className="mt-1 text-balance text-xl font-semibold tracking-tight group-hover:underline sm:text-2xl">Should the Bluff Trail hiking guide show the map before the directions?</p>
             </div>
             <ArrowUpRight aria-hidden className="size-5 shrink-0" />
           </div>
@@ -43,7 +42,7 @@ export function PreviewWelcome() {
           <img src={paper} alt="" className="size-16 rounded-lg object-cover sm:h-20 sm:w-28" />
           <div className="flex-1">
             <p className="text-sm font-medium text-accent-text">Pinwell</p>
-            <p className="mt-1 text-pretty font-semibold tracking-tight group-hover:underline sm:text-lg">Should the agent replace the broken link?</p>
+            <p className="mt-1 text-pretty font-semibold tracking-tight group-hover:underline sm:text-lg">Should the agent fix the link to the guide on saving research papers?</p>
           </div>
           <ArrowUpRight aria-hidden className="size-5 shrink-0" />
         </a>

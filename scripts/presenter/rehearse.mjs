@@ -187,6 +187,22 @@ async function rehearse(link, cluster, app, beforeDemo) {
     for (const path of ['p/state', 'p/example/pinwell', 'p/state?workspace=east']) {
       assert.equal((await get(visitor, path)).status(), 403);
     }
+    // Someone opening a shared decision can ask for the introduction and
+    // dismiss it without losing the original page.
+    const shared = await visitor.newPage();
+    const sharedPath = home + '/tasks/pw-help?project=pinwell.example';
+    await shared.goto(sharedPath);
+    const choice = shared.getByRole('radio', { name: /Use the new guide/u });
+    await choice.waitFor();
+    assert.equal(await welcome(shared).isVisible(), false);
+    await shared.getByRole('button', { name: 'Take a tour', exact: true }).click();
+    await welcome(shared).waitFor();
+    await shared.keyboard.press('Escape');
+    await welcome(shared).waitFor({ state: 'hidden' });
+    assert.equal(shared.url(), sharedPath);
+    assert.ok(await choice.isVisible());
+    await shared.close();
+
     const other = await visitor.newPage();
     await other.setViewportSize({ width: 390, height: 844 });
     await other.goto(home);
@@ -202,13 +218,21 @@ async function rehearse(link, cluster, app, beforeDemo) {
       const intro = welcome(tab);
       const guide = tab.getByRole('region', { name: 'Demo tour', exact: true });
       const press = (name, scope = guide) => scope.getByRole('button', { name, exact: true }).click();
+      assert.equal(await intro.evaluate(node => node.scrollTop), 0);
       const explanation = await intro.innerText();
       assert.match(explanation, /Trail Notes/u);
       assert.match(explanation, /Pinwell/u);
+      if (restart) await tab.keyboard.press('Control+k');
       await press(restart ? 'Explore on my own' : 'Start tour', intro);
       await intro.waitFor({ state: 'hidden' });
       if (restart) {
         await decision(tab).waitFor();
+        const palette = tab.getByRole('dialog', { name: 'Search pages and products' });
+        assert.equal(await palette.isVisible(), false);
+        await tab.keyboard.press('Control+k');
+        await palette.waitFor();
+        await tab.keyboard.press('Escape');
+        await palette.waitFor({ state: 'hidden' });
         assert.equal(await guide.isVisible(), false);
         await tab.reload();
         await tab.getByRole('button', { name: 'Take a tour', exact: true }).waitFor();

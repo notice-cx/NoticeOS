@@ -43,7 +43,7 @@ describe("businessGaps", () => {
     expect(businessGaps([card("a.example.com"), card("b.example.com")])).toEqual([]);
   });
 
-  it("names each asset that earns nothing, with its own row", () => {
+  it("names each asset without reported revenue, with its own row", () => {
     const gaps = businessGaps([
       card("a.example.com", { displayName: "Acorn", revenueProjection: undefined }),
       card("b.example.com", { displayName: "Birch", revenueProjection: projection("no-revenue") }),
@@ -53,12 +53,12 @@ describe("businessGaps", () => {
       card("d.example.com", { status: "pre-launch", revenueProjection: undefined }),
     ]);
     expect(gaps).toMatchObject([
-      { key: "earns-nothing:a.example.com", siteId: "a.example.com", title: "Acorn earns nothing" },
-      { key: "earns-nothing:b.example.com", siteId: "b.example.com", title: "Birch earns nothing" },
+      { key: "earns-nothing:a.example.com", siteId: "a.example.com", title: "No revenue data for Acorn" },
+      { key: "earns-nothing:b.example.com", siteId: "b.example.com", title: "No revenue data for Birch" },
     ]);
   });
 
-  it("names an asset with no data feeds, no task project or no code report", () => {
+  it("names products missing analytics reports, task data or a code report", () => {
     const unfed = [source("nightly-report", "live"), source("ga4", "needs-setup"), source("gsc", "needs-setup"), source("uptime", "live")];
     const { codebase: _absent, ...older } = card("e.example.com");
     const gaps = businessGaps([
@@ -71,8 +71,8 @@ describe("businessGaps", () => {
       older,
     ]);
     expect(gaps.map((gap) => [gap.key, gap.title])).toEqual([
-      ["no-data-feeds:a.example.com", "a.example.com has no data feeds"],
-      ["no-task-project:b.example.com", "b.example.com has no task project"],
+      ["no-data-feeds:a.example.com", "Analytics reports unavailable for a.example.com"],
+      ["no-task-project:b.example.com", "Task data unavailable for b.example.com"],
       ["no-code-report:c.example.com", "c.example.com sends no code report"],
     ]);
   });
