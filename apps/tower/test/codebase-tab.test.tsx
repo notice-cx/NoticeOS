@@ -69,8 +69,8 @@ describe("Codebase tab with reports", () => {
     expect(screen.getByRole('tooltip')).not.toHaveTextContent('2026-07-03T');
     fireEvent.keyDown(screen.getByRole('tooltip'), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: '90d' }));
-    expect(chart).toHaveTextContent('90 days · UTC calendar');
-    expect(chart.querySelectorAll('[data-hero-chart]')).toHaveLength(3);
+    expect(chart).toHaveTextContent('Dates in UTC');
+    expect(within(chart).getAllByRole('img', { name: /over the last 90 days$/ })).toHaveLength(3);
   });
 
   it('keeps absent behavior unavailable and places markers in the requested reporting calendar', async () => {

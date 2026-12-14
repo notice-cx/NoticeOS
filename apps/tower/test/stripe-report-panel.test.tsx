@@ -8,6 +8,21 @@ const latest = { currency: 'JPY', observedAt: '2026-09-29T12:00:00Z', activeSubs
 const report: StripeSubscriptionReport = { latest, history: [latest], comparisons: [{ days: 28, growth: null }] };
 
 describe('Stripe reporting panel', () => {
+  it('keeps current subscriptions outside the period and preserves gaps in calendar days', () => {
+    const sparse = { ...report, history: [
+      { ...latest, observedAt: '2026-09-22T12:00:00Z' },
+      { ...latest, observedAt: '2026-09-23T12:00:00Z', mrrMinor: 0 },
+      latest,
+    ] };
+    const props = { report: sparse, days: 7, nowMs: Date.parse('2026-10-01T12:00:00Z') };
+    const { rerender } = render(<StripeReport {...props} part="current" />);
+    expect(screen.getByText('Trials')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /Monthly recurring revenue history/ })).toBeNull();
+    rerender(<StripeReport {...props} part="period" />);
+    expect(screen.queryByText('Trials')).toBeNull();
+    expect(screen.getByRole('img', { name: /Monthly recurring revenue history, Sep 23 to Sep 29.*5 days not reported/ })).toBeInTheDocument();
+  });
+
   it('keeps missing history distinct from zero churn and formats zero-decimal currency correctly', () => {
     const { container } = render(<StripeReport report={report} days={28} nowMs={Date.parse('2026-10-01T12:00:00Z')} />);
     expect(container.textContent).toContain('2,500');

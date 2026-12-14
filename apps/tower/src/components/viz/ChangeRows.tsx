@@ -39,7 +39,7 @@ export interface ChangeRowsProps {
   action?: SectionLabelAction;
   rows: readonly ChangeRow[];
   /** What every change is measured against: "vs prior 28 days". */
-  against: string;
+  against?: string;
   /** The percent a full half-bar stands for. Panels side by side pass the
    * same value so their bars compare; by default the largest move here. */
   scale?: number;
@@ -70,7 +70,7 @@ export function ChangeRows({ title, caption, action, rows, against, scale, id, c
         <span />
         <span />
         <span className="flex flex-col gap-0.5">
-          <span className="text-center text-foreground/80">{against}</span>
+          {against && <span className="text-center text-foreground/80">{against}</span>}
           <span className="flex justify-between gap-2">
             <span>worse</span>
             <span>better</span>

@@ -41,6 +41,7 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
   const major = (minor: number) => minorToMajorUnits(minor, chartCurrency);
   const currency = (value: number) => formatMoney(value, chartCurrency, { cents: true });
   const noun = revenueNoun(history.bySource);
+  const estimate = `Estimated ${noun.toLowerCase()}`;
   return <section aria-labelledby={id} className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
     {/* The kind of revenue, not a source's name; the reporting day's clock is one press away. */}
     <SectionLabel id={id} title={title} caption={<>{noun} · estimates{history.clock ? <> <InfoTooltip label="About the reporting day">{`Days end at midnight ${history.clock.label} time`}</InfoTooltip></> : null}</>} className="px-4 pt-3">{aside}</SectionLabel>
@@ -53,10 +54,11 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
         <Kpi label={partialDates.includes(latest!.date) ? 'Latest day · partial' : 'Latest reported day'} value={currency(major(latest!.amountMinor))} caption={formatCalendarDate(latest!.date)} improvement="none" seriesChartId={chartId} />
       </KpiStrip> : null}
       <div id={chartId} className="px-4 pb-4">
-        <HeroChart variant="bars" range={range} end={history.to} height={240}
+        <HeroChart variant="bars" range={range} rangeShown end={history.to} height={240}
+          seriesLabelShown={sources.length ? undefined : estimate}
           stacked={sources.length > 0}
           series={sources.length ? sources.map(source => ({ id: source.id, name: source.name, colorClass: source.tone, points: source.points }))
-            : [{ name: `Estimated ${noun.toLowerCase()}`, tone: 'revenue', points: history.days.map(day => ({ t: day.date, v: day.amountMinor / 100 })) }]}
+            : [{ name: estimate, tone: 'revenue', points: history.days.map(day => ({ t: day.date, v: day.amountMinor / 100 })) }]}
           notesByDate={notesByDate} partialDates={partialDates}
           format={value => formatMoney(value, chartCurrency)} formatValue={currency} ariaLabel={`${title} by day`}
           footnote={<>Saved estimates may be revised. Missing dates are gaps, not $0.</>} />

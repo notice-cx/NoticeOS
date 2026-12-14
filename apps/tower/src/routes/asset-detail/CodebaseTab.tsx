@@ -3,6 +3,7 @@ import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { CodebaseMeasureKey, CodebaseReport, CodebaseSlice } from "@shared/codebase";
 import type { SignalTrend } from "@shared/wall";
 import type { PulseMetric } from '@shared/asset-detail';
+import { PeriodSection } from "./PeriodSection";
 import { useRange } from './useRange';
 import { reportMetrics, SIGNED_IN_USERS } from "./report-metrics";
 import { comparableCodebaseReports } from '@noticeos/contract/codebase-instrument';
@@ -99,10 +100,13 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
               ))}
             </KpiStrip>
           </div>
-          <CodeChart slice={slice} today={today} deploys={deploys}
-            activeUsers={data.performance.activeUsers} metrics={reportMetrics(data)} site={data.asset.displayName} />
         </Card>
       </section>
+
+      <PeriodSection label="Chart period">
+        <CodeChart slice={slice} today={today} deploys={deploys}
+          activeUsers={data.performance.activeUsers} metrics={reportMetrics(data)} site={data.asset.displayName} />
+      </PeriodSection>
 
       <Languages report={report} />
 
@@ -194,9 +198,9 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
   const marks = [...deploys, ...toolChanges(slice.history)];
   const hasVisitors = activeUsers.series.length > 0;
   return (
-    <div className="flex flex-col gap-3 border-t border-border p-4 max-sm:p-3" data-codebase-chart="">
+    <div className="flex min-w-0 flex-col gap-3" data-codebase-chart="">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">{range} days · UTC calendar</span>
+        <span className="text-xs text-muted-foreground">Dates in UTC</span>
         {hasVisitors ? (
           <button type="button" aria-pressed={visitors} onClick={() => setVisitors((on) => !on)}
             className={cn(pillChoiceClass, pillChoiceStateClass(visitors))}>
@@ -209,6 +213,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
       <HeroChart
         series={[{ name: "Lines of code", points: seriesOf(days), tone: "primary" }]}
         range={range}
+        rangeShown
         end={today}
         variant="step"
         weekends={false}
@@ -229,6 +234,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
             provisionalFrom: activeUsers.provisionalFrom,
           }]}
           range={range}
+          rangeShown
           end={today}
           height={160}
           annotations={deploys}
@@ -244,7 +250,7 @@ function CodeChart({ slice, today, deploys, activeUsers, metrics, site }: {
             {metrics.map(one => <option key={one.name} value={one.name}>{metricLabel(one.name)}</option>)}
           </select></label> : null}
           <HeroChart series={[{ name: metricLabel(metric.name), points: metric.series, tone: 'primary' }]}
-            range={range} end={today} height={160} annotations={deploys} average={false}
+            range={range} rangeShown end={today} height={160} annotations={deploys} average={false}
             emptyLabel="No product reports in this range" ariaLabel={`${site} ${metricLabel(metric.name)} over the last ${range} days`}
             footnote="Daily product reports. Missing dates stay unreported." />
         </> : <p className="text-sm text-muted-foreground">No product behavior has been reported.</p>}

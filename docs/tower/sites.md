@@ -35,9 +35,9 @@ The summary and filters cover products with **Home and Portfolio** turned on. **
 
 **A product's page** shows its name, domain and current status. The tab bar always includes **Overview**, **Growth**, **Money**, **Tasks** and **Results**. Open alerts and late or failed data sources bring their tabs into view.
 
-Choose **All sections** (**All** on a phone) to see all 12 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. Your selected date range carries over between tabs that use it.
+Choose **All sections** (**All** on a phone) to see all 12 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 
-**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. **Data sources** shows recent reporting gaps. **Open alerts** lists issues the charts and source history haven’t covered.
+**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. **Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered.
 
 **Outcome checks** lists open checks first. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
@@ -45,7 +45,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 
 **The other tabs:**
 
-- **Growth**: what changed against the days before, one row per series, above the **Audience** and search charts; then the tracked search terms and product use.
+- **Growth** compares audience, search and engagement with the preceding period. Tracked searches and product use each show their own reporting dates.
 - **Money**: the month as one sum, revenue minus cost equals net. Beside it, the month's daily ad revenue against a usual day and the month so far against last month, both marked as estimates. Then daily revenue over the chosen range and the asset's ledger, as on the Money page.
 - **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities.
 - **Codebase**: one sentence on how the code changed in 30 days, beside the asset's visitors; five figures, **Lines of code**, **Repeated code**, **Unused code**, **Hard-to-change functions** and **Test coverage by size**, each with its change and its last 90 days; under them a row of three checks the asset's own workflow sends, **Build** and **Tests** (**Passed** or **Failed**, in red when failed, with how many of the last 30 days' reports passed, such as **4 of 5 reports passed in 30 days**) and **Vulnerable packages** (a count with its change); lines of code over time with deploys marked; the languages; and the findings, **Repeated blocks**, **Hard-to-change functions**, **Unused** and **Vulnerable packages** (one row, such as **3 packages have a known vulnerability**), each row with **Make a task**. Before the first report it lists the ways to send one. See [Measure your codebase](/guides/measure-your-codebase).

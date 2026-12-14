@@ -394,17 +394,20 @@ function revenue() {
 }
 
 describe("Asset Overview — the asset's numbers over one chart", () => {
-  it("leads with money, then people, search and the product figure, each naming its window and its role", async () => {
+  it("encloses just the changing figures and chart with the period selector", async () => {
     const { container } = renderOverview();
-    await screen.findByRole("tablist");
-    const numbers = container.querySelector<HTMLElement>("[data-overview-numbers]")!;
-    const stats = [...numbers.querySelectorAll<HTMLElement>("[data-stat]")];
-    expect(stats.map((one) => one.getAttribute("data-stat"))).toEqual([
-      "Net, July", "Daily visitors, 28 days", "Search clicks, 28 days", "Signups, latest report",
-    ]);
-    expect(stats.map((one) => one.getAttribute("data-stat-role"))).toEqual(["money", "people", "people", "context"]);
-    // Every figure carries its recent days, at stat scale.
-    for (const key of ["people", "search", "product"]) expect(measure(container, key).querySelector("[data-bar-strip]")).not.toBeNull();
+    const period = await screen.findByRole("region", { name: "Traffic period" });
+    expect(within(period).getByRole("button", { name: "28d" })).toHaveAttribute("aria-pressed", "true");
+    for (const key of ["people", "search"]) {
+      expect(period).toContainElement(measure(container, key));
+      expect(measure(container, key).querySelector("[data-bar-strip]")).toBeNull();
+    }
+    expect(period).not.toContainElement(measure(container, "money"));
+    expect(period).not.toContainElement(measure(container, "product"));
+    fireEvent.click(measure(container, "product"));
+    expect(period).toContainElement(chartOf(container));
+    expect(chartOf(container)).toHaveAttribute("data-overview-chart", "product");
+    expect(period.querySelector("[data-source-history]")).toBeNull();
   });
 
   it("states people as a daily mean and search clicks as Google and Bing added", async () => {
@@ -466,7 +469,7 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     // The figures count to their new readings.
     await waitFor(() => expect(figureOf(measure(container, "people"))).toBe("112"), { timeout: 3000 });
     await waitFor(() => expect(figureOf(measure(container, "search"))).toBe("105"), { timeout: 3000 });
-    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors, 7 days");
+    expect(chartOf(container).querySelectorAll("[data-overview-day]")).toHaveLength(7);
     expect(figureOf(measure(container, "money"))).toBe(money);
     expect(figureOf(measure(container, "product"))).toBe("59");
     expect(getByTestId("url").textContent).toBe("/assets/meadow.example?range=7");
@@ -501,11 +504,11 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(chartOf(container)).toHaveAttribute("data-overview-chart", "search");
     expect(chartOf(container)).toHaveTextContent("Google + Bing");
     expect(measure(container, "people")).toHaveAttribute("aria-pressed", "false");
-    expect(container.querySelectorAll('[data-overview-numbers] [aria-pressed="true"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-measure][aria-pressed="true"]')).toHaveLength(1);
 
     // The operator's pick survives a range change.
     fireEvent.click(screen.getByRole("button", { name: "7d" }));
-    await waitFor(() => expect(measure(container, "search").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Search clicks, 7 days"));
+    await waitFor(() => expect(chartOf(container).querySelectorAll("[data-overview-day]")).toHaveLength(7));
     expect(chartOf(container)).toHaveAttribute("data-overview-chart", "search");
   });
 
@@ -521,7 +524,8 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(chart.querySelector('[data-overview-day="2026-07-04"]')).toHaveAttribute("data-state", "now");
     // The yardstick: the 28 days before, a day at a time, as a dashed level.
     expect(chart.querySelector("[data-overview-usual]")).not.toBeNull();
-    expect(chart).toHaveTextContent("prior 28 days · 35 a day");
+    expect(chart).toHaveTextContent("Prior average · 35 a day");
+    expect(screen.getByRole("region", { name: "Traffic period" })).toHaveTextContent("vs prior 28 days");
   });
 
   it("marks every shipped change on the axis, each opening its own note", async () => {
@@ -639,14 +643,12 @@ describe("Asset Overview — an alert drawn on the series it is about", () => {
     expect(rows[0]).toHaveTextContent("Home page");
     expect(within(list).getByRole("link", { name: /Home page/ })).toHaveAttribute("href", "/assets/meadow.example/alerts");
     expect(within(list).getByRole("link", { name: "All alerts →" })).toHaveAttribute("href", "/assets/meadow.example/alerts");
-    expect(container.querySelector("[data-verdict-line]")).toHaveTextContent("1 error · 1 warning open");
   });
 
   it("draws no alert box when nothing else is open", async () => {
     const { container } = renderOverview();
     await screen.findByRole("tablist");
     expect(container.querySelector("[data-alert-current]")).toBeNull();
-    expect(container.querySelector("[data-verdict-line]")).toHaveTextContent("no open alerts");
   });
 });
 
@@ -667,12 +669,14 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     stubJsonFetch(body);
     const { container } = renderOverview();
     await screen.findByRole("tablist");
-    const verdict = container.querySelector("[data-verdict-line]")!;
-    expect(verdict).toHaveTextContent(`Jul booked net so far ${net}`);
     const card = measure(container, "money");
     if (estimates) {
       expect(figureOf(card)).toBe("$140");
-      expect(card).toHaveTextContent(`July booked net so far ${net}`);
+      const month = container.querySelector<HTMLElement>("[data-month-net]")!;
+      expect(month).toHaveTextContent("July booked net so far");
+      expect(month).toHaveTextContent(net);
+      expect(screen.getByRole("region", { name: "Traffic period" })).not.toContainElement(month);
+      expect(card).not.toHaveTextContent(net);
     } else {
       expect(figureOf(card)).toBe("−$20.00");
       expect(card).not.toHaveTextContent("est.");
@@ -687,9 +691,9 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     await screen.findByRole("tablist");
     const money = measure(container, "money");
     // 28 days × $5.00, an estimate.
-    expect(money.querySelector("[data-stat]")).toHaveAttribute("data-stat", "Ad revenue, 28 days");
+    expect(money.querySelector("[data-stat]")).toHaveAttribute("data-stat", "Ad revenue");
     expect(money).toHaveTextContent("$140est.");
-    expect(money).toHaveTextContent("July net +$436 est.");
+    expect(container.querySelector("[data-month-net]")).toHaveTextContent(/July net\s*\+\$436\s*est\./);
     expect(chartOf(container)).toHaveAttribute("data-overview-chart", "money");
     expect(container.querySelector('[data-measure="people"]')).toBeNull();
     // 7 × $5.00.
@@ -709,7 +713,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     stubJsonFetch(body);
     const { container } = renderOverview();
     await screen.findByRole("tablist");
-    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors, 28 days");
+    expect(measure(container, "people").querySelector("[data-stat]")).toHaveAttribute("data-stat", "Daily visitors");
     expect(figureOf(measure(container, "people"))).toBe("100");
     expect(chartOf(container)).toHaveTextContent("PostHog");
   });
@@ -779,7 +783,7 @@ describe("Asset Overview — data sources over thirty days", () => {
     expect(strip).toHaveTextContent("Jul 6");
     // A weekly source has no day-by-day record here, and keeps its state on one line.
     expect(strip.querySelector('[data-source-undaily] [data-source-row="dataforseo"]')).not.toBeNull();
-    expect(within(strip).getByRole("link", { name: "Data sources →" })).toHaveAttribute("href", "/assets/meadow.example/sources");
+    expect(within(strip).getByRole("link", { name: "Manage data sources" })).toHaveAttribute("href", "/assets/meadow.example/sources");
   });
 
   it("draws a nightly report that stopped arriving where it lives, and does not list its alert again", async () => {
@@ -1059,7 +1063,7 @@ describe("Asset Overview — the two lists", () => {
       expect(mark).toHaveClass(tone);
       return mark!.innerHTML;
     });
-    fireEvent.click(screen.getByText("All findings · 2"));
+    fireEvent.click(screen.getByText("All findings"));
     await waitFor(() => expect(container.querySelectorAll("[data-insight-kind]")).toHaveLength(2));
     marks.forEach(({ kind, icon, tone }, index) => {
       const mark = container.querySelector(`[data-insight-kind="${kind}"] svg.${icon}`);

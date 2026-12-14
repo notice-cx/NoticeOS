@@ -110,9 +110,13 @@ export interface HeroChartProps {
   title?: ReactNode;
   /** One figure beside the title. */
   titleAside?: ReactNode;
+  /** The surrounding heading or caption already identifies this series. */
+  seriesLabelShown?: string;
   series: readonly HeroSeries[];
   /** Periods of the series' own grain, from the page's `RangeSelector`. */
   range?: number;
+  /** A nearby selector or date span already states this chart's range. */
+  rangeShown?: boolean;
   /** Explicit calendar end keeps missing trailing dates on the axis. */
   end?: string;
   /** Per-date coverage/context shown in the readout and data table. */
@@ -315,8 +319,10 @@ function heroScale(min: number, max: number, format: (value: number) => string) 
 export function HeroChart({
   title,
   titleAside,
+  seriesLabelShown,
   series,
   range = DEFAULT_RANGE_DAYS,
+  rangeShown = false,
   end: calendarEnd,
   notesByDate = {},
   partialDates = [],
@@ -564,17 +570,22 @@ export function HeroChart({
   const smoothedLanes = lanes.filter((lane) => lane.smooth);
   const foldInto = smoothedLanes.length === 1 ? smoothedLanes[0]!.name : null;
   const methodTone: SeriesTone = smoothedShown.length === 1 ? smoothedShown[0]!.tone : "primary";
+  const alreadyNamed = !showToggles && lanes.length === 1
+    && (lanes[0]!.name === title || lanes[0]!.name === seriesLabelShown);
+  const legendSeries = alreadyNamed && foldInto === null ? [] : lanes;
+  const showKey = legendSeries.length > 0 || partialShown > 0 || hasProvisional || footnote;
+  const dataLabel = `View data · ${rangeLabel}`;
 
   return (
     <figure data-hero-chart="" className={cn("m-0 flex flex-col gap-2", className)}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         {title ? <h3 className="m-0 text-[13px] font-semibold">{title}</h3> : null}
         {titleAside}
-        <ul aria-label="Chart key"
+        {showKey ? <ul aria-label="Chart key"
           className="m-0 flex list-none flex-wrap items-center gap-x-3.5 gap-y-1 p-0 text-xs">
-          {lanes.map((lane) => {
+          {legendSeries.map((lane) => {
             const on = !hidden.includes(lane.id);
-            const label = lane.name === foldInto ? `${lane.name} · ${averageName}` : lane.name;
+            const label = alreadyNamed ? averageName : lane.name === foldInto ? `${lane.name} · ${averageName}` : lane.name;
             const key = <SeriesKey tone={lane.tone} colorClass={lane.colorClass} marker={stackedBars && lane.reference} lineStyle={lane.lineStyle} weight={lane.weight} bars={variant === "bars"} />;
             return (
               <li key={lane.id} className="flex items-center">
@@ -617,7 +628,7 @@ export function HeroChart({
               </InfoTooltip>
             </li>
           ) : null}
-        </ul>
+        </ul> : null}
       </div>
 
       {/* The y gutter is measured, not `auto` (see `axisLabelWidth`). */}
@@ -925,8 +936,9 @@ export function HeroChart({
           setDataOpen(false);
           event.currentTarget.querySelector("summary")?.focus();
         }}>
-        <summary className={cn("w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground max-sm:content-center", pillControlClass)}>
-          View data · {rangeLabel}
+        <summary aria-label={rangeShown ? dataLabel : undefined}
+          className={cn("w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground max-sm:content-center", pillControlClass)}>
+          {rangeShown ? "View data" : dataLabel}
         </summary>
         {dataOpen ? (
           <div className="mt-2 max-h-72 overflow-auto rounded-md border border-border" tabIndex={0}

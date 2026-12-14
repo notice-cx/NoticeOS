@@ -13,8 +13,7 @@ export interface RangeSelectorProps {
 }
 
 /**
- * The page's one range. It sits in the page header and changing it re-derives
- * every delta, sparkline and chart below. Toggles rather than a `<select>`:
+ * Toggles rather than a `<select>`:
  * three options read as a set, one press to change.
  */
 export function RangeSelector({

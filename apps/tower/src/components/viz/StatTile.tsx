@@ -34,6 +34,8 @@ export interface StatComparison {
   change: number;
   /** The baseline in words: "vs Tue last week", "vs usual". */
   against: string;
+  /** The enclosing group already labels this baseline. */
+  sharedBaseline?: boolean;
   /** Which direction is good; `none` colours nothing. */
   improvement?: "up" | "down" | "none";
   /** False when the two sides cannot be compared: no colour, no number. */
@@ -126,7 +128,7 @@ function TweenedFigure({ value, format, className }: { value: number; format: (v
 function Comparison({ comparison, format }: { comparison: StatComparison; format: (value: number) => string }) {
   const { percent, change, against, improvement = "up", comparable = true } = comparison;
   if (!comparable) {
-    return <span className="text-xs font-medium text-muted-foreground">not comparable {against}</span>;
+    return <span className="text-xs font-medium text-muted-foreground">Not comparable{!comparison.sharedBaseline && ` ${against}`}</span>;
   }
   const magnitude = percent ?? change;
   const good = improvement === "none" ? 0 : improvement === "up" ? Math.sign(magnitude) : -Math.sign(magnitude);
@@ -140,7 +142,7 @@ function Comparison({ comparison, format }: { comparison: StatComparison; format
         meaning={`${percent === null ? format(Math.abs(change)) : `${formatPercent(Math.abs(percent))}%`} ${magnitude >= 0 ? "up" : "down"} ${against}`}
         className="text-xs"
       />
-      <span className="text-xs text-muted-foreground">{against}</span>
+      {!comparison.sharedBaseline && <span className="text-xs text-muted-foreground">{against}</span>}
     </span>
   );
 }

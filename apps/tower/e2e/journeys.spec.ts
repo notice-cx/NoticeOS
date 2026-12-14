@@ -3585,10 +3585,10 @@ test("a one-asset install hides redundant comparisons and filters with one choic
 test("a revenue-first and a PostHog-first asset each open on their own number", async ({ page, request, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   const main = page.locator("main");
-  const firstStat = main.locator('[role="tabpanel"] [data-overview-numbers] [data-stat]').first();
+  const firstStat = main.locator('[role="tabpanel"] [data-overview-numbers] [data-measure][aria-pressed] [data-stat]').first();
   for (const [seed, lead, number] of [
-    ["/__journey/revenue-history?traffic=none", "money", "Ad revenue, 28 days"],
-    ["/__journey/posthog", "people", "Daily visitors, 28 days"],
+    ["/__journey/revenue-history?traffic=none", "money", "Ad revenue"],
+    ["/__journey/posthog", "people", "Daily visitors"],
   ] as const) {
     expect((await request.post("/__journey/reset")).ok()).toBe(true);
     expect((await request.post("/api/assets", { headers: { origin },

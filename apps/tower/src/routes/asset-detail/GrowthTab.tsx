@@ -1,3 +1,4 @@
+import { PeriodSection } from "./PeriodSection";
 import { StripeReport } from "./StripeReport";
 import type { CSSProperties } from "react";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -36,7 +37,7 @@ import { useRange } from "@/routes/asset-detail/useRange";
  * on every series the site collects, each against the window before it, as
  * bars that rise or fall from one zero line; then the four charts with their
  * marks, the tracked search terms as a funnel, and what people did in the
- * product. The header range moves the board and the charts; the snapshots
+ * product. The traffic period moves the board and the charts; the snapshots
  * below name their own windows.
  */
 export function GrowthTab({
@@ -49,8 +50,6 @@ export function GrowthTab({
   /** Unused: the watch composer is raised from Search. */
   onWatch: (seed: WatchSeed) => void;
 }) {
-  // The range is the page's and its control is in the asset header, so this
-  // tab reads it and renders no second selector.
   const { days } = useRange();
   const assetTabPath = useAssetTabPath();
   const { performance } = data;
@@ -60,62 +59,69 @@ export function GrowthTab({
   // sentence on whichever tab marks it.
   const timeline = timelineAnnotations(data.annotations.items, data.osTimeZone);
   const audience = [performance.activeUsers, performance.sessions];
-  const moves = growthMoves(performance, days);
+  // The four main charts already carry their totals and comparisons.
+  const moves = growthMoves(performance, days).filter((move) =>
+    !["active-users", "sessions", "clicks", "impressions"].includes(move.key));
+  const connection = productConnection(data.integrations.lanes);
+  const product = data.executive?.product;
 
   return (
     <div id="growth-evidence" className="@container flex scroll-mt-4 flex-col gap-5">
-      <StripeReport report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
-      {moves.length > 0 ? <Moves moves={moves} days={days} /> : null}
+      <StripeReport part="current" report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
+      <PeriodSection label="Traffic period" comparison={moves.some((move) => move.delta) || audience.some(hasRecordedTrend)}>
+        <StripeReport part="period" report={data.stripeSubscriptions} days={days} nowMs={nowMs} />
+        {moves.length > 0 ? <Moves moves={moves} days={days} /> : null}
 
-      <section
-        id="performance"
-        // With no series to compare, the audience pair is the answer
-        // (`audit:surfaces` wants exactly one hero per tab).
-        {...(moves.length === 0 ? { "data-surface-hero": "" } : {})}
-        className="scroll-mt-4 flex flex-col gap-2"
-      >
-        <SectionLabel
-          title="Audience"
-          caption={
-            <SectionCaption
-              label="About audience charts"
-              text="Google Analytics counts active visitors with or without a sign-in. The bold line shows the 7-day average."
-              caveat={sectionCaveat(audience, days)}
+        <section
+          id="performance"
+          // With no series to compare, the audience pair is the answer
+          // (`audit:surfaces` wants exactly one hero per tab).
+          {...(moves.length === 0 ? { "data-surface-hero": "" } : {})}
+          className="scroll-mt-4 flex flex-col gap-2"
+        >
+          <SectionLabel
+            title="Audience"
+            caption={
+              <SectionCaption
+                label="About audience charts"
+                text="Google Analytics counts active visitors with or without a sign-in. The bold line shows the 7-day average."
+                caveat={sectionCaveat(audience, days)}
+              />
+            }
+          />
+          <div className="grid min-w-0 gap-3.5 @4xl:grid-cols-2">
+            <TrendPanel
+              title="Daily visitors"
+              trends={[{ name: "GA4", tone: "primary", trend: performance.activeUsers }]}
+              days={days}
+              aggregate="mean"
+              unit="on average"
+              format={formatInt}
+              asset={data.asset.displayName}
+              timeline={timeline}
             />
-          }
-        />
-        <div className="grid min-w-0 gap-3.5 @4xl:grid-cols-2">
-          <TrendPanel
-            title="Daily visitors"
-            trends={[{ name: "GA4", tone: "primary", trend: performance.activeUsers }]}
-            days={days}
-            aggregate="mean"
-            unit="on average"
-            format={formatInt}
-            asset={data.asset.displayName}
-            timeline={timeline}
-          />
-          <TrendPanel
-            title="Sessions"
-            trends={[{ name: "GA4", tone: "primary", trend: performance.sessions }]}
-            days={days}
-            aggregate="sum"
-            unit="visits"
-            format={formatInt}
-            asset={data.asset.displayName}
-            timeline={timeline}
-          />
-        </div>
-        {!audience.some(hasRecordedTrend) ? <ReportSourceNext report="audience" assetTab="growth" data={data} nowMs={nowMs} /> : null}
-      </section>
+            <TrendPanel
+              title="Sessions"
+              trends={[{ name: "GA4", tone: "primary", trend: performance.sessions }]}
+              days={days}
+              aggregate="sum"
+              unit="visits"
+              format={formatInt}
+              asset={data.asset.displayName}
+              timeline={timeline}
+            />
+          </div>
+          {!audience.some(hasRecordedTrend) ? <ReportSourceNext report="audience" assetTab="growth" data={data} nowMs={nowMs} /> : null}
+        </section>
 
-      <SearchPair
-        performance={performance}
-        days={days}
-        asset={data.asset.displayName}
-        timeline={timeline}
-        action={{ to: searchTab, label: "Search →" }}
-      />
+        <SearchPair
+          performance={performance}
+          days={days}
+          asset={data.asset.displayName}
+          timeline={timeline}
+          action={{ to: searchTab, label: "Search details →" }}
+        />
+      </PeriodSection>
 
       {/* The analysis's age is Search's to state, beside the findings it
           dates; Growth draws the numbers. */}
@@ -123,13 +129,7 @@ export function GrowthTab({
 
       <ProductUse snapshot={data.executive?.productUse ?? null} />
 
-      {/* What people do once they arrive, and where it breaks. Its header
-          names PostHog as the source, so its numbers are never read as
-          Google's. */}
-      <ProductJourney
-        product={data.executive?.product ?? null}
-        connection={productConnection(data.integrations.lanes)}
-      />
+      {(product || connection === "connected") && <ProductJourney product={product ?? null} connection={connection} />}
     </div>
   );
 }
@@ -146,7 +146,7 @@ export function GrowthTab({
 function Moves({ moves, days }: { moves: readonly GrowthMove[]; days: RangeDays }) {
   const scale = changeScale(moves.map((move) => move.improvement));
   const groups = [
-    { key: "audience", title: "Visitors", rows: moves.filter((move) => move.group === "audience") },
+    { key: "audience", title: "Engagement", rows: moves.filter((move) => move.group === "audience") },
     { key: "search", title: "In search", rows: moves.filter((move) => move.group === "search") },
   ].filter((group) => group.rows.length > 0);
   return (
@@ -160,8 +160,6 @@ function Moves({ moves, days }: { moves: readonly GrowthMove[]; days: RangeDays 
         <ChangeRows
           key={group.key}
           title={group.title}
-          caption={`last ${days} days`}
-          against={`vs prior ${days} days`}
           scale={scale}
           rows={group.rows.map((move) => moveRow(move, days))}
           className="h-full"
@@ -178,7 +176,7 @@ function moveRow(move: GrowthMove, days: RangeDays): ChangeRow {
     key: move.key,
     label: move.label,
     figure: move.value === null ? null : move.format(move.value),
-    unit: move.unit,
+    unit: move.key === "page-views" || move.key === "events" ? undefined : move.unit,
     absent: move.absent,
     improvement: move.improvement,
     change: <MoveChange move={move} days={days} />,

@@ -14,6 +14,9 @@ describe('daily revenue bars', () => {
     // Ad revenue, not the network; the reporting clock is one press away
     // rather than in the caption.
     expect(screen.getByText(/^Ad revenue · estimates/)).toBeInTheDocument();
+    const key = screen.getByRole('list', { name: 'Chart key' });
+    expect(key).not.toHaveTextContent('Estimated ad revenue');
+    expect(key).toHaveTextContent('1 partial day');
     expect(screen.queryByText(/Mediavine/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'About the reporting day' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Days end at midnight Pacific time');
@@ -22,7 +25,9 @@ describe('daily revenue bars', () => {
     fireEvent.keyDown(screen.getByRole('group', { name: 'Explore Estimated ad revenue values' }), { key: 'End' });
     expect(screen.getByRole('status')).toHaveTextContent('Missing: Northwind');
     expect(screen.getByRole('status')).toHaveTextContent('$0.00');
-    fireEvent.click(screen.getByText('View data · 2 days'));
+    const summary = screen.getByText('View data');
+    expect(summary).toHaveAccessibleName('View data · 2 days');
+    fireEvent.click(summary);
     expect(await screen.findByRole('region', { name: 'Chart data table' })).toHaveTextContent('Missing: Northwind');
   });
   it('names no reporting day without a source, and calls revenue by its sources\' family', () => {
@@ -53,6 +58,8 @@ describe('daily revenue bars', () => {
     }} />);
     const ads = container.querySelector('[data-hero-bar="Mediavine Journey"]')!;
     const stripe = container.querySelector('[data-hero-bar="Stripe"]')!;
+    expect(screen.getByRole('button', { name: 'Stripe', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mediavine Journey', pressed: true })).toBeVisible();
     expect(stripe.getAttribute('x')).toBe(ads.getAttribute('x'));
     expect(stripe.getAttribute('y')).toBe(container.querySelector('[data-hero-zero]')!.getAttribute('y1'));
     expect(stripe).toHaveAttribute('data-value', '-2');
@@ -76,7 +83,7 @@ describe('daily revenue bars', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Not reported');
     fireEvent.keyDown(plot, { key: 'ArrowLeft' });
     expect(screen.getByRole('status')).toHaveTextContent('$0.00');
-    fireEvent.click(screen.getByText('View data · 4 days'));
+    fireEvent.click(screen.getByText('View data'));
     const table = await screen.findByRole('region', { name: 'Chart data table' });
     expect(within(table).getAllByRole('row')).toHaveLength(5);
     expect(within(table).getAllByText('Not reported')).toHaveLength(2);
