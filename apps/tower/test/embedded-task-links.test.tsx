@@ -55,6 +55,8 @@ it("runs the real sample decision page without sending requests or selecting a s
   </BrowserRuntimeProvider>);
   try {
     expect(await screen.findByRole("heading", { name: "Move the map above the directions?" })).toBeVisible();
+    const followUp = () => screen.getByRole("link", { name: /Test a map above the directions on Bluff Trail/ });
+    await waitFor(() => expect(within(followUp()).getByRole("img", { name: "Blocked" })).toBeVisible());
     fireEvent.click(await screen.findByRole("radio", { name: /Keep directions first/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Answer/ }));
     const answer = await screen.findByText(/^Chose .*Keep directions first/u, { selector: "[data-sonner-toast] [data-title]" });
@@ -70,6 +72,8 @@ it("runs the real sample decision page without sending requests or selecting a s
     fireEvent(window, new Event("pagehide"));
     await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect((await work.api.task("tn-map1", trail)).task.choice?.option).toBe("a");
+    await waitFor(() => expect(within(followUp()).getByRole("img", { name: "In progress" })).toBeVisible());
+    expect(screen.queryByText("Still waiting")).toBeNull();
     expect(network).not.toHaveBeenCalled();
     expect(localStorage.getItem("ntasks.workspace")).toBe("mine");
   } finally {

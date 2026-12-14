@@ -94,7 +94,9 @@ export function createSampleWork(changed: () => void, nowMs: number) {
       seed, members: [], invitations: [],
     }] });
     const replayed = resume ? restore(seed, nowMs, fixture) : undefined;
-    const capabilities = async () => ({ ...(await fixture.capabilities()), operations });
+    // An answer starts or parks the follow-up immediately. Neither is available to
+    // claim, so show the linked task's actual status instead of a readiness prediction.
+    const capabilities = async () => ({ ...(await fixture.capabilities()), operations, decisionImpact: false });
     async function write<T>(perform: () => Promise<T>) {
       if (version !== generation) throw new Error("This demo has been reset.");
       const result = await perform();
