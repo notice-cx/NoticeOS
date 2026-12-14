@@ -14,12 +14,6 @@ import { firstClause } from "@/routes/asset-detail/shared";
 // a task opens that task: a change its ref, a bet the task it watches, a
 // verdict its readback task.
 
-/** The mark's link, when the id it names is a task id. */
-function taskHref(...ids: (string | null | undefined)[]): { href: string } | Record<string, never> {
-  const id = ids.find(isTaskId);
-  return id ? { href: taskPath(id) } : {};
-}
-
 /** How far back the picture reaches. */
 export const ACTIVITY_WINDOW_DAYS = 90;
 const DAY_MS = 86_400_000;
@@ -59,7 +53,12 @@ export function activityEvents(
   changes: readonly AnnotationItem[],
   watches: { open: readonly WatchWindowItem[]; closed: readonly WatchWindowItem[] },
   nowMs: number,
+  link: (id: string) => string = taskPath,
 ): TimelineEvent[] {
+  function taskHref(...ids: (string | null | undefined)[]) {
+    const id = ids.find(isTaskId);
+    return id ? { href: link(id) } : {};
+  }
   const from = nowMs - ACTIVITY_WINDOW_DAYS * DAY_MS;
   const inWindow = (at: string | null): at is string => at !== null && Date.parse(at) >= from && Date.parse(at) <= nowMs;
   const events: TimelineEvent[] = [];

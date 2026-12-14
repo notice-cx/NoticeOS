@@ -4,15 +4,8 @@ import { createBrowserRuntime } from './browser-runtime';
 import { fetchBrowserSession, tabSelectionKey, type BrowserSession, type WorkspaceChoice } from './browser-session';
 import { createBrowserAuth } from './browser-auth';
 import { customerAddress, parseEmailEnrollmentLanding, type EmailEnrollmentLanding } from '../../../../scripts/identity-protocol.mjs';
+import { namedWorkspace } from './workspace-path';
 import type { AgentAccessLanding } from '../../../../scripts/agent-access.mjs';
-
-// These are instance endpoints, never organization names. Unrecognized
-// workspace links must not use a different selection remembered in the tab.
-function namedWorkspace(path: string) {
-  if (path === '/' || path === '/sign-in' || path === '/tasks/signed-in') return null;
-  const part = path.split('/')[1] ?? '';
-  return customerAddress(part) ? part : '';
-}
 
 /** Capture at document entry, outside React's repeated effect setup. */
 export function captureBrowserLanding(page: Window): EmailEnrollmentLanding {

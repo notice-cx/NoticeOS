@@ -10,6 +10,9 @@ import { TabPanel } from "@/components/Tabs";
 import { RecommendationEvidenceProvider } from "@/components/AnalysisEvidence";
 import { useAssetDetail, usePrefetchAssetDetail } from "@/hooks/useAssetDetail";
 import { useNow } from "@/hooks/useNow";
+import { useTaskService } from "@/hooks/useTaskService";
+import { useBrowserRuntime } from "@/lib/browser-context";
+import { mappedTaskProject, ProductTaskProject } from "@/lib/product-task-links";
 import { ApiError } from "@/lib/api";
 import { Header } from "@/routes/asset-detail/AssetHeader";
 import {
@@ -67,6 +70,9 @@ export function AssetDetailRoute() {
   // pointer resting on another tab starts that tab's read.
   const { data, isFetching, error, refetch } = useAssetDetail(id, showing);
   const prefetchView = usePrefetchAssetDetail(id);
+  const hosted = useBrowserRuntime().owner.mode === "hosted";
+  const { data: service } = useTaskService(hosted && !!data);
+  const project = hosted && data ? mappedTaskProject(service, data.asset.id)?.logicalKey : undefined;
 
   // A check some other section asked to open. It lives at the route, the one
   // component across every tab, so the seed survives the switch to Activity.
@@ -121,7 +127,7 @@ export function AssetDetailRoute() {
           <PageSkeleton subject="read:site" shape="board" />
         )
       ) : (
-        <>
+        <ProductTaskProject.Provider value={project}>
           <Header
             asset={data.asset}
             integrations={data.integrations}
@@ -179,7 +185,7 @@ export function AssetDetailRoute() {
               <ScrollToSection key={locationKey} data={data} hash={hash} landed={hashTab !== null && hashTab === tab} />
             </Suspense>
           </TabPanel>
-        </>
+        </ProductTaskProject.Provider>
       )}
     </div>
   );

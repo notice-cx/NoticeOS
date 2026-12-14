@@ -5,7 +5,7 @@ import type { GoalChange } from "@shared/product-goal";
 import type { SourceReading } from "@shared/connection-status";
 import { useRecommendationAssessor } from "@/components/AnalysisEvidence";
 import { nextProductWork } from "@/lib/next-work";
-import { taskPath } from "@/lib/task-path";
+import { useProductTaskPath } from "@/lib/product-task-links";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useBrowserRuntime, useCanEditWorkspace, useOwnerMutation, useOwnerPreferences } from "@/lib/browser-context";
@@ -143,6 +143,7 @@ const headings = { protect: "Check this first", check: "Check before acting", pr
 function NextCheck({ next, evidence, access, work }: ReturnType<typeof productStart> & {
   work?: ReturnType<typeof nextProductWork>;
 }) {
+  const taskPath = useProductTaskPath();
   return <div className="max-w-3xl space-y-1 break-words border-l-2 border-primary pl-3 text-sm">
     <h3 className="font-semibold">{work ? headings[work.mode] : "First check"}</h3>
     {work && <p>{work.title}</p>}

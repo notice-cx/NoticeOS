@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { HandoffTask } from "@shared/asset-detail";
 import { evidenceInstant } from "@shared/signal-liveness";
 import { cn } from "@/lib/utils";
+import { useProductTaskPath } from "@/lib/product-task-links";
 
 export interface HandoffTaskBadgeProps {
   /** The task filed for this finding, or null, which renders nothing. */
@@ -18,6 +19,7 @@ export interface HandoffTaskBadgeProps {
  * decision, not shipment or outcome. No task renders nothing.
  */
 export function HandoffTaskBadge({ handoff, className }: HandoffTaskBadgeProps) {
+  const taskPath = useProductTaskPath();
   if (!handoff) return null;
   const closedAt = evidenceInstant(handoff.closedAt, Date.now());
 
@@ -40,7 +42,7 @@ export function HandoffTaskBadge({ handoff, className }: HandoffTaskBadgeProps) 
 
   return (
     <Link
-      to={`/tasks/${encodeURIComponent(handoff.taskId)}`}
+      to={taskPath(handoff.taskId)}
       aria-label={`${face.label}, task ${handoff.taskId}`}
       title={face.title}
       data-handoff-task={handoff.status}

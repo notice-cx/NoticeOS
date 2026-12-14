@@ -1,6 +1,7 @@
 /** One task prefill for the Tower composer and copied MCP instructions. */
 
 import { HANDOFF_LABEL, taskHandoffMetadataOf, type TaskHandoffMetadata } from "@noticeos/contract/task-metadata";
+import { namedWorkspace, usesWorkspacePaths } from "./workspace-path";
 
 /** The label shared by every task filed from a Tower handoff. */
 export const HANDOFF_SOURCE_LABEL = HANDOFF_LABEL;
@@ -146,7 +147,11 @@ export function taskHandoffSection(handoff: TaskHandoff | null): string[] {
  * not an asset id. */
 export function findingEvidenceUrl(asset: string): string | undefined {
   if (typeof window === "undefined" || !ASSET_ID.test(asset)) return undefined;
-  return `${window.location.origin}/assets/${encodeURIComponent(asset)}`;
+  const { origin, pathname } = window.location;
+  const path = `/assets/${encodeURIComponent(asset)}`;
+  if (!usesWorkspacePaths()) return origin + path;
+  const name = namedWorkspace(pathname);
+  return name ? origin + "/" + name + path : undefined;
 }
 
 /** `Evidence: <url>` for an http(s) link, nothing for anything else — a

@@ -51,6 +51,7 @@ import { watchOutcome } from "@/components/watch-outcome";
 import { isGate } from "@/lib/task-board-read";
 import { TaskStatusMark } from "@/components/TaskStatusMark";
 import { cn } from "@/lib/utils";
+import { useProductTaskPath } from "@/lib/product-task-links";
 import { FileTaskButton } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
 import { useConnections } from "@/hooks/useConnections";
@@ -424,6 +425,7 @@ export function NeedsYou({
 }) {
   const location = useLocation();
   const assetTabPath = useAssetTabPath();
+  const taskPath = useProductTaskPath();
   const rows = [...operator.items].sort(
     (left, right) =>
       left.priority - right.priority ||
@@ -467,7 +469,7 @@ export function NeedsYou({
         <ListRow
           key={item.id}
           marks={{ "data-subject": `task:${item.id}` }}
-          to={`/tasks/${encodeURIComponent(item.id)}`}
+          to={taskPath(item.id)}
           returnTo={`${location.pathname}${location.search}`}
           // Precise's mark for a task waiting for you; the caption names its
           // kind. Priority is the order, never the colour.
