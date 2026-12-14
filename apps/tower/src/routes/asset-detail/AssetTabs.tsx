@@ -1,5 +1,8 @@
-import { UserRoundCheck } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useState } from "react";
+import { ChevronDown, UserRoundCheck } from "lucide-react";
+import { NavLink, useLocation } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type AssetDetailCore, RESTORE_HASH } from "@shared/asset-detail-views";
 import { sourceReadings, sourcesSummary } from "@shared/connection-status";
 import { SeverityDot } from "@/components/SeverityDot";
@@ -15,20 +18,13 @@ import { DEFAULT_RANGE, rangeFromParam } from "./useRange";
  * being done, what has happened, where the numbers come from, how it is set
  * up. `overview` is the index tab: it has no segment of its own, so
  * `/assets/:id` is the Overview. */
-export const ASSET_TABS = [
-  "overview",
-  "growth",
-  "journeys",
-  "financials",
-  "search",
-  "codebase",
-  "health",
-  "alerts",
-  "tasks",
-  "activity",
-  "sources",
-  "settings",
+const SECTIONS = [
+  { title: "Performance", keys: ["overview", "growth", "journeys", "financials", "search"] },
+  { title: "Operations", keys: ["codebase", "health", "alerts", "tasks", "activity"] },
+  { title: "Setup", keys: ["sources", "settings"] },
 ] as const;
+
+export const ASSET_TABS = SECTIONS.flatMap(section => [...section.keys]);
 
 export type AssetTab = (typeof ASSET_TABS)[number];
 
@@ -151,7 +147,7 @@ export function AssetTabs({
   const pathFor = useAssetTabPath();
   const { data: work } = useWork();
   const { credentials, items } = useConnections();
-  const shown = ASSET_TABS;
+  const [open, setOpen] = useState(false);
   const openAlerts = data.flags.open.length;
   const openWatches = data.watches.open.length;
   const worst = data.asset.worstOpenSeverity;
@@ -162,7 +158,7 @@ export function AssetTabs({
   const openTasks = spoke?.ok ? spoke.counts.open : null;
   const waitingOnYou = spoke?.ok ? (spoke.counts.waiting ?? 0) : 0;
 
-  const tabs: TabSpec[] = shown.map((key) => {
+  function tabFor(key: AssetTab): TabSpec {
     const base: TabSpec = {
       key,
       to: pathFor(assetId, key),
@@ -214,14 +210,47 @@ export function AssetTabs({
       };
     }
     return base;
-  });
+  }
 
+  const groups = SECTIONS.map(({ title, keys }) => ({ title, tabs: keys.map(tabFor) }));
   return (
-    <Tabs
-      label="Asset sections"
-      tabs={tabs}
-      idBase={TAB_IDS}
-      panelId={TAB_PANEL_ID}
-    />
+    <div className="flex items-center gap-2">
+      <Tabs
+        className="@container/sections flex-1 [&_[role=tablist]]:snap-x [&_[role=tablist]]:snap-mandatory [&_[role=tablist]]:gap-0
+          [&_[role=tab]]:basis-full [&_[role=tab]]:snap-start [&_[role=tab]]:justify-center [&_[role=tab]]:px-2
+          @min-[16rem]/sections:[&_[role=tab]]:basis-1/2 @sm/sections:[&_[role=tab]]:basis-1/3
+          @lg/sections:[&_[role=tab]]:basis-1/4 @2xl/sections:[&_[role=tab]]:basis-1/5
+          @3xl/sections:[&_[role=tab]]:basis-1/6 @4xl/sections:[&_[role=tab]]:basis-1/7
+          @5xl/sections:[&_[role=tab]]:basis-1/8 @6xl/sections:[&_[role=tab]]:basis-1/9
+          @7xl/sections:[&_[role=tab]]:basis-1/10"
+        label="Asset sections"
+        tabs={groups.flatMap(group => group.tabs)}
+        idBase={TAB_IDS}
+        panelId={TAB_PANEL_ID}
+      />
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" aria-label="All sections" className="min-h-11 bg-muted text-sm">
+            <span>All<span className="max-sm:sr-only"> sections</span></span> <ChevronDown aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" aria-label="All product sections" className="w-[min(25rem,calc(100vw-1rem))] space-y-2 p-2">
+          {groups.map(group => <div key={group.title}>
+            <h2 className="px-2 py-1 text-xs font-semibold text-muted-foreground">{group.title}</h2>
+            <div className="grid grid-cols-2 gap-x-1">
+              {group.tabs.map(tab => (
+                <NavLink key={tab.key} to={tab.to} end={tab.end} title={tab.title}
+                  onClick={() => setOpen(false)}
+                  className="flex min-h-11 items-center gap-1.5 rounded-control px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text">
+                  {tab.label}
+                  {tab.glyph}
+                  {tab.count !== undefined && <span className="text-xs tabular-nums">{tab.count}</span>}
+                </NavLink>
+              ))}
+            </div>
+          </div>)}
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }

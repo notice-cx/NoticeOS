@@ -57,7 +57,7 @@ export function GoogleSignIn({
 
   return (
     <div
-      className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
+      className="flex flex-col gap-3 rounded-panel border border-border bg-muted/40 p-4"
       data-google-oauth={card.state}
     >
       {card.state === "connected" ? (
@@ -207,7 +207,7 @@ function ConnectedGrant({
             onStart={panel.onStart}
             starting={panel.starting}
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="inline-flex min-h-11 items-center gap-1 rounded-control text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             data-oauth-restart
           >
             <LogIn className="size-3" aria-hidden />
@@ -451,7 +451,7 @@ export function StepNumber({ n }: { n: number }) {
   return (
     <span
       aria-hidden
-      className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-border bg-background text-[11px] tabular-nums text-muted-foreground"
+      className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-tag border border-border bg-background text-[11px] tabular-nums text-muted-foreground"
     >
       {n}
     </span>
