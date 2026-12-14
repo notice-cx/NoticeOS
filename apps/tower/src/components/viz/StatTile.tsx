@@ -128,7 +128,7 @@ function TweenedFigure({ value, format, className }: { value: number; format: (v
 function Comparison({ comparison, format }: { comparison: StatComparison; format: (value: number) => string }) {
   const { percent, change, against, improvement = "up", comparable = true } = comparison;
   if (!comparable) {
-    return <span className="text-xs font-medium text-muted-foreground">Not comparable{!comparison.sharedBaseline && ` ${against}`}</span>;
+    return <span className="text-xs font-medium text-muted-foreground">{comparison.sharedBaseline ? "Not comparable" : `not comparable ${against}`}</span>;
   }
   const magnitude = percent ?? change;
   const good = improvement === "none" ? 0 : improvement === "up" ? Math.sign(magnitude) : -Math.sign(magnitude);

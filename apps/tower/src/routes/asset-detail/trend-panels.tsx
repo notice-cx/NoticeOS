@@ -192,11 +192,11 @@ export function TrendPanel({
   });
   const differentPeriods = reportedWindow !== null && reportedWindow.end !== completedWindow?.end;
   // The combined total can cover every day even when a provider missed some.
-  const incomplete = completedWindow && trends.length > 1
+  const coverage = completedWindow && trends.length > 1
     ? trends.map(({ name, trend }) => ({
         name,
         count: trend.series.filter(({ t }) => t >= completedWindow.start && t <= completedWindow.end).length,
-      })).filter(({ count }) => count < days)
+      }))
     : [];
 
   return (
@@ -238,9 +238,9 @@ export function TrendPanel({
         className="mt-2.5"
         emptyLabel="No reports in this window yet"
         ariaLabel={`${asset} ${title.toLocaleLowerCase("en-US")} over the last ${days} days`}
-        footnote={incomplete.length > 0 ? (
+        footnote={coverage.some(({ count }) => count < days) ? (
           <span data-provider-coverage>
-            {incomplete.map(({ name, count }) => (
+            {coverage.map(({ name, count }) => (
               <span key={name} className="block tabular-nums">
                 {name} · {count} of {days} days
               </span>
