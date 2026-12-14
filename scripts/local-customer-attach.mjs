@@ -46,7 +46,7 @@ export async function startPreparedCustomer(plan, db, {
         collectorProviders: operating.collectorProviders, sitePulls: operating.sitePulls,
         siteChecks: operating.siteChecks, revenueNotices: operating.revenueNotices, taskFollowups: operating.taskFollowups,
         paidDataForSeo: operating.paidDataForSeo, dataForSeoTransport,
-        siteReports: operating.siteReports, signal } });
+        siteReports: operating.siteReports, demoWorkspaceId: operating.demoWorkspaceId, signal } });
     db.ready();
     return Object.freeze({ ...app, close });
   } catch (error) {
