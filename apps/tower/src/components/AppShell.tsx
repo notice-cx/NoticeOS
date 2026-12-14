@@ -50,15 +50,13 @@ export { NAV_ITEMS, TV_ITEM, PAGE_ITEMS, type NavItem } from "@/components/nav-i
 
 // `max-md:min-h-11`: below `md` the only sidebar in the DOM is the drawer's,
 // whose rows must meet the thumb target.
-// Precise's sidebar items (Ntasks docs/design.md, The frame): 30px rows in
-// Text 2 with their icon in Text 3; the current one on Hover in Text.
-const ITEM_BASE = "flex h-7.5 items-center gap-2.25 rounded-md px-2 text-nav font-medium outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring [&>svg]:text-muted-foreground";
-const ITEM_ACTIVE = "bg-muted text-foreground [&>svg]:text-secondary-foreground";
+const ITEM_BASE = "flex min-h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-nav font-medium outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring [&>svg]:text-muted-foreground";
+const ITEM_ACTIVE = "bg-accent-soft text-accent-text [&>svg]:text-accent-text";
 const ITEM_IDLE = "text-secondary-foreground hover:bg-muted hover:text-foreground";
 
-const ASSET_ROW_BASE = "flex min-h-7 w-full items-center gap-2 rounded-md py-1 pl-2 pr-2.5 text-label outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring";
+const ASSET_ROW_BASE = "flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-label outline-none transition-colors duration-[var(--brand-fast)] max-md:min-h-11 focus-visible:outline-2 focus-visible:outline-ring";
 
-/** Above this many assets the nav shows the leading slice plus "All sites…". */
+/** Above this many assets the nav shows the leading slice plus "All assets…". */
 const NAV_ASSET_LIMIT = 12;
 
 /** Where the sidebar remembers the asset list: whether it is open, and how
@@ -134,7 +132,7 @@ export interface SidebarProps {
   /** Opens the command palette. Optional because the gallery renders the
    * sidebar on its own; the button is always drawn. */
   onOpenPalette?: () => void;
-  /** Gallery only: the assets to list under Portfolio. Passing them keeps the
+  /** Gallery only: the assets to list below the main links. Passing them keeps the
    * gallery off `useWall` and off `localStorage`. */
   assets?: AssetCard[];
   /** Whether the asset list starts open when the operator has never said:
@@ -171,41 +169,38 @@ export function Sidebar({
       data-app-sidebar
       data-sidebar-compact={compact || undefined}
     >
-      <div className={cn("flex min-h-13 items-center", compact ? "justify-center" : "justify-between")}>
-        {!compact && <Link to="/" onClick={onNavigate} className="px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <div className={cn("flex min-h-15 items-center", compact ? "justify-center" : "justify-between")}>
+        {!compact && <Link to="/" onClick={onNavigate} className="px-5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <BrandLockup />
         </Link>}
-        {onToggleWidth && <Button type="button" variant="ghost" size="icon" className={compact ? undefined : "mr-2"}
+        {onToggleWidth && <Button type="button" variant="ghost" size="icon" className={compact ? undefined : "mr-3"}
           aria-expanded={!compact} aria-controls={navId} aria-label={toggleName} title={compact ? undefined : toggleName} onClick={onToggleWidth}>
           {compact ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
           {compact && <span data-sidebar-label>{toggleName}</span>}
         </Button>}
       </div>
 
-      <AccountMenu compact={compact} className={cn("mx-2 mb-2 hidden md:flex", compact ? "justify-center px-0" : "justify-start")} />
-      <nav id={navId} aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+      <div className="px-3 pb-3">
+        <button
+          type="button"
+          onClick={() => {
+            onOpenPalette?.();
+            onNavigate?.();
+          }}
+          // The palette's code arrives on first open; hover or focus fetches it early.
+          onPointerEnter={() => void preloadCommandPalette()}
+          onFocus={() => void preloadCommandPalette()}
+          className={cn(ITEM_BASE, ITEM_IDLE, "w-full text-left", compact ? "justify-center" : "bg-card text-muted-foreground ring-1 ring-inset ring-border shadow-raise")}
+        >
+          <Search className="size-4" />
+          <span data-sidebar-label>Search…</span>
+          {!compact && <span aria-hidden className="ml-auto hidden rounded border px-1 text-xs font-normal text-muted-foreground md:inline">{SHORTCUT_MODIFIER}K</span>}
+        </button>
+      </div>
+      <nav id={navId} aria-label="Main" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3 pt-0.5">
         {NAV_ITEMS.map((item) =>
-          // Assets is the one noun whose objects are also destinations.
           item.to === ASSETS_ROUTE ? (
-            compact ? (
-              <PortfolioNavLink key={item.to} item={item} onNavigate={onNavigate} />
-            ) : assets === undefined ? (
-              <LiveAssetNav
-                key={item.to}
-                item={item}
-                onNavigate={onNavigate}
-                defaultOpen={assetsDefaultOpen}
-              />
-            ) : (
-              <AssetNav
-                key={item.to}
-                item={item}
-                assets={assets}
-                remember={false}
-                onNavigate={onNavigate}
-                defaultOpen={assetsDefaultOpen}
-              />
-            )
+            <PortfolioNavLink key={item.to} item={item} onNavigate={onNavigate} />
           ) : item.to === INTEGRATIONS_ROUTE ? (
             credentials === undefined ? (
               <LiveIntegrationsNav key={item.to} item={item} onNavigate={onNavigate} />
@@ -221,24 +216,14 @@ export function Sidebar({
             <PageNav key={item.to} item={item} onNavigate={onNavigate} />
           ),
         )}
+        {!compact && (assets === undefined ? (
+          <LiveAssetNav onNavigate={onNavigate} defaultOpen={assetsDefaultOpen} />
+        ) : (
+          <AssetNav assets={assets} remember={false} onNavigate={onNavigate} defaultOpen={assetsDefaultOpen} />
+        ))}
       </nav>
 
-      <div className="flex shrink-0 flex-col gap-1 border-t border-border p-2">
-        <button
-          type="button"
-          onClick={() => {
-            onOpenPalette?.();
-            onNavigate?.();
-          }}
-          // The palette's code arrives on first open; hover or focus fetches it early.
-          onPointerEnter={() => void preloadCommandPalette()}
-          onFocus={() => void preloadCommandPalette()}
-          className={cn(ITEM_BASE, ITEM_IDLE, "w-full text-left", compact && "justify-center")}
-        >
-          <Search className="size-4" />
-          <span data-sidebar-label>Search…</span>
-          {!compact && <span aria-hidden className="ml-auto hidden text-xs text-muted-foreground md:inline">{SHORTCUT_MODIFIER}K</span>}
-        </button>
+      <div className="flex shrink-0 flex-col gap-0.5 border-t px-3 py-2">
         <div className={cn("flex gap-0.5", compact ? "flex-col" : "items-center")}>
           <NavLink
             to={TV_ITEM.to}
@@ -268,32 +253,32 @@ export function Sidebar({
             {compact && <span data-sidebar-label>{TV_EDIT_ITEM.label}</span>}
           </NavLink>}
         </div>
-        <nav aria-label="Workspace">
-          <PageNav item={SETTINGS_ITEM} onNavigate={onNavigate} />
-        </nav>
-        <div className={cn("flex items-center gap-2 px-0.5 pt-1", compact && "justify-center")}>
+        <div className={cn("flex gap-0.5", compact ? "flex-col items-center" : "items-center")}>
+          <nav aria-label="Workspace" className={compact ? "w-full" : "min-w-0 flex-1"}>
+            <PageNav item={SETTINGS_ITEM} onNavigate={onNavigate} />
+          </nav>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} compact={compact} />
         </div>
+        <AccountMenu compact={compact} className={cn("mt-2 hidden md:flex", compact ? "justify-center px-0" : "justify-start")} />
       </div>
     </div>
   );
 }
 
 interface AssetNavProps {
-  item: NavItem;
   onNavigate?: () => void;
   /** The state when the operator has never said (the desk yes, the drawer no). */
   defaultOpen: boolean;
 }
 
-function PortfolioNavLink({ item, onNavigate, className }: Pick<AssetNavProps, "item" | "onNavigate"> & { className?: string }) {
+function PortfolioNavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const intent = useLinkIntent();
   const assets = useMatch(`${ASSETS_ROUTE}/*`);
   const money = useMatch(PORTFOLIO_MONEY_ROUTE);
   const active = Boolean(assets || money);
   return (
     <Link to={item.to} onClick={onNavigate} {...intent(item.to)} aria-current={active ? "page" : undefined}
-      className={cn(ITEM_BASE, className, active ? ITEM_ACTIVE : ITEM_IDLE)}>
+      className={cn(ITEM_BASE, active ? ITEM_ACTIVE : ITEM_IDLE)}>
       <item.icon className="size-4" />
       <span data-sidebar-label>{item.label}</span>
     </Link>
@@ -373,12 +358,11 @@ function LiveAssetNav(props: AssetNavProps) {
 }
 
 /**
- * One row per asset under Portfolio, lighting on any tab of the asset it points
+ * One row per asset after the workspace links, active on any tab of the asset it points
  * at. A severity dot appears only for an open warning or error. The chevron is its own control, so
  * expanding the list is never mistaken for navigating.
  */
 function AssetNav({
-  item,
   assets,
   remember,
   onNavigate,
@@ -398,7 +382,7 @@ function AssetNav({
   const intent = useLinkIntent();
   const { pathname } = useLocation();
 
-  const ordered =assets === undefined ? undefined : navAssetOrder(assets);
+  const ordered = assets === undefined ? undefined : navAssetOrder(assets);
   const visible = ordered?.slice(0, NAV_ASSET_LIMIT);
   const overflow = ordered !== undefined && ordered.length > NAV_ASSET_LIMIT;
   const drawn = visible?.length ?? null;
@@ -417,26 +401,21 @@ function AssetNav({
   }
 
   return (
-    <div className="flex flex-col gap-0.5">
-      <div className="flex items-center gap-0.5">
-        <PortfolioNavLink item={item} onNavigate={onNavigate} className="min-w-0 flex-1" />
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-label={open ? "Collapse the asset list" : "Expand the asset list"}
-          onClick={toggle}
-          className="flex shrink-0 items-center justify-center rounded-md p-1.5 text-muted-foreground outline-none max-md:size-11 hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn("size-4 transition-transform", open && "rotate-90")}
-          />
-        </button>
-      </div>
+    <div className="mt-3 flex shrink-0 flex-col gap-1 border-t pt-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-label={open ? "Collapse the asset list" : "Expand the asset list"}
+        onClick={toggle}
+        className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground outline-none max-md:min-h-11 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        Assets {ordered && <span className="font-normal tabular-nums">{ordered.length}</span>}
+        <ChevronRight aria-hidden className={cn("ml-auto size-4 motion-safe:transition-transform", open && "rotate-90")} />
+      </button>
 
       {open ? (
-        <ul id={listId} className="flex flex-col gap-0.5 pb-1 pl-3.5">
+        <ul id={listId} className="flex flex-col gap-0.5 pb-1">
           {visible === undefined
             ? // Loading: the height the list had is reserved so the items
               // below do not jump when the poll lands.
@@ -466,7 +445,7 @@ function AssetNav({
                       domain={asset.id}
                       icons={asset.icons}
                       displayName={asset.displayName}
-                      className="size-4"
+                      className="size-5"
                     />
                     {/* Two lines, never an ellipsis nobody can open on a phone. */}
                     <span className="line-clamp-2 min-w-0 flex-1 break-words">{asset.displayName}</span>
@@ -595,7 +574,7 @@ export function AppShell({
 
   return (
     <RoutePrefetch.Provider value={onPrefetch}>
-      <div className="flex min-h-screen" inert={menuOpen || (paletteOpen && paletteVisible)}>
+      <div data-notice-desk className="flex min-h-screen" inert={menuOpen || (paletteOpen && paletteVisible)}>
         <Sidebar
           theme={theme}
           onToggleTheme={toggle}
@@ -609,7 +588,7 @@ export function AppShell({
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="sticky top-0 z-30 flex h-13 items-center gap-2 border-b border-border bg-background px-3 md:hidden">
+          <div className="sticky top-0 z-30 flex h-13 items-center gap-2 border-b bg-sidebar px-3 md:hidden">
             <span className="relative inline-flex">
               <Button
                 type="button"
@@ -773,7 +752,7 @@ function NavDrawer({
           // A drawer is opened to go one specific place; an explicit toggle
           // still travels.
           assetsDefaultOpen={false}
-          className="h-full shadow-xl"
+          className="h-full max-md:w-[min(19rem,88vw)] shadow-xl"
         />
         <Button
           type="button"
