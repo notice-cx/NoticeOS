@@ -1,8 +1,8 @@
-import { ASSET_TYPES, ASSET_TYPE_LABEL, DEFAULT_ASSET_TYPE, isAssetType, type AssetType } from "@noticeos/contract/configuration";
+import { ASSET_TYPES, DEFAULT_ASSET_TYPE, isAssetType, type AssetType } from "@noticeos/contract/configuration";
 import { useDemoReadonly, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { useTowerApi } from '@/lib/browser-context';
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, CircleSlash, Loader2, Plus, TriangleAlert } from "lucide-react";
+import { Check, CircleSlash, Globe2, Loader2, Lock, PanelsTopLeft, Plus, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -98,10 +98,17 @@ export function AddSitePanel({
   const titleId = useId();
   const fieldId = useId();
   const typeId = useId();
+  const typeLabel: Record<AssetType, string> = { website: "Website", "web-app": "Web app", "mobile-app": "Mobile app" };
   const header = (
-    <h2 id={titleId} className="m-0 text-xl font-semibold leading-tight tracking-tight">
-      Add a product
-    </h2>
+    <div className="flex min-w-0 items-center gap-4">
+      <span aria-hidden className="relative hidden size-11 shrink-0 place-items-center rounded-control bg-accent-soft text-accent-text @[16rem]/add:grid">
+        <PanelsTopLeft className="size-6" />
+        <span className="absolute -end-1 -bottom-1 grid size-5 place-items-center rounded-tag bg-primary text-primary-foreground ring-2 ring-card">
+          <Plus className="size-3.5" strokeWidth={2.5} />
+        </span>
+      </span>
+      <h2 id={titleId} className="m-0 text-base leading-tight font-semibold tracking-tight wrap-anywhere @[16rem]/add:text-xl">Add a product</h2>
+    </div>
   );
 
   const body = incomplete ? (
@@ -119,23 +126,26 @@ export function AddSitePanel({
         <div className="text-sm font-medium">
           <label htmlFor={fieldId}>Domain</label><span aria-hidden="true"> *</span>
         </div>
-        <input
-          id={fieldId}
-          value={domain}
-          disabled={adding}
-          inputMode="url"
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          required
-          placeholder="example.com"
-          data-autofocus=""
-          aria-invalid={issue ? true : undefined}
-          aria-describedby={issue ? `${fieldId}-issue` : `${fieldId}-read`}
-          onChange={(event) => onDomainChange(event.target.value)}
-          className={cn(fieldClass, "h-11 w-full rounded-lg px-3 font-mono", issue ? "ring-error" : null)}
-        />
+        <div className="relative">
+          <Globe2 aria-hidden className="pointer-events-none absolute start-3 top-1/2 hidden size-4 -translate-y-1/2 text-muted-foreground @[16rem]/add:block" />
+          <input
+            id={fieldId}
+            value={domain}
+            disabled={adding}
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            required
+            placeholder="example.com"
+            data-autofocus=""
+            aria-invalid={issue ? true : undefined}
+            aria-describedby={issue ? `${fieldId}-issue` : `${fieldId}-read`}
+            onChange={(event) => onDomainChange(event.target.value)}
+            className={cn(fieldClass, "h-12 w-full rounded-control px-3 text-base @[16rem]/add:ps-10", issue ? "ring-error" : null)}
+          />
+        </div>
         <p id={`${fieldId}-read`} className="text-sm text-muted-foreground">Notice checks the public home page for a name and icon.</p>
         {issue ? (
           <p id={`${fieldId}-issue`} className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-error" data-add-site-issue={issue.existing ? "exists" : "invalid"}>
@@ -144,7 +154,7 @@ export function AddSitePanel({
             {issue.existing ? (
               <Link
                 to={`/assets/${encodeURIComponent(issue.existing)}${existingArchived ? `/settings${RESTORE_HASH}` : ""}`}
-                className="inline-flex items-center font-medium text-foreground underline underline-offset-4 max-sm:min-h-11"
+                className="inline-flex min-w-0 items-center font-medium wrap-anywhere text-foreground underline underline-offset-4 max-sm:min-h-11"
               >
                 Open {issue.existing}
               </Link>
@@ -155,9 +165,9 @@ export function AddSitePanel({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={typeId} className="text-sm font-medium">Product type</label>
-        <select id={typeId} className={cn(fieldClass, "h-11 rounded-lg")} value={assetType} disabled={adding}
+        <select id={typeId} className={cn(fieldClass, "h-11 w-full rounded-control ps-3 text-base")} value={assetType} disabled={adding}
           onChange={(event) => { if (isAssetType(event.target.value)) onAssetTypeChange?.(event.target.value); }}>
-          {ASSET_TYPES.map((type) => <option key={type} value={type}>{ASSET_TYPE_LABEL[type]}</option>)}
+          {ASSET_TYPES.map((type) => <option key={type} value={type}>{typeLabel[type]}</option>)}
         </select>
       </div>
 
@@ -175,7 +185,12 @@ export function AddSitePanel({
         </p>
       ) : null}
 
-      {blocked || failed ? (
+      {blocked === DEMO_READ_ONLY ? (
+        <p className="m-0 flex items-center gap-2 rounded-control bg-muted px-3 py-2 text-sm text-secondary-foreground" aria-live="polite">
+          <Lock className="size-4 shrink-0" aria-hidden />
+          {blocked}
+        </p>
+      ) : blocked || failed ? (
         <p className="m-0 flex items-center gap-2 text-sm text-error" aria-live="polite">
           <TriangleAlert className="size-4 shrink-0" aria-hidden />
           {blocked ?? failed}
@@ -188,7 +203,7 @@ export function AddSitePanel({
           aria-pressed={prelaunch}
           disabled={adding}
           onClick={() => onPrelaunchChange(!prelaunch)}
-          className={cn(pillChoiceClass, pillChoiceStateClass(prelaunch), "min-h-10 gap-2 rounded-lg border-border px-3 text-sm")}
+          className={cn(pillChoiceClass, pillChoiceStateClass(prelaunch), "h-auto min-h-10 max-w-full gap-2 rounded-lg border-border px-3 py-2 text-sm whitespace-normal")}
         >
           <span aria-hidden className={cn("grid size-4 place-items-center rounded-sm border", prelaunch ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground")}>
             {prelaunch && <Check className="size-3.5" />}
@@ -208,7 +223,7 @@ export function AddSitePanel({
     return (
       <section
         aria-labelledby={titleId}
-        className="flex w-full max-w-[440px] flex-col gap-4 rounded-xl border border-border bg-card p-5"
+        className="@container/add flex w-full max-w-[440px] flex-col gap-4 rounded-xl border border-border bg-card p-5"
         data-add-site=""
       >
         <header className="flex items-center">{header}</header>
@@ -217,7 +232,7 @@ export function AddSitePanel({
     );
   }
   return (
-    <Sheet placement="center" className="rounded-xl" labelledBy={titleId} onClose={onClose} header={header} data={{ "data-add-site": "" }}>
+    <Sheet placement="center" className="@container/add max-w-[480px] gap-5 rounded-panel md:p-6" labelledBy={titleId} onClose={onClose} header={header} data={{ "data-add-site": "" }}>
       {body}
     </Sheet>
   );
@@ -255,7 +270,7 @@ function IncompleteBody({
       <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
         <li className="flex items-center gap-2" data-status-for={`asset:${state.id}`}>
           <Check className="size-4 shrink-0 text-connected" aria-hidden />
-          <span className="font-mono">{state.id}</span>
+          <span className="min-w-0 font-mono wrap-anywhere">{state.id}</span>
           <span className="text-muted-foreground">added</span>
         </li>
         <li className="flex items-start gap-2" data-status-for={`asset-setup:${state.id}`}>
@@ -271,7 +286,7 @@ function IncompleteBody({
           {retrying ? <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden /> : null}
           {retrying ? "Saving setup" : "Retry setup"}
         </Button>
-        <Button asChild variant="outline">
+        <Button asChild variant="outline" className="h-auto min-h-11 max-w-full py-2 wrap-anywhere whitespace-normal">
           <Link to={`/assets/${encodeURIComponent(state.id)}/sources`}>Open {state.id}</Link>
         </Button>
       </div>

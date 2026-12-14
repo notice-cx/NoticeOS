@@ -1,4 +1,5 @@
 import { PortfolioReviewPanel } from '@/routes/settings/PortfolioReviewPanel';
+import "../../public/brand/workspace.css";
 import {
   Ban,
   CalendarPlus,
@@ -103,7 +104,8 @@ import {
  * needs a paragraph.
  */
 export function SettingsRoute() {
-  const { runtime } = useBrowserContext();
+  const context = useBrowserContext();
+  const { runtime, workspaceLabel } = context;
   const managesMembers = useCanManageMembers();
   // Only a standalone installation has a folder, ports and versions of its own to show.
   const showsInstallation = runtime.owner.mode === 'standalone';
@@ -154,6 +156,8 @@ export function SettingsRoute() {
       />
     ) : tab === 'ownership' ? (
       <EntitiesSection settings={data} />
+    ) : runtime.owner.mode === "demo" && "sampleTasks" in context && context.sampleTasks ? (
+      <BoardProjects />
     ) : (
       <TaskHubSection settings={data} />
     );
@@ -161,7 +165,7 @@ export function SettingsRoute() {
   return (
     <div className="@container mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 md:p-6">
       <PageHeader title="Settings" description={runtime.owner.mode === 'hosted'
-        ? 'Customer workspace' : showsInstallation ? 'Standalone installation' : undefined} />
+        ? workspaceLabel || 'Customer workspace' : showsInstallation ? 'Standalone installation' : undefined} />
       {/* When saves are paused the page says so once: every editor below shows
           only its lock (`statesReadOnly={false}`). */}
       <SavesPaused />
@@ -228,11 +232,11 @@ function GeneralSection({
   }, [anchor]);
   return (
     <>
-      <SettingsPanel id="clock" title="Clock">
+      <section id="clock" aria-label="Clock" className="@container overflow-hidden rounded-panel border border-border bg-card">
         <ClockField settings={settings} />
-      </SettingsPanel>
-      <details id="budget" open={anchor === "budget" || undefined} className="rounded-xl border border-border bg-card px-5">
-        <summary className="cursor-pointer py-4 text-sm font-semibold">Data costs and review time</summary>
+      </section>
+      <details id="budget" open={anchor === "budget" || undefined} className="rounded-panel border border-border bg-card px-5">
+        <summary className="cursor-pointer rounded-control py-5 text-sm font-semibold marker:text-accent-text">Data costs and review time</summary>
         <div className="space-y-4 border-t py-4"><BudgetFields settings={settings} /></div>
       </details>
     </>
@@ -251,20 +255,24 @@ function ClockField({ settings }: { settings: SettingsPayload }) {
   const { clock } = settings;
   const [previewZone, setPreviewZone] = useState<string | null>(null);
   return (
-    <FieldWithVisual visual={<ZonePreview timeZone={previewZone ?? clock.timeZone} />}>
-      <KnobEditor
-        statesReadOnly={false}
-        className="border-0 py-0"
-        label="Time zone"
-        current={clock.timeZone}
-        onDraft={(value) => setPreviewZone(typeof value === "string" ? value : null)}
-        format={(v) => String(v)}
-        slug="os-time-zone"
-        makeOp={fileOp("config/constants.json", "/os_time_zone", clock.timeZone)}
-        autosave
-        control={{ type: "select", options: zoneOptions(clock.timeZone, localTimezone()) }}
-      />
-    </FieldWithVisual>
+    <>
+      <ZonePreview timeZone={previewZone ?? clock.timeZone} />
+      <div className="border-t border-border p-5 @xl:p-6">
+        <KnobEditor
+          statesReadOnly={false}
+          className="border-0 py-0"
+          label="Time zone"
+          current={clock.timeZone}
+          onDraft={(value) => setPreviewZone(typeof value === "string" ? value : null)}
+          format={(v) => String(v)}
+          slug="os-time-zone"
+          makeOp={fileOp("config/constants.json", "/os_time_zone", clock.timeZone)}
+          autosave
+          control={{ type: "select", options: zoneOptions(clock.timeZone, localTimezone()) }}
+        />
+        <p className="mt-2 text-sm text-muted-foreground">This sets when each reporting day starts for all products.</p>
+      </div>
+    </>
   );
 }
 
@@ -317,19 +325,34 @@ function ZonePreview({ timeZone }: { timeZone: string }) {
       : (new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortGeneric" })
           .formatToParts(nowMs)
           .find((part) => part.type === "timeZoneName")?.value ?? zone);
+  const hour = Number(new Intl.DateTimeFormat("en", { timeZone: zone, hour: "numeric", hourCycle: "h23" }).format(nowMs));
+  const night = hour < 6 || hour >= 18;
   const rows: [string, string][] = [
-    ["Now", `${time} ${short}`],
     ["Yesterday's revenue", formatCalendarDate(shiftRevenueDate(today, -1))],
     ["Current month", formatPeriodMonthYear(today.slice(0, 7))],
   ];
   return (
-    <div className="flex flex-col gap-1.5" data-zone-clock={known ? timeZone : "unresolved"}>
-      {known ? null : <StateChip tone="critical" label="Unknown zone · UTC used" subject="field:portfolio:Time zone" className="self-start" />}
-      <dl className="m-0 flex flex-col gap-1 text-xs">
+    <div data-zone-clock={known ? timeZone : "unresolved"}>
+      <div className="workspace-daylight flex min-h-36 flex-col justify-center gap-2 overflow-hidden p-5 @xl:min-h-44 @xl:p-7" data-night={night || undefined}>
+        <svg aria-hidden viewBox="0 0 440 180">
+          <circle cx="298" cy="72" r="66" fill="none" stroke="var(--orb)" opacity=".35" />
+          <circle cx="298" cy="72" r="90" fill="none" stroke="var(--orb)" opacity=".22" />
+          {night ? <path fill="var(--brand-ink)" opacity=".8" d="M314 102a36 36 0 1 1 11-60a32 32 0 0 0-11 60M374 53l3-8 3 8 7 3-7 3-3 7-3-7-7-3z" />
+            : <circle cx="298" cy="72" r="35" fill="var(--orb)" />}
+          <path fill="var(--sky)" opacity=".36" d="M0 162Q65 128 126 134T252 99T411 95L440 88V180H0Z" />
+          <path fill="var(--brand-accent)" opacity=".42" d="M0 144Q114 98 210 127T345 124T440 91V180H0Z" />
+          <path fill="var(--sky)" opacity=".6" d="M0 178Q100 171 196 157T301 155T440 108V180H0Z" />
+          <path fill="var(--brand-canvas)" opacity=".4" d="M0 180Q127 143 226 166T440 146V180Z" />
+        </svg>
+        <h2 className="text-sm font-medium text-secondary-foreground">Workspace time</h2>
+        <p className="text-[clamp(1.625rem,5cqi,2.5rem)] leading-tight font-semibold tracking-tight wrap-anywhere tabular-nums" data-zone-value="Now">{time} {short}</p>
+        {known ? null : <StateChip tone="critical" label="Unknown zone · UTC used" subject="field:portfolio:Time zone" className="self-start" />}
+      </div>
+      <dl className="m-0 flex flex-wrap gap-x-12 gap-y-4 border-t border-border p-5 @xl:px-7">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-2">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="m-0 shrink-0 tabular-nums text-foreground" data-zone-value={label}>
+          <div key={label} className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="m-0 text-sm font-semibold tabular-nums text-foreground" data-zone-value={label}>
               {value}
             </dd>
           </div>
@@ -506,11 +529,11 @@ function DataSpendMeter({
   const limit = spend?.capUsd ?? cap;
   return (
     <div data-budget-meter="data">
-      <div className="flex items-baseline justify-between gap-2 text-xs">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs wrap-anywhere">
         <span className="text-muted-foreground">
           {spend ? `Spent in ${formatPeriodMonth(spend.period)}` : "Spent this month"}
         </span>
-        <span className="shrink-0 tabular-nums text-foreground">
+        <span className="tabular-nums text-foreground">
           {/* Never a fabricated zero: a spend nobody has read yet is unread, not
               nothing. */}
           {spend ? `${formatUsd(spend.spentUsd, { cents: true })} of ${formatUsd(limit)}` : "not read yet"}
@@ -527,7 +550,7 @@ function DataSpendMeter({
       {/* What happens at the cap, as a state beside the meter rather than a
           sentence under it. */}
       <div className="mt-1.5 flex items-center gap-1">
-        <StateChip tone="neutral" label="Stops at the budget" glyph={<Ban className="size-3" />} subject="budget:portfolio" className="font-normal" />
+        <StateChip tone="neutral" label="Stops at the budget" glyph={<Ban className="size-3" />} subject="budget:portfolio" className="min-w-0 font-normal whitespace-normal wrap-anywhere" />
         <InfoTooltip label="How data spend is counted">Includes scheduled DataForSEO collection and one-off research bought on the same account.</InfoTooltip>
       </div>
     </div>
@@ -1272,6 +1295,26 @@ function ProjectSite({ id, name }: { id: string; name: string | undefined }) {
       {name === undefined ? null : <span className="max-w-40 wrap-anywhere text-sm font-medium text-foreground">{name}</span>}
     </span>
   );
+}
+
+/** The embedded board owns its own projects. It has no external task database. */
+function BoardProjects() {
+  const query = useTaskService();
+  const projects = query.data?.projects;
+  return <SettingsPanel title="Task projects" aside={<Button asChild variant="outline" size="sm"><Link to="/tasks">Open tasks</Link></Button>}>
+    {query.isError || !query.isPending && !projects ? <ReadFailed title="Couldn't load task projects" subject="read:task-service"
+      error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
+      : !projects ? <p role="status" className="text-sm text-muted-foreground">Loading projects…</p>
+      : projects.length === 0 ? <p className="text-sm text-muted-foreground">No projects on this board.</p>
+      : <ul className="divide-y divide-border">
+        {projects.map(({ asset, project, prefix }) => <li key={asset} className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <ProjectSite id={asset} name={project?.displayName ?? asset} />
+          <span className="rounded-tag bg-muted px-2 py-1 text-xs text-muted-foreground">
+            <span className="sr-only">Task prefix </span>{prefix}
+          </span>
+        </li>)}
+      </ul>}
+  </SettingsPanel>;
 }
 
 function TaskHubSection({ settings }: { settings: SettingsPayload }) {

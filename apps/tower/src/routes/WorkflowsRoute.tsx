@@ -10,7 +10,7 @@ import { FilterBar } from '@/components/surface/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Tabs, TabPanel } from '@/components/Tabs';
-import { PageAnswer } from '@/components/surface/PageAnswer';
+import { ATTENTION, WorkflowLead, WorkflowsAnswer } from './workflows/WorkflowLead';
 import { WorkflowActivity, WorkflowRunTrigger, WorkflowScheduleTimeline, WorkflowStages, WorkflowStateLabel, workflowDuration } from '@/components/WorkflowVisuals';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,7 @@ import { ScheduleEditor } from './workflows/ScheduleEditor';
 import { RunWorkflow } from './workflows/RunWorkflow';
 import { AnalysisWorkflows } from './workflows/AnalysisWorkflows';
 
-const ATTENTION = new Set<WorkflowState>(['failed', 'unknown']);
+export { workflowsAnswer } from './workflows/WorkflowLead';
 const INACTIVE = new Set<WorkflowState>(['skipped', 'paused', 'never']);
 const rank: Record<WorkflowState, number> = { failed: 0, unknown: 1, waiting: 2, running: 3, never: 4, skipped: 5, succeeded: 6, paused: 7 };
 
@@ -61,24 +61,7 @@ function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
   </div>;
 }
 
-/** The index's one sentence: how many need you (failed or unknown), else
- * that none do; the detail counts every other state once, in its label. */
-export function workflowsAnswer(states: readonly WorkflowState[], noun: string): { answer: string; detail: string; mark: 'attention' | 'clear' | 'empty' } {
-  const counts = new Map<WorkflowState, number>();
-  for (const state of states) counts.set(state, (counts.get(state) ?? 0) + 1);
-  const tally = (order: readonly WorkflowState[]) => order.filter((state) => counts.get(state)).map((state) => `${counts.get(state)} ${WORKFLOW_STATE_LABEL[state].toLowerCase()}`).join(' · ');
-  if (states.length === 0) return { answer: `No ${noun} installed`, detail: '', mark: 'empty' };
-  const attention = states.filter((state) => ATTENTION.has(state)).length;
-  if (attention > 0) {
-    return { answer: `${attention} of ${states.length} ${noun} need attention`, detail: tally(['failed', 'unknown', 'running', 'waiting', 'succeeded', 'skipped', 'paused', 'never']), mark: 'attention' };
-  }
-  return { answer: `No ${noun} need attention`, detail: tally(['running', 'waiting', 'succeeded', 'skipped', 'paused', 'never']), mark: 'clear' };
-}
 
-function WorkflowsAnswer({ states, noun }: { states: readonly WorkflowState[]; noun: string }) {
-  const answer = workflowsAnswer(states, noun);
-  return <PageAnswer answer={answer.answer} detail={answer.detail || undefined} marks={{ 'data-workflows-answer': answer.mark }} />;
-}
 
 function NextRun({ workflow, data, showCadence = true }: { workflow: WorkflowDefinition; data: WorkflowsPayload; showCadence?: boolean }) {
   if (workflow.manualOnly) return <span className="text-xs text-muted-foreground">Manual</span>;
@@ -172,10 +155,23 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
     {/* A failed first read is the desk's one failure state, never the read's
         own sentence. */}
     {!data ? query.isError ? <ReadFailed title={`Couldn't load ${noun}`} subject={`read:${noun}`} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} /> : <div className="py-12 text-sm text-muted-foreground">Loading workflows…</div> : <>
+      {definitions.length === 0 && !schedule ? <>
+        <WorkflowLead mark="empty" answer={data.runtimeFresh ? `No ${noun} run here yet.` : `No recorded ${noun}`}
+          detail={system ? 'Background operations collect reports and check your products.' : 'Workflows run repeated checks and report the results.'}
+          action={!system && installedWorkflows(data).some(workflow => workflow.surface === 'system') &&
+            <Button asChild className="min-h-11" variant="outline">
+              <Link to={workflowBasePath('system')}>Background operations <ArrowUpRight aria-hidden /></Link>
+            </Button>} />
+        <RuntimeNotice data={data} />
+      </> : <>
       <RuntimeNotice data={data} />
-      {/* The one answer: what needs you, else that nothing does, with the
-          rest counted once in the states' own words. */}
-      <WorkflowsAnswer states={all.map((row) => row.state)} noun={noun} />
+      <WorkflowsAnswer states={all.map(row => row.state)} noun={noun} attentionOnly={filter === 'attention'} inspect={() => {
+        const next = new URLSearchParams(activitySearch);
+        next.delete('group');
+        next.delete('q');
+        if (filter === 'attention') next.delete('state'); else next.set('state', 'attention');
+        setSearch(next);
+      }} />
       <Tabs label={system ? 'Operation views' : 'Workflow views'} idBase="workflow-view" panelId="workflow-view-panel" tabs={[{ key: 'overview', to: `${base}${suffix}`, label: 'Activity', end: true }, { key: 'schedule', to: `${base}/schedule${suffix}`, label: 'Schedule', end: true }]} />
       <TabPanel idBase="workflow-view" id="workflow-view-panel" activeKey={tab}>
         <div className="space-y-4">
@@ -218,6 +214,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
           <p className="text-xs text-muted-foreground tabular-nums">{rows.length} of {definitions.length} {noun}</p>
         </div>
       </TabPanel>
+      </>}
     </>}
     </div>
   </div>;
