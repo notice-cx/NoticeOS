@@ -65,8 +65,19 @@ export function isTabActive(pathname: string, to: string, end = false): boolean 
 // Fade a clipped label at either edge, leaving the padding around a fully
 // revealed tab clear. A stationary row never hides its first or last label.
 function scrollEdges(strip: HTMLElement) {
-  const left = strip.scrollLeft > 1;
-  const right = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
+  const start = strip.scrollLeft;
+  const end = start + strip.clientWidth;
+  const left = start > 1;
+  const right = end < strip.scrollWidth - 1;
+  // A count left behind by a clipped label can look like the next tab's.
+  // Keep its space and accessible name while it crosses either fade.
+  for (const mark of strip.querySelectorAll<HTMLElement>("[data-tab-mark]")) {
+    const label = mark.previousElementSibling;
+    if (!(label instanceof HTMLElement)) continue;
+    const labelEnd = label.offsetLeft + label.offsetWidth;
+    const clipped = (left && labelEnd <= start + 12) || (right && mark.offsetLeft + mark.offsetWidth > end - 6);
+    mark.style.opacity = clipped ? "0" : "";
+  }
   strip.style.maskImage = left || right ? `linear-gradient(to right, ${
     left ? "transparent 6px, black 12px" : "black"
   }, ${right ? "black calc(100% - 12px), transparent calc(100% - 6px)" : "black"})` : "";
@@ -102,7 +113,7 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
 
   // The scroll below must re-run when a count changes, not only the route:
   // counts arrive a beat after first paint and move every tab to their right.
-  const measure = tabs.map((tab) => `${tab.key}:${tab.count ?? ""}`).join("|");
+  const measure = tabs.map((tab) => `${tab.key}:${tab.label}:${tab.count ?? ""}:${!!tab.glyph}`).join("|");
 
   // Count updates can shift tabs while keyboard focus is on an unselected tab.
   // Reveal selection on navigation and preserve focus during count updates.
@@ -215,18 +226,22 @@ export function Tabs({ label, tabs, idBase, panelId, retainKeyboardFocus = false
                   : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
-              {tab.label}
-              {tab.glyph}
-              {tab.count === undefined ? null : (
-                <span
-                  className={cn(
-                    "rounded-tag px-1.5 text-xs tabular-nums",
-                    selected
-                      ? "bg-muted text-foreground"
-                      : "bg-muted text-muted-foreground",
+              <span>{tab.label}</span>
+              {(!!tab.glyph || tab.count !== undefined) && (
+                <span key={vertical ? "column" : "row"} data-tab-mark className="inline-flex items-center gap-2">
+                  {tab.glyph}
+                  {tab.count === undefined ? null : (
+                    <span
+                      className={cn(
+                        "rounded-tag px-1.5 text-xs tabular-nums",
+                        selected
+                          ? "bg-muted text-foreground"
+                          : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {tab.count}
+                    </span>
                   )}
-                >
-                  {tab.count}
                 </span>
               )}
             </NavLink>
