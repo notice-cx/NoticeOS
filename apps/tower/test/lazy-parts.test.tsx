@@ -378,6 +378,11 @@ function renderAssetPage(url: string) {
   );
 }
 
+function sectionLink(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: "All sections" }));
+  return within(screen.getByRole("dialog", { name: "All product sections" })).getByRole("link", { name });
+}
+
 describe("the asset page's tabs", () => {
   it("fetch each tab's code when it is opened — a deep link's tab first, then each tab in turn", async () => {
     const scrolled: string[] = [];
@@ -453,7 +458,7 @@ describe("the asset page's tabs", () => {
     ] as const) {
       expect(code.requested, `${key} before it was opened`).not.toContain(key);
       const previous = showing();
-      fireEvent.click(tab(label));
+      fireEvent.click(key === "growth" || key === "financials" ? tab(label) : sectionLink(label));
       await code.whenRequested(key);
       expect(showing()).toBe(previous);
       await act(async () => {
@@ -467,9 +472,10 @@ describe("the asset page's tabs", () => {
     // 4. A pointer resting on a tab, or the keyboard focusing it, fetches its
     // code before the click.
     expect(code.requested).not.toContain("settings");
-    fireEvent.pointerEnter(tab("Settings"));
+    fireEvent.pointerEnter(sectionLink("Settings"));
     await code.whenRequested("settings");
     expect(showing()).toBe("asset-tab-sources");
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "All product sections" }), { key: "Escape" });
     expect(code.requested).not.toContain("tasks");
     fireEvent.focus(tab("Tasks"));
     await code.whenRequested("tasks");
@@ -482,7 +488,7 @@ describe("the asset page's tabs", () => {
       expect(await preloadAssetTab("settings")).toBe(true);
     });
     expect(showing()).toBe("asset-tab-sources");
-    fireEvent.click(tab("Settings"));
+    fireEvent.click(sectionLink("Settings"));
     expect(showing()).toBe("asset-tab-settings");
     fireEvent.click(tab("Tasks"));
     expect(showing()).toBe("asset-tab-tasks");

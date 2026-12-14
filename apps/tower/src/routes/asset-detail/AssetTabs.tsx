@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { type AssetDetailCore, RESTORE_HASH } from "@shared/asset-detail-views";
 import { sourceReadings, sourcesSummary } from "@shared/connection-status";
 import { SeverityDot } from "@/components/SeverityDot";
-import { Tabs, type TabSpec } from "@/components/Tabs";
+import { isTabActive, Tabs, type TabSpec } from "@/components/Tabs";
 import { useConnections } from "@/hooks/useConnections";
 import { useWork } from "@/hooks/useWork";
 import { DEFAULT_RANGE, rangeFromParam } from "./useRange";
@@ -145,6 +145,7 @@ export function AssetTabs({
   onPrefetch?: (tab: AssetTab) => void;
 }) {
   const pathFor = useAssetTabPath();
+  const { pathname } = useLocation();
   const { data: work } = useWork();
   const { credentials, items } = useConnections();
   const [open, setOpen] = useState(false);
@@ -213,18 +214,19 @@ export function AssetTabs({
   }
 
   const groups = SECTIONS.map(({ title, keys }) => ({ title, tabs: keys.map(tabFor) }));
+  // A deep link must still have a selected tab labelling the panel.
+  const all = groups.flatMap(group => group.tabs);
+  const selected = all.find(tab => isTabActive(pathname, tab.to, tab.end));
+  const daily = ["overview", "growth", "financials", "tasks", "activity"];
+  const visible = all.filter(tab => daily.includes(tab.key) || tab === selected ||
+    (tab.key === "alerts" && openAlerts > 0) || (tab.key === "sources" && tab.glyph) ||
+    (["journeys", "search"].includes(selected?.key ?? "") && ["journeys", "search"].includes(tab.key)));
   return (
     <div className="flex items-center gap-2">
       <Tabs
-        className="@container/sections flex-1 [&_[role=tablist]]:snap-x [&_[role=tablist]]:snap-mandatory [&_[role=tablist]]:gap-0
-          [&_[role=tab]]:basis-full [&_[role=tab]]:snap-start [&_[role=tab]]:justify-center [&_[role=tab]]:px-2
-          @min-[16rem]/sections:[&_[role=tab]]:basis-1/2 @sm/sections:[&_[role=tab]]:basis-1/3
-          @lg/sections:[&_[role=tab]]:basis-1/4 @2xl/sections:[&_[role=tab]]:basis-1/5
-          @3xl/sections:[&_[role=tab]]:basis-1/6 @4xl/sections:[&_[role=tab]]:basis-1/7
-          @5xl/sections:[&_[role=tab]]:basis-1/8 @6xl/sections:[&_[role=tab]]:basis-1/9
-          @7xl/sections:[&_[role=tab]]:basis-1/10"
+        className="min-w-0 flex-1 [&_[role=tablist]]:gap-1 [&_[role=tab]]:min-h-11 [&_[role=tab]]:px-3"
         label="Product sections"
-        tabs={groups.flatMap(group => group.tabs)}
+        tabs={visible}
         idBase={TAB_IDS}
         panelId={TAB_PANEL_ID}
       />
@@ -240,6 +242,7 @@ export function AssetTabs({
             <div className="grid grid-cols-2 gap-x-1">
               {group.tabs.map(tab => (
                 <NavLink key={tab.key} to={tab.to} end={tab.end} title={tab.title}
+                  onPointerEnter={tab.onIntent} onFocus={tab.onIntent}
                   onClick={() => setOpen(false)}
                   className="flex min-h-11 items-center gap-1.5 rounded-control px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-text">
                   {tab.label}

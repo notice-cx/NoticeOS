@@ -67,6 +67,11 @@ afterEach(() => {
 const headerStatuses = (heading: HTMLElement) =>
   [...heading.closest("header")!.querySelectorAll("[data-source]")].map((mark) => mark.getAttribute("aria-label"));
 
+function sectionLink(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: "All sections" }));
+  return within(screen.getByRole("dialog", { name: "All product sections" })).getByRole("link", { name });
+}
+
 /** The card this text sits in, as a selector (`[` and `]` are CSS syntax). */
 const CARD = "section[aria-labelledby]";
 
@@ -1167,9 +1172,10 @@ describe("AssetDetailRoute — executive page identity", () => {
     const view = renderPath("/assets/meadow.example?range=7&status=open");
     fireEvent.click(await screen.findByRole("button", { name: "All sections" }));
     const menu = within(screen.getByRole("dialog", { name: "All product sections" }));
-    expect(menu.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(
-      screen.getAllByRole("tab").map(tab => tab.getAttribute("href")),
-    );
+    const sections = menu.getAllByRole("link").map(link => link.getAttribute("href"));
+    expect(sections).toHaveLength(12);
+    expect(sections).toContain("/assets/meadow.example/codebase?range=7");
+    expect(sections).toEqual(expect.arrayContaining(screen.getAllByRole("tab").map(tab => tab.getAttribute("href"))));
     fireEvent.click(menu.getByRole("link", { name: "Settings" }));
     await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example/settings?range=7"));
     expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
@@ -1184,62 +1190,15 @@ describe("AssetDetailRoute — executive page identity", () => {
     const bar = container.querySelector('[role="tablist"]')!;
     expect(bar.getAttribute("aria-label")).toBe("Product sections");
     const tabs = [...bar.querySelectorAll('[role="tab"]')];
-    expect(tabs.map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual([
-      "Overview",
-      "Growth",
-      "Journeys",
-      "Money",
-      "Search",
-      "Codebase",
-      "Health",
-      "Alerts",
-      "Tasks",
-      "Activity",
-      "Data sources",
-      "Settings",
-    ]);
-    expect(tabs.map((t) => t.getAttribute("href"))).toEqual([
+    expect(tabs.map(t => t.getAttribute("href"))).toEqual([
       "/assets/meadow.example",
       "/assets/meadow.example/growth",
-      "/assets/meadow.example/journeys",
       "/assets/meadow.example/financials",
-      "/assets/meadow.example/search",
-      "/assets/meadow.example/codebase",
-      "/assets/meadow.example/health",
-      "/assets/meadow.example/alerts",
       "/assets/meadow.example/tasks",
       "/assets/meadow.example/activity",
-      "/assets/meadow.example/sources",
-      "/assets/meadow.example/settings",
     ]);
-    expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
-      "true",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-      "false",
-    ]);
-    expect(tabs.map((t) => t.getAttribute("tabindex"))).toEqual([
-      "0",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-      "-1",
-    ]);
+    expect(tabs.map(t => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false", "false", "false"]);
+    expect(tabs.map(t => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1", "-1", "-1"]);
     const panel = container.querySelector('[role="tabpanel"]')!;
     expect(panel.getAttribute("aria-labelledby")).toBe("asset-tab-overview");
     expect(panel.querySelector("#insights")).not.toBeNull();
@@ -1275,9 +1234,10 @@ describe("AssetDetailRoute — executive page identity", () => {
       ["Activity", "activity"],
       ["Data sources", "sources"],
       ["Settings", "settings"],
-    ]) {
-      fireEvent.click(view.getByRole("tab", { name }));
+    ] as const) {
+      fireEvent.click(path === "tasks" || path === "activity" ? view.getByRole("tab", { name }) : sectionLink(name));
       await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent(`/assets/meadow.example/${path}?range=90`));
+      expect(view.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
       expect(view.queryByRole("group", { name: "Traffic period" })).toBeNull();
       expect(view.queryByText("Traffic period")).toBeNull();
     }
@@ -1370,15 +1330,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(sources.textContent).toBe("Data sources");
     expect(sources.querySelector('[role="img"]')).toHaveAttribute("aria-label", "Error");
     expect(sources).toHaveAttribute("title", "1 working · 1 failing");
-    expect(tabs[0]!.textContent).toBe("Overview");
-    expect(tabs[1]!.textContent).toBe("Growth");
-    expect(tabs[2]!.textContent).toBe("Journeys");
-    expect(tabs[3]!.textContent).toBe("Money");
-    expect(tabs[4]!.textContent).toBe("Search");
-    expect(tabs[5]!.textContent).toBe("Codebase");
-    expect(tabs[6]!.textContent).toBe("Health");
-    expect(tabs[8]!.textContent).toBe("Tasks");
-    expect(tabs[9]!.textContent).toBe("Activity");
+    expect(tabs.map(t => t.textContent)).toEqual(["Overview", "Growth", "Money", "Alerts1", "Tasks", "Activity", "Data sources"]);
   });
 
   it.each([undefined, null, "not-a-date"])("never shows a provider's source Working in the header before its reads answer (observation: %s)", async (observedAt) => {
@@ -1400,7 +1352,8 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(unknown?.querySelector('[data-state-mark="unknown"]')).not.toBeNull();
     expect(unknown?.querySelector('[data-state-mark="check"]')).toBeNull();
     expect(heading).not.toHaveTextContent("Unknown");
-    expect(view.getByRole("tab", { name: "Data sources" }).querySelector("[data-sources-ratio]")).toBeNull();
+    expect(view.queryByRole("tab", { name: "Data sources" })).toBeNull();
+    expect(sectionLink("Data sources").querySelector("[data-sources-ratio]")).toBeNull();
   });
 
   it("shows a working source in the header from its reads, even during manual onboarding", async () => {
@@ -1466,7 +1419,8 @@ describe("AssetDetailRoute — executive page identity", () => {
     const view = renderRoute("meadow.example", "", "growth");
     const heading = await view.findByRole("heading", { name: /Meadow Board/u, level: 1 });
     expect(headerStatuses(heading)).toEqual(["Nightly report: Not checked"]);
-    expect(view.getByRole("tab", { name: "Data sources" }).getAttribute("title") ?? "").not.toContain("working");
+    expect(view.queryByRole("tab", { name: "Data sources" })).toBeNull();
+    expect(sectionLink("Data sources").getAttribute("title") ?? "").not.toContain("working");
   });
 
   it("drops the query-decision entry when the asset has no search evidence", async () => {
@@ -5321,14 +5275,22 @@ describe("AssetDetailRoute — Tasks tab", () => {
       payload(),
       workPayload([
         workProject(),
-        workProject({ asset: "northwind.example", prefix: "nw", name: "Northwind", counts: { ...workProject().counts, open: 9, waiting: 0 } }),
+        workProject({
+          asset: "northwind.example", prefix: "nw", name: "Northwind",
+          counts: { ...workProject().counts, open: 9, waiting: 0 },
+          ready: [workItem({ id: "nw-1a2", title: "Check the signup form" })],
+        }),
       ]),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "tasks");
 
     await findByText("3 open tasks, 2 for you to decide.");
     const links = [...container.querySelectorAll("[data-asset-tasks] a")].map((a) => [a.textContent, a.getAttribute("href")]);
-    expect(links).toEqual([["Decide", "/tasks?view=waiting"], ["Open in Tasks", "/tasks"]]);
+    expect(links).toEqual([
+      ["Fix the recipe schema", "/tasks/md-1w2"],
+      ["Decide", "/tasks?view=waiting"],
+      ["Open in Tasks", "/tasks"],
+    ]);
   });
 
   it("carries the open count and the inbox glyph on the tab itself", async () => {
