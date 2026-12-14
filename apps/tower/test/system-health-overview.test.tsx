@@ -29,6 +29,7 @@ describe('System Health status evidence', () => {
     mount();
     expect(document.querySelectorAll('[aria-label="Failed background operations"] a')).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Backups/ })).toHaveAttribute('href', '/health/operations/backup?run=backup%402026-09-09T11%3A59%3A00Z');
+    expect(document.querySelector('a[href="/health/operations"]')).toBeNull();
     expect(document.querySelector('a[href*="/notifications"]')).toBeNull();
   });
   it('does not infer a healthy service from stale cached success', () => {

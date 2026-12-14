@@ -407,6 +407,8 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     fireEvent.click(measure(container, "product"));
     expect(period).toContainElement(chartOf(container));
     expect(chartOf(container)).toHaveAttribute("data-overview-chart", "product");
+    // The product tile sits outside the period, so its chart still has a visible title.
+    expect(chartOf(container).querySelector("figcaption span span")).not.toHaveClass("sr-only");
     expect(period.querySelector("[data-source-history]")).toBeNull();
   });
 
@@ -695,6 +697,9 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     expect(money).toHaveTextContent("$140est.");
     expect(container.querySelector("[data-month-net]")).toHaveTextContent(/July net\s*\+\$436\s*est\./);
     expect(chartOf(container)).toHaveAttribute("data-overview-chart", "money");
+    const plot = within(chartOf(container));
+    expect(plot.getByText("Ad revenue")).toHaveClass("sr-only");
+    expect(plot.getByRole("group", { name: /^Ad revenue by day/ })).toBeInTheDocument();
     expect(container.querySelector('[data-measure="people"]')).toBeNull();
     // 7 × $5.00.
     fireEvent.click(screen.getByRole("button", { name: "7d" }));

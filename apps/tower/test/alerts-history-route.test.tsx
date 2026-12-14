@@ -423,7 +423,7 @@ describe("/alerts/history — what already closed", () => {
   });
 
   /** The duration is the fact neither date states. */
-  it("shows how long each alert stayed open as a glyph and a duration", () => {
+  it("pairs open duration with resolution time and retains the exact interval", () => {
     state.history = history([
       row({ id: 11, firedAt: at(9), firstFiredAt: at(9), resolvedAt: at(6) }),
       row({ id: 12, firedAt: at(2), firstFiredAt: at(2), resolvedAt: at(2) }),
@@ -434,9 +434,9 @@ describe("/alerts/history — what already closed", () => {
       (el) => el.getAttribute("data-alert-open-span"),
     );
     expect(spans).toEqual(["3d", "0s"]);
-    expect(
-      screen.getByRole("img", { name: "Open for 3d" }),
-    ).toBeInTheDocument();
+    const duration = screen.getByRole("img", { name: "Open for 3d" });
+    expect(duration.parentElement).toHaveTextContent("resolved 6d ago · open for 3d");
+    expect(duration).toHaveAttribute("title", `Open for 3d — from ${at(9)} to ${at(6)}.`);
   });
 
   it("draws no span at all when nothing recorded a closing time", () => {
@@ -447,6 +447,7 @@ describe("/alerts/history — what already closed", () => {
 
     expect(container.querySelector("[data-alert-open-span]")).toBeNull();
     expect(screen.getByText("Rule tuned")).toBeInTheDocument();
+    expect(within(settledList()).getByText("first detected")).toBeInTheDocument();
   });
 
   it("reads its filters from the URL and hands them to the read", () => {

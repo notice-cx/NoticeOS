@@ -80,6 +80,16 @@ describe('workflow operating surface', () => {
       expect(fetch).not.toHaveBeenCalled();
     } finally { runtime.retire(); }
   });
+  it.each([
+    ['/health/operations/backup', 'Background operations', '/health/operations'],
+    ['/workflows/notifications', 'Workflows', '/workflows'],
+  ])('distinguishes a missing summary from a pending read at %s', async (url, list, path) => {
+    data.workflows = [];
+    mount(url);
+    expect(await screen.findByRole('status')).toHaveAttribute('data-status-for', 'read:workflow-summary');
+    expect(screen.getByRole('link', { name: list })).toHaveAttribute('href', path);
+    expect(screen.queryByRole('button', { name: /^Run / })).toBeNull();
+  });
   it('does not report a backup in progress when no run has been recorded', async () => {
     data = { ...data, ...buildWorkflowHistory([], [], [], now) };
     mount('/health/operations/backup');

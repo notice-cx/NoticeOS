@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, Plus, Users } from "lucide-react";
 import { type JourneyDefinition, type JourneyFunnelResult, type JourneyPeriod, type JourneySnapshot } from "@noticeos/contract/journeys";
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
     const result = definition ? matchingJourneyResult(definition, [...(snapshot?.funnels ?? []), ...firstPartyFunnels]) : null;
     const assetReported = definition?.source === "first-party" && definition.kind === "funnel";
     const unit = assetReported ? result?.unit ?? "entries" : "people";
-    const unitHeading = unit.charAt(0).toUpperCase() + unit.slice(1);
+    const chartId = useId();
     const weeks = [...(result?.weekly ?? [])].sort((a, b) => a.startDate.localeCompare(b.startDate));
     const weeklyPeriod = weeks.find((week) => week.startDate === weekKey) ?? null;
     const selectedWeek = weeklyPeriod ?? weeks.at(-1) ?? null;
@@ -197,7 +197,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
         <h3>{definition.kind === "exploration" ? "Session destinations" : assetReported ? "From first step to outcome" : "From visitors to outcome"}</h3>
         <p>{scope}</p>
         </div>
-        <span>{definition.kind === "exploration" ? "Sessions" : unitHeading}</span>
+        {canRead && reading.counts.length > 0 && <span>Share <span id={`${chartId}-basis`}>of {reading.rateBasis}</span></span>}
         </div>
           {!canRead || !reading?.counts.length ? <div className="journey-quality" data-surface-hero role="status" data-status-for="read:journeys">
             <strong>{definition.kind === "exploration" ? "Session paths are not collected" : definition.status === "planned" ? "Planned journey" : "Ordered conversion is unavailable"}</strong>
@@ -211,7 +211,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
             <span className="journey-baseline-plot"><i style={{ width: reading.visitors !== null && reading.visitors > 0 ? "100%" : "0%" }}/></span>
             <span className="journey-step-count"><strong>{reading.visitors !== null && reading.visitors > 0 ? "100%" : "—"}</strong><small>starting point</small></span>
             </div>}
-            <p className="journey-baseline-note">{reading.visitors === null ? `${reading.visitorReason} Step percentages use journey entrants.` : `${formatInt(reading.counts[0] ?? 0)} entered this journey · ${percent(reading.visitors > 0 ? (reading.counts[0] ?? 0) / reading.visitors * 100 : null)} of visitors`}</p>
+            {reading.visitors === null && reading.visitorReason && <p className="journey-baseline-note">{reading.visitorReason}</p>}
             <div className="journey-ruler" aria-hidden>{[0,25,50,75,100].map((value) => <span key={value}>{value}%</span>)}</div>
             <div className="journey-bars" ref={listRef}>
             <div className="journey-selected" style={{ height: highlight.height, transform: `translateY(${highlight.top}px)` }} data-loss={selectedIndex === reading.largestLoss}/>{definition.steps.map((step, index) => {
@@ -223,32 +223,30 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
                     const priorScale = before?.visitors ?? before?.counts[0] ?? 0;
                     const priorShare = before?.counts[index] !== undefined && priorScale > 0 ? before.counts[index]! / priorScale * 100 : null;
                     const dropoff = lost !== null && previous !== null && previous > 0 ? lost / previous * 100 : null;
-                    return <button type="button" key={step.id} data-step-index={index} data-largest-loss={index === reading.largestLoss} data-outcome={index === definition.steps.length - 1} aria-pressed={index === selectedIndex} className="journey-step" onClick={() => setSelectedStep(step.id)} aria-label={`Inspect ${step.label}`}>
+                    const stepId = `${chartId}-${index}`;
+                    return <button type="button" key={step.id} data-step-index={index} data-largest-loss={index === reading.largestLoss} data-outcome={index === definition.steps.length - 1} aria-pressed={index === selectedIndex} className="journey-step" onClick={() => setSelectedStep(step.id)} aria-label={`Inspect ${step.label}`} aria-describedby={`${stepId}-count ${stepId}-share ${chartId}-basis`}>
                     <span className="journey-step-label">
                     <small>{String(index + 1).padStart(2, "0")}</small>
-                    <span>{step.label}<small><Count value={count}/> {unit}</small>{index === reading.largestLoss ? <small className="journey-loss-label">Largest loss</small> : null}
+                    <span>{step.label}<small id={`${stepId}-count`}><Count value={count}/> {unit}</small>{index === reading.largestLoss ? <small className="journey-loss-label">Largest loss</small> : null}
                     </span>
                     </span>
                     <span className="journey-step-plot">{lost !== null && count !== null && scale > 0 ? <span className="journey-loss-gap" style={{ left: `${share}%`, width: `${lost / scale * 100}%` }}/> : null}<span className="journey-current" style={{ width: `${share ?? 0}%` }}/>{compare && priorShare !== null && delta !== null ? <span className="journey-prior" style={{ width: `${priorShare}%` }}/> : null}<span className="journey-step-dropoff" data-loss={index === reading.largestLoss}>{index === 0 && reading.visitors === null ? "Journey entry" : <><ArrowDown aria-hidden/><b>{percent(dropoff)} {index === 0 ? "did not enter" : "drop-off"}</b><span>· {lost === null ? "—" : formatInt(lost)} {unit}</span></>}</span></span>
-                    <span className="journey-step-count">
-                    <strong>
-                    <Rate value={share}/>
-                    </strong>
-                    <small>of {reading.rateBasis}</small>
+                    <span className="journey-step-count" id={`${stepId}-share`}>
+                    <strong><Rate value={share}/></strong>
                     </span>
                     </button>;
                 })}</div>
             <div className="journey-legend">
             <span>
-            <i />{weeklyPeriod ? "Selected week" : `${days} days`}</span>{compare && delta !== null ? <span>
-                <i className="journey-legend-prior"/>Prior period share</span> : null}<span>
+            <i />Reached step</span>{compare && delta !== null ? <span>
+                <i className="journey-legend-prior"/>Prior period</span> : null}<span>
             <i className="journey-legend-loss"/>Did not continue</span>
             </div>
           </>}
         </section>
         {canRead ? <section className="journey-chart journey-history" aria-label="Selected step history" data-step-id={definition.steps[selectedIndex]?.id}>
           <div className="journey-chart-heading">
-            <div><h3>{definition.steps[selectedIndex]?.label} over time</h3><p>Weekly reach · percentage of {historyBasis}</p></div>
+            <div><h3>{definition.steps[selectedIndex]?.label} over time</h3><p>Weekly share of {historyBasis}</p></div>
           </div>
           {reading.counts.length > 0 ? <StepMapping definition={definition} period={period!} index={selectedIndex} unit={assetReported ? unit : null}/> : null}
           <JourneyHistory definition={definition} weeks={weeks} basis={historyBasis} selectedWeek={selectedWeek} selectedStep={selectedIndex} unit={unit} onSelect={(week, index) => {
@@ -314,7 +312,7 @@ function JourneyHistory({ definition, weeks, basis, selectedWeek, selectedStep, 
     const selectedReading = journeyReading(definition, selectedWeek);
     const selectedRate = selectedReading.rateBasis === basis ? journeyStepReach(definition, selectedWeek, selectedStep) : null;
     const change = selectedReading.rateBasis === basis ? journeyStepReachChange(definition, selectedWeek, selectedWeek ? previousJourneyWeek(selectedWeek, weeks) : null, selectedStep) : null;
-    const w = Math.max(width, 200), left = 48, right = w - 15, top = 30, bottom = 170;
+    const w = Math.max(width, 200), left = 48, right = w - 15, top = 14, bottom = 154;
     const firstDate = Date.parse(weeks[0]!.startDate);
     const dateSpan = Math.max(86400000, Date.parse(weeks.at(-1)!.startDate) - firstDate);
     const x = (i: number) => left + (right - left) * (Date.parse(weeks[i]!.startDate) - firstDate) / dateSpan;
@@ -329,20 +327,20 @@ function JourneyHistory({ definition, weeks, basis, selectedWeek, selectedStep, 
     const ticks = width < 440 ? [...new Set([0, Math.round((weeks.length - 1) / 3), Math.round((weeks.length - 1) * 2 / 3), weeks.length - 1])] : weeks.map((_, i) => i);
     return <>
     <div className="journey-history-reading" aria-live="polite">
-      <div><strong>{percent(selectedRate)}</strong><span>of {basis} reached this step</span></div>
+      <strong>{percent(selectedRate)}</strong>
       <p>{selectedWeek ? formatCalendarRange(selectedWeek.startDate, selectedWeek.endDate) : "No complete week"} · {selectedReading.counts[selectedStep] === undefined ? "Count unavailable" : `${formatInt(selectedReading.counts[selectedStep]!)} ${unit}`}</p>
       <p data-trend={trend(change)}>{change === null ? "No comparable prior week" : `${change >= 0 ? "+" : ""}${rateNumber(change)} pts vs prior week`}</p>
     </div>
-    <div ref={ref} className="journey-history-plot">{width > 0 && real.length > 0 ? <svg viewBox={`0 0 ${w} 225`} height="225" role="img" aria-label={`${definition.steps[selectedStep]?.label}: weekly percentage of ${basis}`}>
-        <text x={left} y="14">Reached step (% of {basis})</text>{rateTicks.map((tick) => <g key={tick}>
+    <div ref={ref} className="journey-history-plot">{width > 0 && real.length > 0 ? <svg viewBox={`0 0 ${w} 190`} height="190" role="img" aria-label={`${definition.steps[selectedStep]?.label}: weekly percentage of ${basis}`}>
+        {rateTicks.map((tick) => <g key={tick}>
             <line className="journey-grid-line" x1={left} x2={right} y1={y(tick)} y2={y(tick)}/>
             <text x={left - 9} y={y(tick) + 4} textAnchor="end">{Number(tick.toPrecision(8))}%</text>
             </g>)}<path className="journey-trend-line" d={line}/>
         <g className="journey-week-guide" style={{ transform: `translateX(${x(selected)}px)` }}>
         <line x1="0" x2="0" y1={top} y2={bottom}/>
-        </g>{rates.map((rate, i) => rate === null ? null : <circle key={weeks[i]!.startDate} className="journey-trend-point" data-trend={trend(journeyStepReachChange(definition, weeks[i]!, previousJourneyWeek(weeks[i]!, weeks), selectedStep))} data-selected={i === selected} cx={x(i)} cy={y(rate)} r={i === selected ? 6 : 3.5}/>)}{ticks.map((i) => <text key={i} x={x(i)} y="195" textAnchor={i === 0 ? "start" : i === weeks.length - 1 ? "end" : "middle"}>{formatCalendarDate(weeks[i]!.startDate).replace(/, \d{4}$/, "")}</text>)}<text x={left} y="219">Week starting</text>
+        </g>{rates.map((rate, i) => rate === null ? null : <circle key={weeks[i]!.startDate} className="journey-trend-point" data-trend={trend(journeyStepReachChange(definition, weeks[i]!, previousJourneyWeek(weeks[i]!, weeks), selectedStep))} data-selected={i === selected} cx={x(i)} cy={y(rate)} r={i === selected ? 6 : 3.5}/>)}{ticks.map((i) => <text key={i} x={x(i)} y="179" textAnchor={i === 0 ? "start" : i === weeks.length - 1 ? "end" : "middle"}>{formatCalendarDate(weeks[i]!.startDate).replace(/, \d{4}$/, "")}</text>)}
         </svg> : real.length === 0 ? <div className="journey-quality" role="status" data-status-for="read:journey-history"><strong>Weekly reach is unavailable</strong><p>No complete weekly counts use this percentage baseline. Gaps stay unmeasured.</p></div> : null}</div>
-    <div className="journey-week-picker" aria-label="Select week">{weeks.map((week, i) => <button type="button" key={week.startDate} aria-pressed={week.startDate === selectedWeek?.startDate} onClick={() => onSelect(week)} aria-label={`${formatCalendarRange(week.startDate, week.endDate)}: ${percent(rates[i] ?? null)} of ${basis} reached ${definition.steps[selectedStep]?.label}`}>
+    <div className="journey-week-picker" role="group" aria-label="Select week">{weeks.map((week, i) => <button type="button" key={week.startDate} aria-pressed={week.startDate === selectedWeek?.startDate} onClick={() => onSelect(week)} aria-label={`${formatCalendarRange(week.startDate, week.endDate)}: ${percent(rates[i] ?? null)} of ${basis} reached ${definition.steps[selectedStep]?.label}`}>
         <small>{formatCalendarDate(week.startDate).replace(/, \d{4}$/, "")}</small>
         <strong>{percent(rates[i] ?? null)}</strong>
         </button>)}</div>

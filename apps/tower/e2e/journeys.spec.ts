@@ -355,32 +355,23 @@ test("findings reflow to their panel width on desktop and phone", desktopOnly("w
   }
 });
 
-test("KPI trends remain inside their cells on desk, tablet and phone", async ({ page }, testInfo) => {
+test("the selected trend stays inside its period on desk, tablet and phone", async ({ page }, testInfo) => {
   await addAssetByApi(page);
   expect((await page.request.post("/__journey/revenue-history")).ok()).toBe(true);
   const viewports = testInfo.project.name === "mobile"
     ? [{ width: 390, height: 844 }]
     : [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }];
+  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  const period = page.getByRole("region", { name: "Traffic period" });
+  const chart = period.locator("[data-overview-chart]");
+  await expect(chart).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
-    // Home and Money open with an answer sentence, not a KPI strip; the site
-    // Overview's figures are the ones that carry their recent days.
-    for (const route of [`/assets/${JOURNEY_ASSET}`]) {
-      await page.goto(route);
-      const sparks = page.locator("[data-overview-numbers] [data-stat] [data-bar-strip]");
-      await expect(sparks.first()).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      for (const spark of await sparks.all()) {
-        const bounds = await spark.evaluate(element => {
-          const line = element.getBoundingClientRect();
-          const cell = element.closest("[data-stat]")!.getBoundingClientRect();
-          return { left: line.left - cell.left, right: cell.right - line.right,
-            top: line.top - cell.top, bottom: cell.bottom - line.bottom };
-        });
-        for (const distance of Object.values(bounds)) expect(distance).toBeGreaterThanOrEqual(-1);
-      }
-      await assertNoPageOverflow(page);
-    }
+    await expect(period.locator("[data-stat] [data-bar-strip]")).toHaveCount(0);
+    await assertContained(chart);
+    for (const point of await chart.locator("[data-overview-day]").all()) await assertContained(point);
+    await assertNoPageOverflow(page);
   }
 });
 
@@ -677,9 +668,9 @@ test('Mediavine signs in in the panel, its asset is matched by domain and synced
   expect(state.documents['config/integrations.json'].assets[JOURNEY_ASSET]['ad-network'].mediavineSiteId).toBe('journey-mediavine-site');
   await page.keyboard.press('Escape');
   await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
-  // Ad revenue is a row of More sources, open on arrival.
-  await page.getByRole('region', { name: 'More sources', exact: true }).getByRole('button', { name: /^Ad revenue(?! details)/ }).click();
-  await expect(page.getByRole('button', { name: /^Ad revenue(?! details)/ })).toContainText('Working');
+  const adRevenue = page.locator('#integrations').getByRole('button', { name: /^Ad revenue(?! details)/ });
+  await expect(adRevenue).toHaveAccessibleName(/Working/);
+  await adRevenue.click();
   const revenue = page.getByRole('region', { name: 'Mediavine revenue', exact: true });
   await expect(revenue).toHaveCount(0);
   await page.getByRole('link', { name: 'Revenue controls' }).click();
@@ -2987,21 +2978,20 @@ test("every Sources row opens on a phone without widening the page, and long ref
   // Written through the real config lane as the operator's own words on Not
   // using, and shown once, as the row's caption.
   const longId = "BING_WEBMASTER_API_KEY_JOURNEY_EXAMPLE_WITH_A_LONG_SUBDOMAIN_PRODUCTION";
-  await sources.getByRole("button", { name: /^Bing Webmaster Tools(?! details)/ }).click();
+  const integrations = page.locator("#integrations");
+  await integrations.getByRole("button", { name: /^Bing Webmaster Tools(?! details)/ }).click();
   await page.locator('[data-lane-decline="bing-webmaster"]').click();
   const reasons = page.locator("[data-decline-reasons]");
   await reasons.locator('[data-decline-reason="other"]').click();
   await reasons.getByLabel("Your reason", { exact: true }).fill(longId);
   await reasons.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator("[data-sonner-toast]").first()).toBeVisible();
-  await expect(sources.locator("[data-lane-reason]", { hasText: longId })).toHaveCount(1);
-  await expect(sources.locator("p", { hasText: longId })).toHaveCount(0);
+  await integrations.getByText("Sources turned off", { exact: true }).click();
+  await expect(integrations.locator("[data-lane-reason]", { hasText: longId })).toBeVisible();
+  await expect(integrations.locator("p", { hasText: longId })).toHaveCount(0);
   await assertSourcesFit(page, "after declining with a reason that names a long identifier");
-  const more = sources.getByRole("button", { name: /^Show \d+ more$/ });
-  if (await more.count()) await more.click();
-  // More sources is open on arrival; only its own rows past three are behind a press.
-  const othersMore = page.getByRole("region", { name: "More sources", exact: true }).getByRole("button", { name: /^Show \d+ more$/ });
-  if (await othersMore.count()) await othersMore.click();
+  const more = integrations.getByRole("button", { name: /^Show \d+ more$/ });
+  while (await more.count()) await more.first().click();
   // One row at a time, so a regression names the row that widened the page.
   const collapsed = page.locator("#integrations li > button[aria-expanded='false'], #integrations li > div > div > button[aria-expanded='false']");
   while (await collapsed.count()) {
@@ -3104,7 +3094,14 @@ test("the Codebase tab answers how the code changed, and before a first report s
   await expect(page.locator('[data-kpi="Tests"]')).toContainText("Passed");
   await expect(page.locator('[data-kpi="Vulnerable packages"]')).toContainText("0");
   await expect(page.locator("[data-codebase-chart] [data-hero-chart]")).toHaveCount(1);
-  await expect(page.locator("[data-codebase-findings]").getByRole("button", { name: "Make a task for src/a.ts and src/b.ts" })).toBeVisible();
+  const findings = page.locator("[data-codebase-findings]");
+  await expect(findings.getByRole("link", { name: /Connect Ntasks/ })).toBeVisible();
+  await expect(findings.getByRole("button", { name: /Make a task/ })).toHaveCount(0);
+  for (const route of ["/__journey/ntasks", "/__journey/task-source"]) {
+    expect((await page.request.post(route)).ok()).toBe(true);
+  }
+  await page.reload();
+  await expect(findings.getByRole("button", { name: "Make a task for src/a.ts and src/b.ts" })).toBeEnabled();
   await assertNoPageOverflow(page);
   await testInfo.attach("codebase-report", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
   await page.evaluate(() => localStorage.setItem("noticeos:theme", "light"));
@@ -3122,7 +3119,10 @@ test('release history aligns code, visitors and product behavior with accessible
   expect(seeded.ok(), await seeded.text()).toBe(true);
   await page.goto(`/assets/${JOURNEY_ASSET}/codebase?range=90`);
   const chart = page.locator('[data-codebase-chart]');
-  await expect(chart).toContainText('90 days · UTC calendar');
+  const period = page.getByRole('region', { name: 'Chart period' });
+  await expect(period.getByRole('button', { name: '90d' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart).toContainText('UTC');
+  await expect(chart.getByLabel(/lines of code over the last 90 days/).first()).toBeVisible();
   await chart.getByRole('button', { name: 'Visitors', exact: true }).click();
   await chart.getByRole('button', { name: 'Product use', exact: true }).click();
   const plots = chart.locator('[data-hero-chart]');
@@ -3144,7 +3144,8 @@ test('release history aligns code, visitors and product behavior with accessible
   await page.screenshot({ path: testInfo.outputPath('release-context.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '28d', exact: true }).click();
-  await expect(chart).toContainText('28 days · UTC calendar');
+  await expect(period.getByRole('button', { name: '28d' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chart.getByLabel(/lines of code over the last 28 days/).first()).toBeVisible();
   await expect(plots).toHaveCount(3);
 });
 

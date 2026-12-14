@@ -2179,7 +2179,7 @@ describe("AssetDetailRoute — data sources are not a dead end", () => {
     const more = await view.findByRole("region", { name: "More sources" });
     expect(more.closest("details")).toBeNull();
     expect(within(more).getByText("CJ affiliate revenue")).toBeVisible();
-    expect(within(more).getByText("1")).toBeInTheDocument();
+    expect(within(more).getAllByRole("listitem")).toHaveLength(1);
     expect(view.container.querySelector("[data-owner-chip]")).toBeNull();
     expect(view.container.textContent).not.toMatch(/config\/|\.json\b/u);
     openLane("Nightly report");
@@ -2855,6 +2855,26 @@ describe("AssetDetailRoute — the per-asset provider mapping", () => {
         value: "needs-setup",
       },
     ]);
+  });
+
+  it("keeps a typed reason and focus when a source starts reporting", async () => {
+    stubEditing(ga4Lane());
+    const client = testClient();
+    const view = renderPath("/assets/meadow.example/sources", client);
+    await view.findByText("Google Analytics");
+    openLane("Google Analytics");
+    fireEvent.click(screen.getByRole("button", { name: "Not using" }));
+    fireEvent.click(within(declineChips()).getByRole("button", { name: "Other…" }));
+    const input = within(declineChips()).getByLabelText("Your reason");
+    input.focus();
+    fireEvent.change(input, { target: { value: "Switching providers" } });
+
+    stubEditing(ga4Lane({ declared: "live", effective: "live" }), {}, null, new Date(Date.now() - 60_000).toISOString(), true);
+    googleAnswers([{ capability: "ga4-daily", state: "healthy" }]);
+    await client.invalidateQueries({ queryKey: ["asset-detail"] });
+    await waitFor(() => expect(view.container.querySelector('[data-subject="source:meadow.example:ga4"] [data-connection]')).toHaveAttribute("data-connection", "working"));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("Switching providers");
   });
 
   it("takes the operator's own words and writes the prefix for them", async () => {

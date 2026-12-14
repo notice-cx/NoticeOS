@@ -5,12 +5,12 @@ import { BackupExecutionDetails, BackupRunDetails } from './workflows/BackupRunD
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Clock, GitBranch, Pencil, Search } from 'lucide-react';
 import { WORKFLOW_DEFINITIONS, WORKFLOW_STATE_LABEL, installedWorkflows, workflowBasePath, type WorkflowSurface, workflowState, workflowRunAge, type WorkflowsPayload, type WorkflowDefinition, type WorkflowState, type WorkflowRun } from '@shared/workflows';
-import { SCHEDULES_WAITING, WORKFLOW_GROUPS, formatNextRun, utcRunReference, localTimezone, scheduleTimezone, scheduleFor, scheduleLabel, isCollectionJob, scheduleHref, type ScheduleOverrides } from '@shared/scheduled-jobs';
+import { WORKFLOW_GROUPS, formatNextRun, utcRunReference, localTimezone, scheduleTimezone, scheduleFor, scheduleLabel, isCollectionJob, scheduleHref, type ScheduleOverrides } from '@shared/scheduled-jobs';
 import { FilterBar } from '@/components/surface/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { ReadFailed } from '@/components/ReadFailed';
 import { Tabs, TabPanel } from '@/components/Tabs';
-import { ATTENTION, WorkflowLead, WorkflowsAnswer } from './workflows/WorkflowLead';
+import { ATTENTION, RuntimeNotice, WorkflowLead, WorkflowsAnswer } from './workflows/WorkflowLead';
 import { WorkflowActivity, WorkflowRunTrigger, WorkflowScheduleTimeline, WorkflowStages, WorkflowStateLabel, workflowDuration } from '@/components/WorkflowVisuals';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,20 +52,6 @@ function runOptionLabels(runs: readonly WorkflowRun[]): Map<string, string> {
     return [run.id, preciseLabels.indexOf(label) === preciseLabels.lastIndexOf(label) ? label : `${label} · ${run.id}`];
   }));
 }
-
-function RuntimeNotice({ data }: { data: WorkflowsPayload }) {
-  if (data.runtimeFresh && !data.runtime?.error && data.historyAvailable && data.observationsFresh) return null;
-  return <div role="status" data-status-for="system:scheduler" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/30 bg-warn/5 px-4 py-3 text-sm">
-    <p>{!data.runtimeFresh ? 'The scheduler hasn’t reported recently, so we can’t confirm what’s running.'
-      : !data.historyAvailable ? 'Run history is unavailable, so we can’t confirm which jobs succeeded.'
-      : !data.observationsFresh ? 'The last run reports are too old to confirm what’s running.'
-      : data.runtime?.error === SCHEDULES_WAITING ? 'Saved schedules could not be read. Jobs are waiting for them.'
-      : 'The scheduler could not refresh its settings. Previously confirmed schedules remain active.'}</p>
-    <Link className="inline-flex min-h-8 items-center gap-1 font-medium underline underline-offset-4" to="/health">Check system health <ArrowUpRight className="size-3.5" aria-hidden /></Link>
-  </div>;
-}
-
-
 
 function NextRun({ now, workflow, data, showCadence = true }: { now: number; workflow: WorkflowDefinition; data: WorkflowsPayload; showCadence?: boolean }) {
   if (workflow.manualOnly) return <span className="text-xs text-muted-foreground">Manual</span>;
@@ -294,8 +280,11 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
       This job files a task when weekly search data is ready. The reviewer records findings on that task.{' '}
       <a className="font-medium text-foreground underline underline-offset-4" href="https://docs.notice.cx/20-signal-panels#weekly-search-review-workflow">Read the weekly search runbook</a>
     </p>}
-    {!data && query.isError ? <ReadFailed title={`Couldn't load this ${surface === 'system' ? 'operation' : 'workflow'}`} subject={`read:${surface === 'system' ? 'operation' : 'workflow'}`} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
-      : !data || !summary ? <p className="text-sm text-muted-foreground">Loading workflow…</p> : <>
+    {!summary && query.isError ? <ReadFailed title={`Couldn't load this ${surface === 'system' ? 'operation' : 'workflow'}`} subject={`read:${surface === 'system' ? 'operation' : 'workflow'}`} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />
+      : !data ? <p className="text-sm text-muted-foreground">Loading workflow…</p>
+      : !summary ? <p role="status" data-status-for="read:workflow-summary" className="text-sm text-muted-foreground">
+        {surface === 'system' ? 'No details are available for this operation.' : 'No details are available for this workflow.'}
+      </p> : <>
       {!failed && <RuntimeNotice data={data} />}
       {failed ? <section aria-label="Run failure" className="space-y-3 rounded-lg border border-error/40 p-4">
         <h2 className="text-base font-semibold">{failureLabel}</h2>

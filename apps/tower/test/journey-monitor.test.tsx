@@ -101,7 +101,7 @@ describe("JourneyMonitor", () => {
     expect(container.querySelector(".journey-baseline")!.textContent).toContain("100%");
     expect(container.querySelector('[data-step-index="0"]')!.textContent).toContain("50% did not enter");
     expect(container.querySelector('[data-step-index="2"]')!.textContent).toContain("61.7% drop-off");
-    expect(container.querySelector('[data-step-index="4"]')!.textContent).toContain("11%of visitors");
+    expect(container.querySelector('[data-step-index="4"]')).toHaveAccessibleDescription(/11% of visitors/);
     const history = screen.getByRole("region", { name: "Selected step history" });
     expect(history).toHaveAttribute("data-step-id", JOURNEY_DEMO_DEFINITIONS[0]!.steps[2]!.id);
     fireEvent.click(screen.getByRole("button", { name: "Inspect Visit calculator" }));

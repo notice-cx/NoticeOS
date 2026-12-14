@@ -43,44 +43,43 @@ Choose **All sections** (**All** on a phone) to see all 12 sections, grouped und
 
 When a check has a final reading and a numerical goal, the result shows both percentages. Green means the change reached the goal. Amber means it moved toward the goal but fell short, such as +4% against a +10% goal. Red means it moved the other way. Zero change stays neutral. For a goal of −10%, a decrease of 4% is partial progress. The comparison describes what changed. The evidence in the expanded row helps you judge why.
 
-**The other tabs:**
+### Other tabs
 
 - **Growth** compares audience, search and engagement with the preceding period. Tracked searches and product use each show their own reporting dates.
-- **Money**: the month as one sum, revenue minus cost equals net. Beside it, the month's daily ad revenue against a usual day and the month so far against last month, both marked as estimates. Then daily revenue over the chosen range and the asset's ledger, as on the Money page.
+- **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
+- **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
 - **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities.
-- **Codebase**: one sentence on how the code changed in 30 days, beside the asset's visitors; five figures, **Lines of code**, **Repeated code**, **Unused code**, **Hard-to-change functions** and **Test coverage by size**, each with its change and its last 90 days; under them a row of three checks the asset's own workflow sends, **Build** and **Tests** (**Passed** or **Failed**, in red when failed, with how many of the last 30 days' reports passed, such as **4 of 5 reports passed in 30 days**) and **Vulnerable packages** (a count with its change); lines of code over time with deploys marked; the languages; and the findings, **Repeated blocks**, **Hard-to-change functions**, **Unused** and **Vulnerable packages** (one row, such as **3 packages have a known vulnerability**), each row with **Make a task**. Before the first report it lists the ways to send one. See [Measure your codebase](/guides/measure-your-codebase).
-- **Health**: whether the asset is up, fast, free of errors, easy to find in search and built on steady code, as five words. See [The Health tab](#the-health-tab).
+- **Codebase** shows changes in code size, repeated or unused code, hard-to-change functions and vulnerable packages. When task creation is available, **Make a task** starts a task from a finding. See [Measure your codebase](/guides/measure-your-codebase).
+- **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
-- **Tasks**: how many open tasks the asset's project has and how many wait on you, with **Decide** and **Open in Tasks**, which open the Tasks board on that project. See [Tasks](/tower/tasks).
-- **Results** shows how many results are pending or, when none are pending, the latest verdict if one exists. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
-- **Data sources** shows one row per source, with its current status and available action. A source's info button shows details such as historical gaps or when uptime was checked. **More sources** lists other connections, including revenue. **Product health** shows the asset's daily checks for its home page, crawler access, sitemap, security headers and page speed.
+- **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
+- **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
+- **Data sources** groups working connections and lists setup actions and problems separately. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
 - **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**, then **Icons**: what Notice found the last time it read the asset's home page (**Icons declared**, **Nothing declared**, **Page unreachable** or **Not read yet**), when that was, such as **Read 2h ago**, and **Read again**. Under them, **Light icon** and **Dark icon** each show one icon on a white square and on a black square, its address, and a field for an address of your own. An asset with no domain, a retired asset and the System have no **Icons**: the daily read does not cover them. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
-The **Health** tab shows the same five facts as the dots in **Product health** on the TV, as one row of five buttons. Each button shows the fact's name, its word in large type, its problem when it has one, and **as of** the date of the reading behind it. The word is red when the asset is down, amber when the fact is worth a look and grey when it is fine; a fact that is not measured yet has a dashed border.
+**Health** uses the same five checks as **Product health** on the TV. Problems appear first. **Missing or incomplete readings** groups the checks that lack enough evidence. A warning above the checks shows when the latest report is late.
 
 ![The Health tab of Pinwell in the synthetic demo: five buttons, Up, Speed Slow for 1 in 4 visitors, Errors Some with 122 people who hit an error, Search Steady and Code Steady, then one panel per fact with the readings behind it.](../images/tower-site-health.webp)
 
 | Button | What it reads | Words |
 |---|---|---|
-| **Up** | the hourly uptime check of the home page, and the open alert when the home page did not load | **Up**, **Down** (red), **Not checked lately** when the hourly check has not run lately |
+| **Up** | the latest verified home page check and any open outage alert | **Up** after a recent successful check, **Down** for an outage, **Not checked lately** for a failed or delayed check |
 | **Speed** | the page-speed readings visitors' browsers recorded, from the asset's product analytics | **Fast**, **OK**, **Slow** when one visitor in four or more waits, or when the slowest group is rated poor |
 | **Errors** | the errors visitors hit, from the asset's product analytics | **None**, **Few**, **Some** when the error rule fires or the reading found JavaScript errors |
 | **Search** | visits from search over the last four weeks against the four before, and the sitemap check | **Steady**, **Growing** at a 10% rise, **Falling** at a 10% drop, **Sitemap failing** while the sitemap alert is open |
 | **Code** | the asset's newest code report against the one about a month before | **Steady**, **Growing fast** when the code grew 25% or more |
 
-Under the row, every fact has a panel with the readings behind it, titled with the fact and its word, in the same order. Pressing a button scrolls to its panel and outlines it; pressing it again removes the outline. When the asset's nightly report is late, a line over the buttons names it, such as **No report for 2 days · the readings below may be older**. The panels list:
+Select a check to expand its readings in place. Select it again to collapse them.
 
-- **Up**: **Checked every hour**, or **The hourly check has not run lately**; the latest home page check and its date, such as **Home page: fine on Oct 14**; and how many security headers the home page sends, such as **4 of 6 security headers sent**.
+- **Up** shows the check schedule, the latest home page reading and the number of security headers sent, when available. **No recent uptime check confirmed** means the last result cannot establish current availability.
 - **Speed**: the slowest group of visitors (**fast**, **OK** or **slow**), then up to three groups, each with its page, how long the main content took to show, such as **main content in 2.4 s**, and its rating.
 - **Errors**: how many people hit an error, or **People who hit an error: not counted**, then up to three errors, each with how many people hit it.
 - **Search**: visits from search a day over the last four weeks as bars, with a dashed line at the daily average of the four weeks before; then visits from search in the last four weeks with the four before and the change, such as **1,240 visits from search in the last 4 weeks, 1,100 the 4 before (+13%)**; the latest sitemap check with how many addresses it lists; and how many AI crawlers are allowed, naming the blocked ones.
 - **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **Too early to compare with a month before**.
 
-A fact that is not measured yet shows **Not measured yet** in its panel with the link that connects it.
-
-A fact with no reading shows **Not measured yet** with a link: **Connect a data feed →** opens the asset's **Data sources**, and for **Code**, **Set up the code report →** opens the setup on the **Codebase** tab. A retired asset and an asset not launched yet have every fact **not measured yet**.
+If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**. Retired products and products that haven’t launched have no current readings.
 
 ## What you can do
 
