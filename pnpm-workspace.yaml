@@ -3,6 +3,19 @@ packages:
   - "workers/*"
   - "packages/*"
   - "docs"
+virtualStoreType: global
+# Shared packages cannot rely on the workspace's hoisted dependencies.
+packageExtensions:
+  "cmdk@1.1.1":
+    peerDependencies:
+      "@types/react": "*"
+  "@notice-cx/ntasks-ui@0.7.0":
+    peerDependencies:
+      "@types/react": "*"
+  # The plugin's components import Vue during server rendering.
+  "vitepress-plugin-llms@1.15.0":
+    peerDependencies:
+      vue: "^3"
 # Preparing dependencies is explicit; running a script must never reinstall them.
 verifyDepsBeforeRun: error
 allowBuilds:

@@ -38,6 +38,8 @@ RUN case "$TARGETARCH" in \
 RUN npm install --global pnpm@12.8.1
 WORKDIR /opt/noticeos
 COPY . .
+# The sample stage mounts only /opt/noticeos, and the runtime user cannot read /root.
+ENV PNPM_CONFIG_VIRTUAL_STORE_TYPE=project
 # The built app a production installation serves (apps/tower/vite/built-client.ts),
 # built before /state exists so the build reads the image's defaults only.
 RUN pnpm install --frozen-lockfile \
