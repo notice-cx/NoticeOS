@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Route, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Route, X } from 'lucide-react';
 import { isPaletteShortcut } from '@/lib/palette-launch';
 import { Button } from '@/components/ui/button';
 import { useWork } from '@/hooks/useWork';
@@ -97,6 +97,7 @@ function Welcome({ start, explore }: { start: () => void; explore: () => void })
 
 function Walkthrough({ step, end, go, checking }: { checking: boolean; step: number; end: () => void; go: (index: number) => void }) {
   const { data } = useWork({ watch: false });
+  const search = useLocation().pathname === '/tasks/tn-search';
   const trail = data?.projects.find(p => p.asset === 'trailnotes.example');
   const pinwell = data?.projects.find(p => p.asset === 'pinwell.example');
   const running = trail?.inProgress.some(t => t.id === 'tn-test');
@@ -107,21 +108,22 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
   const decision = 'main [data-task-decision], main [data-task-choice]';
   const stops = [
     {
-      target: answered ? 'main h1' : 'main a[href^="/demo/tasks/tn-map1"]',
-      title: answered ? 'Your Trail Notes decision' : 'Trail Notes needs a decision',
-      text: answered ? 'Home shows pending decisions. The next step shows what you chose for Bluff Trail.'
-        : 'Visits to the Bluff Trail guide fell by 25% after a redesign. “Review decision” opens the agent’s proposal.',
+      target: answered ? 'main section[aria-labelledby="today-title"]' : 'main a[href^="/demo/tasks/tn-map1"]',
+      title: answered ? 'What needs attention now' : 'Trail Notes needs a decision',
+      text: answered ? 'Your Trail Notes answer is saved. “Next” takes you back to your choice for Bluff Trail.'
+        : 'Visits to the Bluff Trail guide fell by 25% after a redesign. “Next” opens the agent’s proposal.',
     },
     {
       target: decision,
-      title: running ? 'The map test is underway' : held ? 'The map test is on hold' : 'Should the map come first?',
+      title: running ? 'The map test is underway' : held ? 'The map test is on hold' : 'The Bluff Trail map test',
       text: answered ? 'Your choice is saved. The next step shows how it changed the agent’s work.'
-        : 'Your answer starts the test or puts it on hold. “Next” lets you continue without deciding.',
+        : 'Your answer starts the test or puts it on hold. “Next” leaves the decision open.',
     },
     {
-      target: checking ? 'main h1' : held ? 'main li:has(> a[href^="/demo/tasks/tn-search"])' : 'main li:has(> a[href^="/demo/tasks/tn-test"])',
-      title: running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
-      text: running ? 'The agent is testing the map above the directions. The goal is 6,600 visits in 28 days.'
+      target: checking ? 'main [data-task-page] [data-task-field="Description"]' : held ? 'main li:has(> a[href^="/demo/tasks/tn-search"])' : 'main li:has(> a[href^="/demo/tasks/tn-test"])',
+      title: search ? 'Why visits fell' : running ? 'Your agent started the test' : held ? 'Other work continues' : 'The test is waiting for you',
+      text: search ? 'The agent can check which searches lost visitors without waiting for a decision about the map.'
+        : running ? 'The agent is testing the map above the directions. The goal is 6,600 visits in 28 days.'
         : held ? 'The map stays below the directions. Your agent is still checking which searches lost visitors.'
         : 'The agent is investigating the drop in visits. The map test stays paused until you approve it.',
     },
@@ -130,30 +132,27 @@ function Walkthrough({ step, end, go, checking }: { checking: boolean; step: num
       title: pinStarted ? 'The repair is underway' : pinHeld ? 'The repair is on hold' : 'Pinwell’s help link is broken',
       text: pinStarted ? 'The agent is replacing the link and checking that the new guide opens. You can follow the repair in Agents.'
         : pinHeld ? 'The link still leads to a missing page. The agent is checking that saved papers reach the library.'
-        : 'The agent needs your approval to update the link to the guide on saving papers. If you finish without answering, the decision stays open.',
+        : 'New readers can’t reach the guide to saving papers. The agent needs your approval to fix the link.',
     },
   ];
   const stop = stops[step]!;
   const last = step === stops.length - 1;
-  return <TourTip key={step} target={stop.target} end={end}>
-    <div className="flex items-center justify-between gap-3">
-      <span className="flex items-center gap-2 text-xs font-semibold text-accent-text">
-        <Route size={16} aria-hidden />Demo tour · {step + 1} of {stops.length}
-      </span>
-      <Button size="icon" variant="ghost" className="-mr-2 sm:size-8" onClick={end} aria-label="End tour" title="End tour (Esc)"><X aria-hidden /></Button>
-    </div>
+  return <TourTip key={step} target={stop.target} end={end} description={
     <div aria-live="polite" aria-atomic="true">
       <h2 className="text-lg font-semibold tracking-tight">{stop.title}</h2>
       <p className="mt-1 text-sm leading-5 text-secondary-foreground">{stop.text}</p>
     </div>
-    <div className="mt-3 flex items-center gap-1">
+  }>
+    {(open, toggle) => <div className="flex flex-wrap items-center gap-1">
+      <Button variant="ghost" size="sm" onClick={toggle} aria-expanded={open}
+        aria-label={`${open ? 'Collapse' : 'Show'} tour tip, ${step + 1} of ${stops.length}`} className="mr-auto gap-1 text-xs text-accent-text max-[350px]:px-1">
+        <Route aria-hidden className="max-[350px]:hidden" />{step + 1} of {stops.length}<ChevronDown aria-hidden className={open ? '' : 'rotate-180'} />
+      </Button>
       {step > 0 && <Button size="sm" variant="ghost" onClick={() => go(step - 1)}><ArrowLeft aria-hidden />Back</Button>}
-      <div aria-hidden className="ml-auto mr-2 flex gap-1">
-        {stops.map((_, index) => <span key={index} className={index === step ? 'h-1.5 w-4 rounded-full bg-accent-text' : 'size-1.5 rounded-full bg-muted-foreground/30'} />)}
-      </div>
       <Button size="sm" onClick={() => last ? end() : go(step + 1)}>
         {last ? <>Finish<Check aria-hidden /></> : <>Next<ArrowRight aria-hidden /></>}
       </Button>
-    </div>
+      <Button size="icon" variant="ghost" className="sm:size-8" onClick={end} aria-label="End tour" title="End tour (Esc)"><X aria-hidden /></Button>
+    </div>}
   </TourTip>;
 }

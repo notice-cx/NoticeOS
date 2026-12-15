@@ -114,23 +114,27 @@ async function customerLinks(context, origin, cluster, { workspaces, outbox }) {
 
 // Sample white behind the guide so artwork, theme and text cannot affect the
 // result. Suppress shadows to catch a missing backdrop even with the tip in place.
-async function checkSpotlight(tab, target) {
+async function checkSpotlight(tab, ...targets) {
   await tab.locator('#boot-splash').waitFor({ state: 'detached' });
-  const box = await target.boundingBox();
-  assert.ok(box);
+  const points = await Promise.all(targets.map(async target => {
+    const box = await target.boundingBox();
+    assert.ok(box);
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  }));
   const image = await tab.screenshot({ scale: 'css', animations: 'disabled', style: `
     * { box-shadow: none !important; }
     body::after { content: ""; position: fixed; inset: 0; background: white; z-index: 34; pointer-events: none; }
   ` });
-  const [corner, control] = await tab.evaluate(async ({ png, x, y }) => {
+  const [corner, ...samples] = await tab.evaluate(async ({ png, points }) => {
     const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
     ctx.drawImage(bitmap, 0, 0);
     bitmap.close();
-    return [ctx.getImageData(2, 2, 1, 1), ctx.getImageData(x, y, 1, 1)].map(p => p.data[0]);
-  }, { png: image.toString('base64'), x: box.x + box.width / 2, y: box.y + box.height / 2 });
-  assert.ok(corner >= 110 && corner <= 160 && control > 240, `Expected a half-lit page and clear control, got ${corner} and ${control}`);
+    return [[2, 2], ...points].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[0]);
+  }, { png: image.toString('base64'), points });
+  assert.ok(corner >= 110 && corner <= 160 && samples.every(value => value > 240),
+    `Expected half shade and clear context and controls, got ${corner} and ${samples}`);
 }
 
 async function rehearse(link, cluster, app, beforeDemo) {
@@ -275,7 +279,7 @@ async function rehearse(link, cluster, app, beforeDemo) {
       assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
       const choice = tab.getByRole('radio', { name: /Test the map first/u });
       const task = home + '/tasks/tn-map1?project=trailnotes.example';
-      await checkSpotlight(tab, decision(tab));
+      await checkSpotlight(tab, tab.locator('#today-title'), decision(tab), tab.getByRole('button', { name: 'Leave pending' }));
       if (!restart) {
         await press('Next');
         await tab.waitForURL(task);
@@ -293,7 +297,9 @@ async function rehearse(link, cluster, app, beforeDemo) {
         await tab.reload();
       }
       await choice.waitFor();
-      await checkSpotlight(tab, choice);
+      const question = tab.locator('main [data-task-page] h1');
+      const submit = tab.getByRole('button', { name: 'Answer', exact: true });
+      await checkSpotlight(tab, question, choice, submit);
       if (restart) {
         await choice.click();
         await press('Answer', tab);
@@ -302,7 +308,10 @@ async function rehearse(link, cluster, app, beforeDemo) {
         await guide.waitFor({ state: 'hidden' });
         await undo.click();
         await guide.waitFor();
-        await checkSpotlight(tab, choice);
+        await tab.setViewportSize({ width: 375, height: 667 });
+        await guide.locator('[aria-expanded="false"]').waitFor();
+        await checkSpotlight(tab, question, choice, submit);
+        await tab.setViewportSize({ width, height });
       }
       await press('Next');
       await tab.waitForURL(home + '/agents');
@@ -310,11 +319,11 @@ async function rehearse(link, cluster, app, beforeDemo) {
       assert.equal(await started(tab).count(), 0);
       const test = tab.locator('main a[href^="/demo/tasks/tn-test"]').first();
       await test.waitFor();
-      await checkSpotlight(tab, test);
+      await checkSpotlight(tab, tab.locator('main article:has(a[href^="/demo/tasks/tn-test"]) h2'), test);
       await press('Next');
       const repair = tab.getByRole('radio', { name: /Use the new guide/u });
       await repair.waitFor();
-      await checkSpotlight(tab, repair);
+      await checkSpotlight(tab, question, repair, submit);
       await press('Back');
       await test.waitFor();
       await press('Back');
