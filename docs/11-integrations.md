@@ -31,7 +31,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **Stripe** ([below](#stripe)) | Daily net receipts by mapped product and asset | Sense (revenue collection) | one restricted key on **Integrations**, with read access to the account, products and payment records | Free | reads completed UTC days, starting with up to 35 days | retains saved receipts and records transactions without a single asset in the job’s unassigned count |
 | **Affiliate networks** (CJ, Amazon) | commissions, EPC → ledger; **CJ product feed** (GraphQL `ads.api.cj.com`: live prices/sale prices/images/tracked deep links) + link-search promos → placement data | Sense (revenue collection), Act (placement refresh) | CJ: PAT + CID (developer portal); transaction reports filter by SID = per-placement conversion attribution | Free | a CJ feed is best read through a deterministic tool (doc 05): feed → committed catalog with accuracy checks (14-day price staleness ⇒ the card is marked degraded automatically; no promo without a real end date); Amazon reporting is degraded with a 60-day lag | wide intervals; book on payment |
 | **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a home page that does not respond twice in a row, 45 seconds apart, raises `hygiene-home-unreachable` at error (one failed try raises nothing and the row shows Up · 1 failed try); when NoticeOS itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
-| **Discord webhooks** | new open error alerts, data source failures, and daily Mediavine revenue when enabled | ingest → operator | one HTTPS webhook URL, connected on `/integrations` ([below](#how-to-connect-one)) | Free | one channel per workspace | fall back to email |
+| **Discord webhooks** | New errors, data source failures and daily Mediavine revenue when enabled | ingest → operator | HTTPS webhook URLs on `/integrations` ([below](#how-to-connect-one)) | Free | A primary channel and a separate alerts channel if configured | Retry failed delivery |
 | **Web search API** | grounded scouting (categories 1–4, [doc 13](13-opportunity-scouting.md)) | Scout sweeps | API key | Metered, cheap per query | budgeted per category; results cached in the store | the category skips that cycle |
 | **Deep-research runs** | bounded multi-source investigations for high-stakes scout finds | Scout (categories 1/3/5) | via model gateway | **The most expensive item** — per-run cap mandatory | few runs/month; each run must name the find it investigates | skip; never substitute a shallow guess |
 | **Google Trends** | demand timing/seasonality for scout finds | Scout, Decide sizing | public/unofficial API | Free | rate-limited; directional only | omit trend dimension |
@@ -347,6 +347,8 @@ no call.
 
 ### What the notification channel carries
 
+Enter a second HTTPS address in **Separate webhook for alerts** to send alerts and source failures to a different Discord or Fluxer channel. Daily revenue stays on the primary webhook. Saving or testing the connection posts a test message to each distinct address. Without a separate alerts address, the primary webhook receives all notifications.
+
 - **Alerts and failures.** The Discord integration lists the two notifications
   it sends by default, a new open **error** alert and a data source that changes
   to **Failing**.
@@ -367,8 +369,9 @@ no call.
 - **Durable retries.** Failed sends retry after 30 seconds, with exponential
   backoff capped at 15 minutes and the provider's retry delay honored up to an
   hour. Startup, reconnection and the hourly `:05` recovery check collect missed
-  events. Unsent events expire after 24 hours; resolved, acknowledged, replaced
-  or recovered conditions are suppressed before delivery.
+  events. Unsent backup alerts remain eligible while the problem is open.
+  Other unsent events expire after 24 hours. Notice checks again before
+  delivery and suppresses resolved, acknowledged or replaced conditions.
 - **Delivery history.** The same event row records its type, source, channel
   and delivery state. Only events included in a successful message are marked
   sent. Overflow remains pending for another message. A real delivery also
@@ -1321,8 +1324,8 @@ database's export record. The list's requests are cancelled after five seconds.
 A list that fails, is cancelled or does not hold the database leaves the name
 unsaved and changes no export's result. A saved name is not read from
 Cloudflare again. Changed selection, unknown inventory or any
-failed target prevents publication, offsite handoff and retention. The previous
-complete set stays intact. Native and legacy exporters covering the same asset
+failed target makes the set incomplete. Notice keeps the verified exports
+and preserves the previous complete set. Native and legacy exporters covering the same asset
 are rejected before either runs. Hosted exports remain manual.
 No provider is activated by committing this adapter. A real export needs the
 owner's approval for the exact account, database and verification scope:

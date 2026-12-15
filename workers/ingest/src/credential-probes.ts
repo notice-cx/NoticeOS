@@ -54,7 +54,7 @@ import {
 import { parseGoogleTargets } from './google-signals.js';
 import { SignalError } from './signal-store.js';
 import { discoverMediavineSites } from './mediavine-connection.js';
-import { DISCORD_WEBHOOK_FIELD, discordWebhookAnswer, postDiscordWebhook } from './discord-webhook.js';
+import { ALERT_WEBHOOK_FIELD, DISCORD_WEBHOOK_FIELD, discordWebhookAnswer, postDiscordWebhook } from './discord-webhook.js';
 import { CloudflareD1Error, listD1Databases } from './cloudflare-d1-client.js';
 import { POSTHOG_KEY_SLOT, posthogOrigin, resolvePosthogKeys } from './posthog-dumps.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, readPosthogAccount } from './posthog-account.js';
@@ -524,9 +524,15 @@ export async function probeDiscord(
   fields: Record<string, string>,
   fetchImpl: typeof fetch,
 ): Promise<ProbeFound> {
-  const response = await postDiscordWebhook(fields[DISCORD_WEBHOOK_FIELD], { content: DISCORD_TEST_MESSAGE }, PROBE_TIMEOUT_MS, fetchImpl);
-  await response?.body?.cancel();
-  return discordWebhookAnswer(response?.status ?? null);
+  const primary = fields[DISCORD_WEBHOOK_FIELD];
+  const alerts = fields[ALERT_WEBHOOK_FIELD];
+  const check = async (url: string | undefined) => {
+    const response = await postDiscordWebhook(url, { content: DISCORD_TEST_MESSAGE }, PROBE_TIMEOUT_MS, fetchImpl);
+    await response?.body?.cancel();
+    return discordWebhookAnswer(response?.status ?? null);
+  };
+  const result = await check(primary);
+  return result.ok && alerts && alerts !== primary ? check(alerts) : result;
 }
 
 /**

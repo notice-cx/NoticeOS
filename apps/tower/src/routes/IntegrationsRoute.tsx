@@ -496,7 +496,7 @@ const OFFERS: Partial<Record<IntegrationProvider["id"], string>> = {
   google: "Visits and search traffic", "bing-webmaster": "Bing search results", dataforseo: "Keyword rankings",
   clarity: "Clicks and scrolling", posthog: "Product usage", crux: "Page speed",
   mediavine: "Ad revenue", adsense: "Ad revenue", stripe: "Payments and subscriptions",
-  calendar: "Upcoming events", discord: "Daily revenue updates", mercury: "Bank transactions",
+  calendar: "Upcoming events", discord: "Alerts and daily revenue", mercury: "Bank transactions",
   cloudflare: "D1 backups", ntasks: "Tasks and decisions", "local-model": "Portfolio briefings",
 };
 

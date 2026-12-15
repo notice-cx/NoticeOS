@@ -10,7 +10,7 @@ import { observeIntegration, tryHealthConnection } from './integration-health-co
 import { javascriptInstant } from '@noticeos/postgres';
 import { REVENUE_NOTIFICATIONS_ENABLED, type RevenueNotification } from './revenue-notifications.js';
 import { loadDiscordRevenueForecast, type DiscordRevenueForecast } from './discord-revenue-forecast.js';
-import { DISCORD_WEBHOOK_FIELD, discordWebhookAnswer, postDiscordWebhook, type DiscordMessage } from './discord-webhook.js';
+import { ALERT_WEBHOOK_FIELD, DISCORD_WEBHOOK_FIELD, discordWebhookAnswer, postDiscordWebhook, type DiscordMessage } from './discord-webhook.js';
 
 const NOTIFICATION_PROVIDER = 'discord';
 const POST_TIMEOUT_MS = 10_000;
@@ -52,7 +52,10 @@ async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: bo
       lease_id = NULL, lease_until = NULL WHERE q.state = 'pending'
         AND ${events}
         AND (q.lease_until IS NULL OR q.lease_until <= $1::timestamptz)
-        AND (q.occurred_at < $2::timestamptz OR NOT (${ELIGIBLE}))`, [now, cutoff]);
+        AND (NOT (${ELIGIBLE}) OR (q.occurred_at < $2::timestamptz AND NOT EXISTS (
+          SELECT 1 FROM noticeos.current_flags f WHERE q.notification_type = 'open-error'
+            AND f.flag_number::text = q.source_ref AND f.rule_id = 'backup-failed'
+        )))`, [now, cutoff]);
     const rows = await tx.query<{
       eventId: string; type: NotifiedCondition; sourceRef: string; occurrence: string; attempts: number;
       collectedAt: string; revenueMinor: bigint | null; previousRevenueMinor: bigint | null;
@@ -63,13 +66,14 @@ async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: bo
       SELECT * FROM noticeos.notification_events WHERE state = 'pending' AND ${events}
         AND next_attempt_at <= $1::timestamptz AND (lease_until IS NULL OR lease_until <= $1::timestamptz)
     ), first AS (
-      SELECT ready.payload ->> 'batch_id' AS batch_id
+      SELECT ready.payload ->> 'batch_id' AS batch_id, ready.notification_type = '${DAILY_REVENUE}' AS revenue
       FROM ready
       ORDER BY next_attempt_at, event_id LIMIT 1
     ), due AS (
       SELECT q.event_id FROM noticeos.notification_events q JOIN ready USING (workspace_id, event_id)
       CROSS JOIN first
       WHERE ready.payload ->> 'batch_id' IS NOT DISTINCT FROM first.batch_id
+        AND (ready.notification_type = '${DAILY_REVENUE}') = first.revenue
       ORDER BY ready.next_attempt_at, ready.event_id FOR UPDATE OF q SKIP LOCKED LIMIT $3
     ), claimed AS (
       UPDATE noticeos.notification_events q SET lease_id = $2::uuid,
@@ -166,7 +170,10 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
        next_attempt_at = $2::timestamptz WHERE lease_id = $1::uuid AND state = 'pending'`,
     [lease, new Date(nowMs + Date.now() - beganAt + delayMs).toISOString(), disconnected]));
   const credential = await resolveCredential(env, NOTIFICATION_PROVIDER, options.revenueOnly ? 'store-only' : 'legacy-fallback');
-  const webhook = credential.fields[DISCORD_WEBHOOK_FIELD];
+  // A lease contains either alerts or revenue, never both. Each destination
+  // gets its own receipt and retry even when both kinds are due together.
+  const alerts = candidates[0]?.type === DAILY_REVENUE ? undefined : credential.fields[ALERT_WEBHOOK_FIELD];
+  const webhook = alerts || credential.fields[DISCORD_WEBHOOK_FIELD];
   if (webhook === undefined || webhook.trim() === '') {
     await retry(60_000, true);
     return { found: count, fresh: count, sent: 0, skipped: 'no-credential' };

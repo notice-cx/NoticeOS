@@ -354,7 +354,7 @@ export function ConnectPanel({
       {/* A press with a side effect says so before it is made. */}
       {provider.test?.cost === "side-effect" ? (
         <span className="mt-auto inline-flex" data-connect-cost="side-effect">
-          <StateChip tone="neutral" label="Posts a test message" glyph={<Send className="size-3" />} subject={`integration:${provider.id}`} />
+          <StateChip tone="neutral" label={values.ALERT_WEBHOOK_URL?.trim() ? "Posts a test message to each channel" : "Posts a test message"} glyph={<Send className="size-3" />} subject={`integration:${provider.id}`} />
         </span>
       ) : null}
       <Button

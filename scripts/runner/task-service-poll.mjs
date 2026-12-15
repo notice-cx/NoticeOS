@@ -42,16 +42,15 @@ export async function taskServiceCheck(service) {
 
 /** The nightly backup's task setting: `ntasks` while tasks live there, which
  * adds Ntasks's export to the set; none while no task service is connected;
- * `unknown` when the ingest does not answer now, when no backup runs
- * (BACKUP_TASKS_UNKNOWN). Its own read, never an earlier answer: a stale
+ * `unknown` when the ingest does not answer now. In that case the runner
+ * requires the missing export. Always read fresh because a stale
  * "not connected" would publish a set without the tasks. */
 export async function backupTaskHub(service) {
   if (service == null) return undefined;
   try { return await service.connected({ fresh: true }) ? 'ntasks' : undefined; } catch { return 'unknown'; }
 }
 
-/** Why no backup ran: a set taken now could leave the tasks out and replace one that has them. */
-export const BACKUP_TASKS_UNKNOWN = 'The ingest has not said whether tasks live in Ntasks, so no backup ran; earlier sets are kept.';
+export const BACKUP_TASKS_UNKNOWN = 'The task connection could not be checked. The backup is incomplete.';
 
 /** The closes the snapshot reaches back over, as one closed-only board read. */
 const closesKey = (asset) => boardKey(asset, 'closed', TASK_CLOSES_DAYS);

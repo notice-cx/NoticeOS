@@ -9,6 +9,12 @@ const status = (value) => ['completed', 'failed', 'blocked', 'not_configured', '
 const count = (value) => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 1e12;
 const date = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
 const target = (value) => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(value);
+const TASK_FAILURES = {
+    tasks_changed: 'Ntasks changed during every export attempt',
+    tasks_refused: 'Ntasks refused backup access',
+    tasks_check_unavailable: 'Ntasks could not verify backup access',
+    tasks_unavailable: 'Ntasks export unavailable',
+};
 const failurePrefix = 'backup-failure:';
 export function isBackupFailure(value) {
     const failure = row(value);
@@ -22,6 +28,7 @@ export function isBackupFailure(value) {
             return false;
     }
     return failure.cause === 'stage_failed'
+        || failure.stage === 'taskHub' && Object.hasOwn(TASK_FAILURES, failure.cause)
         || failure.stage === 'preparation' && ['worker_unavailable', 'worker_busy', 'worker_timeout'].includes(failure.cause)
         || failure.stage === 'assets' && (failure.cause === 'd1_unreachable' || /^d1_http_[45]\d{2}$/u.test(failure.cause)
             || failure.cause.startsWith('d1_') && Object.hasOwn(D1_FAILURE_LABELS, failure.cause.slice(3)));
@@ -65,6 +72,8 @@ const FAILED_STAGES = {
 };
 /** The recorded reason as the Tower's pages show it. */
 export function backupFailureLabel({ stage, cause, provider }) {
+    if (stage === 'taskHub' && Object.hasOwn(TASK_FAILURES, cause))
+        return TASK_FAILURES[cause];
     if (cause === 'stage_failed')
         return `${FAILED_STAGES[stage]} failed`;
     if (cause === 'worker_unavailable')

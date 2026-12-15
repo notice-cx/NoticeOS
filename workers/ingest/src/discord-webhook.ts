@@ -1,6 +1,7 @@
 import type { ProbeResult } from '@noticeos/contract';
 
 export const DISCORD_WEBHOOK_FIELD = 'DISCORD_WEBHOOK_URL';
+export const ALERT_WEBHOOK_FIELD = 'ALERT_WEBHOOK_URL';
 
 export interface DiscordMessage {
   content: string;

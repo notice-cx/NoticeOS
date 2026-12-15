@@ -94,27 +94,55 @@ test('the size bound counts a table\'s rows once across its pages, and the file 
 
 test('a store written to while it is read is read again, and refused after the last attempt', async (t) => {
   const dir = await scratch(t);
-  let changes = 1;
+  let changes = 3;
+  const waits = [];
+  const options = { wait: async ms => { waits.push(ms); } };
   const changing = ntasks((token) => token === tokens[1] && changes-- > 0
     ? { status: 409, body: { error: 'store_changed' } } : { status: 200, body: PAGES[token ?? ''] });
-  assert.equal((await pullNtasksBackup(changing.service, path.join(dir, 'once.json'))).attempts, 2);
+  assert.equal((await pullNtasksBackup(changing.service, path.join(dir, 'once.json'), options)).attempts, 4);
+  assert.deepEqual(waits, [5000, 10000, 20000]);
+  assert.deepEqual((await readNtasksBackup(path.join(dir, 'once.json'))).rows, COUNTS);
   const busy = ntasks((token) => token === null ? { status: 200, body: PAGES[''] } : { status: 409, body: { error: 'store_changed' } });
-  await assert.rejects(pullNtasksBackup(busy.service, path.join(dir, 'busy.json')), new RegExp(`each of ${EXPORT_ATTEMPTS} attempts`, 'u'));
+  await assert.rejects(pullNtasksBackup(busy.service, path.join(dir, 'busy.json'), options), new RegExp(`each of ${EXPORT_ATTEMPTS} attempts`, 'u'));
   await assert.rejects(fs.access(path.join(dir, 'busy.json')), { code: 'ENOENT' });
+});
+
+test('an unavailable verifier retries only the same page and credential refusals stop immediately', async t => {
+  const dir = await scratch(t);
+  const options = { wait: async () => {} };
+  let outage = true;
+  const temporary = ntasks(token => {
+    if (token === tokens[1] && outage) {
+      outage = false;
+      return { status: 503, body: { error: 'authentication_unavailable' } };
+    }
+    return { status: 200, body: PAGES[token ?? ''] };
+  });
+  const result = await takeNtasksExport(temporary.service, dir, options);
+  assert.deepEqual(result.rows, COUNTS);
+  assert.deepEqual(temporary.asked.slice(0, 3), [null, tokens[1], tokens[1]]);
+  for (const [status, error, count] of [[401, 'invalid_token', 1], [403, 'insufficient_scope', 1],
+    [503, 'database_behind', 1], [503, 'authentication_unavailable', 4]]) {
+    const mock = ntasks(() => ({ status, body: { error, detail: 'private diagnostic' } }));
+    const failed = await takeNtasksExport(mock.service, dir, options);
+    assert.equal(mock.asked.length, count);
+    assert.doesNotMatch(failed.error, /private diagnostic/);
+    assert.equal(failed.file, undefined);
+  }
 });
 
 test('a refused or malformed export says why and leaves no file', async (t) => {
   const dir = await scratch(t);
   for (const [answer, reason] of [
     [() => ({ status: 403, body: { error: 'insufficient_scope' } }), /cannot read backups: make a service credential with backup/u],
-    [() => ({ status: 500, body: { error: 'internal', detail: 'boom' } }), /answered HTTP 500 internal: boom/u],
+    [() => ({ status: 500, body: { error: 'internal', detail: 'boom' } }), /answered HTTP 500$/u],
     [() => ({ status: 409, body: { error: 'backup_format_upgrade_required' } }), /409 backup_format_upgrade_required/u],
     [(token) => ({ status: 200, body: token === null ? PAGES[''] : { ...PAGES[token], takenAt: '2026-11-07T05:00:00.000Z' } }), /from another export/u],
     [(token) => ({ status: 200, body: token === null ? PAGES[''] : { ...PAGES[token], format: 'ntasks-backup-v1' } }), /not a page/u],
     [() => ({ status: 200, body: { ...PAGES[''], next: null } }), /missing tables: goals/u],
     [() => ({ status: 200, body: { ...PAGES[''], table: '../etc' } }), /not a page of an Ntasks backup/u],
   ]) {
-    const exported = await takeNtasksExport(ntasks(answer).service, dir);
+    const exported = await takeNtasksExport(ntasks(answer).service, dir, { wait: async () => {} });
     assert.match(exported.error, reason);
     assert.equal(exported.file, undefined);
     assert.deepEqual(await fs.readdir(exported.dir), []);

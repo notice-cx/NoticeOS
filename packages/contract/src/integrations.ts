@@ -864,6 +864,15 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
         link: { url: 'https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks', label: 'Create a webhook' },
         placeholder: 'https://discord.com/api/webhooks/…',
       },
+      {
+        name: 'ALERT_WEBHOOK_URL',
+        label: 'Separate webhook for alerts',
+        description: 'Send alerts and source failures to a Discord or Fluxer channel. Daily revenue stays on the first webhook. Leave this blank to send everything to the first webhook.',
+        secret: true,
+        kind: 'url',
+        required: false,
+        placeholder: 'https://example.com/api/webhooks/…',
+      },
     ],
   },
   {

@@ -170,8 +170,44 @@ test('a selected database whose asset cannot name a folder is refused before any
   assert.deepEqual([result.stages.assets.copied, result.stages.assets.expected], [1, 2]);
   assert.deepEqual(native.control.exports, [native.selection.targets[1].databaseId]);
   await absent(path.join(f.repoRoot, '.local/escaped'));
-  await absent(f.destination);
+  await fs.access(path.join(f.destination, 'asset-databases/kept.example', native.selection.targets[1].databaseId + '.sql.gz'));
 });
+test('a failed task export retains verified SQL on both disks through partial and complete retries', async t => {
+  const f = await fixture(t), native = nativeFixture();
+  const settings = { ...f.settings, taskHub: 'ntasks' };
+  const adapters = { ...f.adapters, cloudflareD1: native.client };
+  const first = await runBackup(settings, adapters);
+  assert.equal(backupRunOutcome(first).outcome, 'failed');
+  assert.equal(first.backup.complete, false);
+  assert.equal(first.stages.retention.status, 'blocked');
+  const target = native.selection.targets[0];
+  native.control.failure = target.databaseId;
+  const retry = await f.run({ cloudflareD1: native.client });
+  assert.equal(retry.backupSet.complete, false);
+  assert.notEqual(retry.backupSet.path, f.destination);
+  for (const base of [f.destination, path.join(f.offsite, DAY)]) {
+    const manifest = JSON.parse(await fs.readFile(path.join(base, 'backup.json')));
+    assert.deepEqual(manifest.failed, ['taskHub']);
+    assert.equal(manifest.complete, false);
+    assert.match(await fs.readFile(path.join(base, 'RESTORE.md'), 'utf8'), /Incomplete backup/);
+    const dir = path.join(base, 'asset-databases', target.asset);
+    const saved = JSON.parse(await fs.readFile(path.join(dir, target.databaseId + '.receipt.json')));
+    const gzip = await fs.readFile(path.join(dir, saved.gzip.file));
+    assert.equal(createHash('sha256').update(gzip).digest('hex'), saved.gzip.sha256);
+    assert.equal(createHash('sha256').update(gunzipSync(gzip)).digest('hex'), saved.receipt.sha256);
+    const other = path.join(path.dirname(base), path.basename(retry.backupSet.path));
+    const partial = JSON.parse(await fs.readFile(path.join(other, 'backup.json')));
+    assert.deepEqual(partial.failed, ['assets']);
+    assert.equal(partial.cloudflareD1.length, 2);
+    await absent(path.join(other, 'asset-databases', target.asset, target.databaseId + '.receipt.json'));
+  }
+  native.control.failure = null;
+  const full = await runBackup({ ...settings, tasksExport: await ntasksExport(f) }, adapters);
+  assert.equal(full.ok, true, full.detail);
+  assert.equal(full.backupSet.complete, true);
+  assert.equal(full.backupSet.path, f.destination);
+});
+
 test('a failed native target still attempts the rest and preserves both prior complete sets and retention', async t => {
   const f = await fixture(t), native = nativeFixture();
   assert.equal((await f.run({ cloudflareD1: native.client })).ok, true);
@@ -565,10 +601,11 @@ test('a failed asset does not skip the next, and a concurrent manual export is u
   assert.equal(result.stages.assets.copied, 1);
   assert.equal(await fs.readFile(path.join(first.exports, 'manual.sql'), 'utf8'), 'keep existing manual exports');
   for (const asset of [first, second]) assert.equal(await fs.readFile(path.join(asset.exports, 'concurrent.sql'), 'utf8'), 'manual export');
-  assert.deepEqual(result.backupSet, { path: null, complete: false });
-  assert.equal(result.stages.publication.status, 'blocked');
-  await absent(f.destination);
-  await absent(path.join(f.offsite, DAY));
+  assert.deepEqual(result.backupSet, { path: f.destination, complete: false });
+  for (const base of [f.destination, path.join(f.offsite, DAY)]) {
+    await absent(path.join(base, 'asset-databases/example.com'));
+    await fs.access(path.join(base, 'asset-databases/second.example.com'));
+  }
 });
 
 test('an asset timeout terminates its command and removes partial raw output', async (t) => {
@@ -775,7 +812,7 @@ test('a backup refusal records the first safe cause without writing private diag
   const failure = { stage: 'assets', cause: 'd1_http_404' };
   assert.equal(result.ok, false);
   assert.deepEqual({ stage: result.stage, cause: result.cause }, failure);
-  assert.equal(jobRunPostBody([record]).runs[0].detail, 'backup-failure:assets:d1_http_404');
+  assert.equal(jobRunPostBody([record]).runs[0].detail, 'backup-copy:partial-both · backup-failure:assets:d1_http_404');
   assert.doesNotMatch(JSON.stringify({ record, output }), /synthetic private response text/u);
 });
 
@@ -793,7 +830,7 @@ test('a refused export records Cloudflare\'s status and code on the job record',
   const { result, record } = await recordedRun(f, { cloudflareD1 });
   assert.deepEqual({ stage: result.stage, cause: result.cause, provider: result.provider },
     { stage: 'assets', cause: 'd1_access_denied', provider: { status: 403, code: 10000 } });
-  assert.equal(jobRunPostBody([record]).runs[0].detail, 'backup-failure:assets:d1_access_denied:403:10000');
+  assert.equal(jobRunPostBody([record]).runs[0].detail, 'backup-copy:partial-both · backup-failure:assets:d1_access_denied:403:10000');
 });
 
 test('a failed run from a worker that names no cause records the failed part from its own evidence', () => {
@@ -900,22 +937,28 @@ for (const store of ['postgres', 'r2']) {
     for (const other of ['postgres', 'r2'].filter((key) => key !== store)) {
       assert.equal(result.stages[other].status, 'completed');
     }
-    assert.deepEqual(result.backupSet, { path: null, complete: false });
-    assert.equal(result.stages.offsite.status, 'blocked');
-    await absent(f.destination);
+    assert.deepEqual(result.backupSet, { path: f.destination, complete: false });
+    assert.equal(result.stages.offsite.status, 'completed');
+    assert.equal(result.stages.retention.status, 'blocked');
+    for (const base of [f.destination, path.join(f.offsite, DAY)]) {
+      await fs.access(path.join(base, store === 'postgres' ? 'report-files.tar.gz' : 'noticeos-database.dump'));
+      const manifest = JSON.parse(await fs.readFile(path.join(base, 'backup.json')));
+      assert.deepEqual(manifest.failed, [store]);
+      assert.equal(manifest.complete, false);
+    }
   });
 }
 
-test('a failed Postgres copy blocks publication', async (t) => {
+test('a failed Postgres copy is removed before publishing the other stores', async (t) => {
   const f = await fixture(t);
   f.control.fail = ({ binary }) => binary === 'docker';
   const { result, record } = await recordedRun(f);
   assert.equal(record.outcome, 'failed');
   assert.equal(result.stages.postgres.copied, 0);
   assert.equal(result.stages.postgres.expected, 1);
-  assert.deepEqual(result.backupSet, { path: null, complete: false });
-  await absent(f.destination);
-  assert.deepEqual(await fs.readdir(f.backupRoot), []);
+  assert.deepEqual(result.backupSet, { path: f.destination, complete: false });
+  await absent(path.join(f.destination, 'noticeos-database.dump'));
+  await fs.access(path.join(f.destination, 'report-files.tar.gz'));
 });
 
 test('a partial R2 blob copy is counted, removed and reported through the job record', async (t) => {
@@ -929,8 +972,10 @@ test('a partial R2 blob copy is counted, removed and reported through the job re
   assert.equal(result.stages.r2.status, 'failed');
   assert.equal(result.stages.taskHub.status, 'not_configured');
   assert.equal(record.outcome, 'failed');
-  assert.equal(record.detail, 'backup-failure:r2:stage_failed');
-  await absent(f.destination);
+  assert.equal(record.detail, 'backup-copy:partial-both · backup-failure:r2:stage_failed');
+  await fs.access(path.join(f.destination, 'noticeos-database.dump'));
+  await absent(path.join(f.destination, 'report-files'));
+  await absent(path.join(f.destination, 'report-files.tar.gz'));
 });
 
 test('R2 metadata failure is a failed run even when every blob copies', async (t) => {
@@ -939,7 +984,9 @@ test('R2 metadata failure is a failed run even when every blob copies', async (t
   const { result, record } = await recordedRun(f);
   assert.equal(record.outcome, 'failed');
   assert.equal(result.stages.r2.copied, 1);
-  await absent(f.destination);
+  await fs.access(path.join(f.destination, 'noticeos-database.dump'));
+  await absent(path.join(f.destination, 'report-files'));
+  await absent(path.join(f.destination, 'report-files.tar.gz'));
 });
 
 test('a missing Postgres inventory fails; a readable empty R2 store is a valid empty store', async (t) => {
@@ -1026,7 +1073,7 @@ test('an unreadable host-backup.json fails the handoff by name while local store
     const { result, record } = await recordedRun(f);
     assert.equal(result.stages.postgres.status, 'completed');
     assert.equal(result.stages.r2.status, 'completed');
-    assert.equal(result.backupSet.path, result.stages.assets.status === 'failed' ? null : f.destination);
+    assert.equal(result.backupSet.path, f.destination);
     assert.equal(result.backupSet.complete, result.stages.assets.status !== 'failed');
     assert.equal(result.stages.offsite.status, 'failed');
     assert.match(result.stages.offsite.errors[0].detail, why);
@@ -1398,7 +1445,9 @@ test('a source that vanishes before its snapshot is a failed copy, never a creat
   } });
   assert.equal(result.stages.r2.status, 'failed');
   await absent(source);
-  await absent(f.destination);
+  await fs.access(path.join(f.destination, 'noticeos-database.dump'));
+  await absent(path.join(f.destination, 'report-files'));
+  await absent(path.join(f.destination, 'report-files.tar.gz'));
 });
 
 test('invalid or missing Postgres declarations refuse before Docker contact and retain completed backups', async (t) => {

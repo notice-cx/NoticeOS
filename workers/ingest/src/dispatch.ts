@@ -51,6 +51,7 @@ import { runTempoMpp } from './tempo-mpp.js';
 import { runMercuryBanking } from './mercury.js';
 import { type LaneRegister, laneDeclined } from './lane-mapping.js';
 import { runNotifier } from './notifier.js';
+import { checkBackupAlert } from './backup-alerts.js';
 import { type PullAssetConfig, runPullAdapter } from './pull.js';
 import { type Ga4CustomDimensionConfig, runGa4JourneyDumps, runSignalDumps } from './signal-dumps.js';
 import type { JourneyConfig } from './ga4-journeys.js';
@@ -170,7 +171,11 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   // The hourly tick also asks whether each site is up. A site that hangs its
   // request must not stop the report-freshness alerts.
   freshness: { steps: {
-    freshness: (env) => runFreshnessCheck(env),
+    freshness: async (env) => {
+      // A missed backup has no job record to trigger its own alert.
+      const [reports] = await Promise.all([runFreshnessCheck(env), env.STORE.write(tx => checkBackupAlert(tx, Date.now()))]);
+      return reports;
+    },
     uptime: (env) => runUptimeChecks(env),
     'search-traffic': (env, cfg) => checkSearchTraffic(env, ruleConfigFromConstants(cfg.constants)),
   } },

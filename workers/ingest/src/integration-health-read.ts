@@ -484,6 +484,8 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
         for (const feed of feeds) await add({ connection, capability: 'calendar-feed', target: feed.url ?? feed.label, family: feed.label, detail: feed.label });
       } else if (provider === 'discord') {
         await add({ connection, capability: 'discord-delivery', target: credential.fields.DISCORD_WEBHOOK_URL });
+        const alerts = credential.fields.ALERT_WEBHOOK_URL;
+        if (alerts && alerts !== credential.fields.DISCORD_WEBHOOK_URL) await add({ connection, capability: 'discord-delivery', target: alerts });
       } else if (provider === 'mediavine') {
         for (const [asset, lanes] of Object.entries(register.assets)) {
           const config = lanes?.['ad-network'];

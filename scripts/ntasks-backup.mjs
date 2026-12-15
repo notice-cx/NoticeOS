@@ -7,6 +7,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export const NTASKS_BACKUP_FORMAT = 'ntasks-backup-v3';
 const AREA_FORMAT = 'ntasks-backup-v2';
@@ -23,7 +24,7 @@ const REQUIRED_TABLES = new Map([
   [LEGACY_FORMAT, ['projects', ...COMMON_TABLES]],
 ]);
 /** How many times an export starts again when Ntasks is written to while it is read. */
-export const EXPORT_ATTEMPTS = 3;
+export const EXPORT_ATTEMPTS = 5;
 /** At most this many pages in one export; Ntasks hands out at most 500 rows a page. */
 export const EXPORT_PAGES = 20_000;
 /** The largest export a backup keeps: the file is read whole to count its rows. */
@@ -34,12 +35,36 @@ const isRow = (value) => value !== null && typeof value === 'object' && !Array.i
 
 class StoreChanged extends Error {}
 
+// Bound retries across the entire export. Only repeat a read with its
+// original cursor. A write invalidates every page.
+function resilientReader(service, wait, now) {
+  const deadline = now() + 240_000;
+  let retries = 0;
+  return { async call(request) {
+    for (;;) {
+      if (now() >= deadline) throw new Error('Ntasks export timed out');
+      try {
+        const reply = await service.call(request);
+        if (![408, 429, 500, 502, 503, 504].includes(reply.status)
+          || reply.body?.error === 'database_behind' || retries >= 3) return reply;
+      } catch (error) {
+        if (retries >= 3 || !['network', 'timeout', 'ingest'].includes(error?.reason)
+          || [401, 403].includes(error.status)) throw error;
+      }
+      await wait(1000 * 2 ** retries++);
+    }
+  } };
+}
+
 function refused(status, body) {
   if (status === 403 && body?.error === 'insufficient_scope') {
-    return new Error('the connected Ntasks credential cannot read backups: make a service credential with backup and connect it on the Integrations page');
+    return new Error('the connected Ntasks credential cannot read backups: make a service credential with backup and connect it on the Integrations page', { cause: 'tasks_refused' });
   }
-  const detail = typeof body?.detail === 'string' ? `: ${body.detail.slice(0, 200)}` : '';
-  return new Error(`Ntasks's backup route answered HTTP ${status}${typeof body?.error === 'string' ? ` ${body.error}` : ''}${detail}`);
+  const known = ['authentication_unavailable', 'database_behind', 'backup_format_upgrade_required', 'invalid_token', 'unauthorized'];
+  const reason = known.includes(body?.error) ? ' ' + body.error : '';
+  const cause = [401, 403].includes(status) ? 'tasks_refused'
+    : status === 503 && body?.error === 'authentication_unavailable' ? 'tasks_check_unavailable' : 'tasks_unavailable';
+  return new Error(`Ntasks's backup route answered HTTP ${status}${reason}`, { cause });
 }
 
 function requireTables(format, tables) {
@@ -112,13 +137,15 @@ export function rowCounts(tables) {
  * written to while the pages are read. Throws with the reason when no whole
  * export was taken.
  */
-export async function pullNtasksBackup(service, file, { attempts = EXPORT_ATTEMPTS, maxBytes = EXPORT_BYTES, fs: io = fs } = {}) {
+export async function pullNtasksBackup(service, file, { attempts = EXPORT_ATTEMPTS, maxBytes = EXPORT_BYTES, fs: io = fs, wait = delay, now = Date.now } = {}) {
+  const reader = resilientReader(service, wait, now);
   for (let attempt = 1; ; attempt += 1) {
     let backup;
-    try { backup = await collect(service, maxBytes); }
+    try { backup = await collect(reader, maxBytes); }
     catch (error) {
       if (!(error instanceof StoreChanged)) throw error;
-      if (attempt >= attempts) throw new Error(`Ntasks was written to during each of ${attempts} attempts, so no task export was taken`);
+      if (attempt >= attempts) throw new Error(`Ntasks was written to during each of ${attempts} attempts, so no task export was taken`, { cause: 'tasks_changed' });
+      await wait(Math.min(30_000, 5000 * 2 ** (attempt - 1)));
       continue;
     }
     await io.writeFile(file, JSON.stringify(backup), { flag: 'wx', mode: 0o600 });
@@ -140,7 +167,10 @@ export async function takeNtasksExport(service, parent, { fs: io = fs, ...option
     dir = await io.mkdtemp(path.join(parent, 'ntasks-export-'));
     const file = path.join(dir, 'backup.json');
     return { dir, file, ...await pullNtasksBackup(service, file, { fs: io, ...options }) };
-  } catch (error) { return { dir, error: String(error?.message ?? error).slice(0, 300) }; }
+  } catch (error) {
+    return { dir, error: String(error?.message ?? error).slice(0, 300),
+      cause: ['tasks_refused', 'tasks_changed', 'tasks_check_unavailable'].includes(error?.cause) ? error.cause : 'tasks_unavailable' };
+  }
 }
 
 /**

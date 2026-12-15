@@ -115,11 +115,13 @@ function containerSummary(stages, firstFailed, claimIssue, reported) {
 export function backupRunOutcome(result) {
   if (result?.ok === true) return { outcome: 'ran', detail: null };
   const named = { stage: result?.stage, cause: result?.cause };
-  return {
-    outcome: 'failed',
-    detail: (result?.provider ? backupFailureDetail({ ...named, provider: result.provider }) : null)
-      ?? backupFailureDetail(named) ?? backupFailureDetail(backupFailureFromEvidence(result?.backup)),
-  };
+  const reason = (result?.provider ? backupFailureDetail({ ...named, provider: result.provider }) : null)
+    ?? backupFailureDetail(named) ?? backupFailureDetail(backupFailureFromEvidence(result?.backup));
+  // Only a closed set of outcomes can leave the private worker report.
+  const saved = result?.backup?.local?.status === 'completed'
+    ? result.backup.complete ? 'full-local' : result.backup.offsite?.status === 'completed' ? 'partial-both' : 'partial-local'
+    : null;
+  return { outcome: 'failed', detail: saved && reason ? `backup-copy:${saved} · ${reason}` : reason };
 }
 
 /** This host's backup settings for the checkout at `repoRoot`: the
@@ -188,8 +190,8 @@ export async function assertOffsiteBackupDestination({ repoRoot, directory, tran
 /**
  * Produce a fresh dated set, then hand it to the configured sync folder.
  * Every store and every independent item is attempted after failures elsewhere.
- * Only complete required-store sets are published; failed attempts keep the
- * previous dated set. Failed outputs never enter a set.
+ * A partial set preserves independent copies without replacing an existing
+ * set. Failed outputs never enter a set.
  * Filesystem/process adapters let tests exercise this same operation on scratch
  * stores. No adapter supplies a verdict or replaces an entire backup stage.
  *
@@ -209,13 +211,14 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   const startedAt = new Date(now()).toISOString();
   const day = startedAt.slice(0, 10);
   const root = path.join(repoRoot, '.local', 'backups');
-  const destination = path.join(root, day);
+  let folder = day;
+  let destination = path.join(root, folder);
   const r2Root = path.join(repoRoot, '.wrangler/state/v3/r2');
   const containerMode = transport === 'container';
   const stores = ['postgres', 'r2', 'taskHub', 'assets', 'history', ...(containerMode ? ['recovery'] : [])];
   const stages = Object.fromEntries(Object.keys(LABELS).filter(key => key !== 'recovery' || containerMode).map((key) => [key, stage('blocked')]));
-  const requiredComplete = () => [...stores, 'instructions']
-    .every((key) => ['completed', 'not_configured'].includes(stages[key].status));
+  const hasCopies = () => stores.some(key => key !== 'recovery' && stages[key].copied > 0
+    && (key === 'assets' || stages[key].status === 'completed'));
   stages.cleanup = stage();
   let settings = {};
   let settingsError;
@@ -321,13 +324,14 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   async function copyItem(result, name, output, copy, sqlite = false) {
     try {
       await io.mkdir(path.dirname(output), { recursive: true });
-      await copy();
+      const value = await copy();
       const copied = await io.lstat(output);
       if (sqlite) {
         if (!copied.isFile() || copied.size === 0) throw new Error('SQLite snapshot is missing or empty');
         for (const suffix of ['-wal', '-shm']) await io.rm(output + suffix, { force: true });
       }
       result.copied += 1;
+      return value;
     } catch (error) {
       fail(result, name, error);
       await removePartial(output, result);
@@ -405,12 +409,26 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     if (movedPrevious) await io.rm(previous, { recursive: true, force: true });
   }
 
+  async function exists(directory) {
+    try { await io.lstat(directory); return true; }
+    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  }
+
   async function prune(base, result) {
     const entries = await io.readdir(base, { withFileTypes: true });
     const dates = entries.filter(entry => entry.isDirectory() && backupDate(entry.name) !== null
       && backupDate(entry.name) <= Date.parse(`${day}T00:00:00Z`)).map(entry => entry.name);
+    // Partial retries are separate snapshots. They age with the daily copies
+    // but cannot use a daily or weekly slot, or evict a complete set.
+    const retries = entries.filter(entry => entry.isDirectory()
+      && /^\d{4}-\d{2}-\d{2}-incomplete-[a-f0-9-]{36}$/.test(entry.name)
+      && backupDate(entry.name.slice(0, 10)) !== null && entry.name.slice(0, 10) <= day);
+    for (const { name } of retries) {
+      if (await setComplete(path.join(base, name)) === false) dates.push(name);
+    }
+    const dateOf = name => backupDate(name.slice(0, 10));
     if (retention) {
-      const known = [];
+      const known = dates.filter(name => name.length > 10);
       const complete = [];
       const unverified = [];
       for (const entry of entries) {
@@ -424,7 +442,12 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         if (verdict === true) complete.push(entry.name);
       }
       if (complete.some((name) => backupDate(name) <= Date.parse(`${day}T00:00:00Z`) - 7 * 86_400_000)) known.push(...unverified);
-      const keep = await retainedAnalyticalHistoryDates(base, dates, retainedBackupDates(complete, retention), { io });
+      const retained = retainedBackupDates(complete, retention);
+      const earliest = complete.sort().at(-retention.daily);
+      for (const name of known) {
+        if (!earliest || name.slice(0, 10) >= earliest) retained.add(name);
+      }
+      const keep = await retainedAnalyticalHistoryDates(base, dates, retained, { io });
       for (const name of known.filter((name) => !keep.has(name))) {
         try { await io.rm(path.join(base, name), { recursive: true, force: true }); }
         catch (error) { fail(result, name, error); }
@@ -432,14 +455,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       return;
     }
     const keep = await retainedAnalyticalHistoryDates(base, dates,
-      new Set(dates.filter(date => backupDate(date) >= now() - retentionDays * 86_400_000)), { io });
-    for (const entry of entries) {
-      if (!entry.isDirectory() || !/^\d{4}-\d{2}-\d{2}$/.test(entry.name)) continue;
-      const date = Date.parse(`${entry.name}T00:00:00Z`);
-      if (Number.isFinite(date) && date < now() - retentionDays * 86_400_000 && !keep.has(entry.name)) {
-        try { await io.rm(path.join(base, entry.name), { recursive: true, force: true }); }
-        catch (error) { fail(result, entry.name, error); }
-      }
+      new Set(dates.filter(date => dateOf(date) >= now() - retentionDays * 86_400_000)), { io });
+    for (const name of dates.filter(name => !keep.has(name))) {
+      try { await io.rm(path.join(base, name), { recursive: true, force: true }); }
+      catch (error) { fail(result, name, error); }
     }
   }
 
@@ -517,6 +536,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         }
       });
 
+      // Blobs and their index form one store. Neither a loose tree nor a
+      // partially compressed archive can be restored independently.
+      if (stages.r2.status === 'failed') await removePartial(path.join(working, REPORT_FILES), stages.r2);
+
       await attempt('taskHub', async (result) => {
         if (taskHub === 'ntasks') {
           result.expected = 1;
@@ -567,15 +590,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             const relative = path.posix.join(ASSET_DATABASES_DIR, target.asset);
             const output = path.join(working, relative), stem = stems.get(target.databaseId);
             // The export is the copied item; a failed copy also removes its receipt.
-            await copyItem(result, target.databaseId, path.join(output, `${stem}.sql.gz`), async () => {
-              try {
-                const custody = await copyCloudflareD1({ client, selection, target, output, stem, databaseName: names.get(target.databaseId), io });
-                cloudflareCustody.push({ directory: relative, ...custody });
-              } catch (error) {
-                await removePartial(path.join(output, `${stem}.receipt.json`), result);
-                throw error;
-              }
-            });
+            const custody = await copyItem(result, target.databaseId, path.join(output, `${stem}.sql.gz`), () =>
+              copyCloudflareD1({ client, selection, target, output, stem, databaseName: names.get(target.databaseId), io }));
+            if (custody) cloudflareCustody.push({ directory: relative, ...custody });
+            else await removePartial(path.join(output, `${stem}.receipt.json`), result);
           }
           if (cloudflareD1InventoryKey(await client.inventory()) !== inventoryKey) throw new Error('Cloudflare D1 selection changed during backup; the previous complete set is preserved.');
           if (!result.expected) stages.assets = stage('not_configured');
@@ -600,29 +618,33 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         catch (error) { fail(stages.recovery, 'Credential generation', error); }
       }
 
+      if (stages.recovery?.status === 'failed') await removePartial(path.join(working, RECOVERY_DIR), stages.recovery);
+
       await attempt('instructions', async () => {
         await io.writeFile(path.join(working, 'RESTORE.md'), restoreInstructions(startedAt, stages, retentionDays, retention, containerMode, taskHub === 'ntasks'));
         await io.writeFile(path.join(working, 'backup.json'), JSON.stringify({
           format: 'noticeos-backup-v1', startedAt, complete: storesComplete(),
+          ...(!storesComplete() ? { failed: stores.filter(key => stages[key].status === 'failed') } : {}),
           ...(reportFilesCustody ? { reportFiles: reportFilesCustody } : {}),
           ...(historyCustody ? { analyticalHistory: historyCustody } : {}),
           ...(cloudflareCustody.length ? { cloudflareD1: cloudflareCustody } : {}),
         }, null, 2) + '\n');
       });
-      // A failed required store never reaches publication. Keep the existing
-      // explicit preservation check as a second guard for the dated local set.
-      if (cleanOutputs && requiredComplete()) {
-        await attempt('publication', async () => {
-          if (containerMode) await ownContainerBackup(working, worker);
-          if (!storesComplete() && [true, 'legacy_unverified'].includes(await setComplete(destination))) {
-            throw new Error('Incomplete rerun: preserving the existing backup');
+      if (cleanOutputs && stages.instructions.status === 'completed' && (storesComplete() || hasCopies())) {
+        await attempt('publication', async result => {
+          if (!storesComplete() && await exists(destination)) {
+            if (await setComplete(destination) !== false) { result.status = 'blocked'; return; }
+            // Another attempt can have a different subset. Never merge them.
+            folder = `${day}-incomplete-${randomUUID()}`;
+            destination = path.join(root, folder);
           }
+          if (containerMode) await ownContainerBackup(working, worker);
           await replaceDirectory(working, destination);
           published = true;
         });
       }
       if (offsiteBackupDir && published) {
-        await attempt('offsite', async () => {
+        await attempt('offsite', async result => {
           await assertOffsiteBackupDestination({ repoRoot, directory: offsiteBackupDir, transport, env: adapters.env ?? process.env }, { fs: io });
           // The existing synchronization parent must exist. Never fabricate a
           // local replacement for an unavailable sync mount.
@@ -635,15 +657,22 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             await io.chown(offsiteBackupDir, worker.operatorUid, worker.operatorGid);
           }
           await recoverPrevious(offsiteBackupDir);
-          if (!storesComplete() && [true, 'legacy_unverified'].includes(await setComplete(path.join(offsiteBackupDir, day)))) {
-            throw new Error('Incomplete rerun: preserving the existing offsite backup');
+          if (!storesComplete() && await exists(path.join(offsiteBackupDir, folder))) {
+            result.status = 'blocked';
+            return;
           }
           const offsiteWorking = await freshDirectory(offsiteBackupDir);
           if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit: [RECOVERY_DIR] });
           else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => source !== path.join(destination, RECOVERY_DIR) });
           if (reportFilesCustody) await assertArchive(path.join(offsiteWorking, REPORT_FILES_ARCHIVE), reportFilesCustody, { io });
+          for (const { directory, ...custody } of cloudflareCustody) {
+            const archive = path.join(offsiteWorking, directory, custody.gzip.file);
+            await assertArchive(archive, custody.gzip, { io });
+            const receipt = await io.readFile(archive.replace(/\.sql\.gz$/u, '.receipt.json'), 'utf8');
+            if (JSON.stringify(JSON.parse(receipt)) !== JSON.stringify(custody)) throw new Error('The copied database receipt differs from its export.');
+          }
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
-          await replaceDirectory(offsiteWorking, path.join(offsiteBackupDir, day));
+          await replaceDirectory(offsiteWorking, path.join(offsiteBackupDir, folder));
         });
       }
     }
@@ -677,8 +706,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     format: 'noticeos-backup-report-v1', startedAt, finishedAt, ok, backupSet,
     context: containerMode ? 'backup-worker' : 'host',
     locations: {
-      local: { path: published ? hostFolder ? path.join(hostFolder, 'state/.local/backups', day) : destination : null, context: hostFolder || !containerMode ? 'host' : 'backup-worker' },
-      offsite: { path: offsiteBackupDir ? path.join(hostOffsite ?? offsiteBackupDir, ...(hostOffsite ? ['backups', day] : [day])) : null, context: hostOffsite || !containerMode ? 'host' : 'backup-worker' },
+      local: { path: published ? hostFolder ? path.join(hostFolder, 'state/.local/backups', folder) : destination : null, context: hostFolder || !containerMode ? 'host' : 'backup-worker' },
+      offsite: { path: offsiteBackupDir ? path.join(hostOffsite ?? offsiteBackupDir, ...(hostOffsite ? ['backups', folder] : [folder])) : null, context: hostOffsite || !containerMode ? 'host' : 'backup-worker' },
     },
     stages: Object.fromEntries(Object.entries(stages).map(([key, result]) => [key, { label: LABELS[key], ...result }])),
   };
@@ -710,11 +739,13 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
 }
 
 function restoreInstructions(startedAt, stages, retentionDays, retention, containerMode = false, tasksInNtasks = false) {
-  const stores = ['postgres', 'r2', 'taskHub', 'assets', 'history', ...(containerMode ? ['recovery'] : [])].map((key) => {
+  const parts = ['postgres', 'r2', 'taskHub', 'assets', 'history', ...(containerMode ? ['recovery'] : [])];
+  const incomplete = parts.some(key => !['completed', 'not_configured'].includes(stages[key].status));
+  const stores = parts.map((key) => {
     const result = stages[key];
     return `- ${LABELS[key]}: ${result.status}; ${result.copied}/${result.expected ?? 'unknown'} copied`
       + (result.rows ? `; rows: ${Object.entries(result.rows).map(([table, rows]) => `${table} ${rows}`).join(', ')}` : '')
-      + result.errors.map((error) => `\n  - ${error.item}: ${error.detail}`).join('');
+      + (key === 'assets' ? result.errors.map(error => `\n  - Failed item: ${error.item}`).join('') : '');
   }).join('\n');
   const customerRestore = containerMode ? `- For customer recovery, restore into the new installation's \`noticeos\` database.
   If the set includes \`recovery/customer-runtime.json\`, run \`pnpm db:prepare-customer-roles\`
@@ -737,13 +768,15 @@ With two or more weekly slots, an available week-old anchor stays until its repl
 
 ${stores}
 
-This set contains every required store. Check the copy results before restoring.
+${incomplete
+    ? '**Incomplete backup.** Restore only the successful items listed above. Use a complete set for full recovery.'
+    : 'This set contains every required store. Check the copy results before restoring.'}
 The Postgres dump and each SQLite file are individually consistent; the stores are copied in sequence,
 not at one shared instant. Copy completion does not establish restore verification.
 The job-run record reports the final offsite handoff separately. A handoff into
 the synchronization folder does not establish completed remote synchronization.
 
-## Contents
+## ${incomplete ? 'File guide for the items marked as copied above' : 'Contents'}
 
 - \`${POSTGRES_DUMP_FILE}\`: custom-format operational Postgres dump, taken on
   the declared Compose service's local socket. Schema ownership and ACLs are kept;
@@ -752,7 +785,9 @@ the synchronization folder does not establish completed remote synchronization.
   SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`. It unpacks to \`${REPORT_FILES}/\`.
   \`backup.json\` records its file count, size and SHA-256.
 ${tasksInNtasks
-    ? `- \`${TASKS_FILE}\`: every row of the Ntasks task store, as its backup route hands them out (${stages.taskHub.format}).`
+    ? stages.taskHub.status === 'completed'
+      ? `- \`${TASKS_FILE}\`: every row of the Ntasks task store, as its backup route hands them out (${stages.taskHub.format}).`
+      : '- The task export is missing. Recover tasks from a complete backup.'
     : '- No tasks: no task service was connected when the set was taken.'}
 - \`${ASSET_DATABASES_DIR}/<asset>/\`: each asset's database exports, in a folder named by the asset's id.
   - \`<database>.sql.gz\` and \`<database>.receipt.json\`, for a Cloudflare D1 database selected in
@@ -799,7 +834,7 @@ ${customerRestore}- R2: check \`${REPORT_FILES_ARCHIVE}\` against the SHA-256 in
   The receipt links Cloudflare's REST import procedure. Import into a named
   remote database is a separate, explicitly approved operation; this backup
   performs no restore, database deletion or schema migration.
-${tasksInNtasks
+${tasksInNtasks && stages.taskHub.status === 'completed'
     ? `- Task hub: in an Ntasks checkout of the version the set was taken from, run\n  \`node tools/migrate/src/cli.ts restore --from <this-dir>/${TASKS_FILE} --store restored.sqlite\`.\n  It loads every row into a new store copy and prints \`0 differences.\` when the copy matches the file.`
     : ''}
 

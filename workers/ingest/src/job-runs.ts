@@ -30,6 +30,7 @@ import {
   requiredString,
 } from './routes/validate.js';
 import { asRecord } from './shared.js';
+import { checkBackupAlert } from './backup-alerts.js';
 
 /** How much history the table keeps; the same number as `JOB_RUN_RETENTION_DAYS`
  * in scripts/job-runs.mjs. The mirror cannot outlive the record it mirrors. */
@@ -208,6 +209,7 @@ export async function writeJobRuns(
     // Rows older than the window were already excluded from this insert, so
     // the sweep can never delete what it just wrote.
     const pruned = await tx.execute(`DELETE FROM noticeos.job_runs WHERE started_at < $1::timestamptz`, [cutoff]);
+    if (fresh.some(run => run.job === 'backup')) await checkBackupAlert(tx, nowMs);
     return { created, pruned };
   });
 

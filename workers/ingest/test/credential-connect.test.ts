@@ -172,6 +172,20 @@ describe('Discord and calendar feeds in the panel', () => {
     expect(JSON.stringify(result)).not.toContain('SEKRIT');
   });
 
+  it('requires HTTPS and a successful delivery to both destinations before storing them', async () => {
+    const posts: { url: string; body: string }[] = [];
+    const connect = (url: string) => connectCredential(env, {
+      provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK, ALERT_WEBHOOK_URL: url },
+    }, { fetchImpl: discord(posts), nowMs: NOW });
+    expect(await connect('http://alerts.example.com/')).toMatchObject({ ok: false, error: 'validation' });
+    expect(posts).toHaveLength(0);
+    const refused = await connect('https://alerts.example.com/fixture');
+    expect(refused).toMatchObject({ verdict: 'refused' });
+    expect(posts).toHaveLength(2);
+    expect(JSON.stringify(refused)).not.toContain('fixture');
+    expect(await stored('discord')).toBeNull();
+  });
+
   it('stores no webhook Discord refuses, and calls a network failure no answer', async () => {
     const refused = await connectCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/2/SEKRIT-gone' } },
       { fetchImpl: discord(), nowMs: NOW });

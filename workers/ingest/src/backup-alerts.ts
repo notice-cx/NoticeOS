@@ -1,0 +1,76 @@
+import { Cron } from 'croner';
+import { MANUAL_RUN_DETAIL } from '@noticeos/contract';
+import { javascriptInstant, type Transaction } from '@noticeos/postgres';
+import { backupFailureLabel, readBackupFailureDetail } from '../../../packages/contract/src/backup-evidence.mjs';
+import { manualScheduledJob, scheduleFor, schedulesRefusal, scheduleTimezone } from '../../../scripts/scheduled-jobs.mjs';
+import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
+import { osAssetIn } from './os-asset.js';
+
+const RULE = 'backup-failed';
+const COPIES = new Map([
+  ['backup-copy:partial-both', 'Partial copy saved locally and in sync folder. '],
+  ['backup-copy:partial-local', 'Partial copy saved locally. '],
+  ['backup-copy:full-local', 'All parts saved locally. '],
+]);
+// Allow the export and worker their normal time limits before inferring a miss.
+const GRACE_MS = 15 * 60_000;
+
+/** Re-read the ledger under the condition lock. The runner replays batches on
+ * restart, and an older failure must never reopen a recovered incident. */
+export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<void> {
+  const asset = await osAssetIn(tx);
+  if (!asset) return;
+  await holdCondition(tx, asset, RULE);
+  const [saved] = await tx.query<{ overrides: string }>(
+    `SELECT COALESCE(body->'schedules','{}'::json)::text AS overrides
+       FROM noticeos.config_documents WHERE document_key='constants'`);
+  const overrides = JSON.parse(saved?.overrides ?? '{}');
+  if (schedulesRefusal(overrides)) return;
+  const schedule = scheduleFor(manualScheduledJob('backup')!, overrides);
+  const [state] = await tx.query<{
+    last_good: string | null; failed_at: string | null; detail: string | null; oldest: string | null;
+  }>(`WITH backups AS (
+        SELECT started_at, outcome, detail FROM noticeos.job_runs
+        WHERE job = 'backup' AND detail IS DISTINCT FROM $1
+      )
+      SELECT (SELECT max(started_at) FROM backups WHERE outcome = 'ran') AS last_good,
+        (SELECT min(started_at) FROM noticeos.job_runs) AS oldest,
+        failure.started_at AS failed_at, failure.detail
+      FROM (VALUES (1)) AS base(n)
+      LEFT JOIN LATERAL (SELECT started_at, detail FROM backups WHERE outcome = 'failed'
+        ORDER BY started_at DESC LIMIT 1) failure ON true`, [MANUAL_RUN_DETAIL]);
+  if (!state) return;
+  const good = state.last_good && javascriptInstant(state.last_good);
+  const failed = state.failed_at && javascriptInstant(state.failed_at);
+  const now = new Date(nowMs).toISOString();
+  const last = good ? Date.parse(good) : -Infinity;
+  const failure = failed && Date.parse(failed) > last ? failed : null;
+  const due = schedule.enabled
+    ? new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true })
+      .previousRuns(1, new Date(nowMs - GRACE_MS + 1))[0]
+    : undefined;
+  // Do not infer a missed run before there is evidence the scheduler existed.
+  const missed = due && due.getTime() > last && state.oldest && Date.parse(javascriptInstant(state.oldest)) < due.getTime()
+    ? due.toISOString() : null;
+  // A schedule edit can remove a missed tick from the calculation. Only a
+  // successful run after that incident can resolve it. A replay can also
+  // contain a recovery and the next failure together.
+  const open = await readOpenAlert(tx, asset, RULE);
+  if (open && good) {
+    const previous = JSON.parse(open.ruleInputs ?? '{}');
+    const observed = previous.failedAt ?? previous.missedAt;
+    if (observed && last >= Date.parse(observed)) await resolveOpen(tx, asset, RULE, now);
+  }
+  if (!schedule.enabled || (!failure && !missed)) return;
+  const reason = failure ? readBackupFailureDetail(state.detail) : null;
+  const cause = reason ? backupFailureLabel(reason) : failure ? 'Backup failed' : 'Scheduled backup did not finish';
+  const at = failure ?? missed!;
+  const copy = failure ? COPIES.get(state.detail?.split(' · ').at(-2) ?? '') : undefined;
+  const previous = good ? 'Last complete backup ' + good.slice(0, 16).replace('T', ' ') + ' UTC.' : 'No complete backup recorded in 30 days.';
+  const message = `${cause}. ${previous} ${copy ?? ''}`.trim();
+  const ruleInputs = JSON.stringify({ failedAt: failure, missedAt: missed, lastGoodAt: good, reason, copy });
+  const reading = { severity: 'error', message, ruleInputs };
+  if (!await appendReadingToOpen(tx, asset, RULE, { ...reading, observedAt: at })) {
+    await raiseAlertUnlessOpen(tx, { ...reading, asset, ruleId: RULE, metric: 'Backup', kind: 'anomaly', firedAt: now });
+  }
+}

@@ -24,7 +24,7 @@ export function backupReportComplete(report, day) {
   if (report.includes('by `scripts/host-backup.mjs`') && report.includes('## Backup set\n')) {
     const operational = ['D1', 'Postgres'].filter((label) => new RegExp(`^- ${label}:`, 'm').test(report));
     if (operational.length !== 1) return null;
-    const labels = [...operational, 'R2', 'Task hub', ...['Asset databases', 'Analytical history']
+    const labels = [...operational, 'R2', 'Task hub', ...['Asset databases', 'Analytical history', 'Recovery credentials']
       .filter(label => new RegExp(`^- ${label}:`, 'm').test(report))];
     const results = labels.map((label) =>
       new RegExp(`^- ${label}: (completed|not_configured|failed); (\\d+)\\/(\\d+|unknown) copied$`, 'm').exec(report));

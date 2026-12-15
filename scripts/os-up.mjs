@@ -298,13 +298,12 @@ export async function runBackup({ service = runnerTaskService(), container = req
   exportTasks = takeNtasksExport, env = process.env, emit = log } = {}) {
   // The offsite folder is read by the backup itself (scripts/host-backup.mjs),
   // so an edit applies at the next run.
-  const taskHub = await backupTaskHub(service);
-  if (taskHub === 'unknown') {
-    emit('ERROR', `backup: ${BACKUP_TASKS_UNKNOWN}`);
-    return { ok: false, stage: 'taskHub', cause: 'stage_failed' };
-  }
-  // While tasks live in Ntasks the set keeps Ntasks's own export, taken now.
-  const exported = taskHub ? await exportTasks(service, path.join(HOME_ROOT, '.local', 'task-export')) : null;
+  const connection = await backupTaskHub(service);
+  // Unknown must require an export so the worker can keep independent copies
+  // but cannot mark this run complete or rotate a previous backup.
+  const taskHub = connection === 'unknown' ? 'ntasks' : connection;
+  const exported = connection === 'unknown' ? { error: BACKUP_TASKS_UNKNOWN, cause: 'tasks_unavailable' }
+    : taskHub ? await exportTasks(service, path.join(HOME_ROOT, '.local', 'task-export')) : null;
   if (exported?.error) emit('ERROR', `backup: no Ntasks export — ${exported.error}`);
   const tasks = exported ? { tasksExport: exported.file, tasksExportError: exported.error } : {};
   try {
@@ -320,8 +319,10 @@ export async function runBackup({ service = runnerTaskService(), container = req
     emit(result.ok ? 'INFO' : 'ERROR', `backup: ${result.detail}`);
     // Workflow recording captures the return value. Keep report text, source
     // paths and diagnostics out while preserving the existing run evidence.
-    const { ok, stage, cause, backup, outcomes } = result;
-    return { ok, ...(stage ? { stage, cause } : {}), ...(backup ? { backup } : {}), ...(outcomes ? { outcomes } : {}) };
+    const { ok, stage, cause, backup, outcomes, provider } = result;
+    const reason = stage === 'taskHub' && exported?.cause ? exported.cause : cause;
+    return { ok, ...(stage ? { stage, cause: reason } : {}), ...(provider ? { provider } : {}),
+      ...(backup ? { backup } : {}), ...(outcomes ? { outcomes } : {}) };
   } finally {
     if (exported?.dir) await fs.rm(exported.dir, { recursive: true, force: true });
   }

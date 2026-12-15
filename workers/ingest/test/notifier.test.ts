@@ -17,6 +17,8 @@ import { env } from 'cloudflare:test';
 import { SYSTEM_NAME } from '@noticeos/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeMessage, runNotifier } from '../src/notifier.js';
+import { writeJobRuns } from '../src/job-runs.js';
+import { checkBackupAlert } from '../src/backup-alerts.js';
 import { persistReport } from '../src/mediavine.js';
 import { enqueueRevenueNotifications } from '../src/revenue-notifications.js';
 import { normalizeReport } from '@noticeos/mediavine';
@@ -91,6 +93,53 @@ beforeEach(async () => {
   await forgetCredentials();
 });
 
+describe('backup alerts', () => {
+  const at = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
+  const run = (hours: number, outcome: 'ran' | 'failed', job = 'backup') =>
+    ({ job, startedAt: at(hours), ms: 1000, outcome, detail: outcome === 'ran' ? null : 'backup-copy:partial-both · backup-failure:taskHub:tasks_changed' });
+  const open = () => pgRows<{ message: string }>("SELECT message FROM noticeos.current_flags WHERE rule_id='backup-failed' AND resolved_at IS NULL");
+  beforeEach(async () => {
+    await emptyTables(['config_changes', 'config_documents']);
+    forgetConfigCache();
+    await connectDiscord();
+  });
+
+  it('records one alert, retries delivery, and resolves only after a full backup despite replay', async () => {
+    const failed = { runs: [run(24, 'ran'), run(4, 'failed')] };
+    await writeJobRuns(env, failed, NOW);
+    const refused = discordFetch(503);
+    expect(await runNotifier(env, { nowMs: NOW, fetchImpl: refused.fetchImpl })).toMatchObject({ skipped: 'delivery-failed' });
+    expect(await open()).toHaveLength(1);
+    await writeJobRuns(env, { runs: [run(3, 'failed'), run(2, 'ran', 'unrelated')] }, NOW);
+    const discord = discordFetch();
+    expect(await runNotifier(env, { nowMs: NOW + 25 * HOUR, fetchImpl: discord.fetchImpl })).toMatchObject({ sent: 1 });
+    expect(discord.posts[0]?.content).toContain('Ntasks changed');
+    expect(discord.posts[0]?.content).toContain('Partial copy saved locally');
+    expect(discord.posts[0]?.content).toContain('2026-09-04 13:05 UTC');
+    const later = NOW + 25 * HOUR;
+    await writeJobRuns(env, failed, later);
+    expect(await runNotifier(env, { nowMs: later, fetchImpl: discord.fetchImpl, recover: true })).toMatchObject({ sent: 0 });
+    expect(await open()).toHaveLength(1);
+    await writeJobRuns(env, { runs: [run(-24, 'ran')] }, later);
+    await writeJobRuns(env, failed, later);
+    expect(await open()).toHaveLength(0);
+    expect(discord.posts).toHaveLength(1);
+  });
+
+  it.each([true, false])('checks a missed custom schedule when enabled is %s', async enabled => {
+    await seedConfigDocuments(env, { documents: { 'config/constants.json': {
+      ...constantsJson, schedules: { backup: { enabled, cron: '0 12 * * *' } },
+    } }, actor: 'config:seed' }, NOW - 24 * HOUR);
+    await writeJobRuns(env, { runs: [run(3, 'ran')] }, NOW - 2 * HOUR);
+    await writeJobRuns(env, { runs: [run(1, 'ran', 'unrelated')] }, NOW);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW));
+    const discord = discordFetch();
+    await runNotifier(env, { nowMs: NOW, fetchImpl: discord.fetchImpl });
+    expect(discord.posts).toHaveLength(enabled ? 1 : 0);
+    if (enabled) expect(discord.posts[0]?.content).toContain('Scheduled backup did not finish');
+  });
+});
+
 describe('first daily revenue notifications', () => {
   const collected = Date.parse('2026-09-09T15:00:00Z');
   const revenue = (asset: string, start: string, amounts: number[]) => {
@@ -147,6 +196,22 @@ describe('first daily revenue notifications', () => {
     ]));
     expect(await runNotifier(env, { nowMs: collected + HOUR, fetchImpl: discord.fetchImpl, recover: true })).toMatchObject({ sent: 0 });
     expect(discord.posts).toHaveLength(1);
+  });
+
+  it('keeps financial reports on the primary webhook when alerts route separately', async () => {
+    const alerts = 'https://alerts.example.com/api/webhooks/1/example';
+    await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK, ALERT_WEBHOOK_URL: alerts } });
+    await enable();
+    await insertFlag({ firedAt: new Date(collected - HOUR).toISOString(), message: 'Missing backup' });
+    await revenue('meadow.example', '2026-09-08', [17]);
+    const discord = discordFetch();
+    for (let i = 0; i < 2; i++) await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl });
+    expect(discord.posts).toHaveLength(2);
+    const alert = discord.posts.find(post => post.url === alerts);
+    expect(alert?.content).toContain('Missing backup');
+    expect(alert?.embeds).toBeUndefined();
+    expect(discord.posts.find(post => post.url === WEBHOOK)?.embeds?.[0]?.description).toContain('$17.00');
+    expect(await notified()).toHaveLength(2);
   });
 
   it('shows the traffic-based site forecast and the total for the entire portfolio', async () => {

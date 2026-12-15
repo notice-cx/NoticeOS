@@ -281,15 +281,12 @@ describe('INTEGRATION_PROVIDERS', () => {
     expect(acceptedAs(integrationProvider('posthog')!, 'account-key')).toBe('key');
   });
 
-  it('gives Discord one shared url that is itself the credential', () => {
-    // One field, one data source, and the field name is the legacy binding so
-    // the importer is a copy.
+  it('keeps the original webhook sufficient and treats both addresses as secrets', () => {
     const discord = integrationProvider('discord')!;
     expect(discord.scope).toBe('shared');
     expect(discord.lanes).toEqual(['discord-webhooks']);
-    expect(discord.fields.map((field) => field.name)).toEqual(['DISCORD_WEBHOOK_URL']);
-    expect(discord.fields[0]!.kind).toBe('url');
-    expect(discord.fields[0]!.secret).toBe(true);
+    expect(discord.fields.every(field => field.kind === 'url' && field.secret)).toBe(true);
+    expect(credentialAuthState(discord, ['ALERT_WEBHOOK_URL']).complete).toBe(false);
     expect(credentialAuthState(discord, ['DISCORD_WEBHOOK_URL'])).toEqual({
       complete: true,
       auth: null,

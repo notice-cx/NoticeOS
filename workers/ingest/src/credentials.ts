@@ -48,7 +48,7 @@ import { unsealCredential } from '../../../scripts/sealed-credential.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { DEMO_CONNECTED_PROVIDERS, demoConnection, isDemoWorkspace } from './demo-connections.js';
 import { CLOUDFLARE_D1_TARGETS, cloudflareAccountId, d1Selection, storedD1Selection, type D1Selection } from '@noticeos/contract/cloudflare-d1';
-import { DISCORD_WEBHOOK_FIELD, discordWebhookUrl } from './discord-webhook.js';
+import { discordWebhookUrl } from './discord-webhook.js';
 
 /** Only the server's standalone profile may resolve legacy provider bindings. */
 export function usesLegacyCredentialBindings(env: IngestEnv): boolean {
@@ -880,7 +880,7 @@ export function validateCredentialFields(
       );
       continue;
     }
-    if (provider.id === 'discord' && field.name === DISCORD_WEBHOOK_FIELD) {
+    if (provider.id === 'discord' && field.kind === 'url') {
       if (discordWebhookUrl(value) === null) issues.push(issue(field.name, 'invalid_url', 'Enter an HTTPS webhook URL.'));
     } else if (provider.id === 'local-model' && field.name === LOCAL_MODEL_OUTPUT_TOKENS) {
       if (parseLocalModelOutputTokens(value) === null) issues.push(issue(field.name, 'invalid', `Enter a whole number from ${MIN_LOCAL_MODEL_OUTPUT_TOKENS} to ${MAX_LOCAL_MODEL_OUTPUT_TOKENS}.`));
