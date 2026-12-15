@@ -7,7 +7,7 @@ description: "Open a decision in the Notice demo workspace and see how your answ
 
 [Open the demo workspace](https://cloud.notice.cx/demo). In this demo, you’re the founder of two fictional products. You decide which changes the simulated agents can make. The demo uses the same Notice pages with sample reports. Your choices stay in this browser tab.
 
-In **Welcome to Notice**, select **Start tour** to follow a decision from Trail Notes to **Agents** and try another one for Pinwell. Each step dims the rest of the page. Use the highlighted controls or select **Next** to look around without answering. Close the guide with **Esc** or **End tour**. Select **Take a tour** to start again with your answers intact.
+In **Welcome to Notice**, select **Start tour** to follow a decision from Trail Notes to **Agents** and try another one for Pinwell. The tour highlights each question with its choices and shows the agent’s related work. On short screens, select the step number to expand the tip. Use the highlighted controls or select **Next** to look around without answering. Close the guide with **Esc** or **End tour**. Select **Take a tour** to start again with your answers intact.
 
 Select **Explore on my own** to go straight to **Home**. Open a decision there. Read the proposal in **Tasks** and choose an answer.
 
