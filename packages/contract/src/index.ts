@@ -32,6 +32,7 @@ export * from './integrations.js';
 export * from './integration-health.js';
 export * from './mediavine.js';
 export * from './notifications.js';
+export * from './webhook-routing.mjs';
 export * from './google-oauth.js';
 export * from './create-annotation.js';
 export * from './create-watch-window.js';

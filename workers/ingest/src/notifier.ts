@@ -10,7 +10,8 @@ import { observeIntegration, tryHealthConnection } from './integration-health-co
 import { javascriptInstant } from '@noticeos/postgres';
 import { REVENUE_NOTIFICATIONS_ENABLED, type RevenueNotification } from './revenue-notifications.js';
 import { loadDiscordRevenueForecast, type DiscordRevenueForecast } from './discord-revenue-forecast.js';
-import { destinationFor, postWebhook, webhookAnswer, webhookRouting, type WebhookMessage } from './notification-webhook.js';
+import { destinationFor, webhookRouting } from '@noticeos/contract';
+import { postWebhook, webhookAnswer, type WebhookMessage } from './notification-webhook.js';
 
 const NOTIFICATION_PROVIDER = 'discord';
 const POST_TIMEOUT_MS = 10_000;

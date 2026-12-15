@@ -12,6 +12,15 @@ type Draft = WebhookRouting['destinations'][number] & { url?: string };
 const field = cn(fieldClass, 'h-10 min-w-0 w-full px-3 text-sm');
 const blank = (id: string): Draft => ({ id, label: '', format: 'discord', url: '' });
 
+// The private HTTP installation has getRandomValues even without randomUUID.
+function newDestination() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 15) | 64;
+  bytes[8] = (bytes[8]! & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return blank([hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-'));
+}
+
 export function WebhookEditor({ saved, revision, canConnect, onSave, onClose }: {
   saved?: WebhookRouting;
   revision?: string | null;
@@ -64,7 +73,7 @@ export function WebhookEditor({ saved, revision, canConnect, onSave, onClose }: 
   if (original.revision && !original.saved) return <p role="alert">Reopen the panel to load saved destinations before editing.</p>;
   return <form onSubmit={save} className="flex flex-1 flex-col gap-4">
     <fieldset disabled={checking || !canConnect} className="flex min-w-0 flex-col gap-3">
-      <legend className="mb-1 text-sm font-semibold">Webhooks</legend>
+      <legend className="sr-only">Webhooks</legend>
       <p className="text-sm text-muted-foreground">Name each channel once, then choose which notifications go there.</p>
       {destinations.map((row, index) => {
         const assigned = Object.values(routes).includes(row.id);
@@ -100,7 +109,10 @@ export function WebhookEditor({ saved, revision, canConnect, onSave, onClose }: 
       })}
       {duplicate || invalid ? <p role="alert" className="text-sm text-error">{duplicate ? 'Give each channel a different name.' : 'Use a short channel name without links or special characters.'}</p> : null}
       {destinations.length < MAX_WEBHOOKS ?
-        <Button variant="outline" type="button" onClick={() => setDestinations(rows => [...rows, blank(crypto.randomUUID())])}>
+        <Button variant="outline" type="button" onClick={() => {
+          const destination = newDestination();
+          setDestinations(rows => [...rows, destination]);
+        }}>
           <Plus className="size-4" />Add webhook
         </Button> : null}
     </fieldset>

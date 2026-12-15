@@ -48,7 +48,7 @@ import { unsealCredential } from '../../../scripts/sealed-credential.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { DEMO_CONNECTED_PROVIDERS, demoConnection, isDemoWorkspace } from './demo-connections.js';
 import { CLOUDFLARE_D1_TARGETS, cloudflareAccountId, d1Selection, storedD1Selection, type D1Selection } from '@noticeos/contract/cloudflare-d1';
-import { publicRouting, webhookRouting, webhookUrl } from './notification-webhook.js';
+import { publicRouting, webhookRouting, webhookUrl } from '@noticeos/contract';
 
 /** Only the server's standalone profile may resolve legacy provider bindings. */
 export function usesLegacyCredentialBindings(env: IngestEnv): boolean {

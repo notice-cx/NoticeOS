@@ -1,5 +1,5 @@
 import { adSenseAssignments, readStripeProductMapping, stripeProductTargets } from '@noticeos/contract/configuration';
-import { webhookRouting } from './notification-webhook.js';
+import { webhookRouting } from '@noticeos/contract';
 import { STRIPE_SUBSCRIPTION_MAX_AGE_HOURS } from '@noticeos/contract/reporting';
 import {
   INTEGRATION_MONITORS, INTEGRATION_MONITORING_GAPS, INTEGRATION_CADENCE_HOURS, REPORT_STALE_MULTIPLIER, REALTIME_ATTEMPT_EVIDENCE,

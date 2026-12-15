@@ -1,55 +1,5 @@
-import { webhookPlan, type WebhookRouting, type WebhookFormat, type NotificationRoute, type ProbeResult } from '@noticeos/contract';
-
-type Destination = WebhookRouting['destinations'][number] & { url: string };
-type Routing = { destinations: Destination[]; routes: WebhookRouting['routes'] };
-
-export function webhookUrl(value: string | undefined): URL | null {
-  const url = URL.parse(value ?? '');
-  return url?.protocol === 'https:' && !url.username && !url.password && !url.hash ? url : null;
-}
-
-export function webhookFormat(url: URL): WebhookFormat {
-  return ['hooks.slack.com', 'hooks.slack-gov.com'].includes(url.hostname) ? 'slack' : 'discord';
-}
-
-/** Only the current workspace's saved IDs can supply an omitted secret. */
-export function readRouting(value: string, saved?: Routing): Routing | null {
-  if (value.length > 64 * 1024) return null;
-  let raw: unknown;
-  try { raw = JSON.parse(value); } catch { return null; }
-  const parsed = webhookPlan.safeParse(raw);
-  if (!parsed.success) return null;
-  const { routes } = parsed.data;
-  const destinations: Destination[] = [];
-  for (const item of parsed.data.destinations) {
-    const url = webhookUrl(item.url ?? saved?.destinations.find(d => d.id === item.id)?.url);
-    if (!url || destinations.some(d => d.id === item.id || d.label.toLowerCase() === item.label.toLowerCase() || d.url === url.href)) return null;
-    destinations.push({ ...item, url: url.href });
-  }
-  if (!Object.values(routes).every(key => destinations.some(d => d.id === key))) return null;
-  return { destinations, routes };
-}
-
-export function webhookRouting(fields: Record<string, string>): Routing | null {
-  const url = webhookUrl(fields.DISCORD_WEBHOOK_URL);
-  if (!url) return null;
-  if (fields.NOTIFICATION_WEBHOOKS !== undefined) {
-    const saved = readRouting(fields.NOTIFICATION_WEBHOOKS);
-    return saved && destinationFor(saved).url === url.href ? saved : null;
-  }
-  return { destinations: [{ id: 'default', label: 'Default channel', format: webhookFormat(url), url: url.href }], routes: { default: 'default' } };
-}
-
-export function publicRouting(fields: Record<string, string>): WebhookRouting | undefined {
-  const saved = webhookRouting(fields);
-  if (!saved) return undefined;
-  return { destinations: saved.destinations.map(({ id, label, format }) => ({ id, label, format })), routes: saved.routes };
-}
-
-export function destinationFor(saved: Routing, type?: NotificationRoute): Destination {
-  const key = (type && saved.routes[type]) ?? saved.routes.default;
-  return saved.destinations.find(d => d.id === key)!;
-}
+import type { ProbeResult, WebhookDestination } from '@noticeos/contract';
+import { DISCORD_TEST_MESSAGE } from '@noticeos/contract/provider-requests';
 
 export interface WebhookMessage {
   content: string;
@@ -69,9 +19,11 @@ function slackPayload(message: WebhookMessage) {
 }
 
 export async function postWebhook(
-  destination: Destination, message: WebhookMessage, timeoutMs: number, fetchImpl: typeof fetch,
+  destination: WebhookDestination, message: WebhookMessage | 'test', timeoutMs: number, fetchImpl: typeof fetch,
 ): Promise<Response> {
-  const body = destination.format === 'slack' ? slackPayload(message) : { ...message, allowed_mentions: { parse: [] } };
+  const body = message === 'test'
+    ? destination.format === 'slack' ? { text: DISCORD_TEST_MESSAGE } : { content: DISCORD_TEST_MESSAGE }
+    : destination.format === 'slack' ? slackPayload(message) : { ...message, allowed_mentions: { parse: [] } };
   return fetchImpl(destination.url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

@@ -20,7 +20,7 @@ import { exactUsd, integrationProvider } from '@noticeos/contract';
 import { getBingVerifiedSites } from './bing-client.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import { putCredential, recordCredentialOutcome, resolveCredential, validateCredentialFields } from './credentials.js';
-import { destinationFor, readRouting, webhookRouting } from './notification-webhook.js';
+import { destinationFor, readRouting, webhookRouting } from '@noticeos/contract';
 import { type ProbeFound, probeCalendar, probeWebhooks } from './credential-probes.js';
 import { connectMediavine } from './mediavine.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, readPosthogAccount } from './posthog-account.js';

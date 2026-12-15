@@ -26,7 +26,6 @@ import type {
   ProbeResult,
 } from '@noticeos/contract';
 import { OS_TIME_ZONE, integrationProvider, probeLine, savedOsTimeZone, siteHost } from '@noticeos/contract';
-import { DISCORD_TEST_MESSAGE } from '@noticeos/contract/provider-requests';
 import { getBingVerifiedSites } from './bing-client.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import {
@@ -54,7 +53,8 @@ import {
 import { parseGoogleTargets } from './google-signals.js';
 import { SignalError } from './signal-store.js';
 import { discoverMediavineSites } from './mediavine-connection.js';
-import { postWebhook, webhookAnswer, webhookRouting } from './notification-webhook.js';
+import { webhookRouting } from '@noticeos/contract';
+import { postWebhook, webhookAnswer } from './notification-webhook.js';
 import { CloudflareD1Error, listD1Databases } from './cloudflare-d1-client.js';
 import { POSTHOG_KEY_SLOT, posthogOrigin, resolvePosthogKeys } from './posthog-dumps.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, readPosthogAccount } from './posthog-account.js';
@@ -522,7 +522,7 @@ export async function probeWebhooks(
   const saved = webhookRouting(fields);
   if (!saved) return webhookAnswer(null);
   const results = await Promise.all(saved.destinations.map(async destination => {
-    const response = await postWebhook(destination, { content: DISCORD_TEST_MESSAGE }, PROBE_TIMEOUT_MS, fetchImpl);
+    const response = await postWebhook(destination, 'test', PROBE_TIMEOUT_MS, fetchImpl);
     await response.body?.cancel();
     return webhookAnswer(response.status);
   }));
