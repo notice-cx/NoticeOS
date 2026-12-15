@@ -243,6 +243,24 @@ describe("the connect panel", () => {
     expect(await within(dialog).findByText("Key accepted")).toBeInTheDocument();
   });
 
+  it("keeps unsaved webhook edits when disconnect is cancelled and reports unconfirmed saves", async () => {
+    const onConnect = vi.fn().mockRejectedValue(new Error("lost response"));
+    const onDisconnect = vi.fn();
+    render(<ConnectPanel provider={integrationProvider("discord")!} onConnect={onConnect} onClose={() => {}}
+      manage={{ stops: [], onDisconnect }} webhookRevision={AT}
+      webhookRouting={{ destinations: [{ id: "default", label: "General", format: "discord" }], routes: { default: "default" } }} />);
+    const ui = within(screen.getByRole("dialog"));
+    fireEvent.change(ui.getByLabelText(/Channel name/), { target: { value: "Operations" } });
+    fireEvent.click(ui.getByRole("button", { name: "Disconnect" }));
+    expect(ui.queryByRole("textbox")).toBeNull();
+    fireEvent.click(ui.getByRole("button", { name: "Cancel" }));
+    expect(ui.getByLabelText(/Channel name/)).toHaveValue("Operations");
+    expect(onDisconnect).not.toHaveBeenCalled();
+    fireEvent.click(ui.getByRole("button", { name: "Test and save" }));
+    expect(await ui.findByRole("alert")).toHaveTextContent(/confirm.*reload/i);
+    expect(onConnect).toHaveBeenCalledTimes(1);
+  });
+
   it("adds a named webhook and reuses it for multiple notification types", async () => {
     const provider = integrationProvider("discord")!;
     const answer = deferred<ConnectVerdict>();

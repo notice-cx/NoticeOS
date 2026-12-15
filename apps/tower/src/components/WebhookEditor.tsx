@@ -62,7 +62,7 @@ export function WebhookEditor({ saved, revision, canConnect, onSave, onClose }: 
         setError('A webhook did not accept the test. Check the addresses and formats. Nothing was saved.');
       }
     } catch {
-      setError('Check for duplicate addresses or reopen the panel to load the latest settings. Nothing was saved.');
+      setError('Could not confirm the save. Reload the settings to check your channels before trying again.');
     } finally { setChecking(false); }
   }
 

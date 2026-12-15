@@ -160,6 +160,18 @@ describe('backup alerts', () => {
     expect(await open()).toHaveLength(0);
   });
 
+  it('keeps a missed default backup visible after the first unrelated schedule edit', async () => {
+    await seedConfigDocuments(env, { documents: { 'config/constants.json': constantsJson }, actor: 'config:seed' }, NOW - 24 * HOUR);
+    await writeJobRuns(env, { runs: [run(11, 'ran')] }, NOW - 10 * HOUR);
+    expect(await open()).toHaveLength(0);
+    expect(await applyConfigOps(env, { actor: 'operator', ops: [{
+      kind: 'file-json-set', file: 'config/constants.json', pointer: '/schedules', expectAbsent: true,
+      value: { pull: { enabled: false, cron: '0 8 * * *' } },
+    }] }, NOW - 9 * HOUR)).toMatchObject({ ok: true });
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW));
+    expect(await open()).toHaveLength(1);
+  });
+
   it.each([true, false])('uses the schedule in effect at noon when it was enabled=%s', async enabled => {
     const backup = { enabled, cron: '0 12 * * *' };
     const schedules = { backup };

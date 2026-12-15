@@ -286,9 +286,11 @@ export function ConnectPanel({
     <div data-connection-schedule>{schedule}</div>
   ) : null;
 
-  const body = confirming ? null : webhooks && onConnect ? (
-    <WebhookEditor saved={webhookRouting} revision={webhookRevision} canConnect={canConnect} onSave={onConnect} onClose={onClose} />
-  ) : !replacing ? (
+  const body = webhooks && onConnect ? (
+    <div hidden={confirming} className={confirming ? undefined : "contents"}>
+      <WebhookEditor saved={webhookRouting} revision={webhookRevision} canConnect={canConnect} onSave={onConnect} onClose={onClose} />
+    </div>
+  ) : confirming ? null : !replacing ? (
     next ? next(null, onClose) : null
   ) : accepted ? (
     <>

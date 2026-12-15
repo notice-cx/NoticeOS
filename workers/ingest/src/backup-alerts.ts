@@ -18,8 +18,9 @@ const GRACE_MS = 15 * 60_000;
 /** The first schedule edit after a tick contains the schedule that applied
  * then. Later edits to other jobs must not hide a genuine missed backup. */
 async function wasDue(tx: Transaction, due: Date): Promise<boolean> {
-  const [edit] = await tx.query<{ kind: string; previous: string | null }>(
-    `SELECT op->>'kind' AS kind, (op->'expect')::text AS previous
+  const [edit] = await tx.query<{ kind: string; previous: string | null; absent: boolean }>(
+    `SELECT op->>'kind' AS kind, (op->'expect')::text AS previous,
+            op @> '{"expectAbsent":true}'::jsonb AS absent
        FROM noticeos.config_changes
        CROSS JOIN LATERAL jsonb_array_elements(ops) WITH ORDINALITY AS edits(op, position)
       WHERE document_key = 'constants' AND changed_at > $1::timestamptz
@@ -28,7 +29,8 @@ async function wasDue(tx: Transaction, due: Date): Promise<boolean> {
   if (!edit) return true;
   // Replacing the whole document leaves no trustworthy previous schedule.
   if (edit.kind === 'document-seed') return false;
-  const previous = edit.kind === 'file-json-insert' ? {} : JSON.parse(edit.previous ?? 'null');
+  const firstSave = edit.kind === 'file-json-insert' || (edit.kind === 'file-json-set' && edit.absent);
+  const previous = firstSave ? {} : JSON.parse(edit.previous ?? 'null');
   if (schedulesRefusal(previous)) return false;
   const schedule = scheduleFor(manualScheduledJob('backup')!, previous);
   return schedule.enabled && new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true })
