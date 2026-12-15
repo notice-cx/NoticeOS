@@ -41,7 +41,7 @@ Each store is captured separately. If a part fails, Notice keeps the successful 
 
 An incomplete run cannot replace an existing dated set or prune older copies. If another incomplete attempt follows an incomplete set on the same day, its folder has an `-incomplete-<id>` suffix. A later complete run can replace the dated set. If cleanup of failed output or writing the recovery instructions fails, the worker withholds the set.
 
-The first recorded failure opens an alert. The hourly check also looks for a missed enabled backup after allowing 15 minutes for completion. The alert names the cause and last known successful run. A later successful backup resolves it. Under **Integrations**, configure a webhook for operator notifications to receive alerts outside Notice.
+The first recorded failure opens an alert. The hourly check also looks for a missed enabled backup after allowing 15 minutes for completion. The alert names the cause and last known successful run. A later successful backup resolves it. Under **Settings → Notifications → Manage webhooks**, choose a default channel or assign **Backup failures and missed backups** to a specific webhook. See [notification routing](../11-integrations.md#what-the-notification-channel-carries).
 
 ### Asset database file names
 

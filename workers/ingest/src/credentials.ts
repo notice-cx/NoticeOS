@@ -48,7 +48,7 @@ import { unsealCredential } from '../../../scripts/sealed-credential.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { DEMO_CONNECTED_PROVIDERS, demoConnection, isDemoWorkspace } from './demo-connections.js';
 import { CLOUDFLARE_D1_TARGETS, cloudflareAccountId, d1Selection, storedD1Selection, type D1Selection } from '@noticeos/contract/cloudflare-d1';
-import { discordWebhookUrl } from './discord-webhook.js';
+import { publicRouting, webhookRouting, webhookUrl } from './notification-webhook.js';
 
 /** Only the server's standalone profile may resolve legacy provider bindings. */
 export function usesLegacyCredentialBindings(env: IngestEnv): boolean {
@@ -736,7 +736,11 @@ function summarize(
   };
 }
 
-async function modelBudgetSummary(env: IngestEnv, provider: IntegrationProvider, row: CredentialRow | null, summary: CredentialSummary, register: unknown): Promise<CredentialSummary> {
+async function publicSettingsSummary(env: IngestEnv, provider: IntegrationProvider, row: CredentialRow | null, summary: CredentialSummary, register: unknown): Promise<CredentialSummary> {
+  if (provider.id === 'discord' && row) {
+    try { return { ...summary, webhookRouting: publicRouting(await open(env, row)) }; }
+    catch { return summary; }
+  }
   if (provider.id !== 'local-model' || summary.source === 'none') return summary;
   try {
     const fields = row ? await open(env, row) : envCredential(env, provider, register).fields;
@@ -767,7 +771,7 @@ export async function listCredentialSummaries(
     summaries: await Promise.all(INTEGRATION_PROVIDERS.map((provider) => {
       const row = byProvider.get(provider.id) ?? null;
       const summary = demo && DEMO_CONNECTED_PROVIDERS.includes(provider.id) && !row ? demoSummary(provider) : summarize(provider, row, env, register);
-      return modelBudgetSummary(env, provider, row, summary, register);
+      return publicSettingsSummary(env, provider, row, summary, register);
     })),
   };
 }
@@ -784,7 +788,7 @@ export async function credentialSummary(
   if (row === null && await demoConnection(env, provider.id)) return demoSummary(provider);
   if (row === null && policy === 'store-only') return null;
   const register = policy === 'store-only' ? undefined : await legacyRegister(env);
-  return modelBudgetSummary(env, provider, row, summarize(provider, row, env, register), register);
+  return publicSettingsSummary(env, provider, row, summarize(provider, row, env, register), register);
 }
 
 /**
@@ -881,10 +885,13 @@ export function validateCredentialFields(
       continue;
     }
     if (provider.id === 'discord' && field.kind === 'url') {
-      if (discordWebhookUrl(value) === null) issues.push(issue(field.name, 'invalid_url', 'Enter an HTTPS webhook URL.'));
+      if (webhookUrl(value) === null) issues.push(issue(field.name, 'invalid_url', 'Enter an HTTPS webhook URL.'));
     } else if (provider.id === 'local-model' && field.name === LOCAL_MODEL_OUTPUT_TOKENS) {
       if (parseLocalModelOutputTokens(value) === null) issues.push(issue(field.name, 'invalid', `Enter a whole number from ${MIN_LOCAL_MODEL_OUTPUT_TOKENS} to ${MAX_LOCAL_MODEL_OUTPUT_TOKENS}.`));
     } else issues.push(...validateFieldShape(field, value));
+  }
+  if (provider.id === 'discord' && !issues.length && !webhookRouting(fields as Record<string, string>)) {
+    issues.push(issue('NOTIFICATION_WEBHOOKS', 'invalid', 'Choose valid destinations with unique names and HTTPS addresses.'));
   }
   return issues;
 }
@@ -995,7 +1002,7 @@ export function credentialFeedUrl(entry: unknown): string | null {
 export async function putCredential(
   env: IngestEnv,
   input: PutCredentialInput,
-  options: { wholeGrant?: boolean } = {},
+  options: { wholeGrant?: boolean; expectedWebhook?: { connectionId: string | null; version: number } } = {},
 ): Promise<PutCredentialResult> {
   const provider = integrationProvider(input.provider);
   if (provider === null) {
@@ -1028,6 +1035,10 @@ export async function putCredential(
   }
 
   const previous = await readRow(env.STORE, provider.id);
+  const expected = options.expectedWebhook;
+  if (expected && ((previous?.connection_id ?? null) !== expected.connectionId || (previous?.secret_version ?? 0) !== expected.version)) {
+    return { ok: false, error: 'validation', issues: [issue('NOTIFICATION_WEBHOOKS', 'stale', 'Reopen the connection to load the latest destinations.')] };
+  }
   const fields: Record<string, string> = {};
   for (const field of provider.fields) {
     const value = raw[field.name];
@@ -1118,13 +1129,13 @@ export async function putCredential(
         facts.balanceSeenAt,
       ],
     );
-    if (provider.id === 'cloudflare' && previous && connection!.connection_id !== previous.connection_id) {
-      throw new Error('Cloudflare connection changed. Try again.');
+    if ((provider.id === 'cloudflare' || expected) && previous && connection!.connection_id !== previous.connection_id) {
+      throw new Error('Connection changed. Try again.');
     }
     const replaced = await replaceSecret(
       tx,
       connection!.connection_id,
-      provider.id === 'cloudflare' ? previous?.secret_version ?? 0 : null,
+      provider.id === 'cloudflare' || expected ? previous?.secret_version ?? 0 : null,
       {
         ciphertext: sealed.ciphertext,
         iv: sealed.iv,
@@ -1135,7 +1146,7 @@ export async function putCredential(
       },
       now,
     );
-    if (!replaced) throw new Error('Cloudflare connection changed. Try again.');
+    if (!replaced) throw new Error('Connection changed. Try again.');
   });
 
   const row = await readRow(env.STORE, provider.id);

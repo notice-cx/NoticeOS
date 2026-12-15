@@ -239,15 +239,17 @@ export async function recordManualRun(
   nowMs: number = Date.now(),
 ): Promise<boolean> {
   try {
-    const inserted = await env.STORE.write((tx) =>
-      tx.query<{ job_run_id: bigint }>(
+    const inserted = await env.STORE.write(async (tx) => {
+      const rows = await tx.query<{ job_run_id: bigint }>(
         `INSERT INTO noticeos.job_runs (workspace_id, job, scheduled_at, started_at, finished_at, outcome, detail, recorded_at)
          VALUES ($1::uuid, $2, NULL, $3::timestamptz, $4::timestamptz, $5, $6, $7::timestamptz)
          ON CONFLICT (workspace_id, job, started_at) DO NOTHING
          RETURNING job_run_id`,
         [tx.workspaceId, run.job, run.startedAt, run.finishedAt, run.outcome, MANUAL_RUN_DETAIL, new Date(nowMs).toISOString()],
-      ),
-    );
+      );
+      if (run.job === 'backup' && run.outcome === 'ran') await checkBackupAlert(tx, nowMs);
+      return rows;
+    });
     return inserted.length > 0;
   } catch (error) {
     console.warn(JSON.stringify({ event: 'manual-run-not-recorded', job: run.job, error: error instanceof Error ? error.name : 'unknown' }));

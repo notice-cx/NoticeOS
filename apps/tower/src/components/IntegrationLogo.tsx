@@ -19,7 +19,6 @@ const PROVIDER_LOGOS: Readonly<Record<string, string>> = {
   crux: "/integrations/crux.png",
   mercury: "/integrations/mercury.svg",
   ntasks: "/integrations/ntasks.svg",
-  discord: "/integrations/discord.svg",
 };
 
 /** Decorative identity beside a visible provider name; connection state is separate. */
@@ -41,7 +40,7 @@ export function IntegrationLogo({
   const Icon = provider === "calendar" ? CalendarDays
     : provider === TASK_SNAPSHOTS || provider === "ntasks" ? ListTodo
     : provider === "cloudflare" ? Cloud
-    : provider === "local-model" ? MessageSquare
+    : provider === "local-model" || provider === "discord" ? MessageSquare
     : Plug;
   return (
     <span

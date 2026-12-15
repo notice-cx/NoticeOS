@@ -400,6 +400,27 @@ for (const failure of ['missing', 'unsafe', 'damaged', 'incomplete']) test(`${fa
   }
 });
 
+test('verified held history survives incomplete attempts and permits a complete same-day replacement', async t => {
+  const f = await fixture(t);
+  await historyFixture(f);
+  for (let i = 0; i < 2; i++) {
+    const result = await runBackup({ ...f.settings, taskHub: 'ntasks' }, f.adapters);
+    assert.equal(result.stages.taskHub.status, 'failed');
+    assert.equal(result.stages.offsite.status, 'completed');
+  }
+  for (const base of [f.backupRoot, f.offsite]) {
+    const partials = (await fs.readdir(base)).filter(name => name.startsWith(DAY));
+    assert.equal(partials.length, 2);
+    for (const name of partials) await verifyAnalyticalHistoryBackup(path.join(base, name, 'history'));
+  }
+  const complete = await f.run();
+  assert.equal(complete.ok, true, complete.detail);
+  for (const base of [f.destination, path.join(f.offsite, DAY)]) {
+    assert.equal(JSON.parse(await fs.readFile(path.join(base, 'backup.json'), 'utf8')).complete, true);
+    await verifyAnalyticalHistoryBackup(path.join(base, 'history'));
+  }
+});
+
 test('same-day history disable cannot replace the only held-table custody', async t => {
   const f = await fixture(t);
   const { setting } = await historyFixture(f);

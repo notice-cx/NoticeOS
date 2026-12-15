@@ -175,7 +175,11 @@ describe('Discord and calendar feeds in the panel', () => {
   it('requires HTTPS and a successful delivery to both destinations before storing them', async () => {
     const posts: { url: string; body: string }[] = [];
     const connect = (url: string) => connectCredential(env, {
-      provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK, ALERT_WEBHOOK_URL: url },
+      provider: 'discord', fields: { NOTIFICATION_WEBHOOKS: JSON.stringify({
+        destinations: [{ id: 'default', label: 'General', format: 'discord', url: WEBHOOK },
+          { id: '86c1d38c-0163-4f00-9589-b3e612674ea5', label: 'Operations', format: 'slack', url }],
+        routes: { default: 'default', backup: '86c1d38c-0163-4f00-9589-b3e612674ea5' },
+      }) },
     }, { fetchImpl: discord(posts), nowMs: NOW });
     expect(await connect('http://alerts.example.com/')).toMatchObject({ ok: false, error: 'validation' });
     expect(posts).toHaveLength(0);
@@ -184,6 +188,29 @@ describe('Discord and calendar feeds in the panel', () => {
     expect(posts).toHaveLength(2);
     expect(JSON.stringify(refused)).not.toContain('fixture');
     expect(await stored('discord')).toBeNull();
+  });
+
+  it('reuses saved URLs privately and refuses stale edits or dangling routes before sending', async () => {
+    await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK } });
+    const previous = (await credentialSummary(env, 'discord'))!;
+    expect(JSON.stringify(previous)).not.toContain(WEBHOOK);
+    const second = '86c1d38c-0163-4f00-9589-b3e612674ea5';
+    const url = 'https://hooks.example.com/opaque-path';
+    const destinations = [...previous.webhookRouting!.destinations, { id: second, label: 'Operations', url, format: 'slack' }];
+    const posts: string[] = [];
+    const connect = (backup: string) => connectCredential(env, { provider: 'discord', fields: {
+      WEBHOOK_REVISION: previous.updatedAt!,
+      NOTIFICATION_WEBHOOKS: JSON.stringify({ destinations, routes: { default: 'default', backup, sources: second } }),
+    } }, { fetchImpl: async input => { posts.push(String(input)); return new Response(null, { status: 204 }); } });
+    expect(await connect('735ac04e-3883-4e5d-96e0-a9c378233fc2')).toMatchObject({ error: 'validation' });
+    expect(posts).toHaveLength(0);
+    expect(await connect(second)).toMatchObject({ verdict: 'accepted' });
+    const current = await credentialSummary(env, 'discord');
+    expect(current?.webhookRouting?.routes).toMatchObject({ backup: second, sources: second });
+    expect(JSON.stringify(current)).not.toContain(url);
+    expect(JSON.stringify(current)).not.toContain(WEBHOOK);
+    expect(await connect(second)).toMatchObject({ error: 'validation' });
+    expect(posts).toEqual([WEBHOOK, url]);
   });
 
   it('stores no webhook Discord refuses, and calls a network failure no answer', async () => {

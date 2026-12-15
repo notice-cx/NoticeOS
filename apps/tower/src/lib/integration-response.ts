@@ -1,5 +1,6 @@
 import { MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS } from '@noticeos/contract/local-model-settings';
 import { readTempoMppSettings, TEMPO_HASH, TEMPO_MPP_MAINNET, TEMPO_MPP_TESTNET } from '@noticeos/contract/configuration';
+import { MAX_WEBHOOKS, webhookLabelValid } from '@noticeos/contract/notifications';
 import type { TempoMppSetup } from '@noticeos/contract/tempo-mpp';
 import type { IntegrationCredentialsPayload } from '@shared/integrations-page';
 import { integrationProvider } from '@noticeos/contract/integrations';
@@ -55,7 +56,12 @@ function credential(value: unknown, provider: string): boolean {
     auth: nullable(oneOf(['oauth', 'service-account', 'account-key', 'site-keys'])), metadata: nullable(metadata),
     keyVersion: nullable(version => integer(version) && version > 0), createdAt: nullable(instant), updatedAt: nullable(instant),
     lastUsedAt: nullable(instant), lastOkAt: nullable(instant), lastError: nullable(string),
-  }, { modelOutputTokens: value => provider === 'local-model' && integer(value) && value >= MIN_LOCAL_MODEL_OUTPUT_TOKENS && value <= MAX_LOCAL_MODEL_OUTPUT_TOKENS, propertyMap: nullable(item => fields(item, {
+  }, { webhookRouting: value => provider === 'discord' && fields(value, {
+    destinations: list(item => fields(item, {
+      id: string, label: name => string(name) && webhookLabelValid(name), format: oneOf(['discord', 'slack']),
+    })), routes: routes => fields(routes, { default: string }, { backup: string, errors: string, sources: string, revenue: string }),
+  }) && Array.isArray(value.destinations) && value.destinations.length > 0 && value.destinations.length <= MAX_WEBHOOKS,
+  modelOutputTokens: value => provider === 'local-model' && integer(value) && value >= MIN_LOCAL_MODEL_OUTPUT_TOKENS && value <= MAX_LOCAL_MODEL_OUTPUT_TOKENS, propertyMap: nullable(item => fields(item, {
     needed: boolean, answersFor: list(answer => fields(answer, { asset: string, id: string, label: string })),
   }) && (item.needed === (Array.isArray(item.answersFor) && item.answersFor.length > 0))) });
 }

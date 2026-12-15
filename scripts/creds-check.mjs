@@ -926,20 +926,24 @@ async function probePosthog(vars) {
   return { rows, proofs: [] };
 }
 
-/** Discord is explicit-only, since it posts one real message. The webhook is
- * portfolio-wide, so a delivered test proves the lane on every row of the
- * register that carries it. */
+/** This explicit legacy probe only sees the default environment address. */
 export async function probeDiscord(vars, register) {
-  const label = 'Discord';
-  out(c.yellow('  ⚠ ') + 'This posts one real message to the operator channel (labeled "ignore").');
-  const r = await probeFetch(vars.DISCORD_WEBHOOK_URL, {
+  const label = 'Notification webhook';
+  const url = URL.parse(vars.DISCORD_WEBHOOK_URL ?? '');
+  if (url?.protocol !== 'https:' || url.username || url.password || url.hash) {
+    return { rows: [{ state: 'fail', label, detail: 'Enter a valid HTTPS webhook URL.' }], proofs: [] };
+  }
+  out(c.yellow('  ⚠ ') + 'This posts one real test message to the default channel.');
+  const slack = ['hooks.slack.com', 'hooks.slack-gov.com'].includes(url.hostname);
+  const r = await probeFetch(url.href, {
     method: 'POST',
+    redirect: 'manual',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: DISCORD_TEST_MESSAGE }),
+    body: JSON.stringify(slack ? { text: DISCORD_TEST_MESSAGE } : { content: DISCORD_TEST_MESSAGE }),
   });
   if (r.networkError) {
     return {
-      rows: [{ state: 'fail', label, detail: `could not reach Discord — ${r.networkError}` }],
+      rows: [{ state: 'fail', label, detail: 'Could not reach the notification webhook.' }],
       proofs: [],
     };
   }
@@ -955,8 +959,8 @@ export async function probeDiscord(vars, register) {
       {
         state: 'fail',
         label,
-        detail: `HTTP ${r.status} — ${r.json?.message || snippet(r.text) || 'rejected'}`,
-        sub: ['fix: DISCORD_WEBHOOK_URL should be the full https://discord.com/api/webhooks/… URL.'],
+        detail: `Webhook refused the test (HTTP ${r.status}).`,
+        sub: ['Check the default webhook address in Integrations.'],
       },
     ],
     proofs: [],
@@ -1550,7 +1554,7 @@ export const LANES = [
   },
   {
     id: 'discord',
-    label: 'Discord',
+    label: 'Notification webhooks',
     explicit: true,
     // Explicit whichever half answers: the probe posts a real message either
     // way.
@@ -1605,7 +1609,7 @@ function usage() {
 Lanes: ${LANES.map((l) => l.id).join(', ')}
 Providers: ${[...new Set(LANES.map((l) => l.provider).filter(Boolean))].join(', ')}
   clarity and discord are ${c.bold('probe-on-request')} (a Clarity probe against the
-  environment file burns 1 of 10 daily calls; a Discord probe posts a real
+  environment file burns 1 of 10 daily calls; a webhook probe posts a real
   message), so they only run with --lane.
 
 A credential connected in the product is read from the running OS and proved

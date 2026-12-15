@@ -1,4 +1,5 @@
 import { adSenseAssignments, readStripeProductMapping, stripeProductTargets } from '@noticeos/contract/configuration';
+import { webhookRouting } from './notification-webhook.js';
 import { STRIPE_SUBSCRIPTION_MAX_AGE_HOURS } from '@noticeos/contract/reporting';
 import {
   INTEGRATION_MONITORS, INTEGRATION_MONITORING_GAPS, INTEGRATION_CADENCE_HOURS, REPORT_STALE_MULTIPLIER, REALTIME_ATTEMPT_EVIDENCE,
@@ -483,9 +484,12 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
         if (Object.keys(raw).length !== feeds.length) throw new Error('Invalid feed inventory');
         for (const feed of feeds) await add({ connection, capability: 'calendar-feed', target: feed.url ?? feed.label, family: feed.label, detail: feed.label });
       } else if (provider === 'discord') {
-        await add({ connection, capability: 'discord-delivery', target: credential.fields.DISCORD_WEBHOOK_URL });
-        const alerts = credential.fields.ALERT_WEBHOOK_URL;
-        if (alerts && alerts !== credential.fields.DISCORD_WEBHOOK_URL) await add({ connection, capability: 'discord-delivery', target: alerts });
+        const saved = webhookRouting(credential.fields);
+        if (!saved) throw new Error('Webhook settings unavailable');
+        for (const destination of saved.destinations) {
+          await add({ connection, capability: 'discord-delivery', target: destination.url,
+            detail: credential.fields.NOTIFICATION_WEBHOOKS ? destination.label : undefined });
+        }
       } else if (provider === 'mediavine') {
         for (const [asset, lanes] of Object.entries(register.assets)) {
           const config = lanes?.['ad-network'];

@@ -1,4 +1,5 @@
 import type { StripeProductMapping } from './configuration.mjs';
+import type { WebhookRouting } from './notifications.js';
 /** The provider credential contract, declared once: the Tower renders the
  * form from this list, the ingest validates a submitted body against it before
  * encrypting anything, and `scripts/dev-secrets.mjs` reads it to import env
@@ -838,12 +839,11 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
   },
   {
     id: 'discord',
-    label: 'Discord (operator notifications)',
+    label: 'Notification webhooks',
     docRef: 'docs/11-integrations.md#the-catalog',
     scope: 'shared',
     lanes: ['discord-webhooks'],
-    // A webhook works until somebody deletes it in Discord: an action, not a
-    // date.
+    // Keep the stored provider ID and default URL field across upgrades.
     expiry: { known: 'never' },
     // The one probe with a side effect: a read of the webhook object proves it
     // exists, not that the OS can deliver, so the test posts and the button's
@@ -861,17 +861,14 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
         secret: true,
         kind: 'url',
         required: true,
-        link: { url: 'https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks', label: 'Create a webhook' },
-        placeholder: 'https://discord.com/api/webhooks/…',
+        placeholder: 'https://example.com/api/webhooks/…',
       },
       {
-        name: 'ALERT_WEBHOOK_URL',
-        label: 'Separate webhook for alerts',
-        description: 'Send alerts and source failures to a Discord or Fluxer channel. Daily revenue stays on the first webhook. Leave this blank to send everything to the first webhook.',
+        name: 'NOTIFICATION_WEBHOOKS',
+        label: 'Notification destinations',
         secret: true,
-        kind: 'url',
+        kind: 'json',
         required: false,
-        placeholder: 'https://example.com/api/webhooks/…',
       },
     ],
   },
@@ -1285,6 +1282,7 @@ export interface SetModelOutputTokensInput { modelOutputTokens: number }
 export type SetModelOutputTokensResult = { ok: true } | { ok: false; error: 'validation' | 'not_connected' | 'store_required' | 'not_supported' | 'key_missing' | 'conflict' };
 
 export interface CredentialSummary {
+  webhookRouting?: WebhookRouting;
   provider: IntegrationProviderId;
   /** Safe generation setting; model endpoints and credentials never leave the resolver. */
   modelOutputTokens?: number;

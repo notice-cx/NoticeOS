@@ -19,8 +19,9 @@ import type {
 import { exactUsd, integrationProvider } from '@noticeos/contract';
 import { getBingVerifiedSites } from './bing-client.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
-import { putCredential, recordCredentialOutcome, validateCredentialFields } from './credentials.js';
-import { type ProbeFound, probeCalendar, probeDiscord } from './credential-probes.js';
+import { putCredential, recordCredentialOutcome, resolveCredential, validateCredentialFields } from './credentials.js';
+import { destinationFor, readRouting, webhookRouting } from './notification-webhook.js';
+import { type ProbeFound, probeCalendar, probeWebhooks } from './credential-probes.js';
 import { connectMediavine } from './mediavine.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, readPosthogAccount } from './posthog-account.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
@@ -72,13 +73,27 @@ export async function connectCredential(
   if (provider.connect?.kind !== 'key' && provider.id !== 'adsense') {
     return { ok: false, error: 'not_supported', provider: provider.id };
   }
-  const raw = input.fields;
+  let raw = input.fields;
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     return {
       ok: false,
       error: 'validation',
       issues: [{ path: 'fields', code: 'invalid', message: 'fields must be an object of name → value.' }],
     };
+  }
+  let expectedWebhook;
+  if (provider.id === 'discord' && raw.NOTIFICATION_WEBHOOKS !== undefined) {
+    const existing = await resolveCredential(env, 'discord', 'store-only');
+    const revision = existing.revision?.updatedAt ?? '';
+    const saved = webhookRouting(existing.fields);
+    const plan = typeof raw.NOTIFICATION_WEBHOOKS === 'string' && (raw.WEBHOOK_REVISION ?? '') === revision
+      && Object.keys(raw).every(key => key === 'NOTIFICATION_WEBHOOKS' || key === 'WEBHOOK_REVISION')
+      && readRouting(raw.NOTIFICATION_WEBHOOKS, saved ?? undefined);
+    if (!plan) return { ok: false, error: 'validation', issues: [{
+      path: 'NOTIFICATION_WEBHOOKS', code: 'invalid', message: 'Check webhook names and addresses. Reopen the connection if it changed.',
+    }] };
+    expectedWebhook = { connectionId: existing.connectionId, version: existing.secretVersion ?? 0 };
+    raw = { DISCORD_WEBHOOK_URL: destinationFor(plan).url, NOTIFICATION_WEBHOOKS: JSON.stringify(plan) };
   }
   // The store's own rules, BEFORE the provider is asked anything: a field the
   // schema refuses must never leave this Worker, even to its own provider.
@@ -102,7 +117,7 @@ export async function connectCredential(
   if (answer.verdict !== 'accepted') return { ok: true, verdict: answer.verdict, checkedAt, ...(answer.failure ? { failure: answer.failure } : {}) };
 
   if (provider.id !== 'mediavine') {
-    const stored = await putCredential(env, { provider: provider.id, fields });
+    const stored = await putCredential(env, { provider: provider.id, fields }, { expectedWebhook });
     if (!stored.ok) return stored;
   }
   // The verdict the provider just gave, stamped on the row it proves: the card
@@ -176,7 +191,7 @@ export async function askProvider(
       : { verdict: verdict === 'refused' ? 'refused' : 'unreachable' };
   }
   if (provider.id === 'calendar') return fromProbe(() => probeCalendar(fields, withTimeout(fetchImpl)));
-  if (provider.id === 'discord') return fromProbe(() => probeDiscord(fields, withTimeout(fetchImpl)));
+  if (provider.id === 'discord') return fromProbe(() => probeWebhooks(fields, withTimeout(fetchImpl)));
   // A provider that declares `connect` without a reader here is a catalog
   // change nobody finished; saying "no answer" keeps it from being stored.
   return { verdict: 'unreachable' };

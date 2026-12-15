@@ -13,11 +13,12 @@
 // does not, that a recurring condition is said once, and that the record only
 // ever claims a message that actually landed.
 
+
 import { env } from 'cloudflare:test';
 import { SYSTEM_NAME } from '@noticeos/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeMessage, runNotifier } from '../src/notifier.js';
-import { writeJobRuns } from '../src/job-runs.js';
+import { recordManualRun, writeJobRuns } from '../src/job-runs.js';
 import { checkBackupAlert } from '../src/backup-alerts.js';
 import { persistReport } from '../src/mediavine.js';
 import { enqueueRevenueNotifications } from '../src/revenue-notifications.js';
@@ -126,6 +127,56 @@ describe('backup alerts', () => {
     expect(discord.posts).toHaveLength(1);
   });
 
+  it('retries only the assigned channel when a backup and a different alert are due together', async () => {
+    const id = '86c1d38c-0163-4f00-9589-b3e612674ea5';
+    const operations = 'https://fluxer.example.com/api/webhooks/1/fixture';
+    await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK, NOTIFICATION_WEBHOOKS: JSON.stringify({
+      destinations: [{ id: 'default', label: 'General', format: 'discord', url: WEBHOOK },
+        { id, label: 'Operations', format: 'discord', url: operations }],
+      routes: { default: 'default', backup: id, sources: id },
+    }) } });
+    await insertFlag({ message: 'Unrelated issue' });
+    await writeJobRuns(env, { runs: [run(4, 'failed')] }, NOW);
+    const calls: [string, string][] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const message = JSON.parse(String(init?.body));
+      expect(message.allowed_mentions).toEqual({ parse: [] });
+      calls.push([String(input), message.content]);
+      return new Response(null, { status: String(input) === operations && calls.length <= 2 ? 503 : 204 });
+    };
+    for (const nowMs of [NOW, NOW, NOW + HOUR]) await runNotifier(env, { nowMs, fetchImpl });
+    expect(calls.filter(([url]) => url === WEBHOOK)).toEqual([[WEBHOOK, expect.stringContaining('Unrelated issue')]]);
+    expect(calls.filter(([url]) => url === operations)).toEqual(Array(2).fill([operations, expect.stringContaining('Ntasks changed')]));
+    expect(await notified()).toHaveLength(2);
+  });
+
+  it('resolves on a successful manual recovery and ignores later manual failures', async () => {
+    await writeJobRuns(env, { runs: [run(4, 'failed')] }, NOW);
+    expect(await open()).toHaveLength(1);
+    expect(await recordManualRun(env, { ...run(3, 'ran'), finishedAt: at(2.9) }, NOW)).toBe(true);
+    expect(await open()).toHaveLength(0);
+    expect(await recordManualRun(env, { ...run(2, 'failed'), finishedAt: at(1.9) }, NOW)).toBe(true);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW));
+    expect(await open()).toHaveLength(0);
+  });
+
+  it.each([true, false])('uses the schedule in effect at noon when it was enabled=%s', async enabled => {
+    const backup = { enabled, cron: '0 12 * * *' };
+    const schedules = { backup };
+    await seedConfigDocuments(env, { documents: { 'config/constants.json': {
+      ...constantsJson, schedules,
+    } }, actor: 'config:seed' }, NOW - 24 * HOUR);
+    await writeJobRuns(env, { runs: [run(3, 'ran')] }, NOW - 2 * HOUR);
+    const value = { backup: { ...backup, enabled: true }, pull: { enabled: false, cron: '0 8 * * *' } };
+    expect(await applyConfigOps(env, { actor: 'operator', ops: [{
+      kind: 'file-json-set', file: 'config/constants.json', pointer: '/schedules', expect: schedules, value,
+    }] }, NOW - HOUR / 2)).toMatchObject({ ok: true });
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW));
+    expect(await open()).toHaveLength(enabled ? 1 : 0);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW + 24 * HOUR));
+    expect(await open()).toHaveLength(1);
+  });
+
   it.each([true, false])('checks a missed custom schedule when enabled is %s', async enabled => {
     await seedConfigDocuments(env, { documents: { 'config/constants.json': {
       ...constantsJson, schedules: { backup: { enabled, cron: '0 12 * * *' } },
@@ -200,7 +251,12 @@ describe('first daily revenue notifications', () => {
 
   it('keeps financial reports on the primary webhook when alerts route separately', async () => {
     const alerts = 'https://alerts.example.com/api/webhooks/1/example';
-    await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK, ALERT_WEBHOOK_URL: alerts } });
+    const id = '86c1d38c-0163-4f00-9589-b3e612674ea5';
+    await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: WEBHOOK, NOTIFICATION_WEBHOOKS: JSON.stringify({
+      destinations: [{ id: 'default', label: 'General', format: 'discord', url: WEBHOOK },
+        { id, label: 'Alerts', format: 'discord', url: alerts }],
+      routes: { default: 'default', errors: id },
+    }) } });
     await enable();
     await insertFlag({ firedAt: new Date(collected - HOUR).toISOString(), message: 'Missing backup' });
     await revenue('meadow.example', '2026-09-08', [17]);
@@ -212,6 +268,27 @@ describe('first daily revenue notifications', () => {
     expect(alert?.embeds).toBeUndefined();
     expect(discord.posts.find(post => post.url === WEBHOOK)?.embeds?.[0]?.description).toContain('$17.00');
     expect(await notified()).toHaveLength(2);
+  });
+
+  it('delivers revenue details and safe plain text to Slack without Discord markup', async () => {
+    const url = 'https://hooks.slack.com/services/fixture';
+    await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: url } });
+    await enable();
+    await insertFlag({ firedAt: new Date(collected - HOUR).toISOString(), message: '<!channel> & issue' });
+    await revenue('meadow.example', '2026-09-08', [17]);
+    const posts: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      expect(String(input)).toBe(url);
+      const body = JSON.parse(String(init?.body));
+      expect(body).toMatchObject({ mrkdwn: false, unfurl_links: false });
+      expect(body.content).toBeUndefined();
+      posts.push(body.text);
+      return new Response('ok');
+    };
+    for (let i = 0; i < 2; i++) await runNotifier(env, { nowMs: collected, fetchImpl });
+    expect(posts).toEqual(expect.arrayContaining([expect.stringContaining('$17.00'), expect.stringContaining('&lt;!channel&gt; &amp; issue')]));
+    expect(posts.join(' ')).toContain(' UTC');
+    expect(posts.join(' ')).not.toMatch(/<t:|\*\*/u);
   });
 
   it('shows the traffic-based site forecast and the total for the entire portfolio', async () => {

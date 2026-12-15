@@ -38,7 +38,7 @@ const LANE_FACTS: Record<string, { usage: LaneUsage; onFailure: LaneFailureMode 
   "affiliate-amazon": { usage: { cost: "free" }, onFailure: "books-on-payment" },
   "deploy-annotations": { usage: { cost: "free", trigger: "deploy" }, onFailure: "pauses-deploy-marks" },
   "github-app": { usage: { cost: "free", trigger: "request", limit: "5k requests/hour" }, onFailure: "pauses-changes" },
-  "discord-webhooks": { usage: { cost: "free", trigger: "alert" }, onFailure: "falls-back-to-email" },
+  "discord-webhooks": { usage: { cost: "free", trigger: "alert" }, onFailure: "retries-delivery" },
 };
 
 /** A lane the file adds before this table knows it claims nothing. */

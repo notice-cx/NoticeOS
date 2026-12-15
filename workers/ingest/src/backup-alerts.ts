@@ -15,6 +15,26 @@ const COPIES = new Map([
 // Allow the export and worker their normal time limits before inferring a miss.
 const GRACE_MS = 15 * 60_000;
 
+/** The first schedule edit after a tick contains the schedule that applied
+ * then. Later edits to other jobs must not hide a genuine missed backup. */
+async function wasDue(tx: Transaction, due: Date): Promise<boolean> {
+  const [edit] = await tx.query<{ kind: string; previous: string | null }>(
+    `SELECT op->>'kind' AS kind, (op->'expect')::text AS previous
+       FROM noticeos.config_changes
+       CROSS JOIN LATERAL jsonb_array_elements(ops) WITH ORDINALITY AS edits(op, position)
+      WHERE document_key = 'constants' AND changed_at > $1::timestamptz
+        AND (op->>'pointer' = '/schedules' OR op->>'kind' = 'document-seed')
+      ORDER BY version_after, position LIMIT 1`, [due.toISOString()]);
+  if (!edit) return true;
+  // Replacing the whole document leaves no trustworthy previous schedule.
+  if (edit.kind === 'document-seed') return false;
+  const previous = edit.kind === 'file-json-insert' ? {} : JSON.parse(edit.previous ?? 'null');
+  if (schedulesRefusal(previous)) return false;
+  const schedule = scheduleFor(manualScheduledJob('backup')!, previous);
+  return schedule.enabled && new Cron(schedule.cron, { timezone: scheduleTimezone(schedule), paused: true })
+    .previousRuns(1, new Date(due.getTime() + 1))[0]?.getTime() === due.getTime();
+}
+
 /** Re-read the ledger under the condition lock. The runner replays batches on
  * restart, and an older failure must never reopen a recovered incident. */
 export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<void> {
@@ -31,7 +51,7 @@ export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<
     last_good: string | null; failed_at: string | null; detail: string | null; oldest: string | null;
   }>(`WITH backups AS (
         SELECT started_at, outcome, detail FROM noticeos.job_runs
-        WHERE job = 'backup' AND detail IS DISTINCT FROM $1
+        WHERE job = 'backup' AND (outcome = 'ran' OR detail IS DISTINCT FROM $1)
       )
       SELECT (SELECT max(started_at) FROM backups WHERE outcome = 'ran') AS last_good,
         (SELECT min(started_at) FROM noticeos.job_runs) AS oldest,
@@ -51,7 +71,7 @@ export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<
     : undefined;
   // Do not infer a missed run before there is evidence the scheduler existed.
   const missed = due && due.getTime() > last && state.oldest && Date.parse(javascriptInstant(state.oldest)) < due.getTime()
-    ? due.toISOString() : null;
+    && await wasDue(tx, due) ? due.toISOString() : null;
   // A schedule edit can remove a missed tick from the calculation. Only a
   // successful run after that incident can resolve it. A replay can also
   // contain a recovery and the next failure together.

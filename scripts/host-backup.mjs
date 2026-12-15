@@ -14,7 +14,7 @@ import { dumpPostgres, POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
 import { parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
 import { backupAsset, validateAssetBackups } from './asset-backup.mjs';
 import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1FileStem, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
-import { backupDate, backupReportComplete, retainedBackupDates, validateBackupRetention } from './backup-retention.mjs';
+import { backupDate, backupReportComplete, isBackupRetry, retainedBackupDates, validateBackupRetention } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-backup-profile.mjs';
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
@@ -421,8 +421,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     // Partial retries are separate snapshots. They age with the daily copies
     // but cannot use a daily or weekly slot, or evict a complete set.
     const retries = entries.filter(entry => entry.isDirectory()
-      && /^\d{4}-\d{2}-\d{2}-incomplete-[a-f0-9-]{36}$/.test(entry.name)
-      && backupDate(entry.name.slice(0, 10)) !== null && entry.name.slice(0, 10) <= day);
+      && isBackupRetry(entry.name) && entry.name.slice(0, 10) <= day);
     for (const { name } of retries) {
       if (await setComplete(path.join(base, name)) === false) dates.push(name);
     }

@@ -21,7 +21,7 @@ import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
 import { runNotifier } from './notifier.js';
 import { resolveCredential } from './credentials.js';
-import { DISCORD_WEBHOOK_FIELD } from './discord-webhook.js';
+import { destinationFor, webhookRouting } from './notification-webhook.js';
 import { runWatchWindows } from './watch-windows.js';
 import { laneDeclined, type LaneRegister } from './lane-mapping.js';
 import { runBingSignals } from './bing-signals.js';
@@ -189,9 +189,9 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         if (!approved) return denied();
         const destination = async () => {
           const current = await resolveCredential(env, 'discord', 'store-only');
-          const url = current.fields[DISCORD_WEBHOOK_FIELD];
-          if (current.source !== 'store' || !url) return null;
-          const target = new URL(url);
+          const saved = webhookRouting(current.fields);
+          if (current.source !== 'store' || !saved) return null;
+          const target = new URL(destinationFor(saved, 'revenue').url);
           return revenueWebhookId(target) === approved.webhookId ? target.href : null;
         };
         if (!await destination()) return denied();

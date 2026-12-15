@@ -448,7 +448,8 @@ export function ProviderCard({
               ) : (
                 <>
                   {provider.test.cost === "side-effect" ? <Send className="size-3.5" aria-hidden /> : null}
-                  {TEST_BUTTON[provider.test.cost].label}
+                  {provider.test.cost === "side-effect" && (credential.webhookRouting?.destinations.length ?? 0) > 1
+                    ? "Send test messages to all webhooks" : TEST_BUTTON[provider.test.cost].label}
                 </>
               )}
             </Button>

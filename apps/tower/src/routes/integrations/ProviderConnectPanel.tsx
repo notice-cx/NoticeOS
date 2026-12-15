@@ -113,6 +113,8 @@ export function ProviderConnectPanel({ status, opened, asset, googleSetup = fals
     <ConnectPanel
       key={`${provider.id}:${reconnecting}`}
       provider={connectProvider}
+      webhookRouting={credential.webhookRouting}
+      webhookRevision={credential.updatedAt}
       canConnect={canConnect}
       blocked={blockers && blockers.length > 0 ? <ConnectBlockers blockers={blockers} /> : undefined}
       opened={reconnecting ? "form" : opened}
