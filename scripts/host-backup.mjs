@@ -212,6 +212,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   const day = startedAt.slice(0, 10);
   const root = path.join(repoRoot, '.local', 'backups');
   let folder = day;
+  let offsiteFolder = day;
   let destination = path.join(root, folder);
   const r2Root = path.join(repoRoot, '.wrangler/state/v3/r2');
   const containerMode = transport === 'container';
@@ -379,12 +380,22 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     }
   }
 
-  async function replaceDirectory(source, target) {
+  async function publishDirectory(source, base, name) {
+    await recoverPrevious(base);
+    if (!storesComplete()) {
+      // A retry may contain different or newer items. The sync folder can
+      // still have a complete set even after the local copy was moved.
+      if (await exists(path.join(base, name))) name = `${day}-incomplete-${randomUUID()}`;
+      const target = path.join(base, name);
+      await io.rename(source, target);
+      temporary.delete(source);
+      return target;
+    }
+    const target = path.join(base, name);
     // Two renames with rollback, not an atomic directory exchange. Keep the
     // previous set until the new tree is ready; never merge same-day contents.
     // A deterministic recovery path survives an abrupt process exit. It is
     // never in `temporary`, so cleanup cannot delete the only previous copy.
-    await recoverPrevious(path.dirname(target));
     await assertAnalyticalHistoryReplacement(target, source, { io });
     const previous = path.join(path.dirname(target), `.backup-previous-${path.basename(target)}`);
     let movedPrevious = false;
@@ -407,6 +418,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     }
     temporary.delete(source);
     if (movedPrevious) await io.rm(previous, { recursive: true, force: true });
+    return target;
   }
 
   async function exists(directory) {
@@ -630,20 +642,16 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         }, null, 2) + '\n');
       });
       if (cleanOutputs && stages.instructions.status === 'completed' && (storesComplete() || hasCopies())) {
-        await attempt('publication', async result => {
-          if (!storesComplete() && await exists(destination)) {
-            if (await setComplete(destination) !== false) { result.status = 'blocked'; return; }
-            // Another attempt can have a different subset. Never merge them.
-            folder = `${day}-incomplete-${randomUUID()}`;
-            destination = path.join(root, folder);
-          }
+        await attempt('publication', async () => {
           if (containerMode) await ownContainerBackup(working, worker);
-          await replaceDirectory(working, destination);
+          destination = await publishDirectory(working, root, day);
+          folder = path.basename(destination);
+          offsiteFolder = folder;
           published = true;
         });
       }
       if (offsiteBackupDir && published) {
-        await attempt('offsite', async result => {
+        await attempt('offsite', async () => {
           await assertOffsiteBackupDestination({ repoRoot, directory: offsiteBackupDir, transport, env: adapters.env ?? process.env }, { fs: io });
           // The existing synchronization parent must exist. Never fabricate a
           // local replacement for an unavailable sync mount.
@@ -656,10 +664,6 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             await io.chown(offsiteBackupDir, worker.operatorUid, worker.operatorGid);
           }
           await recoverPrevious(offsiteBackupDir);
-          if (!storesComplete() && await exists(path.join(offsiteBackupDir, folder))) {
-            result.status = 'blocked';
-            return;
-          }
           const offsiteWorking = await freshDirectory(offsiteBackupDir);
           if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit: [RECOVERY_DIR] });
           else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => source !== path.join(destination, RECOVERY_DIR) });
@@ -671,7 +675,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             if (JSON.stringify(JSON.parse(receipt)) !== JSON.stringify(custody)) throw new Error('The copied database receipt differs from its export.');
           }
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
-          await replaceDirectory(offsiteWorking, path.join(offsiteBackupDir, folder));
+          offsiteFolder = path.basename(await publishDirectory(offsiteWorking, offsiteBackupDir, folder));
         });
       }
     }
@@ -706,7 +710,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     context: containerMode ? 'backup-worker' : 'host',
     locations: {
       local: { path: published ? hostFolder ? path.join(hostFolder, 'state/.local/backups', folder) : destination : null, context: hostFolder || !containerMode ? 'host' : 'backup-worker' },
-      offsite: { path: offsiteBackupDir ? path.join(hostOffsite ?? offsiteBackupDir, ...(hostOffsite ? ['backups', folder] : [folder])) : null, context: hostOffsite || !containerMode ? 'host' : 'backup-worker' },
+      offsite: { path: offsiteBackupDir ? path.join(hostOffsite ?? offsiteBackupDir, ...(hostOffsite ? ['backups', offsiteFolder] : [offsiteFolder])) : null, context: hostOffsite || !containerMode ? 'host' : 'backup-worker' },
     },
     stages: Object.fromEntries(Object.entries(stages).map(([key, result]) => [key, { label: LABELS[key], ...result }])),
   };

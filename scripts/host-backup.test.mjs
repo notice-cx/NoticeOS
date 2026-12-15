@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { runBackup, backupRunOutcome, hostBackupFile, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
+import { isBackupRetry } from './backup-retention.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
 import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
 import { jobRunPostBody } from './job-runs.mjs';
@@ -215,11 +216,18 @@ test('a failed native target still attempts the rest and preserves both prior co
   await previousSets(f, ['2026-07-01']); native.control.exports = []; native.control.failure = native.selection.targets[1].databaseId;
   const result = await f.run({ cloudflareD1: native.client });
   assert.equal(result.ok, false); assert.equal(result.stages.assets.expected, 3); assert.equal(result.stages.assets.copied, 2);
-  assert.equal(result.stages.publication.status, 'blocked'); assert.equal(result.stages.retention.status, 'blocked');
+  assert.equal(result.stages.publication.status, 'completed'); assert.equal(result.stages.retention.status, 'blocked');
+  assert.equal(result.stages.offsite.status, 'completed');
+  const retry = path.basename(result.backupSet.path);
+  assert.ok(isBackupRetry(retry));
   assert.equal(native.control.exports.length, 3);
   for (const base of [f.backupRoot, f.offsite]) {
     assert.deepEqual(await fs.readFile(path.join(base, DAY, 'backup.json')), before);
     assert.ok((await fs.readdir(base)).includes('2026-07-01'));
+    const manifest = JSON.parse(await fs.readFile(path.join(base, retry, 'backup.json')));
+    assert.equal(manifest.complete, false);
+    assert.deepEqual(manifest.failed, ['assets']);
+    assert.equal(manifest.cloudflareD1.length, 2);
   }
 });
 test('a changed native selection refuses complete-set publication and leaves the prior backup intact', async t => {
@@ -228,7 +236,9 @@ test('a changed native selection refuses complete-set publication and leaves the
   const before = await fs.readFile(path.join(f.destination, 'backup.json')); native.control.changed = true; native.control.inventoryCalls = 0;
   const result = await f.run({ cloudflareD1: native.client });
   assert.equal(result.stages.assets.status, 'failed'); assert.equal(result.stages.assets.copied, 3);
-  assert.equal(result.stages.publication.status, 'blocked'); assert.deepEqual(await fs.readFile(path.join(f.destination, 'backup.json')), before);
+  assert.equal(result.backupSet.complete, false);
+  assert.ok(isBackupRetry(path.basename(result.backupSet.path)));
+  assert.deepEqual(await fs.readFile(path.join(f.destination, 'backup.json')), before);
 });
 test('native and legacy coverage of the same asset is refused before either exporter runs', async t => {
   const f = await fixture(t), native = nativeFixture(['example.com']); await assetFixture(f);
@@ -255,8 +265,9 @@ for (const initial of ['disconnected', 'empty']) test(`a native selection added 
     } });
   assert.equal(result.stages.assets.status, 'failed');
   assert.equal(result.stages.assets.copied, 1);
-  assert.equal(result.stages.publication.status, 'blocked');
-  assert.equal(result.stages.offsite.status, 'blocked');
+  assert.equal(result.stages.publication.status, 'completed');
+  assert.equal(result.backupSet.complete, false);
+  assert.equal(result.stages.offsite.status, 'completed');
   assert.equal(result.stages.retention.status, 'blocked');
   assert.equal(native.control.exports.length, 0);
   for (const base of [f.backupRoot, f.offsite]) {
@@ -294,12 +305,15 @@ test('a failed run keeps a private report of every stage beside the dated sets a
   assert.equal(result.ok, false);
   const saved = JSON.parse(await fs.readFile(report, 'utf8'));
   assert.equal(saved.format, 'noticeos-backup-report-v1');
-  assert.equal(saved.ok, false); assert.equal(saved.startedAt, result.startedAt); assert.equal(saved.backupSet.path, null);
+  assert.equal(saved.ok, false); assert.equal(saved.startedAt, result.startedAt); assert.equal(saved.backupSet.path, result.backupSet.path);
+  assert.ok(isBackupRetry(path.basename(saved.backupSet.path)));
   assert.equal(saved.stages.assets.label, 'Asset databases'); assert.equal(saved.stages.assets.status, 'failed');
   assert.equal(saved.stages.assets.copied, 2); assert.equal(saved.stages.assets.expected, 3);
   assert.equal(saved.stages.assets.errors[0].item, native.selection.targets[1].databaseId);
   assert.match(saved.stages.assets.errors[0].detail, /Cloudflare D1 backup unavailable/u);
-  assert.equal(saved.stages.publication.status, 'blocked');
+  assert.equal(saved.stages.publication.status, 'completed');
+  await absent(path.join(saved.backupSet.path, 'backup-report.json'));
+  await absent(path.join(saved.locations.offsite.path, 'backup-report.json'));
   assert.equal((await fs.stat(report)).mode & 0o777, 0o600);
   assert.deepEqual(await fs.readFile(path.join(f.destination, 'backup.json')), before);
   for (const folder of [f.backupRoot, f.destination, path.join(f.offsite, DAY), f.offsite]) await absent(path.join(folder, 'backup-report.json'));
@@ -378,7 +392,7 @@ test('the shared pipeline publishes restorable held tables in local and offsite 
   }
 });
 
-for (const failure of ['missing', 'unsafe', 'damaged', 'incomplete']) test(`${failure} configured history blocks publication and preserves the prior good set`, async t => {
+for (const failure of ['missing', 'unsafe', 'damaged', 'incomplete']) test(`${failure} configured history is excluded from a retry and preserves the prior good set`, async t => {
   const f = await fixture(t);
   const { history, setting } = await historyFixture(f);
   assert.equal((await f.run()).ok, true);
@@ -390,7 +404,8 @@ for (const failure of ['missing', 'unsafe', 'damaged', 'incomplete']) test(`${fa
   const result = await f.run();
   assert.equal(result.ok, false);
   assert.equal(result.stages.history.status, 'failed');
-  assert.equal(result.stages.publication.status, 'blocked');
+  assert.equal(result.stages.publication.status, 'completed');
+  await absent(path.join(result.backupSet.path, 'history'));
   assert.equal(result.stages.retention.status, 'blocked');
   assert.equal(result.backupSet.complete, false);
   assert.equal(backupRunOutcome(result).outcome, 'failed');
@@ -1137,7 +1152,10 @@ test('a failed same-day rerun retains both completed sets and cannot prune the l
   await fs.rm(f.r2, { recursive: true });
   const result = await f.run();
   assert.equal(result.ok, false);
-  assert.deepEqual(result.backupSet, { path: null, complete: false });
+  assert.equal(result.backupSet.complete, false);
+  assert.ok(isBackupRetry(path.basename(result.backupSet.path)));
+  await fs.access(path.join(result.backupSet.path, 'noticeos-database.dump'));
+  await absent(path.join(result.backupSet.path, 'report-files.tar.gz'));
   assert.equal(result.stages.retention.status, 'blocked');
   assert.equal(await fs.readFile(path.join(f.destination, 'previous'), 'utf8'), 'last completed set');
   for (const base of [f.destination, path.join(f.offsite, DAY)]) {
@@ -1166,8 +1184,13 @@ test('an incomplete rerun preserves a complete offsite copy even when the local 
   const result = await f.run();
   assert.equal(result.ok, false);
   assert.equal(result.backupSet.complete, false);
-  assert.equal(result.stages.offsite.status, 'blocked');
+  assert.equal(result.stages.offsite.status, 'completed');
   assert.equal(result.stages.retention.status, 'blocked');
+  const { locations } = JSON.parse(await fs.readFile(path.join(f.repoRoot, '.local/backup-report.json')));
+  assert.equal(locations.local.path, f.destination);
+  assert.equal(path.dirname(locations.offsite.path), f.offsite);
+  assert.ok(isBackupRetry(path.basename(locations.offsite.path)));
+  await fs.access(path.join(locations.offsite.path, 'noticeos-database.dump'));
   assert.match(await fs.readFile(path.join(f.offsite, DAY, 'RESTORE.md'), 'utf8'), /R2: completed/);
 });
 
@@ -1484,7 +1507,8 @@ test('invalid or missing Postgres declarations refuse before Docker contact and 
     assert.equal(result.stages.postgres.status, 'failed');
     assert.equal(f.calls.slice(previousCalls).some((call) => call.binary === 'docker'), false);
     assert.equal(result.detail.includes('SEKRIT-profile'), false);
-    assert.equal(result.backupSet.path, null);
+    assert.ok(isBackupRetry(path.basename(result.backupSet.path)));
+    await absent(path.join(result.backupSet.path, 'noticeos-database.dump'));
     assert.deepEqual(await fs.readFile(path.join(f.destination, 'noticeos-database.dump')), before);
   }
 });
@@ -1573,7 +1597,7 @@ test('a process killed between publication renames retains the good set and the 
   f.control.fail = ({ binary }) => binary === 'docker';
   const failed = await f.run();
   assert.equal(failed.ok, false);
-  assert.equal(failed.backupSet.path, null);
+  assert.ok(isBackupRetry(path.basename(failed.backupSet.path)));
   assert.deepEqual(await fs.readFile(path.join(f.destination, 'RESTORE.md')), before);
   await absent(recovery);
 });
