@@ -70,12 +70,15 @@ looks like an exception.
 ## CI and local verification
 
 CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs one of
-two `lane`s, chosen by `scripts/ci-scope.mjs`; every suite job (excluding
+two `lane`s, chosen by `scripts/ci-scope.mjs`. Pull requests default to the
+full suite. They use the reduced suite only when GitHub's active rules for
+the base branch require both a merge queue and the `build` check. If the
+lookup fails, the full suite runs. Every suite job (excluding
 `scope` and the verdict `build` job) starts with `pnpm install --frozen-lockfile`
 and installs only what its suites start (PostgreSQL 18, Chromium in the browser
 jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
 
-- **`pr` `lane`**, on every pull request: the Tower's typecheck and unit tests;
+- **`pr` `lane`**, only on those queue-protected pull requests: the Tower's typecheck and unit tests;
   the other workspaces'; `pnpm test:scripts`; and `pnpm -r build`, the journey
   harness and the browser journeys tagged `@pull-request`, on desktop and
   phone. A job runs only when a changed file reaches its code: a folder it
@@ -86,7 +89,7 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
   every `pr`-`lane` job; a PR that changes only documentation no runtime suite
   reads (`docs/` and root Markdown) runs the root suite alone. A newer push to
   a PR cancels that PR's running CI.
-- **`full` `lane`**, in the merge queue, on a push to `main`, nightly and when
+- **`full` `lane`**, on other pull requests, in the merge queue, on a push to `main`, nightly and when
   started by hand (`gh workflow run ci.yml --ref <branch>`): the same suites,
   every browser journey split test by test across three shards, the journey
   harness, the journeys tagged `@dev-server` (they need Vite's dev server), and
@@ -102,10 +105,10 @@ Isolated browser journeys (`smoke` and `browser`) run against the built Tower
 the Tower's typecheck on its own and its unit tests on two, the smoke journeys
 on two, the root suite on three, the demo's Ntasks suites on two, and the
 dev-server journeys on one. The `build` job is the required verdict in both
-`lane`s; it fails when a job the scope needed did not pass. Until the merge queue
-is on for `main`, a change that breaks only a `full`-`lane` test fails on `main`
-after it merges; start the `full` `lane` manually on a PR that changes what those
-tests cover. The `docs` workflow builds the asset whenever `docs/` changes and a
+`lane`s. It fails when a job the scope needed did not pass. Changes to the
+image release workflow or its scripts and the nightly run also test publication
+of two synthetic platform images to a temporary local registry.
+The `docs` workflow builds the asset whenever `docs/` changes and a
 push to `main` publishes it. Once CI passes on a push to `main`, the
 `Release image` workflow publishes that commit as the app image `os:setup` and
 `os:update` fetch (`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).

@@ -20,10 +20,11 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Two lanes (scripts/ci-scope.mjs). A pull request runs the PR lane: the
+# Only pull requests protected by a required merge queue and build check
+# use the reduced PR lane (scripts/ci-scope.mjs). It includes the
 # Tower's typecheck and unit suite, the other workspaces' (ingest, contract,
 # mediavine, postgres), the root script suite, and the build with the browser
-# smoke journeys and the journey harness. The merge queue, a push to main, the
+# smoke journeys and the journey harness. Other PRs, the merge queue, a push to main, the
 # nightly run and a run started by hand run the full lane: those suites, every
 # browser journey in three shards, the harness with the dev-server journeys, and
 # the public demo's suites against its own Ntasks. Each gate runs once per
@@ -33,7 +34,8 @@ concurrency:
 # stuck on a package mirror once held a runner for six hours.
 jobs:
   # Which jobs this run needs, as JSON by job name. The full lane needs every
-  # job; a pull request needs the PR-lane jobs its changed files reach, and
+  # suite except the redundant smoke subset. A PR protected by the queue
+  # needs the PR-lane jobs its changed files reach, and
   # for documentation alone the root script suite (issue #4). The root script suite reads every
   # tracked Markdown file, so it runs in every lane. A push to main whose
   # commit passed the full lane in the merge queue needs no job.
@@ -126,6 +128,8 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -138,6 +142,13 @@ jobs:
           NOTICEOS_REQUIRE_POSTGRES: '1'
           # Node's test runner takes this shard's share of the files.
           NODE_OPTIONS: --test-shard=${{ matrix.shard }}/3
+      # Catch incompatible runner updates nightly and verify release changes before merge.
+      - name: Check image publication on a disposable local registry
+        if: matrix.shard == 1
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-image.yml 'scripts/ci-*release-image.sh'; then
+            bash scripts/ci-test-release-image.sh
+          fi
 
   # The PR lane's browser check: the build, the journey harness, and the
   # journeys tagged @pull-request on desktop and phone

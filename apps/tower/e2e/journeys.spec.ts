@@ -1180,16 +1180,20 @@ test.describe(() => {
           projectedOffset: Math.hypot(projected.x + projected.width / 2 - plot.x - plot.width / 2, projected.y + projected.height / 2 - plot.y - plot.height / 2),
           actual: readings("current"), forecast: readings("forecast"), reference: Boolean(section.querySelector("[data-metric-previous-total]")), actualLine: Boolean(section.querySelector("[data-chart-line='solid']")) };
       });
-      expect(found).toMatchObject({ height: 324, reference: true, actualLine: false });
+      expect(found).toMatchObject({ reference: true, actualLine: false });
       expect(found.yesterdayGap).toBeGreaterThanOrEqual(0);
       expect(found.yesterdayGap).toBeLessThan(24);
       expect(found.projectedOffset).toBeLessThanOrEqual(5);
       if (size[0] === 1920) {
+        expect(found.height).toBe(324);
         expect(found.stacked).toBe(false);
         expect(found.overlap / found.factsWidth).toBeGreaterThan(.6);
         expect(found.chartWidth / (found.chartWidth + found.factsWidth - found.overlap)).toBeGreaterThan(.8);
         expect(found.actual[0]!.bottom - found.iconBottom).toBeGreaterThan(32);
       } else {
+        // The scrolling layout grows to fit the facts above the plot.
+        expect(found.height).toBeGreaterThanOrEqual(324);
+        await expect(revenue).toBeInViewport({ ratio: 1 });
         expect(found.stacked).toBe(true);
         expect(found.movementTop - found.iconBottom).toBeGreaterThanOrEqual(4);
       }
@@ -1443,6 +1447,7 @@ test.describe(() => {
         await openWall(page, [width, height]);
         // Every site's live users landed: the heights are the finished Wall's.
         const region = page.locator("[data-wall-sites]");
+        await expect(page.locator("#boot-splash")).toHaveCount(0);
         await expect(region.locator('[data-site-row] [data-live]:not([data-live="none"])')).toHaveCount(wallFixtureRealtime(20, variant).assets.length);
         await expect(page.locator("[data-wall-loop], [data-wall-timeline]")).toHaveCount(0);
         await expect(page.locator("[data-wall-work]")).toBeVisible();
@@ -1461,11 +1466,17 @@ test.describe(() => {
         expect(measured.ink, `${variant}: painting outside its own box`).toEqual([]);
         expect(measured.clipped, `${variant}: text cut off`).toEqual([]);
         await expect(region.locator("[data-site-row]")).toHaveCount(sites.length);
-        const tiles = await region.locator("[data-site-row] .wall-metric").evaluateAll(elements => elements.map(element => {
-          const scale = (element as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
-          return element.getBoundingClientRect().height / scale;
-        }));
-        for (const tileHeight of tiles) expect(tileHeight, `${variant}: consistent metric height at ${width}`).toBeCloseTo(width >= 1280 ? 132 : 156, 0);
+        const rows = await region.locator("[data-site-row]").evaluateAll(rows => rows.map(row =>
+          [...row.querySelectorAll(".wall-metric")].map(element => {
+            const scale = (element as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+            return element.getBoundingClientRect().height / scale;
+          })));
+        for (const tiles of rows) {
+          expect(tiles.length).toBeGreaterThan(0);
+          // Each phone grid sizes its rows to its tallest tile, above the 156px floor.
+          if (width === 390) expect(Math.min(...tiles)).toBeGreaterThanOrEqual(156);
+          for (const tileHeight of tiles) expect(tileHeight, `${variant}: consistent metric height at ${width}`).toBeCloseTo(width === 390 ? tiles[0]! : 132, 0);
+        }
         const list = region.locator(".wall-portfolio-list");
         if (width > height && sites.length > 3) {
           await expect(list).toHaveCSS("overflow-y", "auto");

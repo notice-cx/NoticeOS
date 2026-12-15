@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // Which CI jobs a run needs.
 //
-// docs/reference/agent-workflow.md, CI and local verification. A pull request runs the PR lane: the typechecks, the
+// A pull request runs the reduced PR lane only when its base branch
+// requires the merge queue and the build check: the typechecks, the
 // unit suites, the root script suite and the browser smoke journeys (those
-// tagged @pull-request, apps/tower/e2e/fixtures.ts). The merge queue, a push
+// tagged @pull-request, apps/tower/e2e/fixtures.ts). Other PRs, the queue, a push
 // to main, the nightly run and a run started by hand run the full lane: every
-// job, every journey, the dev-server journeys and the demo's Ntasks suites. So
-// every test still runs before a change is released, and before it lands once
-// the merge queue is on.
+// job, every journey, the dev-server journeys and the demo's Ntasks suites.
 //
 // In the PR lane a job runs only when the change can reach it: a file in a
 // folder the job's code lives in, or a scripts/ module that code imports or
@@ -58,9 +57,26 @@ export function needsRuntime(files) {
 /** No job: a push whose commit passed the full lane in the merge queue. */
 export const NONE = Object.freeze(Object.fromEntries(JOBS.map((job) => [job, false])));
 
-/** The lane an event runs: pull requests the PR lane, everything else the full lane. */
-export function laneOf(event) {
-  return event === 'pull_request' ? 'pr' : 'full';
+/** Only active rules for the target branch can justify deferring suites
+ * to the queue. On missing evidence, spend the extra runner time. */
+export async function laneOf(env, request = fetch) {
+  const { GITHUB_EVENT_NAME: event, GITHUB_TOKEN: token, GITHUB_BASE_REF: base, GITHUB_REPOSITORY: repository } = env;
+  if (event !== 'pull_request' || !token || !base || !repository) return 'full';
+  const api = env.GITHUB_API_URL ?? 'https://api.github.com';
+  try {
+    const response = await request(`${api}/repos/${repository}/rules/branches/${encodeURIComponent(base)}?per_page=100`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return 'full';
+    const rules = await response.json();
+    const queue = rules.some(rule => rule.type === 'merge_queue');
+    const build = rules.some(rule => rule.type === 'required_status_checks'
+      && rule.parameters?.required_status_checks?.some(check => check.context === 'build'));
+    return queue && build ? 'pr' : 'full';
+  } catch {
+    return 'full';
+  }
 }
 
 /** The PR-lane jobs a change can skip, each with the folders its code lives
@@ -98,11 +114,11 @@ const REACHES = [
 const KNOWN = ['apps/tower/', 'workers/', 'packages/', 'scripts/', 'deploy/', 'db/', '.githooks/', '.github/'];
 
 /** Which jobs a run needs, by job name. `files` is what a pull request
- * changes; other events ignore it. `reaches(job)` is the set of files the
+ * changes; only the reduced lane reads it. `reaches(job)` is the set of files the
  * job's code imports or names (scopeGraph). `manifest` is the root
  * package.json's changed top-level fields and scripts, when it changed. */
-export function neededJobs(event, files = [], reaches = scopeGraph(), manifest = null) {
-  if (laneOf(event) === 'full') return Object.fromEntries(JOBS.map((job) => [job, job !== 'smoke']));
+export function neededJobs(lane, files = [], reaches = scopeGraph(), manifest = null) {
+  if (lane !== 'pr') return Object.fromEntries(JOBS.map((job) => [job, job !== 'smoke']));
   const runtime = files.filter((file) => !unreadByRuntime(file));
   const pr = { scripts: true, browser: false, 'flow-gate': false, 'demo-ntasks': false };
   for (const job of SCOPED) pr[job] = files.length === 0;
@@ -239,11 +255,11 @@ export async function queuedRun(env, request = fetch) {
 export async function main(env = process.env, cwd = process.cwd(), request = fetch) {
   const event = env.GITHUB_EVENT_NAME ?? 'local';
   const queued = await queuedRun(env, request);
-  const lane = queued ? 'queued' : laneOf(event);
+  const lane = queued ? 'queued' : await laneOf(env, request);
   const files = lane === 'pr' ? pullRequestFiles(cwd) : [];
-  const needed = queued ? NONE : neededJobs(event, files, scopeGraph(cwd), files.includes('package.json') ? manifestChange(cwd) : null);
+  const needed = queued ? NONE : neededJobs(lane, files, scopeGraph(cwd), files.includes('package.json') ? manifestChange(cwd) : null);
   const reason = queued ? `this commit passed the full lane in the merge queue (${queued})`
-    : lane === 'full' ? `a ${event} run runs the full lane`
+    : lane === 'full' ? (event === 'pull_request' ? 'required queue and build check unconfirmed' : event)
     : needsRuntime(files) ? `${files.filter((file) => !unreadByRuntime(file)).length} of ${files.length} changed file(s) are read by a runtime suite`
     : `all ${files.length} changed file(s) are documentation no runtime suite reads`;
   const runs = JOBS.filter((job) => needed[job]);
