@@ -30,6 +30,8 @@ COPY --from=ntasks /opt/ntasks/workers/api/migrations /opt/ntasks/workers/api/mi
 COPY --from=ntasks /opt/ntasks/workers/api/src/store/migrations /opt/ntasks/workers/api/src/store/migrations
 WORKDIR /opt/noticeos
 COPY . .
+# Keep dependencies accessible to the runtime user outside /root.
+ENV PNPM_CONFIG_VIRTUAL_STORE_TYPE=project
 RUN node --input-type=module -e 'import fs from "node:fs"; const commit=process.argv[1]; if(!/^[a-f0-9]{40}$/.test(commit))process.exit(1); fs.writeFileSync("/opt/noticeos/source-commit",commit+"\n");' "$NOTICEOS_SOURCE_COMMIT"
 RUN pnpm install --frozen-lockfile --ignore-scripts --no-runtime \
     && node scripts/hosted-demo-build.mjs --out /opt/noticeos/demo-artifacts \
