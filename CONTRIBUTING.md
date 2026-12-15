@@ -123,16 +123,17 @@ NOTICEOS_REQUIRE_POSTGRES=1 node --import ./scripts/script-tests-setup.mjs --tes
 Keep the root suite's `--import` preload when running one script test. A
 recursive workspace test does not run `scripts/*.test.mjs`.
 
-A pull request's CI runs the PR lane (`.github/workflows/ci.yml`,
-`scripts/ci-scope.mjs`): the Tower's typecheck and unit tests; the other
-workspaces'; the root script suite; and the build with the journey harness
-and the browser journeys tagged `@pull-request`. The merge queue, a push to
-`main`, a nightly run and a run started by hand run the full lane: those
-suites, every browser journey in three shards, the dev-server journeys, and the
-public demo's suites against its own Ntasks. A pull request runs only the PR-lane
-jobs its changed files reach. The `build` job is the required check in both
-lanes. A newer push to a pull request cancels the run it replaces. A
-pull request that changes only documentation runs only the root script suite.
+Pull requests run the full CI suite by default. This includes typechecks,
+unit tests, the root script suite, builds, every browser journey, the journey
+harness and the demo tests with their own Ntasks. The required `build` check
+combines the results. A new push to a pull request cancels its previous run.
+
+Only when GitHub confirms the target branch requires both the merge queue
+and `build` does CI select jobs by changed paths and use the `@pull-request`
+browser subset. In that case the full suite runs in the queue before merge.
+A push to `main` repeats the suite unless that exact commit passed in the
+queue. Nightly and manual runs always run the full suite.
+
 Release acceptance still requires passing CI:
 
 ```sh

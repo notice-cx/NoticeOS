@@ -57,9 +57,7 @@ jobs:
         run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
       - env:
           REPOSITORY: ${{ steps.repository.outputs.name }}
-        run: |
-          docker tag "noticeos-local:$COMMIT" "$REPOSITORY:$COMMIT-${{ matrix.arch }}"
-          docker push "$REPOSITORY:$COMMIT-${{ matrix.arch }}"
+        run: bash scripts/ci-release-image.sh platform "noticeos-local:$COMMIT" ${{ matrix.arch }}
 
   publish:
     needs: build
@@ -89,10 +87,7 @@ jobs:
       - id: index
         env:
           REPOSITORY: ${{ steps.repository.outputs.name }}
-        run: |
-          docker buildx imagetools create --tag "$REPOSITORY:$COMMIT" --tag "$REPOSITORY:main" \
-            --annotation "index:org.opencontainers.image.revision=$COMMIT" "$REPOSITORY:$COMMIT-amd64" "$REPOSITORY:$COMMIT-arm64"
-          echo "digest=$(docker buildx imagetools inspect "$REPOSITORY:$COMMIT" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-release-image.sh index
       - uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.repository.outputs.name }}
@@ -137,7 +132,7 @@ jobs:
           REPOSITORY: ${{ steps.repository.outputs.name }}-codebase-report
         run: |
           docker build --platform ${{ matrix.platform }} --label "org.opencontainers.image.revision=$COMMIT" --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" --tag "$REPOSITORY:$COMMIT-${{ matrix.arch }}" deploy/codebase-report
-          docker push "$REPOSITORY:$COMMIT-${{ matrix.arch }}"
+          bash scripts/ci-release-image.sh platform "$REPOSITORY:$COMMIT-${{ matrix.arch }}" ${{ matrix.arch }}
 
   codebase-report-publish:
     needs: codebase-report-build
@@ -165,10 +160,7 @@ jobs:
       - id: index
         env:
           REPOSITORY: ${{ steps.repository.outputs.name }}-codebase-report
-        run: |
-          docker buildx imagetools create --tag "$REPOSITORY:$COMMIT" --tag "$REPOSITORY:main" \
-            --annotation "index:org.opencontainers.image.revision=$COMMIT" "$REPOSITORY:$COMMIT-amd64" "$REPOSITORY:$COMMIT-arm64"
-          echo "digest=$(docker buildx imagetools inspect "$REPOSITORY:$COMMIT" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-release-image.sh index
       - uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.repository.outputs.name }}-codebase-report

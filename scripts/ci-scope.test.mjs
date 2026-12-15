@@ -8,10 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { JOBS, laneOf, main, NONE, neededJobs, needsRuntime, queuedRun, scopeGraph, unreadByRuntime } from './ci-scope.mjs';
 
-// A pull request runs the PR lane and every other run the full lane; a
-// documentation-only pull request skips the unit and journey jobs (issue #4).
-// These tests pin both, and check the documentation rule against what those
-// jobs run: no code they run may read a file it skips.
+// Only with a required queue can documentation-only pull requests skip
+// runtime jobs. No code they run may read a file the reduced lane skips.
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,21 +34,40 @@ test('a change needs the runtime suites unless every file it touches is document
 const EVERY_JOB_BUT_SMOKE = Object.fromEntries(JOBS.map((job) => [job, job !== 'smoke']));
 const DOCS_ONLY = Object.fromEntries(JOBS.map((job) => [job, job === 'scripts']));
 
-test('a pull request runs the PR lane; the merge queue, main, the nightly run and a hand-started run run the full lane', () => {
-  assert.equal(laneOf('pull_request'), 'pr');
-  for (const event of ['push', 'merge_group', 'schedule', 'workflow_dispatch', 'local']) {
-    assert.equal(laneOf(event), 'full', event);
-    assert.deepEqual(neededJobs(event, ['docs/14-design.md']), EVERY_JOB_BUT_SMOKE, `${event} runs every job, whatever it changes`);
+const prEnv = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_TOKEN: 'token', GITHUB_BASE_REF: 'release/test',
+  GITHUB_REPOSITORY: 'owner/repo', GITHUB_API_URL: 'https://api.example.test' };
+const queueRule = { type: 'merge_queue' };
+const buildRule = { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'build' }] } };
+const rules = body => async () => ({ ok: true, json: async () => body });
+const protectedBranch = rules([queueRule, buildRule]);
+
+test('only a required queue with the build check can defer full checks', async () => {
+  const asked = [];
+  assert.equal(await laneOf(prEnv, async (url, init) => {
+    asked.push([url, init.headers.authorization]);
+    return protectedBranch();
+  }), 'pr');
+  assert.deepEqual(asked, [['https://api.example.test/repos/owner/repo/rules/branches/release%2Ftest?per_page=100', 'Bearer token']]);
+  for (const request of [rules([]), rules([buildRule]), rules([queueRule]), rules(null),
+    async () => ({ ok: false }), async () => { throw new Error('offline'); }]) {
+    assert.equal(await laneOf(prEnv, request), 'full');
   }
-  assert.deepEqual(neededJobs('pull_request', ['pnpm-lock.yaml']), {
+  for (const key of ['GITHUB_TOKEN', 'GITHUB_BASE_REF', 'GITHUB_REPOSITORY']) {
+    assert.equal(await laneOf({ ...prEnv, [key]: '' }, protectedBranch), 'full');
+  }
+  for (const event of ['push', 'merge_group', 'schedule', 'workflow_dispatch', 'local']) {
+    assert.equal(await laneOf({ ...prEnv, GITHUB_EVENT_NAME: event }, protectedBranch), 'full', event);
+  }
+  assert.deepEqual(neededJobs('full', ['docs/14-design.md']), EVERY_JOB_BUT_SMOKE);
+  assert.deepEqual(neededJobs('pr', ['pnpm-lock.yaml']), {
     'tower-unit': true, 'ingest-unit': true, scripts: true, smoke: true, browser: false, 'flow-gate': false, 'demo-ntasks': false,
   });
-  assert.deepEqual(neededJobs('pull_request', ['docs/14-design.md', 'AGENTS.md']), DOCS_ONLY);
+  assert.deepEqual(neededJobs('pr', ['docs/14-design.md', 'AGENTS.md']), DOCS_ONLY);
 });
 
 /** The PR-lane jobs `files` runs, besides the root script suite. */
 function jobsFor(files, reached = {}, manifest = null) {
-  const needed = neededJobs('pull_request', files, (job) => new Set(reached[job] ?? []), manifest);
+  const needed = neededJobs('pr', files, (job) => new Set(reached[job] ?? []), manifest);
   return JOBS.filter((job) => needed[job] && job !== 'scripts');
 }
 
@@ -81,7 +98,7 @@ test('unit-test-only changes skip smoke unless the browser code imports them', (
     'packages/contract/test/schema.test.ts', 'packages/mediavine/test/client.test.ts'];
   const reaches = scopeGraph(REPO_ROOT);
   for (const file of files) {
-    const needed = neededJobs('pull_request', [file], reaches);
+    const needed = neededJobs('pr', [file], reaches);
     assert.equal(needed.smoke, false, file);
     assert.equal(needed['tower-unit'], true, file);
     assert.equal(needed['ingest-unit'], file.startsWith('packages/'), file);
@@ -114,10 +131,10 @@ test('the browser dependency graph follows imported unit fixtures without seedin
   }
   const reaches = scopeGraph(repo);
   for (const file of ['apps/tower/test/shared-fixture.ts', 'scripts/fixture-helper.mjs']) {
-    assert.equal(neededJobs('pull_request', [file], reaches).smoke, true, file);
+    assert.equal(neededJobs('pr', [file], reaches).smoke, true, file);
   }
   for (const file of ['apps/tower/test/unrelated.test.ts', 'packages/contract/test/unrelated.test.ts', 'scripts/unit-only.mjs']) {
-    assert.equal(neededJobs('pull_request', [file], reaches).smoke, false, file);
+    assert.equal(neededJobs('pr', [file], reaches).smoke, false, file);
   }
 });
 
@@ -139,9 +156,9 @@ test("each job's code reaches the modules it imports, and no root suite test fil
 });
 
 test('every job a lane can skip is one the full lane runs, and the root script suite runs in every run', () => {
-  const full = neededJobs('push');
+  const full = neededJobs('full');
   for (const files of [['docs/14-design.md'], ['apps/tower/src/routes/WallRoute.tsx'], []]) {
-    const pr = neededJobs('pull_request', files);
+    const pr = neededJobs('pr', files);
     assert.deepEqual(Object.keys(pr), [...JOBS]);
     assert.equal(pr.scripts, true);
     for (const job of JOBS) if (pr[job] && job !== 'smoke') assert.equal(full[job], true, `${job} runs in the full lane`);
@@ -156,12 +173,12 @@ test('a push runs every suite; a pull request is judged on the files its merge c
     assert.equal(run.status, 0, run.stderr);
   };
   const output = path.join(repo, '.output');
-  const judge = async (env) => {
+  const judge = async (env, request = protectedBranch) => {
     writeFileSync(output, '');
     const stdout = process.stdout.write;
     process.stdout.write = () => true;
     try {
-      return { ...(await main({ ...env, GITHUB_OUTPUT: output }, repo)), written: readFileSync(output, 'utf8') };
+      return { ...(await main({ ...env, GITHUB_OUTPUT: output }, repo, request)), written: readFileSync(output, 'utf8') };
     } finally {
       process.stdout.write = stdout;
     }
@@ -176,7 +193,8 @@ test('a push runs every suite; a pull request is judged on the files its merge c
   git('commit', '-q', '-am', 'docs');
   git('checkout', '-q', 'main');
   git('merge', '-q', '--no-ff', '-m', 'merge', 'docs');
-  assert.deepEqual(await judge({ GITHUB_EVENT_NAME: 'pull_request' }), { lane: 'pr', needed: DOCS_ONLY, written: `lane=pr\nneeded=${JSON.stringify(DOCS_ONLY)}\n` });
+  assert.deepEqual(await judge(prEnv, rules([buildRule])), await judge({ GITHUB_EVENT_NAME: 'push' }));
+  assert.deepEqual(await judge(prEnv), { lane: 'pr', needed: DOCS_ONLY, written: `lane=pr\nneeded=${JSON.stringify(DOCS_ONLY)}\n` });
   assert.deepEqual(await judge({ GITHUB_EVENT_NAME: 'push' }), { lane: 'full', needed: EVERY_JOB_BUT_SMOKE, written: `lane=full\nneeded=${JSON.stringify(EVERY_JOB_BUT_SMOKE)}\n` });
 
   git('checkout', '-q', '-b', 'rename', 'HEAD^1');
@@ -185,7 +203,7 @@ test('a push runs every suite; a pull request is judged on the files its merge c
   git('checkout', '-q', 'main');
   git('reset', '-q', '--hard', 'HEAD^1');
   git('merge', '-q', '--no-ff', '-m', 'merge', 'rename');
-  assert.equal((await judge({ GITHUB_EVENT_NAME: 'pull_request' })).needed['tower-unit'], true, 'code renamed into documentation still runs the unit suites');
+  assert.equal((await judge(prEnv)).needed['tower-unit'], true, 'code renamed into documentation still runs the unit suites');
 });
 
 test('a push whose commit passed the full lane in the merge queue needs no job; any doubt runs the full lane', async () => {

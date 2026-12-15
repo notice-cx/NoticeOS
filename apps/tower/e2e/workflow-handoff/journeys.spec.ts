@@ -39,14 +39,18 @@ test('workflow handoff copies supported task instructions and files the same evi
   await page.route('**/api/tasks/capabilities', route => route.fulfill({ json: {
     live: true, writable: true, projectSelection: true, operations: ['create', 'update', 'comment', 'close'], reason: null,
   } }));
-  await page.route('**/api/tasks/projects', route => route.fulfill({ json: { projects: [{
-    projectId: '33333333-1111-4111-8111-111111111111', logicalKey: JOURNEY_ASSET, displayName: 'Journey Example', prefix: 'jt',
-  }] } }));
+  const project = { projectId: '33333333-1111-4111-8111-111111111111', logicalKey: 'journey-web', displayName: 'Journey Example', prefix: 'jt' };
+  await page.route('**/api/tasks/projects', route => route.fulfill({ json: { projects: [project] } }));
+  await page.route('**/api/tasks/service', async route => {
+    const { response, headers } = await fetchToRewrite(route);
+    await route.fulfill({ response, headers, json: { ...await response.json(),
+      projects: [{ asset: JOURNEY_ASSET, prefix: project.prefix, project }] } });
+  });
   const filed: NewTask[] = [];
   await page.route('**/api/tasks', async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     filed.push(route.request().postDataJSON() as NewTask);
-    await route.fulfill({ status: 201, json: { id: 'jt-handoff', project: JOURNEY_ASSET } });
+    await route.fulfill({ status: 201, json: { id: 'jt-handoff', project: project.logicalKey } });
   });
   await page.goto(`/assets/${JOURNEY_ASSET}/search`);
   await page.locator('#query-visibility summary').filter({ hasText: query }).click();
@@ -62,12 +66,12 @@ test('workflow handoff copies supported task instructions and files the same evi
   await page.getByRole('button', { name: `File task for ${query}`, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'File a task' });
   await expect(dialog.getByLabel('Title', { exact: true })).toHaveValue(task.title);
-  await expect(dialog.getByLabel('Project', { exact: true })).toHaveValue(JOURNEY_ASSET);
+  await expect(dialog.getByLabel('Project', { exact: true })).toHaveValue(project.logicalKey);
   await expect(dialog.getByLabel('Description', { exact: true })).toHaveValue(task.description!);
   await noOverflow(page);
   await dialog.getByRole('button', { name: 'File task', exact: true }).click();
   await expect.poll(() => filed.length).toBe(1);
-  expect(filed[0]).toEqual({ ...task, project: JOURNEY_ASSET });
+  expect(filed[0]).toEqual({ ...task, project: project.logicalKey });
 });
 
 test('readable workflow outcomes retain captured verdict codes', async ({ page }) => {
@@ -83,7 +87,9 @@ test('readable workflow outcomes retain captured verdict codes', async ({ page }
   await page.getByRole('button', { name: /Evaluate outcome windows/ }).click();
   const output = page.getByRole('region', { name: 'Step output', exact: true });
   const results = output.getByRole('table', { name: 'Output results' });
-  for (const words of ['Worked', 'Did not help', 'Changed nothing', 'Could not be measured']) await expect(results).toContainText(words);
+  for (const [i, words] of ['Worked', 'Did not help', 'No clear result', 'Could not be measured'].entries()) {
+    await expect(results.getByRole('row').filter({ hasText: `window-${i}` })).toContainText(words);
+  }
   await expect(results).not.toContainText('ship_confirmed');
   await noOverflow(page);
   await output.getByText('Captured data', { exact: true }).click();

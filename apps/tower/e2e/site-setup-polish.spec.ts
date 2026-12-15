@@ -175,7 +175,7 @@ test.beforeEach(async ({ request, page }, info) => {
     const chart = page.locator('[data-overview-chart="people"]');
     await expect(chart).toBeVisible();
     const label = chart.locator('[data-overview-lane="watch"] [data-fit-label]');
-    await expect(label).toContainText("Watching Title update · verdict Jul 10");
+    await expect(label).toContainText("Watching Title update · check due Jul 10");
     await chart.scrollIntoViewIfNeeded();
     const proof = await label.evaluate((element) => {
       const text = element.lastElementChild!;
