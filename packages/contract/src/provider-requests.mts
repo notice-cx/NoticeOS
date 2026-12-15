@@ -25,5 +25,26 @@ export function calendarFeedField(value: unknown, field: string): string | null 
   return typeof read === 'string' ? read : null;
 }
 
-/** Identify the Discord test separately from a real alert. */
+/** Identify a webhook test separately from a real alert. */
 export const DISCORD_TEST_MESSAGE = 'Notice connection test';
+export const MAX_WEBHOOKS = 8;
+
+export const NOTIFICATION_ROUTES = {
+  backup: 'Backup failures and missed backups',
+  errors: 'Other error alerts',
+  sources: 'Data source failures',
+  revenue: 'Daily revenue',
+} as const;
+
+export type NotificationRoute = keyof typeof NOTIFICATION_ROUTES;
+export type WebhookFormat = 'discord' | 'slack';
+
+/** Only these non-secret fields can travel back to the editor. */
+export interface WebhookRouting {
+  destinations: { id: string; label: string; format: WebhookFormat }[];
+  routes: { default: string } & Partial<Record<NotificationRoute, string>>;
+}
+
+export function webhookLabelValid(label: string): boolean {
+  return /^[\p{L}\p{N} #._()&-]{1,48}$/u.test(label) && label.trim().length > 0;
+}

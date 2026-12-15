@@ -43,7 +43,14 @@ test('approved sites and revenue notifications run once in their own workspace',
           (:'ws'::uuid,'open-error','alert','12','open','{}',now(),now());`,
       { vars: { ws: workspaceId, asset, domain, settings: JSON.stringify(workspaceId === east.workspaceId ? schedules :
         { ...schedules, freshness: { enabled: false, cron: '* * * * *' } }) } });
-      db.cluster.run(sealedProviderSql(workspaceId, credentialsKey, 'discord', { DISCORD_WEBHOOK_URL: webhook.replace('discord.com/', 'discord.com:443/') }));
+      const primary = 'https://example.com/general';
+      const id = randomUUID();
+      const routing = { destinations: [{ id: 'default', label: 'General', format: 'slack', url: primary },
+        { id, label: 'Revenue', format: 'discord', url: webhook.replace('discord.com/', 'discord.com:443/') }],
+        routes: { default: 'default', revenue: id } };
+      db.cluster.run(sealedProviderSql(workspaceId, credentialsKey, 'discord', {
+        DISCORD_WEBHOOK_URL: primary, NOTIFICATION_WEBHOOKS: JSON.stringify(routing),
+      }));
     }
     const file = path.join(root, 'config.json');
     const config = { format: 'noticeos-customer-operating/1', database: { app: db.address, identity: db.identityDatabase, grant: db.grantConnectionString },

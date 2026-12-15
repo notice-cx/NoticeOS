@@ -88,7 +88,9 @@ The local set keeps an existing private customer runtime declaration in
 `recovery/customer-runtime.json` in either profile, including after rollback. When the declaration
 declares a mail relay, the local set includes its validated file under
 `recovery/identity-mail/` with the recorded SHA-256. If a source credential or
-declaration changes during capture, the set is not published.
+declaration changes during capture, the worker removes the recovery folder,
+marks the set incomplete and keeps the independent stores. If cleanup fails,
+it withholds the set.
 
 The offsite copy leaves out `recovery/`; only the local set has it. The copy
 creates every file and folder itself and sets its mode and owner through the

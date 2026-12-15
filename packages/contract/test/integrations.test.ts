@@ -257,6 +257,7 @@ describe('INTEGRATION_PROVIDERS', () => {
       // Operator-selected server addresses and account logins need no issuance link.
       if (provider.id === 'mediavine') expect(provider.fields.map((field) => field.kind)).toEqual(['text', 'password']);
       else if (provider.id === 'local-model') expect(provider.fields.map(field => field.kind)).toEqual(['url', 'text', 'password', 'text']);
+      else if (provider.id === 'discord') expect(provider.fields.map(field => field.kind)).toEqual(['url', 'json']);
       else if (provider.id === 'ntasks') {
         expect(provider.fields.map(field => field.kind)).toEqual(['url', 'password', 'password', 'text', 'text']);
         expect(provider.fields.find(field => field.name === 'NTASKS_BACKUP_TOKEN')).toMatchObject({ secret: true, required: false });
@@ -281,15 +282,12 @@ describe('INTEGRATION_PROVIDERS', () => {
     expect(acceptedAs(integrationProvider('posthog')!, 'account-key')).toBe('key');
   });
 
-  it('gives Discord one shared url that is itself the credential', () => {
-    // One field, one data source, and the field name is the legacy binding so
-    // the importer is a copy.
+  it('keeps the original webhook sufficient and treats all routing data as secret', () => {
     const discord = integrationProvider('discord')!;
     expect(discord.scope).toBe('shared');
     expect(discord.lanes).toEqual(['discord-webhooks']);
-    expect(discord.fields.map((field) => field.name)).toEqual(['DISCORD_WEBHOOK_URL']);
-    expect(discord.fields[0]!.kind).toBe('url');
-    expect(discord.fields[0]!.secret).toBe(true);
+    expect(discord.fields.every(field => field.secret)).toBe(true);
+    expect(credentialAuthState(discord, ['NOTIFICATION_WEBHOOKS']).complete).toBe(false);
     expect(credentialAuthState(discord, ['DISCORD_WEBHOOK_URL'])).toEqual({
       complete: true,
       auth: null,

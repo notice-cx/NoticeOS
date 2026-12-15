@@ -26,7 +26,6 @@ import type {
   ProbeResult,
 } from '@noticeos/contract';
 import { OS_TIME_ZONE, integrationProvider, probeLine, savedOsTimeZone, siteHost } from '@noticeos/contract';
-import { DISCORD_TEST_MESSAGE } from '@noticeos/contract/provider-requests';
 import { getBingVerifiedSites } from './bing-client.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import {
@@ -54,7 +53,8 @@ import {
 import { parseGoogleTargets } from './google-signals.js';
 import { SignalError } from './signal-store.js';
 import { discoverMediavineSites } from './mediavine-connection.js';
-import { DISCORD_WEBHOOK_FIELD, discordWebhookAnswer, postDiscordWebhook } from './discord-webhook.js';
+import { webhookRouting } from '@noticeos/contract';
+import { postWebhook, webhookAnswer } from './notification-webhook.js';
 import { CloudflareD1Error, listD1Databases } from './cloudflare-d1-client.js';
 import { POSTHOG_KEY_SLOT, posthogOrigin, resolvePosthogKeys } from './posthog-dumps.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, readPosthogAccount } from './posthog-account.js';
@@ -214,7 +214,7 @@ async function runProbe(
   if (provider === 'bing-webmaster') return probeBing(fields, fetchImpl);
   if (provider === 'dataforseo') return probeDataForSeo(env, fields, fetchImpl, nowMs);
   if (provider === 'calendar') return probeCalendar(fields, fetchImpl);
-  if (provider === 'discord') return probeDiscord(fields, fetchImpl);
+  if (provider === 'discord') return probeWebhooks(fields, fetchImpl);
   if (provider === 'posthog') return probePosthog(env, fields, fetchImpl);
   if (provider === 'crux') return probeCrux(env, fields, fetchImpl);
   if (provider === 'stripe') return probeStripe(fields, fetchImpl);
@@ -514,19 +514,19 @@ export async function probeCalendar(
     : { ok, result: { outcome: 'refused', facts, failing: failures, fix: { kind: 'replace' } } };
 }
 
-/**
- * Discord: post one labelled message, the one probe with a side effect. A GET
- * on the webhook url would be cheaper and proves the wrong thing: a webhook
- * whose channel the operator lost still answers it. The url never appears in a
- * verdict, and neither does Discord's own error body.
- */
-export async function probeDiscord(
+/** Saving or testing the connection posts one labelled message per destination. */
+export async function probeWebhooks(
   fields: Record<string, string>,
   fetchImpl: typeof fetch,
 ): Promise<ProbeFound> {
-  const response = await postDiscordWebhook(fields[DISCORD_WEBHOOK_FIELD], { content: DISCORD_TEST_MESSAGE }, PROBE_TIMEOUT_MS, fetchImpl);
-  await response?.body?.cancel();
-  return discordWebhookAnswer(response?.status ?? null);
+  const saved = webhookRouting(fields);
+  if (!saved) return webhookAnswer(null);
+  const results = await Promise.all(saved.destinations.map(async destination => {
+    const response = await postWebhook(destination, 'test', PROBE_TIMEOUT_MS, fetchImpl);
+    await response.body?.cancel();
+    return webhookAnswer(response.status);
+  }));
+  return results.find(result => !result.ok) ?? results[0]!;
 }
 
 /**

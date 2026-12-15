@@ -26,6 +26,27 @@ beforeEach(async () => {
   await seedConfigDocuments(env, { documents: Object.fromEntries(reads.map(read => [read.file, read.body])), actor: 'test' });
 });
 afterEach(() => { vi.restoreAllMocks(); forgetConfigCache(); });
+it('separates alert and primary delivery in public health without exposing webhook URLs', async () => {
+  const primary = 'https://example.com/api/webhooks/1/private-primary';
+  const alerts = 'https://example.com/api/webhooks/2/private-alerts';
+  await putCredential(env, { provider: 'discord', fields: { DISCORD_WEBHOOK_URL: primary, NOTIFICATION_WEBHOOKS: JSON.stringify({
+    destinations: [{ id: 'default', label: 'General', format: 'discord', url: primary },
+      { id: '86c1d38c-0163-4f00-9589-b3e612674ea5', label: 'Alerts', format: 'slack', url: alerts }],
+    routes: { default: 'default', errors: '86c1d38c-0163-4f00-9589-b3e612674ea5' },
+  }) } });
+  const connection = await healthConnection(env, 'discord');
+  const observedAt = new Date().toISOString();
+  await observeIntegration(env, connection, { capability: 'discord-delivery', target: alerts, observedAt, ok: false, code: 'unauthorized' });
+  await observeIntegration(env, connection, { capability: 'discord-delivery', target: primary, observedAt, ok: true });
+  const health = await readIntegrationHealth(env, Date.now() + 1000);
+  const items = health.items.filter(item => item.capability === 'discord-delivery');
+  expect(new Set(items.map(item => item.id)).size).toBe(2);
+  const failed = items.find(item => item.detail === 'Alerts')!;
+  expect(failed.state).toBe('failing');
+  expect(health.events.some(event => event.itemId === failed.id && event.kind === 'failed')).toBe(true);
+  expect(JSON.stringify(health)).not.toContain('private-');
+});
+
 async function calendar() {
   await putCredential(env, { provider: 'calendar', fields: { CALENDAR_FEEDS: JSON.stringify({ Team: PRIVATE }) } });
   return healthConnection(env, 'calendar');

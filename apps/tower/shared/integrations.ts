@@ -98,7 +98,7 @@ export function integrationLabel(id: string, fallback: string): string {
     subscriptions: "Stripe",
     "deploy-annotations": "Deployment history",
     "github-app": "GitHub",
-    "discord-webhooks": "Discord notifications",
+    "discord-webhooks": "Notification webhooks",
     "nightly-report": "Nightly report",
     egress: "Internet connection",
   };

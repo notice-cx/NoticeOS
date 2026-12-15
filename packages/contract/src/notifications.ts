@@ -54,6 +54,7 @@ export const NOTIFY_BATCH_CAP = 10;
  */
 export const NOTIFY_WINDOW_HOURS = 24;
 
-/** The one channel the OS can deliver on. A second channel would join this,
- * not replace it. */
+/** The queue key predates named destinations. Preserve pending events and receipts. */
 export const NOTIFICATION_CHANNEL = 'discord';
+
+export { MAX_WEBHOOKS, NOTIFICATION_ROUTES, webhookLabelValid, type NotificationRoute, type WebhookFormat, type WebhookRouting } from './provider-requests.mjs';

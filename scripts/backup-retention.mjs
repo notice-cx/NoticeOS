@@ -9,6 +9,12 @@ export function validateBackupRetention(value) {
   return value;
 }
 
+/** Partial reruns use the UTC day and a v4 UUID, never an arbitrary suffix. */
+export function isBackupRetry(name) {
+  return backupDate(name.slice(0, 10)) !== null
+    && /^.{10}-incomplete-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(name);
+}
+
 export function backupDate(name) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(name)) return null;
   const date = Date.parse(`${name}T00:00:00Z`);
@@ -24,7 +30,7 @@ export function backupReportComplete(report, day) {
   if (report.includes('by `scripts/host-backup.mjs`') && report.includes('## Backup set\n')) {
     const operational = ['D1', 'Postgres'].filter((label) => new RegExp(`^- ${label}:`, 'm').test(report));
     if (operational.length !== 1) return null;
-    const labels = [...operational, 'R2', 'Task hub', ...['Asset databases', 'Analytical history']
+    const labels = [...operational, 'R2', 'Task hub', ...['Asset databases', 'Analytical history', 'Recovery credentials']
       .filter(label => new RegExp(`^- ${label}:`, 'm').test(report))];
     const results = labels.map((label) =>
       new RegExp(`^- ${label}: (completed|not_configured|failed); (\\d+)\\/(\\d+|unknown) copied$`, 'm').exec(report));

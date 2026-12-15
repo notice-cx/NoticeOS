@@ -155,7 +155,10 @@ export async function verifyComposeCustomerFollowups(operating) {
       const { revenueWebhookId } = await import('../../scripts/customer-collection-policy.mjs');
       const row = await readCustomerConnection({ address: operating.address, workspaceId }, 'discord');
       const fields = await customerCredentialFields(row, operating.credentialsKey);
-      if (revenueWebhookId(new URL(fields.DISCORD_WEBHOOK_URL)) !== notice.webhookId) throw new Error();
+      const { destinationFor, webhookRouting } = await import('../../packages/contract/src/webhook-routing.mjs');
+      const routing = webhookRouting(fields);
+      const destination = routing && destinationFor(routing, 'revenue');
+      if (destination?.format !== 'discord' || revenueWebhookId(new URL(destination.url)) !== notice.webhookId) throw new Error();
     } catch { throw new ContainerRefusal('Connect the selected revenue webhook in Integrations before enabling Discord revenue notices.'); }
   }
   if (filing) {

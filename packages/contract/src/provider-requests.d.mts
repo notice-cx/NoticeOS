@@ -15,5 +15,26 @@ export declare const CALENDAR_REQUEST_TIMEOUT_MS = 10000;
 export declare const CALENDAR_RESPONSE_BYTE_LIMIT: number;
 /** A string field of an object `CALENDAR_FEEDS` entry, or null. */
 export declare function calendarFeedField(value: unknown, field: string): string | null;
-/** Identify the Discord test separately from a real alert. */
+/** Identify a webhook test separately from a real alert. */
 export declare const DISCORD_TEST_MESSAGE = "Notice connection test";
+export declare const MAX_WEBHOOKS = 8;
+export declare const NOTIFICATION_ROUTES: {
+    readonly backup: "Backup failures and missed backups";
+    readonly errors: "Other error alerts";
+    readonly sources: "Data source failures";
+    readonly revenue: "Daily revenue";
+};
+export type NotificationRoute = keyof typeof NOTIFICATION_ROUTES;
+export type WebhookFormat = 'discord' | 'slack';
+/** Only these non-secret fields can travel back to the editor. */
+export interface WebhookRouting {
+    destinations: {
+        id: string;
+        label: string;
+        format: WebhookFormat;
+    }[];
+    routes: {
+        default: string;
+    } & Partial<Record<NotificationRoute, string>>;
+}
+export declare function webhookLabelValid(label: string): boolean;

@@ -1,4 +1,5 @@
 import { LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '@noticeos/contract/local-model-settings';
+import { WebhookEditor } from "./WebhookEditor";
 import { Check, ExternalLink, KeyRound, Loader2, Plus, Send, TriangleAlert, WifiOff } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { ConnectFacts, ConnectVerdict, IntegrationField, IntegrationProvider } from "@noticeos/contract";
@@ -28,6 +29,8 @@ export type ConnectSubject = Pick<IntegrationProvider, "label" | "fields" | "con
   Partial<Pick<IntegrationProvider, "test">> & { id: string };
 
 export interface ConnectPanelProps {
+  webhookRouting?: import('@noticeos/contract/notifications').WebhookRouting;
+  webhookRevision?: string | null;
   provider: ConnectSubject;
   /** Send the entered details; the ingest asks the provider before storing.
    * Absent for a subject whose `setup` body is all it asks (a task source). */
@@ -94,6 +97,8 @@ export function ConnectPanel({
   opened = "form",
   status,
   presentation = "sheet",
+  webhookRouting,
+  webhookRevision,
   manage,
   setup,
   carries,
@@ -101,6 +106,7 @@ export function ConnectPanel({
 }: ConnectPanelProps) {
   const titleId = useId();
   const modelProvider = provider.id === "local-model";
+  const webhooks = provider.id === "discord";
   const [models, setModels] = useState<string[]>([]);
   const [modelState, setModelState] = useState<"idle" | "loading" | "loaded" | "failed">("idle");
   const [modelError, setModelError] = useState("");
@@ -259,7 +265,7 @@ export function ConnectPanel({
       name={providerName(provider)}
       secret={secretNoun(provider)}
       // A token pasted per site is replaced on its row; a sign-in is made again.
-      onReplace={opened === "sites" && provider.connect?.kind === "key" ? () => {
+      onReplace={!webhooks && opened === "sites" && provider.connect?.kind === "key" ? () => {
         setReplacing((open) => !open);
         setPhase({ phase: "editing" });
         setFieldError(null);
@@ -280,7 +286,11 @@ export function ConnectPanel({
     <div data-connection-schedule>{schedule}</div>
   ) : null;
 
-  const body = confirming ? null : !replacing ? (
+  const body = webhooks && onConnect ? (
+    <div hidden={confirming} className={confirming ? undefined : "contents"}>
+      <WebhookEditor saved={webhookRouting} revision={webhookRevision} canConnect={canConnect} onSave={onConnect} onClose={onClose} />
+    </div>
+  ) : confirming ? null : !replacing ? (
     next ? next(null, onClose) : null
   ) : accepted ? (
     <>

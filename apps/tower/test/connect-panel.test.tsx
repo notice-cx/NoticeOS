@@ -243,22 +243,47 @@ describe("the connect panel", () => {
     expect(await within(dialog).findByText("Key accepted")).toBeInTheDocument();
   });
 
-  // Discord's one field, unmasked, and the message its proof posts named
-  // before the press; no site list after the answer.
-  it("connects Discord with its webhook URL, saying before the press that it posts a test message", async () => {
-    const DISCORD = integrationProvider("discord")!;
+  it("keeps unsaved webhook edits when disconnect is cancelled and reports unconfirmed saves", async () => {
+    const onConnect = vi.fn().mockRejectedValue(new Error("lost response"));
+    const onDisconnect = vi.fn();
+    render(<ConnectPanel provider={integrationProvider("discord")!} onConnect={onConnect} onClose={() => {}}
+      manage={{ stops: [], onDisconnect }} webhookRevision={AT}
+      webhookRouting={{ destinations: [{ id: "default", label: "General", format: "discord" }], routes: { default: "default" } }} />);
+    const ui = within(screen.getByRole("dialog"));
+    fireEvent.change(ui.getByLabelText(/Channel name/), { target: { value: "Operations" } });
+    fireEvent.click(ui.getByRole("button", { name: "Disconnect" }));
+    expect(ui.queryByRole("textbox")).toBeNull();
+    fireEvent.click(ui.getByRole("button", { name: "Cancel" }));
+    expect(ui.getByLabelText(/Channel name/)).toHaveValue("Operations");
+    expect(onDisconnect).not.toHaveBeenCalled();
+    fireEvent.click(ui.getByRole("button", { name: "Test and save" }));
+    expect(await ui.findByRole("alert")).toHaveTextContent(/confirm.*reload/i);
+    expect(onConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a named webhook and reuses it for multiple notification types", async () => {
+    const provider = integrationProvider("discord")!;
     const answer = deferred<ConnectVerdict>();
-    const onConnect = vi.fn(() => answer.promise);
-    renderPanel(DISCORD, onConnect);
-    const dialog = screen.getByRole("dialog", { name: "Discord" });
-    const url = within(dialog).getByLabelText("Webhook URL");
-    expect(url).toHaveAttribute("type", "text");
-    expect(dialog.querySelector('[data-connect-cost="side-effect"]')).toHaveTextContent("Posts a test message");
-    fireEvent.change(url, { target: { value: `https://discord.com/api/webhooks/1/${SECRET}` } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
-    expect(onConnect).toHaveBeenCalledWith({ DISCORD_WEBHOOK_URL: `https://discord.com/api/webhooks/1/${SECRET}` });
+    const onConnect = vi.fn((_fields: Record<string, string>) => answer.promise);
+    renderPanel(provider, onConnect);
+    const dialog = screen.getByRole("dialog", { name: "Notification webhooks" });
+    const ui = within(dialog);
+    expect(dialog.querySelector('[data-connect-cost="side-effect"]')).toHaveTextContent("test message");
+    fireEvent.change(ui.getByLabelText(/Channel name/), { target: { value: "General" } });
+    fireEvent.change(ui.getByLabelText(/Webhook URL/), { target: { value: `https://example.com/api/webhooks/1/${SECRET}` } });
+    fireEvent.click(ui.getByRole("button", { name: "Add webhook" }));
+    fireEvent.change(ui.getAllByLabelText(/Channel name/)[1]!, { target: { value: "Operations" } });
+    fireEvent.change(ui.getAllByLabelText(/Webhook URL/)[1]!, { target: { value: "https://hooks.slack.com/services/fixture" } });
+    const select = ui.getByRole("combobox", { name: /Backup failures/ });
+    const id = (within(select).getByText("Operations") as HTMLOptionElement).value;
+    fireEvent.change(select, { target: { value: id } });
+    fireEvent.change(ui.getByRole("combobox", { name: /Data source failures/ }), { target: { value: id } });
+    fireEvent.click(ui.getByRole("button", { name: "Test and save" }));
+    const config = JSON.parse(onConnect.mock.calls[0]![0].NOTIFICATION_WEBHOOKS!);
+    expect(config.routes).toEqual({ default: "default", backup: id, sources: id });
+    expect(config.destinations[1]).toMatchObject({ label: "Operations", format: "slack" });
     await act(async () => answer.resolve({ verdict: "accepted", checkedAt: AT, facts: {} }));
-    expect(dialog.querySelector('[data-connect-state="accepted"]')).toHaveTextContent("URL accepted");
+    expect(dialog.querySelector('[data-connect-state="accepted"]')).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Done" })).toBeTruthy();
     expect(dialog.textContent).not.toContain(SECRET);
   });

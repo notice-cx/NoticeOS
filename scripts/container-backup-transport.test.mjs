@@ -210,6 +210,17 @@ test('the offsite copy creates and owns each entry itself, leaves out recovery a
   for (const file of ['backup.json', 'r2/blobs/a']) assert.equal(fs.statSync(f.map(path.join(output, file))).mode & 0o777, 0o600);
   for (const folder of ['', 'r2', 'r2/blobs', 'ntasks/recovery']) assert.equal(fs.statSync(f.map(path.join(output, folder))).mode & 0o777, 0o700);
 
+  const retry = `${source}-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495`;
+  const copied = `${BACKUP_PATHS.offsite}/.backup-retry`;
+  fs.mkdirSync(f.map(copied));
+  f.write(path.join(retry, 'backup.json'), '{"complete":false}');
+  f.write(path.join(retry, 'recovery/bootstrap.json'), 'synthetic-secret');
+  await copyOffsiteBackup(retry, copied, ownership, { fs: f.io, omit: ['recovery'] });
+  assert.deepEqual(fs.readdirSync(f.map(copied)), ['backup.json']);
+  for (const invalid of [retry + '/nested', retry + 'a', retry.replace('10-14', '02-31'), retry.replace('4f66', 'fffz'), source + '/../2026-10-14']) {
+    await assert.rejects(copyOffsiteBackup(invalid, copied, ownership, { fs: f.io }), /no complete backup/u);
+  }
+
   fs.symlinkSync(f.map('/state/installation/beads.json'), f.map(path.join(source, 'alias')));
   const again = `${BACKUP_PATHS.offsite}/.backup-again`; fs.mkdirSync(f.map(again));
   await assert.rejects(copyOffsiteBackup(source, again, ownership, { fs: f.io }), /no complete backup/u);

@@ -17,7 +17,7 @@ export type LaneFailureMode =
   | "books-on-payment"
   | "pauses-deploy-marks"
   | "pauses-changes"
-  | "falls-back-to-email"
+  | "retries-delivery"
   | "pauses-asset-checks";
 
 export interface LaneUsage {
@@ -43,7 +43,7 @@ export const LANE_FAILURE_LABELS: Record<LaneFailureMode, string> = {
   "books-on-payment": "Books on payment",
   "pauses-deploy-marks": "Pauses deploy marks",
   "pauses-changes": "Pauses changes",
-  "falls-back-to-email": "Falls back to email",
+  "retries-delivery": "Retries delivery",
   "pauses-asset-checks": "Pauses asset checks",
 };
 

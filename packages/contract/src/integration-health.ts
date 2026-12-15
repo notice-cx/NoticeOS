@@ -103,9 +103,9 @@ export const INTEGRATION_MONITORS = {
   ],
   discord: [
     // Only when a real notification is requested; silence is not an outage.
-    monitor('discord-delivery', 'Alert delivery', ['discord-webhooks'], 'notifier', 'delivery', 'event', 'success-only', 'Review the Discord destination and the failed delivery.'),
+    monitor('discord-delivery', 'Notification delivery', ['discord-webhooks'], 'notifier', 'delivery', 'event', 'success-only', 'Check the webhook destination and the failed delivery.'),
     // Explicit test message only; never clears a failed alert delivery.
-    monitor('discord-test', 'Discord connection test', [], 'credential-probes', 'delivery', 'event', 'live-only', 'Review the test destination in Integrations.'),
+    monitor('discord-test', 'Webhook connection test', [], 'credential-probes', 'delivery', 'event', 'live-only', 'Review the test destination in Integrations.'),
   ],
   crux: [
     // The daily page-speed job; each site's reading is a hygiene_checks row.

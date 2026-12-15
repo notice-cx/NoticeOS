@@ -278,7 +278,7 @@ const SHORT_LANE_NAME: Record<string, string> = {
   "affiliate-amazon": "Affiliate — Amazon",
   "deploy-annotations": "Deploy annotations",
   "github-app": "GitHub App",
-  "discord-webhooks": "Discord",
+  "discord-webhooks": "Notifications",
 };
 
 function shortLaneName(id: string, label: string): string {

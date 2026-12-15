@@ -223,7 +223,8 @@ export function siteStatus(key: string, items: IntegrationHealthItem[]): SiteSta
       overflowByTarget.set(targetKey, { count: Math.max(previous?.count ?? 0, next.count), atLeast: (previous?.atLeast ?? false) || next.atLeast });
       continue;
     }
-    const workKey = `${item.capability}|${reportOf(item).report}`;
+    // Delivery endpoints have independent failures even under one connection.
+    const workKey = `${item.capability}|${item.capability === "discord-delivery" ? item.id : reportOf(item).report}`;
     byWork.set(workKey, [...(byWork.get(workKey) ?? []), item]);
   }
   const overflows = [...overflowByTarget.values()];

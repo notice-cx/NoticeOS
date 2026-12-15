@@ -32,6 +32,12 @@ const status = (value: unknown): value is BackupStatus => ['completed', 'failed'
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 1e12;
 const date = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
 const target = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(value);
+const TASK_FAILURES = {
+  tasks_changed: 'Ntasks changed during every export attempt',
+  tasks_refused: 'Ntasks refused backup access',
+  tasks_check_unavailable: 'Ntasks could not verify backup access',
+  tasks_unavailable: 'Ntasks export unavailable',
+};
 const failurePrefix = 'backup-failure:';
 export function isBackupFailure(value: unknown): value is BackupFailure {
   const failure = row(value);
@@ -43,6 +49,7 @@ export function isBackupFailure(value: unknown): value is BackupFailure {
       || failure.stage !== 'assets' || !failure.cause.startsWith('d1_')) return false;
   }
   return failure.cause === 'stage_failed'
+    || failure.stage === 'taskHub' && Object.hasOwn(TASK_FAILURES, failure.cause)
     || failure.stage === 'preparation' && ['worker_unavailable', 'worker_busy', 'worker_timeout'].includes(failure.cause)
     || failure.stage === 'assets' && (
     failure.cause === 'd1_unreachable' || /^d1_http_[45]\d{2}$/u.test(failure.cause)
@@ -87,6 +94,7 @@ const FAILED_STAGES: Record<BackupFailure['stage'], string> = {
 };
 /** The recorded reason as the Tower's pages show it. */
 export function backupFailureLabel({ stage, cause, provider }: BackupFailure): string {
+  if (stage === 'taskHub' && Object.hasOwn(TASK_FAILURES, cause)) return TASK_FAILURES[cause as keyof typeof TASK_FAILURES];
   if (cause === 'stage_failed') return `${FAILED_STAGES[stage]} failed`;
   if (cause === 'worker_unavailable') return 'Backup worker unavailable';
   if (cause === 'worker_busy') return 'A previous backup is still in progress';

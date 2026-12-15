@@ -517,8 +517,9 @@ mid-checkpoint), R2's content-addressed blobs as plain copies (immutable once
 written), and, while Ntasks is connected, Ntasks's whole store read through
 its backup route into `<date>/ntasks-tasks.json`
 ([the nightly backup](guides/keep-tasks-in-ntasks.md#the-nightly-backup)).
-Every required store is attempted, but a failed store blocks publication,
-offsite handoff and pruning. The previous complete backup remains available.
+When a store fails, the worker keeps successful independent copies locally
+and in the configured sync folder. It marks the set incomplete and skips
+pruning. The previous complete backup remains available.
 Each published dated dir contains a generated `RESTORE.md` that lists what it
 holds and how to restore it. Each store is consistent on its own; the stores
 are not captured at one shared instant, and the restore proof also checks their

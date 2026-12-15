@@ -160,7 +160,10 @@ async function heldCoverage(directory, io) {
     if (historyExists) throw new Error('History custody metadata is missing or unrecognized; rotation was refused.');
     return [];
   }
-  if (marker.complete !== true) throw new Error('Incomplete history custody cannot justify backup rotation.');
+  // A different store may have failed. Only verified history can cover held files.
+  const otherFailure = marker.complete === false && Array.isArray(marker.failed)
+    && marker.failed.length > 0 && !marker.failed.includes('history');
+  if (marker.complete !== true && !otherFailure) throw new Error('Incomplete history custody cannot justify backup rotation.');
   const verified = await verifyAnalyticalHistoryBackup(path.join(directory, 'history'), { io, expected: marker.analyticalHistory });
   return verified.heldFiles.map(heldKey);
 }

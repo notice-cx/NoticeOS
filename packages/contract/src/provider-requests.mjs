@@ -20,5 +20,15 @@ export function calendarFeedField(value, field) {
     const read = value[field];
     return typeof read === 'string' ? read : null;
 }
-/** Identify the Discord test separately from a real alert. */
+/** Identify a webhook test separately from a real alert. */
 export const DISCORD_TEST_MESSAGE = 'Notice connection test';
+export const MAX_WEBHOOKS = 8;
+export const NOTIFICATION_ROUTES = {
+    backup: 'Backup failures and missed backups',
+    errors: 'Other error alerts',
+    sources: 'Data source failures',
+    revenue: 'Daily revenue',
+};
+export function webhookLabelValid(label) {
+    return /^[\p{L}\p{N} #._()&-]{1,48}$/u.test(label) && label.trim().length > 0;
+}

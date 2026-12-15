@@ -37,7 +37,11 @@ A set saved before these names holds the same parts under earlier names:
 | `ntasks-tasks.json` | `ntasks/backup.json` |
 | `asset-databases/<asset>/` | `assets/<asset>/`, and `cloudflare-d1/<account>/<database id>/` holding `export.sql.gz` and `receipt.json` |
 
-Each part is consistent on its own, not as one transaction across all of them. One part's failure never stops the others from being attempted, but only a complete set counts as a successful backup.
+Each store is captured separately. If a part fails, Notice keeps the successful copies locally and in the configured sync folder. Check `backup.json` for `complete: false` and the list of failed parts. Only use verified individual items from an incomplete set. For a full restore, choose a complete set.
+
+An incomplete run cannot replace an existing dated set or prune older copies. If a folder for that day already exists, Notice adds `-incomplete-<id>` to the new folder name. The backup report lists the local and sync paths separately. A later complete run can replace the dated set. If cleanup of failed output or writing the recovery instructions fails, the worker withholds the set.
+
+The first recorded failure opens an alert. The hourly check also looks for a missed enabled backup after allowing 15 minutes for completion. The alert names the cause and last known successful run. A later successful backup resolves it. Under **Settings → Notifications → Manage webhooks**, choose a default channel or assign **Backup failures and missed backups** to a specific webhook. See [notification routing](../11-integrations.md#what-the-notification-channel-carries).
 
 ### Asset database file names
 

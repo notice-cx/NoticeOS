@@ -86,14 +86,14 @@ While Ntasks is connected, the nightly backup and `pnpm os:backup` export the co
 
 Notice requests `ntasks-backup-v3` on every page so the backup includes Goals, Projects and their links. It uses an older format only when an older server explicitly rejects the format parameter or value on the first request. The set's `RESTORE.md` names the format it received.
 
-If **Task hub** fails, Notice saves no new local set and copies nothing to the sync folder. This happens when any of the following conditions applies.
+If **Task hub** fails, Notice keeps independent copies in an incomplete set and reports a failed run. The task export is absent. A complete set is required for full recovery. Common causes include the following.
 
 - Ntasks does not answer.
 - Ntasks requires a newer backup format or the export omits a required table.
 - The credential was not made with the backup choice.
-- Ntasks was written to during each of three reads of the store. Run `pnpm os:backup` again when agents are quiet.
+- Ntasks changed during each export attempt. Notice restarts from the first page after a delay, up to five attempts. Run `pnpm os:backup` again when agents are quiet.
 
-The backup's line in the runner's log, and its record on the Tower, name the reason.
+Notice retries an interrupted page up to three times across the export. The export has a four-minute retry budget. A 401 or 403 stops it immediately. A 503 during credential verification can be retried with the same credential. The backup record and the runner log name the reason.
 
 To restore, use an Ntasks checkout of the version the backup was taken from: `node tools/migrate/src/cli.ts restore --from ntasks-tasks.json --store restored.sqlite` loads the file into a new store copy and compares the two.
 

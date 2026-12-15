@@ -10,12 +10,13 @@ import { observeIntegration, tryHealthConnection } from './integration-health-co
 import { javascriptInstant } from '@noticeos/postgres';
 import { REVENUE_NOTIFICATIONS_ENABLED, type RevenueNotification } from './revenue-notifications.js';
 import { loadDiscordRevenueForecast, type DiscordRevenueForecast } from './discord-revenue-forecast.js';
-import { DISCORD_WEBHOOK_FIELD, discordWebhookAnswer, postDiscordWebhook, type DiscordMessage } from './discord-webhook.js';
+import { destinationFor, webhookRouting } from '@noticeos/contract';
+import { postWebhook, webhookAnswer, type WebhookMessage } from './notification-webhook.js';
 
 const NOTIFICATION_PROVIDER = 'discord';
 const POST_TIMEOUT_MS = 10_000;
 
-type Candidate = { eventId: string; attempts: number; sourceRef: string } & (
+type Candidate = { eventId: string; attempts: number; sourceRef: string; ruleId: string | null } & (
   | { type: 'open-error' | 'source-failing'; line: string }
   | { type: typeof DAILY_REVENUE; revenue: RevenueNotification }
 );
@@ -39,11 +40,11 @@ const ELIGIBLE = `(q.notification_type = 'open-error' AND EXISTS (
     AND (c.last_ok_at IS NULL OR c.last_ok_at < q.occurred_at)
 )) OR (q.notification_type = '${DAILY_REVENUE}' AND ${REVENUE_NOTIFICATIONS_ENABLED})`;
 
-const DISCORD_EVENTS = `channel = '${NOTIFICATION_CHANNEL}'
+const NOTIFICATION_EVENTS = `channel = '${NOTIFICATION_CHANNEL}'
   AND notification_type IN ('open-error', 'source-failing', '${DAILY_REVENUE}')`;
 
 async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: boolean): Promise<Candidate[]> {
-  const events = revenueOnly ? `channel = '${NOTIFICATION_CHANNEL}' AND notification_type = '${DAILY_REVENUE}'` : DISCORD_EVENTS;
+  const events = revenueOnly ? `channel = '${NOTIFICATION_CHANNEL}' AND notification_type = '${DAILY_REVENUE}'` : NOTIFICATION_EVENTS;
   const cutoff = new Date(Date.parse(now) - NOTIFY_WINDOW_HOURS * 3_600_000).toISOString();
   return env.STORE.write(async tx => {
     // Two consumers must not divide the rows of one response between messages.
@@ -52,7 +53,10 @@ async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: bo
       lease_id = NULL, lease_until = NULL WHERE q.state = 'pending'
         AND ${events}
         AND (q.lease_until IS NULL OR q.lease_until <= $1::timestamptz)
-        AND (q.occurred_at < $2::timestamptz OR NOT (${ELIGIBLE}))`, [now, cutoff]);
+        AND (NOT (${ELIGIBLE}) OR (q.occurred_at < $2::timestamptz AND NOT EXISTS (
+          SELECT 1 FROM noticeos.current_flags f WHERE q.notification_type = 'open-error'
+            AND f.flag_number::text = q.source_ref AND f.rule_id = 'backup-failed'
+        )))`, [now, cutoff]);
     const rows = await tx.query<{
       eventId: string; type: NotifiedCondition; sourceRef: string; occurrence: string; attempts: number;
       collectedAt: string; revenueMinor: bigint | null; previousRevenueMinor: bigint | null;
@@ -60,16 +64,19 @@ async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: bo
       asset: string | null; displayName: string | null; isOs: boolean | null;
       metric: string | null; message: string | null; ruleId: string | null; error: string | null;
     }>(`WITH ready AS NOT MATERIALIZED (
-      SELECT * FROM noticeos.notification_events WHERE state = 'pending' AND ${events}
+      SELECT q.*, EXISTS (SELECT 1 FROM noticeos.current_flags f WHERE q.notification_type = 'open-error'
+        AND f.flag_number::text = q.source_ref AND f.rule_id = 'backup-failed') AS backup
+      FROM noticeos.notification_events q WHERE state = 'pending' AND ${events}
         AND next_attempt_at <= $1::timestamptz AND (lease_until IS NULL OR lease_until <= $1::timestamptz)
     ), first AS (
-      SELECT ready.payload ->> 'batch_id' AS batch_id
+      SELECT ready.payload ->> 'batch_id' AS batch_id, ready.notification_type AS kind, ready.backup
       FROM ready
       ORDER BY next_attempt_at, event_id LIMIT 1
     ), due AS (
       SELECT q.event_id FROM noticeos.notification_events q JOIN ready USING (workspace_id, event_id)
       CROSS JOIN first
       WHERE ready.payload ->> 'batch_id' IS NOT DISTINCT FROM first.batch_id
+        AND ready.notification_type = first.kind AND ready.backup = first.backup
       ORDER BY ready.next_attempt_at, ready.event_id FOR UPDATE OF q SKIP LOCKED LIMIT $3
     ), claimed AS (
       UPDATE noticeos.notification_events q SET lease_id = $2::uuid,
@@ -166,11 +173,18 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
        next_attempt_at = $2::timestamptz WHERE lease_id = $1::uuid AND state = 'pending'`,
     [lease, new Date(nowMs + Date.now() - beganAt + delayMs).toISOString(), disconnected]));
   const credential = await resolveCredential(env, NOTIFICATION_PROVIDER, options.revenueOnly ? 'store-only' : 'legacy-fallback');
-  const webhook = credential.fields[DISCORD_WEBHOOK_FIELD];
-  if (webhook === undefined || webhook.trim() === '') {
-    await retry(60_000, true);
-    return { found: count, fresh: count, sent: 0, skipped: 'no-credential' };
+  // Each claim has one notification type. An unavailable route must never
+  // redirect a pending message to a different audience.
+  const first = candidates[0]!;
+  const route = first.type === DAILY_REVENUE ? 'revenue' : first.type === 'source-failing' ? 'sources'
+    : first.ruleId === 'backup-failed' ? 'backup' : 'errors';
+  const saved = webhookRouting(credential.fields);
+  if (!saved) {
+    const missing = !credential.fields.DISCORD_WEBHOOK_URL;
+    await retry(60_000, missing);
+    return { found: count, fresh: count, sent: 0, skipped: missing ? 'no-credential' : 'delivery-failed' };
   }
+  const webhook = destinationFor(saved, route);
   const health = await tryHealthConnection(env, 'discord', credential);
   // A forecast read failure still permits delivery of the saved daily figures.
   const forecast = candidates.some(candidate => candidate.type === DAILY_REVENUE)
@@ -194,7 +208,7 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
     count = candidates.length;
   } catch { return { found: count, fresh: count, sent: 0, skipped: 'store-unavailable' }; }
   if (!count) return { found: 0, fresh: 0, sent: 0, skipped: 'nothing-to-say' };
-  const delivered = await post(webhook, discordMessage(candidates, forecast), options.fetchImpl ?? fetch);
+  const delivered = await post(webhook, notificationMessage(candidates, forecast), options.fetchImpl ?? fetch);
   // A failed health update cannot erase a successful delivery.
   if (delivered.ok) {
     await env.STORE.write(async tx => {
@@ -207,7 +221,7 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
     const attempt = Math.max(...candidates.map(candidate => candidate.attempts));
     await retry(Math.max(delivered.retryAfterMs ?? 0, Math.min(900_000, 30_000 * 2 ** Math.min(attempt - 1, 5))));
   }
-  const monitoringAvailable = await observeIntegration(env, health, { capability: 'discord-delivery', target: webhook,
+  const monitoringAvailable = await observeIntegration(env, health, { capability: 'discord-delivery', target: webhook.url,
     observedAt: now, ok: delivered.ok, code: delivered.ok ? undefined : delivered.code, evidenceSource: 'delivery' });
   if (credential.source === 'store') await recordCredentialOutcome(env, NOTIFICATION_PROVIDER,
     { ok: delivered.ok, error: delivered.ok ? null : delivered.reason, at: now });
@@ -226,7 +240,7 @@ export function composeMessage(fresh: readonly { line: string }[], carried: read
   return [head, ...lines].join('\n');
 }
 
-function discordMessage(candidates: readonly Candidate[], forecast: DiscordRevenueForecast | null): DiscordMessage {
+function notificationMessage(candidates: readonly Candidate[], forecast: DiscordRevenueForecast | null): WebhookMessage {
   const alerts = candidates.filter(candidate => candidate.type !== DAILY_REVENUE);
   const revenue = candidates.filter(candidate => candidate.type === DAILY_REVENUE);
   if (revenue.length === 0) return { content: composeMessage(alerts) };
@@ -238,7 +252,7 @@ function discordMessage(candidates: readonly Candidate[], forecast: DiscordReven
     embeds: revenue.map(candidate => {
       const site = forecast?.byAsset.get(candidate.sourceRef);
       const projectedMinor = site?.period === candidate.revenue.date.slice(0, 7) ? site.projectedMinor : null;
-      return discordRevenue(candidate.revenue, projectedMinor);
+      return revenueDetails(candidate.revenue, projectedMinor);
     }),
   };
 }
@@ -260,7 +274,7 @@ function weekOverWeek(amount: bigint, previous: bigint | null): string {
   return `${direction} ${percent.format(Number(amount - previous) / Math.abs(Number(previous)))} vs last week`;
 }
 
-function discordRevenue(revenue: RevenueNotification, projectedMinor: number | null): NonNullable<DiscordMessage['embeds']>[number] {
+function revenueDetails(revenue: RevenueNotification, projectedMinor: number | null): NonNullable<WebhookMessage['embeds']>[number] {
   const { asset, date, collectedAt, amountMinor, previousMinor, monthMinor } = revenue;
   const collected = Math.floor(Date.parse(javascriptInstant(collectedAt)) / 1000);
   const projection = projectedMinor === null ? 'Pending' : usd(BigInt(projectedMinor));
@@ -278,17 +292,16 @@ function deliveryCode(result: ProbeResult): string {
   return 'provider';
 }
 
-/** POST the message. The url never appears in the result, and Discord's own
- * error body is never reflected back. */
+/** Never return the webhook URL or the provider's response body. */
 async function post(
-  webhook: string,
-  message: DiscordMessage,
+  webhook: ReturnType<typeof destinationFor>,
+  message: WebhookMessage,
   fetchImpl: typeof fetch,
 ): Promise<{ ok: true } | { ok: false; reason: string; code: string; retryAfterMs?: number }> {
   let status: number | null;
   let retryAfterMs = 0;
   try {
-    const response = await postDiscordWebhook(webhook, { ...message, allowed_mentions: { parse: [] } }, POST_TIMEOUT_MS, fetchImpl);
+    const response = await postWebhook(webhook, message, POST_TIMEOUT_MS, fetchImpl);
     const retrySeconds = Number(response?.headers.get('retry-after'));
     if (Number.isFinite(retrySeconds) && retrySeconds > 0) retryAfterMs = Math.min(3_600_000, retrySeconds * 1000);
     await response?.body?.cancel();
@@ -296,7 +309,7 @@ async function post(
   } catch {
     return { ok: false, code: 'network', reason: probeLine({ outcome: 'unreachable' }) };
   }
-  const answer = discordWebhookAnswer(status);
+  const answer = webhookAnswer(status);
   if (answer.ok) return { ok: true };
   return { ok: false, code: deliveryCode(answer.result), reason: probeLine(answer.result), retryAfterMs };
 }

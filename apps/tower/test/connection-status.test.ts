@@ -16,6 +16,7 @@ import {
   laneStatus,
   needsOperator,
   reportOf,
+  siteStatus,
   sourceReadings,
   sourceStatus,
 } from "@shared/connection-status";
@@ -41,6 +42,16 @@ function item(over: Partial<IntegrationHealthItem>): IntegrationHealthItem {
     action: "Review.", coverage: "monitored", ...over,
   };
 }
+it("keeps a failed alerts webhook visible after a newer primary delivery", () => {
+  const delivery = { provider: "discord", capability: "discord-delivery", asset: null };
+  const alerts = item({ ...delivery, detail: "Alerts", state: "failing", failure: "network", lastSuccessAt: null,
+    lastAttemptAt: "2026-09-23T12:00:00.000Z" });
+  const status = siteStatus("", [alerts, item(delivery)]);
+  expect(status?.kind).toBe("failing");
+  expect(status?.failure).toBe(alerts);
+  expect(status?.works).toHaveLength(2);
+});
+
 /** One archive report date. */
 const report = (asset: string, name: string, date: string, over: Partial<IntegrationHealthItem> = {}) =>
   item({ capability: "gsc-archive", label: "Search Console report archive", asset, detail: `${name} · ${date}`, report: name, reportDate: date, ...over });

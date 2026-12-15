@@ -31,6 +31,7 @@ test('Postgres reports without manifests retain the same complete-set safeguards
   assert.equal(backupReportComplete(postgres, '2026-09-23'), true);
   assert.equal(backupReportComplete(postgres.replace('Postgres: completed; 1/1', 'Postgres: failed; 0/1'), '2026-09-23'), false);
   assert.equal(backupReportComplete(postgres + '- Asset databases: failed; 0/1 copied\n', '2026-09-23'), false);
+  assert.equal(backupReportComplete(postgres + '- Recovery credentials: failed; 0/unknown copied\n', '2026-09-23'), false);
   assert.equal(backupReportComplete(postgres + '- Analytical history: completed; 1/1 copied\n', '2026-09-23'), true);
   assert.equal(backupReportComplete(postgres + '- Analytical history: failed; 0/1 copied\n', '2026-09-23'), false);
   assert.equal(backupReportComplete(postgres + '- Analytical history: not_configured; 0/unknown copied\n', '2026-09-23'), true);

@@ -5,9 +5,10 @@ import { SettingsPanel } from "./SettingsPanel";
 
 export function NotificationsPanel({ dailyRevenue }: { dailyRevenue: boolean }) {
   return (
-    <SettingsPanel id="discord" title="Discord" aside={
-      <Link to="/integrations?provider=discord" aria-label="Manage Discord connection" className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Manage connection</Link>
+    <SettingsPanel id="discord" title="Notifications" aside={
+      <Link to="/integrations?provider=discord" className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Manage webhooks</Link>
     }>
+      <p className="text-sm text-muted-foreground">Choose a default channel and route backup failures, other alerts, data source failures and daily revenue to named webhooks.</p>
       <KnobEditor
         label="Daily revenue"
         explain="Daily revenue updates show each product’s earnings, report time, change from last week and monthly outlook."

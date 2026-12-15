@@ -3419,15 +3419,19 @@ test('os:run-job names the refusal and lists the expressions it does run', () =>
   assert.equal(tickRefusal('0 * * * *', null), null);
 });
 
-test('while the ingest cannot say where the tasks live, no backup is taken, so no set is written or pruned', async () => {
+test('an unknown connection requires a task export and keeps independent backup stages running', async () => {
   const taken = [];
   const ways = { env: { NOTICEOS_BACKUP_CLIENT_PROFILE: '/state/backup-client.json' }, emit: () => {},
-    container: async (_profile, request) => { taken.push(['worker', request]); return { ok: true, detail: 'complete' }; },
+    container: async (_profile, request) => {
+      taken.push(['worker', request]);
+      return request.tasks && !request.tasksExport ? { ok: false, stage: 'taskHub', cause: 'stage_failed' } : { ok: true, detail: 'complete' };
+    },
     host: async () => { taken.push(['host']); return { ok: true, detail: 'complete' }; },
     exportTasks: async () => { taken.push(['export']); return { file: '/state/.local/task-export/backup.json' }; } };
   const unanswered = { connected: async () => { throw new TaskServiceUnavailable('ingest'); } };
-  assert.deepEqual(await runBackup({ ...ways, service: unanswered }), { ok: false, stage: 'taskHub', cause: 'stage_failed' });
-  assert.deepEqual(taken, [], 'neither the worker nor the local backup runs');
+  assert.deepEqual(await runBackup({ ...ways, service: unanswered }), { ok: false, stage: 'taskHub', cause: 'tasks_unavailable' });
+  assert.deepEqual(taken, [['worker', { tasks: 'ntasks', tasksExport: undefined }]]);
+  taken.length = 0;
   assert.deepEqual(await runBackup({ ...ways, service: { connected: async () => false } }), { ok: true });
   assert.deepEqual(taken, [['worker', {}]], 'with no task service connected the set is taken without tasks');
   taken.length = 0;

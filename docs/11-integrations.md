@@ -31,7 +31,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **Stripe** ([below](#stripe)) | Daily net receipts by mapped product and asset | Sense (revenue collection) | one restricted key on **Integrations**, with read access to the account, products and payment records | Free | reads completed UTC days, starting with up to 35 days | retains saved receipts and records transactions without a single asset in the job’s unassigned count |
 | **Affiliate networks** (CJ, Amazon) | commissions, EPC → ledger; **CJ product feed** (GraphQL `ads.api.cj.com`: live prices/sale prices/images/tracked deep links) + link-search promos → placement data | Sense (revenue collection), Act (placement refresh) | CJ: PAT + CID (developer portal); transaction reports filter by SID = per-placement conversion attribution | Free | a CJ feed is best read through a deterministic tool (doc 05): feed → committed catalog with accuracy checks (14-day price staleness ⇒ the card is marked degraded automatically; no promo without a real end date); Amazon reporting is degraded with a 60-day lag | wide intervals; book on payment |
 | **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a home page that does not respond twice in a row, 45 seconds apart, raises `hygiene-home-unreachable` at error (one failed try raises nothing and the row shows Up · 1 failed try); when NoticeOS itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
-| **Discord webhooks** | new open error alerts, data source failures, and daily Mediavine revenue when enabled | ingest → operator | one HTTPS webhook URL, connected on `/integrations` ([below](#how-to-connect-one)) | Free | one channel per workspace | fall back to email |
+| **Notification webhooks** | Backup failures, other errors, data source failures and daily Mediavine revenue when enabled | ingest → operator | Named HTTPS webhooks under **Integrations** | Provider plan | Default channel and per-type routing | Retry at the chosen destination |
 | **Web search API** | grounded scouting (categories 1–4, [doc 13](13-opportunity-scouting.md)) | Scout sweeps | API key | Metered, cheap per query | budgeted per category; results cached in the store | the category skips that cycle |
 | **Deep-research runs** | bounded multi-source investigations for high-stakes scout finds | Scout (categories 1/3/5) | via model gateway | **The most expensive item** — per-run cap mandatory | few runs/month; each run must name the find it investigates | skip; never substitute a shallow guess |
 | **Google Trends** | demand timing/seasonality for scout finds | Scout, Decide sizing | public/unofficial API | Free | rate-limited; directional only | omit trend dimension |
@@ -328,7 +328,7 @@ in the [ingest README](../workers/ingest/README.md#credential-store-one-key-ever
 
 What **Test connection** costs is shown on the card. Most probes are a free
 read-only call. Three are not, and the card shows this before the button is
-pressed: Discord's posts a real message, and the OAuth app's and Clarity's make
+pressed. Testing notification webhooks posts a real message to each listed channel, and the OAuth app's and Clarity's make
 no call.
 
 | Provider (id) | Fields | Probe the *Test connection* button makes |
@@ -343,14 +343,20 @@ no call.
 | Chrome UX Report (`crux`) | `CRUX_API_KEY` | one `records:queryRecord` call on the first asset the daily job reads (a reserved origin before any asset exists, and in the connect panel). Both a record and "no data for this origin" accept the key |
 | Mercury (`mercury`) | `MERCURY_API_TOKEN`, a Read Only API token | one `GET /api/v1/accounts?limit=1&order=asc`; account details are discarded and nothing is changed at Mercury |
 | Stripe (`stripe`) | `STRIPE_API_KEY`, a restricted key | one `GET /v1/balance`: no money moves and nothing is written. A key without the Balance read grant is refused like a wrong key |
-| Discord (`discord`) | `DISCORD_WEBHOOK_URL` — the whole `https://discord.com/api/webhooks/…` address | **posts one labelled message to the channel, and the card shows this before the button is pressed.** Discord does offer a read of the webhook object, but it would test the wrong thing: the catalog row above defines this data source as live when NoticeOS *can deliver a notification* — "not merely that a webhook URL exists" — and a webhook whose channel the operator lost still responds to a read. The url is the credential and never appears in a test result, and Discord's own error body is never shown back |
+| Notification webhooks (`discord`) | `DISCORD_WEBHOOK_URL` keeps the default address. `NOTIFICATION_WEBHOOKS` holds the named destinations and assignments. | Posts one labelled test message to each listed webhook. Only a successful test of every address saves the connection. The Tower receives labels, formats and assignments. It never receives stored addresses or provider error bodies. |
 
 ### What the notification channel carries
 
-- **Alerts and failures.** The Discord integration lists the two notifications
+Open **Settings → Notifications → Manage webhooks**. Give each webhook a channel name and paste its HTTPS address. Choose **Discord, Fluxer or compatible** for endpoints that accept Discord messages, or **Slack or compatible** for Slack incoming webhooks.
+
+Use **Add webhook** for another destination. Set the **Default channel** and choose a channel for each notification type that needs a different audience. Backup failures and missed runs have their own selection. Several types can use the same destination. Choosing **Default** follows any later change to the default channel.
+
+**Test and save** posts a test message to each listed webhook. Saved addresses stay private. Use **Replace webhook URL** to change one. Reassign a channel before removing it. Each delivery attempt uses the current assignment, including retries. A failed send never falls back to another channel.
+
+- **Alerts and failures.** The notification connection lists the two notifications
   it sends by default, a new open **error** alert and a data source that changes
   to **Failing**.
-- **Daily Mediavine revenue.** Turn on **Daily Mediavine revenue** under
+- **Daily Mediavine revenue.** Turn on **Daily revenue** under
   **Settings → Notifications**. The first saved figure for each asset and
   reporting date includes the amount, collection time and change from the same
   weekday seven days earlier. Each card shows Mediavine revenue for the
@@ -367,13 +373,14 @@ no call.
 - **Durable retries.** Failed sends retry after 30 seconds, with exponential
   backoff capped at 15 minutes and the provider's retry delay honored up to an
   hour. Startup, reconnection and the hourly `:05` recovery check collect missed
-  events. Unsent events expire after 24 hours; resolved, acknowledged, replaced
-  or recovered conditions are suppressed before delivery.
+  events. Unsent backup alerts remain eligible while the problem is open.
+  Other unsent events expire after 24 hours. Notice checks again before
+  delivery and suppresses resolved, acknowledged or replaced conditions.
 - **Delivery history.** The same event row records its type, source, channel
   and delivery state. Only events included in a successful message are marked
   sent. Overflow remains pending for another message. A real delivery also
   records the credential's outcome.
-- **At least once.** A crash after Discord accepts a message but before its
+- **At least once.** A crash after a webhook accepts a message but before its
   sent state commits can cause a duplicate. Leases prevent concurrent consumers
   from sending the same claimed batch.
 - **Operator-controlled migrations.** Migration `0030_unify_notifications.sql`
@@ -1321,8 +1328,8 @@ database's export record. The list's requests are cancelled after five seconds.
 A list that fails, is cancelled or does not hold the database leaves the name
 unsaved and changes no export's result. A saved name is not read from
 Cloudflare again. Changed selection, unknown inventory or any
-failed target prevents publication, offsite handoff and retention. The previous
-complete set stays intact. Native and legacy exporters covering the same asset
+failed target makes the set incomplete. Notice keeps the verified exports
+and preserves the previous complete set. Native and legacy exporters covering the same asset
 are rejected before either runs. Hosted exports remain manual.
 No provider is activated by committing this adapter. A real export needs the
 owner's approval for the exact account, database and verification scope:
