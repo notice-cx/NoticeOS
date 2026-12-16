@@ -49,8 +49,11 @@ export function builtClientMiddleware(dir: string, { page }: {
     const inside = candidate === root || candidate.startsWith(`${root}${path.sep}`);
     let file = inside && candidate !== root && existsSync(candidate) && statSync(candidate).isFile() ? candidate : null;
     if (file === null) {
-      // An address with no file is a page of the app, when a browser opens it.
-      if (path.extname(pathname) !== "" || !String(req.headers.accept ?? "").includes("text/html")) { next(); return; }
+      if (!String(req.headers.accept ?? "").includes("text/html")) { next(); return; }
+      // An asset ID can be a domain. Its final dot must not send a direct
+      // visit to Vite's source page. Real files above still take precedence.
+      const assetPage = /^\/(?:assets|properties)\/[^/]+\/?$/u.test(pathname);
+      if (!assetPage && path.extname(pathname) !== "") { next(); return; }
       file = path.join(root, "index.html");
     }
     if (page !== undefined && file === path.join(root, "index.html")) {

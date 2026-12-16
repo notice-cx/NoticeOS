@@ -48,8 +48,12 @@ let syntheticConfig;
 // dir, so runs and `pnpm dev` never invalidate each other's optimized browser
 // modules, and a close (a SIGTERM's included) that waits for the dependency
 // optimizer.
+// For a built client, only builtClientMiddleware may serve the app. Letting
+// Vite fall back to its own HTML would silently test source modules instead.
+const builtClient = process.env.JOURNEY_BUILT_CLIENT;
 const vite = await createTestViteServer(createServer, {
   configFile: false, envDir: false, root,
+  appType: builtClient ? "custom" : "spa",
   plugins: [{ name: "journey-synthetic-config", enforce: "pre",
     resolveId(source, importer) {
       const from = importer?.split("?")[0];
@@ -79,7 +83,7 @@ const vite = await createTestViteServer(createServer, {
   optimizeDeps: { include: ["cmdk"] },
   server: { host: "127.0.0.1", port, strictPort: true, hmr: false },
   logLevel: "warn",
-}, { pages: true });
+}, { pages: !builtClient });
 const fixtures = await vite.ssrLoadModule("/e2e/fixtures.ts");
 fixedNow = fixtures.JOURNEY_NOW;
 syntheticConfig = fixtures.INITIAL_DOCUMENTS;
@@ -185,9 +189,9 @@ dispatch = async (req, res, next) => {
 // built with JOURNEY_BUILD=1: the journeys then run against the built app a
 // production installation serves, with the same clock pin, instead of the
 // source modules.
-if (process.env.JOURNEY_BUILT_CLIENT) {
+if (builtClient) {
   const { builtClientMiddleware } = await vite.ssrLoadModule("/vite/built-client.ts");
-  builtApp = builtClientMiddleware(path.resolve(process.env.JOURNEY_BUILT_CLIENT), {
+  builtApp = builtClientMiddleware(path.resolve(builtClient), {
     page: (html) => html.replace("<head>", `<head><script>${clockPin()}</script>`),
   });
 }

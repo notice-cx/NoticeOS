@@ -51,7 +51,7 @@ describe("a production installation's built app", () => {
   });
 
   it("answers a page a browser opens with the app's page, as the Worker's single-page handling does", async () => {
-    for (const page of ['/', '/tasks', '/assets/meadow.example/overview']) {
+    for (const page of ['/', '/tasks', '/assets/meadow.example', '/assets/meadow.example/overview', '/properties/meadow.example']) {
       const reply = await serve(page, { accept: 'text/html,application/xhtml+xml' });
       expect(reply.body, page).toContain('<div id="root">');
       expect(reply.headers['cache-control']).toBe('no-cache');
@@ -62,7 +62,8 @@ describe("a production installation's built app", () => {
     const html = { accept: 'text/html' };
     for (const [url, headers, method] of [
       ['/api/wall', html, 'GET'], ['/.well-known/oauth-authorization-server/x', html, 'GET'], ['/@vite/client', {}, 'GET'],
-      ['/assets/missing.js', {}, 'GET'], ['/tasks', {}, 'GET'], ['/tasks', html, 'POST'],
+      ['/assets/missing.js', {}, 'GET'], ['/assets/meadow.example', { accept: 'application/json' }, 'GET'],
+      ['/missing.css', html, 'GET'], ['/tasks', {}, 'GET'], ['/tasks', html, 'POST'],
     ] as const) {
       expect((await serve(url, headers, method)).passed, `${method} ${url}`).toBe(true);
     }
