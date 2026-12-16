@@ -1,3 +1,3 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-export declare function installFixtureNtasks(target: BrowserContext | Page, base: string): Promise<void>;
+export declare function installFixtureNtasks(page: Page, base: string): Promise<void>;

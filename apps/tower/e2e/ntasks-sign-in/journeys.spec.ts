@@ -26,7 +26,7 @@ async function prepare(page: Page, baseURL: string | undefined, { app = "registe
   expect((await page.request.post("/__journey/reset")).ok()).toBe(true);
   const ntasks = `/__journey/ntasks?app=${app}${apiVersion === undefined ? "" : `&apiVersion=${apiVersion}`}`;
   for (const control of ["/__journey/task-source", "/__journey/choice-task", ntasks]) expect((await page.request.post(control)).ok()).toBe(true);
-  await installFixtureNtasks(page.context(), baseURL!);
+  await installFixtureNtasks(page, baseURL!);
 }
 
 /** Sign in from the Tower's Sign in to Ntasks on a signed-out /tasks page, through Ntasks's approval page, back to where it started. */
