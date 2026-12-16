@@ -17,6 +17,7 @@ import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { customerArchiveFixture } from './test-fixtures/customer-archive.mjs';
@@ -318,6 +319,7 @@ async function recordedGoogle(archive) {
 
 test('an attached customer collects on its schedule, stops on shutdown and resumes after a restart', { timeout: 180000 }, async t => {
   const root = testFixtureRoot('n-customer-operating-');
+  const build = customerBuild(root);
   const source = startPlan({ dir: path.join(root, 'prepared-store'), port: await availableCustomerPort() });
   const operator = startPlan({ dir: path.join(root, 'runtime'), port: source.port });
   const configFile = path.join(root, 'customer.json');
@@ -325,7 +327,7 @@ test('an attached customer collects on its schedule, stops on shutdown and resum
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(source, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(source, db);
+    app = await startLocalCustomer(source, db, { build });
     const { identitySecret, credentialsKey } = JSON.parse(readFileSync(path.join(db.customer, 'settings.json'), 'utf8'));
     const workspaces = app.workspaces.map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId }));
     const email = app.workspaces[0].email;
@@ -345,7 +347,7 @@ test('an attached customer collects on its schedule, stops on shutdown and resum
     writeFileSync(path.join(root, 'mail.json'), JSON.stringify(relay.declaration), { mode: 0o600 });
 
     let resources;
-    const launch = () => startAttachedCustomer(operator, configFile, { googleTransport: provider.send, smtpLaunch: relay.launch, startSchedules(options) {
+    const launch = () => startAttachedCustomer(operator, configFile, { build, googleTransport: provider.send, smtpLaunch: relay.launch, startSchedules(options) {
       resources = options;
       const now = Date.now();
       return startLocalCustomerSchedules({ ...options, now: () => now });

@@ -10,6 +10,7 @@ import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 
@@ -146,13 +147,14 @@ function fakeProviders(secrets) {
 
 test('the attached app schedules existing revenue, search and both nightly report producers once in their workspace', { timeout: 150_000 }, async t => {
   const root = testFixtureRoot('n-customer-connectors-');
+  const build = customerBuild(root);
   const source = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const attached = startPlan({ dir: path.join(root, 'runtime'), port: source.port });
   let db, app;
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(source, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(source, db);
+    app = await startLocalCustomer(source, db, { build });
     const [east, west] = app.workspaces;
     const { identitySecret, credentialsKey } = JSON.parse(readFileSync(path.join(db.customer, 'settings.json'), 'utf8'));
     const secrets = { mediavine: key(), stripe: 'rk_live_' + key().replace(/[^a-zA-Z0-9]/gu, ''), bing: key(), metrics: key(), envelope: key() };
@@ -173,7 +175,7 @@ test('the attached app schedules existing revenue, search and both nightly repor
     const save = overrides => writeFileSync(file, JSON.stringify({ ...config, ...overrides }), { mode: 0o600 });
     await app.close(); app = undefined;
     const providers = fakeProviders(secrets);
-    const launch = () => startAttachedCustomer(attached, file, { collectorTransport: providers.transport,
+    const launch = () => startAttachedCustomer(attached, file, { build, collectorTransport: providers.transport,
       startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => NOW }) });
     save({ collectorProviders: [], sitePulls: [] });
     app = await launch(); await app.whenIdle();

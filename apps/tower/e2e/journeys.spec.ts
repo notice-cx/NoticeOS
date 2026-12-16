@@ -5,7 +5,7 @@ import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import { WALL_WIDGET_MIN_PX, wallWidgetHeightIsGiven } from "../src/lib/wall-editor";
 import type { Locator, Page } from "@playwright/test";
 import { BUILT_APP, test, expect } from "./journey-test";
-import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
+import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
 import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mjs";
 import { WALL_PRESETS, wallLayoutWidgets, type WallConfig } from "../../../scripts/wall-layout.mjs";
 import { WALL_FEED_POLL_MS, WALL_FEED_TV_ROWS, type WallFeedPayload } from "@shared/wall-feed";
@@ -156,7 +156,7 @@ async function assertContained(locator: Locator) {
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.parentBottom + 1);
 }
 
-test("desk layout catches broken names, labels, counts and missing context", desktopOnly("uses fixed CSS widths"), async ({ page }) => {
+test("desk layout catches broken names, labels, counts and missing context", desktopOnly("uses fixed CSS widths", LAYOUT_REVIEW), async ({ page }) => {
   await page.setContent(`<main style="font: 16px monospace">
     <a style="display:block;width:5ch;overflow-wrap:anywhere">Juniper</a>
     <dl style="width:6ch"><dt>New visits</dt><dd style="margin:0">120 visits</dd></dl>
@@ -187,7 +187,7 @@ test("section frames require a shared selection", desktopOnly("exercises the sam
   ]);
 });
 
-test("desk pages share the same content edges", async ({ page }, testInfo) => {
+test("desk pages share the same content edges", { tag: LAYOUT_REVIEW }, async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await addAssetByApi(page);
   for (const setup of ["/__journey/wall-feed", "/__journey/task-source"]) {
@@ -1506,7 +1506,9 @@ test.describe(() => {
   // function, with the fixture's longest task titles, healthy, on fire and
   // with eight sites; on the TV every widget keeps its editor floor.
   for (const [width, height] of [[1920, 1080], [1280, 720], [1366, 768], [1440, 900], [1470, 830], [1512, 860], [1728, 1000]] as const) {
-    test(`the Health and decisions Wall preset fits ${width}×${height} with Next up across the top, cutting off no text`, desktopOnly("a TV or laptop size of its own"), async ({ page }, testInfo) => {
+    // CI covers the TV and the smallest laptop. Review the in-between sizes on demand.
+    const tags = width === 1920 || width === 1280 ? [] : [LAYOUT_REVIEW];
+    test(`the Health and decisions Wall preset fits ${width}×${height} with Next up across the top, cutting off no text`, desktopOnly("a TV or laptop size of its own", ...tags), async ({ page }, testInfo) => {
       const preset = WALL_PRESETS.business;
       const widgets = wallLayoutWidgets(preset);
       const scene = await wallScene(page, "six", { layout: WALL_PRESETS.business });

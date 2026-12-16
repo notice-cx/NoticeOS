@@ -16,6 +16,7 @@ import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { startPlan } from './start.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
@@ -28,6 +29,7 @@ test('an attached customer buys approved reports and recovers a paid result unde
     return fetch(input, init);
   });
   const root = testFixtureRoot('n-customer-paid-');
+  const build = customerBuild(root);
   const plan = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const attached = startPlan({ dir: path.join(root, 'runtime'), port: plan.port });
   const scheduledAt = Math.floor(Date.now() / 60_000) * 60_000;
@@ -52,7 +54,7 @@ test('an attached customer buys approved reports and recovers a paid result unde
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(plan, db);
+    app = await startLocalCustomer(plan, db, { build });
     const workspaces = app.workspaces.map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId }));
     const [east, west] = workspaces.map(workspace => workspace.workspaceId);
     const { identitySecret, credentialsKey } = JSON.parse(readFileSync(path.join(db.customer, 'settings.json'), 'utf8'));
@@ -95,7 +97,7 @@ test('an attached customer buys approved reports and recovers a paid result unde
     }), { mode: 0o600 });
     assert.deepEqual(paidCalls, []);
     await app.close(); app = undefined;
-    app = await startAttachedCustomer(attached, file, { dataForSeoTransport: transport, startSchedules(options) {
+    app = await startAttachedCustomer(attached, file, { build, dataForSeoTransport: transport, startSchedules(options) {
       workers = options;
       bucket = options.bucket;
       return startLocalCustomerSchedules({ ...options, now: () => scheduledAt,
@@ -203,7 +205,7 @@ test('an attached customer buys approved reports and recovers a paid result unde
     writeFileSync(file, JSON.stringify({ ...runtime, paidDataForSeo: [recoveryApproval] }), { mode: 0o600 });
     const restartForRecovery = async offset => {
       await app.close(); app = undefined;
-      app = await startAttachedCustomer(attached, file, { dataForSeoTransport: transport, startSchedules(options) {
+      app = await startAttachedCustomer(attached, file, { build, dataForSeoTransport: transport, startSchedules(options) {
         bucket = options.bucket;
         return startLocalCustomerSchedules({ ...options, now: () => scheduledAt + offset * 60_000 });
       } });

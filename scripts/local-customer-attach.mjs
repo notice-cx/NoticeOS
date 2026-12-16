@@ -8,14 +8,14 @@ import { smtpIdentityMail } from './local-identity-mail.mjs';
 /** Start the same customer app without provisioning, rotating logins or
  * changing database ownership. */
 export async function startAttachedCustomer(plan, file, {
-  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, dataForSeoTransport, smtpLaunch,
+  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, dataForSeoTransport, smtpLaunch, build,
 } = {}) {
   const db = await openCustomerOperating(plan, file);
-  return startPreparedCustomer(plan, db, { startSchedules, collectorTransport, dataForSeoTransport, smtpLaunch });
+  return startPreparedCustomer(plan, db, { startSchedules, collectorTransport, dataForSeoTransport, smtpLaunch, build });
 }
 
 export async function startPreparedCustomer(plan, db, {
-  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, googleSetupTransport, dataForSeoTransport, smtpLaunch, deployment,
+  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, googleSetupTransport, dataForSeoTransport, smtpLaunch, deployment, build,
 } = {}) {
   const { operating, signal } = db;
   let app, closing;
@@ -41,7 +41,7 @@ export async function startPreparedCustomer(plan, db, {
       workspaces: operating.workspaces, connectionString: db.address, identityDatabase: operating.identityAddress,
       grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey, hostGoogleClient: operating.hostGoogleClient,
       identitySecret: operating.identitySecret, ntasksOrigin: operating.ntasksOrigin,
-      startSchedules, resumeSince: db.resumeSince, backupResumeSince: db.backupResumeSince, deployment,
+      startSchedules, resumeSince: db.resumeSince, backupResumeSince: db.backupResumeSince, deployment, build,
       operating: { googleDaily: operating.googleDaily, extendedArchives: operating.extendedArchives, collectorTransport, googleSetupTransport,
         collectorProviders: operating.collectorProviders, sitePulls: operating.sitePulls,
         siteChecks: operating.siteChecks, revenueNotices: operating.revenueNotices, taskFollowups: operating.taskFollowups,

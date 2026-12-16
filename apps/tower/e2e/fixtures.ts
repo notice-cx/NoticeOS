@@ -4,6 +4,8 @@ export const DESKTOP_ONLY = "@desktop-only";
 /** The tag of a journey every pull request runs: the PR lane's browser smoke
  * (.github/workflows/ci.yml, scripts/ci-scope.mjs). The full lane runs it too. */
 export const PR_SMOKE = "@pull-request";
+/** Broad visual checks run locally with -g @layout-review. */
+export const LAYOUT_REVIEW = "@layout-review";
 /** The tag of a journey that needs Vite's dev server: it skips against a
  * built app, so CI's full lane runs it once more on the dev server. */
 export const DEV_SERVER = "@dev-server";

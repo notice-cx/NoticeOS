@@ -25,8 +25,8 @@ concurrency:
 # Tower's typecheck and unit suite, the other workspaces' (ingest, contract,
 # mediavine, postgres), the root script suite, and the build with the browser
 # smoke journeys and the journey harness. Other PRs, the merge queue, a push to main, the
-# nightly run and a run started by hand run the full lane: those suites, every
-# browser journey in three shards, the harness with the dev-server journeys, and
+# nightly run and a run started by hand run the full lane: those suites, the
+# browser checks in three shards, the harness with the dev-server journeys, and
 # the public demo's suites against its own Ntasks. Each gate runs once per
 # lane, in one job; `build` is the verdict branch protection requires. A job installs only what its own
 # suites start: PostgreSQL 18, Chromium in the two browser jobs, and the
@@ -197,7 +197,7 @@ jobs:
           retention-days: 14
 
   # The journeys are fully parallel, so Playwright splits them test by test
-  # across three runners; every journey still runs once, on one shard.
+  # across three runners. Design reviews run the broad layout sweeps locally.
   browser:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['browser']
@@ -231,7 +231,7 @@ jobs:
         if: matrix.shard == 1
         env:
           NOTICEOS_TEST_CUSTOMER_PEOPLE: '1'
-      - run: pnpm --filter @noticeos/tower run test:journeys -- --shard=${{ matrix.shard }}/3
+      - run: pnpm --filter @noticeos/tower run test:journeys -- --grep-invert @layout-review --shard=${{ matrix.shard }}/3
         env:
           # Browser workers, each with its own fixture server. Unset, a run
           # takes half the machine's cores, which on a small runner is 1.

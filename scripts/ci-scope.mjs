@@ -6,7 +6,7 @@
 // unit suites, the root script suite and the browser smoke journeys (those
 // tagged @pull-request, apps/tower/e2e/fixtures.ts). Other PRs, the queue, a push
 // to main, the nightly run and a run started by hand run the full lane: every
-// job, every journey, the dev-server journeys and the demo's Ntasks suites.
+// job, the automated browser and dev-server journeys and the demo's Ntasks suites.
 //
 // In the PR lane a job runs only when the change can reach it: a file in a
 // folder the job's code lives in, or a scripts/ module that code imports or
