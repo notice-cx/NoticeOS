@@ -119,8 +119,7 @@ jobs:
           NOTICEOS_REQUIRE_POSTGRES: '1'
           UNIT_TEST_WORKERS: 100%
 
-  # Three runners each take a third of the root suite's files; Node deals
-  # them out by position, and three shards even out its slow files.
+  # Keep each root test on a stable runner as other files are added.
   scripts:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['scripts']
@@ -141,11 +140,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: (test -x /usr/lib/postgresql/18/bin/initdb || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y -qq --no-install-recommends postgresql-18)) && echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
-      - run: pnpm test:scripts
+      - name: Run pnpm test:scripts shard ${{ matrix.shard }}
+        run: pnpm exec node scripts/test/script-shard.mjs ${{ matrix.shard }} scripts/*.test.mjs
         env:
           NOTICEOS_REQUIRE_POSTGRES: '1'
-          # Node's test runner takes this shard's share of the files.
-          NODE_OPTIONS: --test-shard=${{ matrix.shard }}/3
       # Catch incompatible runner updates nightly and verify release changes before merge.
       - name: Check image publication on a disposable local registry
         if: matrix.shard == 1

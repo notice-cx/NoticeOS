@@ -25,7 +25,7 @@ function authoredScripts() {
  * one — scripts/postgres-test-cluster.mts reads the Postgres development
  * profile's implementation), and the package sources the projects list or
  * import (the contract, and the Postgres helper). */
-async function withGenerationRoot(work) {
+async function withGenerationRoot(work, inputs) {
   const root = mkdtempSync(path.join(tmpdir(), 'config-generation-test-'));
   try {
     const scripts = ['scripts', 'scripts/runner'].flatMap((dir) => readdirSync(path.join(repo, dir))
@@ -33,6 +33,16 @@ async function withGenerationRoot(work) {
     for (const file of ['tsconfig.base.json', ...PROJECTS, 'scripts/generate-config-contract.mjs', ...scripts]) {
       mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       cpSync(path.join(repo, file), path.join(root, file));
+    }
+    // Mutation tests compile the real import graph of the affected entries.
+    // The stale and missing output test below checks both complete projects.
+    if (inputs) {
+      for (const project of PROJECTS) {
+        const file = path.join(root, project);
+        const config = JSON.parse(readFileSync(file, 'utf8'));
+        const include = config.include.filter(source => inputs.includes(source));
+        if (include.length) writeFileSync(file, JSON.stringify({ ...config, include }));
+      }
     }
     for (const dir of ['packages/contract/src', 'packages/postgres/src', 'apps/tower/shared', 'packages/mediavine/src']) {
       cpSync(path.join(repo, dir), path.join(root, dir), { recursive: true });
@@ -103,7 +113,7 @@ describe('generation on a changed copy', { concurrency: true }, () => {
       const generated = await run();
       assert.notEqual(generated.status, 0);
       assert.match(generated.stdout, /scripts\/scheduled-jobs\.mts.*node:path/);
-    });
+    }, ['scripts/scheduled-jobs.mts']);
   });
 
   // The deliberate mismatch: a runtime that starts returning a
@@ -118,7 +128,7 @@ describe('generation on a changed copy', { concurrency: true }, () => {
       assert.notEqual(generated.status, 0);
       assert.match(generated.stdout, /scripts\/workflow-trace\.mts\(\d+,\d+\): error TS/);
       assert.equal((await run('--check')).status, 1);
-    });
+    }, ['scripts/workflow-trace.mts']);
   });
 
   test('generation checks reject stale runtime, stale types, and missing output without repairing them', async () => {
@@ -143,7 +153,8 @@ describe('generation on a changed copy', { concurrency: true }, () => {
   // The deliberate mismatch: a PostHog field added to the one
   // definition without regenerating is caught by the check the contract's
   // typecheck runs, and once regenerated the module the flattener imports
-  // carries it.
+  // carries it. The Node project reaches the row schema through task-row's
+  // Tower types and the contract package entry point.
   test('a PostHog field added to its one definition is stale until regenerated, then reaches the flattener', async () => {
     await withGenerationRoot(async (root, run) => {
       const source = path.join(root, 'packages/contract/src/posthog-families.mts');
@@ -169,6 +180,6 @@ describe('generation on a changed copy', { concurrency: true }, () => {
       assert.equal((await run('--check')).status, 0);
       const regenerated = await import(pathToFileURL(path.join(root, 'packages/contract/src/posthog-families.mjs')).href);
       assert.deepEqual(regenerated.POSTHOG_FAMILY_ROWS['web-daily'].fields, [...POSTHOG_FAMILY_ROWS['web-daily'].fields, 'bounces']);
-    });
+    }, ['packages/contract/src/posthog-families.mts', 'scripts/task-row.mts']);
   });
 });

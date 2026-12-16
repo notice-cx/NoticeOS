@@ -122,6 +122,12 @@ the other workspaces while the ingest tests run in parallel. If a PR needs
 only the ingest suite, its runner checks those types before testing.
 The Tower's unit tests run on two runners, the root suite on three and the
 demo's Ntasks suites on two.
+CI assigns each root script test by filename and starts larger files first.
+Each runner builds the standard hosted customer app on first use and gives
+each test runtime a private copy. The run's teardown removes the build.
+To reproduce a root job on Linux, run
+`NOTICEOS_REQUIRE_POSTGRES=1 pnpm exec node scripts/test/script-shard.mjs 1 scripts/*.test.mjs`
+with the runner number from 1 to 3. `pnpm test:scripts` still runs every file.
 The `build` job is the required verdict in both
 `lane`s. It fails when a job the scope needed did not pass. Changes to the
 image release workflow or its scripts and the nightly run also test publication
