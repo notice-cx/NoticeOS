@@ -10,6 +10,7 @@ import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 
@@ -37,6 +38,7 @@ async function ownerSession(app, { email, url, workspaceId }) {
 
 test('customer Tower reports and rolls up alerts once per scheduled occurrence in each enabled workspace', { timeout: 150_000 }, async t => {
   const root = testFixtureRoot('n-customer-tower-report-');
+  const build = customerBuild(root);
   const plan = startPlan({ dir: path.join(root, 'runtime'), port: await availableCustomerPort() });
   const now = Date.UTC(2026, 10, 17, 3, 5);
   const occurrence = new Date(now).toISOString() + '/workspace';
@@ -73,6 +75,7 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
   const journal = () => db.cluster.sql(`SELECT workspace_id,started_at::text,outcome
     FROM noticeos.job_runs WHERE job='${journalJob}' ORDER BY workspace_id`);
   const launch = () => startLocalCustomer(plan, db, {
+    build,
     fixtureProvider() { outbound++; return new Response(null, { status: 503 }); },
     startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => clockTime, worker: {
       async fetch(request) {
@@ -93,7 +96,7 @@ test('customer Tower reports and rolls up alerts once per scheduled occurrence i
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(plan, db);
+    app = await startLocalCustomer(plan, db, { build });
     const [eastWorkspace, westWorkspace] = app.workspaces;
     const { workspaceId: east } = eastWorkspace, { workspaceId: west } = westWorkspace;
     seed(east, 'error', 'ran');

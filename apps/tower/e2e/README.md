@@ -24,6 +24,7 @@ pnpm --filter @noticeos/tower run test:journeys -- -g "exact task and approval" 
 pnpm --filter @noticeos/tower run test:journeys -- --project desktop              # desktop only; --project mobile for the phone
 pnpm --filter @noticeos/tower run test:journeys -- --project desktop -g "Wall"    # both together
 pnpm --filter @noticeos/tower run test:journeys -- --list -g "Wall"               # lists the matches and runs nothing
+pnpm --filter @noticeos/tower run test:journeys -- -g @layout-review             # broad visual checks for a design review
 ```
 
 `-g` takes a regular expression, matched ignoring case against the project
@@ -31,6 +32,12 @@ name, the file name and the journey's title. The root `pnpm test:journeys`
 takes no options: it runs the journey type check, the harness test and every
 journey. `scripts/journey-runner.test.mjs` checks
 that `-g` and `--project` narrow the run.
+
+Use `@layout-review` when changing shared page styles, text sizing or Wall
+breakpoints. It checks content edges, captures contact sheets, checks every
+screen with enlarged text and exercises intermediate laptop sizes for the
+Health and decisions preset. CI keeps targeted checks for phone text resizing,
+navigation, Wall overflow and the preset at 1280×720 and 1920×1080.
 
 ## Parallel workers, each with its own server
 

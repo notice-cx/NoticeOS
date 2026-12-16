@@ -12,6 +12,7 @@ import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
@@ -72,6 +73,7 @@ const countConfig = (url, enabled = true) => ({ assets: { [asset]: { source: { k
 
 test('the native customer schedule continues scoped counters and free archive families once per occurrence', { timeout: 150_000 }, async t => {
   const root = testFixtureRoot('n-customer-archives-');
+  const build = customerBuild(root);
   const source = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const attached = startPlan({ dir: path.join(root, 'runtime'), port: source.port });
   let db, app, archiveBucket, clock = now, counterFailure = false, clarityFailure = false;
@@ -160,7 +162,7 @@ test('the native customer schedule continues scoped counters and free archive fa
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(source, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(source, db);
+    app = await startLocalCustomer(source, db, { build });
     const [east, west] = app.workspaces;
     const keys = JSON.parse(readFileSync(path.join(db.customer, 'settings.json'), 'utf8'));
     const register = { assets: { [asset]: { 'bing-webmaster': { status: 'live' }, posthog: { host: 'us', projectId: project } } } };
@@ -213,7 +215,7 @@ test('the native customer schedule continues scoped counters and free archive fa
     }), { mode: 0o600 });
     const restart = async () => {
       await app.close(); app = undefined;
-      app = await startAttachedCustomer(attached, file, { collectorTransport: transport,
+      app = await startAttachedCustomer(attached, file, { build, collectorTransport: transport,
         async startSchedules(options) {
           archiveBucket = options.bucket;
           if (!requests.length) {

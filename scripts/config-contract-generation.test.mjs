@@ -123,11 +123,8 @@ describe('generation on a changed copy', { concurrency: true }, () => {
 
   test('generation checks reject stale runtime, stale types, and missing output without repairing them', async () => {
     await withGenerationRoot(async (root, run) => {
-      const generated = await run();
-      assert.equal(generated.status, 0, generated.stdout + generated.stderr);
-      assert.equal((await run('--check')).status, 0);
-      // Each check compiles both projects, so one check judges every stale and
-      // missing file together: it must name each one and repair none.
+      // Corrupt the copied outputs directly. The field-change case below
+      // already checks a successful write followed by a clean --check.
       const stale = [
         'packages/contract/src/configuration.mjs', 'packages/contract/src/posthog-families.mjs',
         'scripts/config-documents.d.mts', 'scripts/scheduled-jobs.d.mts', 'scripts/workflow-history.mjs',

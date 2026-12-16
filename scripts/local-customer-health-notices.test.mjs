@@ -12,10 +12,12 @@ import { openDevelopmentStart } from './start-development.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 
 test('approved sites and revenue notifications run once in their own workspace', { timeout: 150000 }, async t => {
   const root = testFixtureRoot('n-customer-health-');
+  const build = customerBuild(root);
   const plan = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const other = startPlan({ dir: path.join(root, 'attached'), port: plan.port });
   const asset = 'fixture-shop', domain = 'shop.example.test', origin = 'https://' + domain;
@@ -24,7 +26,7 @@ test('approved sites and revenue notifications run once in their own workspace',
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(plan, db);
+    app = await startLocalCustomer(plan, db, { build });
     const [east, west] = app.workspaces, { identitySecret, credentialsKey } = JSON.parse(readFileSync(path.join(db.customer, 'settings.json')));
     await app.close(); app = undefined;
     const start = new Date(Date.now() - 60_000); start.setUTCSeconds(0, 0);
@@ -64,7 +66,7 @@ test('approved sites and revenue notifications run once in their own workspace',
     const probes = [], destinations = [], messages = [];
     const launch = async () => {
       writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
-      app = await startAttachedCustomer(other, file, { startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => clock }),
+      app = await startAttachedCustomer(other, file, { build, startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => clock }),
         collectorTransport: async (url, options) => {
           destinations.push(url);
           if (url === webhook) {

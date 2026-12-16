@@ -1,6 +1,7 @@
+import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect } from './journey-test';
 import { sectionFrames } from './desk-layout';
-import { JOURNEY_ASSET } from './fixtures';
+import { JOURNEY_ASSET, LAYOUT_REVIEW } from './fixtures';
 import { mockHostedOwner } from './hosted-owner';
 import { buildWorkflowHistory } from '../vite/workflow-history';
 
@@ -30,8 +31,16 @@ const routes = [
   '/profile', '/settings/members',
 ];
 
-test('product names and labels fit every screen at portrait and phone widths and double phone text', async ({ page, request }) => {
+test('long names in navigation and Wall tiles fit at double phone text', async ({ page, request }) => {
+  await checkTextZoom(page, request, ['/', '/wall']);
+});
+
+test('product names and labels fit every screen at portrait and phone widths and double phone text', { tag: LAYOUT_REVIEW }, async ({ page, request }) => {
   test.setTimeout(180_000);
+  await checkTextZoom(page, request, routes);
+});
+
+async function checkTextZoom(page: Page, request: APIRequestContext, paths: string[]) {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
   const displayName = 'Journey Example for Mountain Guides and Trail Maps';
@@ -45,7 +54,7 @@ test('product names and labels fit every screen at portrait and phone widths and
     folder: null, tower: null, postgresPort: null, launcher: null, commit: null, live: true, published: null,
   } }));
 
-  for (const path of routes) {
+  for (const path of paths) {
     // Keep standalone Installation coverage before switching to the two
     // screens that only exist for a signed-in workspace owner.
     if (path === '/profile') await mockHostedOwner(page);
@@ -96,7 +105,7 @@ test('product names and labels fit every screen at portrait and phone widths and
       }
     }
   }
-});
+}
 
 // Text-only resizing: the viewport stays 390px and actual rendered fonts must
 // double. A device-pixel-ratio change would not exercise this layout contract.

@@ -36,14 +36,16 @@ test("review deadlines and completion ages fit the Activity page at TV and phone
     { state: "reviewed", review: { ...review, status: "closed" as const, closedAt: "2026-09-05T12:00:00.000Z" }, latest: review.panelDate, at: "2026-09-05T12:00:00.000Z" },
     { state: "pending", review: { ...review, status: "closed" as const, closedAt: "2026-09-05T12:00:00.000Z" }, latest: "2026-09-06", at: null },
   ];
-  for (const width of [1920, 390, 320]) {
-    await page.setViewportSize({ width, height: width === 1920 ? 1080 : 844 });
-    for (const [index, scenario] of cases.entries()) {
-      current = scenario;
-      await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
-      await expect(page.locator("#boot-splash")).toHaveCount(0);
-      const line = page.locator(`[data-panel-review-line="${scenario.state}"]`);
-      const badge = line.locator("[data-panel-review]");
+  // Load each distinct review once. The same badge must reflow as space narrows.
+  for (const [index, scenario] of cases.entries()) {
+    current = scenario;
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto(`/assets/${JOURNEY_ASSET}/activity`);
+    await expect(page.locator("#boot-splash")).toHaveCount(0);
+    const line = page.locator(`[data-panel-review-line="${scenario.state}"]`);
+    const badge = line.locator("[data-panel-review]");
+    for (const width of [1920, 390, 320]) {
+      if (width !== 1920) await page.setViewportSize({ width, height: 844 });
       await expect(badge).toBeVisible();
       await expect(badge).toHaveAccessibleName(new RegExp(scenario.latest!));
       if (scenario.at) await expect(badge.locator("time")).toHaveAttribute("datetime", scenario.at);

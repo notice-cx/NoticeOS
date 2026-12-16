@@ -91,7 +91,8 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
   a PR cancels that PR's running CI.
 - **`full` `lane`**, on other pull requests, in the merge queue, on a push to `main`, nightly and when
   started by hand (`gh workflow run ci.yml --ref <branch>`): the same suites,
-  every browser journey split test by test across three shards, the journey
+  the browser journeys split across three shards (excluding `@layout-review`
+  checks run locally as described in `apps/tower/e2e/README.md`), the journey
   harness, the journeys tagged `@dev-server` (they need Vite's dev server), and
   `pnpm test:demo-ntasks` against the public demo's own Ntasks. A push to
   `main` whose commit passed the `full` `lane` in the merge queue skips the

@@ -333,7 +333,7 @@ export function buildCustomer(state, artifactRoot, { signal, developmentRelease,
 }
 
 /** Starts the released Tower and private ingest binding with the hosted profile. */
-export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider, demo } = {}) {
+export async function startLocalCustomer(plan, development, { startSchedules, ntasksOrigin: selectedNtasks, fixtureProvider, demo, build } = {}) {
   const publicOrigin = new URL(plan.url).origin;
   if (publicOrigin !== `http://${HOST}:${plan.port}` || !development.cluster) throw new Error('Local customer fixture requires its own loopback database.');
   const requestedNtasks = selectedNtasks === undefined ? null : localNtasksOrigin(selectedNtasks);
@@ -354,13 +354,13 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
   const resumeSince = development.fresh ? undefined : lstatSync(file).mtimeMs;
   return startCustomerRuntime(plan, { ...settings, customer, outbox, deliver, connectionString, identityDatabase, resumeSince,
     workerState: privateDirectory(path.join(customer, 'worker-state'), development.fresh),
-    grantConnectionString, startSchedules, fixtureProvider, demo });
+    grantConnectionString, startSchedules, fixtureProvider, demo, build });
 }
 
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
 export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
-  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false }) {
+  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer }) {
   if (demo && (deployment || operating || shadowAdmission)) throw new Error('Presenter mode requires a disposable server.');
   const localTowerOrigin = deployment && plan.localTowerOrigin;
   if (localTowerOrigin && !isPrivateTowerOrigin(localTowerOrigin)) throw new Error('Invalid private Tower origin.');
@@ -408,7 +408,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       visitor = await openCustomerDemo({ address: connectionString, demoWorkspaceId: operating.demoWorkspaceId,
         workspaces, identityAddress: identityDatabase, identitySecret, previewOnly }, publicOrigin, localTowerOrigin);
     }
-    if (state) await buildCustomer(state, artifactRoot, { sampleWorkspace: Boolean(demo || visitor) });
+    if (state) await build(state, artifactRoot, { sampleWorkspace: Boolean(demo || visitor) });
     if (!previewOnly) operating?.signal.throwIfAborted();
     const artifact = readHostedArtifact(artifactRoot);
     const peerProof = randomBytes(32).toString('base64url');
