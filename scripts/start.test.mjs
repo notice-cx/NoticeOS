@@ -526,13 +526,39 @@ test('two developer commands seed a real Tower on its own new database, then sto
     firstAddress = address;
     const seeded = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts/db-seed.mjs'), '--dir', home], { cwd: REPO_ROOT, env, encoding: 'utf8', timeout: 30_000 });
     assert.equal(seeded.status, 0, seeded.stderr);
-    const response = await fetch(`${plan.url}api/wall`, { signal: AbortSignal.timeout(30_000) });
-    const wall = await response.json();
-    assert.equal(response.status, 200);
-    assert.deepEqual(wall.assets.map(asset => asset.id), ['meadow.example', 'northwind.example']);
-    const money = await fetch(`${plan.url}api/financials?period=2026-05`, { signal: AbortSignal.timeout(30_000) });
-    assert.equal(money.status, 200);
-    assert.ok((await money.json()).properties.length === 2);
+    await t.test('after the seed, a real Tower shows the invented rows: the assets and their alerts, a report, the money', async () => {
+      const getJson = async url => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+        return { status: response.status, body: await response.json() };
+      };
+      // The totals: both invented sites, in their places, each with at least its
+      // seeded open alerts.
+      const wall = await getJson(`${plan.url}api/wall`);
+      assert.equal(wall.status, 200);
+      assert.deepEqual(wall.body.assets.map((asset) => asset.id), ['meadow.example', 'northwind.example']);
+      assert.ok(wall.body.assets[1].openError >= 1, 'northwind.example’s items drop');
+      assert.ok(wall.body.assets[0].openWarn >= 1, 'meadow.example’s plansSaved alert');
+
+      // One report: meadow.example's last night, its series and its alert.
+      const site = await getJson(`${plan.url}api/assets/meadow.example`);
+      assert.equal(site.status, 200);
+      assert.equal(site.body.asset.firstReportAt, '2026-06-22T02:06:00.000Z');
+      const signups = site.body.metrics.find((metric) => metric.name === 'signups');
+      assert.deepEqual([signups.last24h, signups.total, signups.series.length], [10, 4233, 14]);
+      assert.ok(site.body.flags.open.some((flag) => flag.ruleId === 'flow-poisson-low' && flag.metric === 'plansSaved' && flag.firedAt === '2026-07-05T02:06:00.000Z'));
+      assert.ok(site.body.annotations.items.some((note) => note.kind === 'deploy' && note.note === 'ship CJ Magnifique product cards'));
+
+      // The money: May's reconciled ads replace their estimate, June carries the build cost.
+      const may = await getJson(`${plan.url}api/financials?period=2026-05`);
+      assert.equal(may.status, 200);
+      assert.deepEqual(may.body.periods, ['2026-05', '2026-06']);
+      const months = Object.fromEntries(may.body.months.map((month) => [month.period, month.total]));
+      assert.deepEqual(months, {
+        '2026-05': { currency: 'USD', revenue: 683.85, cost: 0, net: 683.85 },
+        '2026-06': { currency: 'USD', revenue: 783.7, cost: 22.1, net: 761.6 },
+      });
+      assert.deepEqual(may.body.properties.map((p) => [p.asset, p.figure.revenue]), [['meadow.example', 641.85], ['northwind.example', 42]]);
+    });
     const again = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts/db-seed.mjs'), '--dir', home], { cwd: REPO_ROOT, env, encoding: 'utf8', timeout: 30_000 });
     assert.equal(again.status, 1, 'second seed refuses existing synthetic rows');
   });

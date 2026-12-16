@@ -213,12 +213,14 @@ test('the native customer schedule continues scoped counters and free archive fa
       mailRecipients: app.workspaces.map(({ email }) => email), googleDaily: true, extendedArchives: true,
       collectorProviders: ['bing-webmaster', 'posthog', 'clarity'], sitePulls: [{ workspaceId: west.workspaceId, asset, token: tokens.counters, urls: [counterUrl] }],
     }), { mode: 0o600 });
-    const restart = async () => {
+    const restart = async ({ manualClock = false } = {}) => {
       await app.close(); app = undefined;
       app = await startAttachedCustomer(attached, file, { build, collectorTransport: transport,
         async startSchedules(options) {
           archiveBucket = options.bucket;
-          if (!requests.length) {
+          if (manualClock) {
+            t.mock.timers.enable({ apis: ['setInterval'] });
+          } else {
             const [eastScope, westScope] = await Promise.all([east, west].map(binding => readCustomerGoogleArchiveScope(options.worker, binding)));
             assert.deepEqual(eastScope, [{ asset, provider: 'ga4' }, { asset, provider: 'gsc' }]);
             assert.deepEqual(westScope, []);
@@ -255,29 +257,39 @@ test('the native customer schedule continues scoped counters and free archive fa
     assert.deepEqual(savedCounters.map(row => [row.workspace_id, row.metric, row.value]),
       [[west.workspaceId, 'recipes', '12'], [west.workspaceId, 'signups', '90']]);
     assert.deepEqual(db.cluster.sql('SELECT pulse_id FROM noticeos.pulses'), []);
-    await restart();
+    await restart({ manualClock: true });
     assert.equal(requests.length, count);
     assert.deepEqual(archives(), collected);
     assert.deepEqual(readings(), savedCounters);
-    counterFailure = true; clock += 60_000;
-    await restart();
+    // Keep the completed-occurrence restart above. For subsequent changes,
+    // run the real minute timer on that same server and wait for its work.
+    const tick = async at => {
+      clock = at;
+      t.mock.timers.tick(60_000);
+      await app.whenIdle();
+    };
+    counterFailure = true;
+    await tick(clock + 60_000);
     assert.deepEqual(requests.slice(count), ['counter']);
     assert.deepEqual(readings(), savedCounters);
     write(west.workspaceId, 'counters', countConfig(changedUrl));
-    clock += 60_000;
-    await restart();
+    await tick(clock + 60_000);
     assert.equal(requests.length, count + 1);
     write(west.workspaceId, 'counters', countConfig(counterUrl, false));
-    clock += 60_000;
-    await restart();
+    await tick(clock + 60_000);
     assert.equal(requests.length, count + 1);
     assert.deepEqual(readings(), savedCounters);
+    // No request is only meaningful if the scheduler processed both config changes.
+    const counters = db.cluster.sql(`SELECT split_part(occurrence,'/',1) AS at, state
+      FROM noticeos.hosted_job_occurrences WHERE lane='site-counters' ORDER BY occurrence`);
+    assert.deepEqual(counters, ['succeeded', 'exhausted', 'succeeded', 'succeeded'].map((state, minute) => ({
+      at: new Date(now + minute * 60_000).toISOString(), state,
+    })));
     register.assets[laterAsset].posthog.status = 'skipped';
     write(east.workspaceId, 'integrations', register);
-    clock = now + 3_600_000;
     clarityFailure = true;
     rejectGscToken = true;
-    await restart();
+    await tick(now + 3_600_000);
     assert.equal(gscAuthRejected, true);
     assert.equal(requests.slice(count).filter(call => call === 'token').length, 3);
     assert.equal(requests.slice(count).filter(call => call === 'GetQueryStats' || call === 'GetPageStats').length, 0);

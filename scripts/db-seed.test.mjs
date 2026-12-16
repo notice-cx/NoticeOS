@@ -1,25 +1,21 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { javascriptInstant, openStore } from '../packages/postgres/src/store.mjs';
 import { FIXTURE_FILE, HISTORY_TABLES, readFixture, seedLocal } from './db-seed.mjs';
-import { LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
-import { findPostgres } from './postgres-dev.mjs';
-import { TEST_PORTS, parsePortRange, postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
-import { FOLDER_MARK, MANAGED_PORTS, startPlan } from './start.mjs';
+import { postgresRequired, startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
+import { FOLDER_MARK, startPlan } from './start.mjs';
 
 // `pnpm db:seed-demo` on the Postgres build: the invented rows of
 // db/fixtures/dev-seed.json go into the Postgres tables the Tower reads, of the
 // throwaway development database `pnpm db:try-tower` runs on, in one
 // transaction as the application login; the store must be empty of them first
-// and say it is for development. The last test starts a real
-// `pnpm db:try-tower`, seeds it and reads the totals, one report and the money
-// back through its Tower.
+// and say it is for development. The real Tower reads of these rows run in
+// start.test.mjs alongside the developer command that seeds them.
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SEED = path.join(REPO_ROOT, 'scripts', 'db-seed.mjs');
@@ -43,9 +39,7 @@ const undoing = new WeakMap();
 
 /** Undo `step` after test `t`: a test's steps run last first, and every one
  * runs even when another throws. node:test runs `t.after` hooks first
- * registered first and skips the rest after one throws, so a folder that
- * could not be removed while a started Tower still wrote into it skipped
- * stopping that Tower, whose open pipes then held the test process forever. */
+ * registered first and skips the rest after one throws. */
 function defer(t, step) {
   let steps = undoing.get(t);
   if (!steps) {
@@ -370,118 +364,4 @@ test('the command spawns nothing: with only failing stand-ins for pnpm, wrangler
   assert.equal(existsSync(called), false, 'no stand-in ran');
   assert.equal(existsSync(path.join(home, '.wrangler')), false, 'no local store was made or opened');
   assert.deepEqual(await counts(url), SEEDED);
-});
-
-// ─── Through a real Tower ───────────────────────────────────────────────────
-
-/** A server holding `port` on loopback, or null when something else has it. */
-function hold(port) {
-  return new Promise((resolve) => {
-    const server = net.createServer();
-    server.once('error', () => resolve(null));
-    server.listen(port, '127.0.0.1', () => resolve(server));
-  });
-}
-
-/** Three free neighbouring ports, the Tower's, its door's and its own
- * Postgres's: from the top of the port block a machine gives this run
- * (NOTICEOS_TEST_POSTGRES_PORTS), else from below every OS's ephemeral range. */
-async function freeTriple() {
-  const block = parsePortRange(process.env[TEST_PORTS]);
-  const candidates = block
-    ? Array.from({ length: Math.max(0, block[1] - block[0] - 1) }, (_, i) => block[1] - 2 - i)
-    : Array.from({ length: 50 }, () => 20_000 + Math.floor(Math.random() * 12_000));
-  for (const port of candidates) {
-    if ([port, port + 1, port + 2].some((taken) => MANAGED_PORTS.includes(taken))) continue;
-    const held = await Promise.all([hold(port), hold(port + 1), hold(port + 2)]);
-    await Promise.all(held.filter(Boolean).map((server) => new Promise((resolve) => server.close(resolve))));
-    if (held.every(Boolean)) return port;
-  }
-  throw new Error('no free three ports for the Tower, its door and its database');
-}
-
-async function getJson(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(180_000) });
-  return { status: response.status, body: await response.json() };
-}
-
-test('after the seed, a real Tower shows the invented rows: the assets and their alerts, a report, the money', { timeout: 600_000 }, async (t) => {
-  // The command starts its own Postgres in its own process, where its absence
-  // is only an exit code: decide here.
-  if (!findPostgres() && !postgresRequired()) return t.skip('no Postgres server binaries (initdb, pg_ctl, psql) on this machine');
-  const base = tempDir(t, 'seed-tower-');
-  const home = path.join(base, 'runtime');
-  const env = { ...process.env, CI: '1', WRANGLER_LOG_PATH: path.join(base, 'wrangler-logs') };
-  delete env[LOCAL_CONNECTION_VARIABLE];
-  const port = await freeTriple();
-  const child = spawn(process.execPath, [path.join(REPO_ROOT, 'scripts', 'start.mjs'), '--dir', home, '--port', String(port), '--no-open'], {
-    cwd: REPO_ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
-  });
-  let output = '';
-  child.stdout.on('data', (chunk) => (output += chunk));
-  child.stderr.on('data', (chunk) => (output += chunk));
-  const exited = new Promise((resolve) => child.on('exit', resolve));
-  // Undone first (the last step deferred): the run stops, retiring its
-  // database, before its folder goes.
-  defer(t, async () => {
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    const within = (ms) => Promise.race([exited.then(() => true), new Promise((resolve) => setTimeout(resolve, ms, false).unref())]);
-    try {
-      // On SIGTERM pnpm db:try-tower stops its Tower's own process group and its database, then exits.
-      process.kill(-child.pid, 'SIGTERM');
-    } catch {
-      return; // gone
-    }
-    if (await within(30_000)) return;
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      // gone
-    }
-    await within(10_000);
-    throw new Error(`pnpm db:try-tower (pid ${child.pid}) did not stop on SIGTERM within 30 s; its Tower's processes may still run`);
-  });
-  const running = await Promise.race([
-    new Promise((resolve) => {
-      const timer = setInterval(() => {
-        if (output.includes('NoticeOS is running')) (clearInterval(timer), resolve(true));
-      }, 250);
-      exited.then(() => (clearInterval(timer), resolve(false)));
-    }),
-    new Promise((resolve) => setTimeout(resolve, 420_000, false).unref()),
-  ]);
-  assert.ok(running, `pnpm db:try-tower did not come up:\n${output}`);
-
-  // The seed, as a developer runs it, beside the started Tower.
-  const seeded = spawnSync(process.execPath, [SEED, '--dir', home], { cwd: REPO_ROOT, env, encoding: 'utf8' });
-  assert.equal(seeded.status, 0, seeded.stderr);
-
-  const tower = `http://127.0.0.1:${port}`;
-  // The totals: both invented sites, in their places, each with at least its
-  // seeded open alerts.
-  const wall = await getJson(`${tower}/api/wall`);
-  assert.equal(wall.status, 200);
-  assert.deepEqual(wall.body.assets.map((asset) => asset.id), ['meadow.example', 'northwind.example']);
-  assert.ok(wall.body.assets[1].openError >= 1, 'northwind.example’s items drop');
-  assert.ok(wall.body.assets[0].openWarn >= 1, 'meadow.example’s plansSaved alert');
-
-  // One report: meadow.example's last night, its series and its alert.
-  const site = await getJson(`${tower}/api/assets/meadow.example`);
-  assert.equal(site.status, 200);
-  assert.equal(site.body.asset.firstReportAt, '2026-06-22T02:06:00.000Z');
-  const signups = site.body.metrics.find((metric) => metric.name === 'signups');
-  assert.deepEqual([signups.last24h, signups.total, signups.series.length], [10, 4233, 14]);
-  assert.ok(site.body.flags.open.some((flag) => flag.ruleId === 'flow-poisson-low' && flag.metric === 'plansSaved' && flag.firedAt === '2026-07-05T02:06:00.000Z'));
-  assert.ok(site.body.annotations.items.some((note) => note.kind === 'deploy' && note.note === 'ship CJ Magnifique product cards'));
-
-  // The money: May's reconciled ads replace their estimate, June carries the build cost.
-  const may = await getJson(`${tower}/api/financials?period=2026-05`);
-  assert.equal(may.status, 200);
-  assert.deepEqual(may.body.periods, ['2026-05', '2026-06']);
-  const months = Object.fromEntries(may.body.months.map((month) => [month.period, month.total]));
-  assert.deepEqual(months, {
-    '2026-05': { currency: 'USD', revenue: 683.85, cost: 0, net: 683.85 },
-    '2026-06': { currency: 'USD', revenue: 783.7, cost: 22.1, net: 761.6 },
-  });
-  assert.deepEqual(may.body.properties.map((p) => [p.asset, p.figure.revenue]), [['meadow.example', 641.85], ['northwind.example', 42]]);
 });
