@@ -51,11 +51,13 @@ GITHUB_EVENT_NAME=merge_group pnpm --filter @noticeos/tower run test:journeys --
 ```
 
 Use `@layout-review` for visual reviews of shared styles, text sizing, chart
-labels and Wall breakpoints. These checks include contact sheets, every screen
-with enlarged text, extra site counts and intermediate laptop sizes. Keep
-them separate from `@pull-request` and `@dev-server`. CI keeps targeted checks
-for phone text resizing, navigation, Wall overflow and the Health and decisions
-preset at 1280×720 and 1920×1080.
+labels and Wall breakpoints. These checks include contact sheets, enlarged
+text, extra site counts, intermediate laptop sizes, finding and review badge
+widths, chart containment and settings themes. Keep them separate from
+`@pull-request` and `@dev-server`. CI still files tasks from collapsed findings,
+checks the warning when saves are paused and tests review deadlines in the
+component suite. CI also checks phone text resizing, navigation, Wall overflow
+and the Health and decisions preset at 1280×720 and 1920×1080.
 
 ## Parallel workers, each with its own server
 

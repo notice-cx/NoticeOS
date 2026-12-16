@@ -84,15 +84,16 @@ test("integration logos remain visible in either system theme and recover to a f
 async function keyboardFocus(page: Page, target: Locator, direction: "Tab" | "Shift+Tab" = "Tab") {
   await expect(target).toBeVisible();
   const focusTrace: string[] = [];
-  for (let count = 0; count < 160; count += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return;
-    }
-    await page.keyboard.press(direction);
-    focusTrace.push(await page.evaluate(() => {
+  const maxPresses = 160;
+  for (let count = 0; count <= maxPresses; count += 1) {
+    const focused = await target.evaluate((targetElement) => {
       const element = document.activeElement;
+      if (element === targetElement) return null;
       return `${element?.tagName}: ${element?.getAttribute("aria-label") ?? element?.textContent?.trim().slice(0, 80)}`;
-    }));
+    });
+    if (focused === null) return;
+    focusTrace.push(focused);
+    if (count < maxPresses) await page.keyboard.press(direction);
   }
   throw new Error(`Keyboard never reached ${await target.textContent()}; focus path: ${focusTrace.join(" → ")}`);
 }
@@ -303,7 +304,7 @@ function siteRow(page: Page, provider: string, site: string) {
   return page.locator(`[data-provider-sites="${provider}"] [data-site="${site}"]`);
 }
 
-test("findings reflow to their panel width on desktop and phone", desktopOnly("walks desktop, tablet and phone sizes plus narrow panels on a wide desktop"), async ({ page }, testInfo) => {
+test("findings reflow to their panel width on desktop and phone", desktopOnly("walks desktop, tablet and phone sizes plus narrow panels on a wide desktop", LAYOUT_REVIEW), async ({ page }, testInfo) => {
   await addAssetByApi(page);
   expect((await page.request.post("/__journey/ntasks")).ok()).toBe(true);
   expect((await page.request.post("/__journey/task-source")).ok()).toBe(true);
@@ -373,7 +374,7 @@ test("findings reflow to their panel width on desktop and phone", desktopOnly("w
   }
 });
 
-test("the selected trend stays inside its period on desk, tablet and phone", async ({ page }, testInfo) => {
+test("the selected trend stays inside its period on desk, tablet and phone", { tag: LAYOUT_REVIEW }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
   expect((await page.request.post("/__journey/revenue-history")).ok()).toBe(true);
   const viewports = testInfo.project.name === "mobile"
@@ -564,7 +565,7 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   await testInfo.attach('asset ordering', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   // Home's site rows and the Sites list follow the saved order.
   for (const [route, attribute] of [['/', 'data-portfolio-row'], ['/assets', 'data-portfolio-row']] as const) {
-    await page.goto(route); await page.reload();
+    await page.goto(route);
     await expect.poll(() => ids(`main [${attribute}]`, attribute)).toEqual(reordered);
   }
   const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
@@ -572,7 +573,7 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   const expand = page.getByRole('button', { name: 'Expand the product list', exact: true });
   if (await expand.isVisible()) await expand.click();
   await expect.poll(() => ids('[data-nav-asset]:visible', 'data-nav-asset')).toEqual(reordered);
-  await page.goto('/wall'); await page.reload();
+  await page.goto('/wall');
   await expect.poll(() => ids('[data-wall-sites] [data-site-row]', 'data-site-row')).toEqual(reordered);
   // A second operator changes the saved order before this operator presses Undo.
   await page.goto('/wall/edit');
@@ -644,11 +645,11 @@ test('Arrange on the Assets page drags an asset to the top and switches one off 
 
   // Home and the Sites list draw the dragged site first and keep the other.
   for (const route of ['/', '/assets']) {
-    await page.goto(route); await page.reload();
+    await page.goto(route);
     await expect.poll(() => ids('main [data-portfolio-row]', 'data-portfolio-row')).toEqual(reordered);
   }
   // The TV draws it first too, and leaves the switched-off site out of every widget.
-  await page.goto('/wall'); await page.reload();
+  await page.goto('/wall');
   await expect.poll(() => ids('[data-wall-sites] [data-site-row]', 'data-site-row')).toEqual(reordered.filter((id) => id !== first.id));
 });
 
@@ -1773,9 +1774,10 @@ test("the TV layout is arranged by dragging, resizing and the Move menu, each st
   const drag = async (from: { x: number; y: number }, to: { x: number; y: number } | (() => Promise<{ x: number; y: number }>), during?: () => Promise<void>) => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    for (let i = 1; i <= 10; i += 1) {
+    const steps = 4;
+    for (let i = 1; i <= steps; i += 1) {
       const end = typeof to === "function" ? await to() : to;
-      await page.mouse.move(from.x + ((end.x - from.x) * i) / 10, from.y + ((end.y - from.y) * i) / 10);
+      await page.mouse.move(from.x + ((end.x - from.x) * i) / steps, from.y + ((end.y - from.y) * i) / steps);
     }
     await page.evaluate(() => new Promise(requestAnimationFrame));
     const end = typeof to === "function" ? await to() : to;
@@ -3208,7 +3210,7 @@ test("an asset whose nightly fetch fails lists each failed night on Data sources
   expect(pageErrors).toEqual([]);
 });
 
-test("settings panel shells preserve content and fit both settings surfaces", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+test("settings panel shells preserve content and fit both settings surfaces", { tag: LAYOUT_REVIEW }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
   // The theme below is stored by the app's own page, as after Add's landing.
   await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
@@ -3231,7 +3233,10 @@ test("settings panel shells preserve content and fit both settings surfaces", { 
       });
     }
   }
+});
 
+test("TV settings show a single warning and keep the layout visible when saves are paused", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
+  await addAssetByApi(page);
   await page.route("**/api/config", (route) => route.fulfill({ json: {
     writable: false, reason: "Settings cannot be saved right now.", sources: {},
   } }));
@@ -3493,12 +3498,14 @@ test("an asset opens from the portfolio, reads a figure and files a task from a 
 
   const finding = page.locator(`[data-finding-row="${JOURNEY_FINDING_KEY}"]`);
   await expect(finding).toBeVisible();
+  await finding.getByRole("button", { expanded: true }).click();
+  await expect(finding.locator("[data-list-row-body]")).toHaveCount(0);
   await finding.getByRole("button", { name: /^File task for / }).click();
   const composer = page.getByRole("dialog", { name: "File a task" });
   await expect(composer).toBeVisible();
   await expect(composer.locator('[data-composer-linked="finding"]')).toBeVisible();
-  const prefilledTitle = await composer.getByLabel("Title").inputValue();
-  expect(prefilledTitle.length).toBeGreaterThan(0);
+  const prefilledTitle = journeyFindingSnapshot().items[0]!.title;
+  await expect(composer.getByLabel("Title")).toHaveValue(prefilledTitle);
   await composer.locator("[data-composer-submit]").click();
   await expect(composer).toHaveCount(0);
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: /^Filed jt-f/ })).toBeVisible();
