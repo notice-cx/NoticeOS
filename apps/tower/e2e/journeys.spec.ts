@@ -2155,7 +2155,6 @@ test("two Bing AI Performance files dropped on the Bing panel each answer on the
 });
 
 test("empty install → saved asset → fake connection and mapping → real metric reads → exact task and approval", { tag: PR_SMOKE }, async ({ page }, testInfo) => {
-  // The longest journey (37–47 s on a free runner), so a loaded one needs room.
   test.setTimeout(120_000);
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -2219,6 +2218,28 @@ test("empty install → saved asset → fake connection and mapping → real met
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(row).toHaveAttribute("data-integration-status", "working");
+  await expect(tileHealth(row)).toHaveAttribute("data-connection", "working");
+  await assertNoPageOverflow(page);
+
+  // Replace the key from the list that just updated. The fresh reads on
+  // Data sources and the provider page below verify the saved mapping.
+  await keyboardActivate(page, row.getByRole("button", { name: "Manage Bing Webmaster Tools", exact: true }));
+  const connection = page.getByRole("dialog", { name: "Bing Webmaster Tools" });
+  await expect(connection.locator('[data-status-for="integration:bing-webmaster"][data-connection]')).toHaveAttribute("data-connection", "working");
+  await keyboardActivate(page, connection.getByRole("button", { name: "Replace API key", exact: true }));
+  const replacement = connection.getByLabel("API key", { exact: true });
+  await expect(replacement).toBeFocused();
+  await replacement.fill(JOURNEY_KEY);
+  await keyboardActivate(page, connection.getByRole("button", { name: "Connect", exact: true }));
+  await expect(connection.getByText("Key accepted", { exact: true })).toBeVisible();
+  await expect(connection.locator("[data-sites-start]")).toHaveCount(0);
+  const rotated = await (await page.request.get("/__journey/status")).json();
+  expect(rotated.requests.filter((row: { method: string; path: string }) => row.method === "POST" && row.path === "/api/integrations/bing-webmaster/connect")).toHaveLength(3);
+  expect(rotated.requests.filter((row: { method: string; path: string }) => row.method === "GET" && row.path === "/api/integrations/bing-webmaster/sites")).toHaveLength(2);
+  await assertNoPageOverflow(page);
+  await keyboardActivate(page, connection.getByRole("button", { name: "Done", exact: true }));
+  await expect(connection).toHaveCount(0);
+
   // Connect the task snapshot source: its project saved and the runner's first
   // snapshot filed. The task screens below appear.
   expect((await page.request.post("/__journey/task-source")).ok()).toBe(true);
@@ -2244,31 +2265,16 @@ test("empty install → saved asset → fake connection and mapping → real met
   await expect(site.locator("[data-connection]").first()).toHaveAttribute("data-connection", "working");
   await keyboardActivate(page, site.locator("summary"));
   await expect(site.locator('[data-work="bing-archive"] [data-connection]')).toHaveAttribute("data-connection", "collecting");
-  await page.goto("/integrations");
-  await expect(tileHealth(page.locator('[data-integration-tile="bing-webmaster"]'))).toHaveAttribute("data-connection", "working");
-  await assertNoPageOverflow(page);
 
-  // Replacing the key happens on the connection itself: the row's Manage
-  // opens it in the panel; Replace API key, paste, Connect. The new key is
-  // shown to Bing before it is kept, and the panel ends on Bing's answer: the
-  // rotation reads the account's sites no second time.
-  await keyboardActivate(page, row.getByRole("button", { name: "Manage Bing Webmaster Tools", exact: true }));
-  const connection = page.getByRole("dialog", { name: "Bing Webmaster Tools" });
-  await expect(connection.locator('[data-status-for="integration:bing-webmaster"][data-connection]')).toHaveAttribute("data-connection", "working");
-  await keyboardActivate(page, connection.getByRole("button", { name: "Replace API key", exact: true }));
-  const replacement = connection.getByLabel("API key", { exact: true });
-  await expect(replacement).toBeFocused();
-  await replacement.fill(JOURNEY_KEY);
-  await keyboardActivate(page, connection.getByRole("button", { name: "Connect", exact: true }));
-  await expect(connection.getByText("Key accepted", { exact: true })).toBeVisible();
-  await expect(connection.locator("[data-sites-start]")).toHaveCount(0);
-  const rotated = await (await page.request.get("/__journey/status")).json();
-  expect(rotated.requests.filter((row: { method: string; path: string }) => row.method === "POST" && row.path === "/api/integrations/bing-webmaster/connect")).toHaveLength(3);
-  expect(rotated.requests.filter((row: { method: string; path: string }) => row.method === "GET" && row.path === "/api/integrations/bing-webmaster/sites")).toHaveLength(2);
-  await assertNoPageOverflow(page);
-  await keyboardActivate(page, connection.getByRole("button", { name: "Done", exact: true }));
-  await expect(connection).toHaveCount(0);
+  // Home's decisions open each task's own page in the Ntasks UI under /tasks.
+  await page.goto("/?range=7");
+  await expect(page.getByRole("link", { name: /Review the synthetic launch copy/ })).toHaveAttribute("href", `/tasks/jt-review?project=${JOURNEY_ASSET}`);
+  await expect(page.getByRole("link", { name: /Approve the synthetic launch/ })).toHaveAttribute("href", `/tasks/jt-approve?project=${JOURNEY_ASSET}`);
 
+  // Seed the finding before opening the product so its first Overview read
+  // includes it, even if the app preloads that tab.
+  expect((await page.request.post("/__journey/ntasks")).ok()).toBe(true);
+  expect((await page.request.post("/__journey/finding")).ok()).toBe(true);
   await page.goto(`/assets/${JOURNEY_ASSET}/growth?range=28`);
   const clicks = page.locator('[data-growth-chart="Clicks"]');
   await expect(page.getByRole("heading", { name: "Clicks", exact: true })).toBeVisible();
@@ -2324,32 +2330,30 @@ test("empty install → saved asset → fake connection and mapping → real met
   // A selected visual artifact plus geometry assertions protects layout without
   // pretending a locally generated macOS PNG is an approved Linux golden.
   await testInfo.attach("growth-seven-completed-days", { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
-  // ARIA tabs have one tab stop. Arrow keys move within the bar; Enter opens.
-  await keyboardFocus(page, page.getByRole("tab", { name: "Growth", exact: true }));
-  await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeFocused();
-  await page.keyboard.press("Enter");
+  // The tab bar precedes the chart. Shift+Tab returns to it without cycling
+  // through the rest of the document.
+  const growth = page.getByRole("tab", { name: "Growth", exact: true });
+  const overview = page.getByRole("tab", { name: "Overview", exact: true });
+  const switchTab = async (key: "ArrowLeft" | "ArrowRight", destination: Locator) => {
+    await page.keyboard.press(key);
+    await expect(destination).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(destination).toHaveAttribute("aria-selected", "true");
+  };
+  await keyboardFocus(page, growth, "Shift+Tab");
+  await switchTab("ArrowLeft", overview);
   await expect(page).toHaveURL(/range=7/);
-  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Growth", exact: true })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await switchTab("ArrowRight", growth);
   await expect(page).toHaveURL(/\/growth\?range=7/);
   await expect(page.locator("#search-performance")).toContainText("224");
 
-  // Home's decisions open each task's own page in the Ntasks UI under /tasks.
-  await page.goto("/?range=7");
-  await expect(page.getByRole("link", { name: /Review the synthetic launch copy/ })).toHaveAttribute("href", `/tasks/jt-review?project=${JOURNEY_ASSET}`);
-  await expect(page.getByRole("link", { name: /Approve the synthetic launch/ })).toHaveAttribute("href", `/tasks/jt-approve?project=${JOURNEY_ASSET}`);
   const status = async () => (await (await page.request.get("/__journey/status")).json()) as {
     tasks: { id: string; title: string; metadata: Record<string, unknown> | null }[];
   };
 
   // A finding's File task: prefilled from the finding's own fields, filed
   // into the installation's Ntasks in two presses on the page it is read on.
-  expect((await page.request.post("/__journey/ntasks")).ok()).toBe(true);
-  expect((await page.request.post("/__journey/finding")).ok()).toBe(true);
-  await page.goto(`/assets/${JOURNEY_ASSET}`);
+  await switchTab("ArrowLeft", overview);
   const finding = page.locator('[data-finding-row="journey-sitemap-drop"]');
   await keyboardActivate(page, finding.getByRole("button", { name: /^File task for Sitemap URLs fell/ }));
   const composer = page.getByRole("dialog", { name: "File a task" });
@@ -2571,32 +2575,17 @@ test("a page without the change stream polls while it is shown and sends nothing
   await expect.poll(() => polls.includes("/api/wall")).toBe(true);
 });
 
-test("a new asset raises no nightly-report warning anywhere, and the System fraction does not count it", { tag: PHONE_NIGHTLY }, async ({ page }) => {
+test("a new asset raises no nightly-report warning on Overview, the Wall, Health or Settings", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await createAsset(page);
-
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: /^Journey Example/, level: 1 }) });
-  await expect(header.locator("[data-nightly-report-age]")).toHaveCount(0);
-  await expect(header.locator('[data-age-state="never"]')).toHaveCount(0);
-  // Unconnected sources and optional reports leave no setup obligation.
-  await expect(page.getByRole("region", { name: "Data sources", exact: true })).toBeVisible();
-  await expect(page.locator("[data-setup-checklist]")).toHaveCount(0);
-  await assertNoPageOverflow(page);
+  await addAssetByApi(page);
 
   await page.goto(`/assets/${JOURNEY_ASSET}`);
   await expect(page.locator("[data-site-overview]")).toBeVisible();
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: /^Journey Example/, level: 1 }) });
   await expect(header.locator('[data-nightly-report="none"]')).toHaveText("No report");
   const setup = page.getByRole("status").filter({ hasText: "Data setup" });
   await expect(setup).toHaveCount(0);
-
-  // Home is still the first-run guide: the next step is a source to connect,
-  // and nothing on it mentions a nightly report.
-  await page.goto("/");
-  const guide = page.locator("[data-first-run]");
-  await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Connect Bing Webmaster Tools");
-  await expect(guide).not.toContainText(/nightly report/i);
-  await expect(page.locator('[data-kpi="System"]')).toHaveCount(0);
 
   await page.goto("/wall");
   await expect(page.getByText("Journey Example").first()).toBeVisible();
@@ -2613,22 +2602,6 @@ test("a new asset raises no nightly-report warning anywhere, and the System frac
   await expect(page.getByRole("button", { name: "Not set up", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "No report", exact: true })).toBeEnabled();
 
-  // The first number arrives — Bing collected through its connect panel, still
-  // no nightly report — so Home is the dashboard, and its System fraction does
-  // not count the site.
-  await page.goto(`/integrations?connect=bing-webmaster&asset=${JOURNEY_ASSET}`);
-  const panel = page.locator('[data-connect-panel="bing-webmaster"]');
-  await panel.getByLabel("API key", { exact: true }).fill(JOURNEY_KEY);
-  await panel.getByRole("button", { name: "Connect", exact: true }).click();
-  await panel.locator("[data-sites-start]").click();
-  await expect(panel.locator('[data-site-row] [data-connection="working"]').first()).toBeVisible({ timeout: 60_000 });
-  await page.goto("/");
-  await expect(page.locator("[data-first-run]")).toHaveCount(0);
-  // Home is the brief: the OS never describes itself here, so no System
-  // cell, no freshness fraction, nothing about a report it is not owed.
-  await expect(page.locator("[data-home-brief]")).toBeVisible();
-  await expect(page.locator('[data-kpi="System"]')).toHaveCount(0);
-  await expect(page.getByRole("main")).not.toContainText(/expected to report|fresh\b/);
   expect(pageErrors).toEqual([]);
 });
 
@@ -3349,7 +3322,7 @@ test("Home first-run actions keep their destinations and phone touch targets in 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/integrations$/);
 
-  await createAsset(page);
+  await addAssetByApi(page);
   await page.goto("/");
   await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Connect Bing Webmaster Tools");
   await expect(guide.getByRole("link", { name: "Connect Bing Webmaster Tools", exact: true }))
@@ -3397,11 +3370,25 @@ test("Home first-run actions keep their destinations and phone touch targets in 
 });
 
 test("Home guides a new asset to its first number, then becomes the dashboard", { tag: PHONE_NIGHTLY }, async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   await createAsset(page);
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: /^Journey Example/, level: 1 }) });
+  await expect(header).toBeVisible();
+  await expect(header.locator("[data-nightly-report-age]")).toHaveCount(0);
+  await expect(header.locator('[data-age-state="never"]')).toHaveCount(0);
+  // Unconnected sources and optional reports leave no setup obligation.
+  await expect(page.getByRole("region", { name: "Data sources", exact: true })).toBeVisible();
+  await expect(page.locator("[data-setup-checklist]")).toHaveCount(0);
+  await assertNoPageOverflow(page);
+
   await page.goto("/");
   const guide = page.locator("[data-first-run]");
   await expect(guide.locator('[data-first-run-state="done"]')).toHaveText("Step 1Journey Example added");
   await expect(page.locator("[data-kpi-strip]")).toHaveCount(0);
+  await expect(guide.locator('[data-first-run-state="current"]')).toContainText("Connect Bing Webmaster Tools");
+  await expect(guide).not.toContainText(/nightly report/i);
+  await expect(page.locator('[data-kpi="System"]')).toHaveCount(0);
   // Step 2 opens this site's first source in the connect panel.
   await keyboardActivate(page, guide.getByRole("link", { name: "Connect Bing Webmaster Tools", exact: true }));
   const panel = page.locator('[data-connect-panel="bing-webmaster"]');
@@ -3410,14 +3397,16 @@ test("Home guides a new asset to its first number, then becomes the dashboard", 
   await expect(panel.locator("[data-sites-start]")).toBeVisible({ timeout: 15_000 });
   await panel.locator("[data-sites-start]").click();
   await expect(panel.locator('[data-site-row] [data-connection="working"]').first()).toBeVisible({ timeout: 60_000 });
-  // Collected: the guide gives way to the dashboard, and the site's Overview
-  // opens on the chart of what was collected.
+  // The first Bing result makes Home a dashboard. The site still owes no nightly report.
   await page.goto("/");
-  await expect(page.locator("[data-first-run]")).toHaveCount(0);
   await expect(page.locator("[data-home-brief]")).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await expect(page.locator('[data-kpi="System"]')).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText(/expected to report|fresh\b/);
   await page.goto(`/assets/${JOURNEY_ASSET}`);
   await expect(page.locator('[data-overview-chart="search"]').filter({ hasText: "Search clicks" })).toBeVisible();
   await assertNoPageOverflow(page);
+  expect(pageErrors).toEqual([]);
 });
 
 test("Home on seeded data shows money, waiting decisions and what is broken", { tag: PR_SMOKE }, async ({ page }, info) => {
