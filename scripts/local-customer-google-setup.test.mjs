@@ -10,7 +10,8 @@ import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS } fr
 import { startPreparedCustomer } from './local-customer-attach.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { openCustomerTarget } from './local-customer-operating.mjs';
-import { buildCustomer, startLocalCustomer } from './local-customer.mjs';
+import { startLocalCustomer } from './local-customer.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
@@ -107,13 +108,14 @@ test('the local customer setup window connects and replaces both accounts on the
   const loopback = { ...composeCustomerPlan({ ...lan, NOTICEOS_HOST_TOWER_ADDRESS: '127.0.0.1',
     NOTICEOS_CUSTOMER_GOOGLE_SETUP: '1' }, lanOrigin), root: fixture.root };
   const artifactRoot = path.join(root, 'artifact');
+  const build = customerBuild(root);
   const customer = path.join(root, 'attached');
   const receipt = path.join(root, 'target.json');
   let db, app;
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(fixture, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(fixture, db);
+    app = await startLocalCustomer(fixture, db, { build });
     const people = app.workspaces;
     const [east, west] = people;
     const accept = person => signIn(app, person, new URLSearchParams(new URL(person.url).hash.slice(1)).get('invitation'));
@@ -129,7 +131,7 @@ test('the local customer setup window connects and replaces both accounts on the
     });
     assert.equal(storeAccount.status, 204);
     await app.close(); app = undefined;
-    await buildCustomer(root, artifactRoot);
+    await build(root, artifactRoot);
     const exchanges = [];
     const transport = async (url, init) => {
       assert.equal(init.redirect, 'manual');

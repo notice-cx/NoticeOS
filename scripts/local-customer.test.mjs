@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { availableCustomerPort as availablePort } from './test/customer-ports.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -33,6 +34,7 @@ test('a customer fixture accepts only an explicit local Ntasks origin', () => {
 
 test('local customer startup can retry before initialization and renews just the expired first invitation', { timeout: 120_000 }, async t => {
   const home = mkdtempSync(path.join(realpathSync(os.tmpdir()), 'noticeos-customer-first-'));
+  const build = customerBuild(home);
   const plan = startPlan({ dir: home, port: await availablePort() });
   const postgres = path.join(home, '.local', 'customer-postgres');
   let db, app;
@@ -41,7 +43,7 @@ test('local customer startup can retry before initialization and renews just the
     assert.deepEqual(readdirSync(postgres), []);
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
     if (!db) return;
-    app = await startLocalCustomer(plan, db);
+    app = await startLocalCustomer(plan, db, { build });
     const [expired, active] = app.workspaces;
     const expiredId = new URL(expired.url).hash.slice('#invitation='.length);
     db.cluster.run(`UPDATE noticeos_identity.auth_invitation SET expires_at = now() - interval '1 hour'
@@ -59,7 +61,7 @@ test('local customer startup can retry before initialization and renews just the
     db.close(); db = undefined;
 
     db = openDevelopmentStart(plan, { profile: 'hosted' });
-    app = await startLocalCustomer(plan, db);
+    app = await startLocalCustomer(plan, db, { build });
     const renewed = invitations();
     assert.equal(renewed.find(row => row.id === expiredId).usable, 't');
     assert.deepEqual(renewed.filter(row => row.id !== expiredId), original.filter(row => row.id !== expiredId));
@@ -82,6 +84,7 @@ test('local customer startup can retry before initialization and renews just the
 
 test('local customer Tower uses real invitations, workspace selection and durable sessions', { timeout: 180_000 }, async t => {
   const home = mkdtempSync(path.join(realpathSync(os.tmpdir()), 'noticeos-customer-'));
+  const build = customerBuild(home);
   const port = await availablePort();
   const plan = startPlan({ dir: home, port });
   let db, app;
@@ -89,7 +92,7 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
     if (!db) return;
     const exchanges = [];
-    app = await startLocalCustomer(plan, db, { async fixtureProvider(request) {
+    app = await startLocalCustomer(plan, db, { build, async fixtureProvider(request) {
       assert.equal(request.url, 'https://oauth2.googleapis.com/token');
       assert.equal(request.method, 'POST');
       const form = new URLSearchParams(await request.text());
@@ -323,7 +326,7 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     db = openDevelopmentStart(plan, { profile: 'hosted' });
     let resources, cold;
     const warning = t.mock.method(console, 'warn', () => {});
-    app = await startLocalCustomer(plan, db, { fixtureProvider: archive.fetch, async startSchedules(options) {
+    app = await startLocalCustomer(plan, db, { build, fixtureProvider: archive.fetch, async startSchedules(options) {
       resources = options;
       await prepareReportObjects(options.bucket, reportObjects);
       await archive.configure(db, options.credentialsKey);

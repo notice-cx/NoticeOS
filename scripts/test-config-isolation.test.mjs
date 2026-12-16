@@ -12,6 +12,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CONFIG_DOCUMENT_FILES } from './config-documents.mjs';
+import { ROOT_TEST_OPTIONS, scriptShard } from './test/script-shard.mjs';
 import {
   OWNER_CONFIG_DIR,
   OWNER_INSTALLATION_DIR,
@@ -308,7 +309,21 @@ test('the contract suite is wired to both guards, with a copy of every config fi
 test('the root script suite preloads its guard into every test file', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   assert.match(manifest.scripts['test:scripts'], /^node --import \.\/scripts\/script-tests-setup\.mjs --test-global-setup=\.\/scripts\/script-tests-global\.mjs --test scripts\/\*\.test\.mjs$/);
+  assert.deepEqual(['node', ...ROOT_TEST_OPTIONS, 'scripts/*.test.mjs'], manifest.scripts['test:scripts'].split(' '));
   assert.match(fs.readFileSync(path.join(REPO_ROOT, 'scripts/script-tests-setup.mjs'), 'utf8'), /^installScriptTestConfigGuard\(\);$/m);
+});
+
+test('CI assigns every root test once and adding a file leaves existing assignments alone', () => {
+  const files = fs.readdirSync(path.join(REPO_ROOT, 'scripts')).filter(file => file.endsWith('.test.mjs'));
+  const groups = [1, 2, 3].map(shard => {
+    const group = scriptShard(files, shard);
+    assert.ok(group.length > 0);
+    const added = 'new-fixture.test.mjs';
+    assert.deepEqual(scriptShard([added, ...files], shard).filter(file => file !== added), group);
+    return group;
+  });
+  assert.deepEqual(groups.flat().sort(), files.sort());
+  assert.throws(() => scriptShard(files, 0), RangeError);
 });
 
 test('only a root script test is a script test', () => {

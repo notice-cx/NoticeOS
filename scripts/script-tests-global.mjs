@@ -2,8 +2,8 @@
 //
 // `pnpm test:scripts` runs every scripts/*.test.mjs in a process of its own.
 // node --test loads this once, before any of them (--test-global-setup), and
-// it makes one folder for the run's Worker bundles: several files bundle the
-// same Tower and ingest Workers, and each wrangler dry run costs seconds. The
+// it makes one folder for the run's Worker bundles and hosted customer app.
+// Several files build the same Tower and ingest Workers. The
 // folder's path reaches every test process through the environment, and the
 // folder is removed when the run ends. A file run on its own (CONTRIBUTING.md)
 // has no folder and bundles as it always did.
