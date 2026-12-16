@@ -2,7 +2,8 @@
 
 `pnpm test:journeys` runs the isolated browser journey gate. Install the pinned disposable Chromium once with
 `pnpm --filter @noticeos/tower run journey:install` (Linux CI adds
-`--with-deps`; `--dry-run` only prints where it would go). It goes to this
+`--with-deps --only-shell` for headless Chromium and its libraries).
+`--dry-run` only prints where it would go. It goes to this
 checkout's `node_modules/.cache/journey-playwright`, which the install prints
 and the journeys read, from any checkout or worktree
 ([`journey-browsers.mjs`](journey-browsers.mjs)). The
@@ -119,8 +120,12 @@ JOURNEY_BUILT_CLIENT=/tmp/journey-build/client pnpm --filter @noticeos/tower run
 ```
 
 The journeys that name the source modules a page loads skip in that run
-(`BUILT_APP` in `journey-test.ts`). CI's `browser` job runs the journeys this
-way, against the bundle its `pnpm -r build` step makes with `JOURNEY_BUILD=1`.
+(`BUILT_APP` in `journey-test.ts`). CI runs those cases on the development
+server. Each `browser` or `smoke` runner builds the Tower with `JOURNEY_BUILD=1`
+while it installs Chromium. One runner builds the full workspace with
+`pnpm -r build`. The others run `pnpm --filter @noticeos/tower build`.
+When the browser loads built files, the fixture server skips Vite's client
+dependency optimization. Source pages still use it.
 
 ## Boundary
 
