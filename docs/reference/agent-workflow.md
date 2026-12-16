@@ -104,11 +104,22 @@ Browser checks cover desktop and phone by default. For journeys tagged
 `@phone-nightly`, pull requests, merge groups and pushes run the desktop
 case. Scheduled and manually started runs include the phone case too.
 Isolated browser journeys (`smoke` and `browser`) run against the built Tower
-(`JOURNEY_BUILT_CLIENT`), while `flow-gate` runs the journey harness and
-`@dev-server` journeys against Vite's dev server. Suites split across runners:
-the Tower's typecheck on its own and its unit tests on two, the smoke journeys
-on two, the root suite on three, the demo's Ntasks suites on two, and the
-dev-server journeys on one. The `build` job is the required verdict in both
+(`JOURNEY_BUILT_CLIENT`). The two `smoke` runners split the workspace access
+test and the journey harness. In the full suite, `flow-gate` runs both checks
+and the `@dev-server` journeys. CI excludes those journeys before dividing the
+built-app tests evenly across three runners for merges.
+
+Playwright's `PWTEST_SHARD_WEIGHTS` sets each runner's share of the selected
+tests. The first `smoke` runner takes fewer journeys to allow for the workspace
+test's separate build. Scheduled and manual runs give the last `browser`
+runner more of the shorter phone cases. When adjusting the shares, compare
+the journey step and the standalone checks across several runs. Use
+`--list` with each shard's CI options to check that the combined list matches
+the unsharded suite by test and device.
+
+The Tower's typecheck runs on its own and its unit tests on two runners, the
+root suite on three and the demo's Ntasks suites on two.
+The `build` job is the required verdict in both
 `lane`s. It fails when a job the scope needed did not pass. Changes to the
 image release workflow or its scripts and the nightly run also test publication
 of two synthetic platform images to a temporary local registry.

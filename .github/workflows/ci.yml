@@ -175,14 +175,17 @@ jobs:
         env:
           JOURNEY_BUILD: '1'
       - uses: ./.github/actions/journey-browser
+      # Split the two standalone checks. The first runner builds a hosted
+      # app for the workspace test, so give it fewer journeys than the second.
       - run: pnpm --filter @noticeos/tower run test:journey-harness
-        if: matrix.shard == 1
+        if: matrix.shard == 2
       - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs
         if: matrix.shard == 1
         env:
           NOTICEOS_TEST_CUSTOMER_PEOPLE: '1'
       - run: pnpm --filter @noticeos/tower run test:journeys -- --grep @pull-request --shard=${{ matrix.shard }}/2
         env:
+          PWTEST_SHARD_WEIGHTS: '45:55'
           JOURNEY_WORKERS: 3
           JOURNEY_BUILT_CLIENT: ${{ github.workspace }}/apps/tower/dist/client
       - uses: actions/upload-artifact@v7
@@ -227,18 +230,17 @@ jobs:
       # here, the journey harness and the dev-server journeys there. The journeys'
       # types are checked in tower-unit.
       - uses: ./.github/actions/journey-browser
-      - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs
-        if: matrix.shard == 1
+      # Exclude dev-server cases before splitting. Otherwise they take slots
+      # in a single shard and then skip when they see the built app.
+      - run: pnpm --filter @noticeos/tower run test:journeys -- --grep-invert '@layout-review|@dev-server' --shard=${{ matrix.shard }}/3
         env:
-          NOTICEOS_TEST_CUSTOMER_PEOPLE: '1'
-      - run: pnpm --filter @noticeos/tower run test:journeys -- --grep-invert @layout-review --shard=${{ matrix.shard }}/3
-        env:
+          # Extra phone cases in scheduled and manual runs are grouped at
+          # the end of the list and take less time per case on average.
+          PWTEST_SHARD_WEIGHTS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '32:29:39' || '1:1:1' }}
           # Browser workers, each with its own fixture server. Unset, a run
           # takes half the machine's cores, which on a small runner is 1.
           JOURNEY_WORKERS: 3
-          # Against that build: a few bundles per page instead of every source
-          # module through Vite. The journeys tagged @dev-server skip here and
-          # run in the flow-gate job, on the dev server.
+          # Serve a few bundles per page instead of every source module through Vite.
           JOURNEY_BUILT_CLIENT: ${{ github.workspace }}/apps/tower/dist/client
       - uses: actions/upload-artifact@v7
         if: always()
@@ -250,7 +252,7 @@ jobs:
             apps/tower/e2e/test-results/
           retention-days: 14
 
-  # One runner on Vite's dev server: the harness and the dev-server journeys.
+  # The shorter dev-server job also runs the standalone workspace test.
   flow-gate:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['flow-gate']
@@ -269,8 +271,9 @@ jobs:
       - run: (test -x /usr/lib/postgresql/18/bin/initdb || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y -qq --no-install-recommends postgresql-18)) && echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - uses: ./.github/actions/journey-browser
       - run: pnpm --filter @noticeos/tower run test:journey-harness
-      # The journeys that need Vite's dev server (tagged @dev-server), which
-      # the browser shards skip against the built Tower.
+      - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs
+        env:
+          NOTICEOS_TEST_CUSTOMER_PEOPLE: '1'
       - run: pnpm --filter @noticeos/tower run test:journeys -- --grep @dev-server
         env:
           JOURNEY_WORKERS: 3
