@@ -96,11 +96,16 @@ for (const pathname of ['/health', '/wall/edit']) {
     await page.goto(pathname);
     await expect.poll(() => control.wallReads).toBeGreaterThan(0);
     control.release = null;
-    await page.clock.runFor(60_000);
-    await expect(page.locator('[data-app-update]')).toBeVisible();
+    await page.clock.fastForward(60_000);
+    const prompt = page.locator('[data-app-update]');
+    await expect(prompt).toBeVisible();
     control.release = A;
-    await page.clock.runFor(60_000);
-    await expect(page.locator('[data-app-update]')).toBeVisible();
+    // Only the TV may recover automatically. Cross both 30s recovery ticks
+    // without rendering every intermediate animation frame in the editor.
+    for (let tick = 0; tick < 2; tick++) {
+      await page.clock.fastForward(30_000);
+      await expect(prompt).toBeVisible();
+    }
   });
 }
 

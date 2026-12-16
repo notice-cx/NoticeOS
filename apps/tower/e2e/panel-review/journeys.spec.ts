@@ -1,12 +1,12 @@
 import { test, expect } from "../journey-test";
-import { DESKTOP_ONLY, JOURNEY_ASSET, JOURNEY_NOW, PR_SMOKE } from "../fixtures";
+import { DESKTOP_ONLY, JOURNEY_ASSET, JOURNEY_NOW, LAYOUT_REVIEW } from "../fixtures";
 import { fetchToRewrite } from "../rewritten-read.mjs";
 import { planWrites, siteDraft } from "../../shared/asset-wizard";
 import type { SettingsPayload } from "../../shared/settings";
 import type { PanelReview } from "../../shared/wall";
 
 test("review deadlines and completion ages fit the Activity page at TV and phone widths", {
-  tag: [DESKTOP_ONLY, PR_SMOKE],
+  tag: [DESKTOP_ONLY, LAYOUT_REVIEW],
 }, async ({ page, request }, testInfo) => {
   expect((await request.post("/__journey/reset")).ok()).toBe(true);
   await page.clock.setFixedTime(new Date(JOURNEY_NOW));

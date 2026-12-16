@@ -55,7 +55,7 @@ const generousInsights: NonNullable<PortfolioBriefRead['briefing']>['result']['i
   }
 ];
 
-test('Portfolio briefing rotates accessible findings across refresh and motion settings', { tag: '@pull-request' }, async ({ page, request }, info) => {
+test('Portfolio briefing rotates accessible findings across refresh and motion settings', { tag: ['@pull-request', PHONE_NIGHTLY] }, async ({ page, request }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
