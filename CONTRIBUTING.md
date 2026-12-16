@@ -81,9 +81,9 @@ check existing coverage, and add only tests that provide distinct protection.
 Apply the [test design and pruning rules](docs/reference/agent-workflow.md#test-design-and-pruning)
 when creating or reviewing cases, and keep fixture cost proportional to value.
 
-Choose checks from the diff and the critical paths it affects. Full repository
-gates run in GitHub CI on pushes to `main` and pull requests; do not duplicate
-them locally by default. Target at least 80% less local execution time and CPU
+Choose checks from the diff and the critical paths it affects. The merge queue
+runs the full suite before a change reaches `main`. Avoid duplicating that run
+locally by default. Target at least 80% less local execution time and CPU
 work than a full pass, while retaining the checks needed to assess the change.
 
 - Prose or images: check links, formatting, inclusion in the public source and
@@ -123,16 +123,23 @@ NOTICEOS_REQUIRE_POSTGRES=1 node --import ./scripts/script-tests-setup.mjs --tes
 Keep the root suite's `--import` preload when running one script test. A
 recursive workspace test does not run `scripts/*.test.mjs`.
 
-Pull requests run the full CI suite by default. This includes typechecks,
-unit tests, the root script suite, builds, every browser journey, the journey
-harness and the demo tests with their own Ntasks. The required `build` check
-combines the results. A new push to a pull request cancels its previous run.
+### Merging into main
 
-Only when GitHub confirms the target branch requires both the merge queue
-and `build` does CI select jobs by changed paths and use the `@pull-request`
-browser subset. In that case the full suite runs in the queue before merge.
-A push to `main` repeats the suite unless that exact commit passed in the
-queue. Nightly and manual runs always run the full suite.
+The [merge queue](https://github.com/notice-cx/NoticeOS/queue/main) is required
+for `main`. Resolve review threads and use GitHub's auto-merge or queue action.
+GitHub requires the `build` and `CodeRabbit` checks and squashes each pull
+request when it merges.
+
+1. On the pull request, CI selects jobs by changed paths and uses the
+   `@pull-request` browser subset when browser tests apply. A new push cancels
+   the previous run. If GitHub cannot confirm that the target branch requires
+   both the queue and `build`, CI runs the full suite instead.
+2. In the queue, the `merge_group` run tests the change together with the
+   latest `main` and any earlier queued changes. The full suite includes
+   typechecks, unit tests, the root script suite, builds, every browser
+   journey, the journey harness and the demo tests with their own Ntasks.
+3. After merge, CI repeats the suite unless it finds a passing queue run for
+   that exact commit. Nightly and manual runs always run the full suite.
 
 Release acceptance still requires passing CI:
 
