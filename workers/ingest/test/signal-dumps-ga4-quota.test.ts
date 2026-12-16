@@ -5,8 +5,11 @@ import { ARCHIVE_RUNS, pgCount, pgFirst, pgRows, reset } from './helpers.js';
 import {
   NOW,
   GOOGLE_PROPERTIES,
+  onlySignalSource,
   providerDumpFetch,
 } from './signal-dumps-fixture';
+
+const laneRegister = onlySignalSource('ga4');
 
 beforeEach(reset);
 
@@ -37,7 +40,7 @@ describe('analysis-grade signal dumps', () => {
       const { fetchImpl, calls } = providerDumpFetch({
         ga4Quota: { consumed: 500, remaining: 199_500 },
       });
-      await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1 });
+      await runSignalDumps(env, { laneRegister, nowMs: NOW, fetchImpl, revisionDays: 1 });
 
       const ga4Calls = calls.filter((call) => call.url.includes('analyticsdata.googleapis.com'));
       expect(ga4Calls.length).toBeGreaterThan(0);
@@ -46,6 +49,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('archives the quota beside the pages and never inside the content hash', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch({ ga4Quota: { consumed: 500, remaining: 199_500 } }).fetchImpl,
         revisionDays: 1,
@@ -65,6 +69,7 @@ describe('analysis-grade signal dumps', () => {
       // this lane's R2 footprint honest survives asking for quota at all.
       const objectsAfterFirst = (await env.RAW_SIGNALS.list()).objects.length;
       const second = await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch({ ga4Quota: { consumed: 9_000, remaining: 191_000 } })
           .fetchImpl,
@@ -77,6 +82,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('says nothing while the budget is comfortable', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch({ ga4Quota: { consumed: 500, remaining: 199_500 } }).fetchImpl,
         revisionDays: 1,
@@ -86,6 +92,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('raises ONE flag per property while the budget is thin, however many families spend it', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         // Ten thousand tokens remain; consumed is only this request's cost.
         fetchImpl: providerDumpFetch({ ga4Quota: { consumed: 10, remaining: 10_000 } })
@@ -115,6 +122,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('retracts the flag once the buckets refill, but never on silence', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch({ ga4Quota: { consumed: 10, remaining: 10_000 } })
           .fetchImpl,
@@ -124,6 +132,7 @@ describe('analysis-grade signal dumps', () => {
 
       // A provider that reported no quota at all is not evidence of recovery.
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW + 86_400_000,
         fetchImpl: providerDumpFetch().fetchImpl,
         revisionDays: 1,
@@ -131,6 +140,7 @@ describe('analysis-grade signal dumps', () => {
       expect(await quotaFlag()).not.toBeNull();
 
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW + 2 * 86_400_000,
         fetchImpl: providerDumpFetch({ ga4Quota: { consumed: 500, remaining: 199_500 } }).fetchImpl,
         revisionDays: 1,

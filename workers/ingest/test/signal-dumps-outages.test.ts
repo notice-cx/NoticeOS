@@ -62,7 +62,12 @@ describe('analysis-grade signal dumps', () => {
 
   it('reuses saved interim GA4 archives and collects a missing date and the final revision', async () => {
     const day = 86_400_000;
-    const archive = (nowMs: number) => runSignalDumps(env, { nowMs, scheduled: true, fetchImpl: providerDumpFetch().fetchImpl });
+    // Start with a full scheduled sweep. A single-property collection must
+    // reuse the same saved revisions on subsequent days.
+    const archive = (nowMs: number) => runSignalDumps(env, {
+      nowMs, scheduled: true, fetchImpl: providerDumpFetch().fetchImpl,
+      googleArchive: nowMs === NOW ? undefined : { asset: 'meadow.example', integration: 'ga4', report: 'pages-screens' },
+    });
     const dates = (run: Awaited<ReturnType<typeof archive>>) => run.outcomes
       .filter(outcome => outcome.asset === 'meadow.example' && outcome.integration === 'ga4' && outcome.report === 'pages-screens')
       .map(outcome => outcome.reportDate).sort();
@@ -91,6 +96,7 @@ describe('analysis-grade signal dumps', () => {
         return fixture.fetchImpl(input, init);
       };
       const run = await runSignalDumps(env, { nowMs, scheduled: true,
+        googleArchive: { asset: 'meadow.example', integration: 'gsc', report: 'query' },
         fetchImpl: cutUplink(provider, { beaconUp: true, through: () => true }) });
       const outcomes = run.outcomes.filter(o => o.asset === 'meadow.example' && o.integration === 'gsc' && o.report === 'query');
       expect(requests.sort()).toEqual(outcomes.map(o => o.reportDate).sort());
