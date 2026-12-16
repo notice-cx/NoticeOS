@@ -1497,6 +1497,24 @@ describe("Home and Wall phase scoping", () => {
     expect(container.querySelectorAll('[data-widget-shell="frameless"]')).toHaveLength(0);
   });
 
+  it("qualifies partial decision counts and withholds comparisons and the all-clear", () => {
+    const prior = payload.operator;
+    payload.operator = { ...prior!, waiting: 12, urgent: 1, projectCount: 2, measuredProjects: 1, urgentMeasuredProjects: 1 };
+    try {
+      const { container } = renderWall();
+      const decisions = container.querySelector('[data-wall-work] [data-material-condition~="human-gates"]')!;
+      expect(decisions.querySelector(".wall-metric-qualifier")).toHaveTextContent("At least");
+      expect(decisions.querySelector(".wall-metric-value")).toHaveTextContent("12");
+      expect(decisions).toHaveTextContent("at least 1 urgent");
+      expect(decisions.querySelector(".wall-metric-movement")).toBeNull();
+      const ticker = container.querySelector("[data-wall-needs]")!;
+      expect(ticker).toHaveTextContent("Task status unavailable");
+      expect(ticker).not.toHaveTextContent("Nothing needs attention");
+    } finally {
+      payload.operator = prior;
+    }
+  });
+
   it("cannot call the Wall calm while urgent human work exists", () => {
     const prior = payload.operator;
     payload.operator = {

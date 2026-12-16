@@ -68,19 +68,4 @@ test.beforeEach(async ({ request, baseURL }) => {
     await testInfo.attach("comparison geometry and requests", { body: JSON.stringify({ theme, ...geometry, reads, writes }, null, 2), contentType: "application/json" });
     await testInfo.attach(`monthly-cost-changes-${theme}`, { body: await panel.screenshot(), contentType: "image/png" });
   });
-
-  test(`monthly cost changes keep unavailable history unknown in ${theme} mode`, async ({ page }) => {
-    await page.addInitScript((color) => localStorage.setItem("noticeos:theme", color), theme);
-    await page.route("**/api/financials*", async (route) => {
-      const period = new URL(route.request().url()).searchParams.get("period");
-      if (period === "2026-08") {
-        await route.fulfill({ status: 404, json: { error: "period_not_found", periods: ["2026-09"] } });
-      } else await route.fulfill({ json: costMonth() });
-    });
-    await page.goto("/financials?period=2026-09");
-    const panel = page.locator("[data-cost-composition]");
-    await panel.locator("summary").filter({ hasText: "Compare with previous month" }).click();
-    await expect(panel.getByRole("status")).toContainText("Previous month unavailable");
-    await expect(panel.getByRole("list", { name: "Cost changes by source" })).toHaveCount(0);
-  });
 }

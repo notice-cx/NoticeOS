@@ -1,5 +1,6 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { test, expect } from "./journey-test";
+import { LAYOUT_REVIEW } from "./fixtures";
 import { everyTabPayload, viewOf } from "../test/asset-detail-fixture";
 import { isAssetDetailView } from "../shared/asset-detail-views";
 import { shiftLabel } from "../shared/surface";
@@ -96,7 +97,7 @@ test.beforeEach(async ({ request, page }, info) => {
 
 {
   const mode = "dark" as const;
-  test(`setup polish: status marks stay beside their lead in ${mode}`, async ({ page }, info) => {
+  test(`setup polish: status marks stay beside their lead in ${mode}`, { tag: LAYOUT_REVIEW }, async ({ page }, info) => {
     await theme(page, mode);
     await syntheticSite(page);
     await page.route("**/api/integrations/providers", async (route) => {
@@ -165,7 +166,7 @@ test.beforeEach(async ({ request, page }, info) => {
     await capture(page, info, `tune-paused-${mode}`);
   });
 
-  test(`setup polish: current chart keeps coincident watch text uncovered in ${mode}`, async ({ page }, info) => {
+  test(`setup polish: current chart keeps coincident watch text uncovered in ${mode}`, { tag: LAYOUT_REVIEW }, async ({ page }, info) => {
     await theme(page, mode);
     const body = await syntheticSite(page);
     expect(body.annotations.items[0]!.at).toBe(body.watches.open[0]!.registeredAt);

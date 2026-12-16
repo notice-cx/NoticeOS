@@ -5,7 +5,7 @@ import { buildWorkflowHistory } from '../../../../scripts/workflow-history-view.
 import { jobRunName } from '../../../../scripts/scheduled-jobs.mjs';
 import { WORKFLOW_DEFINITIONS } from '../../../../scripts/workflow-definitions.mjs';
 import { APP_RELEASE_HEADER } from '../../shared/app-release';
-import { DESKTOP_ONLY } from '../fixtures';
+import { DESKTOP_ONLY, PHONE_NIGHTLY } from '../fixtures';
 
 const A = 'a'.repeat(64), B = 'b'.repeat(64);
 const NOW = Date.parse(WALL_FIXTURE_NOW);
@@ -58,7 +58,7 @@ test('System health shows an hourly job failure five days ago at 1440px', { tag:
   await info.attach('system-health-1440', { path: screenshot, contentType: 'image/png' });
 });
 
-test('same-release Wall recovery resumes reads in place after a headerless outage', async ({ page }, info) => {
+test('same-release Wall recovery resumes reads in place after a headerless outage', { tag: PHONE_NIGHTLY }, async ({ page }, info) => {
   const control = await scene(page);
   let documents = 0;
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) documents++; });
@@ -91,7 +91,7 @@ test('same-release Wall recovery resumes reads in place after a headerless outag
 });
 
 for (const pathname of ['/health', '/wall/edit']) {
-  test(`same-release recovery leaves the update prompt on ${pathname}`, async ({ page }) => {
+  test(`same-release recovery leaves the update prompt on ${pathname}`, { tag: PHONE_NIGHTLY }, async ({ page }) => {
     const control = await scene(page);
     await page.goto(pathname);
     await expect.poll(() => control.wallReads).toBeGreaterThan(0);
@@ -104,7 +104,7 @@ for (const pathname of ['/health', '/wall/edit']) {
   });
 }
 
-test('a different-release Wall recovery reloads once', async ({ page }) => {
+test('a different-release Wall recovery reloads once', { tag: PHONE_NIGHTLY }, async ({ page }) => {
   const control = await scene(page);
   let documents = 0;
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) documents++; });

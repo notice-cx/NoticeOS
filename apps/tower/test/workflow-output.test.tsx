@@ -35,6 +35,20 @@ describe('visual step output', () => {
     expect(disclosure.open).toBe(true);
     expect(JSON.stringify(output)).toBe(saved);
   });
+  it('keeps each outcome with its window and exposes raw codes only in captured data', () => {
+    const closed = Object.keys(OUTCOME_WORDS).map((outcome, index) => ({ id: `window-${index}`, outcome }));
+    render(<WorkflowStepOutputView output={captureWorkflowOutput({ closed })} />);
+    const results = screen.getByRole('table', { name: 'Output results' });
+    fireEvent.click(screen.getByText('Captured data'));
+    const disclosure = screen.getByText('Captured data').closest('details')!;
+    for (const [index, words] of Object.values(OUTCOME_WORDS).entries()) {
+      const { id, outcome } = closed[index]!;
+      expect(within(results).getByRole('row', { name: new RegExp(id) })).toHaveTextContent(words);
+      expect(results).not.toHaveTextContent(outcome);
+      expect(disclosure).toHaveTextContent(outcome);
+    }
+  });
+
   it('preserves non-verdict strings, booleans, numbers and arbitrary values', () => {
     render(<WorkflowStepOutputView output={{ version: 1, metrics: [], items: [], totalItems: 0, truncated: false, fields: [
       { key: 'report', label: 'Report', value: 'ship_confirmed' },

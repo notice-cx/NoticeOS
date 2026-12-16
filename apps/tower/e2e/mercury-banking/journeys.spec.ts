@@ -1,9 +1,10 @@
 import type { FinancialsPayload } from '../../shared/financials';
 import { test, expect } from '../journey-test';
+import { PHONE_NIGHTLY } from '../fixtures';
 import { demoBankingReading } from '../../../../scripts/demo-banking.mjs';
 import { generateDemoScenario } from '../../../../scripts/demo-scenario.mjs';
 
-test('Mercury banking shows dated cash and pending activity independently of an empty revenue ledger @pull-request', async ({ page, request, baseURL }, info) => {
+test('Mercury banking shows dated cash and pending activity independently of an empty revenue ledger @pull-request', { tag: PHONE_NIGHTLY }, async ({ page, request, baseURL }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   const payload: FinancialsPayload = {
     generatedAt: '2026-11-05T12:00:00Z', period: '2026-11', currentPeriod: '2026-11', periodIsCurrent: true,

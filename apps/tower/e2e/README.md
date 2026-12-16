@@ -33,11 +33,28 @@ takes no options: it runs the journey type check, the harness test and every
 journey. `scripts/journey-runner.test.mjs` checks
 that `-g` and `--project` narrow the run.
 
-Use `@layout-review` when changing shared page styles, text sizing or Wall
-breakpoints. It checks content edges, captures contact sheets, checks every
-screen with enlarged text and exercises intermediate laptop sizes for the
-Health and decisions preset. CI keeps targeted checks for phone text resizing,
-navigation, Wall overflow and the preset at 1280×720 and 1920×1080.
+### Choosing browser coverage
+
+Use the HTTP harness for server behavior and component tests for how a given
+response renders. Use a browser for navigation, focus, real input, storage,
+network timing and layout. Keep both desktop and phone for critical paths
+and for behavior that depends on touch, screen size or navigation controls.
+
+When the phone repeats the same behavior, tag the journey `PHONE_NIGHTLY`
+(`@phone-nightly`). Pull requests, merge groups and pushes run the desktop
+case. Scheduled and manually started CI runs include the phone case too.
+Local runs include both by default. This command lists the merge checks.
+
+```sh
+GITHUB_EVENT_NAME=merge_group pnpm --filter @noticeos/tower run test:journeys -- --grep-invert @layout-review --list
+```
+
+Use `@layout-review` for visual reviews of shared styles, text sizing, chart
+labels and Wall breakpoints. These checks include contact sheets, every screen
+with enlarged text, extra site counts and intermediate laptop sizes. Keep
+them separate from `@pull-request` and `@dev-server`. CI keeps targeted checks
+for phone text resizing, navigation, Wall overflow and the Health and decisions
+preset at 1280×720 and 1920×1080.
 
 ## Parallel workers, each with its own server
 

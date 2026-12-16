@@ -99,6 +99,13 @@ it.each([
   expect(screen.queryByRole("list", { name: "Cost changes by source" })).toBeNull();
 });
 
+it("keeps a missing previous period unknown when the server returns 404", async () => {
+  mount(undefined, undefined, async () => Response.json({ error: "period_not_found", periods: ["2026-09"] }, { status: 404 }));
+  await toggle();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Previous month unavailable"));
+  expect(screen.queryByRole("list", { name: "Cost changes by source" })).toBeNull();
+});
+
 it("shows loading then a failed-read state without inventing amounts", async () => {
   let fail!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => { fail = resolve; });
