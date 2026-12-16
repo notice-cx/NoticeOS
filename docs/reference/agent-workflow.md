@@ -117,8 +117,11 @@ the journey step and the standalone checks across several runs. Use
 `--list` with each shard's CI options to check that the combined list matches
 the unsharded suite by test and device.
 
-The Tower's typecheck runs on its own and its unit tests on two runners, the
-root suite on three and the demo's Ntasks suites on two.
+When both unit suites run, the Tower typecheck runner also checks types in
+the other workspaces while the ingest tests run in parallel. If a PR needs
+only the ingest suite, its runner checks those types before testing.
+The Tower's unit tests run on two runners, the root suite on three and the
+demo's Ntasks suites on two.
 The `build` job is the required verdict in both
 `lane`s. It fails when a job the scope needed did not pass. Changes to the
 image release workflow or its scripts and the nightly run also test publication

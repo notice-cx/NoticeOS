@@ -8,8 +8,11 @@ import {
   BING_ATTEMPTS,
   BING_WEEKLY_ATTEMPTS,
   type FetchFixture,
+  onlySignalSource,
   providerDumpFetch,
 } from './signal-dumps-fixture';
+
+const laneRegister = onlySignalSource('bing-webmaster');
 
 beforeEach(reset);
 
@@ -26,6 +29,7 @@ describe('analysis-grade signal dumps', () => {
     it('asks for every family on the first run', async () => {
       const fixture = providerDumpFetch();
       const result = await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: fixture.fetchImpl,
         revisionDays: 1,
@@ -42,6 +46,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('does not re-ask a weekly family the next day, and records no attempt for it', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch().fetchImpl,
         revisionDays: 1,
@@ -49,6 +54,7 @@ describe('analysis-grade signal dumps', () => {
 
       const next = providerDumpFetch();
       const result = await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW + DAY_MS,
         fetchImpl: next.fetchImpl,
         revisionDays: 1,
@@ -92,6 +98,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('asks again once the provider refresh is due, and archives the moved snapshot', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch().fetchImpl,
         revisionDays: 1,
@@ -100,6 +107,7 @@ describe('analysis-grade signal dumps', () => {
 
       const weekLater = providerDumpFetch({ bingQueryClicks: 42 });
       const result = await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW + 7 * DAY_MS,
         fetchImpl: weekLater.fetchImpl,
         revisionDays: 1,
@@ -125,6 +133,7 @@ describe('analysis-grade signal dumps', () => {
 
     it('retries a weekly family the next day when its fetch failed', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch({ failBingReport: 'GetQueryStats' })
           .fetchImpl,
@@ -133,6 +142,7 @@ describe('analysis-grade signal dumps', () => {
 
       const next = providerDumpFetch();
       const result = await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW + DAY_MS,
         fetchImpl: next.fetchImpl,
         revisionDays: 1,
@@ -154,12 +164,14 @@ describe('analysis-grade signal dumps', () => {
 
     it('does not fabricate a credential failure for a family it was not going to ask', async () => {
       await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW,
         fetchImpl: providerDumpFetch().fetchImpl,
         revisionDays: 1,
       });
 
       const result = await runSignalDumps(env, {
+        laneRegister,
         nowMs: NOW + DAY_MS,
         fetchImpl: providerDumpFetch().fetchImpl,
         revisionDays: 1,

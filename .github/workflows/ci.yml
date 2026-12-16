@@ -57,8 +57,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-  # Three runners: the typecheck on one, half the Tower's test files on each
-  # of the other two.
+  # When both suites run, the typecheck runner covers every workspace while
+  # the other runners test the Tower and ingest in parallel.
   tower-unit:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['tower-unit']
@@ -80,6 +80,8 @@ jobs:
         if: matrix.part == 'typecheck'
       - run: pnpm --filter @noticeos/tower run typecheck
         if: matrix.part == 'typecheck'
+      - run: pnpm -r --filter '!@noticeos/tower' typecheck
+        if: matrix.part == 'typecheck' && fromJSON(needs.scope.outputs.needed)['ingest-unit']
       # The Postgres proofs never skip: PostgreSQL 18's server binaries go on
       # PATH before the first suite that starts a server (installed from PGDG
       # if the runner lacks them; the PGDG script refreshes the package lists
@@ -108,7 +110,9 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # An ingest-only PR has no Tower typecheck runner.
       - run: pnpm -r --filter '!@noticeos/tower' typecheck
+        if: ${{ !fromJSON(needs.scope.outputs.needed)['tower-unit'] }}
       - run: (test -x /usr/lib/postgresql/18/bin/initdb || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y -qq --no-install-recommends postgresql-18)) && echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - run: pnpm -r --filter '!@noticeos/tower' test
         env:

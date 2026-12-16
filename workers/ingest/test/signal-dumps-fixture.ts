@@ -3,6 +3,21 @@
 // (signal-dumps*.test.ts) because Vitest runs each file on one worker, and its
 // sweeps are slow.
 import { expect } from 'vitest';
+import { LANE_REGISTER, type LaneRegister } from '../src/lane-mapping.js';
+
+/** Keep the fixture's sites and mappings. A single-provider test still
+ * collects every report for that provider across all its properties. */
+export function onlySignalSource(source: 'ga4' | 'gsc' | 'bing-webmaster'): LaneRegister {
+  const assets: LaneRegister['assets'] = {};
+  for (const [site, mappings] of Object.entries(LANE_REGISTER.assets)) {
+    const selected = { ...mappings };
+    for (const id of ['ga4', 'gsc', 'bing-webmaster']) {
+      if (id !== source) selected[id] = { status: 'skipped' };
+    }
+    assets[site] = selected;
+  }
+  return { ...LANE_REGISTER, assets };
+}
 
 export const NOW = Date.parse('2026-07-29T12:15:00.000Z');
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
