@@ -11,7 +11,13 @@ export const ROOT_TEST_OPTIONS = [
 export function scriptShard(files, shard) {
   if (![1, 2, 3].includes(shard)) throw new RangeError('Expected script shard 1, 2 or 3.');
   return files.filter(file => {
-    const hash = createHash('sha256').update(path.basename(file)).digest();
+    const name = path.basename(file);
+    // Balance the long Tower and workspace tests on runners 3 and 2.
+    // Runner 1 can reuse the demo build for both of these hosted tests.
+    if (name === 'local-customer-google-setup.test.mjs' || name === 'local-customer-health-notices.test.mjs') {
+      return shard === 1;
+    }
+    const hash = createHash('sha256').update(name).digest();
     return hash[0] % 3 === shard - 1;
   });
 }

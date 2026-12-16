@@ -13,13 +13,13 @@ import { DEMO_ASSETS } from './demo-scenario.mjs';
 import { EMAIL_CODE_PATHS } from './identity-protocol.mjs';
 import { startPreparedCustomer } from './local-customer-attach.mjs';
 import { openCustomerTarget, readComposeCustomerOperating } from './local-customer-operating.mjs';
-import { buildCustomer } from './local-customer.mjs';
 import { provisionDemo } from './presenter/gateway.mjs';
 import { scenarioForDemo } from './presenter/workspace.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { startPlan } from './start.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
+import { customerBuild } from './test/customer-build.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 
@@ -295,7 +295,8 @@ test('the deployed customer server shares only the configured synthetic catalog 
     await verifyComposeCustomerWorkspace(url, operating);
 
     const artifactRoot = join(root, 'app');
-    await buildCustomer(root, artifactRoot);
+    const build = customerBuild(root);
+    await build(root, artifactRoot);
     await t.test('the demo-only preview has no auth, work or private routes', () => checkPreview(root, artifactRoot));
     const tunnel = { ...composeCustomerPlan({ ...tunnelEnv, NOTICEOS_HOST_TOWER_PORT: String(port) }, origin), root: source.root };
     const hosted = configure(demoWorkspaceId, tunnel);
