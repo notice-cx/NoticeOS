@@ -174,6 +174,47 @@ test("real handlers support an isolated fresh-install journey and exact task/gat
   assert.equal(JSON.stringify(state).includes("journey-only-not-a-real-key"), false, "Credential sentinel must never appear in reads/journals");
 });
 
+test("the service credential cannot make a person's choice or change the waiting task", async () => {
+  for (const path of ["/__journey/reset", "/__journey/task-source"]) {
+    assert.equal((await request(path, "POST")).status, 200);
+  }
+  const choice = await request("/__journey/choice-task", "POST");
+  assert.equal(choice.status, 200);
+  const id = choice.body.added;
+  assert.equal((await request("/__journey/ntasks?app=registered", "POST")).status, 200);
+  const readTask = (state) => state.tasks.find((task) => task.id === id);
+  const before = readTask((await request("/__journey/status")).body);
+  assert.ok(before.labels.includes("human"));
+  assert.equal(Object.hasOwn(before.metadata, "noticeos_choice"), false);
+
+  const reply = await request(`/api/tasks/${encodeURIComponent(id)}/choose`, "POST", { option: "b" });
+  assert.equal(reply.status, 403);
+  assert.equal(reply.body.error, "insufficient_scope");
+  const after = (await request("/__journey/status")).body;
+  assert.deepEqual(after.ntasksDecisions, [
+    { task: id, action: "choose", option: "b", by: "service:noticeos", app: null, recorded: false },
+  ]);
+  assert.deepEqual(readTask(after), before);
+});
+
+test("the overview returns stored counter values and timestamps without inventing a missing reading", async () => {
+  assert.equal((await request("/__journey/reset", "POST")).status, 200);
+  assert.equal((await request("/api/assets", "POST", { id: asset, domain: asset, displayName: "Journey Example" })).status, 201);
+  for (const minutes of [40, 10]) {
+    const seeded = await request(`/__journey/counters?minutesAgo=${minutes}`, "POST");
+    assert.equal(seeded.status, 200);
+    const overview = await request(`/api/assets/${asset}?view=overview`);
+    assert.equal(overview.status, 200);
+    const { counters } = overview.body;
+    assert.equal(counters.cadenceHours, 0.25);
+    assert.deepEqual(counters.cards.map(({ label, value, observedAt, source }) => [label, value, observedAt, source]), [
+      ["Accounts", 1284, seeded.body.observedAt, "counters"],
+      ["Leads", 312, seeded.body.observedAt, "counters"],
+      ["Plans saved", null, null, null],
+    ]);
+  }
+});
+
 test("fixture rejects cross-origin writes and unsupported external operations", async () => {
   const foreign = await fetch(`${base}/__journey/reset`, { method: "POST", headers: { origin: "https://external.example" } });
   assert.equal(foreign.status, 403);

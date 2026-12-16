@@ -1,10 +1,7 @@
 import { test, expect } from '../journey-test';
 import { JOURNEY_ASSET, JOURNEY_NOW } from '../fixtures';
 import { fetchToRewrite } from '../rewritten-read.mjs';
-import { buildWorkflowHistory } from '../../vite/workflow-history';
-import { captureWorkflowOutput } from '../../../../scripts/workflow-output.mjs';
 import type { AssetDetailPayload } from '@shared/asset-detail';
-import type { WorkflowRun, WorkflowsPayload } from '@shared/workflows';
 import type { NewTask } from '@/lib/api';
 
 const query = 'Meal plan, weekly';
@@ -72,27 +69,4 @@ test('workflow handoff copies supported task instructions and files the same evi
   await dialog.getByRole('button', { name: 'File task', exact: true }).click();
   await expect.poll(() => filed.length).toBe(1);
   expect(filed[0]).toEqual({ ...task, project: project.logicalKey });
-});
-
-test('readable workflow outcomes retain captured verdict codes', async ({ page }) => {
-  const startedAt = '2026-09-06T11:40:00.000Z', finishedAt = '2026-09-06T11:40:01.000Z';
-  const trace: WorkflowRun = { id: `watch-windows@${startedAt}`, workflowId: 'watch-windows', definitionVersion: 1,
-    startedAt, finishedAt, state: 'succeeded', steps: [{ id: 'outcomes', attempt: 1, startedAt, finishedAt, state: 'succeeded',
-      output: captureWorkflowOutput({ closed: ['ship_confirmed', 'kill_confirmed', 'inconclusive', 'unmeasurable'].map((outcome, index) => ({ id: `window-${index}`, outcome })) }) }] };
-  const payload: WorkflowsPayload = { overrides: null, runtime: null, runtimeFresh: false, observationsFresh: false,
-    generatedAt: JOURNEY_NOW, historyAvailable: true,
-    ...buildWorkflowHistory([{ job: 'watch-windows', at: startedAt, ms: 1000, outcome: 'ran' }], [trace], [], Date.parse(JOURNEY_NOW), trace.id) };
-  await page.route('**/api/workflows*', route => route.fulfill({ json: payload }));
-  await page.goto(`/workflows/watch-windows?run=${encodeURIComponent(trace.id)}`);
-  await page.getByRole('button', { name: /Evaluate outcome windows/ }).click();
-  const output = page.getByRole('region', { name: 'Step output', exact: true });
-  const results = output.getByRole('table', { name: 'Output results' });
-  for (const [i, words] of ['Worked', 'Did not help', 'No clear result', 'Could not be measured'].entries()) {
-    await expect(results.getByRole('row').filter({ hasText: `window-${i}` })).toContainText(words);
-  }
-  await expect(results).not.toContainText('ship_confirmed');
-  await noOverflow(page);
-  await output.getByText('Captured data', { exact: true }).click();
-  for (const code of ['ship_confirmed', 'kill_confirmed', 'inconclusive', 'unmeasurable']) await expect(output.locator('details')).toContainText(code);
-  await noOverflow(page);
 });

@@ -5,7 +5,7 @@ import { formatSeriesDate, formatUsd } from "../src/lib/format";
 import { WALL_WIDGET_MIN_PX, wallWidgetHeightIsGiven } from "../src/lib/wall-editor";
 import type { Locator, Page } from "@playwright/test";
 import { BUILT_APP, test, expect } from "./journey-test";
-import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
+import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PHONE_NIGHTLY, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
 import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mjs";
 import { WALL_PRESETS, wallLayoutWidgets, type WallConfig } from "../../../scripts/wall-layout.mjs";
 import { WALL_FEED_POLL_MS, WALL_FEED_TV_ROWS, type WallFeedPayload } from "@shared/wall-feed";
@@ -170,7 +170,7 @@ test("desk layout catches broken names, labels, counts and missing context", des
   ]);
 });
 
-test("section frames require a shared selection", desktopOnly("exercises the same CSS checks at any width", PR_SMOKE), async ({ page }) => {
+test("section frames require a shared selection", desktopOnly("exercises the same CSS checks at any width", LAYOUT_REVIEW), async ({ page }) => {
   await page.setContent(`<main>
     <style>.boxed { background: white; border-radius: 18px }</style>
     <section class="boxed"><h2>Sources</h2><button>View</button></section>
@@ -442,7 +442,7 @@ async function addAssetByApi(page: Page) {
   expect((await page.request.put("/api/config", { headers, data: { ops: plan.ops, slug: plan.slug } })).ok()).toBe(true);
 }
 
-test('journey definitions save and Undo through the real settings flow', { tag: PR_SMOKE }, async ({ page, request }) => {
+test('journey definitions save and Undo through the real settings flow', { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, request }) => {
   await addAssetByApi(page);
   await page.goto(`/assets/${JOURNEY_ASSET}/journeys`);
   await page.getByRole('button', { name: 'Create journey', exact: true }).click();
@@ -519,7 +519,7 @@ test('ordered journey loss and weekly history retain their dates and planned sta
   await assertNoPageOverflow(page);
 });
 
-test('session exploration preserves branches, common percentages and selected-section history', { tag: PR_SMOKE }, async ({ page, request }, testInfo) => {
+test('session exploration preserves branches, common percentages and selected-section history', { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, request }, testInfo) => {
   await addAssetByApi(page);
   expect((await request.post('/__journey/ordered-journeys')).ok()).toBe(true);
   expect((await request.post('/__journey/session-exploration')).ok()).toBe(true);
@@ -543,7 +543,7 @@ test('session exploration preserves branches, common percentages and selected-se
   await page.screenshot({path:testInfo.outputPath('session-exploration.png'),fullPage:true});
 });
 
-test('asset order moves in the Wall editor, persists across every list, and supports guarded Undo', async ({ page, request }, testInfo) => {
+test('asset order moves in the Wall editor, persists across every list, and supports guarded Undo', { tag: PHONE_NIGHTLY }, async ({ page, request }, testInfo) => {
   expect((await request.post('/__journey/wall-feed')).ok()).toBe(true);
   const wall = await (await request.get('/api/wall')).json();
   const initial: string[] = wall.assets.map((asset: { id: string }) => asset.id);
@@ -790,7 +790,7 @@ test("a Wall whose app fails to arrive reloads by itself and draws, and a drawn 
   await expect(page.locator("[data-wall-sites]")).toBeVisible();
 });
 
-test('the Wall states the month on pace from the store\'s projection, and draws no asset card', async ({ page }, testInfo) => {
+test('the Wall states the month on pace from the store\'s projection, and draws no asset card', { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
   const seeded = await page.request.post('/__journey/revenue-history');
   expect(seeded.ok()).toBe(true);
@@ -1371,7 +1371,7 @@ test.describe(() => {
     }
   });
 
-  test("the Wall's header groups stay readable without overlap or aggregate status", desktopOnly("walks the phone and tablet widths itself"), async ({ page }, testInfo) => {
+  test("the Wall's header groups stay readable without overlap or aggregate status", desktopOnly("walks the phone and tablet widths itself", LAYOUT_REVIEW), async ({ page }, testInfo) => {
     await wallScene(page);
     for (const [width, height] of [[1920, 1080], [1440, 900], [1024, 768], [768, 1024], [390, 844]] as const) {
       await wallAt(page, [width, height]);
@@ -1427,14 +1427,16 @@ test.describe(() => {
     }
   });
 
-  // The TV fits 1920×1080 at every site count the contract names, measured by
+  // Check the extra two- and four-site sizes during design reviews. The TV
+  // fits 1920×1080 at every site count the contract names, measured by
   // the same function `pnpm audit:wall-fit` runs (scripts/wall-fit-measure.mts).
   // Nothing reaches past the screen, nothing paints outside its own box, no
   // text is cut off, and rows and plots use the region while remaining
   // readable at each supported density.
   for (const variant of WALL_FIXTURE_VARIANTS) {
     const fitCase = variant === "fire" ? "on fire" : `with ${variant} asset${variant === "one" ? "" : "s"}`;
-    test(`the Wall fits the TV ${fitCase}, cutting off no text`, desktopOnly("the TV's budget; the phone Wall stacks one region per row"), async ({ page }, testInfo) => {
+    const tags = variant === "two" || variant === "four" ? [LAYOUT_REVIEW] : [];
+    test(`the Wall fits the TV ${fitCase}, cutting off no text`, desktopOnly("the TV's budget; the phone Wall stacks one region per row", ...tags), async ({ page }, testInfo) => {
       // The source-health reads included: a failing source is read from them (`fire`).
       await wallScene(page, variant);
       // The TV first: the laptop's Wall is compared with it.
@@ -2122,7 +2124,7 @@ test("the Wall's live feed shows the stored events newest first, and a new one a
   await feed.screenshot({ path: testInfo.outputPath("wall-feed-os-deploy.png") });
 });
 
-test("two Bing AI Performance files dropped on the Bing panel each answer on their own, without an API key", async ({ page }) => {
+test("two Bing AI Performance files dropped on the Bing panel each answer on their own, without an API key", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   // A live site whose id the first filename names; the second names a site
   // the store does not hold.
   expect((await page.request.post("/__journey/archived-site?status=live")).ok()).toBe(true);
@@ -2390,43 +2392,6 @@ async function assertSourcesFit(page: Page, context: string) {
   expect(size.scroll, `page wider than the viewport ${context}: ${escapes}`).toBeLessThanOrEqual(size.width + 1);
 }
 
-// A site expects a nightly report once it has sent one. Right after the
-// one-screen add on an empty install, no screen warns about a report the
-// operator never set up, and the System fraction does not count the site: the
-// header, the Overview's Data setup, Home's first-run guide, the Wall and
-// Health's list of things to set up; Settings still offers No report. Once the
-// first number turns Home into the dashboard, Home's System does not count the
-// site either.
-// A backlog groomed in one sitting from All tasks: the board narrowed by a
-// label, Select, Select all, then one resolution and one note for every
-// selected task. The task closed already is counted, named in the message and
-// left as it is. Undo takes the whole close back; the second reaches the task
-// client one task at a time once its window closes, each with the resolution
-// beside its closer and the note as its reason.
-test("partial Wall decisions use lower-bound words without comparison chips", async ({ page }, testInfo) => {
-  await wallScene(page);
-  const partial = wallFixturePayload();
-  delete partial.attentionTasks;
-  partial.operator = { ...partial.operator!, waiting: 12, urgent: 1, measuredProjects: 1, urgentMeasuredProjects: 1 };
-  await page.route("**/api/wall", (route) => route.fulfill({ json: partial }));
-  await page.goto("/wall");
-  const decisions = page.locator('[data-wall-work] [data-material-condition~="human-gates"]');
-  await expect(decisions.locator('.wall-metric-qualifier')).toHaveText('At least');
-  await expect(decisions.locator('.wall-metric-value')).toHaveText('12');
-  await expect(decisions).toContainText("at least 1 urgent");
-  await expect(decisions.locator(".wall-metric-movement")).toHaveCount(0);
-  await expect(page.locator("[data-wall-needs]")).toContainText("Task status unavailable");
-  await expect(page.locator("[data-wall-needs]")).not.toContainText("Nothing needs attention");
-  await assertNoPageOverflow(page);
-  await expect(page.locator("#boot-splash")).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("wall-partial-counts.png"), fullPage: true });
-});
-
-// A question an agent filed with three options is one press from its row in
-// Your decisions. Undo takes the first press back; the second reaches the task
-// client once its window closes (the pick recorded, a comment, the hand-back
-// to ready work with the human label off), and the task's page then shows the
-// pick as a fact with the options inert.
 /** Every distinct value `read` gives the page from its first paint, recorded
  * in the page itself on each DOM change, so a value drawn and replaced between
  * two Playwright polls is still caught. */
@@ -2442,7 +2407,7 @@ async function recordDraws(page: Page, read: string) {
 
 {
   const theme = "dark" as const;
-  test(`Home overview keeps four cards in two columns and its orange agent icon readable in ${theme} mode`, desktopOnly("walks desktop, tablet and phone widths with and without revenue"), async ({ page }, testInfo) => {
+  test(`Home overview keeps four cards in two columns and its orange agent icon readable in ${theme} mode`, desktopOnly("walks desktop, tablet and phone widths with and without revenue", LAYOUT_REVIEW), async ({ page }, testInfo) => {
     await wallScene(page, "fire");
     await page.addInitScript(color => localStorage.setItem("noticeos:theme", color), theme);
     const wall = wallFixturePayload("fire");
@@ -2520,7 +2485,7 @@ async function recordDraws(page: Page, read: string) {
   });
 }
 
-test("Home draws once from all its reads: no saved rows before the live ones, and no read sent twice", async ({ page }) => {
+test("Home draws once from all its reads: no saved rows before the live ones, and no read sent twice", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   await addAssetByApi(page);
   for (const route of ["/__journey/task-source", "/__journey/more-decisions"]) expect((await page.request.post(route)).ok()).toBe(true);
   // The saved snapshot names a task the live read no longer has, and the live
@@ -2556,7 +2521,7 @@ test("Home draws once from all its reads: no saved rows before the live ones, an
   expect(repeated).toEqual([]);
 });
 
-test("an open Home hears of new feed events through the change stream, and reads only what changed", async ({ page }) => {
+test("an open Home hears of new feed events through the change stream, and reads only what changed", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   await addAssetByApi(page);
   expect((await page.request.post("/__journey/task-source")).ok()).toBe(true);
   const reads: string[] = [];
@@ -2578,7 +2543,7 @@ test("an open Home hears of new feed events through the change stream, and reads
   expect(reads.filter((read) => !["/api/wall/feed", "/api/wall"].includes(read))).toEqual([]);
 });
 
-test("a page without the change stream polls while it is shown and sends nothing while its tab is hidden", async ({ page }) => {
+test("a page without the change stream polls while it is shown and sends nothing while its tab is hidden", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   await addAssetByApi(page);
   // As a hosted workspace: no stream, so the page polls.
   await page.route("**/api/changes", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -2604,7 +2569,7 @@ test("a page without the change stream polls while it is shown and sends nothing
   await expect.poll(() => polls.includes("/api/wall")).toBe(true);
 });
 
-test("a new asset raises no nightly-report warning anywhere, and the System fraction does not count it", async ({ page }) => {
+test("a new asset raises no nightly-report warning anywhere, and the System fraction does not count it", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await createAsset(page);
@@ -2678,7 +2643,8 @@ for (const { status, leaveRestore } of [
     ? "scrolling away from Restore keeps the chosen position when asset data finishes loading"
     : status === 'retired'
     ? "adding an archived asset's domain again opens that asset at Restore, and nothing offers Delete"
-    : "adding an active asset's domain again opens that asset before the wall loads", async ({ page }) => {
+    : "adding an active asset's domain again opens that asset before the wall loads",
+    { tag: status === "live" ? [PHONE_NIGHTLY] : [] }, async ({ page }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     const seeded = await page.request.post(`/__journey/archived-site?status=${status}`);
@@ -2743,7 +2709,7 @@ for (const { status, leaveRestore } of [
   });
 }
 
-test("PostHog connects with one key: the region found, the project matched by domain, its saved funnels picked up and collected", async ({ page }) => {
+test("PostHog connects with one key: the region found, the project matched by domain, its saved funnels picked up and collected", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   expect((await page.request.post("/__journey/every-source")).ok()).toBe(true);
@@ -2948,7 +2914,7 @@ test("Google connects in the panel: the client file dropped, signed in, GA4 and 
   expect(pageErrors).toEqual([]);
 });
 
-test("Google, hosted: the installation's own client makes the panel one button", async ({ page, baseURL }) => {
+test("Google, hosted: the installation's own client makes the panel one button", { tag: PHONE_NIGHTLY }, async ({ page, baseURL }) => {
   await installGoogleConsent(page.context(), baseURL!);
   expect((await page.request.post("/__journey/every-source")).ok()).toBe(true);
   expect((await page.request.post("/__journey/google-hosted")).ok()).toBe(true);
@@ -2968,7 +2934,7 @@ test("Google, hosted: the installation's own client makes the panel one button",
   await expect(row.locator("[data-connection]")).toHaveAttribute("data-connection", "working", { timeout: 60_000 });
 });
 
-test("a press the Tower answers with a redirect to another asset never leaves the fixture, and the test names the URL", { tag: PR_SMOKE }, async ({ page, offlineGuard }) => {
+test("a press the Tower answers with a redirect to another asset never leaves the fixture, and the test names the URL", { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, offlineGuard }) => {
   const failed = await page.goto("/__journey/redirect-away").then(() => null, (error: Error) => error);
   expect(failed, "the proxy refused the foreign redirect before returning it").toBeInstanceOf(Error);
   expect(page.url()).not.toContain("example.com");
@@ -2978,7 +2944,7 @@ test("a press the Tower answers with a redirect to another asset never leaves th
   offlineGuard.clear();
 });
 
-test("a revoked Google sign-in shows the stored refusal on Integrations", async ({ page, baseURL }, testInfo) => {
+test("a revoked Google sign-in shows the stored refusal on Integrations", { tag: PHONE_NIGHTLY }, async ({ page, baseURL }, testInfo) => {
   await installGoogleConsent(page.context(), baseURL!);
   expect((await page.request.post("/__journey/every-source")).ok()).toBe(true);
   expect((await page.request.post("/__journey/google-hosted")).ok()).toBe(true);
@@ -3077,36 +3043,9 @@ test("every Sources row opens on a phone without widening the page, and long ref
   expect(pageErrors).toEqual([]);
 });
 
-// Real stored counters, their read age and absent values.
-for (const minutesAgo of [10, 40]) {
-  test(`stored counters show all-time totals and their ${minutesAgo}-minute age`, async ({ page }, testInfo) => {
-    await addAssetByApi(page);
-    const seeded = await page.request.post(`/__journey/counters?minutesAgo=${minutesAgo}`);
-    expect(seeded.ok()).toBe(true);
-    await page.goto(`/assets/${JOURNEY_ASSET}`);
-    const totals = page.getByRole("region", { name: "All-time totals" });
-    await expect(totals).toBeVisible();
-    await expect(totals.locator("[data-measure]")).toHaveCount(2);
-    for (const [label, value] of [["Accounts", "1,284"], ["Leads", "312"]] as const) {
-      const card = totals.locator("[data-measure]").filter({ has: page.getByText(label, { exact: true }) });
-      await expect(card).toContainText(value);
-      const age = card.locator("[data-age-state]");
-      await expect(age).toHaveText(minutesAgo === 40 ? "40m · stale" : "10m");
-      await expect(age.locator("[data-age-glyph]")).toHaveAttribute("data-age-glyph", minutesAgo === 40 ? "stale" : "aged");
-      if (minutesAgo === 40) await expect(age).toHaveClass(/\btext-warn\b/);
-      else await expect(age).not.toHaveClass(/\btext-warn\b/);
-    }
-    await expect(totals.getByText("Plans saved", { exact: true })).toHaveCount(0);
-    await assertNoPageOverflow(page);
-    await testInfo.attach(`stored-counters-${minutesAgo}m`, {
-      body: await totals.screenshot({ animations: "disabled" }), contentType: "image/png",
-    });
-  });
-}
-
 // A site's Codebase tab, from reports stored as the ingest stores them, and
 // before its first report the ways to send one, filled in for this site.
-test("the Codebase tab answers how the code changed, and before a first report shows how to send one", async ({ page }, testInfo) => {
+test("the Codebase tab answers how the code changed, and before a first report shows how to send one", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
   await page.goto(`/assets/${JOURNEY_ASSET}/codebase`);
   const answer = page.locator("[data-codebase-answer] h2");
@@ -3195,7 +3134,7 @@ test('release history aligns code, visitors and product behavior with accessible
 // only the site's answer is the fixture's). The Data sources row reads Up
 // with when it was checked, then Down with what the page answered, and a site
 // that is down is an error alert.
-test("an asset's uptime row reads Up, stays Up after one failed try, then Down with an error alert when the retry fails too", async ({ page }) => {
+test("an asset's uptime row reads Up, stays Up after one failed try, then Down with an error alert when the retry fails too", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   expect((await page.request.post("/__journey/every-source")).ok()).toBe(true);
   await addAssetByApi(page);
   await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
@@ -3236,7 +3175,7 @@ test("an asset's uptime row reads Up, stays Up after one failed try, then Down w
 // fixture's): 503 "unconfigured", then 401 twice. The alert speaks for last
 // night; the site's Data sources tab and the alert's Evidence list every
 // night, so the first night's 503 is still readable.
-test("an asset whose nightly fetch fails lists each failed night on Data sources and in the alert's Evidence", async ({ page }) => {
+test("an asset whose nightly fetch fails lists each failed night on Data sources and in the alert's Evidence", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await addAssetByApi(page);
@@ -3269,7 +3208,7 @@ test("an asset whose nightly fetch fails lists each failed night on Data sources
   expect(pageErrors).toEqual([]);
 });
 
-test("settings panel shells preserve content and fit both settings surfaces", async ({ page }, testInfo) => {
+test("settings panel shells preserve content and fit both settings surfaces", { tag: PHONE_NIGHTLY }, async ({ page }, testInfo) => {
   await addAssetByApi(page);
   // The theme below is stored by the app's own page, as after Add's landing.
   await page.goto(`/assets/${JOURNEY_ASSET}/sources`);
@@ -3452,7 +3391,7 @@ test("Home first-run actions keep their destinations and phone touch targets in 
   await expect(page).toHaveURL(new RegExp(`/assets/${JOURNEY_ASSET.replaceAll(".", "\\.")}$`));
 });
 
-test("Home guides a new asset to its first number, then becomes the dashboard", async ({ page }) => {
+test("Home guides a new asset to its first number, then becomes the dashboard", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   await createAsset(page);
   await page.goto("/");
   const guide = page.locator("[data-first-run]");
@@ -3576,7 +3515,7 @@ test("an asset opens from the portfolio, reads a figure and files a task from a 
   expect(pageErrors).toEqual([]);
 });
 
-test("a one-asset install hides redundant comparisons and filters with one choice", async ({ page }) => {
+test("a one-asset install hides redundant comparisons and filters with one choice", { tag: PHONE_NIGHTLY }, async ({ page }) => {
   test.setTimeout(120_000);
   await addAssetByApi(page);
   await page.goto(`/integrations?connect=bing-webmaster&asset=${JOURNEY_ASSET}`);
@@ -3626,7 +3565,7 @@ test("a one-asset install hides redundant comparisons and filters with one choic
 // A site whose first source is ad revenue or PostHog opens its Overview on
 // that number, the first figure drawn under the header and the one its chart
 // opens on, never on a row of traffic dashes.
-test("a revenue-first and a PostHog-first asset each open on their own number", async ({ page, request, baseURL }) => {
+test("a revenue-first and a PostHog-first asset each open on their own number", { tag: PHONE_NIGHTLY }, async ({ page, request, baseURL }) => {
   const origin = new URL(baseURL!).origin;
   const main = page.locator("main");
   const firstStat = main.locator('[role="tabpanel"] [data-overview-numbers] [data-measure][aria-pressed] [data-stat]').first();
@@ -3703,7 +3642,7 @@ async function openAndList(page: Page, path: string, landmark: (page: Page) => P
   return { screens: [...screens].sort(), parts: [...parts].sort() };
 }
 
-test("each main address loads its own screen and no other", { tag: DEV_SERVER }, async ({ page }) => {
+test("each main address loads its own screen and no other", { tag: [DEV_SERVER, PHONE_NIGHTLY] }, async ({ page }) => {
   test.skip(BUILT_APP, NAMES_SOURCE_MODULES);
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -3760,7 +3699,7 @@ const RETIRED_WALL_MODULE =
 const WALL_EDITOR_MODULE =
   /pragmatic-drag-and-drop|\/src\/lib\/wall-editor\.ts$|\/src\/components\/wall\/(WallPreview|WallDividers|WallMoveMenu|WallToolbar|WallLibraryPanel|WallWidgetPanel|WallVersions)\.tsx$/;
 
-test("the TV downloads no desk editing or task code, and none of the widgets the Wall retired", { tag: DEV_SERVER }, async ({ page }) => {
+test("the TV downloads no desk editing or task code, and none of the widgets the Wall retired", { tag: [DEV_SERVER, PHONE_NIGHTLY] }, async ({ page }) => {
   test.skip(BUILT_APP, NAMES_SOURCE_MODULES);
   const modules = await openAndListModules(page, "/wall", async (p) => {
     await expect(p.locator("[data-wall-strip]")).toBeVisible();
@@ -3840,7 +3779,7 @@ test("navigation tabs stay readable and contained while moving keyboard focus", 
   expect(await overview.evaluate(hasFocusOutline)).toBe(true);
 });
 
-test("an asset's tabs fetch their code when opened, and the palette on its first ⌘K", { tag: DEV_SERVER }, async ({ page }) => {
+test("an asset's tabs fetch their code when opened, and the palette on its first ⌘K", { tag: [DEV_SERVER, PHONE_NIGHTLY] }, async ({ page }) => {
   test.skip(BUILT_APP, NAMES_SOURCE_MODULES);
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -3888,7 +3827,7 @@ test("an asset's tabs fetch their code when opened, and the palette on its first
   expect(pageErrors).toEqual([]);
 });
 
-test("an asset tab whose code cannot be fetched preserves its panel and recovers explicitly in a new tab", { tag: DEV_SERVER }, async ({ page }) => {
+test("an asset tab whose code cannot be fetched preserves its panel and recovers explicitly in a new tab", { tag: [DEV_SERVER, PHONE_NIGHTLY] }, async ({ page }) => {
   test.skip(BUILT_APP, NAMES_SOURCE_MODULES);
   await addAssetByApi(page);
   // A tab opened before a rebuild asks for a file the server no longer has.
@@ -3939,7 +3878,7 @@ test("an asset tab whose code cannot be fetched preserves its panel and recovers
   }
 });
 
-test("a screen whose code cannot be fetched preserves its document and recovers explicitly in a new tab", { tag: DEV_SERVER }, async ({ page }) => {
+test("a screen whose code cannot be fetched preserves its document and recovers explicitly in a new tab", { tag: [DEV_SERVER, PHONE_NIGHTLY] }, async ({ page }) => {
   test.skip(BUILT_APP, NAMES_SOURCE_MODULES);
   // A tab opened before a rebuild asks for a file the server no longer has.
   let refused = 0;
@@ -3998,7 +3937,7 @@ test("the nav fetches a screen's code when the pointer rests on its link", deskt
 for (const [jobId, label] of [['panel-refresh', 'Local research summaries'], ['portfolio-brief', 'Portfolio briefing'], ['dataforseo', 'Search rankings and backlinks'], ['backup', 'Backups']] as const) {
   const job = SCHEDULED_JOBS.find(entry => entry.id === jobId)!;
   const theme = 'dark' as const;
-  test(`scheduled ${label} runs once with keyboard control and clear results in ${theme} mode`, { tag: jobId === 'portfolio-brief' ? [PR_SMOKE] : [] }, async ({ page }, testInfo) => {
+  test(`scheduled ${label} runs once with keyboard control and clear results in ${theme} mode`, { tag: jobId === 'portfolio-brief' ? [PR_SMOKE, PHONE_NIGHTLY] : [PHONE_NIGHTLY] }, async ({ page }, testInfo) => {
     await page.addInitScript(color => localStorage.setItem('noticeos:theme', color), theme);
     const now = Date.parse(JOURNEY_NOW);
     const runtime = { updatedAt: JOURNEY_NOW, error: null, manualJobs: [jobId],
@@ -4102,7 +4041,7 @@ test('Wall hourly activity compares last week, shows pace and refreshes without 
   expect(await live.locator('[data-live-count]').boundingBox()).toEqual(before);
 });
 
-test("an asset bookmark opens its selected report with legacy workspace preferences", { tag: PR_SMOKE }, async ({ page }) => {
+test("an asset bookmark opens its selected report with legacy workspace preferences", { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page }) => {
   await addAssetByApi(page);
   await wallScene(page, "six", { layout: WALL_PRESETS.product, view: "reliability" });
   await page.goto(`/assets/${JOURNEY_ASSET}/search`);

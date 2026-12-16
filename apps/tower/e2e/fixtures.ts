@@ -1,8 +1,10 @@
 // Synthetic, public test data. Never import the owner's config into this harness.
 /** The tag of a journey only the desktop project runs (playwright.config.ts). */
 export const DESKTOP_ONLY = "@desktop-only";
-/** The tag of a journey every pull request runs: the PR lane's browser smoke
- * (.github/workflows/ci.yml, scripts/ci-scope.mjs). The full lane runs it too. */
+/** Same behavior at both sizes. The extra phone pass runs nightly and locally. */
+export const PHONE_NIGHTLY = "@phone-nightly";
+/** The PR lane selects these journeys when a change reaches the browser
+ * checks (.github/workflows/ci.yml, scripts/ci-scope.mjs). The full lane runs them too. */
 export const PR_SMOKE = "@pull-request";
 /** Broad visual checks run locally with -g @layout-review. */
 export const LAYOUT_REVIEW = "@layout-review";

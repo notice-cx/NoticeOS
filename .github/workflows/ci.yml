@@ -150,10 +150,9 @@ jobs:
             bash scripts/ci-test-release-image.sh
           fi
 
-  # The PR lane's browser check: the build, the journey harness, and the
-  # journeys tagged @pull-request on desktop and phone
-  # (apps/tower/e2e/fixtures.ts), split across two runners. The full lane runs
-  # them among all the others.
+  # The PR lane builds the app, runs the journey harness and splits journeys
+  # tagged @pull-request across two runners. For @phone-nightly journeys,
+  # scheduled and manual runs also check the phone (e2e/playwright.config.ts).
   smoke:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['smoke']
@@ -198,6 +197,7 @@ jobs:
 
   # The journeys are fully parallel, so Playwright splits them test by test
   # across three runners. Design reviews run the broad layout sweeps locally.
+  # The built client and dev-server jobs use the same phone selection.
   browser:
     needs: scope
     if: fromJSON(needs.scope.outputs.needed)['browser']

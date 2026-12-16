@@ -1,5 +1,5 @@
 import { test, expect } from '../journey-test';
-import { JOURNEY_ASSET, JOURNEY_KEY, JOURNEY_STRIPE_ACCOUNT, PR_SMOKE } from '../fixtures';
+import { JOURNEY_ASSET, JOURNEY_KEY, JOURNEY_STRIPE_ACCOUNT, PHONE_NIGHTLY, PR_SMOKE } from '../fixtures';
 import { everyTabPayload, viewOf } from '../../test/asset-detail-fixture';
 import { isAssetDetailView } from '../../shared/asset-detail-views';
 import { compareStripe, summarizeStripe } from '@noticeos/contract/stripe-report';
@@ -58,7 +58,7 @@ test(`Map Stripe products from one account to two assets ${PR_SMOKE}`, async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
-test(`Stripe reports show cash and subscription growth across ranges ${PR_SMOKE}`, async ({ page, request }, info) => {
+test(`Stripe reports show cash and subscription growth across ranges ${PR_SMOKE}`, { tag: PHONE_NIGHTLY }, async ({ page, request }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   const body = everyTabPayload();
   body.osTimeZone = 'UTC';

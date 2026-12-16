@@ -5,6 +5,7 @@ import type { WorkflowsPayload, WorkflowRun } from '../../shared/workflows';
 import { integrationProvider } from '@noticeos/contract/integrations';
 import type { PortfolioBriefRead } from '@noticeos/contract/portfolio-brief';
 import { test, expect } from '../journey-test';
+import { PHONE_NIGHTLY } from '../fixtures';
 import { wallScene } from '../wall-scene';
 import { WALL_FIXTURE_NOW } from '../wall-fixture';
 
@@ -174,7 +175,7 @@ test('Portfolio briefing rotates accessible findings across refresh and motion s
 });
 
 
-test('model connection chooses an available server model before saving', { tag: '@pull-request' }, async ({ page, request }, info) => {
+test('model connection chooses an available server model before saving', { tag: ['@pull-request', PHONE_NIGHTLY] }, async ({ page, request }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
   await wallScene(page, 'six');
@@ -209,7 +210,7 @@ test('model connection chooses an available server model before saving', { tag: 
   expect(saved).toEqual({ fields: { LOCAL_MODEL_BASE_URL: 'https://other.example.com/v1', LOCAL_MODEL_ID: 'example-small' } });
 });
 
-test('Settings AI saves a portfolio asset subset and Undo restores all assets', { tag: '@pull-request' }, async ({ page, request }, info) => {
+test('Settings AI saves a portfolio asset subset and Undo restores all assets', { tag: ['@pull-request', PHONE_NIGHTLY] }, async ({ page, request }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   expect((await request.post('/__journey/wall-feed')).ok()).toBe(true);
   expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
@@ -237,7 +238,7 @@ test('Settings AI saves a portfolio asset subset and Undo restores all assets', 
 });
 
 
-test('failed briefing leads with its saved reason and next step', { tag: '@pull-request' }, async ({ page, request }, info) => {
+test('failed briefing leads with its saved reason and next step', { tag: ['@pull-request', PHONE_NIGHTLY] }, async ({ page, request }, info) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
   await page.clock.setFixedTime(new Date(WALL_FIXTURE_NOW));

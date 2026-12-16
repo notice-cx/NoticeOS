@@ -1,6 +1,6 @@
 import type { Page, Response } from "@playwright/test";
 import { test, expect } from "../journey-test";
-import { CHOICE_TASK, JOURNEY_CHOICES, PR_SMOKE } from "../fixtures";
+import { CHOICE_TASK, JOURNEY_CHOICES, PHONE_NIGHTLY, PR_SMOKE } from "../fixtures";
 import { JOURNEY_NTASKS_CLIENT_ID, JOURNEY_NTASKS_PERSON, type FixtureAppState, type NtasksDecision } from "../ntasks-fixture";
 import { JOURNEY_NTASKS_ORIGIN } from "../ntasks-origin.mjs";
 import { installFixtureNtasks } from "../ntasks-route.mjs";
@@ -91,32 +91,14 @@ test("a pick made on a task's page in the Tower is recorded by Ntasks under the 
   expect(picked.labels).not.toContain("human");
 });
 
-test("a decision sent with the installation's service credential is still refused, and Ntasks records nothing", { tag: PR_SMOKE }, async ({ page, baseURL }) => {
-  await prepare(page, baseURL);
-  await page.goto("/");
-  // The Tower's own route, which reaches Ntasks with the service credential.
-  const reply = await page.evaluate(async (id) => {
-    const answer = await fetch(`/api/tasks/${encodeURIComponent(id)}/choose`, { method: "POST",
-      headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ option: "b" }) });
-    return { status: answer.status, body: await answer.json() as { error?: string; detail?: string } };
-  }, CHOICE_TASK);
-  expect(reply.status).toBe(403);
-  expect(reply.body.error).toBe("insufficient_scope");
-  const after = await status(page);
-  expect(after.ntasksDecisions).toEqual([{ task: CHOICE_TASK, action: "choose", option: "b", by: "service:noticeos", app: null, recorded: false }]);
-  const task = after.tasks.find((entry) => entry.id === CHOICE_TASK)!;
-  expect(task.labels).toContain("human");
-  expect(task.metadata).not.toHaveProperty("noticeos_choice");
-});
-
-test("an Ntasks older than the Tower's task pages shows one sentence in place of them", { tag: PR_SMOKE }, async ({ page, baseURL }) => {
+test("an Ntasks older than the Tower's task pages shows one sentence in place of them", { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, baseURL }) => {
   await prepare(page, baseURL, { apiVersion: 1 });
   await page.goto("/tasks");
   await expect(page.getByRole("alert")).toHaveText(/^Update Ntasks\b/i);
   await expect(page.locator("[data-ntasks]")).toHaveCount(0);
 });
 
-test("the Ntasks UI's code loads with /tasks and never with Home", { tag: PR_SMOKE }, async ({ page, baseURL }) => {
+test("the Ntasks UI's code loads with /tasks and never with Home", { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, baseURL }) => {
   await prepare(page, baseURL);
   const answers: Response[] = [];
   page.on("response", (response) => { answers.push(response); });
@@ -133,7 +115,7 @@ test("the Ntasks UI's code loads with /tasks and never with Home", { tag: PR_SMO
   expect(onTasks.some(Boolean)).toBe(true);
 });
 
-test("with no Tower client ID saved, one press of Sign in on /tasks registers the Tower in Ntasks, and a later sign-in reuses it", { tag: PR_SMOKE }, async ({ page, baseURL }) => {
+test("with no Tower client ID saved, one press of Sign in on /tasks registers the Tower in Ntasks, and a later sign-in reuses it", { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, baseURL }) => {
   await prepare(page, baseURL, { app: "unregistered" });
   await page.goto("/tasks");
   await signIn(page);
@@ -149,7 +131,7 @@ test("with no Tower client ID saved, one press of Sign in on /tasks registers th
   expect((await status(page)).ntasksRegistrations).toBe(1);
 });
 
-test("each address the Tower is opened at signs in with one press, registers once, and keeps the saved client ID", { tag: PR_SMOKE }, async ({ page, baseURL }) => {
+test("each address the Tower is opened at signs in with one press, registers once, and keeps the saved client ID", { tag: [PR_SMOKE, PHONE_NIGHTLY] }, async ({ page, baseURL }) => {
   await prepare(page, baseURL, { app: "unregistered" });
   await page.goto("/tasks");
   await signIn(page);
@@ -178,7 +160,7 @@ test("each address the Tower is opened at signs in with one press, registers onc
   expect(await saved()).toBe(JOURNEY_NTASKS_CLIENT_ID);
 });
 
-test("Settings offers Sign in to Ntasks, never a link to the sign-in address, and a refused registration says why", async ({ page, baseURL }) => {
+test("Settings offers Sign in to Ntasks, never a link to the sign-in address, and a refused registration says why", { tag: PHONE_NIGHTLY }, async ({ page, baseURL }) => {
   await prepare(page, baseURL, { app: "refused" });
   await page.goto(SETTINGS);
   const row = page.locator("[data-ntasks-sign-in-setup]");

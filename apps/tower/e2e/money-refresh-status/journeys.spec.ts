@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import type { FinancialsPayload } from '../../shared/financials';
 import { test, expect } from '../journey-test';
+import { PHONE_NIGHTLY } from '../fixtures';
 
 const NOW = Date.parse('2026-09-06T12:00:00.000Z');
 const PERIODS = ['2026-07', '2026-08'];
@@ -59,7 +60,7 @@ async function capture(page: Page, status: Locator, info: TestInfo, theme: strin
 
 {
   const theme = 'dark' as const;
-  test(`Money refresh status: retained read, retry and recovery in ${theme}`, async ({ page, request, baseURL }, info) => {
+  test(`Money refresh status: retained read, retry and recovery in ${theme}`, { tag: PHONE_NIGHTLY }, async ({ page, request, baseURL }, info) => {
     expect((await request.post('/__journey/reset')).ok()).toBe(true);
     expect((await (await request.get('/__journey/status')).json()).isolated).toBe(true);
     await setup(page, theme);
@@ -153,7 +154,7 @@ async function capture(page: Page, status: Locator, info: TestInfo, theme: strin
   });
 }
 
-test('Money refresh status: month switching, missing period and initial failure stay distinct', async ({ page, request, baseURL }) => {
+test('Money refresh status: month switching, missing period and initial failure stay distinct', { tag: PHONE_NIGHTLY }, async ({ page, request, baseURL }) => {
   expect((await request.post('/__journey/reset')).ok()).toBe(true);
   await setup(page, 'dark');
   const month = gate();

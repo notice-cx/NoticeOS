@@ -3,7 +3,7 @@ import type { AlertHistoryPayload } from "../../shared/alert-history";
 import type { AlertDailyPayload } from "../../shared/alert-daily";
 import type { AttentionItem } from "../../shared/wall";
 import { test, expect } from "../journey-test";
-import { DESKTOP_ONLY } from "../fixtures";
+import { DESKTOP_ONLY, LAYOUT_REVIEW, PHONE_NIGHTLY } from "../fixtures";
 import { WALL_FIXTURE_NOW, wallFixturePayload } from "../wall-fixture";
 import { everyTabPayload, viewOf } from "../../test/asset-detail-fixture";
 import { isAssetDetailView } from "../../shared/asset-detail-views";
@@ -11,7 +11,7 @@ import { isAssetDetailView } from "../../shared/asset-detail-views";
 const longCondition = "The complete condition includes a long explanation of the affected request path and the final qualifier operators need to read. ".repeat(4) + "End of condition.";
 const note = "Stored operator evidence remains available in the expanded row.";
 
-test("Alerts combine settled repeats and distinguish daily counts from now", async ({ page, request }, testInfo) => {
+test("Alerts combine settled repeats and distinguish daily counts from now", { tag: PHONE_NIGHTLY }, async ({ page, request }, testInfo) => {
   expect((await request.post("/__journey/reset")).ok()).toBe(true);
   expect((await (await request.get("/__journey/status")).json()).isolated).toBe(true);
   await page.clock.setFixedTime(new Date(WALL_FIXTURE_NOW));
@@ -72,7 +72,7 @@ async function fits(locator: Locator) {
 
 for (const width of [390, 900, 1440]) {
   test(`Alerts evidence is readable at ${width}px`, {
-    tag: DESKTOP_ONLY,
+    tag: width === 900 ? [DESKTOP_ONLY, LAYOUT_REVIEW] : DESKTOP_ONLY,
     annotation: { type: "desktop only", description: "Walks its own phone, tablet and desktop viewport sizes" },
   }, async ({ page, request }, testInfo) => {
     const reset = await request.post("/__journey/reset");

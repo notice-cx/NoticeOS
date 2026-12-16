@@ -80,8 +80,8 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
 
 - **`pr` `lane`**, only on those queue-protected pull requests: the Tower's typecheck and unit tests;
   the other workspaces'; `pnpm test:scripts`; and `pnpm -r build`, the journey
-  harness and the browser journeys tagged `@pull-request`, on desktop and
-  phone. A job runs only when a changed file reaches its code: a folder it
+  harness and the browser journeys tagged `@pull-request`. A job runs only
+  when a changed file reaches its code: a folder it
   tests, or a `scripts/` module it imports or names. Tower and package unit
   test files do not start the browser smoke job unless browser code imports
   them. Dependency files (`pnpm-lock.yaml`, `pnpm-workspace.yaml`), `.npmrc`,
@@ -100,6 +100,9 @@ jobs, and the demo's pinned Ntasks in the `demo-ntasks` job).
   GitHub API; if the API lookup fails or no matching run is found, the push
   runs the `full` `lane` again.
 
+Browser checks cover desktop and phone by default. For journeys tagged
+`@phone-nightly`, pull requests, merge groups and pushes run the desktop
+case. Scheduled and manually started runs include the phone case too.
 Isolated browser journeys (`smoke` and `browser`) run against the built Tower
 (`JOURNEY_BUILT_CLIENT`), while `flow-gate` runs the journey harness and
 `@dev-server` journeys against Vite's dev server. Suites split across runners:
