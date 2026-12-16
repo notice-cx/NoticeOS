@@ -122,7 +122,7 @@ the other workspaces while the ingest tests run in parallel. If a PR needs
 only the ingest suite, its runner checks those types before testing.
 The Tower's unit tests run on two runners, the root suite on three and the
 demo's Ntasks suites on two.
-CI assigns each root script test by filename and starts larger files first.
+CI assigns each root script test to a runner by filename.
 Each runner builds the standard hosted customer app on first use and gives
 each test runtime a private copy. The run's teardown removes the build.
 To reproduce a root job on Linux, run

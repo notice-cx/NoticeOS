@@ -433,7 +433,7 @@ test('two developer commands seed a real Tower on its own new database, then sto
     while (!ready() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
     return ready();
   };
-  const run = async (work) => {
+  const run = async (work, { failAfterChecks = false } = {}) => {
     const child = spawn(process.execPath, [path.join(REPO_ROOT, 'scripts/start.mjs'), '--dir', home, '--port', String(port), '--no-open'], {
       cwd: REPO_ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     });
@@ -487,6 +487,7 @@ test('two developer commands seed a real Tower on its own new database, then sto
       await work(secrets.DATABASE_URL);
       assert.match(developmentRefusal(plan), /prior development runtime/);
       assert.equal(existsSync(path.join(home, 'postgres')), false);
+      if (failAfterChecks) assert.fail('injected assertion after development readiness');
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
         rememberTree();
@@ -538,15 +539,14 @@ test('two developer commands seed a real Tower on its own new database, then sto
   writeFileSync(path.join(home, 'unrelated.txt'), 'fixture');
   assert.match(developmentRefusal(plan), /unrelated/);
   rmSync(path.join(home, 'unrelated.txt'));
-  await run(async address => {
-    assert.notEqual(address, firstAddress, 'restart replaces the ephemeral application password');
-    const response = await fetch(`${plan.url}api/wall`, { signal: AbortSignal.timeout(30_000) });
-    assert.deepEqual((await response.json()).assets, [], 'restart deliberately starts a fresh development DB');
-  });
+  // The first launch exits normally. Exercise failure cleanup on the restart
+  // only after checking the fresh database and the replacement password.
   await t.test('an assertion failure after Vite/workerd acquisition retires every owned process and port', async () => {
-    await assert.rejects(run(async () => {
-      assert.fail('injected assertion after development readiness');
-    }), { name: 'AssertionError', message: 'injected assertion after development readiness' });
+    await assert.rejects(run(async address => {
+      assert.notEqual(address, firstAddress, 'restart replaces the ephemeral application password');
+      const response = await fetch(`${plan.url}api/wall`, { signal: AbortSignal.timeout(30_000) });
+      assert.deepEqual((await response.json()).assets, [], 'restart deliberately starts a fresh development DB');
+    }, { failAfterChecks: true }), { name: 'AssertionError', message: 'injected assertion after development readiness' });
   });
   assert.equal(readFileSync(sentinel, 'utf8'), planted);
 });
