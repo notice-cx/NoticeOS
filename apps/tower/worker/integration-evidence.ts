@@ -246,7 +246,7 @@ export function uptimeState(
     return { effective: declared, evidence: [] };
   }
   if (check.egressDown || check.connectionPending) {
-    const source = check.egressDown ? "Not checked while offline" : "Waiting for the next uptime check";
+    const source = check.egressDown ? "Not checked while offline" : "Uptime unconfirmed";
     return {
       effective: "live",
       evidence: [{ polarity: "supporting", source, detail: "", at: check.observedAt }],

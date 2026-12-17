@@ -432,12 +432,12 @@ function NextRun({ provider, nowMs }: { provider: string; nowMs: number }) {
 function UptimeCheck({ evidence, nowMs }: { evidence: IntegrationEvidence; nowMs: number }) {
   const age = formatAge(ageMs(nowMs, evidence.at));
   const down = evidence.polarity === "against";
-  // No proof on an answer that is not Down: the OS could not reach the network.
-  const offline = !down && evidence.verification === undefined;
+  // The check may be awaiting confirmation even when NoticeOS is online.
+  const unverified = !down && evidence.verification === undefined;
   return (
     <span className={cn("tabular-nums", down && "text-error")}>
       {down ? `${evidence.detail} · checked ${age} ago`
-        : offline ? `offline ${age} ago`
+        : unverified ? `${evidence.source} · ${age} ago`
           : evidence.detail ? `checked ${age} ago · ${evidence.detail}` : `checked ${age} ago`}
     </span>
   );
