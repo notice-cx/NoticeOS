@@ -136,11 +136,14 @@ describe('DataForSEO account credit', () => {
   it('asks nothing when the sweep had nothing due', async () => {
     await storeCredential();
     const { fetchImpl } = providerFetch({ accountBalanceUsd: 12.34 });
-    await runDataForSeoDumps(env, { nowMs: NOW, fetchImpl });
+    const scheduledAssets = new Map([[ONE_FAMILY.asset, ONE_FAMILY.families]]);
+    const first = await runDataForSeoDumps(env, { nowMs: NOW, fetchImpl, scheduledAssets });
+    expect(first).toMatchObject({ attempted: 1, succeeded: 1 });
     const second = providerFetch({ accountBalanceUsd: 99.99 });
     const repeat = await runDataForSeoDumps(env, {
       nowMs: NOW + 86_400_000,
       fetchImpl: second.fetchImpl,
+      scheduledAssets,
     });
 
     // Automation inside the cadence buys nothing, so there is no run to refresh

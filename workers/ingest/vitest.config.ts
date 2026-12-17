@@ -1,6 +1,6 @@
 import { cloudflareTest } from '@cloudflare/vitest-pool-workers';
 import { generateKeyPairSync } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statfsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,13 +93,31 @@ const wranglerConfig = JSON.parse(stripJsonc(readFileSync(WRANGLER_CONFIG, 'utf8
  * wrangler reads names an address nothing listens on.
  */
 process.env[LOCAL_CONNECTION_VARIABLE] = UNREACHABLE_STORE_URL;
+// Each file gets a fresh database. Keep those copies on the runner's
+// memory-backed filesystem when there is room for the cluster and its WAL.
+function testClusterParent(): string | undefined {
+  if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'linux') return;
+  const parent = '/dev/shm';
+  try {
+    accessSync(parent, constants.W_OK | constants.X_OK);
+    const { bavail, bsize } = statfsSync(parent);
+    if (bavail * bsize >= 2 * 1024 ** 3) return parent;
+  } catch {
+    // Absent or inaccessible mounts use the normal temporary directory.
+  }
+}
+
 let postgres: Promise<TestCluster> | null = null;
 let runtimes = 0;
 async function postgresOptions(): Promise<{
   hyperdrives: Record<string, string>;
   serviceBindings: Record<string, (request: Request) => Promise<Response>>;
 }> {
-  postgres ??= startTestCluster();
+  if (!postgres) {
+    const parent = testClusterParent();
+    if (parent) console.info('Ingest tests use /dev/shm for disposable PostgreSQL copies.');
+    postgres = startTestCluster({ parent });
+  }
   let cluster: TestCluster;
   try {
     cluster = await postgres;

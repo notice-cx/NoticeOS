@@ -2,9 +2,10 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runSignalDumps } from '../src/signal-dumps.js';
 import { ARCHIVE_RUNS, pgCount, reset } from './helpers.js';
-import { NOW, providerDumpFetch } from './signal-dumps-fixture';
+import { NOW, onlySignalSource, providerDumpFetch } from './signal-dumps-fixture';
 
 beforeEach(reset);
+const laneRegister = onlySignalSource('ga4');
 const families = ['content-groups', 'event-source', 'event-state'];
 const registered = { assets: { 'meadow.example': { eventParams: ['source', 'state'] } } };
 
@@ -16,7 +17,7 @@ function hasDimension(body: Record<string, unknown> | null, name: string): boole
 describe('daily content groups and event parameter archives', () => {
   it('archives each completed date with the exact dimensions and metrics', async () => {
     const { fetchImpl, calls } = providerDumpFetch();
-    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 2, ga4CustomDimensions: registered });
+    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, laneRegister, revisionDays: 2, ga4CustomDimensions: registered });
     for (const [report, dimensions, metrics] of [
       ['content-groups', ['contentGroup'], ['screenPageViews', 'sessions']],
       ['event-source', ['eventName', 'customEvent:source'], ['eventCount', 'totalUsers']],
@@ -40,7 +41,7 @@ describe('daily content groups and event parameter archives', () => {
 
   it('skips unregistered parameters without writing an empty success', async () => {
     const { fetchImpl, calls } = providerDumpFetch();
-    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1, ga4CustomDimensions: { assets: {} } });
+    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, laneRegister, revisionDays: 1, ga4CustomDimensions: { assets: {} } });
     expect(result.outcomes.filter((row) => row.report === 'event-source' || row.report === 'event-state')).toEqual([]);
     expect(calls.filter((call) => hasDimension(call.body, 'customEvent:source') || hasDimension(call.body, 'customEvent:state'))).toEqual([]);
     expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS} WHERE report IN ('event-source','event-state')`)).toBe(0);
@@ -49,7 +50,7 @@ describe('daily content groups and event parameter archives', () => {
 
   it.each(['source', 'state'])('collects registered %s independently of the other parameter', async (parameter) => {
     const { fetchImpl } = providerDumpFetch();
-    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1,
+    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, laneRegister, revisionDays: 1,
       ga4CustomDimensions: { assets: { 'meadow.example': { eventParams: [parameter] } } } });
     expect(result.outcomes.filter((row) => row.report.startsWith('event-'))).toMatchObject([
       { asset: 'meadow.example', report: `event-${parameter}`, status: 'success' },
@@ -66,8 +67,10 @@ describe('daily content groups and event parameter archives', () => {
       for (const row of json.rows) { row.dimensionValues.at(-1)!.value = '(not set)'; row.metricValues[0]!.value = '0'; }
       return Response.json(json);
     };
-    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1, ga4CustomDimensions: registered });
-    for (const outcome of result.outcomes.filter((row) => row.report === 'content-groups' || row.report === 'event-state')) {
+    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, laneRegister, revisionDays: 1, ga4CustomDimensions: registered });
+    const saved = result.outcomes.filter((row) => row.report === 'content-groups' || row.report === 'event-state');
+    expect(saved.map(row => row.report).sort()).toEqual(['content-groups', 'content-groups', 'event-state']);
+    for (const outcome of saved) {
       const object = await env.RAW_SIGNALS.get(outcome.objectKey!);
       const archive = JSON.parse(await new Response(object!.body.pipeThrough(new DecompressionStream('gzip'))).text());
       expect(archive.pages[0].response.rows[0].dimensionValues.at(-1).value).toBe('(not set)');
@@ -77,7 +80,7 @@ describe('daily content groups and event parameter archives', () => {
 
   it('records invalid custom dimensions as unavailable while content groups still succeed', async () => {
     const { fetchImpl } = providerDumpFetch({ unregisteredCustomDimensions: true });
-    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1, ga4CustomDimensions: registered });
+    const result = await runSignalDumps(env, { nowMs: NOW, fetchImpl, laneRegister, revisionDays: 1, ga4CustomDimensions: registered });
     expect(result.outcomes.filter((row) => families.includes(row.report) && row.asset === 'meadow.example')).toMatchObject([
       { report: 'content-groups', status: 'success' },
       { report: 'event-source', status: 'error', errorCode: 'ga4_custom_dimension_unregistered', providerRows: 0, objectKey: null },

@@ -22,6 +22,7 @@ import {
   GOOGLE_PROPERTIES,
   GOOGLE_FAMILIES,
   EXPECTED_ATTEMPTS,
+  onlySignalSource,
   type FetchFixture,
   providerDumpFetch,
 } from './signal-dumps-fixture';
@@ -41,7 +42,7 @@ describe('analysis-grade signal dumps', () => {
       }
       return fixture.fetchImpl(input, init);
     };
-    const first = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1 });
+    const first = await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1, laneRegister: onlySignalSource('ga4') });
     expect(refused).toBe(1);
     expect(first.outcomes.filter(outcome => outcome.integration === 'ga4' && outcome.asset === 'meadow.example'))
       .toEqual([expect.objectContaining({ status: 'error', errorCode: 'ga4_quota_exhausted' })]);
@@ -56,7 +57,7 @@ describe('analysis-grade signal dumps', () => {
     const during = await runGoogleSignals(env, { nowMs: NOW + 3_600_000, fetchImpl: daily, assets: ['meadow.example'] });
     expect(during.deferred).toEqual([{ asset: 'meadow.example', reason: 'ga4_core_quota_backoff', nextAttemptAt }]);
     expect(during.outcomes.map(outcome => outcome.integration)).toEqual(['gsc']);
-    const next = await runSignalDumps(env, { nowMs: NOW + 7_200_000, fetchImpl: fixture.fetchImpl, revisionDays: 1 });
+    const next = await runSignalDumps(env, { nowMs: NOW + 7_200_000, fetchImpl: fixture.fetchImpl, revisionDays: 1, laneRegister: onlySignalSource('ga4') });
     expect(next.outcomes.some(outcome => outcome.integration === 'ga4' && outcome.asset === 'meadow.example' && outcome.status === 'success')).toBe(true);
   });
 
@@ -134,7 +135,7 @@ describe('analysis-grade signal dumps', () => {
       return provider.fetchImpl(input, init);
     }) as typeof fetch;
     const result = await runSignalDumps(env, {
-      nowMs: NOW, revisionDays: 1,
+      nowMs: NOW, revisionDays: 1, laneRegister: onlySignalSource('gsc'),
       fetchImpl: cutUplink(fetchImpl, { beaconUp: true, through: () => true }),
     });
     const appearance = result.outcomes.filter(outcome => outcome.report === 'search-appearance-pages');
@@ -260,6 +261,7 @@ describe('analysis-grade signal dumps', () => {
   });
 
   describe('re-collecting what an outage cost', () => {
+    const pages = { asset: 'meadow.example', integration: 'ga4', report: 'pages-screens' } as const;
     /** The run that never reached Google. */
     const OUTAGE_RUN = '2026-09-14T12:15:00.000Z';
     /** A scheduled run ten days on: its own window is 2026-09-23 alone. */
@@ -372,7 +374,7 @@ describe('analysis-grade signal dumps', () => {
       const first = await runSignalDumps({ ...env, RAW_SIGNALS: refusing }, {
         nowMs: LATER,
         fetchImpl: providerDumpFetch().fetchImpl,
-        revisionDays: 1,
+        revisionDays: 1, googleArchive: pages,
       });
       expect(first.failed).toBe(1);
       expect(await latest('meadow.example', 'ga4', 'pages-screens', '2026-09-23')).toMatchObject({
@@ -383,8 +385,9 @@ describe('analysis-grade signal dumps', () => {
       expect(healthFailure(LOCAL_STORE_FAILED).failure).toBe('monitoring');
 
       const fixture = providerDumpFetch();
-      const next = await runSignalDumps(env, { nowMs: LATER + 86_400_000, fetchImpl: fixture.fetchImpl, revisionDays: 1 });
+      const next = await runSignalDumps(env, { nowMs: LATER + 86_400_000, fetchImpl: fixture.fetchImpl, revisionDays: 1, googleArchive: pages });
       expect(next.retried).toBe(0);
+      expect(askedFor(fixture, '2026-09-24')).toHaveLength(1);
       expect(askedFor(fixture, '2026-09-23')).toHaveLength(0);
     });
 
@@ -397,10 +400,11 @@ describe('analysis-grade signal dumps', () => {
       const result = await runSignalDumps(env, {
         nowMs: Date.parse('2026-09-24T08:00:00.000Z'),
         fetchImpl: fixture.fetchImpl,
-        revisionDays: 1,
+        revisionDays: 1, googleArchive: pages,
       });
 
       expect(result.retried).toBe(0);
+      expect(askedFor(fixture, '2026-09-22')).toHaveLength(1);
       expect(askedFor(fixture, '2026-09-23')).toHaveLength(0);
     });
 
@@ -415,9 +419,11 @@ describe('analysis-grade signal dumps', () => {
         const result = await runSignalDumps(env, {
           nowMs: LATER + day * 86_400_000,
           fetchImpl: fixture.fetchImpl,
-          revisionDays: 1,
+          revisionDays: 1, googleArchive: pages,
           retryLimit: 2,
         });
+        // Keep checking the regular day's report even after the backlog is empty.
+        expect(result.attempted).toBe(result.retried + 1);
         asked.push(
           result.outcomes
             .filter((outcome) => outcome.reportDate < '2026-09-10')
@@ -482,7 +488,7 @@ describe('analysis-grade signal dumps', () => {
           beaconUp: true,
           through: (url) => !url.includes('analyticsdata.googleapis.com'),
         }),
-        revisionDays: 1,
+        revisionDays: 1, googleArchive: pages,
       });
       expect(result.retried).toBe(1);
       // Recorded as the provider's network failure, so it is still owed.

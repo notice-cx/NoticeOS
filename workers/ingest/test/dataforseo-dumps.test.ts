@@ -14,6 +14,7 @@ import {
   PERIODIC_FAMILIES,
   providerFetch,
   resetWithFernsLaunched,
+  scheduledReports,
 } from './dataforseo-dumps-fixture';
 
 beforeEach(resetWithFernsLaunched);
@@ -200,21 +201,28 @@ describe('DataForSEO weekly archives', () => {
 
   it('buys the discovery families again only after twenty-eight whole days', async () => {
     const { fetchImpl } = providerFetch();
-    await runDataForSeoDumps(env, {
+    // Include a weekly report so the day-27 check must actually collect.
+    const scheduledAssets = scheduledReports(...PERIODIC_FAMILIES, 'backlinks-summary');
+    const first = await runDataForSeoDumps(env, {
       nowMs: NOW,
       fetchImpl,
+      scheduledAssets,
       login: 'operator-login',
       password: 'operator-password',
     });
+
+    expect(first).toMatchObject({ succeeded: 2 * LAUNCHED_ASSETS + PANEL_ASSETS.length, failed: 0 });
 
     // Day 27 is still inside the cadence — the boundary is whole days, the same
     // rule the weekly families are held to.
     const early = await runDataForSeoDumps(env, {
       nowMs: NOW + 27 * 86_400_000,
       fetchImpl,
+      scheduledAssets,
       login: 'operator-login',
       password: 'operator-password',
     });
+    expect(early).toMatchObject({ attempted: LAUNCHED_ASSETS, failed: 0 });
     for (const outcome of early.outcomes) {
       expect(PERIODIC_FAMILIES).not.toContain(outcome.report);
     }
@@ -222,6 +230,7 @@ describe('DataForSEO weekly archives', () => {
     const due = await runDataForSeoDumps(env, {
       nowMs: NOW + 28 * 86_400_000,
       fetchImpl,
+      scheduledAssets,
       login: 'operator-login',
       password: 'operator-password',
     });

@@ -55,6 +55,12 @@ export const LAUNCHED = [
   'pebble.example',
   'puffin.example',
 ] as const;
+/** Keep every launched site in the automated freshness check. An explicit
+ * scope would buy even a report that is still fresh. */
+export function scheduledReports(...reports: string[]): ReadonlyMap<string, readonly string[]> {
+  return new Map(LAUNCHED.map(asset => [asset, reports]));
+}
+
 /** Every single-call (non-panel) family attempt a first sweep makes, derived
  * per property from the shipped registry. On a first sweep every family is
  * due, including the 28-day ones; see the weekly-cadence test. */
