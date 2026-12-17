@@ -41,8 +41,8 @@ export const SITEMAP_RULE_ID = 'hygiene-sitemap';
  * Reachability of the home page: a second rule on the `html-depth` reading,
  * because an unreachable page is not a zero-word page. The two cannot
  * double-report: depth needs a body it counted, this needs the absence of one.
- * Also the site's uptime ({@link runUptimeChecks}); it files only on a failure
- * the retry confirms ({@link HOME_CONFIRM_WAIT_MS}).
+ * Also the site's uptime ({@link runUptimeChecks}). A connection loss that
+ * survives the retry needs a separate check before opening an outage.
  */
 export const HOME_UNREACHABLE_RULE_ID = 'hygiene-home-unreachable';
 /**
@@ -1145,12 +1145,47 @@ export const HOME_CONFIRM_WAIT_MS = 45_000;
 /** A home page whose first GET this run failed, owed its confirming retry. */
 interface UnconfirmedHome {
   entry: HygieneAsset;
-  firstTry: FetchOutcome;
+  firstTry: HomeFetch;
 }
 
-/** Which GET of a home page this is: the run's first, whose failure is held
- * for the retry, or the retry itself, whose failure is the site's. */
-type HomeAttempt = { retryOwed: UnconfirmedHome[] } | { firstTry: FetchOutcome };
+/** A first attempt can schedule a retry. A retry carries the first result. */
+type HomeAttempt = { retryOwed: UnconfirmedHome[] } | { firstTry: HomeFetch };
+
+/** An HTTP response on either host is evidence beyond a lost connection. */
+function noHomeResponse(home: HomeFetch): boolean {
+  return home.response.status === null && (!home.wwwTry || home.wwwTry.status === null);
+}
+
+/** Allow one missed hourly check, but never confirm a new loss from an old incident. */
+const HOME_CONNECTION_WINDOW_MS = 2 * 60 * 60_000;
+
+/**
+ * Two attempts in the same run can share a network failure. Only the newest
+ * reading can confirm it, including across midnight. Overlapping checks keep
+ * the first timestamp so they neither confirm nor postpone the outage.
+ */
+async function pendingConnectionSince(
+  env: IngestEnv,
+  asset: string,
+  url: string,
+  at: string,
+): Promise<string | null> {
+  return env.STORE.read(async (tx) => {
+    // An existing outage stays down until we actually read the page.
+    if (await readOpenAlert(tx, asset, HOME_UNREACHABLE_RULE_ID)) return null;
+    const [last] = await tx.query<{ url: string | null; since: string | null }>(
+      `SELECT detail ->> 'url' AS url, detail ->> 'connection_pending_since' AS since
+         FROM noticeos.hygiene_checks
+        WHERE asset_id = $1 AND check_id = 'html-depth'
+        ORDER BY observed_on DESC LIMIT 1`,
+      [asset],
+    );
+    if (!last?.since || last.url !== url) return at;
+    const elapsed = Date.parse(at) - Date.parse(last.since);
+    if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed > HOME_CONNECTION_WINDOW_MS) return at;
+    return elapsed < UPTIME_FRESH_MS ? last.since : null;
+  });
+}
 
 /** A timer, so the tests drive it with fake timers. */
 function waitMs(ms: number): Promise<void> {
@@ -1212,12 +1247,9 @@ export async function eligibleAssets(env: IngestEnv): Promise<HygieneAsset[]> {
  * today's count has collapsed against the property's own trailing median. The
  * rule stays unarmed below {@link DEPTH_MIN_READINGS} prior readings.
  *
- * A home page that fails to load records a NULL count and no depth flag; it is
- * instead the trigger for {@link HOME_UNREACHABLE_RULE_ID}, fired here because
- * this check reads the page ({@link fetchHome}). On the run's first GET such a
- * failure is only held (`attempt.retryOwed`, returns null); only the confirming
- * retry ({@link confirmHomeFailures}) writes the failing reading and files the
- * alert.
+ * A failed home page records a NULL count and no depth flag. After the retry,
+ * HTTP errors trigger {@link HOME_UNREACHABLE_RULE_ID} immediately. If neither
+ * attempt received a response, wait for an independent check.
  */
 async function checkHtmlDepth(
   env: IngestEnv,
@@ -1241,9 +1273,12 @@ async function checkHtmlDepth(
     // skips the question: it proves the request got out.
     const egressDown = response.status === null && (await gate.isDown());
     if (!oursNotTheirs && !egressDown && 'retryOwed' in attempt) {
-      attempt.retryOwed.push({ entry, firstTry: response });
+      attempt.retryOwed.push({ entry, firstTry: home });
       return null;
     }
+    const pendingSince = !egressDown && firstTry && noHomeResponse(firstTry) && noHomeResponse(home)
+      ? await pendingConnectionSince(env, entry.asset, url, at)
+      : null;
     const detail = {
       url,
       http_status: response.status,
@@ -1251,11 +1286,11 @@ async function checkHtmlDepth(
       ...(wwwTry ? { www_url: wwwTry.url, www_http_status: wwwTry.status, www_error: wwwTry.error } : {}),
       ...(oursNotTheirs ? { unsupported: true } : {}),
       ...(egressDown ? { egress_down: true } : {}),
-      // Two GETs, the confirmed failure's pair.
+      ...(pendingSince ? { connection_pending_since: pendingSince } : {}),
       ...(oursNotTheirs || egressDown ? {} : { failed_tries: 2 }),
     };
     await writeReading(env, entry.asset, 'html-depth', at, status, null, detail);
-    if (oursNotTheirs || egressDown) {
+    if (oursNotTheirs || egressDown || pendingSince) {
       // No flag, and no retraction either: "we did not measure it" is never
       // grounds for withdrawing an alert we already made.
       if (egressDown) gate.recordUnmeasured(entry.asset);
@@ -1300,7 +1335,7 @@ async function checkHtmlDepth(
     baseline_min_readings: DEPTH_MIN_READINGS,
     armed,
     // It answered the retry: up, with the one failed try on the record.
-    ...(firstTry ? { failed_tries: 1, first_try_http_status: firstTry.status } : {}),
+    ...(firstTry ? { failed_tries: 1, first_try_http_status: firstTry.response.status } : {}),
   };
   await writeReading(env, entry.asset, 'html-depth', at, collapsed ? 'warn' : 'ok', words, detail);
 

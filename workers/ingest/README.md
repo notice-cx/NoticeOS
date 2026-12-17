@@ -1449,23 +1449,29 @@ stays floor-to-floor.
   dispositions the flag — which is what disposition is for.
 - **An unreachable page is not a zero-word page.** A failed fetch stores
   `value_num = NULL` and files **no** depth flag; that rule's only trigger is the
-  median collapse. It files a `hygiene-home-unreachable` flag instead, naming the
-  HTTP status or the transport error.
+  median collapse. A confirmed outage raises `hygiene-home-unreachable` with
+  the HTTP status or the connection error.
 - **An asset served only at `www.` is read there.** A stored domain is the bare
   host. When `https://<domain>/` gets no response or a 404, the home page is
   requested once at `https://www.<domain>/`; when that host responds, the run
   reads the home page, `robots.txt` and the sitemap from it, and the
   `html-depth` reading records it as `served_host`. A redirect from the bare
   host is followed, and a 5xx is the asset's own error: neither requests
-  `www.`. `hygiene-home-unreachable` fires only when neither host responds, and
-  its message names both addresses. No setting stores the host; each run
-  checks it again.
-- **One failed GET is not an outage.** A home page that fails is asked once more
-  45 seconds later, after every other asset, with one wait for the whole run
-  (`HOME_CONFIRM_WAIT_MS`, `confirmHomeFailures`). Only the second failure
-  writes the failing reading (`failed_tries: 2`) and files the flag; a page
-  that answers the retry is an ordinary reading carrying `failed_tries: 1`.
-  Nothing is written in between.
+  `www.`. When both hosts fail, the alert names both addresses. Each run
+  checks the host again.
+- **The hourly and nightly checks share a retry.** After checking the other
+  sites, the run waits 45 seconds and retries each failed home page once.
+  A successful retry records `failed_tries: 1`. Two failures record
+  `failed_tries: 2`. If either attempt received an HTTP error on either host,
+  the second failure can open an alert immediately.
+- **Connection loss needs a separate check.** When neither attempt receives
+  any HTTP response and NoticeOS can reach the network, the first failed check
+  records `connection_pending_since`. Uptime shows “Not checked” and no alert
+  opens. Another failed check of the same home page 30 minutes to two hours
+  later confirms the outage. Earlier repeats keep the original timestamp.
+  A longer gap starts a new wait. Only the latest reading counts, even across
+  midnight. A successful reading clears the pending failure or resolves the
+  open alert.
 - **A 200 we declined to read accuses nobody.** Past the 8 MB ceiling, or a
   content type we will not decode, the reading is `error` with
   `unsupported: true` and **no** flag: that is our limit, not the asset's

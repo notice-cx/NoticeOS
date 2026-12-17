@@ -132,6 +132,8 @@ export interface HomeCheck {
   httpStatus: number | null;
   /** The OS could not reach the network, so the site was not checked. */
   egressDown: boolean;
+  /** Neither home-page attempt got a response. A separate check must confirm it. */
+  connectionPending?: boolean;
   /** GETs that failed in this check: 1 when the page answered only the
    * confirming retry, 2 when the retry failed too. */
   failedTries?: number;
@@ -229,7 +231,8 @@ export function mergeLane(
  *     live: Up, dated, with proof, so a check that stops running ages into
  *     Not checked rather than a stale Up; a page that answered only the
  *     confirming retry adds "1 failed try";
- *   • it did not answer twice in a row, and the OS could reach the network →
+ *   • one check lost the connection on both attempts → Not checked until confirmed;
+ *   • the outage was confirmed →
  *     degraded: Down, with the HTTP status or "No response";
  *   • the OS could not reach the network → Not checked (live without proof);
  *   • never checked yet → the declared state.
@@ -242,10 +245,11 @@ export function uptimeState(
   if (declared === "skipped" || declared === "not-applicable" || check === null) {
     return { effective: declared, evidence: [] };
   }
-  if (check.egressDown) {
+  if (check.egressDown || check.connectionPending) {
+    const source = check.egressDown ? "Not checked while offline" : "Uptime unconfirmed";
     return {
       effective: "live",
-      evidence: [{ polarity: "supporting", source: "Not checked while offline", detail: "", at: check.observedAt }],
+      evidence: [{ polarity: "supporting", source, detail: "", at: check.observedAt }],
     };
   }
   if (check.httpStatus === 200 || check.status === "ok" || check.status === "warn") {
@@ -1342,7 +1346,7 @@ export async function loadHomeChecks(store: WorkspaceStore, assetId?: string): P
   for (const row of rows) {
     // An undefined status means writer and reader diverged: no reading.
     if (!HOME_CHECK_STATUSES.has(row.status)) continue;
-    let detail: { http_status?: unknown; egress_down?: unknown; failed_tries?: unknown } = {};
+    let detail: { http_status?: unknown; egress_down?: unknown; failed_tries?: unknown; connection_pending_since?: unknown } = {};
     try {
       detail = JSON.parse(row.detailJson) as typeof detail;
     } catch {
@@ -1353,6 +1357,7 @@ export async function loadHomeChecks(store: WorkspaceStore, assetId?: string): P
       status: row.status as HomeCheck["status"],
       httpStatus: typeof detail.http_status === "number" ? detail.http_status : null,
       egressDown: detail.egress_down === true,
+      connectionPending: typeof detail.connection_pending_since === "string",
       failedTries: typeof detail.failed_tries === "number" ? detail.failed_tries : 0,
     });
   }

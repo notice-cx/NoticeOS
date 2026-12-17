@@ -668,22 +668,30 @@ describe('hygiene: home-unreachable', () => {
     });
   });
 
-  it('flags an origin that never answers at all', async () => {
-    // The home page is routed nowhere: the request throws, so there is no status.
-    // The beacon IS routed, so the OS's own egress is proven and the silence is
-    // the property's — the regression guard for the gate below, which must never
-    // make this case quieter.
+  it('holds a connection failure through overlapping sweeps until a separate uptime check confirms it', async () => {
     const { fetchImpl } = stubOrigin({
       ...BEACON_UP,
       [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
       [SITEMAP]: () => xml(urlset(120)),
     });
 
-    await runHygieneChecks(env, { assets: ASSETS, confirmWaitMs: AT_ONCE, fetchImpl, nowMs: NOW });
-
+    const opts = { assets: ASSETS, confirmWaitMs: AT_ONCE, fetchImpl };
+    const first = await runHygieneChecks(env, { ...opts, nowMs: NOW });
+    expect(first.fired).toBe(0);
     expect(await readingFor('html-depth')).toMatchObject({ status: 'unreachable', value_num: null });
+    expect(detailOf(await readingFor('html-depth'))).toMatchObject({
+      failed_tries: 2, connection_pending_since: new Date(NOW).toISOString(),
+    });
+    const overlap = await runHygieneChecks(env, { ...opts, nowMs: NOW + UPTIME_FRESH_MS - 1 });
+    expect(overlap.fired).toBe(0);
+    expect(detailOf(await readingFor('html-depth'))?.connection_pending_since).toBe(new Date(NOW).toISOString());
+    expect(await flagCount(HOME_UNREACHABLE_RULE_ID, false)).toBe(0);
+
+    const confirmed = await runUptimeChecks(env, { ...opts, nowMs: NOW + 3_600_000 });
+    expect(confirmed).toMatchObject({ fired: 1, retried: 1 });
     const flag = await flagFor(HOME_UNREACHABLE_RULE_ID);
     expect(inputsOf(flag)).toMatchObject({ http_status: null, reading_status: 'unreachable' });
+    expect(detailOf(await readingFor('html-depth'))).not.toHaveProperty('connection_pending_since');
   });
 
   it('fires once and refreshes while the outage stands, then resolves when the page returns', async () => {
@@ -795,10 +803,14 @@ describe('hygiene: an asset whose bare host does not answer is read at www.', ()
     expect(calls.map((call) => call.url).filter((url) => url.startsWith(APEX_HOME))).toEqual([APEX_HOME]);
   });
 
-  it('files one outage naming both addresses when neither host answers', async () => {
+  it('files one outage naming both addresses after consecutive failed checks across midnight', async () => {
     const { fetchImpl } = stubOrigin({ ...BEACON_UP });
 
-    await runHygieneChecks(env, { assets: APEX_ONLY_DEAD, confirmWaitMs: AT_ONCE, fetchImpl, nowMs: NOW });
+    const opts = { assets: APEX_ONLY_DEAD, confirmWaitMs: AT_ONCE, fetchImpl };
+    const first = await runUptimeChecks(env, { ...opts, nowMs: NOW - 5 * HOUR_MS });
+    expect(first.fired).toBe(0);
+    const second = await runUptimeChecks(env, { ...opts, nowMs: NOW - 4 * HOUR_MS });
+    expect(second.fired).toBe(1);
 
     expect(await flagCount(HOME_UNREACHABLE_RULE_ID, false)).toBe(1);
     const flag = await flagFor(HOME_UNREACHABLE_RULE_ID);
@@ -813,6 +825,15 @@ describe('hygiene: an asset whose bare host does not answer is read at www.', ()
       occurrences: 1,
     });
     expect(await readingFor('html-depth')).toMatchObject({ status: 'unreachable', value_num: null });
+    const third = await runUptimeChecks(env, { ...opts, nowMs: NOW - 3 * HOUR_MS });
+    expect(third).toMatchObject({ fired: 0, refreshed: 1 });
+    expect(await flagCount(HOME_UNREACHABLE_RULE_ID, false)).toBe(1);
+    expect(await pgCount(`SELECT count(*) AS n FROM noticeos.notification_events WHERE notification_type = 'open-error'`)).toBe(1);
+    const back = await runUptimeChecks(env, {
+      ...opts, fetchImpl: stubOrigin({ [WWW_HOME]: () => html(page(800)) }).fetchImpl, nowMs: NOW,
+    });
+    expect(back.resolved).toBe(1);
+    expect(await flagCount(HOME_UNREACHABLE_RULE_ID, true)).toBe(0);
   });
 
   it('asks www. after a 404 at the bare host, and never after a 5xx', async () => {
@@ -912,6 +933,35 @@ describe('uptime: the hourly home-page check', () => {
 
     expect(result).toMatchObject({ retried: 1, fired: 0 });
     expect(detailOf(await readingFor('html-depth'))).toMatchObject({ failed_tries: 1, first_try_http_status: null });
+  });
+
+  it('queues no notification for isolated connection losses, even when both hosts fail both tries', async () => {
+    const lost = (): never => { throw new Error('Network connection lost.'); };
+    const www = `https://www.${DOMAIN}/`;
+    const { fetchImpl, calls } = stubOrigin({ ...BEACON_UP, [HOME]: lost, [www]: lost });
+    const opts = { assets: ASSETS, confirmWaitMs: AT_ONCE, fetchImpl };
+    const first = await runUptimeChecks(env, { ...opts, nowMs: NOW });
+    expect(first).toMatchObject({ retried: 1, fired: 0, refreshed: 0, failed: [], egress: { up: true } });
+    expect(calls.filter(call => !isBeacon(call.url)).map(call => call.url)).toEqual([HOME, www, HOME, www]);
+    expect(detailOf(await readingFor('html-depth'))).toMatchObject({
+      error: 'Network connection lost.', www_error: 'Network connection lost.', failed_tries: 2,
+    });
+    const back = await runUptimeChecks(env, { ...opts, fetchImpl: origin().fetchImpl, nowMs: NOW + HOUR_MS });
+    expect(back).toMatchObject({ fired: 0, resolved: 0 });
+    expect(await readingFor('html-depth')).toMatchObject({ status: 'ok', value_num: 800 });
+    const again = await runUptimeChecks(env, { ...opts, nowMs: NOW + 2 * HOUR_MS });
+    expect(again.fired).toBe(0);
+    const stale = await runUptimeChecks(env, { ...opts, nowMs: NOW + DAY_MS });
+    expect(stale.fired).toBe(0);
+    expect(await flagCount(HOME_UNREACHABLE_RULE_ID, false)).toBe(0);
+    expect(await pgCount(`SELECT count(*) AS n FROM noticeos.notification_events WHERE notification_type = 'open-error'`)).toBe(0);
+  });
+
+  it('keeps an HTTP failure on the fallback host actionable even when the bare host loses its connection', async () => {
+    const { fetchImpl } = stubOrigin({ ...BEACON_UP, [`https://www.${DOMAIN}/`]: () => status(404) });
+    const result = await runUptimeChecks(env, { assets: ASSETS, confirmWaitMs: AT_ONCE, fetchImpl, nowMs: NOW });
+    expect(result).toMatchObject({ retried: 1, fired: 1 });
+    expect(inputsOf(await flagFor(HOME_UNREACHABLE_RULE_ID))).toMatchObject({ http_status: null, www_http_status: 404 });
   });
 
   it('closes the open alert when the retry answers', async () => {

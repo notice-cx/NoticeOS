@@ -2130,9 +2130,13 @@ describe("AssetDetailRoute — data sources are not a dead end", () => {
       verification: { kind: "collection-success" as const, laneId: "uptime" } }, "working", "Up", "checked 12m ago"],
     ["live", { polarity: "supporting" as const, source: "Home page answered", detail: "1 failed try",
       verification: { kind: "collection-success" as const, laneId: "uptime" } }, "working", "Up", "checked 12m ago · 1 failed try"],
+    ["live", { polarity: "supporting" as const, source: "Uptime unconfirmed", detail: "" },
+      "not-checked", "Not checked", "Uptime unconfirmed · 12m ago"],
+    ["live", { polarity: "supporting" as const, source: "Not checked while offline", detail: "" },
+      "not-checked", "Not checked", "Not checked while offline · 12m ago"],
     ["degraded",{ polarity: "against" as const, source: "Home page could not be reached", detail: "HTTP 503" },
       "failing", "Down", "HTTP 503 · checked 12m ago"],
-  ] as const)("reads a %s uptime check as Up or Down with its age", async (effective, evidence, kind, word, caption) => {
+  ] as const)("shows the status and age of a %s uptime check", async (effective, evidence, kind, word, caption) => {
     const uptime = {
       ...gscLane,
       catalog: { ...gscLane.catalog, id: "uptime", label: "Uptime monitoring", scope: "both" as const },
