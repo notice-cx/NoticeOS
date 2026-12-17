@@ -1,5 +1,6 @@
 import { abortAllDurableObjects, env, evictAllDurableObjects, reset as resetBindings } from 'cloudflare:test';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { reset } from './helpers';
 import { takeStrays, within } from './store-fence';
 import { clearRawSignals } from './clear-raw-signals';
 
@@ -83,6 +84,22 @@ it('propagates storage failure instead of accepting an uncleared bucket', async 
   await expect(clearRawSignals(bucket)).rejects.toBe(failed);
   expect(await env.RAW_SIGNALS.head('reset-failure')).not.toBeNull();
   await clearRawSignals(env.RAW_SIGNALS);
+});
+
+it('waits for bucket cleanup after a database failure and reports both errors', async () => {
+  const database = new Error('synthetic credential cleanup failure');
+  const bucket = new Error('synthetic archive cleanup failure');
+  await env.RAW_SIGNALS.put('reset-both', 'synthetic archive');
+  // The write rejects immediately. The delete has to wait for a real list first.
+  const write = vi.spyOn(env.STORE, 'write').mockRejectedValueOnce(database);
+  const remove = vi.spyOn(env.RAW_SIGNALS, 'delete').mockRejectedValueOnce(bucket);
+  try {
+    await expect(reset()).rejects.toMatchObject({ errors: [bucket, database] });
+  } finally {
+    write.mockRestore();
+    remove.mockRestore();
+    await clearRawSignals(env.RAW_SIGNALS);
+  }
 });
 
 it('refuses a silent deletion no-op when the bucket remains populated', async () => {

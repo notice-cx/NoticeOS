@@ -16,9 +16,17 @@ export async function call(request: Request): Promise<Response> {
 /** Clear the mutable tables between tests (the seeded `assets` rows stay):
  * the raw reports in R2, the stored credentials, and the Postgres tables below. */
 export async function reset(): Promise<void> {
-  await clearRawSignals(env.RAW_SIGNALS);
-  await forgetCredentials();
-  await emptyTables(EMPTIED_BEFORE_EACH_TEST);
+  // These touch independent storage. Keep the credential delete on the
+  // application store so it binds to the original workspace before a test
+  // can add another. Wait for every operation even when one fails.
+  const results = await Promise.allSettled([
+    clearRawSignals(env.RAW_SIGNALS),
+    forgetCredentials(),
+    emptyTables(EMPTIED_BEFORE_EACH_TEST),
+  ]);
+  const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, 'Ingest test cleanup failed');
 }
 
 /**
