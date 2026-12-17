@@ -31,6 +31,7 @@ import constantsJson from './fixture-config/constants.json';
 import { asOwner, credentialVerdict, emptyTables, forgetCredentials, insertFlag as storeFlag, insertPulse, pgRows, refuseHealthStates, reset, setConnection, storeSignalRun } from './helpers.js';
 import { changeSites, storeSites } from './sites';
 import { operatorRevenueClock } from '../../../apps/tower/shared/daily-revenue.js';
+import { REVENUE_HISTORY_DAYS } from '../../../apps/tower/shared/revenue-projection.js';
 import * as dailyRevenue from '../../../apps/tower/worker/daily-revenue.js';
 
 const { loadRevenueHistories, wallYesterdayRevenue } = dailyRevenue;
@@ -333,11 +334,8 @@ describe('first daily revenue notifications', () => {
   const YESTERDAY = '2026-09-08T07:00:00Z';
   const TODAY = '2026-09-09T07:00:00Z';
 
-  it.each([
-    { receipts: 0, portfolio: '$370', site: '**$310.00**' },
-    { receipts: 1475, portfolio: '$385', site: '**$324.75**' },
-  ])('shows the site forecast and portfolio total with $receipts cents of Stripe receipts', async ({ receipts, portfolio, site }) => {
-    await connectDiscord();
+  /** Six weeks of revenue and traffic for two sites: enough for a projection. */
+  const forecastHistory = async () => {
     const start = '2026-07-28';
     await revenue('meadow.example', start, Array<number>(42).fill(10));
     await revenue('northwind.example', start, Array<number>(43).fill(2));
@@ -350,6 +348,14 @@ describe('first daily revenue notifications', () => {
         date: new Date(Date.parse(start) + index * 86_400_000).toISOString().slice(0, 10),
       })));
     }
+  };
+
+  it.each([
+    { receipts: 0, portfolio: '$370', site: '**$310.00**' },
+    { receipts: 1475, portfolio: '$385', site: '**$324.75**' },
+  ])('shows the site forecast and portfolio total with $receipts cents of Stripe receipts', async ({ receipts, portfolio, site }) => {
+    await connectDiscord();
+    await forecastHistory();
     if (receipts) await stripe([{ at: '2026-09-08T18:00:00Z', amountMinor: receipts }], [{ from: FIRST, until: TODAY }]);
     await enable();
     await revenue('meadow.example', '2026-09-08', [20]);
@@ -410,12 +416,15 @@ describe('first daily revenue notifications', () => {
     expect(sources).toBe('Mediavine Journey ad revenue $8.00 · Stripe subscriptions $14.75 so far');
   });
 
-  it('sends the saved figure and says so when the other sources cannot be read', async () => {
+  it('keeps the saved figure and the projections when the other sources cannot be read', async () => {
     await connectDiscord();
+    await forecastHistory();
     await stripe([{ at: '2026-09-08T18:00:00Z', amountMinor: 1475 }], [{ from: FIRST, until: TODAY }]);
     await enable();
-    await revenue('meadow.example', '2026-09-08', [8]);
-    const failed = vi.spyOn(dailyRevenue, 'loadRevenueHistories').mockRejectedValue(new Error('unavailable'));
+    await revenue('meadow.example', '2026-09-08', [20]);
+    // The projection reads a longer history through the same loader. Fail only the breakdown.
+    const failed = vi.spyOn(dailyRevenue, 'loadRevenueHistories').mockImplementation((store, options) =>
+      options.days < REVENUE_HISTORY_DAYS ? Promise.reject(new Error('unavailable')) : loadRevenueHistories(store, options));
 
     const discord = discordFetch();
     try {
@@ -423,9 +432,11 @@ describe('first daily revenue notifications', () => {
     } finally {
       failed.mockRestore();
     }
-    const [day, sources] = discord.posts[0]!.embeds![0]!.description.split('\n');
-    expect(day).toContain('**$8.00**');
+    const [day, sources, month] = discord.posts[0]!.embeds![0]!.description.split('\n');
+    expect(discord.posts[0]!.content).toContain('$385');
+    expect(day).toContain('**$20.00**');
     expect(sources).toBe('Other revenue sources could not be read.');
+    expect(month).toContain('Projected month **$324.75**');
   });
 
   it('uses the source passed by the collector and keeps comparisons in the same currency', async () => {

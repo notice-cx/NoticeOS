@@ -369,11 +369,14 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   - Amounts keep the date each source reported. They add up to **Yesterday** on
     the TV Wall when your time zone matches the sources' reporting time zone.
     Otherwise the Wall estimates your calendar day from the reported days.
-  - The projected total extends the average daily pace to the end of the month
-    once every day through the reporting date has a figure. It adds the Stripe
-    amounts received so far without projecting more.
+  - The projected total adds an estimate for each remaining day of the month to
+    the reported days. Each estimate is the day's predicted sessions multiplied
+    by the median revenue per session on days with similar traffic. The card
+    reads **Pending** while a revenue report or recent traffic is missing, or
+    until at least 21 days have both revenue and traffic. Stripe amounts
+    received so far are added without projecting more.
   - If the other sources cannot be read, the card shows the Mediavine amounts
-    and says so. Rechecks and revised figures do not create another
+    for the day and month and says so. Rechecks and revised figures do not create another
     notification for the same asset and date.
 - **Event-triggered delivery.** Source transactions save pending events in
   `notification_events`. The standalone runner listens for committed wake-ups,

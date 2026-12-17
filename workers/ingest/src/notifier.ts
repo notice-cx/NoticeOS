@@ -254,8 +254,9 @@ function notificationMessage(candidates: readonly Candidate[], forecast: Discord
     embeds: revenue.map(candidate => {
       const site = forecast?.byAsset.get(candidate.sourceRef);
       const projectedMinor = site?.period === candidate.revenue.date.slice(0, 7) ? site.projectedMinor : null;
-      const figures = revenueOn(forecast?.sourcesByAsset.get(candidate.sourceRef) ?? [], candidate.revenue.date);
-      return revenueDetails({ ...candidate.revenue, ...figures }, projectedMinor, forecast !== null);
+      const sources = forecast?.sourcesByAsset ?? null;
+      const figures = revenueOn(sources?.get(candidate.sourceRef) ?? [], candidate.revenue.date);
+      return revenueDetails({ ...candidate.revenue, ...figures }, projectedMinor, sources !== null);
     }),
   };
 }

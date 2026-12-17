@@ -34,7 +34,7 @@ export async function loadDiscordRevenueForecast(env: IngestEnv, now: Date, repo
     loadRevenueHistories(env.STORE, {
       now, days: revenueWindowDays(from, today), fallback: operatorRevenueClock(osTimeZone),
       assets: [...new Set(reports.map(report => report.asset))], includeSourceDays: true,
-    }),
+    }).catch(() => null), // The projections stand without the breakdown by source.
   ]);
   // Any reconciled row behind the Wall's net trend already clears firstRun.
   const month = monthRevenue({ ...ledger.portfolio, netTrend: [] }, [...assets.values()]);
@@ -52,7 +52,8 @@ export async function loadDiscordRevenueForecast(env: IngestEnv, now: Date, repo
         projectedMinor: receipts.reduce((sum, day) => sum + day.amountMinor, revenueProjection.projectedMinor),
       }] as const];
     })),
-    sourcesByAsset: new Map([...histories].map(([id, history]) => [id, history.bySource])),
+    /** Null when the sources could not be read. */
+    sourcesByAsset: histories && new Map([...histories].map(([id, history]) => [id, history.bySource])),
   };
 }
 
