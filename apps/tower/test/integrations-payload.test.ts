@@ -2464,6 +2464,18 @@ describe("uptime — the asset's own home-page check", () => {
       effective: "degraded", evidence: [{ detail: "No response" }] });
   });
 
+  it("leaves uptime unverified while a connection failure awaits another check", async () => {
+    const db = await createTestStore();
+    await insertAsset(db, "meadow.example", "Meadow Board", 0);
+    await insertHomeCheck(db, "meadow.example", AT, "unreachable", {
+      http_status: null, failed_tries: 2, connection_pending_since: AT,
+    });
+    const check = (await loadHomeChecks(db.call)).get("meadow.example");
+    const pending = uptimeState("live", check!);
+    expect(pending.evidence[0]).toMatchObject({ polarity: "supporting", at: AT });
+    expect(connectionHealthState({ assetId: "meadow.example", laneId: "uptime", ...pending }, NOW_MS)).toBe("unverified");
+  });
+
   it("never accuses an asset the OS could not reach the network to check", () => {
     const offline = uptimeState("live", { ...up, status: "unreachable", httpStatus: null, egressDown: true });
     expect(offline.effective).toBe("live");
