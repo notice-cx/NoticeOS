@@ -59,6 +59,7 @@ describe('a scoped run — the same run, narrowed', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
+      scheduledAssets: new Map([['northwind.example', ['serp-panel']]]),
     });
     const weekly = await manifestRow('northwind.example', 'serp-panel');
     const weeklyArchive = await archivedText(weekly!.object_key as string);

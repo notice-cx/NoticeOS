@@ -13,6 +13,7 @@ import {
   FAST_RETRY,
   providerFetch,
   resetWithFernsLaunched,
+  scheduledReports,
 } from './dataforseo-dumps-fixture';
 
 beforeEach(resetWithFernsLaunched);
@@ -51,12 +52,14 @@ describe('DataForSEO weekly archives', () => {
 
   it('lets an explicit repair force one fresh expensive family', async () => {
     const { fetchImpl, calls } = providerFetch();
-    await runDataForSeoDumps(env, {
+    const first = await runDataForSeoDumps(env, {
       nowMs: NOW,
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
+      scheduledAssets: new Map([['meadow.example', ['llm-mentions-google']]]),
     });
+    expect(first).toMatchObject({ attempted: 1, succeeded: 1 });
     const firstCallCount = calls.length;
 
     const repair = await runDataForSeoDumps(env, {
@@ -76,22 +79,25 @@ describe('DataForSEO weekly archives', () => {
   });
 
   it('retries failed families on the next automated run while fresh successes stay skipped', async () => {
+    const scheduledAssets = scheduledReports('backlinks-summary', 'ranked-keywords');
     const failedProvider = providerFetch({
       failPath: '/backlinks/summary/live',
     });
     const first = await runDataForSeoDumps(env, {
       nowMs: NOW,
       fetchImpl: failedProvider.fetchImpl,
+      scheduledAssets,
       login: 'operator-login',
       password: 'operator-password',
       retryBackoffMs: [],
     });
-    expect(first.failed).toBe(LAUNCHED_ASSETS);
+    expect(first).toMatchObject({ failed: LAUNCHED_ASSETS, succeeded: LAUNCHED_ASSETS });
 
     const recoveredProvider = providerFetch();
     const recovery = await runDataForSeoDumps(env, {
       nowMs: NOW + 86_400_000,
       fetchImpl: recoveredProvider.fetchImpl,
+      scheduledAssets,
       login: 'operator-login',
       password: 'operator-password',
     });

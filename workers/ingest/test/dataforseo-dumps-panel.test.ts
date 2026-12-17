@@ -32,6 +32,7 @@ import {
   providerFetch,
   ACCOUNT_PATH,
   resetWithFernsLaunched,
+  scheduledReports,
 } from './dataforseo-dumps-fixture';
 
 beforeEach(resetWithFernsLaunched);
@@ -232,6 +233,7 @@ describe('tracked-query SERP panel', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
+      scheduledAssets: scheduledReports('serp-panel'),
     });
 
     const panelCalls = calls.filter((call) => call.url.endsWith(SERP_PATH));
@@ -351,6 +353,7 @@ describe('tracked-query SERP panel', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
+      scheduledAssets: scheduledReports('serp-panel'),
     });
 
     // Nothing about the label is transmitted. The POSTed body carries the same
@@ -409,6 +412,7 @@ describe('tracked-query SERP panel', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
+      scheduledAssets: scheduledReports('serp-panel'),
     });
 
     const assets = await pgAll<{ asset: string }>(`SELECT DISTINCT asset FROM ${ARCHIVE_RUNS}
@@ -623,6 +627,7 @@ describe('tracked-query SERP panel', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
+      scheduledAssets: scheduledReports('serp-panel'),
     });
 
     const panels = result.outcomes.filter(
