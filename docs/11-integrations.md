@@ -356,14 +356,25 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
 - **Alerts and failures.** The notification connection lists the two notifications
   it sends by default, a new open **error** alert and a data source that changes
   to **Failing**.
-- **Daily Mediavine revenue.** Turn on **Daily revenue** under
-  **Settings → Notifications**. The first saved figure for each asset and
-  reporting date includes the amount, collection time and change from the same
-  weekday seven days earlier. Each card shows Mediavine revenue for the
-  reporting month through that date. The projected total extends the average
-  daily pace to the end of that month once every day through the reporting
-  date has a figure. Rechecks and revised figures do not create another
-  notification for the same asset and date.
+- **Daily revenue.** Turn on **Daily revenue** under
+  **Settings → Notifications**. Mediavine's first saved figure for an asset and
+  reporting date sends one notification. An asset without Mediavine revenue
+  sends none. The card shows the day's amount, collection time, change from the
+  same weekday seven days earlier and the month's total through that date.
+  - For an asset with more than one revenue source in US dollars, such as
+    Mediavine and Stripe, these amounts add every source together and the card
+    lists each one. A source without a figure for the day reads **not reported
+    yet**. One still collecting the day reads **so far**, and the card leaves
+    out the weekly change.
+  - Amounts keep the date each source reported. They add up to **Yesterday** on
+    the TV Wall when your time zone matches the sources' reporting time zone.
+    Otherwise the Wall estimates your calendar day from the reported days.
+  - The projected total extends the average daily pace to the end of the month
+    once every day through the reporting date has a figure. It adds the Stripe
+    amounts received so far without projecting more.
+  - If the other sources cannot be read, the card shows the Mediavine amounts
+    and says so. Rechecks and revised figures do not create another
+    notification for the same asset and date.
 - **Event-triggered delivery.** Source transactions save pending events in
   `notification_events`. The standalone runner listens for committed wake-ups,
   groups events for one second, and sends up to ten events per message.
