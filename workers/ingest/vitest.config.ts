@@ -128,7 +128,8 @@ async function postgresOptions(): Promise<{
   }
   // Numbered before the first await: runtimes are built concurrently.
   const runtime = (runtimes += 1);
-  const database = await cluster.createDatabase(`noticeos_ingest_${runtime}_dev`);
+  const database = `noticeos_ingest_${runtime}_dev`;
+  let created = false;
   const other = await cluster.createDatabase(`noticeos_ingest_${runtime}_other_dev`);
   return {
     hyperdrives: { POSTGRES: cluster.url(database), POSTGRES_OTHER: cluster.url(other) },
@@ -138,7 +139,13 @@ async function postgresOptions(): Promise<{
         if (pathname === '/reset') {
           const body = await request.text();
           const asked = (body === '' ? {} : JSON.parse(body)) as { other?: unknown };
-          await cluster.resetDatabase(database);
+          // The first file also gets a brand new database, without first
+          // creating an unused copy just to discard it on this request.
+          if (created) await cluster.resetDatabase(database);
+          else {
+            await cluster.createDatabase(database);
+            created = true;
+          }
           if (asked.other === true) await cluster.resetDatabase(other);
           return new Response(null, { status: 204 });
         }
