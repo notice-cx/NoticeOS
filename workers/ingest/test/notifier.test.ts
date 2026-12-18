@@ -30,6 +30,11 @@ import { applyConfigOps, forgetConfigCache, seedConfigDocuments } from '../src/c
 import constantsJson from './fixture-config/constants.json';
 import { asOwner, credentialVerdict, emptyTables, forgetCredentials, insertFlag as storeFlag, insertPulse, pgRows, refuseHealthStates, reset, setConnection, storeSignalRun } from './helpers.js';
 import { changeSites, storeSites } from './sites';
+import { operatorRevenueClock } from '../../../apps/tower/shared/daily-revenue.js';
+import { REVENUE_HISTORY_DAYS } from '../../../apps/tower/shared/revenue-projection.js';
+import * as dailyRevenue from '../../../apps/tower/worker/daily-revenue.js';
+
+const { loadRevenueHistories, wallYesterdayRevenue } = dailyRevenue;
 
 const NOW = Date.parse('2026-09-05T13:05:00.000Z');
 const HOUR = 3_600_000;
@@ -303,8 +308,34 @@ describe('first daily revenue notifications', () => {
     expect(posts.join(' ')).not.toMatch(/<t:|\*\*/u);
   });
 
-  it('shows the traffic-based site forecast and the total for the entire portfolio', async () => {
-    await connectDiscord();
+  /** Stripe's ledger rows: payments at their own time, and the span each collection covered. */
+  const stripe = (payments: { at: string; amountMinor: number }[], coverage: { from: string; until: string }[], asset = 'meadow.example') =>
+    env.STORE.write(async tx => {
+      const rows = [
+        ...payments.map(({ at, amountMinor }, index) => ({ day: at.slice(0, 10), item: `txn_${index}`, amountMinor, at, from: null, until: null })),
+        ...coverage.map(({ from, until }) => ({ day: from.slice(0, 10), item: 'product-day:USD', amountMinor: 0, at: null, from, until })),
+      ];
+      for (const row of rows) {
+        await tx.execute(`INSERT INTO noticeos.revenue_observations
+          (workspace_id, asset_id, source, account_ref, revenue_date, item_ref, amount_minor, currency, run_ref, recorded_at, occurred_at, covered_from, covered_until)
+          VALUES ($1::uuid, $2, $3, 'acct', $4::date, $5, $6, 'USD', 'run', $7, $8::timestamptz, $9::timestamptz, $10::timestamptz)`,
+        [tx.workspaceId, asset, STRIPE_REVENUE_SOURCE, row.day, row.item, row.amountMinor, new Date(collected).toISOString(), row.at, row.from, row.until]);
+      }
+    });
+  /** The site's yesterday as the Wall reads it, from the same store. */
+  const wallYesterday = async (asset: string) => {
+    const history = (await loadRevenueHistories(env.STORE, {
+      now: new Date(collected), days: 30, fallback: operatorRevenueClock('America/Los_Angeles'), assets: [asset], includeSourceDays: true,
+    })).get(asset)!;
+    return wallYesterdayRevenue(history, '2026-09-09', 'America/Los_Angeles', new Date(collected));
+  };
+  // Pacific midnights: 2026-09-01, 2026-09-08 and 2026-09-09.
+  const FIRST = '2026-09-01T07:00:00Z';
+  const YESTERDAY = '2026-09-08T07:00:00Z';
+  const TODAY = '2026-09-09T07:00:00Z';
+
+  /** Six weeks of revenue and traffic for two sites: enough for a projection. */
+  const forecastHistory = async () => {
     const start = '2026-07-28';
     await revenue('meadow.example', start, Array<number>(42).fill(10));
     await revenue('northwind.example', start, Array<number>(43).fill(2));
@@ -317,16 +348,95 @@ describe('first daily revenue notifications', () => {
         date: new Date(Date.parse(start) + index * 86_400_000).toISOString().slice(0, 10),
       })));
     }
+  };
+
+  it.each([
+    { receipts: 0, portfolio: '$370', site: '**$310.00**' },
+    { receipts: 1475, portfolio: '$385', site: '**$324.75**' },
+  ])('shows the site forecast and portfolio total with $receipts cents of Stripe receipts', async ({ receipts, portfolio, site }) => {
+    await connectDiscord();
+    await forecastHistory();
+    if (receipts) await stripe([{ at: '2026-09-08T18:00:00Z', amountMinor: receipts }], [{ from: FIRST, until: TODAY }]);
     await enable();
     await revenue('meadow.example', '2026-09-08', [20]);
 
     const discord = discordFetch();
     expect(await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl })).toMatchObject({ sent: 1 });
-    expect(discord.posts[0]?.content).toContain('$370');
+    expect(discord.posts[0]?.content).toContain(portfolio);
     expect(discord.posts[0]?.embeds).toMatchObject([{
       title: 'Meadow Board',
-      description: expect.stringContaining('**$310.00**'),
+      description: expect.stringContaining(`Projected month ${site}`),
     }]);
+  });
+
+  it('counts Stripe in the day, the weekly change and the month, as the Wall does', async () => {
+    await connectDiscord();
+    await stripe([{ at: '2026-09-01T18:00:00Z', amountMinor: 600 }, { at: '2026-09-08T18:00:00Z', amountMinor: 1475 }],
+      [{ from: FIRST, until: TODAY }]);
+    await revenue('meadow.example', '2026-09-01', [4, 5, 6, 7, 8, 9, 10]);
+    await enable();
+    await revenue('meadow.example', '2026-09-08', [30.1]);
+
+    const discord = discordFetch();
+    expect(await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl })).toMatchObject({ sent: 1 });
+    const [day, sources, month] = discord.posts[0]!.embeds![0]!.description.split('\n');
+    expect(await wallYesterday('meadow.example')).toMatchObject({ amountMinor: 4485, complete: true });
+    expect(day).toContain('**$44.85** · ↑ +348.5% vs last week');
+    expect(sources).toBe('Mediavine Journey ad revenue $30.10 · Stripe subscriptions $14.75');
+    expect(month).toContain('Month to date **$99.85**');
+  });
+
+  it('names a source with no report for the day and compares the sources it counted', async () => {
+    await connectDiscord();
+    await stripe([{ at: '2026-09-01T18:00:00Z', amountMinor: 600 }], [{ from: FIRST, until: YESTERDAY }]);
+    await revenue('meadow.example', '2026-09-01', [4]);
+    await enable();
+    await revenue('meadow.example', '2026-09-08', [8]);
+
+    const discord = discordFetch();
+    await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl });
+    const [day, sources, month] = discord.posts[0]!.embeds![0]!.description.split('\n');
+    expect(day).toContain('**$8.00** · ↑ +100% vs last week');
+    expect(sources).toBe('Mediavine Journey ad revenue $8.00 · Stripe subscriptions not reported yet');
+    expect(month).toContain('Month to date **$18.00**');
+  });
+
+  it('marks a source still collecting the day and leaves out the weekly change', async () => {
+    await connectDiscord();
+    await stripe([{ at: '2026-09-08T18:00:00Z', amountMinor: 1475 }], [{ from: FIRST, until: '2026-09-08T20:00:00Z' }]);
+    await revenue('meadow.example', '2026-09-01', [4]);
+    await enable();
+    await revenue('meadow.example', '2026-09-08', [8]);
+
+    const discord = discordFetch();
+    await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl });
+    const [day, sources] = discord.posts[0]!.embeds![0]!.description.split('\n');
+    expect(await wallYesterday('meadow.example')).toMatchObject({ amountMinor: 2275, complete: false });
+    expect(day).toContain('**$22.75** · Collected');
+    expect(sources).toBe('Mediavine Journey ad revenue $8.00 · Stripe subscriptions $14.75 so far');
+  });
+
+  it('keeps the saved figure and the projections when the other sources cannot be read', async () => {
+    await connectDiscord();
+    await forecastHistory();
+    await stripe([{ at: '2026-09-08T18:00:00Z', amountMinor: 1475 }], [{ from: FIRST, until: TODAY }]);
+    await enable();
+    await revenue('meadow.example', '2026-09-08', [20]);
+    // The projection reads a longer history through the same loader. Fail only the breakdown.
+    const failed = vi.spyOn(dailyRevenue, 'loadRevenueHistories').mockImplementation((store, options) =>
+      options.days < REVENUE_HISTORY_DAYS ? Promise.reject(new Error('unavailable')) : loadRevenueHistories(store, options));
+
+    const discord = discordFetch();
+    try {
+      expect(await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl })).toMatchObject({ sent: 1 });
+    } finally {
+      failed.mockRestore();
+    }
+    const [day, sources, month] = discord.posts[0]!.embeds![0]!.description.split('\n');
+    expect(discord.posts[0]!.content).toContain('$385');
+    expect(day).toContain('**$20.00**');
+    expect(sources).toBe('Other revenue sources could not be read.');
+    expect(month).toContain('Projected month **$324.75**');
   });
 
   it('uses the source passed by the collector and keeps comparisons in the same currency', async () => {

@@ -8,7 +8,7 @@ import {
 import { listCredentialSummaries, recordCredentialOutcome, resolveCredential } from './credentials.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 import { javascriptInstant } from '@noticeos/postgres';
-import { REVENUE_NOTIFICATIONS_ENABLED, type RevenueNotification } from './revenue-notifications.js';
+import { REVENUE_NOTIFICATIONS_ENABLED, revenueOn, type RevenueNotification } from './revenue-notifications.js';
 import { loadDiscordRevenueForecast, type DiscordRevenueForecast } from './discord-revenue-forecast.js';
 import { destinationFor, webhookRouting } from '@noticeos/contract';
 import { postWebhook, webhookAnswer, type WebhookMessage } from './notification-webhook.js';
@@ -186,9 +186,11 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
   }
   const webhook = destinationFor(saved, route);
   const health = await tryHealthConnection(env, 'discord', credential);
-  // A forecast read failure still permits delivery of the saved daily figures.
-  const forecast = candidates.some(candidate => candidate.type === DAILY_REVENUE)
-    ? await loadDiscordRevenueForecast(env, new Date(nowMs)).catch(() => null)
+  // A failed read of the forecast and other sources still permits delivery of the saved daily figures.
+  const reports = candidates.flatMap(candidate => candidate.type === DAILY_REVENUE
+    ? [{ asset: candidate.sourceRef, date: candidate.revenue.date }] : []);
+  const forecast = reports.length > 0
+    ? await loadDiscordRevenueForecast(env, new Date(nowMs), reports).catch(() => null)
     : null;
   // Credentials, monitoring and forecasts can take time. Revalidate immediately before
   // sending, and renew only a lease this consumer still owns and has not lost.
@@ -252,7 +254,9 @@ function notificationMessage(candidates: readonly Candidate[], forecast: Discord
     embeds: revenue.map(candidate => {
       const site = forecast?.byAsset.get(candidate.sourceRef);
       const projectedMinor = site?.period === candidate.revenue.date.slice(0, 7) ? site.projectedMinor : null;
-      return revenueDetails(candidate.revenue, projectedMinor);
+      const sources = forecast?.sourcesByAsset ?? null;
+      const figures = revenueOn(sources?.get(candidate.sourceRef) ?? [], candidate.revenue.date);
+      return revenueDetails({ ...candidate.revenue, ...figures }, projectedMinor, sources !== null);
     }),
   };
 }
@@ -274,13 +278,24 @@ function weekOverWeek(amount: bigint, previous: bigint | null): string {
   return `${direction} ${percent.format(Number(amount - previous) / Math.abs(Number(previous)))} vs last week`;
 }
 
-function revenueDetails(revenue: RevenueNotification, projectedMinor: number | null): NonNullable<WebhookMessage['embeds']>[number] {
-  const { asset, date, collectedAt, amountMinor, previousMinor, monthMinor } = revenue;
+function sourceLine(sources: RevenueNotification['sources'], sourcesRead: boolean): string {
+  if (!sourcesRead) return 'Other revenue sources could not be read.\n';
+  if (!sources) return '';
+  return sources.map(({ name, amountMinor, partial }) => amountMinor === null ? `${name} not reported yet`
+    : `${name} ${usd(amountMinor)}${partial ? ' so far' : ''}`).join(' · ') + '\n';
+}
+
+function revenueDetails(
+  revenue: RevenueNotification, projectedMinor: number | null, sourcesRead: boolean,
+): NonNullable<WebhookMessage['embeds']>[number] {
+  const { asset, date, collectedAt, amountMinor, previousMinor, monthMinor, sources } = revenue;
   const collected = Math.floor(Date.parse(javascriptInstant(collectedAt)) / 1000);
   const projection = projectedMinor === null ? 'Pending' : usd(BigInt(projectedMinor));
+  const change = previousMinor === undefined ? '' : ` · ${weekOverWeek(amountMinor, previousMinor)}`;
   return {
     title: asset.replace(/[\r\n]+/g, ' ').slice(0, 200),
-    description: `${date} · **${usd(amountMinor)}** · ${weekOverWeek(amountMinor, previousMinor)} · Collected <t:${collected}:f>\n`
+    description: `${date} · **${usd(amountMinor)}**${change} · Collected <t:${collected}:f>\n`
+      + sourceLine(sources, sourcesRead)
       + `Month to date **${usd(monthMinor)}** · Projected month **${projection}**`,
   };
 }

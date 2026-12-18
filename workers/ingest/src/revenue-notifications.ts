@@ -1,6 +1,8 @@
 import { DISCORD_REVENUE_KEY } from '@noticeos/contract/configuration';
 import { DAILY_REVENUE } from '@noticeos/contract';
 import type { Transaction } from '@noticeos/postgres';
+import type { RevenueSourceHistory } from '../../../apps/tower/shared/daily-revenue.js';
+import { shiftRevenueDate } from '../../../apps/tower/shared/revenue-projection.js';
 
 export const REVENUE_NOTIFICATIONS_ENABLED = `EXISTS (
   SELECT 1 FROM noticeos.config_documents
@@ -17,7 +19,8 @@ interface DailyRevenueRun {
   batchId: string | null;
 }
 
-/** Snapshot the first daily USD amount and its comparison after the run has been written.
+/** Snapshot the collected source's first daily USD amount and its comparison after the run has been written.
+ * Delivery adds the site's other sources (`revenueOn`) and falls back to this snapshot when it cannot read them.
  * Keep the reported-day count readable by previous versions during rollback. */
 export async function enqueueRevenueNotifications(tx: Transaction, run: DailyRevenueRun): Promise<void> {
   const { asset, source, accountRef, runId, start, end, batchId } = run;
@@ -51,11 +54,47 @@ export async function enqueueRevenueNotifications(tx: Transaction, run: DailyRev
     [tx.workspaceId, asset, source, accountRef, start, end, runId, DAILY_REVENUE, batchId]);
 }
 
-export interface RevenueNotification {
+/** A site's USD revenue for one day, from every source it has. */
+export interface RevenueFigures {
+  amountMinor: bigint;
+  /** The same sources seven days earlier. Null when one has no complete figure
+   * for that day; undefined while a counted source is still collecting this day. */
+  previousMinor: bigint | null | undefined;
+  monthMinor: bigint;
+  /** Each source that owes the day a figure. A null amount is not reported yet. */
+  sources: { name: string; amountMinor: bigint | null; partial: boolean }[];
+}
+
+export interface RevenueNotification extends Omit<RevenueFigures, 'sources'> {
   asset: string;
   date: string;
   collectedAt: string;
-  amountMinor: bigint;
-  previousMinor: bigint | null;
-  monthMinor: bigint;
+  /** Absent on a card that carries only the collected source's snapshot. */
+  sources?: RevenueFigures['sources'];
+}
+
+/** The day's figures across a site's sources, as the Wall counts them. Amounts
+ * keep the date their source reported. Null when the site has one source, whose
+ * first saved figure is the whole day, or when no source reported the day. */
+export function revenueOn(history: readonly RevenueSourceHistory[], date: string): RevenueFigures | null {
+  const owed = history.filter(source => source.currency === 'USD' && source.since <= date);
+  const amountOn = (source: RevenueSourceHistory, day: string) => source.days.find(entry => entry.date === day)?.amountMinor;
+  const isPartial = (source: RevenueSourceHistory, day: string) => source.partialDates?.includes(day) === true;
+  const total = (amounts: readonly number[]) => BigInt(amounts.reduce((sum, amount) => sum + amount, 0));
+
+  const counted = owed.filter(source => amountOn(source, date) !== undefined);
+  if (owed.length < 2 || counted.length === 0) return null;
+  const weekBefore = shiftRevenueDate(date, -7);
+  const previous = counted.flatMap(source => isPartial(source, weekBefore) ? [] : amountOn(source, weekBefore) ?? []);
+  return {
+    amountMinor: total(counted.map(source => amountOn(source, date)!)),
+    previousMinor: counted.some(source => isPartial(source, date)) ? undefined
+      : previous.length === counted.length ? total(previous) : null,
+    monthMinor: total(owed.flatMap(source => source.days)
+      .filter(day => day.date.startsWith(date.slice(0, 7)) && day.date <= date).map(day => day.amountMinor)),
+    sources: owed.map(source => {
+      const amount = amountOn(source, date);
+      return { name: source.displayName, amountMinor: amount === undefined ? null : BigInt(amount), partial: isPartial(source, date) };
+    }),
+  };
 }
