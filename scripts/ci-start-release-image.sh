@@ -101,4 +101,8 @@ if ! plan=$(prepare); then
   plan=$(prepare)
 fi
 node "$checkout/scripts/stack-deploy.mjs" --apply "$(sed -n "s/.*--apply '\(.*\)'$/\1/p" <<< "$plan")"
+if [[ "$(docker inspect --format '{{.Image}} {{.State.Health.Status}}' "$project-update-noticeos-1")" != "$id healthy" ]]; then
+  echo "The update finished, but the installation does not run the image." >&2
+  exit 1
+fi
 echo "An existing installation updates to the image."

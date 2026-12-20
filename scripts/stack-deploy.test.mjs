@@ -76,7 +76,7 @@ function fixture(t) {
     assert.deepEqual(action,['up','--detach','--no-deps','--no-build','--pull','never','--force-recreate','--wait','--wait-timeout','90','noticeos']);
     assert.equal(options.timeoutMs,130000);updates++;
     const image=config().services.noticeos.image; const failed=updates===1?control.failUpdate:control.failRecovery;
-    containers.noticeos={...containers.noticeos,Id:(updates===1?'e':'f').repeat(64),Image:image,Config:{Labels:{...containers.noticeos.Config.Labels,...images.get(image).Config.Labels}},State:failed?control.failedState:{Status:'running',...(control.unreported?{}:{Health:{Status:'healthy'}})}};
+    containers.noticeos={...containers.noticeos,Id:(updates===1?'e':'f').repeat(64),Image:image,Config:{Labels:{...containers.noticeos.Config.Labels,...images.get(image).Config.Labels}},RestartCount:failed?control.failedRestarts??0:0,State:failed?control.failedState:{Status:'running',...(control.unreported?{}:{Health:{Status:'healthy'}})}};
     if(control.drift) containers.postgres.Id='c'.repeat(64);
     if(control.foreignApp) containers.noticeos.Image='sha256:'+'d'.repeat(64);
     return {code:failed?1:0,timedOut:control.timedOut,stdout:'',stderr:'PRIVATE-SENTINEL'};
@@ -177,8 +177,8 @@ test('failed health restores only the previous app image and leaves the original
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/journal.json'),'utf8')).phase,'rolled-back');
 });
 test('a rollback says what stopped the new app and keeps its last log lines',async t=>{
-  const f=fixture(t);const plan=await f.prepare();f.control.failUpdate=true;f.control.failedState={Status:'restarting',ExitCode:1};
-  await assert.rejects(applyDeployment(plan.file,f.options),/Docker reported it restarting, exit code 1\)\. Its last log lines are in .*failed-app\.log\. The previous image is healthy again/);
+  const f=fixture(t);const plan=await f.prepare();f.control.failUpdate=true;f.control.failedState={Status:'restarting',ExitCode:1};f.control.failedRestarts=3;
+  await assert.rejects(applyDeployment(plan.file,f.options),/Docker reported it restarting, exit code 1, restarts: 3\)\. Its last log lines are in .*failed-app\.log\. The previous image is healthy again/);
   assert.match(fs.readFileSync(path.join(f.parent,'stack-deploy/failed-app.log'),'utf8'),/synthetic cause/);
   assert.match(JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/journal.json'),'utf8')).reason,/restarting, exit code 1/);
 });

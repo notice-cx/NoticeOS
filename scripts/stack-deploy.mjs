@@ -374,11 +374,11 @@ async function describeFailedApp(run, selector, env, file) {
   const said = 'the new app did not become healthy';
   try {
     const { id } = parseServices(await compose(run, selector, ['ps','--all','--format','json'], env, 'Failed app inspection'), selector.project).get('noticeos');
-    const [{ State: state }] = readJson(await call(run, selector, ['inspect',id], env, 'Failed app inspection'), 'Failed app inspection');
+    const [{ State: state, RestartCount: restarts }] = readJson(await call(run, selector, ['inspect',id], env, 'Failed app inspection'), 'Failed app inspection');
     const reported = state.Status === 'running' ? `running, ${state.Health?.Status ?? 'with no health check'}` : `${state.Status}, exit code ${state.ExitCode}`;
     const logs = await run('docker', ['--host', selector.dockerHost, 'logs','--tail','200',id], { env: ownEnv(env), timeoutMs: 20_000 });
     atomic(file, `${logs.stdout ?? ''}${logs.stderr ?? ''}`);
-    return `${said} (Docker reported it ${reported}). Its last log lines are in ${file}`;
+    return `${said} (Docker reported it ${reported}${restarts ? `, restarts: ${restarts}` : ''}). Its last log lines are in ${file}`;
   } catch { return said; }
 }
 
