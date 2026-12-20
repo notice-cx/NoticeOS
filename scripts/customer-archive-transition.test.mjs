@@ -155,7 +155,7 @@ test('same-store preparation survives restart and enables only the selected work
     assert.equal(complete.complete, true);
     assert.equal(complete.verified, originals.length);
     assert.equal(complete.copiedBytes, oldBytes);
-    const finished = await list();
+    let finished = await list();
     for (const copy of copied) assert.deepEqual(finished.find(item => item.key === copy.key), copy);
     for (const entry of originals) {
       const copy = await bucket.get(archiveAlias(entry.key));
@@ -169,6 +169,25 @@ test('same-store preparation survives restart and enables only the selected work
     assert.equal((await object(archiveAlias(originals[0].key))).status, 404);
     await transitionCustomerArchive(preparation(workspaceId), fixtureOptions());
     assert.deepEqual(await list(), finished);
+
+    // The standalone app collects again when the move is postponed.
+    const later = sample(workspaceId, 8, 'raw');
+    storeArchive(db, later);
+    await bucket.put(later.key, later.bytes);
+    const resize = bytes => db.run('UPDATE noticeos.archive_objects SET object_bytes=:\'bytes\'::bigint WHERE object_key=:\'key\'',
+      { vars: { key: originals[0].key, bytes: String(bytes) } });
+    resize(originals[0].bytes.byteLength + 1);
+    await assert.rejects(transitionCustomerArchive(archiveTransitionArgs(['--plan']), fixtureOptions()), /differs from the saved copy progress/u);
+    resize(originals[0].bytes.byteLength);
+    originals.push(later);
+    const reopened = await transitionCustomerArchive(archiveTransitionArgs(['--plan']), fixtureOptions());
+    assert.deepEqual([reopened.complete, reopened.objects, reopened.verified, reopened.copiedBytes], [false, originals.length, originals.length - 1, oldBytes]);
+    const extended = await transitionCustomerArchive(preparation(workspaceId), fixtureOptions());
+    assert.deepEqual([extended.complete, extended.verified, extended.copiedBytes], [true, originals.length, oldBytes + later.bytes.byteLength]);
+    const kept = finished.filter(item => !item.key.includes('/checkpoints/'));
+    finished = await list();
+    for (const item of kept) assert.deepEqual(finished.find(({ key }) => key === item.key), item);
+    assert.ok(finished.some(item => item.key === archiveAlias(later.key)));
     await app.dispose(); app = undefined;
 
     db.run(`INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status)

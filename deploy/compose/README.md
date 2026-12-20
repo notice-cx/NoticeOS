@@ -106,6 +106,8 @@ backup destination for another set that includes the added archive bytes.
 Preparation checks capacity on the archive volume before writing and
 processes a bounded batch at a time. If interrupted, rerun the same command
 to resume. Wait for `complete: true` for the selected workspace before switching.
+The standalone app keeps collecting afterwards. If it saved more reports, the
+plan shows `complete: false` again; the same command then copies only those.
 
 The command verifies the historical objects against their recorded report
 identities and copies the compressed bytes into the workspace's own prefix

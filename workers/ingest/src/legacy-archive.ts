@@ -85,13 +85,28 @@ function sameInventory(a: Counts, b: Counts): boolean {
   return a.through === b.through && a.objects === b.objects && a.bytes === b.bytes;
 }
 
+/** A standalone app keeps saving reports after a preparation. They only add
+ * rows past the receipt's sequence, so the copies it counts stay valid while
+ * the rows up to there are the same number and size. */
+async function extendsReceipt(env: ArchiveEnv, receipt: Counts, plan: Counts): Promise<boolean> {
+  if (BigInt(plan.through) <= BigInt(receipt.through)) return false;
+  const [row] = await env.STORE.read(tx => tx.query<{ objects: string; bytes: string }>(
+    `SELECT count(*)::text AS objects,coalesce(sum(o.object_bytes),0)::text AS bytes
+     FROM noticeos.archive_objects o WHERE ${legacy} AND o.object_seq<=$1::bigint`, [receipt.through]));
+  return Number(row?.objects) === receipt.objects && Number(row?.bytes) === receipt.bytes;
+}
+
 export async function legacyArchivePlan(env: ArchiveEnv, scope: SignalObjectScope) {
   const plan = await estimateLegacyArchives(env, scope);
   const receipt = plan.objects ? (await progress(env.RAW_SIGNALS, scope))?.value : undefined;
-  if (receipt && !sameInventory(plan, receipt)) throw new LegacyArchiveRefusal('The archive inventory differs from the saved copy progress.');
+  const current = receipt !== undefined && sameInventory(plan, receipt);
+  if (receipt && !current && !await extendsReceipt(env, receipt, plan)) {
+    throw new LegacyArchiveRefusal('The archive inventory differs from the saved copy progress.');
+  }
+  const complete = current && receipt.complete;
   let stagedObjects = 0;
   let stagedBytes = 0;
-  if (plan.objects && !plan.otherObjects && !receipt?.complete) {
+  if (plan.objects && !plan.otherObjects && !complete) {
     // A failed page can leave destinations only in the next bounded page.
     // Their storage is spent even though only preparation can verify them.
     const rows = await archivePage(env, receipt?.cursor ?? '0', plan.through);
@@ -105,7 +120,7 @@ export async function legacyArchivePlan(env: ArchiveEnv, scope: SignalObjectScop
     }
   }
   return { ...plan, verified: receipt?.verified ?? 0, copiedBytes: receipt?.copiedBytes ?? 0,
-    stagedObjects, stagedBytes, complete: !plan.otherObjects && (plan.objects === 0 || receipt?.complete === true) };
+    stagedObjects, stagedBytes, complete: !plan.otherObjects && (plan.objects === 0 || complete) };
 }
 
 type ArchiveRow = {
@@ -228,7 +243,11 @@ export async function prepareLegacyArchives(env: ArchiveEnv, scope: SignalObject
       cursor: '0', verified: 0, copiedBytes: 0, complete: false };
   }
   if (!sameInventory(current, expected)) {
-    throw new LegacyArchiveRefusal('The requested inventory differs from the saved copy progress.');
+    const plan = await estimateLegacyArchives(env, scope);
+    if (plan.otherObjects || !sameInventory(plan, expected) || !await extendsReceipt(env, current, plan)) {
+      throw new LegacyArchiveRefusal('The requested inventory differs from the saved copy progress.');
+    }
+    current = { ...current, through: plan.through, objects: plan.objects, bytes: plan.bytes, complete: false };
   }
   if (current.complete) return current;
   const rows = await archivePage(env, current.cursor, current.through);
