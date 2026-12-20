@@ -86,6 +86,15 @@ published image. The folder's launcher runs its commands:
 [Install with Docker](docs/start/install-with-docker.md) covers the options,
 the commands and updates.
 
+To have your AI agent do it, paste this prompt into Claude Code, Codex or
+Gemini CLI. The agent follows [Install with an agent](docs/start/install-with-an-agent.md),
+sets up Notice, connects itself to it and hands you the steps that need your
+accounts.
+
+```text
+Install Notice for me by following https://docs.notice.cx/start/install-with-an-agent
+```
+
 ## Run from source
 
 To work on Notice or build its image yourself, the machine needs:
