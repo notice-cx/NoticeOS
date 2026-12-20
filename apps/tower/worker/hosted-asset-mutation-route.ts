@@ -8,14 +8,15 @@ import { handleAssetOrderRequest, type AssetOrderWriter } from './asset-order-ro
 import { handleAnnotationRequest, type AnnotationWriter } from './annotation-route';
 import { handleDecisionsRequest } from './decision-route';
 import { writeWorkspaceGoal } from './product-goal';
+import { handleWatchWindowRequest, type WatchWindowWriter } from './watch-window-route';
 import { handleFlagRequest } from './flag-route';
 import { snapshotRpcData } from './rpc-data';
 
 /** Only the reviewed existing asset/finding writes enter this dispatcher.
- * The standalone dispatcher, watch assignment and threshold writes stay out.
+ * The standalone dispatcher stays out.
  * Each RPC receiver independently admits this original immutable message. */
 export async function handleHostedAssetMutation(request: Request,
-  env: { INGEST: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter },
+  env: { INGEST: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter & WatchWindowWriter },
   ctx: CallContext): Promise<Response | null> {
   const selected = assetMutationRequest(request);
   if (!selected) return null;
@@ -23,7 +24,7 @@ export async function handleHostedAssetMutation(request: Request,
     const proof = request.clone(), message = proof.clone(), url = new URL(proof.url);
     return await withWorkspaceEntry(env, proof, async call => {
       let receiverFailed = false;
-      const ingest: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter = {
+      const ingest: AssetLifecycleWriter & AssetColumnWriter & AssetOrderWriter & AnnotationWriter & WatchWindowWriter = {
         async moveAsset(input) {
           try { return await snapshotRpcData(env.INGEST.moveAsset(input, proof.clone())); }
           catch (error) { receiverFailed = true; throw error; }
@@ -44,12 +45,17 @@ export async function handleHostedAssetMutation(request: Request,
           try { return await snapshotRpcData(env.INGEST.createAnnotation(input, proof.clone())); }
           catch (error) { receiverFailed = true; throw error; }
         },
+        async createWatchWindow(input) {
+          try { return await snapshotRpcData(env.INGEST.createWatchWindow(input, proof.clone())); }
+          catch (error) { receiverFailed = true; throw error; }
+        },
       };
       let response: Response;
       if (selected.kind === 'create') response = await handleCreateAssetRequest(message, url, ingest);
       else if (selected.kind === 'column') response = await handleAssetColumnRequest(message, url, ingest, selected.asset);
       else if (selected.kind === 'order') response = await handleAssetOrderRequest(message, url, ingest, selected.asset);
       else if (selected.kind === 'annotation') response = await handleAnnotationRequest(message, url, ingest, selected.asset);
+      else if (selected.kind === 'watch') response = await handleWatchWindowRequest(message, url, ingest, selected.asset);
       else {
         const context = call.context;
         if (context.principalKind !== 'person' || !context.sessionId) throw new Error('Mutation rejected.');

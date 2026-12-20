@@ -36,6 +36,7 @@ export const COLLECT_REFUSAL_LABEL: Record<CollectNowRefusal, string> = {
   "database-update-required": "Apply the Notice database update before collecting AdSense revenue",
   "not-supported": "Collects on its schedule",
   "over-cap": "Over the monthly data cap",
+  "not-approved": "Off on this server · Its administrator can turn it on",
 };
 
 /** One portfolio asset as the panel matches it (the `…/sites` route builds it

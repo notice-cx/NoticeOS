@@ -19,7 +19,8 @@ function api(options: { accounts?: unknown[]; transactions?: unknown[]; status?:
     const url = new URL(String(input)); calls.push(url);
     expect(url.origin).toBe('https://api.mercury.com');
     expect(init?.method).toBe('GET');
-    expect(init?.redirect).toBe('error');
+    // workerd's own validation: a plain fetch mock would accept options the runtime refuses.
+    expect(new Request(url, init).redirect).toBe('manual');
     expect(new Headers(init?.headers).get('authorization')).toMatch(/^Bearer /);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     if (options.status) return Response.json({ message: 'unused-private-provider-error' }, { status: options.status });

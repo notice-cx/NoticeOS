@@ -116,6 +116,8 @@ import { handleTaskService, handleTaskServiceApp, TASK_SERVICE_APP_PATH, TASK_SE
 import { handleHostedTaskService } from './routes/hosted-task-service.js';
 import { handleAnalysisAssignment } from './routes/analysis-assignment.js';
 import { refreshHostedTaskSummary } from './hosted-task-summary.js';
+import { savesUnapprovedReport } from './host-approvals.js';
+import { connectionFailureLabel } from '@noticeos/contract/integrations';
 import { handleCapacity } from './routes/capacity.js';
 import {
   CONFIG_DOCUMENTS_PREFIX,
@@ -408,7 +410,20 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
    * `POST /api/watch-windows`: a baseline overlapping the change or a final
    * check shorter than the baseline is refused whichever door it arrives through.
    */
-  async createWatchWindow(input: CreateWatchWindowInput): Promise<CreateWatchWindowResult> {
+  async createWatchWindow(input: CreateWatchWindowInput, originalProof?: Request): Promise<CreateWatchWindowResult> {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(originalProof instanceof Request)) throw new WorkspaceEntryRefused();
+      const proof = originalProof.clone();
+      const candidate = structuredClone(input);
+      await assetMutationArguments(candidate, proof, 'createWatchWindow');
+      return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx, store => {
+        const context = call.context;
+        if (context.principalKind !== 'person' || !context.sessionId) throw new WorkspaceEntryRefused();
+        const actor = Object.freeze({ workspaceId: context.workspaceId, principalId: context.principalId, sessionId: context.sessionId });
+        return writeWatchWindow({ ...this.env, STORE: store }, candidate, undefined, actor);
+      }));
+    }
+    if (originalProof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, (env) => writeWatchWindow(env, input));
   }
 
@@ -540,8 +555,13 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     if (workspaceProfile(this.env) !== 'standalone') {
       if (!(proof instanceof Request)) throw new Error('Workspace request proof is required.');
       const selected = await configWriteArguments(input, proof);
-      return withWorkspaceEntry(this.env, proof, (call) => call.withStore(this.ctx,
-        (store) => applyConfigOps({ ...this.env, STORE: store }, { ...selected, actor: call.context.principalId })));
+      return withWorkspaceEntry(this.env, proof, (call) => call.withStore(this.ctx, async (store) => {
+        const env = { ...this.env, STORE: store };
+        if (await savesUnapprovedReport(env, selected.ops)) {
+          return { ok: false, error: 'invalid_changeset', detail: connectionFailureLabel({ kind: 'address-not-approved' }) };
+        }
+        return applyConfigOps(env, { ...selected, actor: call.context.principalId });
+      }));
     }
     if (proof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, (env) => applyConfigOps(env, input));

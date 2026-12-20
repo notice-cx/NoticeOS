@@ -14,7 +14,7 @@ import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { openCustomerDemo, previewClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
-import { customerCollectionPolicy } from './customer-collection-policy.mjs';
+import { customerCollectionPolicy, customerConnections } from './customer-collection-policy.mjs';
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
 import { localCustomerTaskFollowups } from './local-customer-task-followups.mjs';
 import { localCustomerReports } from './local-customer-reports.mjs';
@@ -26,6 +26,7 @@ import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer } from './customer-backup.mjs';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
+import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
 import { activeCustomerBackupRequest } from './container-backup-channel.mjs';
 
@@ -120,7 +121,13 @@ function gatewayHeaders(request, peerProof) {
   return Object.fromEntries(headers);
 }
 
-async function requestBody(request) {
+const REQUEST_BODY_MAX = 256 * 1024;
+/** A Bing AI export file is the one upload larger than any save; the app
+ * bounds and checks the file itself. */
+const requestBodyMax = (method, pathname) => method === 'POST' && pathname === BING_AI_EXPORTS_PATH
+  ? BING_AI_EXPORT_BODY_MAX : REQUEST_BODY_MAX;
+
+async function requestBody(request, limit = REQUEST_BODY_MAX) {
   if (['GET', 'HEAD'].includes(request.method)) {
     if (request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) !== 0) throw new Error('Unexpected request body.');
     return undefined;
@@ -129,7 +136,7 @@ async function requestBody(request) {
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > 256 * 1024) throw new Error('Request too large.');
+    if (length > limit) throw new Error('Request too large.');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -231,7 +238,7 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       }
       if (url.pathname.startsWith('/cdn-cgi/')) throw new Error('Internal runtime path.');
       const input = { method: request.method, redirect: 'manual',
-        headers: gatewayHeaders(request, peerProof), body: await requestBody(request), signal: abort.signal };
+        headers: gatewayHeaders(request, peerProof), body: await requestBody(request, requestBodyMax(request.method, url.pathname)), signal: abort.signal };
       const dispatch = ({ anonymous, sample } = {}) => {
         if (sample) return (previewOnly ? runtime : samples).dispatchFetch(url.href);
         if (anonymous) return runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal });
@@ -429,15 +436,21 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backupProof = randomBytes(32).toString('base64url');
     const require = createRequire(new URL('../workers/ingest/package.json', import.meta.url));
     const { Miniflare, Log } = v4Miniflare(createRequire(require.resolve('wrangler/package.json')));
-    const setupRequired = deployment?.bridgePeer && !plan.googleSetup ? { NOTICEOS_GOOGLE_SETUP_REQUIRED: true } : {};
+    // Google accepts a sign-in back at an HTTPS address or at this computer's own.
+    const googleSignIn = Boolean(plan.googleSetup || tunnelOrigin);
+    const setupRequired = deployment?.bridgePeer && !googleSignIn ? { NOTICEOS_GOOGLE_SETUP_REQUIRED: true } : {};
     const bindings = { ...localBindings, ...setupRequired, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_ORIGIN: publicOrigin,
       NOTICEOS_IDENTITY_DATABASE_URL: identityDatabase, NOTICEOS_IDENTITY_SESSION_SECRET: identitySecret,
       NOTICEOS_WORKSPACE_DATABASE_URL: connectionString };
     const denyOutbound = localCustomerOutbound();
     const collection = operating ? customerCollectionPolicy(operating) : undefined;
     const { paidDataForSeo = [], calendars = [], ...freeCollection } = collection ?? {};
-    const interactiveOutbound = localCustomerOutbound({ ntasksOrigin, calendars, calendarTransport: operating?.calendarTransport, googleSetup: plan.googleSetup,
-      ...(plan.googleSetup ? { googleSetupTransport: operating?.googleSetupTransport } : {}), signal: operating?.signal });
+    // A person's own press reaches what the host approved for collection, and the sign-in and
+    // connection checks beside it. A site's stored token stays with the scheduled Worker.
+    const connections = collection && customerConnections(collection, { googleSignIn, cloudflareD1: Boolean(deployment?.backup) });
+    const interactiveOutbound = localCustomerOutbound({ ...freeCollection, sitePulls: [], ntasksOrigin, calendars, googleSetup: googleSignIn,
+      connections: connections?.connect, calendarTransport: operating?.calendarTransport, googleSetupTransport: operating?.googleSetupTransport,
+      collectorTransport: operating?.collectorTransport, signal: operating?.signal });
     const ingestOutbound = request => fixtureProvider && new URL(request.url).origin !== ntasksOrigin
       ? fixtureProvider(request) : interactiveOutbound(request);
     const worker = (name, entry, outboundService = denyOutbound) => ({ name, compatibilityDate: entry.compatibilityDate, compatibilityFlags: entry.compatibilityFlags,
@@ -482,12 +495,18 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
             routerConfig: { has_user_worker: true }, assetConfig: { not_found_handling: assets.not_found_handling } },
           serviceBindings: { INGEST: 'ingest', NOTICEOS_IDENTITY_EMAIL: 'mail',
             ...(startSchedules ? { NOTICEOS_CUSTOMER_SCHEDULES: async request => {
-              const status = schedules?.status(new URL(request.url).pathname.slice(1));
+              const workspaceId = new URL(request.url).pathname.slice(1);
+              // The Tower has admitted this person to run jobs in this workspace.
+              if (request.method === 'POST') {
+                return Response.json(await schedules?.start(workspaceId, (await request.json()).job) ?? { error: 'runner_unavailable' });
+              }
+              const status = schedules?.status(workspaceId);
               return status ? Response.json(status) : new Response(null, { status: 404 });
             } } : {}) },
           r2Buckets: { NOTICEOS_PORTFOLIO: 'customer-portfolio-summaries' } },
         { ...ingest, ...archive, bindings: { ...ingestBindings, ...googleClient, ...siteReports, ...(isolated ? {} : scheduleBindings),
           ...(calendars.length ? { NOTICEOS_CUSTOMER_CALENDARS: JSON.stringify(calendars) } : {}),
+          ...(connections ? { NOTICEOS_CUSTOMER_CONNECTIONS: JSON.stringify(connections) } : {}),
           ...(ntasksOrigin === null ? {} : { NOTICEOS_NTASKS_ORIGIN: ntasksOrigin }) },
           ...(isolated ? {} : scheduleTransport) },
         ...(isolated ? [{

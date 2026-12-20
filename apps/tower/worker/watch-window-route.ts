@@ -15,6 +15,7 @@ import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
 export interface WatchWindowWriter {
   createWatchWindow(
     input: CreateWatchWindowInput,
+    proof?: Request,
   ): Promise<CreateWatchWindowResult>;
 }
 

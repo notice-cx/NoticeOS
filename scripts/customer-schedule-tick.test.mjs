@@ -522,3 +522,63 @@ test('a weekly analysis missed more than a day before the store returned waits f
     } finally { release(); await clock.close(); }
   }
 });
+
+test('a person’s run takes the job’s scheduled targets ahead of waiting work, one at a time per job', async () => {
+  const hour = Date.parse('2026-11-17T10:00:00Z');
+  let now = hour, release;
+  const held = new Promise(resolve => { release = resolve; });
+  const runs = [];
+  const timed = (job, assets, enabled = true) => ({ job, schedule: { enabled, cron: '0 * * * *' }, assets });
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }, { workspaceId: 'west' }], now: () => now,
+    async read({ workspaceId }) {
+      return workspaceId === 'west' ? [timed('stripe', [null])] : [timed('counters', ['one', 'two']),
+        { job: 'hygiene', schedule: { enabled: true, cron: '30 10 * * *' }, assets: ['one', 'two'] }, timed('pull', ['one'], false),
+        timed('backup', [null]), timed('analysis-workflow-00000000-0000-4000-8000-000000000001', [null])];
+    },
+    async run(call) {
+      runs.push([call.binding.workspaceId, call.job, call.asset, call.manual === true]);
+      call.begun?.(true);
+      if (call.job === 'counters' && call.asset === 'one') await held;
+    },
+    warn() {},
+  });
+  assert.deepEqual(await clock.start('east', 'hygiene'), { error: 'runner_unavailable' });
+  await clock.tick();
+  assert.deepEqual(clock.status('east').manualJobs, ['counters', 'hygiene', 'pull']);
+  assert.deepEqual(clock.status('west').manualJobs, ['stripe']);
+  now += 60_000;
+  assert.deepEqual(await clock.start('east', 'counters'), { error: 'job_busy' });
+  assert.deepEqual(await clock.start('east', 'pull'), { error: 'job_paused' });
+  for (const job of ['stripe', 'backup', 'analysis-workflow-00000000-0000-4000-8000-000000000001', 'unknown', undefined]) {
+    assert.deepEqual(await clock.start('east', job), { error: 'local_job_not_allowed' });
+  }
+  assert.deepEqual(await clock.start('elsewhere', 'hygiene'), { error: 'runner_unavailable' });
+  assert.deepEqual(await clock.start('east', 'hygiene', 1), { job: 'hygiene', outcome: 'waiting' });
+  assert.deepEqual(await clock.start('east', 'hygiene', 1), { error: 'job_busy' });
+  release();
+  await clock.whenIdle();
+  assert.deepEqual(runs.filter(([workspace, job]) => workspace === 'east' && job !== 'backup' && !job.startsWith('analysis')),
+    [['east', 'counters', 'one', false], ['east', 'hygiene', 'one', true], ['east', 'hygiene', 'two', true], ['east', 'counters', 'two', false]]);
+  const started = await clock.start('west', 'stripe');
+  assert.deepEqual(started, { job: 'stripe', outcome: 'running', runId: 'stripe@manual/2026-11-17T10:01:00.000Z/workspace/1' });
+  await clock.whenIdle();
+  // The run a person asked for leaves the job's own schedule as it was.
+  assert.equal(clock.status('west').jobs[0].nextRun, '2026-11-17T11:00:00.000Z');
+  await clock.close();
+  assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
+});
+
+test('a person’s run that fails before it begins says so and is not tried again', async () => {
+  let now = Date.parse('2026-11-17T10:01:00Z'), attempts = 0;
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now,
+    read: async () => [{ job: 'counters', schedule: { enabled: true, cron: '0 * * * *' }, assets: ['one'] }],
+    async run() { attempts++; throw Object.assign(new Error('store offline'), { retry: true }); },
+    warn() {},
+  });
+  await clock.tick();
+  assert.deepEqual(await clock.start('east', 'counters'), { error: 'runner_unavailable' });
+  now += 5 * 60_000;
+  await clock.tick(); await clock.whenIdle();
+  assert.equal(attempts, 1);
+  await clock.close();
+});

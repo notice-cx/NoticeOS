@@ -18,6 +18,8 @@ function status(value: unknown): ScheduleStatus & { overrides: ScheduleOverrides
     || !Array.isArray(value.registeredJobs) || value.registeredJobs.length > 64
     || new Set(value.registeredJobs).size !== value.registeredJobs.length
     || value.registeredJobs.some(id => typeof id !== 'string' || !WORKFLOW_DEFINITIONS.some(definition => definition.id === id))
+    || value.manualJobs !== undefined && (!Array.isArray(value.manualJobs)
+      || value.manualJobs.some(id => !(value.registeredJobs as unknown[]).includes(id)))
     || typeof value.updatedAt !== 'string' || !Number.isFinite(Date.parse(value.updatedAt))
     || ![null, 'held', 'waiting'].includes(value.error as null | string)
     || schedulesRefusal(value.overrides ?? {})) refused();
@@ -37,6 +39,7 @@ function status(value: unknown): ScheduleStatus & { overrides: ScheduleOverrides
   // Return the public schedule fields, never arbitrary stored status metadata.
   return { updatedAt: value.updatedAt, error: value.error as null | 'held' | 'waiting', jobs,
     hostLanes: false, onlyListedJobs: true, registeredJobs: [...value.registeredJobs] as string[],
+    ...(value.manualJobs === undefined ? {} : { manualJobs: [...value.manualJobs as string[]] }),
     overrides: (value.overrides ?? null) as ScheduleOverrides | null };
 }
 const state = (row: Row, fresh: boolean): WorkflowRun['state'] => {
@@ -49,7 +52,7 @@ const state = (row: Row, fresh: boolean): WorkflowRun['state'] => {
 function trace(row: Row, fresh: boolean): WorkflowRun {
   return { id: id(row), workflowId: String(row.lane), definitionVersion: null,
     startedAt: String(row.started_at), ...(row.finished_at ? { finishedAt: String(row.finished_at) } : {}),
-    state: state(row, fresh), trigger: { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
+    state: state(row, fresh), trigger: String(row.occurrence).startsWith('manual/') ? { kind: 'manual' } : { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
 }
 function steps(value: unknown, attempt: number): WorkflowStepRun[] {
   const parsed: unknown = JSON.parse(String(value));

@@ -70,8 +70,9 @@ export type SiteDiscovery =
 
 /** `not-connected` — no credential is stored; `refused` — the provider said
  * no; `unreachable` — it did not answer; `not-supported` — this provider does
- * not list sites here. */
-export type SiteDiscoveryFailure = 'not-connected' | 'refused' | 'unreachable' | 'not-supported' | 'test-mode';
+ * not list sites here; `not-approved` — the server's host has not turned this
+ * provider on. */
+export type SiteDiscoveryFailure = 'not-connected' | 'refused' | 'unreachable' | 'not-supported' | 'test-mode' | 'not-approved';
 
 /**
  * The one host rule: what "matches by domain" means, everywhere. Lowercased
@@ -153,9 +154,10 @@ export type CollectNowResult =
  * run already collecting; `no-sites` — none of the named assets is one the
  * lane collects (or has the named families); `over-cap` — the named families'
  * reserve would cross the monthly data cap; `database-update-required` — the
- * collector's revenue source is missing from the database.
+ * collector's revenue source is missing from the database; `not-approved` — the
+ * server's host has not turned this provider on.
  */
-export type CollectNowRefusal = 'not-supported' | 'not-connected' | 'paused' | 'in-flight' | 'no-sites' | 'over-cap' | 'database-update-required';
+export type CollectNowRefusal = 'not-approved' | 'not-supported' | 'not-connected' | 'paused' | 'in-flight' | 'no-sites' | 'over-cap' | 'database-update-required';
 
 /**
  * A metered provider's spend preview, shown before its first collection

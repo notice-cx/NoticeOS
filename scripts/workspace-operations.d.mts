@@ -33,7 +33,9 @@ export interface WatchQueryRead {
 }
 /** One retained GSC query, never a caller-selected archive key or time window. */
 export declare function watchQueryHistoryRequest(request: Request): WatchQueryRead | null;
-export type AssetMutationMethod = 'createAsset' | 'readAssetState' | 'writeAssetColumn' | 'moveAsset' | 'createAnnotation';
+export type AssetMutationMethod = 'createAsset' | 'readAssetState' | 'writeAssetColumn' | 'moveAsset' | 'createAnnotation' | 'createWatchWindow';
+/** What a person may send to open an outcome check; the writer validates each. */
+export declare const WATCH_WINDOW_FIELDS: readonly string[];
 export type AssetMutationRoute = {
     readonly kind: 'create';
 } | {
@@ -52,11 +54,14 @@ export type AssetMutationRoute = {
     readonly kind: 'annotation';
     readonly asset: string;
 } | {
+    readonly kind: 'watch';
+    readonly asset: string;
+} | {
     readonly kind: 'flag';
     readonly number: number;
 };
-/** Fixed existing mutation routes. Protected watch registration is deliberately
- * absent; query/archive reads need their own reviewed entry. */
+/** Fixed existing mutation routes. Query/archive reads need their own reviewed
+ * entry. */
 export declare function assetMutationRequest(request: Request): AssetMutationRoute | null;
 /** Exact public envelope, bounded by the same catalog parser as other hosted
  * families. Ordinary writers retain field/domain validation and error results. */
@@ -202,6 +207,8 @@ export type StoredResearchRead = {
 /** Only the existing stored tools and candidate-rule replay. No provider call,
  * arbitrary RPC, threshold write or request-selected authority is inferred. */
 export declare function storedResearchReadRequest(request: Request): Promise<StoredResearchRead | null>;
+/** A person asks for one scheduled job to run now. */
+export declare function isScheduledJobRunRequest(request: Request): boolean;
 export declare function isBingAiExportRequest(request: Request): boolean;
 /** One file's name and bytes, or the read of what is held. The size limit and
  * every refusal of the file itself stay with the import route. */

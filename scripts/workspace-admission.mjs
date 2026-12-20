@@ -25,7 +25,7 @@ const ACTIONS = Object.freeze({
     'analysis.complete': rule('write'),
     'analysis.assign': rule('write'),
     'memberships.manage': rule('membership'),
-    'measurement.write': rule('protected'),
+    'measurement.write': rule('measurement'),
     'identity.manage': rule('protected'),
     'credentials.rotate-key': rule('protected'),
     'platform.maintain': rule('protected'),
@@ -91,6 +91,8 @@ function permissionActions(kind, role, grant) {
             return false;
         if (category === 'self')
             return kind === 'hosted';
+        if (category === 'measurement')
+            return kind === 'hosted' && (role === 'owner' || role === 'operator');
         if (kind === 'demo')
             return demo;
         if (kind === 'service')
@@ -179,7 +181,8 @@ export function createWorkspaceAdmission(input) {
             refuse();
         // The person's current role bounds what any scope can grant.
         const granted = agentActions(row.scopes);
-        const allowedActions = Object.freeze(permissionActions('hosted', row.role).filter(action => granted.includes(action)));
+        const allowedActions = Object.freeze(permissionActions('hosted', row.role)
+            .filter(action => granted.includes(action) && ACTIONS[action].category !== 'measurement'));
         return Object.freeze({ workspaceId, principalId, clientId: row.clientId, allowedActions });
     }
     // Capture the tab's expected session before asynchronous identity reads.
@@ -332,7 +335,7 @@ export function createWorkspaceAdmission(input) {
                     expiry(row.expiresAt, checkedClock());
                     if (!Array.isArray(row.actions) || row.actions.length > Object.keys(ACTIONS).length || row.actions.some(value => {
                         const category = actionCategory(value);
-                        return category === 'protected' || category === 'membership' || category === 'human-decision' || category === 'self';
+                        return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'human-decision' || category === 'self';
                     }))
                         refuse();
                     allowedActions = permissionActions('service', undefined, row.actions);

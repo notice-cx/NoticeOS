@@ -11,7 +11,8 @@ export function RunWorkflow({ id, label, disabledReason, spendNotice, onComplete
   const mutation = useOwnerMutation({ mutationFn: () => runLocalJob(id, id === 'signal-dumps'),
     onSettled: (result) => onComplete(result?.runId), retry: false });
   const message = mutation.isPending ? 'This may take a few minutes.' : mutation.isError
-    ? mutation.error.message : mutation.data?.outcome === 'running' ? disabledReason : mutation.data ? mutation.data.outcome === 'ran' ? 'Run completed.' : mutation.data.outcome === 'skipped' ? 'The job was skipped. Check its latest run.' : 'The job failed. Check its latest run.' : disabledReason;
+    ? mutation.error.message : mutation.data?.outcome === 'running' ? disabledReason
+    : mutation.data?.outcome === 'waiting' ? 'Starts after the jobs already running.' : mutation.data ? mutation.data.outcome === 'ran' ? 'Run completed.' : mutation.data.outcome === 'skipped' ? 'The job was skipped. Check its latest run.' : 'The job failed. Check its latest run.' : disabledReason;
   return <div className="flex max-w-sm flex-col items-start gap-2">
     {spendNotice && <p id={noticeId} className="text-xs text-muted-foreground">{spendNotice}</p>}
     <Button size="sm" disabled={Boolean(disabledReason) || mutation.isPending} aria-label={`Run ${label} now`} aria-describedby={spendNotice ? noticeId : undefined}

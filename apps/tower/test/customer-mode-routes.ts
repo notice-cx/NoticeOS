@@ -66,7 +66,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "POST /api/assets/:asset/decisions", { body: { kind: "query", key: "example", status: "ignored" } }),
   served("operator", "DELETE /api/assets/:asset/decisions", { body: { kind: "query", key: "example" } }),
   served("operator", "POST /api/assets/:asset/annotations", { body: { kind: "deploy", at: "2026-09-01T00:00:00Z" } }),
-  missing("POST /api/assets/:asset/watch-windows", "Nobody may open an outcome check in customer mode.", { body: { metric: "clicks" } }),
+  served("operator", "POST /api/assets/:asset/watch-windows", { body: { metric: "clicks" } }),
   read("GET /api/assets/:asset/watch-query-history", { query: "?metric=clicks&query=example" }),
   leftOut("GET /api/assets/:asset/journeys", "Only agents ask this, and in customer mode the get_journeys tool of the agent connection answers them."),
   leftOut("PUT /api/assets/:asset/journeys/:journey", "Only agents save here, and in customer mode no agent may change what is measured.", { body: { journey: { id: "example" } } }),
@@ -100,7 +100,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   // Workflows.
   read("GET /api/workflows"),
   read("GET /api/scheduled-jobs"),
-  missing("POST /api/workflows", "Run now is off for every job in customer mode.", { body: { id: "freshness" } }),
+  served("operator", "POST /api/workflows", { body: { id: "freshness" } }),
 
   // Integrations.
   read("GET /api/integrations"),
@@ -187,7 +187,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
   "/api/signal-collect": { coveredBy: "The scheduled report collection." },
   "/api/task-snapshot": { coveredBy: "The task summary read from Ntasks." },
   "/api/watch-readbacks": { coveredBy: "The server's follow-up jobs." },
-  "/api/watch-windows": { missing: "Nobody may open an outcome check in customer mode." },
+  "/api/watch-windows": { coveredBy: "Opening an outcome check from a site's page." },
 };
 
 /** Scheduled jobs of the standalone app that customer mode does not run. Every
@@ -195,7 +195,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
 export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "served" | "own check" }>>> = {
   "beads-hub": { is: "left out", why: "Checks the retired local task list; customer tasks live in Ntasks." },
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
-  "ga4-realtime": { is: "left out", why: "Minute-by-minute visitor history is kept only at home; the live count is still shown." },
+  "ga4-realtime": { is: "left out", why: "Minute-by-minute visitor history is kept only at home; the Wall shows today's count from the periodic Google check." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
   "portfolio-brief": { is: "missing", why: "The AI briefing reads and runs only in a standalone installation." },
   "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },

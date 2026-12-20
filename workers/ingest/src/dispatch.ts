@@ -39,6 +39,7 @@ import {
 } from './dataforseo-dumps.js';
 import { canReserveDataForSeo } from './dataforseo-budget.js';
 import { resolveCredential } from './credentials.js';
+import { hostAllows } from './host-approvals.js';
 import { ruleConfigFromConstants, runAssetZeroPulse, runFreshnessCheck } from './db.js';
 import { checkSearchTraffic } from './search-traffic-alerts.js';
 import { runGa4Realtime } from './ga4-realtime.js';
@@ -386,6 +387,10 @@ export async function runCollectNow(
     : collectNowStep(provider);
   if (plan === null) return { ok: false, provider, error: 'not-supported' };
   const job = plan.job.id;
+  if (!hostAllows(env, 'collect', provider)) {
+    // A customer server buys DataForSEO reports only inside its approved schedule.
+    return { ok: false, provider, error: provider === 'dataforseo' && hostAllows(env, 'connect', provider) ? 'not-supported' : 'not-approved', job };
+  }
   const assets = [...new Set((Array.isArray(input.assets) ? input.assets : []).filter(
     (asset): asset is string => typeof asset === 'string' && asset !== '',
   ))];

@@ -60,18 +60,22 @@ test('permission metadata and admission use one fresh policy; metadata never adm
   assert.ok(Object.isFrozen(owner.allowedActions));
   assert.ok(owner.allowedActions.includes('settings.write'));
   assert.ok(owner.allowedActions.includes('memberships.manage'));
-  assert.equal(owner.allowedActions.includes('measurement.write'), false);
+  assert.ok(owner.allowedActions.includes('measurement.write'));
+  for (const nobody of ['identity.manage', 'credentials.rotate-key', 'platform.maintain']) assert.equal(owner.allowedActions.includes(nobody), false);
   fixture.memberships.set(a, 'operator');
   const operator = await run(fixture.admission);
   assert.ok(operator.allowedActions.includes('settings.write'));
+  assert.ok(operator.allowedActions.includes('measurement.write'));
   assert.equal(operator.allowedActions.includes('memberships.manage'), false);
+  await run(fixture.admission, 'measurement.write', selection(), request({ origin }));
   fixture.memberships.set(a, 'viewer');
   const viewer = await run(fixture.admission);
   assert.ok(viewer.allowedActions.includes('settings.read'));
   assert.ok(viewer.allowedActions.includes('analysis.read'));
   assert.equal(viewer.allowedActions.includes('analysis.complete'), false);
   assert.equal(viewer.allowedActions.includes('settings.write'), false);
-  await assert.rejects(run(fixture.admission, 'settings.write', selection(), request({ origin })), AdmissionRefused);
+  assert.equal(viewer.allowedActions.includes('measurement.write'), false);
+  for (const action of ['settings.write', 'measurement.write']) await assert.rejects(run(fixture.admission, action, selection(), request({ origin })), AdmissionRefused);
   fixture.memberships.delete(a);
   await assert.rejects(run(fixture.admission), AdmissionRefused);
   const demoAdmission = createWorkspaceAdmission({ kind: 'demo', profile: Symbol(), workspaceId: demo, workspaceStatus: async () => 'active' });
@@ -114,6 +118,8 @@ test("a person's own preferences: every member role, never a demo reader, servic
   const agentRead = await run(agent, 'evidence.read', selection(), bearer);
   assert.equal(agentRead.principalKind, 'agent');
   assert.equal(agentRead.allowedActions.includes('preferences.self'), false);
+  assert.equal(agentRead.allowedActions.includes('measurement.write'), false);
+  await assert.rejects(run(agent, 'measurement.write', selection(), bearer), AdmissionRefused);
   await assert.rejects(run(agent, 'preferences.self', selection(), bearer), AdmissionRefused);
 });
 
@@ -153,7 +159,11 @@ test('unknown actions, forged profile/principal/verified keys and malformed sele
     await assert.rejects(run(fixture.admission, 'evidence.read', pick), AdmissionRefused);
   }
   await assert.rejects(run(fixture.admission, 'future.secret.read'), AdmissionRefused);
-  await assert.rejects(run(fixture.admission, 'measurement.write', selection(), request({ origin })), AdmissionRefused);
+  for (const nobody of ['identity.manage', 'credentials.rotate-key', 'platform.maintain']) {
+    await assert.rejects(run(fixture.admission, nobody, selection(), request({ origin })), AdmissionRefused);
+  }
+  // Another site's page cannot use the person's sign-in to move a threshold.
+  await assert.rejects(run(fixture.admission, 'measurement.write', selection(), request({ origin: 'https://other.example.test' })), AdmissionRefused);
   await assert.rejects(run(fixture.admission, 'evidence.read', selection(), { verified: true }), AdmissionRefused);
   assert.equal(fixture.calls(), 0);
 });

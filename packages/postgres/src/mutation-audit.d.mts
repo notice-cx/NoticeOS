@@ -47,6 +47,14 @@ export type MutationEvent = {
         readonly kind: string;
     };
 } | {
+    readonly event: 'watch.create';
+    readonly assetId: string;
+    readonly subject: {
+        readonly windowId: string;
+        readonly integration: string;
+        readonly metric: string;
+    };
+} | {
     readonly event: 'flag.acknowledge' | 'flag.resolve' | 'flag.snooze' | 'flag.unsnooze' | 'flag.tune';
     readonly assetId: string;
     readonly subject: {

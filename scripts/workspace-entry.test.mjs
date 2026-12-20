@@ -518,10 +518,17 @@ test('all hosted mutation families require strict original browser evidence befo
   }
   assert.equal(f.calls.opened, 6); assert.equal(f.calls.closed, 6);
 });
-test('viewer/demo mutation and protected tune/watch refuse without operational store access', async () => {
+test('viewers and the demo cannot change assets, tune an alert or open an outcome check; owners can tune and open checks', async () => {
   const f = fixture();
-  for (const [path, body] of [['/api/flags/17', { action: 'tune', tuned: {} }], ['/api/assets/example.test/watch-windows', {}]])
-    await assert.rejects(withWorkspaceEntry(env, mutationProof(path, path.includes('flags') ? 'PATCH' : 'POST', body), use, f.adapters));
+  const measured = [['/api/flags/17', 'PATCH', { action: 'tune', tuned: {} }], ['/api/assets/example.test/watch-windows', 'POST', {}]];
+  for (const [path, method, body] of measured) {
+    const viewer = mutationProof(path, method, body);
+    viewer.headers.set('x-noticeos-workspace-id', b);
+    await assert.rejects(withWorkspaceEntry(env, viewer, use, f.adapters));
+    const reader = mutationProof(path, method, body);
+    reader.headers.set('x-noticeos-workspace-id', demo);
+    await assert.rejects(withWorkspaceEntry({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }, reader, use, f.adapters));
+  }
   const create = mutationProof('/api/assets', 'POST', { id: 'example.test', displayName: 'Example' });
   create.headers.set('x-noticeos-workspace-id', b);
   await assert.rejects(withWorkspaceEntry(env, create, use, f.adapters));
@@ -529,6 +536,8 @@ test('viewer/demo mutation and protected tune/watch refuse without operational s
   anon.headers.set('x-noticeos-workspace-id', demo);
   await assert.rejects(withWorkspaceEntry({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }, anon, use, f.adapters));
   assert.deepEqual(f.calls.stores, []);
+  for (const [path, method, body] of measured) await withWorkspaceEntry(env, mutationProof(path, method, body), use, f.adapters);
+  assert.deepEqual(f.calls.stores, [a, a]);
 });
 
 

@@ -15,8 +15,9 @@ export function manualScheduledJob(id) {
     return SCHEDULED_JOBS.find((job) => job.id === id) ?? null;
 }
 export const manualLocalJob = manualScheduledJob;
-/** The browser route and private runner socket admit the same named jobs. */
-export function parseLocalJobRequest(body) {
+/** The browser route and private runner socket admit the same named jobs. A
+ * customer server names its own list, which includes jobs no installation has. */
+export function parseLocalJobRequest(body, jobs = SCHEDULED_JOBS) {
     let input;
     try {
         input = JSON.parse(body);
@@ -26,7 +27,8 @@ export function parseLocalJobRequest(body) {
     }
     if (!input || typeof input !== 'object' || !['id', 'background,id'].includes(Object.keys(input).sort().join(',')))
         return null;
-    const job = manualScheduledJob(input.id);
+    const { id } = input;
+    const job = jobs.find(entry => entry.id === id);
     if (!job || ('background' in input && input.background !== true))
         return null;
     return { id: job.id, ...('background' in input ? { background: true } : {}) };

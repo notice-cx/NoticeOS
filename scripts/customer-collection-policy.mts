@@ -169,6 +169,21 @@ export function customerCollectionPolicy(value: unknown): CustomerCollectionPoli
   return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, revenueNotices, taskFollowups, paidDataForSeo };
 }
 
+/** What a person's own press may reach from the server: the providers it may
+ * check a connection with or collect from, and the webhooks it may test. The
+ * paid DataForSEO reports run only on their own schedule. `reports` are the
+ * addresses a site's nightly report may be saved to come from. */
+export interface CustomerConnections { connect: string[]; collect: string[]; webhooks: CustomerRevenueNotices[]; reports: { workspaceId: string; asset: string; urls: string[] }[] }
+export function customerConnections(policy: CustomerCollectionPolicy, host: { googleSignIn: boolean; cloudflareD1: boolean }): CustomerConnections {
+  const collect: string[] = [...policy.collectorProviders, ...(policy.googleDaily ? ['google'] : []),
+    ...(policy.googleDaily && policy.extendedArchives ? ['ga4'] : [])];
+  return { collect, webhooks: policy.revenueNotices,
+    // The site's bearer token stays with the scheduled reader.
+    reports: policy.sitePulls.map(({ workspaceId, asset, urls }) => ({ workspaceId, asset, urls })), connect: [...new Set([...collect,
+    ...(host.googleSignIn ? ['google', 'adsense'] : []), ...(policy.paidDataForSeo.length ? ['dataforseo'] : []),
+    ...(host.cloudflareD1 ? ['cloudflare'] : [])])] };
+}
+
 const approvedDataForSeoConnection = `EXISTS (SELECT 1 FROM noticeos.integration_connections c
         WHERE c.provider='dataforseo' AND c.connection_id=$1::uuid AND c.workspace_id=$2::uuid
           AND (SELECT max(s.secret_version) FROM noticeos.connection_secrets s WHERE s.workspace_id=c.workspace_id

@@ -84,12 +84,14 @@ export function manualScheduledJob(id: unknown): ScheduledJob | null {
 
 export const manualLocalJob = manualScheduledJob;
 
-/** The browser route and private runner socket admit the same named jobs. */
-export function parseLocalJobRequest(body: string): { id: string; background?: true } | null {
+/** The browser route and private runner socket admit the same named jobs. A
+ * customer server names its own list, which includes jobs no installation has. */
+export function parseLocalJobRequest(body: string, jobs: readonly ScheduledJob[] = SCHEDULED_JOBS): { id: string; background?: true } | null {
   let input: unknown;
   try { input = JSON.parse(body); } catch { return null; }
   if (!input || typeof input !== 'object' || !['id', 'background,id'].includes(Object.keys(input).sort().join(','))) return null;
-  const job = manualScheduledJob((input as { id?: unknown }).id);
+  const { id } = input as { id?: unknown };
+  const job = jobs.find(entry => entry.id === id);
   if (!job || ('background' in input && input.background !== true)) return null;
   return { id: job.id, ...('background' in input ? { background: true } : {}) };
 }

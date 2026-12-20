@@ -60,6 +60,12 @@ Changing the display name leaves the address intact. The private
 identity aliases, including after removal. If an existing address identifies
 two workspaces, the migration fails. Review the conflict before activation.
 
+[`0041_allow_watch_create_audit.sql`](migrations/0041_allow_watch_create_audit.sql)
+lets the change record name the person who opened an outcome check. It adds one
+allowed event, `watch.create`, and changes no row; an earlier app release keeps
+writing its own events. Opening an outcome check fails on a database that has
+not applied it, so apply it before updating the app.
+
 [`0004_email_code.sql`](migrations/0004_email_code.sql) adds the maintained
 database rate-limit schema and one non-revoked platform enrollment per canonical
 workspace. Login can update only the paired verified-person/time columns;

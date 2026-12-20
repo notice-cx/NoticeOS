@@ -159,7 +159,8 @@ dispatcher in `worker/stored-read-route.ts`. Paths that exist today:
 
 - `/api/tasks` lists tasks and files new ones. `/api/tasks/:id` reads a task. Decision requests sent with the installation credential are refused by Ntasks.
 - `/api/scheduled-jobs`, `/api/workflows` (`scheduled-jobs-lane.ts`; the
-  hosted profile answers them from `worker/hosted-workflow-read.ts`).
+  hosted profile answers them from `worker/hosted-workflow-read.ts` and starts
+  a job from `worker/hosted-workflow-run.ts`).
 - `/api/integrations/import-env` — moves legacy env credentials into the
   store; a deployed Worker answers `importable: false`.
 - `/api/runner/*` — the local runner's private lane into the ingest.

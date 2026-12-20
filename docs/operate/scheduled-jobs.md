@@ -79,6 +79,8 @@ A paused job does not run on its schedule, is not caught up after downtime, and 
 
 Manual runs use the same job as scheduled runs and do not change the next scheduled time. A job already running cannot start a second time. Provider limits, budgets and freshness checks still apply, so a job may have nothing new to collect. On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-briefing) runs only on request. **View latest briefing** opens the saved results. **Refresh AI insights** requests a new briefing and may incur provider charges. Search data collection uses the configured budget.
 
+On a hosted server, owners and operators can run every job the server schedules for their workspace, except backups. One job runs at a time in a workspace. If another is running, the page says **Starts after the jobs already running**.
+
 Backups use the installation's existing backup worker and retention settings. A deployment without manual execution support shows a disabled action with its reason.
 
 For scheduled and manual runs, **Execution details** shows each recorded stage's

@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startAttachedCustomer } from './local-customer-attach.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
@@ -11,6 +12,7 @@ import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { customerBuild } from './test/customer-build.mjs';
+import { browser, signIn } from './test/customer-browser.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 
@@ -23,6 +25,7 @@ const metricsUrl = 'https://counts.example.test/metrics', envelopeUrl = 'https:/
 const oldUrl = 'https://events.example.test/changed-report';
 const schedules = Object.fromEntries(['mediavine', 'stripe', 'pull'].map(job => [job, { enabled: true, cron: '* * * * *' }]));
 const key = () => randomBytes(24).toString('base64url');
+const OPERATOR = 'operator@example.test', VIEWER = 'viewer@example.test';
 
 const providerRoutes = {
   'https://api-publishers.mediavine.com/graphql': 'POST',
@@ -50,6 +53,38 @@ test('scheduled connector transport selects only the enabled official routes and
     assert.equal((await active(new Request(url, { method }))).status, 403);
   }
   assert.deepEqual(attempts, Object.entries(providerRoutes).map(([url, method]) => ({ url, method, redirect: 'manual' })));
+});
+
+test('a person’s connection check reaches only the provider it names, and only when the server approved it', async () => {
+  const attempts = [];
+  const transport = async (url, options) => {
+    attempts.push([url, options.method, options.redirect]);
+    return new Response(null, { status: 302, headers: { location: oldUrl } });
+  };
+  const bearer = { authorization: 'Bearer fixture' };
+  const checks = {
+    google: ['POST', 'https://analyticsdata.googleapis.com/v1beta/properties/123:runRealtimeReport'],
+    posthog: ['GET', 'https://us.posthog.com/api/projects/?limit=100'],
+    stripe: ['GET', 'https://api.stripe.com/v1/products?limit=100'],
+    dataforseo: ['GET', 'https://api.dataforseo.com/v3/appendix/user_data'],
+    cloudflare: ['GET', `https://api.cloudflare.com/client/v4/accounts/${'a'.repeat(32)}/d1/database?page=1&per_page=100`],
+  };
+  const ask = (outbound, [method, url]) => outbound(new Request(url, { method, headers: bearer }));
+  for (const [provider, check] of Object.entries(checks)) {
+    const others = localCustomerOutbound({ transport, connections: Object.keys(checks).filter(name => name !== provider) });
+    assert.equal((await ask(others, check)).status, 403, `${provider} is off unless the server approved it`);
+    assert.deepEqual(attempts, []);
+    const approved = localCustomerOutbound({ transport, connections: [provider] });
+    assert.equal((await ask(approved, check)).status, 502, 'a redirect is never followed');
+    assert.deepEqual(attempts.splice(0), [[check[1], check[0], 'manual']]);
+  }
+  const all = localCustomerOutbound({ transport, connections: Object.keys(checks) });
+  for (const refused of [['POST', checks.stripe[1]], ['GET', 'https://api.stripe.com/v1/customers'], ['POST', checks.dataforseo[1]],
+    ['POST', 'https://api.dataforseo.com/v3/serp/google/organic/live/advanced'], ['DELETE', checks.cloudflare[1]],
+    ['GET', checks.google[1]], ['GET', 'https://us.posthog.com/api/users/@me/'], ['GET', 'https://elsewhere.example.test/']]) {
+    assert.equal((await ask(all, refused)).status, 403, refused.join(' '));
+  }
+  assert.deepEqual(attempts, []);
 });
 
 async function putCredential(db, encryptionKey, workspace, provider, fields) {
@@ -156,6 +191,10 @@ test('the attached app schedules existing revenue, search and both nightly repor
     if (!db) return;
     app = await startLocalCustomer(source, db, { build });
     const [east, west] = app.workspaces;
+    for (const person of [east, west]) {
+      await signIn(app, person, new URLSearchParams(new URL(person.url).hash.slice(1)).get('invitation'));
+    }
+    db.cluster.run("DELETE FROM noticeos_identity.auth_rate_limit");
     const { identitySecret, credentialsKey } = JSON.parse(readFileSync(path.join(db.customer, 'settings.json'), 'utf8'));
     const secrets = { mediavine: key(), stripe: 'rk_live_' + key().replace(/[^a-zA-Z0-9]/gu, ''), bing: key(), metrics: key(), envelope: key() };
     const encryption = await crypto.subtle.importKey('raw', Buffer.from(credentialsKey, 'base64'), 'AES-GCM', false, ['encrypt']);
@@ -168,7 +207,7 @@ test('the attached app schedules existing revenue, search and both nightly repor
     const config = { format: 'noticeos-customer-operating/1', database: {
       app: db.address, identity: db.identityDatabase, grant: db.grantConnectionString,
     }, identitySecret, credentialsKey, workspaces: [east, west].map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })),
-    mailRecipients: [east.email, west.email], collectorProviders: ['mediavine', 'stripe', 'bing-webmaster'],
+    mailRecipients: [east.email, west.email, OPERATOR, VIEWER], collectorProviders: ['mediavine', 'stripe', 'bing-webmaster'],
     sitePulls: [{ workspaceId: east.workspaceId, asset: primary, token: secrets.metrics, urls: [metricsUrl] },
       { workspaceId: east.workspaceId, asset: secondary, token: secrets.envelope, urls: [envelopeUrl] },
       { workspaceId: east.workspaceId, asset: declined, token: key(), urls: ['https://declined.example.test/report'] }] };
@@ -217,6 +256,139 @@ test('the attached app schedules existing revenue, search and both nightly repor
     app = await launch(); await app.whenIdle();
     assert.deepEqual({ calls: providers.calls.length, revenue: revenue(), reports: reports(), search: search(), history: history() }, totals);
     t.diagnostic(`First collection made ${totals.calls} synthetic requests; same-occurrence restart made zero.`);
+
+    await t.test('a person runs a scheduled job now, for their own workspace only', async () => {
+      const owner = await signIn(app, east), outsider = await signIn(app, west);
+      const press = (headers, id) => browser(app.publicOrigin, '/api/workflows', { method: 'POST', headers, body: { id } });
+      const read = async (headers, run) => (await browser(app.publicOrigin, '/api/workflows' + (run ? '?run=' + encodeURIComponent(run) : ''), { headers })).json();
+      assert.deepEqual((await read(owner)).runtime.manualJobs.toSorted(), ['freshness', 'mediavine', 'pull', 'stripe']);
+      const before = providers.calls.length;
+      for (const headers of [{}, { ...outsider, [WORKSPACE_SELECTION_HEADER]: east.workspaceId }]) {
+        assert.ok([401, 403].includes((await press(headers, 'stripe')).status));
+      }
+      assert.deepEqual((await press(outsider, 'stripe')).json(), { error: 'job_paused' });
+      assert.deepEqual((await press(owner, 'backup')).json(), { error: 'local_job_not_allowed' });
+      assert.equal((await press(owner, 'not-a-job')).status, 403);
+      assert.equal(providers.calls.length, before, 'no refused press reaches a provider');
+
+      const started = await press(owner, 'pull');
+      assert.equal(started.status, 202);
+      const { outcome, runId } = started.json();
+      assert.equal(outcome, 'running');
+      await app.whenIdle();
+      const { selectedRun } = await read(owner, runId);
+      assert.deepEqual([selectedRun.workflowId, selectedRun.state, selectedRun.trigger], ['pull', 'succeeded', { kind: 'manual' }]);
+      const reached = new Set(providers.calls.slice(before));
+      for (const url of [metricsUrl, envelopeUrl]) assert.ok(reached.delete(url), 'each approved site report is fetched');
+      assert.ok([...reached].every(url => url.startsWith('https://ssl.bing.com/')));
+      assert.equal((await read(outsider, runId)).selectedRun ?? null, null);
+    });
+
+    await t.test('connection buttons reach only the providers this server approved', async () => {
+      const owner = await signIn(app, east);
+      const call = (route, body) => browser(app.publicOrigin, '/api/integrations/' + route, { method: 'POST', headers: owner, body });
+      let before = providers.calls.length;
+      const checked = await call('stripe/test', {});
+      assert.equal(checked.status, 200, JSON.stringify(checked.json()));
+      assert.ok(providers.calls.slice(before).length > 0);
+      assert.ok(providers.calls.slice(before).every(url => url.startsWith('https://api.stripe.com/')));
+      before = providers.calls.length;
+      const refused = await call('posthog/connect', { fields: { POSTHOG_API_KEY: 'phx_' + key() } });
+      assert.match(JSON.stringify(refused.json()), /provider-not-approved/u);
+      assert.equal(providers.calls.length, before);
+      assert.deepEqual(db.cluster.sql("SELECT provider FROM noticeos.integration_connections WHERE provider='posthog'"), []);
+    });
+
+    await t.test('owners and operators add a product, change what is measured and import a Bing AI export; each change names its person', async () => {
+      const elsewhere = () => db.cluster.sql(`SELECT
+        (SELECT count(*) FROM noticeos.config_changes WHERE workspace_id='${west.workspaceId}'::uuid) AS changes,
+        (SELECT count(*) FROM noticeos.workspace_mutation_audit WHERE workspace_id='${west.workspaceId}'::uuid) AS mutations`);
+      const untouched = elsewhere();
+      const invite = (email, role) => {
+        const id = randomUUID();
+        db.cluster.run(`INSERT INTO noticeos_identity.auth_invitation(id,organization_id,email,role,status,expires_at,inviter_id)
+          SELECT :'id'::uuid,:'workspace'::uuid,:'email',:'role','pending',now()+interval '1 hour',id
+          FROM noticeos_identity.auth_user WHERE email=:'owner'`, { vars: { id, workspace: east.workspaceId, email, role, owner: east.email } });
+        return id;
+      };
+      const person = (who, invitation) => {
+        db.cluster.run('DELETE FROM noticeos_identity.auth_rate_limit');
+        return signIn(app, who, invitation);
+      };
+      const owner = await person(east), outsider = await person(west);
+      const operator = await person({ email: OPERATOR, workspaceId: east.workspaceId }, invite(OPERATOR, 'operator'));
+      const viewer = await person({ email: VIEWER, workspaceId: east.workspaceId }, invite(VIEWER, 'viewer'));
+      const refusing = [{}, viewer, { ...outsider, [WORKSPACE_SELECTION_HEADER]: east.workspaceId }];
+      const send = (headers, route, method, body) => browser(app.publicOrigin, route, { method, headers, body });
+      const config = (headers, slug, ops) => send(headers, '/api/config', 'PUT', { slug, ops });
+      const set = (file, pointer, value, expect) => ({ kind: 'file-json-set', file, pointer, value, expect });
+      const insert = (file, pointer, value) => ({ kind: 'file-json-insert', file, pointer, value });
+      const refused = async (...request) => {
+        for (const headers of refusing) assert.ok([401, 403].includes((await send(headers, ...request)).status), request[0]);
+      };
+      const accepted = async (headers, ...request) => {
+        const response = await send(headers, ...request);
+        assert.ok(response.status === 200 || response.status === 201, JSON.stringify(response.json()));
+        return response.json();
+      };
+
+      // Add a product: the product, then its first data sources in one save.
+      const product = 'garden.example.test', since = '2026-12-20';
+      const row = { id: product, displayName: 'Garden', domain: product, status: 'onboarding', senseOnly: 1 };
+      await refused('/api/assets', 'POST', row);
+      await accepted(operator, '/api/assets', 'POST', row);
+      const lanes = (await send(operator, '/api/settings', 'GET')).json().sources.rows
+        .filter(lane => lane.scope === 'property' || lane.scope === 'both');
+      assert.ok(lanes.length > 0);
+      const setup = { slug: 'add-asset-garden-example-test', ops: [
+        insert('config/integrations.json', '/assets/' + product,
+          Object.fromEntries(lanes.map(lane => [lane.id, { status: 'needs-setup', since }]))),
+        insert('config/signal-panels.json', '/assets/' + product, { enabled: false, reason: 'no-lane-yet', since }),
+      ] };
+      await refused('/api/config', 'PUT', setup);
+      await accepted(operator, '/api/config', 'PUT', setup);
+
+      // An alert threshold, the monthly data budget and an outcome check.
+      const threshold = [set('config/constants.json', '/flag_defaults/alpha', 0.02, 0.01)];
+      const budget = [set('config/constants.json', '/monthly_caps/data_usd', 40, 25)];
+      await refused('/api/config', 'PUT', { slug: 'threshold', ops: threshold });
+      await accepted(operator, '/api/config', 'PUT', { slug: 'threshold', ops: threshold });
+      await accepted(owner, '/api/config', 'PUT', { slug: 'budget', ops: budget });
+      const check = { ref_kind: 'manual', ref: 'fixture-change', metric_integration: 'gsc', metric: 'clicks',
+        baseline_start: '2026-01-01', baseline_end: '2026-01-14', check_offsets: [14], note: 'Fixture change' };
+      await refused('/api/assets/' + primary + '/watch-windows', 'POST', check);
+      await accepted(operator, '/api/assets/' + primary + '/watch-windows', 'POST', check);
+
+      // A nightly report address: only one this server approved for that site.
+      const declinedUrl = url => set('config/pull.json', '/2/url', url, oldUrl);
+      const unapproved = await config(operator, 'report-address', [declinedUrl(envelopeUrl)]);
+      assert.equal(unapproved.status, 422);
+      assert.equal(unapproved.json().detail, 'This server may not read that address · Its administrator can approve it');
+      await accepted(operator, '/api/config', 'PUT', { slug: 'report-address', ops: [declinedUrl('https://declined.example.test/report')] });
+
+      const people = Object.fromEntries(db.cluster.sql(`SELECT id::text,email FROM noticeos_identity.auth_user
+        WHERE email IN ('${OPERATOR}','${east.email}')`).map(person => [person.id, person.email]));
+      const changes = db.cluster.sql(`SELECT document_key,actor,changed_at IS NOT NULL AS dated FROM noticeos.config_changes
+        WHERE workspace_id='${east.workspaceId}'::uuid AND actor <> 'fixture' ORDER BY change_id`);
+      assert.deepEqual(changes.slice(-5).map(change => [change.document_key, people[change.actor], change.dated]), [
+        ['integrations', OPERATOR, 't'], ['signal-panels', OPERATOR, 't'], ['constants', OPERATOR, 't'],
+        ['constants', east.email, 't'], ['pull', OPERATOR, 't']]);
+      const events = db.cluster.sql(`SELECT event,asset_id,actor_person_id::text AS person FROM noticeos.workspace_mutation_audit
+        WHERE workspace_id='${east.workspaceId}'::uuid ORDER BY mutation_id`);
+      assert.deepEqual(events.map(event => [event.event, event.asset_id, people[event.person]]),
+        [['asset.create', product, OPERATOR], ['watch.create', primary, OPERATOR]]);
+      assert.deepEqual(elsewhere(), untouched, 'nothing changed in the other workspace');
+
+      // A Bing AI export larger than any save passes the server's front door.
+      const rows = Array.from({ length: 4500 }, (_, index) =>
+        `"how to plan a raised garden bed number ${index}","Learn and Solve","Garden Planning","${index + 1}","0.01%"`);
+      const csv = ['\ufeff"Grounding Query","Intent","Topic","Citations","Citation Share"', ...rows, ''].join('\r\n');
+      const upload = { file: primary + '_AISearchQueriesReport_8_4_2026.csv', contentBase64: Buffer.from(csv).toString('base64') };
+      assert.ok(JSON.stringify(upload).length > 256 * 1024);
+      await refused('/api/integrations/bing-webmaster/ai-exports', 'POST', upload);
+      const imported = await accepted(operator, '/api/integrations/bing-webmaster/ai-exports', 'POST', upload);
+      assert.deepEqual([imported.outcome, imported.asset, imported.rows], ['imported', primary, rows.length]);
+    });
   } finally {
     try { await app?.close(); } finally { db?.close(); }
     if (!existsSync(path.join(source.home, '.local', 'customer-postgres', 'data', 'postmaster.pid'))) rmSync(root, { recursive: true, force: true });

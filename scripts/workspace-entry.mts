@@ -13,8 +13,8 @@ import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProvid
   providerCollectionRequest, providerCollectionInput, type ProviderCollectionMethod, storedResearchReadRequest,
   assetMutationRequest, assetMutationInput, type AssetMutationMethod, personPreferenceRequest,
   watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
-import { ingestOperation } from './workspace-operations.mjs';
-import { isBingAiExportRequest, isCloudflareD1Request, mediavineCardInput, mediavineCardRequest, type MediavineCardMethod } from './workspace-operations.mjs';
+import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
+import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest, type MediavineCardMethod } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import type { ReportReturn } from '../packages/contract/src/report-return.mjs';
 import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
@@ -201,6 +201,7 @@ export async function assetMutationArguments(input: unknown, request: Request, m
   if (!(request instanceof Request)) refuse();
   const duplicate = structuredClone(input);
   const { route, body } = await assetMutationInput(request);
+  const blank = (value: unknown) => typeof value === 'string' && value.trim().length === 0 ? null : value;
   let expected: unknown;
   if (method === 'createAsset' && route.kind === 'create') expected = body;
   else if (method === 'readAssetState' && route.kind === 'column') expected = route.asset;
@@ -209,12 +210,13 @@ export async function assetMutationArguments(input: unknown, request: Request, m
   else if (method === 'moveAsset' && route.kind === 'order')
     expected = { asset: route.asset, to: body.to, ...(body.expectRevision === undefined ? {} : { expectRevision: body.expectRevision }) };
   else if (method === 'createAnnotation' && route.kind === 'annotation') {
-    const blank = (value: unknown) => typeof value === 'string' && value.trim().length === 0 ? null : value;
     expected = { asset: route.asset, kind: body.kind, at: body.at, ref: blank(body.ref), note: blank(body.note) };
-  } else refuse();
-  if (method === 'createAnnotation') {
+  } else if (method === 'createWatchWindow' && route.kind === 'watch') expected = { ...body, asset: route.asset, note: blank(body.note) };
+  else refuse();
+  if (method === 'createAnnotation' || method === 'createWatchWindow') {
+    const allowed = method === 'createAnnotation' ? ['kind', 'at', 'ref', 'note'] : WATCH_WINDOW_FIELDS;
     if (!duplicate || typeof duplicate !== 'object' || Array.isArray(duplicate)
-      || Object.keys(duplicate).some(key => !['asset', 'kind', 'at', 'ref', 'note'].includes(key))) refuse();
+      || Object.keys(duplicate).some(key => key !== 'asset' && !allowed.includes(key))) refuse();
     // Ordinary optional fields may be absent or undefined after JSON fixture
     // transport. Every supplied value and unexpected key still counts.
     const defined = (value: object) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined));
@@ -287,7 +289,7 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
       && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
       && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
       && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
-      && !personPreferenceRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
+      && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
     || selected.kind !== 'workspace' || selected.action === null) refuse();
   const origin = binding(env, 'workspaceOrigin');
   const browser = createBrowserRequestPolicy(origin, localTowerOrigin(env));
@@ -297,7 +299,7 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
   const bearer = bearerToken(proof.headers);
   const agent = bearer !== null;
   if (agent && (bearer === false || kind !== 'hosted' || pathname !== AGENT_RESOURCE_PATH)) refuse();
-  if (!agent && (proof.method === 'PUT' || googleStart || storedResearch || assetMutationRequest(proof)
+  if (!agent && (proof.method === 'PUT' || googleStart || isScheduledJobRunRequest(proof) || storedResearch || assetMutationRequest(proof)
     || (reportGrant && reportGrant.method !== 'GET')
     || ((isCloudflareD1Request(proof) || isBingAiExportRequest(proof)) && proof.method === 'POST'))) browser.assertEffect(proof);
   if (googleStart) await googleOAuthRequest(proof, origin, 'start');

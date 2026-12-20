@@ -26,6 +26,7 @@ import { connectMediavine } from './mediavine.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, readPosthogAccount } from './posthog-account.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 import { PROBE_CAPABILITY } from './probe-capability.js';
+import { hostAllows } from './host-approvals.js';
 import { SignalError } from './signal-store.js';
 import { CloudflareD1Error, listD1Databases } from './cloudflare-d1-client.js';
 import { WATCHED_REQUEST_TIMEOUT_MS } from './shared.js';
@@ -103,6 +104,10 @@ export async function connectCredential(
   for (const field of provider.fields) {
     const value = raw[field.name];
     if (typeof value === 'string' && value !== '') fields[field.name] = value;
+  }
+
+  if (!hostAllows(env, 'connect', provider.id)) {
+    return { ok: true, verdict: 'unreachable', checkedAt: new Date(options.nowMs ?? Date.now()).toISOString(), failure: { kind: 'provider-not-approved' } };
   }
 
   // Mediavine's proof is a sign-in, so asking and keeping happen together
@@ -191,7 +196,7 @@ export async function askProvider(
       : { verdict: verdict === 'refused' ? 'refused' : 'unreachable' };
   }
   if (provider.id === 'calendar') return fromProbe(() => probeCalendar(env, fields, withTimeout(fetchImpl)));
-  if (provider.id === 'discord') return fromProbe(() => probeWebhooks(fields, withTimeout(fetchImpl)));
+  if (provider.id === 'discord') return fromProbe(() => probeWebhooks(env, fields, withTimeout(fetchImpl)));
   // A provider that declares `connect` without a reader here is a catalog
   // change nobody finished; saying "no answer" keeps it from being stored.
   return { verdict: 'unreachable' };

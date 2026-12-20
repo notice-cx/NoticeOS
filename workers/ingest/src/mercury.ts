@@ -24,7 +24,8 @@ async function get(token: string, path: string, fetchImpl: typeof fetch, timeout
   let response: Response;
   try {
     response = await fetchImpl(`${API}${path}`, {
-      method: 'GET', redirect: 'error',
+      // workerd does not support redirect: 'error'; manual keeps the token off a redirect's target.
+      method: 'GET', redirect: 'manual',
       headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
       signal: AbortSignal.timeout(timeoutMs),
     });

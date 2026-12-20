@@ -267,9 +267,9 @@ On a home-network Tower, local report senders run inside the app container and u
 
 Use `siteReports: true` to enable scoped site report credentials at the same loopback Tower address. Use `ntasksOrigin` to name the already connected separate Ntasks service. Use `googleDaily: true` to authorize scheduled Google reads for already connected credentials, including service accounts. Both external connections stay off by default.
 
-To give every workspace one Google sign-in app, set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the bootstrap file, `state/workers/ingest/.dev.secrets.json`, and restart the app. Both values are needed; with one missing, the server has no host app. Register one web client in the Google Cloud console for both sign-ins and list both redirect addresses on it: the setup window's `127.0.0.1` address followed by `/api/integrations/google/oauth/callback` and by `/api/integrations/adsense/oauth/callback`. A workspace that stores no app of its own then has one button, **Continue with Google**, on its Google and AdSense panels in the setup window. The app passes the two values only to the Workers that start, complete and use those sign-ins, and no workspace can read or change them. A bootstrap file that already holds both values from standalone use supplies the host app from the first start in customer mode. The rule for a workspace that stores its own app is in [Connect Google](../../docs/guides/connect-google.md#which-app-a-sign-in-uses).
+To give every workspace one Google sign-in app, set `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the bootstrap file, `state/workers/ingest/.dev.secrets.json`, and restart the app. Both values are needed; with one missing, the server has no host app. Register one web client in the Google Cloud console for both sign-ins and list both redirect addresses on it: the address people sign in from followed by `/api/integrations/google/oauth/callback` and by `/api/integrations/adsense/oauth/callback`. With an HTTPS `towerOrigin` that is the public address. Otherwise it is the setup window's `127.0.0.1` address. A workspace that stores no app of its own then has one button, **Continue with Google**, on its Google and AdSense panels. The app passes the two values only to the Workers that start, complete and use those sign-ins, and no workspace can read or change them. A bootstrap file that already holds both values from standalone use supplies the host app from the first start in customer mode. The rule for a workspace that stores its own app is in [Connect Google](../../docs/guides/connect-google.md#which-app-a-sign-in-uses).
 
-To connect or replace Google or AdSense sign-in credentials after the switch, [open Google setup on the Tower Mac](#connect-google-and-adsense-on-the-tower-mac).
+To connect or replace Google or AdSense sign-ins after the switch on a server with an HTTPS `towerOrigin`, use **Integrations** at that address. The sign-in finishes there, and an expired one is replaced the same way. A workspace that stores its own Google app needs the two public redirect addresses on that app too. With a home-network or loopback address, [open Google setup on the Tower Mac](#connect-google-and-adsense-on-the-tower-mac).
 
 To continue existing scheduled provider reads, include `mediavine`,
 `stripe`, `bing-webmaster`, `posthog` or `clarity` in `collectorProviders`.
@@ -278,6 +278,22 @@ authorized Google and Bing connections. Configure Clarity project tokens
 in the encrypted workspace connection in standalone mode before switching
 if they are currently saved as environment bindings. The preflight checks for
 the saved Clarity connection when it is enabled in `collectorProviders`.
+
+These settings also decide what the buttons in the app reach. An owner or
+operator can connect, test and collect from each provider listed in
+`collectorProviders`, from Google when `googleDaily` is on, and from the
+webhooks in `revenueNotices`. Google and AdSense sign-ins work wherever the
+address allows them. DataForSEO connections can be tested once a
+`paidDataForSeo` entry exists, and its collections run on their schedule or
+with **Run now**, within the approved cap. Any other provider shows **Off on
+this server · Its administrator can turn it on**: no request leaves the
+server and the saved key keeps its state. Restart the app after a change.
+
+**Run now** on a workflow's page runs the jobs this server schedules for that
+workspace, on the same sites and within the same limits. One job runs at a
+time in each workspace, and a requested run goes ahead of scheduled work that
+is waiting. Viewers cannot start runs. Backups cover every workspace on the
+server, so run one by hand with `noticeos backup`.
 
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
@@ -314,6 +330,9 @@ enrolled `workspaceId`, its `asset` ID and the exact approved HTTPS `urls`
 from its saved settings. One entry can cover a nightly report and site counter
 feed using the same asset bearer. The preflight checks that the existing
 `ASSET_TOKENS` map has a bearer for that asset. Keep the bearer in that map.
+A workspace owner or operator can change a site's **Metrics endpoint** in its
+Settings only to an address listed for that site; any other address is refused
+with **This server may not read that address**.
 
 From a checkout, run `pnpm os:customer-check` to check the prepared config, workspace, identity login, schedule grant, network and compiled app before the switch. The current installation launcher exposes the same check as `noticeos customer-check`. The check runs inside the app container. With mounted source, it builds the checkout in a temporary directory and removes that directory after verification.
 
@@ -348,7 +367,7 @@ RETURNING service_id, workspace_id, expires_at;
 
 Preflight checks that the selected webhook matches the saved Discord connection and that the automatic task grant is active. These two checks run against the local database. The search review job checks the published version against the collected reports before it creates a task. Outcome updates use saved measurements. The separate service grant and the selected Ntasks project's write access must both be active. To stop automatic filings, pause **Search review tasks** and **Outcome task updates** in the schedule editor, or revoke the dedicated service grant. Manual task editing uses the existing Tower connection.
 
-With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. If Ntasks or the backup worker does not answer while the app starts, the app repeats the check until both do. `noticeos backup` runs a manual backup alongside the nightly schedule. Other standalone manual jobs remain in the standalone profile. See the [backup and restore procedure](backup.README.md).
+With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. If Ntasks or the backup worker does not answer while the app starts, the app repeats the check until both do. `noticeos backup` runs a manual backup alongside the nightly schedule. `noticeos run-job` remains in the standalone profile; in customer mode people use **Run now** in the app. See the [backup and restore procedure](backup.README.md).
 
 Run the isolated full-image test with a prepared local proof image tagged `noticeos-local:compose-proof-<id>`.
 
@@ -366,7 +385,7 @@ hostname.
 
 #### Connect Google and AdSense on the Tower Mac
 
-Customer mode opens a temporary Google setup window on the Mac running NoticeOS. Other devices lose Tower access until you close setup.
+A customer server with a home-network or loopback address opens a temporary Google setup window on the Mac running NoticeOS. Other devices lose Tower access until you close setup. A server with an HTTPS `towerOrigin` needs no setup window.
 
 The running app and its Compose settings must both include Google setup. On an older release, follow [the normal update procedure](#update-the-app-from-main). With a mounted checkout, use [the settings review](#change-a-setting) to apply the new app declaration once before opening setup.
 
