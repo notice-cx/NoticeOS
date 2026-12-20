@@ -159,7 +159,7 @@ jobs:
         if: matrix.shard == 1
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- deploy/compose pnpm-workspace.yaml pnpm-lock.yaml \
-            scripts/os-up.mjs scripts/runner/tower-launch.mjs scripts/os-setup.mjs scripts/os-migrate.mjs scripts/stack-deploy.mjs \
+            scripts/os-up.mjs scripts/runner/tower-launch.mjs scripts/os-setup.mjs scripts/stack-deploy.mjs \
             .github/workflows/release-image.yml scripts/ci-start-release-image.sh scripts/ci-release-image.sh; then
             git checkout -B main
             COMMIT=$(git rev-parse HEAD)

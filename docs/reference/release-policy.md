@@ -23,8 +23,9 @@ Every `main` commit that passes CI is published as the app image
 `ghcr.io/notice-cx/noticeos:<commit>`, for linux/amd64 and linux/arm64, with a
 build provenance attestation
 ([`release-image.yml`](../../.github/workflows/release-image.yml)). It is built
-from the container source allowlist alone, and published only after a new
-standalone installation started from it on both platforms. A published image is
+from the container source allowlist alone, and published only after, on both
+platforms, a new standalone installation started from it and an existing one
+updated to it. A published image is
 a build, not a qualified release. `pnpm os:setup` and `pnpm os:update` use it only when its
 labels match the commit, the schema and the hash of the public build inputs
 the checkout prepares for that commit; otherwise they stop without changing anything. When nothing is
