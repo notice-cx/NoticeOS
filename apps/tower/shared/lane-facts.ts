@@ -44,7 +44,7 @@ export const LANE_FAILURE_LABELS: Record<LaneFailureMode, string> = {
   "pauses-deploy-marks": "Pauses deploy marks",
   "pauses-changes": "Pauses changes",
   "retries-delivery": "Retries delivery",
-  "pauses-asset-checks": "Pauses asset checks",
+  "pauses-asset-checks": "Pauses product checks",
 };
 
 /** "Every 15 min", "Daily", "Weekly", "Every 6h". */

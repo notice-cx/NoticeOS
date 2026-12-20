@@ -222,7 +222,7 @@ describe("Where it shows, on an asset's Settings tab", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("3rd of 3")).toBeInTheDocument();
-    expect(document.querySelector("[data-where-it-shows-retired]")).toHaveTextContent("Restore this asset to show it again.");
+    expect(document.querySelector("[data-where-it-shows-retired]")).toHaveTextContent("Restore this product to show it again.");
     for (const switchEl of screen.getAllByRole("switch")) {
       expect(switchEl).toHaveAttribute("aria-checked", "false");
       expect(switchEl).toBeDisabled();

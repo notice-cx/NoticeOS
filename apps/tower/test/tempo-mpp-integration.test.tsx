@@ -52,7 +52,7 @@ it('sets up multiple assets on one wallet, restores the saved values, and pauses
   const [left, right] = screen.getAllByLabelText(/MPP realm/);
   fireEvent.change(left!, { target: { value: 'first.example.com' } });
   fireEvent.change(right!, { target: { value: 'first.example.com' } });
-  const [first, second] = screen.getAllByLabelText(/^Asset/);
+  const [first, second] = screen.getAllByLabelText(/^Product/);
   fireEvent.change(first!, { target: { value: assets[0]!.id } });
   fireEvent.change(second!, { target: { value: assets[1]!.id } });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Collect payments automatically' }));
@@ -72,7 +72,7 @@ it('sets up multiple assets on one wallet, restores the saved values, and pauses
   renderSettings();
   await screen.findByRole('button', { name: 'Add mapping' });
   expect(screen.getByLabelText(/Receiving wallet/)).toHaveValue(WALLET);
-  expect(screen.getAllByLabelText(/^Asset/)[1]).toHaveValue(assets[1]!.id);
+  expect(screen.getAllByLabelText(/^Product/)[1]).toHaveValue(assets[1]!.id);
   fireEvent.click(screen.getByRole('checkbox', { name: 'Collect payments automatically' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
   await waitFor(() => expect(mocks.save).toHaveBeenNthCalledWith(2, expect.objectContaining({

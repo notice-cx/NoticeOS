@@ -27,7 +27,7 @@ describe("IntegrationSummaryStrip — shared-credential insight line", () => {
     const { container } = render(
       <IntegrationSummaryStrip counts={COUNTS} sharedCredential={{ lanes: 8, cells: 31 }} />,
     );
-    expect(container.textContent).toContain("8 integrations connect once · 31 assets waiting");
+    expect(container.textContent).toContain("8 integrations connect once · 31 products waiting");
     expect(container.textContent).not.toContain("8 shared credentials");
   });
 
@@ -42,7 +42,7 @@ describe("IntegrationSummaryStrip — shared-credential insight line", () => {
     const { container } = render(
       <IntegrationSummaryStrip counts={COUNTS} sharedCredential={{ lanes: 1, cells: 4 }} />,
     );
-    expect(container.textContent).toContain("1 integration connects once · 4 assets waiting");
+    expect(container.textContent).toContain("1 integration connects once · 4 products waiting");
     expect(container.textContent).toContain("Not connected · 31");
     expect(container.textContent).toContain("Not using · 1");
     expect(container.textContent).not.toContain("1 integrations");

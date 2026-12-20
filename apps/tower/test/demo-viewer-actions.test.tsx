@@ -83,7 +83,7 @@ describe('demo operations stay separate from stored reads', () => {
     const close = withQueries(<><AddSiteButton /><FetchEndpointEditor asset={data.asset.id} />
       <ArchiveCard asset={data.asset} timeline={data.annotations}
         removal={{ ops: [], undo: [], slug: 'remove-asset-example-com' }} /></>);
-    for (const name of ['Add a product', 'Fetch from an endpoint', 'Archive asset…', 'Remove asset…']) {
+    for (const name of ['Add a product', 'Fetch from an endpoint', 'Archive product…', 'Remove product…']) {
       const button = screen.getByRole('button', { name }); expect(button).toBeDisabled(); fireEvent.click(button);
     }
     await waitFor(() => expect(fetch).toHaveBeenCalled());

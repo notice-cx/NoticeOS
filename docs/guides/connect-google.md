@@ -78,7 +78,7 @@ A new consent screen in the Google Cloud console starts in Testing. While it sta
 You decide which GA4 property and Search Console site belong to each of your assets; Google does not. The panel pre-selects a match by domain.
 
 1. Open **Integrations** and select **Manage** on the Google row.
-2. In **Asset mappings**, choose a **GA4 property** or **Search Console site** for the asset and select **Save**. **Undo** appears beside the mapping.
+2. In **Product mappings**, choose a **GA4 property** or **Search Console site** for the asset and select **Save**. **Undo** appears beside the mapping.
 
 The lists show what the connected Google account can read. When a property is missing, grant access and select **Reload list**. **Enter manually** is available for a mapping that the account did not list.
 

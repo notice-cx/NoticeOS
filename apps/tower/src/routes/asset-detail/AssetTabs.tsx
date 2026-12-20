@@ -172,7 +172,7 @@ export function AssetTabs({
         ...base,
         count: openAlerts,
         glyph: <SeverityDot severity={worst} size="sm" />,
-        title: `${openAlerts} open alert${openAlerts === 1 ? "" : "s"} on this asset`,
+        title: `${openAlerts} open alert${openAlerts === 1 ? "" : "s"} on this product`,
       };
     }
     if (key === "tasks" && openTasks !== null && (openTasks > 0 || waitingOnYou > 0)) {

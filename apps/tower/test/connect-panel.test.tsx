@@ -110,7 +110,7 @@ describe("the connect panel", () => {
     fireEvent.change(within(dialog).getByLabelText("API token"), { target: { value } });
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Connect" })));
     expect(dialog.querySelector('[data-connect-fact="databases"]')).toHaveTextContent("2databases");
-    expect(dialog.querySelector('[data-connect-fact="assets"]')).toBeNull();
+    expect(dialog.querySelector('[data-connect-fact="products"]')).toBeNull();
     expect(dialog.innerHTML).not.toContain(value);
   });
 
@@ -141,7 +141,7 @@ describe("the connect panel", () => {
 
     await act(async () => answer.resolve({ verdict: "accepted", checkedAt: AT, facts: { sites: 2 } }));
     expect(within(dialog).getByText("Key accepted")).toBeInTheDocument();
-    expect(dialog.querySelector('[data-connect-fact="assets"]')).toHaveTextContent("2assets");
+    expect(dialog.querySelector('[data-connect-fact="products"]')).toHaveTextContent("2products");
     expect(within(dialog).queryByLabelText("API key")).toBeNull();
     expect(dialog.innerHTML).not.toContain(SECRET);
     expect(within(dialog).getByRole("button", { name: "Done" })).toHaveFocus();

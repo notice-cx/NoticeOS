@@ -107,9 +107,16 @@ export interface LocalJobReply {
         runId?: string;
     };
 }
+/**
+ * The categories in display order. `key` is each job's `group` and the value a
+ * saved filter link carries (`?group=Asset+health`), so it outlives a reworded
+ * `label`, which is what a person reads.
+ */
 export declare const WORKFLOW_GROUPS: {
+    key: string;
     label: string;
 }[];
+export declare function workflowGroupLabel(key: string): string;
 export declare const SCHEDULED_JOBS: ScheduledJob[];
 export declare const CUSTOMER_SCHEDULED_JOBS: ScheduledJob[];
 export declare const ALL_SCHEDULED_JOBS: ScheduledJob[];

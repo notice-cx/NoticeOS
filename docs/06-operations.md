@@ -347,7 +347,7 @@ the only way the Tower reads from the archive: it keeps rule, evidence,
 confidence, source, window, and caveat together, while the raw provider rows
 stay in R2. Publishing identical content is idempotent.
 
-Asset health and Needs Attention count only flags with both
+Product health and Needs Attention count only flags with both
 `resolved_at IS NULL` and `disposition IS NULL`. *Mark read* sets a
 disposition on this event; *Resolve* closes its underlying condition. A later
 recurrence is a new event, while a recovered metric auto-resolves its prior

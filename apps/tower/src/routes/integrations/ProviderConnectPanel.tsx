@@ -300,7 +300,7 @@ function ProviderSites({
         if (op.kind === "file-json-insert") return { kind: "file-json-delete", file: op.file, pointer: op.pointer, expect: op.value };
         return invertSettingOp(op);
       });
-      const saved = await save({ ops: plan.ops, undo, label: `${providerName(provider)} assets`, slug: changesetSlug("connect", provider.id, "sites") });
+      const saved = await save({ ops: plan.ops, undo, label: `${providerName(provider)} products`, slug: changesetSlug("connect", provider.id, "sites") });
       if (!saved.saved) {
         toast.error(saved.refusal);
         return null;

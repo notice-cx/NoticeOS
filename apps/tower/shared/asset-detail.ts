@@ -196,7 +196,7 @@ export const OWNER = {
 
 /** How a site's nightly report is authenticated, as its Settings shows it: the
  * site's own bearer token, never shown. */
-export const SITE_TOKEN = "Asset token";
+export const SITE_TOKEN = "Product token";
 
 // ---------------------------------------------------------------------------
 // Header / identity

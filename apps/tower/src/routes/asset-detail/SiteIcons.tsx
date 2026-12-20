@@ -38,7 +38,7 @@ const READ_STATUS: Partial<Record<ReadStatus, { label: string; tone: StateTone }
 /** Why a Read again read nothing, in one line beside it. */
 const READ_REFUSAL: Readonly<Record<SiteIconsReadRefusal, string>> = {
   paused: "Schedule paused",
-  "no-site": "Not read for this asset",
+  "no-site": "Not read for this product",
   "not-migrated": "Needs a database update",
   failed: "Read failed · try again",
 };

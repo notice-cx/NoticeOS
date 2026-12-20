@@ -802,7 +802,7 @@ function AiOverviewEvidenceLine({ row }: { row: DataForSeoQueryVisibilityRow }) 
     return (
       <EvidenceLine label="AI Overview">
         {aio.aioCitesUs === true
-          ? "Cites this asset on the tracked panel"
+          ? "Cites this product on the tracked panel"
           : "Shown on the tracked panel; not cited"}
       </EvidenceLine>
     );

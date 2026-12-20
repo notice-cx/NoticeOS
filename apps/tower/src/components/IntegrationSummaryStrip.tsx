@@ -1,7 +1,7 @@
 import { KeyRound } from "lucide-react";
 import type { ConnectionKind } from "@shared/connection-status";
 import type { SharedCredentialInsight } from "@shared/integrations";
-import { siteCount } from "@shared/site-noun";
+import { productCount } from "@shared/site-noun";
 import { IntegrationStateChip } from "@/components/IntegrationStateChip";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ export function IntegrationSummaryStrip({ counts, sharedCredential, className }:
       {shared ? (
         <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground" data-shared-credentials>
           <KeyRound className="size-3.5 shrink-0" aria-hidden />
-          {shared.lanes} {shared.lanes === 1 ? "integration connects" : "integrations connect"} once · {siteCount(shared.cells)} waiting
+          {shared.lanes} {shared.lanes === 1 ? "integration connects" : "integrations connect"} once · {productCount(shared.cells)} waiting
         </span>
       ) : null}
     </div>

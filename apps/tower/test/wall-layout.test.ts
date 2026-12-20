@@ -306,7 +306,7 @@ describe("warnings leave the decision with the operator", () => {
       version: 1,
       rows: [{ id: "top", height: "fill", widgets: [{ id: "strip", type: "strip", width: 1 }] }],
     };
-    expect(wallLayoutWarnings(bare)).toEqual(["No assets on the TV", "No alerts on the TV"]);
+    expect(wallLayoutWarnings(bare)).toEqual(["No products on the TV", "No alerts on the TV"]);
     // Either the timeline or Needs attention puts the problems on the TV.
     const withNeeds: WallLayout = {
       version: 1,

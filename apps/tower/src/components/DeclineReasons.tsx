@@ -23,7 +23,7 @@ export interface DeclineReasonsProps {
   autoFocus?: boolean;
 }
 
-const PRESETS: readonly string[] = DECLINE_REASONS.map((reason) => reason.label);
+const PRESETS: readonly string[] = DECLINE_REASONS.map((reason) => reason.saved);
 
 /**
  * Why a data source is not used, as one press: the preset reasons as choice
@@ -62,9 +62,9 @@ export function DeclineReasons({ subject, onChoose, onCancel, selected = null, b
           ref={index === 0 ? first : undefined}
           type="button"
           disabled={busy}
-          aria-pressed={selected === reason.label}
-          className={cn(pillChoiceClass, pillChoiceStateClass(selected === reason.label), "disabled:opacity-60")}
-          onClick={() => void onChoose(reason.label)}
+          aria-pressed={selected === reason.saved}
+          className={cn(pillChoiceClass, pillChoiceStateClass(selected === reason.saved), "disabled:opacity-60")}
+          onClick={() => void onChoose(reason.saved)}
           data-decline-reason={reason.id}
         >
           {reason.label}

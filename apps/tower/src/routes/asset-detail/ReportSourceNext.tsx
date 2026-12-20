@@ -44,7 +44,7 @@ export function ReportSourceNext({ report, data, nowMs, assetTab, configuredHref
   if (demoReadonly) return null;
   const trackedTerms = configuredHref && (canEdit
     ? <Button asChild size="sm" variant="outline"><Link to={configuredHref}>Track search terms</Link></Button>
-    : <p className="text-sm text-muted-foreground">A workspace owner or operator can set up tracked terms for this asset.</p>);
+    : <p className="text-sm text-muted-foreground">A workspace owner or operator can set up tracked terms for this product.</p>);
   // Tracked terms are editable per asset even when its source catalog omits paid search.
   if (trackedTerms && !data.integrations.lanes.some(({ catalog }) => reportLanes[report].includes(catalog.id))) return trackedTerms;
   const sources = reportLanes[report].flatMap(laneId => {
@@ -61,7 +61,7 @@ export function ReportSourceNext({ report, data, nowMs, assetTab, configuredHref
   if (connected) {
     if (["working", "collecting"].includes(connected.kind)) {
       if (trackedTerms) return trackedTerms;
-      return <p className="text-sm text-muted-foreground">{providerName(connected.provider)} is connected for this asset.</p>;
+      return <p className="text-sm text-muted-foreground">{providerName(connected.provider)} is connected for this product.</p>;
     }
     return ["overdue", "failing", "reconnecting"].includes(connected.kind)
       ? <Button asChild size="sm" variant="outline"><Link to={tabPath(id, "sources", search)}>Review data sources</Link></Button>
@@ -79,7 +79,7 @@ export function ReportSourceNext({ report, data, nowMs, assetTab, configuredHref
   const name = disconnected ? providerName(source.provider) : integrationLabel(source.laneId, source.provider.label);
   if (!canEdit) return <p className="text-sm text-muted-foreground">A workspace owner or operator can {disconnected ? "connect" : "set up"} {name}.</p>;
   if (!providers?.data || connectBlockers(providers.data).length) return null;
-  const label = disconnected ? `Connect ${name}` : `Set up ${name} for this asset`;
+  const label = disconnected ? `Connect ${name}` : `Set up ${name} for this product`;
   const target = new URL(connectHref(source.provider.id, id), "http://local.invalid");
   const range = new URLSearchParams(search).get("range");
   setReportReturnParams(target.searchParams, { asset: id, report: assetTab, ...(range ? { range: rangeFromParam(range) } : {}) });

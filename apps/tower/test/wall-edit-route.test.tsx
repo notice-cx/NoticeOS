@@ -864,7 +864,7 @@ describe("what the operator is told", () => {
     renderEditor();
     removeFromChrome("sites", "Portfolio");
     expect(document.querySelector("[data-wall-refusal]")).toBeNull();
-    expect(warnings()).toContain("No assets on the TV");
+    expect(warnings()).toContain("No products on the TV");
     expect(saveButton()).toHaveProperty("disabled", false);
   });
 

@@ -638,7 +638,7 @@ describe("the picker", () => {
     expect(within(chips).queryAllByRole("button", { pressed: true })).toHaveLength(0);
     expect(screen.getByRole("button", { name: /Start collecting/ }).textContent).toBe("Start collecting · 1 product");
 
-    fireEvent.click(within(chips).getByRole("button", { name: "Not relevant for this asset" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "Not relevant for this product" }));
     expect(row().dataset.siteDecision).toBe("not-using");
     expect(within(row()).getByText("Not using")).toBeTruthy();
     expect(within(row()).queryByText("Still collected")).toBeNull();
@@ -652,7 +652,7 @@ describe("the picker", () => {
     });
     const started = document.querySelector('[data-sites-phase="started"]')!;
     expect(started.querySelector('[data-site-row="journey.example"] [data-connection="not-using"]')).not.toBeNull();
-    expect(within(started as HTMLElement).getByText("Not relevant for this asset")).toBeTruthy();
+    expect(within(started as HTMLElement).getByText("Not relevant for this product")).toBeTruthy();
   });
 
   it("saves a press that only declines, and collects nothing", async () => {
