@@ -1,3 +1,4 @@
+import type { MoneySourceLine } from '../shared/financials';
 import { loadStripeReport } from './stripe-report';
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { assetDisplayName } from "@noticeos/contract/asset-name";
@@ -2339,10 +2340,13 @@ function ledgerSliceOf(totals: LedgerTotalRow[], recent: LedgerDbRow[], rowCount
       .sort((a, b) => a.currency.localeCompare(b.currency) || b.amount - a.amount);
     return {
       figure: moneyFigure(groups), revenueByFamily: families('revenue'), costByFamily: families('cost'),
-      sourceLines: rows.flatMap(({ part, kind, family, source, label, currency, amountMinor }) =>
+      // The grouping answers in no set order; a fixed one keeps two reads of
+      // one ledger identical.
+      sourceLines: rows.flatMap(({ part, kind, family, source, label, currency, amountMinor }): MoneySourceLine[] =>
         part === "source" && (kind === "revenue" || kind === "cost")
           ? [{ kind, family, source, label, currency, amount: minorToMajorUnits(amountMinor, currency) }]
-          : []),
+          : []).sort((a, b) => a.kind.localeCompare(b.kind) || a.family.localeCompare(b.family)
+          || (a.source ?? "").localeCompare(b.source ?? "") || a.currency.localeCompare(b.currency)),
     };
   };
   const periods: LedgerPeriod[] = [...new Set(totals.map(row => row.period))]
