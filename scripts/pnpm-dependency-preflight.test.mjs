@@ -130,9 +130,12 @@ test('the packages an image installs pass the start-up check with the environmen
     readFileSync: () => JSON.stringify({ DATABASE_URL: 'postgresql://noticeos_app:synthetic@postgres:5432/noticeos', CREDENTIALS_KEY: 'synthetic', OPERATOR_TOKEN: 'synthetic' }) };
   // Only the fixture's own folders differ from what the app runs with.
   const { PATH, HOME, TMPDIR, ...offline } = env;
-  const container = { ...containerEnvironment({ ...image, PATH }, { fs: prepared }), ...offline, HOME, TMPDIR };
-  assert.equal(await ready(container), true);
-  // The check is real: without the image's settings the same install is refused.
-  const bare = Object.fromEntries(Object.entries(container).filter(([name]) => !(name in image)));
-  assert.equal(await ready(bare), false);
+  for (const mode of ['prepared', 'development']) {
+    const given = containerEnvironment({ ...image, PATH, NOTICEOS_CONTAINER_MODE: mode }, { fs: prepared, checkDependencies: () => {} });
+    const container = { ...given, ...offline, HOME, TMPDIR };
+    assert.equal(await ready(container), true, mode);
+    // The check is real: without the image's settings the same install is refused.
+    const bare = Object.fromEntries(Object.entries(container).filter(([name]) => !(name in image)));
+    assert.equal(await ready(bare), false, mode);
+  }
 });

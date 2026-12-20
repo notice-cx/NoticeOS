@@ -18,16 +18,15 @@ finish() {
   local status=$?
   trap - EXIT
   set +e
-  local containers
-  containers=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project")
+  local own="label=com.docker.compose.project=$project" container
   if [[ $status -ne 0 ]]; then
-    for container in $containers; do
+    for container in $(docker ps --all --quiet --filter "$own"); do
       docker inspect --format '{{.Name}}: {{.State.Status}}, exit code {{.State.ExitCode}}, {{.RestartCount}} restarts' "$container"
       docker logs --tail 60 "$container" 2>&1
     done
     echo "The image did not start; it must not be published." >&2
   fi
-  if [[ -n $containers ]]; then docker rm --force --volumes $containers >/dev/null; fi
+  docker ps --all --quiet --filter "$own" | xargs -r docker rm --force --volumes >/dev/null
   docker volume ls --quiet --filter "name=^${project}_" | xargs -r docker volume rm >/dev/null
   docker network ls --quiet --filter "name=^${project}_" | xargs -r docker network rm >/dev/null
   # The backup worker writes its folders as root.
@@ -37,9 +36,19 @@ finish() {
 }
 trap finish EXIT
 
-# The app runs as whoever runs this, so that user must not be the image's own.
-test "$(id -u)" != "$(docker run --rm --entrypoint id "$image" -u)"
+# The app runs as whoever runs this. Only another user than the image's own shows
+# that an installation's user can read what the image holds.
+if [[ $(id -u) == "$(docker run --rm --entrypoint id "$image" -u)" ]]; then
+  echo "Run this as another user than the image's own." >&2
+  exit 1
+fi
 docker run --rm "$image" launcher > "$work/launcher"
 NOTICEOS_IMAGE=$image sh "$work/launcher" setup --dir "$dir" --project "$project" --tower-port "$port"
-"$dir/noticeos" run-job --id panel-refresh
+# A new app first catches up on the schedules it missed, and skips a request for
+# a job it still has to catch up on.
+tries=0
+until "$dir/noticeos" run-job --id panel-refresh; do
+  if (( ++tries == 12 )); then exit 1; fi
+  sleep 5
+done
 echo "The image starts: every service is healthy and a scheduled job ran pnpm."
