@@ -11,7 +11,9 @@ keep using the preview until the last step changes where the tunnel sends them.
 Going back is the same change in reverse.
 
 **Every step on a real machine needs the owner's approval first, including the
-read-only ones.** Stop at the first check that fails.
+read-only ones.** Stop at the first check that fails. Run the commands of a step
+one at a time: the launcher reads its terminal, so it can take in lines pasted
+after it.
 
 | Step | Where | Takes the original offline | Undo |
 | --- | --- | --- | --- |
@@ -21,9 +23,9 @@ read-only ones.** Stop at the first check that fails.
 | 4. Prepare the report files | Original | No | Nothing to undo; the originals stay |
 | 5. Last backup, then stop | Original | **Yes, from here on** | `noticeos start` |
 | 6. Copy and load the backup | Server | Yes | `restore.sh undo` |
-| 7. Set up the owner | Server | Yes | `restore.sh undo` |
+| 7. Set up the owner | Server | Yes | [Try again](#try-again) |
 | 8. Start with sign-in on | Server | Yes | Stop it; `noticeos start` on the original |
-| 9. Add the demo | Server | Yes | Load the backup from step 8 again |
+| 9. Add the demo | Server | Yes | [Try again](#try-again) |
 | 10. Send visitors to it | Tunnel | Yes | Point the route back |
 | 11. Watch, then retire | Both | Yes | [Go back](#go-back) |
 
@@ -40,6 +42,10 @@ Have these ready. Nobody needs to paste a credential into a chat or a task.
 - In Ntasks: the workspace ID, the project ID, a project-scoped service
   credential that can write, and a separate credential with only backup access
   ([Keep tasks in Ntasks](../../docs/guides/keep-tasks-in-ntasks.md)).
+- Both credentials saved in **Integrations > Ntasks** on the original. The
+  service credential there must reach exactly the projects linked to sites in
+  **Settings > Task projects**. With one project more, the server's Tasks page
+  says Ntasks is unavailable, although the original shows it.
 - `inventory.sh` and `restore.sh` from this folder.
 
 ## 1. Measure both machines
@@ -61,6 +67,8 @@ sh inventory.sh server
 - `Workspaces by status` is `active 1`, and both `People who can already sign in`
   and the sign-in setups are `0`.
 - `Newest complete backup` is recent and includes the saved keys.
+- `Ntasks connected, with a backup credential` is `yes yes`, and
+  `Task projects linked to a site` is the number the credential reaches.
 - `Files stored under an unknown name` is `0`.
 - The server has the disk and memory from [What the server needs](#what-the-server-needs).
 - Port 15173 is free on the server.
@@ -169,7 +177,7 @@ The commands run from the app's image, so the server needs no checkout.
 
 ```sh
 MOVE=$HOME/move
-mkdir -m 700 "$MOVE"
+mkdir -p -m 700 "$MOVE"
 notice_tool() {
   docker run --rm -i --init --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" \
     --network host --env HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock \
@@ -215,7 +223,7 @@ owner activate <enrollment-id> | tee "$MOVE/activated.json"
 
 **Stop** if no code arrives. The relay must work before anyone depends on it.
 
-**Undo** with `sh restore.sh undo ~/noticeos` and `roles rollback`.
+**Undo** with [Try again](#try-again).
 
 ## 8. Start with sign-in on
 
@@ -262,9 +270,9 @@ curl -sS -o /dev/null -w '%{http_code}\n' -H "Host: $HOST" -H 'X-Forwarded-Proto
 the last command prints `200`. Copy that backup folder to a private place off
 the server: it is the last copy with one workspace.
 
-**Stop** if the app is not healthy. It needs the Ntasks connection with its
-separate backup credential, and Ntasks must answer while the app starts. After
-fixing either, run `~/noticeos/noticeos restart noticeos`.
+**Stop** if the app is not healthy after two minutes. It needs the Ntasks
+connection with its separate backup credential, and an answer from Ntasks. It
+checks again by itself, so a short outage passes.
 
 **Undo**: `~/noticeos/noticeos stop` on the server, `~/noticeos/noticeos start` on the original.
 
@@ -287,8 +295,7 @@ done
 **Check** that all three print `200`. From here the app cannot return to the
 standalone mode on this database.
 
-**Undo**: stop the app, remove `customer-runtime.enabled`, run
-`sh restore.sh undo ~/noticeos`, and repeat from step 6.
+**Undo** with [Try again](#try-again).
 
 ## 10. Send visitors to it
 
@@ -338,9 +345,23 @@ The original continues from step 5. Anything entered on the server since then
 stays there and does not come back with it, except tasks, which live in Ntasks.
 Keep the server's copy until the owner has read what they need from it.
 
-To try again after going back, repeat from step 4. On the server, remove
-`customer-runtime.enabled` and `customer-runtime.json`, run
-`sh restore.sh undo ~/noticeos`, and start at step 6 with the new backup.
+## Try again
+
+This empties the server's full app, so nothing entered there remains. The
+preview is not touched. Define `MOVE`, `notice_tool` and `roles` as in step 7.
+
+```sh
+~/noticeos/noticeos stop
+rm -f ~/noticeos/state/installation/customer-runtime.enabled ~/noticeos/state/installation/customer-runtime.json
+rm -rf ~/noticeos/state/.local/compose-customer
+docker start noticeos-postgres-1
+roles rollback
+sh restore.sh undo ~/noticeos
+rm -rf "$MOVE/roles" "$MOVE/owner-plan.json" "$MOVE/activated.json" "$MOVE/demo.sql"
+```
+
+Then continue at step 6 with the same backup, or at step 4 for a new one after
+the original has run again.
 
 ## What the server needs
 

@@ -153,6 +153,7 @@ installation() {
     query_list 'Sites by status' "SELECT status, count(*) FROM noticeos.assets WHERE NOT is_os GROUP BY status ORDER BY status"
     query_list 'Connections saved' "SELECT provider || CASE WHEN count(*) > 1 THEN ' ' || count(*) ELSE '' END FROM noticeos.integration_connections GROUP BY provider ORDER BY provider"
     query_row 'Ntasks connected, with a backup credential' "SELECT CASE WHEN bool_or(field_names ? 'NTASKS_TOKEN') THEN 'yes' ELSE 'no' END, CASE WHEN bool_or(field_names ? 'NTASKS_BACKUP_TOKEN') THEN 'yes' ELSE 'no' END FROM noticeos.connection_secrets"
+    query_row 'Task projects linked to a site' "SELECT coalesce((SELECT count(*) FROM noticeos.config_documents d, jsonb_array_elements(CASE jsonb_typeof(d.body::jsonb->'spokes') WHEN 'array' THEN d.body::jsonb->'spokes' ELSE '[]' END) WHERE d.document_key = 'beads'), 0)"
     query_list 'Sources by state, over all sites' "SELECT source.value->>'status', count(*) FROM noticeos.config_documents d, jsonb_each(d.body::jsonb->'assets') site, jsonb_each(site.value) source WHERE d.document_key = 'integrations' GROUP BY 1 ORDER BY 1"
     query_list 'Sources that are on, with sites' "SELECT source.key, count(*) FROM noticeos.config_documents d, jsonb_each(d.body::jsonb->'assets') site, jsonb_each(site.value) source WHERE d.document_key = 'integrations' AND source.value->>'status' IN ('live', 'degraded') GROUP BY 1 ORDER BY 1"
 

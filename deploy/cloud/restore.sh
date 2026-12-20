@@ -34,14 +34,24 @@ files="$folder/state/.wrangler/state/v3/r2"
 secrets="$folder/state/workers/ingest/.dev.secrets.json"
 names="$folder/state/installation/resource-names.json"
 
+start_postgres() {
+  docker start "$postgres" >/dev/null
+  tries=0
+  until docker exec "$postgres" pg_isready -q --host=/var/run/postgresql 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -lt 60 ] || fail 'Postgres did not start.'
+    sleep 1
+  done
+}
+
 stop_app() {
   docker stop "$project-noticeos-1" "$project-backup-1" >/dev/null
   echo 'Stopped the app and its backup worker. Postgres keeps running.'
 }
 
 undo() {
+  start_postgres
   exists noticeos_empty || fail 'There is no loaded backup to undo.'
-  [ ! -f "$folder/state/installation/customer-runtime.enabled" ] || fail 'Customer mode is on. Follow the rollback steps in owner-move.md instead.'
+  [ ! -f "$folder/state/installation/customer-runtime.enabled" ] || fail 'Customer mode is on. Follow "Try again" in owner-move.md.'
   stop_app
   sql postgres <<'SQL'
 DROP DATABASE IF EXISTS noticeos WITH (FORCE);
@@ -65,6 +75,7 @@ load() {
   [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "${saved% *}" ] || fail 'The report files differ from the backup record. Copy the backup again.'
   json 'if (!JSON.parse(require("fs").readFileSync(0)).CREDENTIALS_KEY) process.exit(1)' < "$keys" || fail 'The backup has no key for the saved connections.'
 
+  start_postgres
   if exists noticeos_empty; then fail 'A backup was already loaded here. Run undo first.'; fi
   [ ! -f "$folder/state/installation/customer-runtime.enabled" ] || fail 'Customer mode is on. Load a backup only into a new installation.'
   [ "$(sql noticeos -c 'SELECT (SELECT count(*) FROM noticeos.workspaces) || (SELECT count(*) FROM noticeos.assets WHERE NOT is_os)::text || (SELECT count(*) FROM noticeos.integration_connections) || (SELECT count(*) FROM noticeos_identity.platform_enrollment)')" = 1000 ] \
