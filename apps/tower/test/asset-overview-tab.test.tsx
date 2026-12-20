@@ -540,7 +540,8 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(chart.querySelector('[data-overview-day="2026-07-04"]')).toHaveAttribute("data-state", "now");
     // The yardstick: the 28 days before, a day at a time, as a dashed level.
     expect(chart.querySelector("[data-overview-usual]")).not.toBeNull();
-    expect(chart).toHaveTextContent("Prior average · 35 a day");
+    // Its name stands above the plot, where it covers no bar.
+    expect(chart.querySelector("figcaption")).toHaveTextContent("Prior average · 35 a day");
     expect(screen.getByRole("region", { name: "Traffic period" })).toHaveTextContent("vs prior 28 days");
   });
 

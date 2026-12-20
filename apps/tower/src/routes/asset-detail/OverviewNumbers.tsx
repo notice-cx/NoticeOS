@@ -129,9 +129,7 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
       {daily.length > 0 && <div className={cn("grid gap-2 @3xl:gap-3", COLUMNS[daily.length])}>
         {daily.map(tile)}
       </div>}
-      <div className={cn("min-w-0",
-        "[&_[data-overview-usual]+span]:max-w-full [&_[data-overview-usual]+span]:whitespace-normal",
-        SERIES_INK[charted.key])} data-surface-hero="">
+      <div className={cn("min-w-0", SERIES_INK[charted.key])} data-surface-hero="">
         <DailyMeasureChart
           measure={charted}
           labelledByTile={daily.includes(charted)}

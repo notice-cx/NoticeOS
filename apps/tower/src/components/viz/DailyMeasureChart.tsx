@@ -137,14 +137,22 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
 
   return (
     <figure data-overview-chart={measure.key} className={cn("@container m-0 flex min-w-0 flex-col gap-3", className)}>
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <figcaption className="flex items-baseline justify-between gap-x-4">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className={labelledByTile ? "sr-only" : "text-sm font-semibold text-foreground"}>{measure.name}</span>
           <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatCalendarRange(days[0]!.t, days.at(-1)!.t)}</span>
           {measure.sources.length > 0 && measure.sources.join(" + ") !== measure.name ? (
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
               <span aria-hidden className={cn("h-2.5 w-1.5 rounded-[1px] bg-current", tone)} />
               {measure.sources.join(" + ")}
+            </span>
+          ) : null}
+          {/* Named here, not on the line: there its words would cover the bars that pass it. */}
+          {usual ? (
+            <span aria-hidden data-overview-usual-name="" className="min-w-0 text-xs tabular-nums text-muted-foreground">
+              <span className="me-1.5 inline-block w-4 border-t border-dashed border-muted-foreground/80 align-middle" />
+              {baseline}
+              {normal ? ` · range ${format(normal.low)}–${format(normal.high)}` : ""}
             </span>
           ) : null}
         </span>
@@ -247,13 +255,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
           </div>
 
           {usual ? (
-            <>
-              <span aria-hidden data-overview-usual="" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/80" style={{ bottom: y(usual.value) }} />
-              <span aria-hidden className="pointer-events-none absolute left-1 rounded-xs bg-card/85 max-w-[63%] px-1 text-micro whitespace-nowrap text-muted-foreground" style={{ bottom: `calc(${y(usual.value)} + 2px)` }}>
-                {baseline}
-                {normal ? ` · range ${format(normal.low)}–${format(normal.high)}` : ""}
-              </span>
-            </>
+            <span aria-hidden data-overview-usual="" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/80" style={{ bottom: y(usual.value) }} />
           ) : null}
 
           {marks.map(({ change, index }) => (
