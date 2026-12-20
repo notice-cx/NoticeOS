@@ -5,9 +5,9 @@
  * key. Each call is admitted for `evidence.read` in the workspace it names and
  * reads that workspace's panels only. Nothing here collects, spends or writes.
  *
- * The tools are offered where an installation has panels on disk: a
- * standalone installation (standalone-mcp.mts). Hosted workspaces build no
- * panels yet, so their endpoint does not list them.
+ * The tools are offered where panels are on disk: a standalone installation
+ * (standalone-mcp.mts), and the customer server, which publishes each
+ * workspace's panels in that workspace's own folder (local-customer-agents.mjs).
  */
 import { McpToolError } from './mcp-protocol.mjs';
 import { createPanelStore, PANEL_DOCUMENTS, PANEL_RULES, PanelReadError } from './panel-store.mjs';

@@ -18,6 +18,8 @@
  *
  * The panel tools (panel-mcp.mts) run here too, where `panels` is given:
  * they read published panel files, which only this side of the Worker can.
+ * Agents may save journeys only on a standalone installation; a hosted
+ * endpoint offers get_journeys, which the Worker answers like a read model.
  */
 import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { McpToolError, serveMcp, type McpMessage, type McpServer, type McpTool } from './mcp-protocol.mjs';
@@ -26,7 +28,7 @@ import { noTasksGuide, noTasksInstructions, NO_TASK_SERVICE, ntasksGuide, ntasks
   taskGuide, taskInstructions } from './hosted-task-mcp.mjs';
 import { READ_MODEL_TOOLS } from './read-model-tools.mjs';
 import { PANEL_MCP_TOOLS, type PanelOperations } from './panel-mcp.mjs';
-import { JOURNEY_MCP_TOOLS } from './journey-mcp.mjs';
+import { JOURNEY_MCP_TOOLS, JOURNEY_READ_TOOL } from './journey-mcp.mjs';
 import { AdmissionRefused } from './workspace-admission.mjs';
 
 export const MCP_PATH = AGENT_RESOURCE_PATH;
@@ -47,6 +49,8 @@ export interface HostedMcpWorkspace {
 export interface HostedMcpOptions {
   readonly profile: 'hosted' | 'demo' | 'standalone';
   readonly trustedOrigin: string;
+  /** Set only when the deployment declares its private-network address as the trusted origin. */
+  readonly localTowerOrigin?: string;
   readonly demoWorkspaceId?: string;
   /** Standalone only, and required there: the installation's one workspace. */
   readonly standaloneWorkspaceId?: string;
@@ -66,8 +70,8 @@ export interface HostedMcpOptions {
   readonly panels?: PanelOperations;
   /** Standalone only: the Tower's typed journey resource; never collects. */
   readonly journeys?: (request: Request) => Promise<Response>;
-  /** Standalone only, and required there: where the installation's tasks
-   * live, read for each request. Agents use Ntasks's own MCP endpoint, and the
+  /** Never the demo's, and required standalone: where the installation's tasks
+   * live, read for each request. A hosted deployment without it has no task service. Agents use Ntasks's own MCP endpoint, and the
    * instructions and guide here name that address. `forTaskTool` waits for the
    * ingest's current answer before a task tool is refused with where the tasks
    * are; otherwise the wait is short, then the ingest's last answer stands. */
@@ -77,7 +81,7 @@ export interface HostedMcpOptions {
  * ingest cannot say), `none` while no task service is connected, or `unknown`
  * when its ingest has never said. */
 export type TaskHome = { readonly kind: 'none' | 'unknown' } | { readonly kind: 'ntasks'; readonly origin: string | null };
-/** A hosted workspace has no task service. */
+/** A hosted deployment that names no task service has none. */
 const NO_TASKS: TaskHome = Object.freeze({ kind: 'none' });
 const REFUSED = 'refused: this workspace, project or task is not available to you, or the change was not accepted';
 /** A tool's failure as the caller may read it: its own answer, or one answer
@@ -112,11 +116,12 @@ const READ_TOOLS = READ_MODEL_TOOLS.map(tool => inWorkspace({ ...tool,
   annotations: Object.freeze({ readOnlyHint: true, idempotentHint: true, openWorldHint: false }) }));
 const PANEL_TOOLS = PANEL_MCP_TOOLS.map(inWorkspace);
 const JOURNEY_TOOLS = JOURNEY_MCP_TOOLS.map(inWorkspace);
+const HOSTED_JOURNEY_TOOLS = [inWorkspace(JOURNEY_READ_TOOL)];
 /** The scopes a call needs; list_workspaces needs only a valid token. */
 function scopesFor(name: string): readonly string[] {
   const task = TASK_MCP_TOOLS.find(tool => tool.name === name);
   if (task) return [task.annotations.readOnlyHint === false ? 'tasks:write' : 'tasks:read'];
-  return [...READ_MODEL_TOOLS, ...PANEL_MCP_TOOLS].some(tool => tool.name === name) ? ['evidence:read'] : [];
+  return [...READ_MODEL_TOOLS, ...PANEL_MCP_TOOLS, JOURNEY_READ_TOOL].some(tool => tool.name === name) ? ['evidence:read'] : [];
 }
 /** What a token may do in a workspace: its scopes, bounded by the role. */
 function access(scopes: readonly string[], workspace: HostedMcpWorkspace): string[] {
@@ -126,11 +131,11 @@ function access(scopes: readonly string[], workspace: HostedMcpWorkspace): strin
 }
 
 export function createHostedMcp(options: HostedMcpOptions): (original: Request) => Promise<Response> {
-  const origin = createBrowserRequestPolicy(options.trustedOrigin).origin;
+  const origin = createBrowserRequestPolicy(options.trustedOrigin, options.localTowerOrigin).origin;
   const { profile, agents, readModels, panels, journeys, taskHome, taskTools } = options;
   if (!['hosted', 'demo', 'standalone'].includes(profile)
     || (profile === 'demo') !== (typeof taskTools === 'function') || profile !== 'demo' && taskTools !== undefined
-    || (profile === 'standalone') !== (typeof taskHome === 'function') || profile !== 'standalone' && taskHome !== undefined
+    || profile === 'standalone' && typeof taskHome !== 'function' || taskHome !== undefined && (profile === 'demo' || typeof taskHome !== 'function')
     || readModels !== undefined && typeof readModels !== 'function'
     || panels !== undefined && typeof panels?.read !== 'function'
     || journeys !== undefined && (profile !== 'standalone' || typeof journeys !== 'function')) throw new Error('MCP configuration refused');
@@ -141,7 +146,8 @@ export function createHostedMcp(options: HostedMcpOptions): (original: Request) 
       || (profile === 'demo' ? options.standaloneWorkspaceId : options.demoWorkspaceId) !== undefined)
     || profile === 'hosted' && (options.demoWorkspaceId !== undefined || options.standaloneWorkspaceId !== undefined || !agents
       || typeof agents.verify !== 'function' || typeof agents.workspaces !== 'function')) throw new Error('MCP configuration refused');
-  const evidence: readonly McpTool[] = [...(readModels ? READ_TOOLS : []), ...(panels ? PANEL_TOOLS : []), ...(journeys ? JOURNEY_TOOLS : [])];
+  const evidence: readonly McpTool[] = [...(readModels ? READ_TOOLS : []), ...(panels ? PANEL_TOOLS : []),
+    ...(journeys ? JOURNEY_TOOLS : profile === 'hosted' && readModels ? HOSTED_JOURNEY_TOOLS : [])];
   // Elsewhere than the demo the task tools are callable but not listed, so a
   // client that listed them before the tasks moved to Ntasks learns where they are.
   const tools: readonly McpTool[] = Object.freeze([LIST_WORKSPACES, profile === 'demo' ? GET_TASK_GUIDE : GET_NTASKS_GUIDE, ...TASK_TOOLS, ...evidence]);

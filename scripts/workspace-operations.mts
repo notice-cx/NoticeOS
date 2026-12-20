@@ -670,15 +670,15 @@ export async function storedResearchReadRequest(request: Request): Promise<Store
     if (params.name === 'complete_analysis_run') record(args.result);
     return Object.freeze({ method: 'mcp', body, tool: params.name });
   }
-  if (!['list_properties', 'property_report', 'property_history', 'research_lookup'].includes(params.name as string)) refuse();
+  if (!['list_properties', 'property_report', 'property_history', 'research_lookup', 'get_journeys'].includes(params.name as string)) refuse();
   const args = params.arguments === undefined ? {} : record(params.arguments);
-  const allowed = params.name === 'list_properties' ? [] : params.name === 'property_report' ? ['asset']
+  const allowed = params.name === 'list_properties' ? [] : params.name === 'property_report' || params.name === 'get_journeys' ? ['asset']
     : params.name === 'property_history' ? ['asset', 'days', 'months'] : ['endpoint', 'params', 'windowDays'];
   onlyKeys(args, allowed);
   const boundedAsset = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 128;
   const whole = (value: unknown, min: number, max: number) => value === undefined
     || (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max);
-  if (params.name === 'property_report' && !boundedAsset(args.asset)) refuse();
+  if ((params.name === 'property_report' || params.name === 'get_journeys') && !boundedAsset(args.asset)) refuse();
   if (params.name === 'property_history' && ((args.asset !== undefined && !boundedAsset(args.asset))
     || !whole(args.days, 1, 365) || !whole(args.months, 0, 120))) refuse();
   if (params.name === 'research_lookup' && (typeof args.endpoint !== 'string' || args.endpoint.length === 0

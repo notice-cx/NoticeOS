@@ -1,5 +1,6 @@
 /** Standalone journey management uses the Tower's typed HTTP resource.
- * Saving changes definitions only; collection runs on its existing schedule. */
+ * Saving changes definitions only; collection runs on its existing schedule.
+ * A hosted workspace offers only the read, which its Tower Worker answers. */
 import { journeyDefinitionsRefusal } from '../packages/contract/src/journeys.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { McpToolError, type McpTool } from './mcp-protocol.mjs';
@@ -57,6 +58,12 @@ function assetOf(args: Args): string {
   }
   return args.asset;
 }
+/** A refused journey request, as the calling agent reads it. */
+export function journeyRefusal(status: number, payload: unknown): string {
+  const value = payload !== null && typeof payload === 'object' ? payload as Args : {};
+  const detail = typeof value.detail === 'string' ? value.detail : typeof value.error === 'string' ? value.error : 'journey management refused this call';
+  return `${status === 409 ? 'conflict' : status >= 500 ? 'unavailable' : 'refused'}: ${detail}`;
+}
 async function send(context: JourneyToolContext, path: string, body?: Args): Promise<unknown> {
   const headers = new Headers({ [WORKSPACE_SELECTION_HEADER]: context.workspaceId });
   for (const [name, value] of context.proof.headers) {
@@ -74,11 +81,7 @@ async function send(context: JourneyToolContext, path: string, body?: Args): Pro
     payload = await response.json();
   }
   catch { refuse('unavailable: journey management did not return a valid response; use get_journeys before retrying a save'); }
-  if (!response.ok) {
-    const value = payload !== null && typeof payload === 'object' ? payload as Args : {};
-    const detail = typeof value.detail === 'string' ? value.detail : typeof value.error === 'string' ? value.error : 'journey management refused this call';
-    refuse(`${response.status === 409 ? 'conflict' : response.status >= 500 ? 'unavailable' : 'refused'}: ${detail}`);
-  }
+  if (!response.ok) refuse(journeyRefusal(response.status, payload));
   return payload;
 }
 export const JOURNEY_MCP_TOOLS: readonly JourneyTool[] = Object.freeze([
@@ -114,3 +117,5 @@ export const JOURNEY_MCP_TOOLS: readonly JourneyTool[] = Object.freeze([
         { journey: definition, edit_token: args.edit_token, ...(args.dry_run === undefined ? {} : { dry_run: args.dry_run }) });
     } },
 ]);
+/** The one journey tool that changes nothing. */
+export const JOURNEY_READ_TOOL: JourneyTool = JOURNEY_MCP_TOOLS.find(tool => tool.name === 'get_journeys')!;

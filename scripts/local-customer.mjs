@@ -18,6 +18,7 @@ import { customerCollectionPolicy } from './customer-collection-policy.mjs';
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
 import { localCustomerTaskFollowups } from './local-customer-task-followups.mjs';
 import { localCustomerReports } from './local-customer-reports.mjs';
+import { AGENT_CALL_LIMIT_MS, openCustomerAgents } from './local-customer-agents.mjs';
 import { localCustomerAnalysisWorkflows } from './local-customer-analysis-workflows.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
 import { releasedDefaultDocuments } from './released-defaults.mjs';
@@ -144,10 +145,10 @@ function listenCustomer(server, plan, deployment) {
 }
 
 function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor, previewOnly, samples }) {
+  { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor, previewOnly, samples, agents }) {
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
-    const timeout = setTimeout(() => abort.abort(), 30000);
+    let timeout = setTimeout(() => abort.abort(), 30000);
     const stop = () => abort.abort();
     reply.once('close', stop);
     try {
@@ -239,6 +240,10 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       let response;
       if (admits && !await admits(new Request(url.href, input))) {
         response = new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } });
+      } else if (agents?.answers(url.pathname, request.headers)) {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => abort.abort(), AGENT_CALL_LIMIT_MS);
+        response = await agents.handle(new Request(url.href, input));
       } else if (visitor) {
         response = await visitor.serve(request.method, url, dispatch);
       } else if (demo) {
@@ -385,7 +390,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
   }
   const state = deployment ? null : mkdtempSync(path.join(customer, 'build-'));
   const artifactRoot = deployment ? deployment.artifactRoot : path.join(state, 'app');
-  let runtime, schedules, server, probe, visitor;
+  let runtime, schedules, server, probe, visitor, agents;
   let closing;
   function close() {
     closing ??= (async () => {
@@ -396,7 +401,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       }
       try { await schedules?.close(); }
       finally {
-        try { await visitor?.close(); }
+        try { await Promise.all([visitor?.close(), agents?.close()]); }
         finally { await runtime?.dispose(); }
       }
       if (state) rmSync(state, { recursive: true, force: true });
@@ -516,9 +521,16 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     // The private trigger runs in the same Workerd process as both Workers.
     const ready = deployment && (() => customerWorkerdReady(() => schedulerReady() && (!backup || backup.healthy()), probe));
     const backupTrigger = backup ? await runtime.getWorker('customer-backup-trigger') : undefined;
+    const reports = path.join(customer, 'reports');
+    // A read-only shadow and presenter mode admit no agent.
+    if (!shadowAdmission && !demo) {
+      agents = await openCustomerAgents({ identityDatabase, identitySecret, publicOrigin, localTowerOrigin, ntasksOrigin, reportRoot: reports,
+        readModels: async request => runtime.dispatchFetch(request.url, { method: request.method, redirect: 'manual',
+          headers: Object.fromEntries(request.headers), body: await request.text(), signal: request.signal }) });
+    }
     const listen = async () => {
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
-        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor,
+        { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor, agents,
           samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
             cloudflare(request) {
@@ -546,7 +558,6 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         return result.status === 204 && paidWorker ? check(paidWorker) : result;
       };
       const bucket = await runtime.getR2Bucket('RAW_SIGNALS', 'ingest');
-      const reports = path.join(customer, 'reports');
       const reportRoot = privateDirectory(reports, !existsSync(reports));
       schedules = await startSchedules({ sourceRoot: plan.root, workspaces: serviceWorkspaces, connectionString,
         resumeSince, backupResumeSince, collection, backup,
