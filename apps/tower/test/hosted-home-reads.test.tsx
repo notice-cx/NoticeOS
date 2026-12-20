@@ -11,6 +11,7 @@ import { useWork } from '@/hooks/useWork';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { HomeRoute } from '@/routes/HomeRoute';
+import { HOSTED_WALL_REFRESH_MS } from '@shared/wall';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { assetMoneyResponse, wallMoneyResponse } from './critical-response-fixtures';
 import { item, payload, project } from './tasks-next-fixtures';
@@ -132,7 +133,7 @@ function home(f: ReturnType<typeof fixture>) {
   </Route></Routes></MemoryRouter>, { wrapper: f.wrapper });
 }
 
-it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i assets', async sites => {
+it.each([1, 2])('reads only the Wall and source health again while customer Home with %i assets is visible', async sites => {
   const f = fixture({ sites });
   const ui = home(f);
   try {
@@ -154,14 +155,16 @@ it.each([1, 2])('keeps customer Home and both navigation layouts quiet with %i a
     const entry = core().slice();
     expect(entry.slice().sort()).toEqual([...paths, '/api/tasks/capabilities'].sort());
     await elapsed(windowMs);
-    expect(core()).toEqual(entry);
+    const refreshed = Math.floor(windowMs / HOSTED_WALL_REFRESH_MS);
+    expect(core().slice(entry.length).sort()).toEqual([...Array(refreshed).fill(health), ...Array(refreshed).fill(wall)].sort());
+    const visible = core().slice();
     focusManager.setFocused(false);
     await elapsed(windowMs);
-    expect(core()).toEqual(entry);
+    expect(core()).toEqual(visible);
 
     focusManager.setFocused(true);
     await elapsed(100);
-    expect(core().slice(entry.length).sort()).toEqual([...paths].sort());
+    expect(core().slice(visible.length).sort()).toEqual([...paths].sort());
     expect(ui.container.querySelector('[data-health-snapshot="saved"]')).toBeNull();
 
     if (sites === 1) {
