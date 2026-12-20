@@ -433,6 +433,19 @@ describe('pull adapter — failure handling', () => {
     expect(inputs.providerMessage).toBeUndefined();
   });
 
+  it('keeps a failure open when a pull that started before it succeeds, and a later success closes it', async () => {
+    const pull = (time: string, fetchImpl: typeof fetch) =>
+      runPullAdapter(env, { entries: [MEADOW_ENTRY], nowMs: Date.parse(`2026-07-05T${time}:00.000Z`), fetchImpl });
+    const up = stubFetch({ [MEADOW_URL]: () => new Response(meadowBody(7)) });
+    await pull('10:05', stubFetch({ [MEADOW_URL]: () => new Response('down', { status: 503 }) }));
+    expect((await pull('10:00', up)).outcomes[0]).toMatchObject({ ok: true, resolved: 0 });
+    expect(await openPullFailures('meadow.example')).toBe(1);
+    expect((await pull('10:10', up)).outcomes[0]).toMatchObject({ ok: true, resolved: 1 });
+    expect(await flagRows(`asset_id = 'meadow.example' AND rule_id = $1`, [PULL_FAILED_RULE_ID])).toMatchObject([
+      { fired_at: '2026-07-05T10:05:00.000Z', resolved_at: '2026-07-05T10:10:00.000Z' },
+    ]);
+  });
+
   it('resolves a rewritten flag on success, and a later outage counts from 1 again', async () => {
     const down = stubFetch({ [NOM_OVERVIEW_URL]: () => new Response('down', { status: 503 }) });
     await runPullAdapter(env, { entries: [NOM_ENVELOPE_ENTRY], nowMs: NOW, fetchImpl: down });

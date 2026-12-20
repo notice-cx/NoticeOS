@@ -37,8 +37,10 @@ async function personFor(connection: NonNullable<Awaited<ReturnType<typeof readH
   return { fields, name: typeof body.name === 'string' ? body.name : '' };
 }
 
+/** `now` dates the summary refresh after an answer; a caller that drives the
+ * passive refresh on its own clock passes the same one, so the two agree. */
 export async function handleHostedTaskService(request: Request, env: IngestEnv, context: WorkspaceContext,
-  fetchImpl: typeof fetch = fetch): Promise<Response> {
+  fetchImpl: typeof fetch = fetch, now: () => number = Date.now): Promise<Response> {
   const selected = hostedTaskRequest(request);
   if (!selected || context.entryProfile !== 'hosted' || context.principalKind !== 'person' || selected.action !== context.action) {
     return json({ error: 'forbidden' }, 403);
@@ -124,7 +126,7 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       && isRecord(reply.task.answer) && reply.task.id === pathname.split('/')[3]) {
       // The answer is already recorded. A summary failure must never ask
       // the person to submit it a second time.
-      await refreshHostedTaskSummary(env, { fetchImpl, afterAnswer: connection }).catch(() => false);
+      await refreshHostedTaskSummary(env, { fetchImpl, now, afterAnswer: connection }).catch(() => false);
     }
     if (pathname === '/api/tasks/capabilities' && code === 200 && isRecord(reply)) {
       const operations = Array.isArray(reply.operations) ? reply.operations : [];

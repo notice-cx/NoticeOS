@@ -168,19 +168,34 @@ export async function appendReading(tx: Transaction, flagIds: readonly bigint[],
   );
 }
 
-/** Resolve a condition's open alerts at `at`; how many. */
+/**
+ * Which instants of an open alert a recovery at `at` must not be older than:
+ * its onset, or its onset and every reading. Only readings dated by the runs
+ * that took them are on the same clock as `at`; the store stamps the others.
+ */
+export type RecoveryNotBefore = 'onset' | 'every-reading';
+
+/**
+ * Resolve a condition's open alerts at `at`; how many. With `notBefore`, an
+ * alert raised after `at`, or holding a reading after it, stays open: a run
+ * that started before the failure cannot report its recovery.
+ */
 export async function resolveOpen(
   tx: Transaction,
   asset: string,
   ruleId: string,
   at: string,
   metric?: string | null,
+  notBefore?: RecoveryNotBefore,
 ): Promise<number> {
   const params: (string | null)[] = [at, asset, ruleId];
   const metricClause = metric === undefined ? '' : (params.push(metric), ' AND metric IS NOT DISTINCT FROM $4');
+  const orderClause = notBefore === undefined ? '' : ' AND f.fired_at <= $1::timestamptz' + (notBefore === 'onset' ? '' : `
+        AND NOT EXISTS (SELECT 1 FROM noticeos.flag_evidence e
+                         WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id AND e.observed_at > $1::timestamptz)`);
   return tx.execute(
-    `UPDATE noticeos.flags SET resolved_at = $1::timestamptz
-      WHERE asset_id = $2 AND rule_id = $3${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL`,
+    `UPDATE noticeos.flags AS f SET resolved_at = $1::timestamptz
+      WHERE asset_id = $2 AND rule_id = $3${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL${orderClause}`,
     params,
   );
 }

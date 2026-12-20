@@ -87,6 +87,26 @@ describe('an ongoing condition', () => {
     ]);
   });
 
+  it('leaves open an alert raised after the recovery, until a newer recovery', async () => {
+    // Two runs overlap: the later one failed, and the earlier one finished last.
+    const at = (time: string) => `2026-07-01T${time}:00.000Z`;
+    await observeCondition(env, CONDITION, at('10:05'), firing());
+    expect(await observeCondition(env, CONDITION, at('10:00'), clear)).toEqual({ fired: 0, refreshed: 0, resolved: 0 });
+    expect(await alerts()).toMatchObject([{ firedAt: at('10:05'), resolvedAt: null }]);
+    expect(await observeCondition(env, CONDITION, at('10:10'), clear)).toMatchObject({ resolved: 1 });
+    expect(await alerts()).toMatchObject([{ firedAt: at('10:05'), resolvedAt: at('10:10') }]);
+  });
+
+  it('leaves open an alert whose newest reading is newer than the recovery, when each reading keeps its instant', async () => {
+    const every = { ...CONDITION, keepsEveryReading: true };
+    await observeCondition(env, every, NIGHT[0], firing());
+    await observeCondition(env, every, NIGHT[2], firing());
+    expect(await observeCondition(env, every, NIGHT[1], clear)).toMatchObject({ resolved: 0 });
+    expect(await alerts()).toMatchObject([{ firedAt: NIGHT[0], resolvedAt: null, readings: 2 }]);
+    expect(await observeCondition(env, every, NIGHT[3], clear)).toMatchObject({ resolved: 1 });
+    expect(await alerts()).toMatchObject([{ firedAt: NIGHT[0], resolvedAt: NIGHT[3] }]);
+  });
+
   it('changes nothing on an unknown observation, or one that does not apply', async () => {
     const unchanged = { fired: 0, refreshed: 0, resolved: 0 };
     const refuse = async () => false;

@@ -88,7 +88,9 @@ beforeEach(async () => {
 afterEach(() => forgetConfigCache());
 
 // A replay of a whole outage night through the real lanes (hundreds of store
-// writes): it runs ~6 s on a busy host, so it carries its own limit.
+// writes). Its time follows the host's load: 5-25 s on a busy host and past
+// the suite's 30 s at a load average near 150, so it carries its own limit.
+const REPLAY_LIMIT_MS = 120_000;
 it('re-collects an outage night and leaves no network failure on Google, Bing, Clarity or PostHog', async () => {
   // The collectors as they ran then: no re-collection pass.
   const asThen = { retryLimit: 0 };
@@ -156,4 +158,4 @@ it('re-collects an outage night and leaves no network failure on Google, Bing, C
   }
   expect(after.items.some((item) => item.provider === 'google' && item.detail?.includes('2026-09-10'))).toBe(false);
   expect(after.items.some((item) => item.provider === 'posthog' && item.detail?.includes('2026-09-13'))).toBe(false);
-}, 30_000);
+}, REPLAY_LIMIT_MS);
