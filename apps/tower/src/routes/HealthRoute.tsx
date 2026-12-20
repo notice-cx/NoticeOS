@@ -49,6 +49,7 @@ import { useConnections } from "@/hooks/useConnections";
 import { useIntegrations } from "@/hooks/useIntegrations";
 import { useNow } from "@/hooks/useNow";
 import { formatPeriodMonth, formatUsd } from "@/lib/format";
+import { shortSourceName } from "@/lib/source-name";
 import { cn } from "@/lib/utils";
 import { connectionUrgency } from "@/routes/operating-views";
 import { HealthModule } from "@/routes/home/HealthModule";
@@ -263,28 +264,6 @@ function wiringCounts(matrix: IntegrationsMatrix, nowMs: number) {
   return { ...counts, source };
 }
 
-const SHORT_LANE_NAME: Record<string, string> = {
-  gsc: "Search Console",
-  ga4: "GA4",
-  "bing-webmaster": "Bing",
-  dataforseo: "DataForSEO",
-  clarity: "Clarity",
-  posthog: "PostHog",
-  "nightly-report": "Nightly report",
-  egress: "Internet connection",
-  uptime: "Uptime",
-  "ad-network": "Ad network",
-  "affiliate-cj": "Affiliate — CJ",
-  "affiliate-amazon": "Affiliate — Amazon",
-  "deploy-annotations": "Deploy annotations",
-  "github-app": "GitHub App",
-  "discord-webhooks": "Notifications",
-};
-
-function shortLaneName(id: string, label: string): string {
-  return SHORT_LANE_NAME[id] ?? label.replace(/\s*\(.*\)\s*$/, "");
-}
-
 interface LaneReport {
   id: string;
   label: string;
@@ -413,7 +392,7 @@ function Layers({
                 className="min-w-0 grid-cols-[minmax(0,1fr)]"
                 label={
                   <span className="block break-words leading-snug" title={`${report.label} · ${utcRunReference(report.at)}`}>
-                    {shortLaneName(report.id, report.label)}
+                    {shortSourceName(report.id, report.label)}
                   </span>
                 }
                 value={workflowRunAge(report.at, nowMs).toLowerCase()}

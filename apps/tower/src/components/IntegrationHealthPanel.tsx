@@ -175,9 +175,10 @@ export function IntegrationHealthPanel({ data, isError = false, nowMs, provider,
         {data ? <>Updated <Age at={data.generatedAt} nowMs={nowMs} /></> : null}
       </span>
     </div>
-    <KpiStrip columns={2} className="border-t border-border @3xl/connections:grid-cols-4">
+    {/* Two by two on a phone: a count that swipes out of sight reads as missing. */}
+    <KpiStrip columns={2} className="border-t border-border px-4 py-1 max-sm:grid-flow-row max-sm:grid-cols-2 md:px-6 @3xl/connections:grid-cols-4">
       <Kpi label="Failing" value={known ? counts.sitesFailing : '—'} valueTone={known && counts.sitesFailing ? 'error' : 'default'} caption="latest attempt" improvement="down" {...history('sitesFailing')} />
-      <Kpi label="Overdue" value={known ? counts.sitesOverdue : '—'} valueTone={known && counts.sitesOverdue ? 'warn' : 'default'} improvement="down" {...history('sitesOverdue')} />
+      <Kpi label="Overdue" value={known ? counts.sitesOverdue : '—'} valueTone={known && counts.sitesOverdue ? 'warn' : 'default'} caption="later than expected" improvement="down" {...history('sitesOverdue')} />
       <Kpi label="Reports missing" value={known ? counts.reportsMissing : '—'} caption="not yet re-collected" improvement="down" {...history('reportsMissing')} />
       <Kpi label="Working" value={known ? counts.sitesWorking : '—'} valueTone={known && counts.sitesWorking ? 'healthy' : 'default'} caption="latest attempt" {...history('sitesWorking')} />
     </KpiStrip>

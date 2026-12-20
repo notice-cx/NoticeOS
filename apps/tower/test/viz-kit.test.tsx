@@ -278,5 +278,21 @@ describe("PortfolioRows", () => {
     expect(screen.getByLabelText("Down less than 0.1% from the same day last week")).toHaveTextContent("<0.1%");
     expect(screen.getAllByLabelText("Unchanged from the same day last week")[0]).toHaveTextContent("0%");
     expect(screen.getByText("1 of 3 data sources live; Bing failing, Uptime late")).toBeTruthy();
+    // The same in view: the count, then each source behind a mark that is not live.
+    const sources = container.querySelector<HTMLElement>('[data-portfolio-column="sources"][role="cell"]')!;
+    expect([...sources.querySelectorAll(".text-micro")].map((line) => line.textContent)).toEqual(["1 of 3 live", "Bing failing", "Uptime late"]);
+  });
+
+  it("ends a visitors line on the last finished day, so an open day never draws a fall", () => {
+    const people = Array.from({ length: 5 }, (_, i) => ({ t: `2026-10-0${i + 5}`, v: i === 4 ? 3 : 100 }));
+    render(
+      <MemoryRouter>
+        <PortfolioRows
+          formatMoney={(n) => formatUsd(n, { cents: true })}
+          rows={[{ id: "p", name: "Lantern Works", health: { word: "On track", tone: "quiet" }, people, peopleProvisionalFrom: "2026-10-09", peopleLatest: 100, revenue: null, share: null, sources: [] }]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByRole("img", { name: "Lantern Works: daily visitors, Oct 5 to Oct 8" }).length).toBeGreaterThan(0);
   });
 });

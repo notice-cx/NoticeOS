@@ -571,6 +571,16 @@ describe("/alerts — the portfolio's open exceptions", () => {
       expect(screen.getByRole("link", { name: "Review alert" })).toHaveAttribute("href", "/alerts#alert-1");
     });
 
+    it("leads with the same problem the board under it starts with", () => {
+      const { container } = renderAlerts([
+        alert({ id: 1, severity: "error", firstFiredAt: "2026-07-31T12:00:00.000Z", message: "Older error" }),
+        alert({ id: 2, severity: "error", asset: "acorn.example", assetDisplayName: "Areas", message: "Newer error" }),
+      ]);
+      expect(board().querySelector("[data-alert-row]")).toHaveAttribute("data-alert-row", "2");
+      expect(screen.getByRole("link", { name: "Review alert" })).toHaveAttribute("href", "/alerts#alert-2");
+      expect(container.querySelector("[data-surface-hero]")).toHaveTextContent("Areas · Newer error");
+    });
+
     it("names the oldest open alert's age beside the answer", () => {
       const { container } = renderAlerts([
         alert({ id: 1, firstFiredAt: "2026-07-31T12:00:00.000Z" }),

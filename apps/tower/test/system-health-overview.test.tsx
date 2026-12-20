@@ -12,8 +12,8 @@ vi.mock('@/hooks/useWorkflows', () => ({ useWorkflows: () => mock }));
 const wall = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock('@/hooks/useWall', () => ({ useWall: () => ({ data: wall.data, isError: false }) }));
 vi.mock('@/hooks/useNow', () => ({ useNow: () => Date.parse('2026-09-09T12:00:00Z') }));
-function mount(dataCurrent = true, integrations: IntegrationStatus = integrationStatus({ generatedAt: '2026-09-09T12:00:00Z', available: true, items: [], events: [] }, false, Date.parse('2026-09-09T12:00:00Z'))) {
-  render(<MemoryRouter><ServiceOverview dataCurrent={dataCurrent} degraded={0} unverified={0} setup={0} integrations={integrations} /></MemoryRouter>);
+function mount(dataCurrent = true, integrations: IntegrationStatus = integrationStatus({ generatedAt: '2026-09-09T12:00:00Z', available: true, items: [], events: [] }, false, Date.parse('2026-09-09T12:00:00Z')), degraded = 0, source: { label: string; to: string } | null = null) {
+  render(<MemoryRouter><ServiceOverview dataCurrent={dataCurrent} degraded={degraded} unverified={0} setup={0} integrations={integrations} source={source} /></MemoryRouter>);
 }
 beforeEach(() => {
   wall.data = undefined;
@@ -58,5 +58,13 @@ describe('System Health status evidence', () => {
     mount(true, { current: true, available: true, items: [], providers: [], attention: 1, failing: 1, unconfirmed: 0, working: 1, idle: 0, affectedAssets: ['meadow.example'] });
     expect(document.querySelector('[data-status-cells] .text-error')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Review connections' })).toHaveAttribute('href', '/health#integration-health');
+  });
+  it('names a product source as the problem where Connections counts none of its own', () => {
+    mock.data!.workflows = WORKFLOW_DEFINITIONS.map((definition) => ({ id: definition.id, active: null, history: [], runs: [], latest: { id: `${definition.id}@latest`, workflowId: definition.id, definitionVersion: 1, startedAt: '2026-09-09T11:59:00Z', finishedAt: '2026-09-09T11:59:10Z', state: 'succeeded', steps: null } }));
+    mount(true, { current: true, available: true, items: [], providers: [], attention: 0, failing: 0, unconfirmed: 0, working: 1, idle: 0, affectedAssets: [] }, 1,
+      { label: 'Light Brief · Nightly report is late', to: '/assets/brief.example/sources' });
+    expect(screen.getByRole('heading', { name: 'Light Brief · Nightly report is late' })).toBeVisible();
+    expect(screen.queryByText('Needs attention')).toBeNull();
+    expect(screen.getAllByText(/Nightly report is late/)).toHaveLength(1);
   });
 });

@@ -132,7 +132,7 @@ function Term({ mark, label, children }: { mark: string; label: string; children
       <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
       {/* Every figure sits in a box as tall as the net's, so the three labels
           share one line however different the figures' sizes. */}
-      <dd className="m-0 flex min-w-0 flex-wrap content-end items-baseline [&>span]:min-w-0 justify-end text-end leading-none wrap-anywhere @xl:min-h-[2.9rem] @xl:justify-start @xl:text-start">{children}</dd>
+      <dd className="m-0 flex min-w-0 flex-wrap content-end items-baseline [&>span]:min-w-0 justify-end text-end leading-none wrap-anywhere @xl:min-h-12 @xl:justify-start @xl:text-start">{children}</dd>
     </div>
   );
 }

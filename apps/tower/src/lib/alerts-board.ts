@@ -157,7 +157,7 @@ export function alertNormal(facts: Pick<AttentionItem, "ruleId" | "ruleInputs" |
       level: { value: low, label: `limit ${limitLabel(low)} words` } };
   }
   if (facts.ruleId === "ingest-freshness" && str(inputs.state) !== "never-reported") {
-    const age = num(inputs.ageHours);
+    const age = num(inputs.ageHoursNow) ?? num(inputs.ageHours);
     const threshold = num(inputs.thresholdHours);
     if (age === null || threshold === null) return null;
     return {

@@ -6,7 +6,7 @@ import type { RangeDays, SurfaceSpan } from "@shared/surface";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { DailyMeasureChart } from "@/components/viz/DailyMeasureChart";
 import { StatTile, type StatRole } from "@/components/viz/StatTile";
-import { formatInt, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
+import { formatInt, formatMoney, formatPeriodMonthLong, formatSignedMoney, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { PeriodSection } from "./PeriodSection";
@@ -154,6 +154,7 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
               <StatTile label={`${formatPeriodMonthLong(month.period)} ${month.booking === "booked" ? "booked net so far" : "net"}`}
                 to={link.money.to} value={month.net} format={(value) => formatSignedMoney(value, month.currency)}
                 note={month.booking === "forecast" ? "est." : undefined}
+                context={month.booking === "booked" ? estimateLeftOut(data, month.period) : undefined}
                 className="h-full gap-2 before:hidden" />
             </div>
           )}
@@ -173,8 +174,21 @@ export function OverviewNumbers({ data, measures, days, nowMs, selectable = fals
   );
 }
 
+/** What a booked net leaves out, in words: Money counts the month's estimates
+ * too, so its figure for the same month is another one. */
+function estimateLeftOut(data: AssetDetailFor<"overview">, period: string): ReactNode {
+  const figure = data.ledger.periods.find((candidate) => candidate.period === period)?.forecast.figure;
+  if (!figure || figure.currency === null) return undefined;
+  const parts = ([["revenue", figure.revenue], ["cost", figure.cost]] as const).filter(([, amount]) => amount);
+  return parts.length ? <>Leaves out {parts.map(([kind, amount], index) => <span key={kind}>{index ? " and " : ""}<b>{formatMoney(amount, figure.currency)}</b> of estimated {kind}</span>)}</> : undefined;
+}
+
 function measureContext(measure: Measure, data: AssetDetailFor<"overview">, days: RangeDays): ReactNode {
-  if (measure.key === "money" && !measure.days.length) return ledgerMonth(data.ledger)?.composition || null;
+  if (measure.key === "money" && !measure.days.length) {
+    const month = ledgerMonth(data.ledger);
+    const leftOut = month?.booking === "booked" ? estimateLeftOut(data, month.period) : null;
+    return month && (month.composition || leftOut) ? <>{month.composition}{month.composition && leftOut ? <br /> : null}{leftOut}</> : null;
+  }
   if (measure.key === "product") {
     const asOf = !measure.asOf ? null : measure.metric === SIGNED_IN_USERS
       ? signedInCaption(measure.asOf) : <>Latest report <b>{formatSeriesDate(measure.asOf)}</b></>;

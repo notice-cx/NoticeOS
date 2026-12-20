@@ -42,12 +42,17 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
   const integrationsConfirmed = integrations.available && integrations.unconfirmed === 0;
   const confirmed = covered && scheduler && observations && history && dataCurrent && integrationsConfirmed && !payload?.runtime?.error;
   const issues = (dataCurrent ? degraded : 0) + failures.length + integrations.attention + systemIssues.length;
+  const sourcesFailing = `${degraded} ${degraded === 1 ? 'source is' : 'sources are'} not working`;
+  const titled = !integrations.attention && !failures.length && !systemIssues.length && !(scheduler && payload?.runtime?.error);
   function statusTitle() {
     if (scheduler && payload?.runtime?.error) return 'Schedule settings need attention';
     if (systemIssues[0]) return systemIssues[0].line;
     if (failures.length === 1 && failures[0]) return `${failures[0].definition.label} failed`;
     if (failures.length) return `${failures.length} background operations failed`;
-    if (issues) return 'Needs attention';
+    // Connections counts its own failures under this heading, so a problem that
+    // is not a connection's is named instead.
+    if (integrations.attention) return 'Needs attention';
+    if (issues) return source?.label ?? sourcesFailing;
     if (!confirmed) return 'Current health is unconfirmed';
     if (noRuns) return 'Some operations have not run yet';
     if (paused) return 'Some background operations are paused';
@@ -56,8 +61,8 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
   }
   const Icon = issues ? TriangleAlert : !confirmed || unverified || noRuns || paused ? CircleHelp : HeartPulse;
   const tone = issues ? 'text-error' : !confirmed || unverified || noRuns || paused ? 'text-muted-foreground' : setup ? 'text-warn' : 'text-healthy';
-  const detail = [...systemIssues.slice(1).map(issue => issue.line), source?.label ??
-    (dataCurrent && degraded && !integrations.attention ? `${degraded} ${degraded === 1 ? 'source is' : 'sources are'} not working` : null)].filter(Boolean).join(' · ');
+  const detail = [...systemIssues.slice(1).map(issue => issue.line), titled ? null : source?.label ??
+    (dataCurrent && degraded && !integrations.attention ? sourcesFailing : null)].filter(Boolean).join(' · ');
   const waiting = payload?.runtime?.error === SCHEDULES_WAITING;
   const statusItems = [
     { label: 'Scheduler', icon: Timer, ok: scheduler && !payload?.runtime?.error,

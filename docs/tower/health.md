@@ -9,7 +9,7 @@ description: "Whether Notice itself is working: its connections, its scheduled j
 
 The System health page shows whether Notice is working, and if not, what broke and where.
 
-![The System health page in the synthetic demo: failing backups at the top, the integrations summary, and the diagram of how the System runs.](../images/tower-health.webp)
+![The System health page in the synthetic demo: a product whose nightly report is late at the top, the integrations summary, the checks of each product, and the state of the connections.](../images/tower-health.webp)
 
 ## What you see
 
@@ -17,17 +17,17 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 ### Overview
 
-**System status** shows the most serious known issue and the checks that still need attention. Up to three failed operations open their exact runs. **View background operations** opens the full list. If the connection report is old or unavailable, **Retry** requests a fresh one.
+**System status** shows the most serious known issue and the checks that still need attention. **Needs attention** appears only when a provider on **Connections** has a problem; a problem with one product’s own report is named instead, such as **Weeknight Pantry · Nightly report is late**. Up to three failed operations open their exact runs. **View background operations** opens the full list. If the connection report is old or unavailable, **Retry** requests a fresh one.
 
-**Product health** puts problems first. Each product opens its own health page. The first five rows and every problem are visible immediately. Use **Show all** for the rest.
+**Product health** puts problems first. Each product opens its own health page. An amber dot in a column marks the check that needs attention. A late nightly report has no column, so its dot is beside the words **No report for 2 days**. The first five rows and every problem are visible immediately. Use **Show all** for the rest.
 
 **Connections** lists the status of each provider and the time of each product's last successful check. **Review connections** jumps here from the status summary when a connection needs attention.
 
-**How the System runs.** One diagram of Notice's own parts: the connected providers feeding the **Collectors**, the collectors filling the **Store**, the store serving the **Tower and Wall** and copied by the **Backups**, and the **Scheduled runs** driving the collectors. The broken part is outlined in red; a part that nothing measures yet is shown as idle, not as healthy. **Backups** shows the age of the newest completed backup (**last good copy 12d ago**, or **no good copy yet**), amber after one failed scheduled backup and red after two, dated from the first failure.
+**How the System runs.** One diagram of Notice's own parts: the connected providers feeding the **Collectors**, the collectors filling the **Store**, the store serving the **Tower and Wall** and copied by the **Backups**, and the **Scheduled runs** driving the collectors. A failed part is outlined in red and one at risk in amber; a part that nothing measures yet is shown as idle, not as healthy. A failed backup is shown on **Backups** only. **Scheduled runs** covers every other job and, when some skipped their latest run, shows how many. **Backups** shows the age of the newest completed backup (**last good copy 12d ago**, or **no good copy yet**), amber after one failed scheduled backup and red after two, dated from the first failure.
 
-![How the System runs: Mediavine, Google and Bing feed the collectors, the collectors fill the store, and the store serves the Tower and Wall; moving dashes mark the working connections, and the failing backups and scheduled runs are outlined in red with their age.](../images/health-flow.webp)
+![How the System runs: Mediavine, Google and Bing feed the collectors, the collectors fill the store, and the store serves the Tower and Wall; moving dashes mark the working connections, and the two parts at risk, Scheduled runs and Backups, are outlined in amber.](../images/health-flow.webp)
 
-**Scheduled jobs · last 7 days.** One row per background job and one cell per day, with a count of runs, failures and missed days. A failure is the one thing coloured red; a missed day is amber; a hatched day is one the history no longer holds; it does not mean the job did not run. When nothing is wrong it shows **Nothing failed or missed**.
+**Scheduled jobs · last 7 days.** One row per background job and one cell per day, with a count of runs, failures and missed days. A failure is the one thing coloured red; a missed day is amber. The number in a cell is that day’s runs; on red, it is the runs that failed. A hatched day is one the history no longer holds; it does not mean the job did not run. When nothing is wrong it shows **Nothing failed or missed**.
 
 **Other sources** covers checks such as uptime, nightly reports and deploy history. Each row names the affected sources and where to fix them.
 

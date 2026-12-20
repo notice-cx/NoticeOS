@@ -128,6 +128,7 @@ describe("the run grid", () => {
     // The week is named in words and printed under the last row.
     expect(screen.getByRole("table", { name: "Scheduled jobs, Sep 16 to Sep 22" })).toBeInTheDocument();
     expect(container.querySelector("[data-job-runs-dates]")).toHaveTextContent("Sep 16Sep 22");
+    expect(container.querySelector("[data-job-runs-key]")).toHaveTextContent("On red, it is the runs that failed.");
   });
 
   it("lights the failed day in its job's row and says each day in words", () => {

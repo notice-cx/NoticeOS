@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { isAmber } from "@shared/freshness";
 import { WORK_POLL_CADENCE_HOURS, type WorkPayload } from "@shared/work";
 import type { WaitingRow } from "@/routes/assets/product-work";
+import { shortHeadline } from "@/lib/alerts-board";
 import type { WallIssue } from "@/lib/wall-issues";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ProductCover } from "@/components/ProductCover";
@@ -25,6 +26,8 @@ interface FocusProps {
   issues: WallIssue[];
   destination: (issue: WallIssue) => string;
   nowMs: number;
+  /** The installation's own row: it has problems, never a product picture. */
+  systemId?: string | null;
 }
 
 interface Focus {
@@ -41,15 +44,22 @@ interface Focus {
   wait?: string;
 }
 
-function todayFocus({ work, failed, issues, rows, nowMs, destination }: FocusProps, later: Set<string>): Focus {
+/** The figures a problem's line keeps behind its dash, as their own sentence. */
+function issueFigures(line: string): string | null {
+  const rest = line.slice(shortHeadline(line).length).replace(/^ — /, "");
+  return rest ? `${rest.charAt(0).toUpperCase()}${rest.slice(1)}.` : null;
+}
+
+function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId }: FocusProps, later: Set<string>): Focus {
   const urgent = issues.find(issue => issue.severity === "error");
   const warning = issues.find(issue => issue.severity === "warn");
   const issue = (problem: WallIssue) => ({
-    label: problem.site, asset: problem.assets.length === 1 ? problem.assets[0] : undefined,
-    title: problem.line, to: destination(problem),
+    label: problem.site,
+    asset: problem.assets.length === 1 && problem.assets[0] !== systemId ? problem.assets[0] : undefined,
+    title: shortHeadline(problem.line), to: destination(problem),
     action: "Review problem", urgent: problem.severity === "error",
     detail: problem.conditions.includes("rollback-failure")
-      ? "Recovery failed. Check the affected product before making another change." : null,
+      ? "Recovery failed. Check the affected product before making another change." : issueFigures(problem.line),
   });
   if (urgent) return issue(urgent);
   const missing = !work?.projects.length || work.projects.some(project => !project.ok || project.counts.waiting === null);
@@ -115,7 +125,7 @@ export function Today(props: FocusProps) {
           <span className="min-w-0 text-secondary-foreground">{focus.label}</span>
         </div>
         <h2 id="today-title" className={cn("mt-3 max-w-3xl text-balance font-semibold leading-[1.08] tracking-[-0.043em]",
-          focus.asset ? "text-[1.75rem] @max-[14rem]:text-[1.375rem] @sm:text-[2rem] @5xl:text-[2.5rem] @7xl:text-[2.875rem]" : "text-2xl @3xl:text-3xl")}>{focus.title}</h2>
+          focus.asset || focus.urgent ? "text-[1.75rem] @max-[14rem]:text-[1.375rem] @sm:text-[2rem] @5xl:text-[2.5rem] @7xl:text-[2.875rem]" : "text-2xl @3xl:text-3xl")}>{focus.title}</h2>
         {recommended && <p className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="text-sm font-medium text-accent-text">Recommended</span>
           <strong className="text-base font-semibold tracking-tight">{focus.detail}</strong>

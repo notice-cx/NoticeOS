@@ -7,6 +7,7 @@ import { parseLegacyCountWarning } from "@noticeos/contract/legacy-count-warning
 // (the statistics, behind the popover glyph). Severity is never in the prose;
 // the dot beside the line carries it.
 
+import { CODEBASE_RULE_IDS } from "@noticeos/contract/codebase-measures";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { ageMs, formatAge } from "./freshness";
 import type { AnnotationItem, AnnotationKind } from "./annotations";
@@ -407,6 +408,7 @@ function percentDrop(facts: AlertFacts): AlertLanguage {
 function ingestFreshness(facts: AlertFacts): AlertLanguage {
   const i = facts.ruleInputs ?? {};
   const ageHours = num(i.ageHours);
+  const ageNow = num(i.ageHoursNow) ?? ageHours;
   const thresholdHours = num(i.thresholdHours);
   const lastReceivedAt = str(i.lastReceivedAt);
   const registeredAt = str(i.registeredAt);
@@ -479,11 +481,11 @@ function ingestFreshness(facts: AlertFacts): AlertLanguage {
       evidence,
     };
   }
-  if (ageHours === null) return { headline: rawFallback(facts), evidence };
+  if (ageNow === null) return { headline: rawFallback(facts), evidence };
   // The headline's age stays the raw age even when dark hours are credited;
   // the evidence carries the discount.
   return {
-    headline: `No nightly report in ${Math.round(ageHours)}h`,
+    headline: `No nightly report in ${Math.round(ageNow)}h`,
     hint: "reporting may have stopped",
     evidence,
   };
@@ -1200,6 +1202,44 @@ function ga4Quota(facts: AlertFacts): AlertLanguage {
   };
 }
 
+/** "Dec 19": the day a stored instant fell on, where the reader is. Its space
+ * does not break, so a narrow screen never strands the number. */
+function dayLabel(iso: string): string | null {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? null : at.toLocaleDateString("en-US", { month: "short", day: "numeric" }).replace(" ", "\u00a0");
+}
+
+/** `backup-failed` stores its cause as the message's first sentence, ahead of
+ * the last complete backup and what was still copied. */
+function backupFailed(facts: AlertFacts): AlertLanguage {
+  const i = facts.ruleInputs ?? {};
+  const failedAt = str(i.failedAt);
+  const missedAt = str(i.missedAt);
+  const lastGoodAt = str(i.lastGoodAt);
+  const copy = str(i.copy)?.trim().replace(/\.$/, "");
+  const cause = /^(.+?)\. (?:Last|No) complete backup\b/.exec(facts.message?.trim() ?? "")?.[1]
+    ?? (missedAt && !failedAt ? "Scheduled backup did not finish" : "Backup failed");
+  const lastGood = lastGoodAt ? dayLabel(lastGoodAt) : null;
+  const evidence: AlertEvidence[] = [];
+  if (failedAt) evidence.push({ polarity: "supporting", source: "Backup failed", detail: "", at: failedAt });
+  else if (missedAt) evidence.push({ polarity: "supporting", source: "Backup was due", detail: "", at: missedAt });
+  if (lastGoodAt) evidence.push({ polarity: "supporting", source: "Last complete backup", detail: "", at: lastGoodAt });
+  if (copy) evidence.push({ polarity: "supporting", source: "Copies", detail: copy, at: null });
+  return {
+    headline: `${cause} — ${lastGood ? `last complete backup ${lastGood}` : "no complete backup in the last 30 days"}`,
+    evidence,
+  };
+}
+
+/** A codebase rule stores one whole sentence. It is the headline, with the
+ * figures it ends on in brackets moved behind the dash the other headlines use. */
+function codebaseSentence(facts: AlertFacts): AlertLanguage {
+  const said = facts.message?.trim().replace(/\.$/, "");
+  if (!said) return { headline: rawFallback(facts), evidence: [] };
+  const figures = /^(.+) \(([^()]+)\)$/.exec(said);
+  return { headline: figures ? `${figures[1]} — ${figures[2]}` : said, evidence: [] };
+}
+
 const TRANSLATORS: Record<string, (facts: AlertFacts) => AlertLanguage> = {
   "flow-poisson-low": poissonLow,
   "flow-lowvol-window": lowVolumeWindow,
@@ -1219,7 +1259,20 @@ const TRANSLATORS: Record<string, (facts: AlertFacts) => AlertLanguage> = {
   "ga4-funnel-quota-pressure": ga4Quota,
   "os-egress-down": egressDown,
   "watch-window-closed": watchWindowClosed,
+  "backup-failed": backupFailed,
+  ...Object.fromEntries(CODEBASE_RULE_IDS.map((id) => [id, codebaseSentence])),
 };
+
+/** A late report's stored age is the age at the run that last read it, so two
+ * screens read hours apart would state two ages. This adds its age now, from
+ * the arrival the rule stored. Anything else is returned as it came, a row
+ * that stands for several assets included: it has no one arrival. */
+export function reportAgedNow<T extends Pick<AlertFacts, "ruleId" | "ruleInputs" | "members">>(facts: T, nowMs: number): T {
+  if (facts.ruleId !== "ingest-freshness" || facts.ruleInputs?.state !== "stale" || (facts.members?.length ?? 0) > 1) return facts;
+  const received = Date.parse(str(facts.ruleInputs.lastReceivedAt) ?? "");
+  if (!Number.isFinite(received) || received > nowMs) return facts;
+  return { ...facts, ruleInputs: { ...facts.ruleInputs, ageHoursNow: Math.floor((nowMs - received) / 3_600_000) } };
+}
 
 /** Turn one stored alert into operator language. A rule this module has never
  * heard of falls back to the words the store already holds. */

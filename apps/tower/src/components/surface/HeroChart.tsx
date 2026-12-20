@@ -895,9 +895,11 @@ export function HeroChart({
           ) : null}
         </div>
 
-        {/* The first and last dates are anchored to the plot's ends: a centred
-            label at `left: 100%` has no width to grow into and wraps. */}
-        <div ref={dateAxis} data-hero-x-axis className="relative col-start-2 mt-1 h-4" aria-hidden>
+        {/* The first and last dates of a line are anchored to the plot's ends: a
+            centred label at `left: 100%` has no width to grow into and wraps.
+            A bar stands inside the plot, so its date is centred under it, moved
+            in only as far as the plot's edge needs. */}
+        <div ref={dateAxis} data-hero-x-axis className={cn("relative col-start-2 mt-1 h-4", variant === "bars" && "[container-type:inline-size]")} aria-hidden>
           {axisLabels.map((label) => {
             const index = domain.indexOf(label);
             const atEnd = domain.length > 1 && index === domain.length - 1;
@@ -911,11 +913,13 @@ export function HeroChart({
                 data-hero-x-label={visible ? label : undefined}
                 className={cn(
                   "absolute whitespace-nowrap text-xs tabular-nums text-muted-foreground",
-                  atEnd && "end-0",
+                  atEnd && variant !== "bars" && "end-0",
                   !atEnd && !atStart && "-translate-x-1/2",
                 )}
                 style={{
-                  ...(!atEnd ? { left: `${percentOf(index)}%` } : {}),
+                  ...(atEnd && variant === "bars" ? { right: `${100 - percentOf(index)}%`, translate: `min(50%, ${100 - percentOf(index)}cqw)` }
+                    : !atEnd ? { left: `${percentOf(index)}%` } : {}),
+                  ...(atStart && variant === "bars" ? { translate: `max(-50%, ${-percentOf(index)}cqw)` } : {}),
                   ...(!visible ? { visibility: "hidden" } : {}),
                 }}
               >

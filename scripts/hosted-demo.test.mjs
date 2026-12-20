@@ -352,7 +352,7 @@ test("a new demo's Workflows page shows three workflows with real runs from its 
     for (const story of delivered) {
       const posted = comments.get(story.readbackTaskId);
       assert.equal(posted?.length, 1, story.watchId);
-      assert.ok(posted[0].text.startsWith(`Watch window ${story === scenario.manifest.slide ? 'kill_confirmed' : 'ship_confirmed'} — ${story.asset}`));
+      assert.ok(posted[0].text.startsWith(`Outcome check: ${story === scenario.manifest.slide ? 'decline' : 'improvement'} confirmed on ${story.asset}`));
       assert.ok(posted[0].text.endsWith(`Window ${story.watchId}.`));
       assert.ok(taskCalls.some(call => call.kind === 'comment' && call.taskId === story.readbackTaskId
         && call.projectId === projects.find(project => project.asset === story.asset).projectId));

@@ -9,7 +9,18 @@ import type { WatchScopeInput } from '@noticeos/contract';
 import { javascriptInstant } from '@noticeos/postgres';
 import { recordMutation } from '@noticeos/postgres/mutation-audit';
 import { settledFlagsSql, TUNE_CARRIED_MARK } from '@noticeos/contract/flag-open';
-import { parseWatchScope, watchScopeLabel, watchScopeSelector } from './watch-windows.js';
+import { parseWatchScope, watchScopeLabel, watchScopeSelector, type WatchOutcome } from './watch-windows.js';
+
+/** The first line is all a task list shows of the comment, so it says the
+ * verdict in the words the Tower uses, not the stored value. */
+const VERDICT: Record<WatchOutcome, (asset: string) => string> = {
+  ship_confirmed: (asset) => `improvement confirmed on ${asset}`,
+  kill_confirmed: (asset) => `decline confirmed on ${asset}`,
+  inconclusive: (asset) => `no clear change on ${asset}`,
+  unmeasurable: (asset) => `${asset} could not be measured`,
+};
+const verdict = (outcome: string, asset: string): string =>
+  Object.hasOwn(VERDICT, outcome) ? VERDICT[outcome as WatchOutcome](asset) : `result recorded on ${asset}`;
 
 /** Each delivery or review request has a bounded body. */
 export const WATCH_READBACK_MAX_BATCH = 50;
@@ -99,7 +110,7 @@ function readbackComment(row: ReadbackRow): string {
   const measured = selector ? `${series} for ${watchScopeLabel(selector)}` : `${series}, property-wide`;
   const what = row.note && row.note.trim().length > 0 ? row.note.trim() : row.ref;
   return [
-    `Watch window ${row.outcome} — ${row.asset}`,
+    `Outcome check: ${verdict(row.outcome, row.asset)}`,
     '',
     `Watching: ${what}`,
     `Measured: ${measured}`,

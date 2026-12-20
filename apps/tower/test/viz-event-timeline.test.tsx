@@ -121,6 +121,30 @@ describe("layoutEventTimeline", () => {
     expect(layoutEventTimeline(eventTimelineDay, 4000).lanes[0]!.spans[1]!.labelAt).toBe("inside");
   });
 
+  describe("a closed bar too short for its name", () => {
+    const closed = (fromHours: number, toHours: number) => layoutEventTimeline({
+      lanes: [{ id: "a", label: "A" }], nowMs: NOW, nameAll: true, ariaLabel: "x",
+      window: { from: iso(NOW - 7 * DAY), to: iso(NOW) },
+      spans: [{ id: "s", lane: "a", from: iso(NOW - fromHours * HOUR), to: iso(NOW - toHours * HOUR), severity: "warn", label: "The code grew 27% in 28 days" }],
+    }, 420).lanes[0]!.spans[0]!;
+
+    it("is named to its left, else to its right", () => {
+      expect(closed(30, 24).labelAt).toBe("before");
+      expect(closed(160, 150).labelAt).toBe("after");
+    });
+
+    it("takes a line above it when neither side has room, kept inside the plot", () => {
+      const placed = closed(120, 30);
+      expect(placed.labelAt).toBe("above");
+      expect(placed.labelX).toBeLessThanOrEqual(placed.x1);
+      const { container } = draw({
+        lanes: [{ id: "a", label: "A" }], nowMs: NOW, nameAll: true, ariaLabel: "x", window: { from: iso(NOW - 7 * DAY), to: iso(NOW) },
+        spans: [{ id: "s", lane: "a", from: iso(NOW - 120 * HOUR), to: iso(NOW - 30 * HOUR), severity: "warn", label: "A name much longer than the bar it belongs to, on any one line" }],
+      });
+      expect(container.querySelector("[data-span-label-above]")).toHaveTextContent("A name much longer than the bar");
+    });
+  });
+
   it("leads with the newest open error alone", () => {
     const leads = layout.lanes.flatMap((placed) => placed.spans).filter((p) => p.lead).map((p) => p.span.id);
     expect(leads).toEqual(["pt-uptime"]);

@@ -387,7 +387,7 @@ describe("/alerts/history — what already closed", () => {
     })]);
     renderAlerts("/alerts/history");
 
-    const line = screen.getByText("Signups well below normal").closest("li")!;
+    const line = screen.getAllByText("Signups well below normal").map((title) => title.closest("li")).find(Boolean)!;
     expect(line).toHaveTextContent("Acknowledged");
     expect(line).not.toHaveTextContent("Recorded closed");
     fireEvent.click(within(line).getByRole("button", { expanded: false }));

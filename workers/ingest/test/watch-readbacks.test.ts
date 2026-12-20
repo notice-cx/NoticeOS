@@ -142,7 +142,7 @@ describe('GET /api/watch-readbacks — what has not reached its task', () => {
     expect(queue).toHaveLength(1);
     expect(queue[0]).toMatchObject({ taskId: 'md-w1n.2', asset: 'meadow.example', outcome: 'ship_confirmed' });
     // The comment carries the bet, the reading and where the same numbers live.
-    expect(queue[0]?.comment).toContain('Watch window ship_confirmed — meadow.example');
+    expect(queue[0]?.comment).toContain('Outcome check: improvement confirmed on meadow.example');
     expect(queue[0]?.comment).toContain('F14 — water-intake depth + snippet');
     expect(queue[0]?.comment).toContain('gsc/clicks, property-wide');
     expect(queue[0]?.comment).toContain('+30%');

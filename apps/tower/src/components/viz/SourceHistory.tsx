@@ -97,7 +97,7 @@ export function SourceHistory({ rows, domain, nowMs, headline, action, className
 
   return (
     <section aria-labelledby={titleId} data-source-history="" className={cn("@container flex min-w-0 flex-col gap-3 py-2", className)}>
-      <header className="flex items-start justify-between gap-4">
+      <header className="flex items-baseline justify-between gap-4">
         <div className="grid min-w-0 gap-1.5">
           <h2 id={titleId} className={cn("m-0", eyebrowClass)}>Data sources · last {length} days</h2>
           {headline ? (

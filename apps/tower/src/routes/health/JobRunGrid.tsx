@@ -123,16 +123,19 @@ export function JobRunGrid({ week, nowMs, state }: { week: JobRunWeek | null; no
       )}
 
       {week && week.rows.length > 0 ? (
-        <ul aria-hidden className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted-foreground">
-          {LEGEND.filter((state) => state === "unknown" ? week.rows.some(row => row.days.some(day => day.state === "unknown")) : state !== "not-kept" || truncated).map((state) => (
-            <li key={state} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className={cn("grid size-4 place-items-center rounded-[4px] [&_svg]:size-2.5", TILE[state])}>
-                <DayMark day={{ date: "", state, ran: 1, failed: 1, skipped: 1, runId: null, today: false, partial: false }} runs={1} />
-              </span>
-              {WORD[state]}
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+          <p className="m-0" data-job-runs-key="">A number is that day’s runs. On red, it is the runs that failed.</p>
+          <ul aria-hidden className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
+            {LEGEND.filter((state) => state === "unknown" ? week.rows.some(row => row.days.some(day => day.state === "unknown")) : state !== "not-kept" || truncated).map((state) => (
+              <li key={state} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className={cn("grid size-4 place-items-center rounded-[4px] [&_svg]:size-2.5", TILE[state])}>
+                  <DayMark day={{ date: "", state, ran: 1, failed: 1, skipped: 1, runId: null, today: false, partial: false }} runs={1} />
+                </span>
+                {WORD[state]}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </section>
   );

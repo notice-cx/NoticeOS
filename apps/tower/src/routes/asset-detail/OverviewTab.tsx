@@ -14,7 +14,7 @@ import type {
   SearchQueryTrends,
   SiteCounters,
 } from "@shared/asset-detail";
-import { translateAlert } from "@shared/alert-language";
+import { reportAgedNow, translateAlert } from "@shared/alert-language";
 import { taskActorLabel } from "@shared/tasks";
 import { assetSetupChecklist } from "@shared/asset-setup";
 import { sourceReadings } from "@shared/connection-status";
@@ -155,7 +155,7 @@ export function OverviewTab({
     .map((flag) => ({
       key: `flag-${flag.id}`,
       severity: flag.severity === "error" ? "error" : "warn",
-      title: translateAlert(flag).headline,
+      title: translateAlert(reportAgedNow(flag, nowMs)).headline,
       site: data.asset.displayName,
       since: flag.firstFiredAt,
       to: assetTabPath(data.asset.id, "alerts"),
@@ -213,6 +213,10 @@ export function OverviewTab({
               items={incidents}
               nowMs={nowMs}
               title="Open alerts"
+              // The tab counts every open alert; this list leaves out the ones
+              // drawn on a figure above and the informational ones.
+              note={incidents.length < data.flags.open.length
+                ? `Showing ${formatInt(incidents.length)} of ${formatInt(data.flags.open.length)} open alerts` : undefined}
               action={{ label: "All alerts →", to: assetTabPath(data.asset.id, "alerts") }}
             />
           </div>

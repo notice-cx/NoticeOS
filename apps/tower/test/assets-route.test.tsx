@@ -231,7 +231,7 @@ describe("/assets — which asset needs attention, and how each is doing", () =>
     expect(row(container, "ferns.example")).toHaveTextContent("no visitors reported");
     // A source the site does not use is not owed; the reads have not answered,
     // so the one owed source is not counted live.
-    expect(within(row(container, "meadow.example")).getByText("0 of 1 data sources live")).toBeInTheDocument();
+    expect(within(row(container, "meadow.example")).getByText("0 of 1 data sources live; 1 not read")).toBeInTheDocument();
     expect(row(container, "ferns.example")).toHaveTextContent("No data sources listed for use");
   });
 
@@ -656,7 +656,15 @@ describe("Portfolio reports", () => {
     expect(shown(container)).toEqual(["acorn.example", "meadow.example"]);
     expect(comparisonColumns(container)).toEqual(["people", "revenue", "share", "sources", "work"]);
     expect(row(container, "meadow.example")).toHaveTextContent("2 in progress");
-    expect(row(container, "meadow.example")).toHaveTextContent("3 blocked · 5 done this week");
+    expect(row(container, "meadow.example")).toHaveTextContent(/3 blocked\s*5 done in 7 days/);
     expect(row(container, "acorn.example")).toHaveTextContent("not measured");
+  });
+
+  it("counts finished tasks over the same calendar week as the TV", () => {
+    const done = { now: 3, notDone: 0, lastWeek: 4, lastWeekTotal: 6, lastMonday: 1 };
+    const work = { open: 4, highPriority: null, inProgress: 2, blocked: 0, closedRecent: 5, priorities: null, capturedAt: "2026-08-01T11:00:00Z",
+      weeks: { weekStart: "2026-07-27", daysIn: 6, done } as never };
+    const { container } = renderAssets("/assets", [{ ...ASSETS[0]!, work }, ASSETS[2]!], undefined, true);
+    expect(row(container, "meadow.example")).toHaveTextContent("3 done this week");
   });
 });

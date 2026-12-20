@@ -1,0 +1,52 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { reportAgedNow, translateAlert, type AlertFacts } from "@shared/alert-language";
+
+const facts = (over: Partial<AlertFacts>): AlertFacts => ({
+  ruleId: null, metric: null, message: "", ruleInputs: null, ...over,
+} as AlertFacts);
+
+describe("a failed backup", () => {
+  const ruleInputs = { failedAt: "2026-12-20T04:00:00Z", lastGoodAt: "2026-12-19T12:00:00Z", copy: "The database was copied." };
+
+  it("says what failed and when the last complete backup was, once", () => {
+    const { headline, evidence } = translateAlert(facts({ ruleId: "backup-failed", ruleInputs,
+      message: "Backup failed. Last complete backup 2026-12-19T12:00:00Z. The database was copied." }));
+    expect(headline).toBe("Backup failed — last complete backup Dec\u00a019");
+    expect(evidence.map((item) => [item.source, item.detail])).toEqual([
+      ["Backup failed", ""], ["Last complete backup", ""], ["Copies", "The database was copied"],
+    ]);
+  });
+
+  it("keeps the stored cause, and says when no complete backup is on record", () => {
+    expect(translateAlert(facts({ ruleId: "backup-failed", ruleInputs: { ...ruleInputs, lastGoodAt: null },
+      message: "Cloudflare check returned HTTP 404. No complete backup is recorded." })).headline)
+      .toBe("Cloudflare check returned HTTP 404 — no complete backup in the last 30 days");
+    expect(translateAlert(facts({ ruleId: "backup-failed", ruleInputs: { missedAt: "2026-12-20T04:00:00Z" }, message: "" })).headline)
+      .toContain("Scheduled backup did not finish");
+  });
+});
+
+it.each([
+  ["codebase-duplication", "9.5% of the code is repeated.", "9.5% of the code is repeated"],
+  ["codebase-growth", "The code grew 32% in 32 days (48,097 → 63,717 lines).", "The code grew 32% in 32 days — 48,097 → 63,717 lines"],
+])("titles a %s alert with its sentence, never the measurement's name", (ruleId, message, headline) => {
+  expect(translateAlert(facts({ ruleId, message, metric: "duplication_percent" })).headline).toBe(headline);
+});
+
+describe("a late report's age", () => {
+  const now = Date.parse("2026-12-20T12:30:00Z");
+  const late = facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 49, lastReceivedAt: "2026-12-17T16:00:00Z" } });
+
+  it("is counted to now, whenever the rule last read it", () => {
+    expect(translateAlert(late).headline).toBe("No nightly report in 49h");
+    expect(translateAlert(reportAgedNow(late, now)).headline).toBe("No nightly report in 68h");
+  });
+
+  it("stays as stored without one usable arrival", () => {
+    for (const over of [{ lastReceivedAt: null }, { lastReceivedAt: "2026-12-21T00:00:00Z" }, { state: "missing" }]) {
+      const row = { ...late, ruleInputs: { ...late.ruleInputs, ...over } };
+      expect(reportAgedNow(row, now)).toBe(row);
+    }
+  });
+});

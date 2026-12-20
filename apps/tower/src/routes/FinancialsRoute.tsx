@@ -1,4 +1,4 @@
-import { chartSources, ledgerChartSource, totalSources } from "@/lib/money-chart";
+import { chartSources, drawnSources, ledgerChartSource, totalSources, type SizedSource } from "@/lib/money-chart";
 import { costSourceLabel } from "@/routes/financials/cost-comparison";
 import { moneyCurrency } from "@noticeos/contract/money";
 import { ChevronRight, LoaderCircle } from "lucide-react";
@@ -398,28 +398,33 @@ function monthly(
 
 function monthlySourceSeries(months: readonly FinancialMonth[], currency: string | null, recurringCosts: FinancialsPayload["recurringCosts"]): HeroSeries[] {
   if (currency === null) return [];
-  const sources = months.map(month => {
-    const readings = new Map<string, { source: ReturnType<typeof ledgerChartSource>; amount: number }>();
+  const readingsByMonth = months.map(month => {
+    const readings = new Map<string, Omit<SizedSource, "size"> & { amount: number }>();
     const lines = month.sourceLines;
     if (lines?.length) {
       for (const line of lines) {
         if (line.currency !== currency) continue;
         const source = ledgerChartSource(line, line.kind === "cost" ? costSourceLabel(line.source, recurringCosts) : null);
         const amount = line.kind === "cost" ? -line.amount : line.amount;
-        readings.set(source.id, { source, amount: (readings.get(source.id)?.amount ?? 0) + amount });
+        readings.set(source.id, { source, kind: line.kind, amount: (readings.get(source.id)?.amount ?? 0) + amount });
       }
     } else {
-      readings.set(totalSources.revenue.id, { source: totalSources.revenue, amount: month.total.revenue ?? 0 });
-      readings.set(totalSources.cost.id, { source: totalSources.cost, amount: -(month.total.cost ?? 0) });
+      readings.set(totalSources.revenue.id, { source: totalSources.revenue, kind: "revenue", amount: month.total.revenue ?? 0 });
+      readings.set(totalSources.cost.id, { source: totalSources.cost, kind: "cost", amount: -(month.total.cost ?? 0) });
     }
     return readings;
   });
-  return chartSources(sources.flatMap(readings => [...readings.values()].map(line => line.source)))
+  const sized = new Map<string, SizedSource>();
+  for (const { source, kind, amount } of readingsByMonth.flatMap(readings => [...readings.values()])) {
+    sized.set(source.id, { source, kind, size: (sized.get(source.id)?.size ?? 0) + Math.abs(amount) });
+  }
+  const drawn = drawnSources([...sized.values()]);
+  return chartSources([...drawn.values()])
     .map(source => ({
       id: source.id, name: source.name, colorClass: source.tone,
       points: months.flatMap((month, i) => {
-        const reading = sources[i]?.get(source.id);
-        return reading ? [{ t: month.period, v: reading.amount }] : [];
+        const amounts = [...readingsByMonth[i]!.values()].filter(reading => drawn.get(reading.source.id)!.id === source.id).map(reading => reading.amount);
+        return amounts.length ? [{ t: month.period, v: amounts.reduce((sum, amount) => sum + amount, 0) }] : [];
       }),
     }));
 }
@@ -533,6 +538,7 @@ function Ledger({ data }: { data: FinancialsPayload }) {
           period={data.period}
           openPeriod={openPeriod}
           sites={sites}
+          estimates={Boolean(equation.breakdown?.estimated.revenue || equation.breakdown?.estimated.cost)}
         />
         <SectionPair>
           {data.revenueLines && data.revenueLines.length > 0 ? (
