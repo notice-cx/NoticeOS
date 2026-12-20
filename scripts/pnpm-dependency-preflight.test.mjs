@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { containerEnvironment } from '../deploy/compose/entrypoint.mjs';
 import { runCommand } from './run-command.mjs';
 import { towerDependenciesReady } from './runner/tower-launch.mjs';
 
@@ -29,7 +30,8 @@ function fingerprint(directory) {
   return entries;
 }
 
-test('pinned pnpm refuses stale dependencies without installing or running an action; explicit frozen setup restores execution', { timeout: 60_000 }, async t => {
+/** The pinned pnpm, an empty workspace folder and an environment that keeps pnpm offline and out of this machine's home. */
+async function pinnedPnpm(t) {
   // pnpm exposes its actual executable to package scripts. A direct node test
   // must supply one explicitly; never invoke a tool-manager shim that might
   // install itself in an empty HOME.
@@ -41,8 +43,7 @@ test('pinned pnpm refuses stale dependencies without installing or running an ac
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-dependency-preflight-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const project = path.join(directory, 'workspace');
-  const library = path.join(project, 'packages', 'fixture-library');
-  for (const folder of [library, path.join(directory, 'home'), path.join(directory, 'config'), path.join(directory, 'cache'), path.join(directory, 'tmp')]) fs.mkdirSync(folder, { recursive: true });
+  for (const folder of [project, path.join(directory, 'home'), path.join(directory, 'config'), path.join(directory, 'cache'), path.join(directory, 'tmp')]) fs.mkdirSync(folder, { recursive: true });
   const env = {
     PATH: `${path.dirname(process.execPath)}${path.delimiter}${path.dirname(executable)}${path.delimiter}/usr/bin${path.delimiter}/bin`,
     HOME: path.join(directory, 'home'), XDG_CONFIG_HOME: path.join(directory, 'config'),
@@ -51,14 +52,28 @@ test('pinned pnpm refuses stale dependencies without installing or running an ac
     // offline by disabling only package-manager acquisition, not dep checks.
     CI: '1', NO_COLOR: '1', PNPM_CONFIG_PM_ON_FAIL: 'ignore',
   };
-  const invoke = args => runCommand(executable, args, { cwd: project, env, timeoutMs: 25_000 });
+  const invoke = (args, own = env) => runCommand(executable, args, { cwd: project, env: own, timeoutMs: 25_000 });
   const version = await invoke(['--version']);
   assert.equal(version.code, 0, version.stderr);
   assert.equal(version.stdout.trim(), pinnedVersion);
+  const ready = (own = env) => towerDependenciesReady({ root: project, env: own, run: (_command, args, options) => runCommand(executable, args, options) });
+  return { packageManager, directory, project, env, invoke, ready };
+}
+
+/** One of the checkout's own pnpm settings, as its workspace file writes it. */
+function workspaceSetting(name) {
+  const line = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8').match(new RegExp(`^${name}: \\S+$`, 'mu'))?.[0];
+  assert.ok(line, name);
+  return line;
+}
+
+test('pinned pnpm refuses stale dependencies without installing or running an action; explicit frozen setup restores execution', { timeout: 60_000 }, async t => {
+  const { packageManager, directory, project, invoke, ready: runnerPreflight } = await pinnedPnpm(t);
+  const library = path.join(project, 'packages', 'fixture-library');
+  fs.mkdirSync(library, { recursive: true });
   // Keep the real refusal setting. This fixture installs only its local library.
-  const workspace = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
-  const policy = workspace.match(/^verifyDepsBeforeRun: error$/mu)?.[0];
-  assert.ok(policy);
+  const policy = workspaceSetting('verifyDepsBeforeRun');
+  assert.equal(policy, 'verifyDepsBeforeRun: error');
   fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), `packages:\n  - 'packages/*'\n${policy}\n`);
   fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({
     name: 'maintenance-fixture', private: true, packageManager,
@@ -80,7 +95,6 @@ test('pinned pnpm refuses stale dependencies without installing or running an ac
   // state stale while its workspace:* lockfile remains valid for frozen setup.
   fs.writeFileSync(libraryFile, JSON.stringify({ name: 'fixture-library', version: '2.0.0' }));
   const before = fingerprint(project);
-  const runnerPreflight = () => towerDependenciesReady({ root: project, env, run: (_command, args, options) => runCommand(executable, args, options) });
   assert.equal(await runnerPreflight(), false, 'direct runtime launch retains the real pnpm stale-dependency interlock');
   assert.deepEqual(fingerprint(project), before);
   for (const args of [['run', 'maintenance-fixture'], ['exec', 'node', 'markers.mjs', 'action']]) {
@@ -100,4 +114,28 @@ test('pinned pnpm refuses stale dependencies without installing or running an ac
   assert.equal(ready.code, 0, `${ready.stdout}\n${ready.stderr}`);
   assert.equal(fs.readFileSync(path.join(project, 'action.marker'), 'utf8'), 'ran\n');
   assert.equal(fs.readFileSync(path.join(project, 'node_modules', 'preserved.marker'), 'utf8'), 'existing dependency state');
+});
+
+test('the packages an image installs pass the start-up check with the environment the container gives the app', { timeout: 60_000 }, async t => {
+  const { packageManager, directory, project, env, invoke, ready } = await pinnedPnpm(t);
+  // The image's install settings, and the checkout's own, as each file has them.
+  const dockerfile = fs.readFileSync(path.join(root, 'deploy/compose/Dockerfile'), 'utf8');
+  const image = Object.fromEntries([...dockerfile.matchAll(/^ENV (PNPM_CONFIG_[A-Z_]+)=(\S+)$/gmu)].map(([, name, value]) => [name, value]));
+  fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), `${workspaceSetting('virtualStoreType')}\n${workspaceSetting('verifyDepsBeforeRun')}\n`);
+  fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'image-fixture', private: true, packageManager }));
+  const installed = await invoke(['install', '--offline', '--store-dir', path.join(directory, 'store')], { ...env, ...image });
+  assert.equal(installed.code, 0, `${installed.stdout}\n${installed.stderr}`);
+
+  const prepared = { lstatSync: file => ({ isDirectory: () => !file.endsWith('.json'), isFile: () => file.endsWith('.json'), isSymbolicLink: () => false, mode: 0o600, size: 200 }),
+    readFileSync: () => JSON.stringify({ DATABASE_URL: 'postgresql://noticeos_app:synthetic@postgres:5432/noticeos', CREDENTIALS_KEY: 'synthetic', OPERATOR_TOKEN: 'synthetic' }) };
+  // Only the fixture's own folders differ from what the app runs with.
+  const { PATH, HOME, TMPDIR, ...offline } = env;
+  for (const mode of ['prepared', 'development']) {
+    const given = containerEnvironment({ ...image, PATH, NOTICEOS_CONTAINER_MODE: mode }, { fs: prepared, checkDependencies: () => {} });
+    const container = { ...given, ...offline, HOME, TMPDIR };
+    assert.equal(await ready(container), true, mode);
+    // The check is real: without the image's settings the same install is refused.
+    const bare = Object.fromEntries(Object.entries(container).filter(([name]) => !(name in image)));
+    assert.equal(await ready(bare), false, mode);
+  }
 });

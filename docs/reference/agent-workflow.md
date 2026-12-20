@@ -132,10 +132,16 @@ The `build` job is the required verdict in both
 `lane`s. It fails when a job the scope needed did not pass. Changes to the
 image release workflow or its scripts and the nightly run also test publication
 of two synthetic platform images to a temporary local registry.
+Changes to how the app image installs or starts (`deploy/compose/`, the
+workspace file, the lockfile, the runner's start) and the nightly run also
+build the image and start a new installation from it with
+`scripts/ci-start-release-image.sh`.
 The `docs` workflow builds the asset whenever `docs/` changes and a
 push to `main` publishes it. Once CI passes on a push to `main`, the
-`Release image` workflow publishes that commit as the app image `os:setup` and
-`os:update` fetch (`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).
+`Release image` workflow builds that commit's app image, starts a new
+installation from it on each platform with the same script, and publishes it
+only if every service becomes healthy. `os:setup` and `os:update` fetch it
+(`RELEASE_REPOSITORY` in `scripts/published-image.mjs`).
 
 The full gates run in CI; they are not a mandatory local pre-merge run. Locally,
 test the changed logic and the affected critical paths with the smallest

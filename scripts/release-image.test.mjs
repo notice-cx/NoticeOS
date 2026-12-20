@@ -63,7 +63,8 @@ test('the release workflow publishes to the repository the commands pull from, o
   assert.match(workflow, /RELEASE_REPOSITORY/u);
   assert.match(workflow, /workflows: \[CI\]/u);
   assert.match(workflow, /conclusion == 'success'/u);
-  assert.match(workflow, /--build-only/u);
+  const order = ['--build-only', 'ci-start-release-image.sh "noticeos-local:$COMMIT"', 'ci-release-image.sh platform'].map(step => workflow.indexOf(step));
+  assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], 'each built image starts before it is pushed');
   for (const platform of ['linux/amd64', 'linux/arm64']) assert.ok(workflow.includes(platform), platform);
   assert.match(workflow, /actions\/attest-build-provenance@/u);
 });
