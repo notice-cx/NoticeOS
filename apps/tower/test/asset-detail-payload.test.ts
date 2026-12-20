@@ -1186,6 +1186,115 @@ describe("buildAssetDetailPayload", () => {
     expect(malformed.executive?.items[0]?.key).toBe("opportunity");
   });
 
+  describe("page faults joined to the saved analysis", () => {
+    const mover = (page: string, impressions = 2800) => ({
+      page,
+      path: new URL(page).pathname,
+      currentClicks: 20,
+      previousClicks: 20,
+      clickDelta: 0,
+      clickDeltaPercent: 0,
+      currentImpressions: impressions,
+      previousImpressions: impressions,
+      impressionDelta: 0,
+      impressionDeltaPercent: 0,
+      currentPosition: 5,
+      previousPosition: 5,
+      positionImprovement: 0,
+      currentCtr: 0.05,
+      previousCtr: 0.05,
+      leadingQuery: null,
+    });
+    const searchPages = (extra: Record<string, unknown> = {}) => ({
+      provider: "google",
+      currentStart: "2026-06-29",
+      currentEnd: "2026-07-05",
+      previousStart: "2026-06-22",
+      previousEnd: "2026-06-28",
+      daysPerWindow: 7,
+      pages: [mover("https://www.meadow.example/guides/")],
+      evidence: [],
+      source: "gsc/page",
+      caveat: "Search Console page exports are top rows.",
+      ...extra,
+    });
+    const readPage = (url: string, faults: string[], extra: Record<string, unknown> = {}) => ({
+      url, http_status: 200, read: true, faults, ...extra,
+    });
+    const check = (day: string, pages: unknown[], value = pages.length) =>
+      insertHygieneReading(ctx.call, {
+        asset: "meadow.example", check: "page-structure", day, status: value > 0 ? "ok" : "unreachable", value, detail: { pages },
+      });
+    const faults = async () => (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!.pageFaults;
+
+    it("gives each faulty page its own evidence, whichever list holds it", async () => {
+      await insertSnapshot(ctx, "snapshot-faults", {
+        ...executiveSnapshot(),
+        searchPages: searchPages({
+          otherPages: {
+            pages: [
+              { page: "https://meadow.example/quiet", currentImpressions: 90, previousImpressions: 90, comparison: mover("https://meadow.example/quiet", 90) },
+              { page: "https://meadow.example/new", currentImpressions: 400, previousImpressions: 0, comparison: null },
+            ],
+            mostImpressionsLeftOut: null,
+          },
+        }),
+      });
+      await check("2026-07-04", [
+        // The check reads the serving host; Search Console indexed `www.` with
+        // a trailing slash. They are one page.
+        readPage("https://meadow.example/guides", ["no-title"], { sessions_28d: 1240 }),
+        readPage("https://meadow.example/quiet", ["no-h1"]),
+        readPage("https://meadow.example/new", ["no-title"]),
+        readPage("https://meadow.example/unseen", ["multiple-h1", "a-fault-this-build-cannot-name"]),
+        readPage("https://meadow.example/clean", []),
+        { url: "https://meadow.example/down", http_status: 500, read: false },
+      ]);
+
+      const found = (await faults())!;
+      expect(found.observedAt).toBe("2026-07-04T04:00:00.000Z");
+      expect(found.pages.map(({ path, faults, visits28d, search }) => [path, faults, visits28d, search.state])).toEqual([
+        ["/guides", ["no-title"], 1240, "compared"],
+        ["/quiet", ["no-h1"], null, "compared"],
+        ["/new", ["no-title"], null, "one-week"],
+        ["/unseen", ["multiple-h1"], null, "none"],
+      ]);
+      expect(found.pages[0]!.search).toMatchObject({ row: { page: "https://www.meadow.example/guides/" } });
+    });
+
+    it("never turns missing evidence into no impressions", async () => {
+      await check("2026-07-04", [readPage("https://meadow.example/unseen", ["no-title"])]);
+      const search = async (id: string, block: unknown) => {
+        await insertSnapshot(ctx, id, { ...executiveSnapshot(), searchPages: block });
+        return (await faults())!.pages[0]!.search;
+      };
+      // An analysis saved before unranked pages were published.
+      expect(await search("faults-before", searchPages())).toEqual({ state: "unknown" });
+      // No two-week comparison at all.
+      expect(await search("faults-no-pages", null)).toEqual({ state: "unknown" });
+      // A list that states it left pages out bounds them instead.
+      expect(await search("faults-cut", searchPages({ otherPages: { pages: [], mostImpressionsLeftOut: 40 } })))
+        .toEqual({ state: "at-most", impressions: 40 });
+      // A row that cannot be read might have been this page.
+      expect(await search("faults-garbled", searchPages({ otherPages: { pages: [{ page: 7 }], mostImpressionsLeftOut: null } })))
+        .toEqual({ state: "unknown" });
+      expect(await search("faults-garbled-rank", searchPages({
+        pages: [mover("https://meadow.example/guides"), { page: "https://meadow.example/unseen" }],
+        otherPages: { pages: [], mostImpressionsLeftOut: null },
+      }))).toEqual({ state: "unknown" });
+    });
+
+    it("keeps the last check that read a page when a later night could not", async () => {
+      expect(await faults()).toBeNull();
+      await check("2026-07-03", [readPage("https://meadow.example/unseen", ["no-title"])]);
+      await check("2026-07-04", [{ url: "https://meadow.example/unseen", http_status: 500, read: false }], 0);
+      expect((await faults())!.observedAt).toBe("2026-07-03T04:00:00.000Z");
+      // A later clean reading clears it.
+      await check("2026-07-05", [readPage("https://meadow.example/unseen", [])]);
+      expect((await faults())!.pages).toEqual([]);
+    });
+  });
+
   it("accepts a snapshot written before the tracked panel and reads it as unknown", async () => {
     // DATAFORSEO_SNAPSHOT carries neither panel field. It must parse, and it
     // must arrive as an empty device list, the shape the rules downstream
@@ -3360,7 +3469,7 @@ describe("buildAssetDetailPayload — the PostHog product block", () => {
 const SECTION_FIELD_SPEC: Record<string, string[]> = {
   journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
   performance: ["performance"],
-  executive: ["executive", "recommendationEvidence"],
+  executive: ["executive", "recommendationEvidence", "pageFaults"],
   metrics: ["metrics", "productEvidence", "productGoal"],
   counters: ["counters"],
   ledger: ["ledger"],
