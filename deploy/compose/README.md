@@ -330,6 +330,9 @@ enrolled `workspaceId`, its `asset` ID and the exact approved HTTPS `urls`
 from its saved settings. One entry can cover a nightly report and site counter
 feed using the same asset bearer. The preflight checks that the existing
 `ASSET_TOKENS` map has a bearer for that asset. Keep the bearer in that map.
+A workspace owner or operator can change a site's **Metrics endpoint** in its
+Settings only to an address listed for that site; any other address is refused
+with **This server may not read that address**.
 
 From a checkout, run `pnpm os:customer-check` to check the prepared config, workspace, identity login, schedule grant, network and compiled app before the switch. The current installation launcher exposes the same check as `noticeos customer-check`. The check runs inside the app container. With mounted source, it builds the checkout in a temporary directory and removes that directory after verification.
 

@@ -126,7 +126,9 @@ export function customerCollectionPolicy(value) {
 export function customerConnections(policy, host) {
     const collect = [...policy.collectorProviders, ...(policy.googleDaily ? ['google'] : []),
         ...(policy.googleDaily && policy.extendedArchives ? ['ga4'] : [])];
-    return { collect, webhooks: policy.revenueNotices, connect: [...new Set([...collect,
+    return { collect, webhooks: policy.revenueNotices,
+        // The site's bearer token stays with the scheduled reader.
+        reports: policy.sitePulls.map(({ workspaceId, asset, urls }) => ({ workspaceId, asset, urls })), connect: [...new Set([...collect,
                 ...(host.googleSignIn ? ['google', 'adsense'] : []), ...(policy.paidDataForSeo.length ? ['dataforseo'] : []),
                 ...(host.cloudflareD1 ? ['cloudflare'] : [])])] };
 }

@@ -45,7 +45,24 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
       await admin.query("INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status) VALUES($1,'example.test',$2,'live'),($1,'target.test','Target','live')", [id, label]);
       await admin.query("INSERT INTO noticeos.annotations(workspace_id,asset_id,at,kind,note) VALUES($1,'example.test',now(),'deploy','historical unknown')", [id]);
     }
-    assert.deepEqual(applyMigrations(owner).applied, migrationsFrom('0011_'));
+    // A database before 0041 refuses the event; after it, every event of an
+    // app release from before 0041 is still accepted beside the new one.
+    const earlier = path.join(root, 'earlier-migrations'); mkdirSync(earlier);
+    for (const name of readdirSync(path.join(REPO_ROOT, 'db/postgres/migrations')).filter(name => name < '0041_')) {
+      copyFileSync(path.join(REPO_ROOT, 'db/postgres/migrations', name), path.join(earlier, name));
+    }
+    applyMigrations(owner, { dir: earlier });
+    const record = event => admin.query(`INSERT INTO noticeos.workspace_mutation_audit(workspace_id,actor_kind,event,asset_id,subject)
+      VALUES($1,'unknown',$2,'target.test','{}')`, [b, event]);
+    const earlierEvents = ['asset.create', 'asset.column', 'asset.move', 'decision.set', 'decision.clear', 'annotation.create',
+      'flag.acknowledge', 'flag.resolve', 'flag.snooze', 'flag.unsnooze', 'flag.tune'];
+    await assert.rejects(record('watch.create'), { code: '23514' });
+    await record('asset.create');
+    assert.deepEqual(applyMigrations(owner).applied, migrationsFrom('0041_'));
+    assert.equal((await admin.query('SELECT count(*)::int AS n FROM noticeos.workspace_mutation_audit')).rows[0].n, 1);
+    for (const event of ['watch.create', ...earlierEvents]) await record(event);
+    for (const event of ['watch.delete', 'threshold.set', '']) await assert.rejects(record(event), { code: '23514' });
+    await admin.query("SET session_replication_role = replica; DELETE FROM noticeos.workspace_mutation_audit; SET session_replication_role = origin");
     assert.equal((await admin.query('SELECT count(*)::int AS n FROM noticeos.workspace_mutation_audit')).rows[0].n, 0);
     const appUrl = owner.applicationLogin().url();
     const runtimeRole = async role => {
@@ -174,12 +191,19 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
         assert.equal((await send(person, 'clear', { asset: 'example.test', kind: 'finding', key: 'same-key' })).status, 200);
         await admin.query("INSERT INTO noticeos.flags(workspace_id,asset_id,fired_at,severity,kind,metric,message,rule_id,rule_inputs) VALUES($1,'example.test',now(),'warn','anomaly','pageviews','Generated flag','poisson-drop','{}')", [person.workspace]);
         assert.equal((await send(person, 'flag', { id: 1, action: 'acknowledge' })).status, 200);
+        const watch = { asset: 'example.test', ref_kind: 'manual', ref: 'generated-reference', metric_integration: 'gsc', metric: 'clicks',
+          baseline_start: '2026-01-01', baseline_end: '2026-01-14', check_offsets: [14], note: 'Generated private note' };
+        const opened = await send(person, 'watch', watch);
+        assert.equal(opened.status, 200); assert.equal(opened.value.created, true);
+        assert.equal((await send(person, 'watch', watch)).value.created, false);
         const rows = await auditRows(person.workspace);
+        const checks = rows.filter(row => row.event === 'watch.create');
+        assert.deepEqual(checks.map(row => JSON.parse(row.subject)), [{ windowId: opened.value.watchWindow.id, integration: 'gsc', metric: 'clicks' }]);
         for (const row of rows.filter(row => row.actor_kind === 'person')) {
           assert.equal(row.actor_person_id, person.person); assert.equal(row.actor_session_id, person.session);
           assert.ok(!row.subject.includes('Generated private') && !row.subject.includes('generated-reference'));
         }
-        for (const event of ['asset.create', 'asset.column', 'asset.move', 'annotation.create', 'decision.set', 'decision.clear', 'flag.acknowledge']) {
+        for (const event of ['asset.create', 'asset.column', 'asset.move', 'annotation.create', 'decision.set', 'decision.clear', 'watch.create', 'flag.acknowledge']) {
           assert.ok(rows.some(row => row.event === event), event);
         }
       }
@@ -219,11 +243,14 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
     await t.test('foreign/current-role/late-revocation refusal prevents both audit and effect', async () => {
       const person = people[0], before = await auditRows(a);
       const input = { asset: 'example.test', column: 'display_name', value: 'Must not land' };
+      const late = { asset: 'example.test', ref_kind: 'manual', ref: 'must-not-land', metric_integration: 'gsc', metric: 'clicks',
+        baseline_start: '2026-01-01', baseline_end: '2026-01-14', check_offsets: [14] };
       assert.equal((await send(person, 'column', input, { origin: 'https://foreign.example.test' })).status, 403);
       assert.equal((await send(person, 'column', input, { [WORKSPACE_SELECTION_HEADER]: b })).status, 403);
       assert.equal((await send(person, 'column', input, { [WORKSPACE_SESSION_HEADER]: randomUUID() })).status, 403);
       await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE user_id=$1", [person.person]);
       assert.equal((await send(person, 'column', input)).status, 403);
+      assert.equal((await send(person, 'watch', late)).status, 403);
       await enginePool.query("UPDATE noticeos_identity.auth_member SET role='operator' WHERE user_id=$1", [person.person]);
       beforeEffect = () => enginePool.query('DELETE FROM noticeos_identity.auth_member WHERE user_id=$1', [person.person]);
       assert.equal((await send(person, 'column', input)).status, 403); beforeEffect = undefined;

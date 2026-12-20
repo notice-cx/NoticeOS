@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { connectCredential } from '../src/credential-connect.js';
 import { probeCredential } from '../src/credential-probes.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
-import { hostAllows, webhookAddresses } from '../src/host-approvals.js';
+import { applyConfigOps } from '../src/config-store.js';
+import { hostAllows, savesUnapprovedReport, webhookAddresses } from '../src/host-approvals.js';
 import { syncMediavine } from '../src/mediavine.js';
 import { discoverSites } from '../src/site-discovery.js';
 import { credentialVerdict, forgetCredentials, reset } from './helpers.js';
@@ -16,7 +17,7 @@ const WEBHOOK = 'https://discord.com/api/webhooks/123456789012345678/fixture-cha
 const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({}));
 const server = (connections?: object) => ({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted',
   ...(connections ? { NOTICEOS_CUSTOMER_CONNECTIONS: JSON.stringify(connections) } : {}) }) as unknown as typeof env;
-const approved = { connect: ['stripe'], collect: ['stripe'], webhooks: [] };
+const approved = { connect: ['stripe'], collect: ['stripe'], webhooks: [], reports: [] };
 
 beforeEach(async () => { await reset(); fetchImpl.mockClear(); });
 afterEach(async () => { await forgetCredentials(); });
@@ -53,4 +54,31 @@ it('sends a test message only to a channel the server approved for this workspac
   expect((await webhookAddresses(here))!(WEBHOOK)).toBe(true);
   expect((await webhookAddresses(here))!(WEBHOOK.replace('123456789012345678', '999'))).toBe(false);
   expect((await webhookAddresses(elsewhere))!(WEBHOOK)).toBe(false);
+});
+
+it('refuses to save a nightly report address the server did not approve for that site', async () => {
+  const workspaceId = await env.STORE.workspaceId();
+  const here = server({ ...approved, reports: [{ workspaceId, asset: 'meadow.example', urls: ['https://meadow.example/metrics'] }] });
+  const elsewhere = server({ ...approved, reports: [{ workspaceId: '00000000-0000-4000-8000-000000000009', asset: 'meadow.example', urls: ['https://meadow.example/metrics'] }] });
+  const add = (asset: string, url: string) => [{ kind: 'file-json-insert', file: 'config/pull.json', pointer: '/-', value: { asset, url, format: 'prometheus', enabled: true } }];
+  const move = (url: string) => [{ kind: 'file-json-set', file: 'config/pull.json', pointer: '/0/url', value: url }];
+  const seeded = await applyConfigOps(env, { slug: 'fixture-pull', actor: 'fixture', ops: ['meadow', 'lantern'].map(name => ({
+    kind: 'file-json-insert' as const, file: 'config/pull.json', pointer: '/-',
+    value: { asset: name + '.example', url: 'https://' + name + '.example/metrics', format: 'prometheus', enabled: true } })) });
+  expect(seeded.ok, JSON.stringify(seeded)).toBe(true);
+  const moveSecond = (url: string) => [{ kind: 'file-json-set', file: 'config/pull.json', pointer: '/1/url', value: url }];
+  expect(await savesUnapprovedReport(here, add('meadow.example', 'https://meadow.example/metrics'))).toBe(false);
+  expect(await savesUnapprovedReport(here, move('https://meadow.example/metrics'))).toBe(false);
+  expect(await savesUnapprovedReport(here, add('meadow.example', 'https://meadow.example/other'))).toBe(true);
+  expect(await savesUnapprovedReport(here, add('lantern.example', 'https://meadow.example/metrics')), 'approved for another site').toBe(true);
+  expect(await savesUnapprovedReport(here, move('https://unknown.example/metrics'))).toBe(true);
+  expect(await savesUnapprovedReport(here, moveSecond('https://meadow.example/metrics')), 'moved onto another site').toBe(true);
+  expect(await savesUnapprovedReport(elsewhere, add('meadow.example', 'https://meadow.example/metrics')), 'approved for another workspace').toBe(true);
+  // Pausing, removing and unrelated saves name no address.
+  expect(await savesUnapprovedReport(here, [{ kind: 'file-json-set', file: 'config/pull.json', pointer: '/0/enabled', value: false }])).toBe(false);
+  expect(await savesUnapprovedReport(here, [{ kind: 'file-json-delete', file: 'config/pull.json', pointer: '/0' }])).toBe(false);
+  // Without the server's list, and on a standalone computer, any address may be saved.
+  expect(await savesUnapprovedReport(server(), move('https://unknown.example/metrics'))).toBe(false);
+  const standalone = { ...here, NOTICEOS_WORKSPACE_PROFILE: 'standalone' } as unknown as typeof env;
+  expect(await savesUnapprovedReport(standalone, move('https://unknown.example/metrics'))).toBe(false);
 });

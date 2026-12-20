@@ -128,8 +128,8 @@ resending. Membership responses never replace session cookies.
 
 | Authority | Allowed scope |
 | --- | --- |
-| Owner | Ordinary workspace operation plus membership and role administration. Cannot give away the last owner or administer another workspace. |
-| Operator | Workspace evidence, assets, integrations, tasks, settings and ordinary workflow operation; no membership administration. |
+| Owner | Ordinary workspace operation, measurement settings, plus membership and role administration. Cannot give away the last owner or administer another workspace. |
+| Operator | Workspace evidence, assets, integrations, tasks, settings, measurement settings and ordinary workflow operation; no membership administration. |
 | Viewer | Approved evidence, charts, task details and sanitized settings/provider summaries; no mutation, secret access or external execution. |
 | Demo reader | An anonymous reader bound by the server to the configured demo workspace and the narrower public-demo policy below. |
 | Workspace service principal | Explicit named actions for a particular job or integration; no implicit owner role. |
@@ -137,8 +137,15 @@ resending. Membership responses never replace session cookies.
 
 Roles map to named actions at one authorization boundary; handlers do not
 independently reinterpret role strings. Protected operations in
-[AGENTS.md](../AGENTS.md) remain operator-directed. A role, workflow or service
-credential cannot promote auth, billing, migrations, consent, measurement
+[AGENTS.md](../AGENTS.md) remain operator-directed. Measurement settings
+(`measurement.write`) are alert thresholds, watch windows, the monthly data
+budget, conversion events and journeys, PostHog funnels and a new site's first
+data sources. A signed-in owner or operator may save them by hand in a hosted
+workspace; viewers, agents, scheduled jobs, service principals and the demo
+may not. Each save records the person
+and time: settings in `config_changes`, watch windows in
+`workspace_mutation_audit` (`watch.create`, migration 0041). A role, workflow or
+service credential cannot promote auth, billing, migrations, consent, measurement
 controls or other forbidden operations into agent autonomy. No billing,
 custom-role editor or public customer signup is implied by this contract.
 

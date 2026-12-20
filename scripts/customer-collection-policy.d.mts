@@ -70,11 +70,17 @@ export declare function approvedCalendar(calendars: readonly CustomerCalendars[]
 export declare function customerCollectionPolicy(value: unknown): CustomerCollectionPolicy;
 /** What a person's own press may reach from the server: the providers it may
  * check a connection with or collect from, and the webhooks it may test. The
- * paid DataForSEO reports run only on their own schedule. */
+ * paid DataForSEO reports run only on their own schedule. `reports` are the
+ * addresses a site's nightly report may be saved to come from. */
 export interface CustomerConnections {
     connect: string[];
     collect: string[];
     webhooks: CustomerRevenueNotices[];
+    reports: {
+        workspaceId: string;
+        asset: string;
+        urls: string[];
+    }[];
 }
 export declare function customerConnections(policy: CustomerCollectionPolicy, host: {
     googleSignIn: boolean;

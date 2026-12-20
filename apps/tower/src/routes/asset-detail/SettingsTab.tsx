@@ -71,7 +71,7 @@ import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { CardTotalsCard, FetchEndpointEditor } from "@/routes/asset-detail/CollectionSetup";
 import { ArchiveCard } from "@/routes/asset-detail/AssetRetirement";
 import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
-import { NightlyReportScope } from "@/routes/asset-detail/NightlyReportSwitch";
+import { NightlyReportScope, declaresNoReport } from "@/routes/asset-detail/NightlyReportSwitch";
 import { WhereItShowsCard } from "@/routes/asset-detail/WhereItShows";
 import { SiteIconsSection } from "@/routes/asset-detail/SiteIcons";
 import { SiteReportSetup } from "./SiteReportSetup";
@@ -158,9 +158,10 @@ export function AssetSettingsPanel({
       {/* The System is no site of the list: it has no place and no switches. */}
       {asset.isOs ? null : <WhereItShowsCard assetId={asset.id} />}
       <AutomationCard asset={asset} />
-      {runtime.owner.mode === 'hosted'
-        ? <SiteReportSetup key={runtime.ownerKey + '/' + asset.id} asset={asset.id} />
-        : <DataCollectionCard wiring={wiring} asset={asset} nowMs={nowMs} />}
+      <DataCollectionCard wiring={wiring} asset={asset} nowMs={nowMs} />
+      {/* A customer workspace issues its own token to a site that sends. */}
+      {runtime.owner.mode === 'hosted' && wiring.mode !== 'pull' && !declaresNoReport(asset, wiring)
+        ? <SiteReportSetup key={runtime.ownerKey + '/' + asset.id} asset={asset.id} /> : null}
       <CardTotalsCard asset={asset.id} stored={data.countersConfig} />
       <AlertRulesCard rules={rules} />
       <PanelSettings

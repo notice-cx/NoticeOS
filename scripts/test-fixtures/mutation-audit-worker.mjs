@@ -6,11 +6,12 @@ import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from '../brows
 import { createWorkspaceAdmission } from '../workspace-admission.mjs';
 import { createAsset, writeAssetColumn, moveAsset } from '../../workers/ingest/src/asset-state.ts';
 import { writeAnnotation } from '../../workers/ingest/src/annotations.ts';
+import { writeWatchWindow } from '../../workers/ingest/src/routes/watch-windows.ts';
 import { recordDecision, clearDecision } from '../../apps/tower/worker/decision-actions.ts';
 import { applyFlagAction } from '../../apps/tower/worker/flag-actions.ts';
 
 const actions = Object.freeze({ create: 'assets.write', column: 'assets.write', move: 'assets.write',
-  decision: 'findings.write', clear: 'findings.write', flag: 'findings.write', annotation: 'annotations.write' });
+  decision: 'findings.write', clear: 'findings.write', flag: 'findings.write', annotation: 'annotations.write', watch: 'measurement.write', tune: 'measurement.write' });
 export default {
   async fetch(original, env) {
     let identity, store;
@@ -42,6 +43,8 @@ export default {
             case 'column': result = await writeAssetColumn(runtime, value, now, actor); break;
             case 'move': result = await moveAsset(runtime, value, now, actor); break;
             case 'annotation': result = await writeAnnotation(runtime, value, now, actor); break;
+            case 'watch': result = await writeWatchWindow(runtime, value, now, actor); break;
+            case 'tune': result = await applyFlagAction(store, value.id, 'tune', new Date(now).toISOString(), null, value.tuned, actor); break;
             case 'decision': result = await recordDecision(store, value.asset, value.decision, new Date(now).toISOString(), actor); break;
             case 'clear': result = await clearDecision(store, value.asset, value.kind, value.key, actor); break;
             case 'flag':

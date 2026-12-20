@@ -66,7 +66,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "POST /api/assets/:asset/decisions", { body: { kind: "query", key: "example", status: "ignored" } }),
   served("operator", "DELETE /api/assets/:asset/decisions", { body: { kind: "query", key: "example" } }),
   served("operator", "POST /api/assets/:asset/annotations", { body: { kind: "deploy", at: "2026-09-01T00:00:00Z" } }),
-  missing("POST /api/assets/:asset/watch-windows", "Nobody may open an outcome check in customer mode.", { body: { metric: "clicks" } }),
+  served("operator", "POST /api/assets/:asset/watch-windows", { body: { metric: "clicks" } }),
   read("GET /api/assets/:asset/watch-query-history", { query: "?metric=clicks&query=example" }),
   leftOut("GET /api/assets/:asset/journeys", "Only agents ask this, and in customer mode the get_journeys tool of the agent connection answers them."),
   leftOut("PUT /api/assets/:asset/journeys/:journey", "Only agents save here, and in customer mode no agent may change what is measured.", { body: { journey: { id: "example" } } }),
@@ -187,7 +187,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
   "/api/signal-collect": { coveredBy: "The scheduled report collection." },
   "/api/task-snapshot": { coveredBy: "The task summary read from Ntasks." },
   "/api/watch-readbacks": { coveredBy: "The server's follow-up jobs." },
-  "/api/watch-windows": { missing: "Nobody may open an outcome check in customer mode." },
+  "/api/watch-windows": { coveredBy: "Opening an outcome check from a site's page." },
 };
 
 /** Scheduled jobs of the standalone app that customer mode does not run. Every

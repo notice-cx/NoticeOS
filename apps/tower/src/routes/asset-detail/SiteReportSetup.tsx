@@ -33,7 +33,7 @@ export function SiteReportSetup({ asset }: { asset: string }) {
   </div> : null;
   const controlsDisabled = change.isPending || grant.isError;
 
-  return <Panel id="data-collection" title="Daily reports">
+  return <Panel id="site-report-token" title="Daily reports">
     {grant.isPending ? <p>Reading report setup…</p>
     : grant.data === undefined || accessDenied ? refreshError
     : grant.data === null ? <p>Report intake is unavailable for this workspace.</p>

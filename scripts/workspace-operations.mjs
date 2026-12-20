@@ -6,9 +6,9 @@
  */
 import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, SITE_COVER_PATTERN, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
+import { DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, STRIPE_PRODUCTS_POINTER, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
-import { fieldOf, isRowToken, matchKnob, matchRegister } from './config-registers.mjs';
+import { fieldOf, fieldRefusal, isRowToken, matchKnob, matchRegister, rowRefusal } from './config-registers.mjs';
 import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
 import { MCP_METHODS, parseMcpMessage } from './mcp-protocol.mjs';
 import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
@@ -601,33 +601,23 @@ const ordinaryRegisters = new Set([
     'asset-lane', 'asset-counters', 'asset-pull', 'domain-costs',
     'recurring-costs', 'serp-panel-queries', 'serp-panel-assets', 'signal-panels', 'entities',
 ]);
-// The first cover choice can create the site row or its parent map. Undo
-// may remove only that same single-field shape, never other site settings.
-function coverChange(tokens, op) {
-    if (tokens[0] !== 'sites' || tokens.length > 3)
+// One site's own display row: its type, where it shows, its icons and cover.
+// The first choice may create the row or the map around it, and Undo or
+// removing the site takes that one site out. No save replaces the map or
+// names two sites.
+function siteDisplayOp(tokens, op) {
+    const { register } = matchRegister('config/tower.json', '/sites');
+    if (tokens[0] !== 'sites' || tokens.length > 3 || (tokens.length > 1 && !isRowToken(register, tokens[1])))
         return false;
-    let value = op.kind === 'file-json-delete' ? op.expect : op.value;
+    const value = op.kind === 'file-json-delete' ? op.expect : op.value;
     if (tokens.length === 3) {
-        if (tokens[2] !== 'cover' || op.kind === 'file-json-insert')
-            return false;
-        if (op.kind === 'file-json-set' && value === null)
-            return true;
+        const field = fieldOf(register, tokens[2]);
+        return field !== null && op.kind !== 'file-json-insert' && fieldRefusal(field, value) === null;
     }
-    else {
-        if (op.kind === 'file-json-set')
-            return false;
-        if (tokens.length === 1) {
-            const map = record(value);
-            if (Object.keys(map).length !== 1)
-                return false;
-            value = Object.values(map)[0];
-        }
-        const row = record(value);
-        if (Object.keys(row).length !== 1)
-            return false;
-        value = row.cover;
-    }
-    return typeof value === 'string' && new RegExp(SITE_COVER_PATTERN).test(value);
+    if (op.kind === 'file-json-set')
+        return false;
+    const rows = tokens.length === 1 ? Object.entries(record(value)) : [[tokens[1], value]];
+    return rows.length === 1 && isRowToken(register, rows[0][0]) && rowRefusal(register, rows[0][1]) === null;
 }
 /** Classify semantics only; existing schema/field/concurrency validation stays
  * in config-documents and the writer. New targets never inherit admission.
@@ -681,13 +671,13 @@ function configAction(ops) {
             continue;
         }
         if (op.file === 'config/tower.json') {
-            if (coverChange(tokens, op))
+            if (siteDisplayOp(tokens, op))
                 continue;
             if (tokens.length !== 1 || !['wall', 'countdown', 'view'].includes(tokens[0]))
                 refuse();
             continue;
         }
-        if (op.file === TOWER_CONFIG_FILES.integrations && op.pointer === TEMPO_MPP_POINTER)
+        if (op.file === TOWER_CONFIG_FILES.integrations && [TEMPO_MPP_POINTER, STRIPE_PRODUCTS_POINTER].includes(op.pointer))
             continue;
         const knob = matchKnob(op.file, op.pointer);
         if (knob) {
@@ -718,7 +708,9 @@ function configAction(ops) {
         const [row, field] = match.rest;
         if (!(row === '-' && op.kind === 'file-json-insert') && !isRowToken(match.register, row))
             refuse();
-        if (field !== undefined && !fieldOf(match.register, field))
+        // A metrics endpoint's entry declares no fields; the site's Settings tab
+        // changes these two of it.
+        if (field !== undefined && !(match.key === 'asset-pull' ? ['url', 'enabled'].includes(field) : fieldOf(match.register, field)))
             refuse();
         if (match.key === 'asset-lane' && row === 'posthog' && (field === undefined || field === 'funnels'))
             protectedOp = true;

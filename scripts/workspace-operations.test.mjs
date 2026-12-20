@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { atDeadline, fakeClock } from './test-deadline.mjs';
+import { ADDABLE_DOCUMENTS, CONFIG_KNOBS, CONFIG_REGISTERS } from './config-documents.mjs';
 import { GOOGLE_INTEGRATION_START, googleOAuthRequest, OperationRefused, ingestOperation, towerOperation, providerCollectionInput, liveProviderReadRequest, siteIconsReadInput, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest,
   PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
 
@@ -193,7 +194,8 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
       : receiver === 'moveAsset' ? { to: 'other.test' }
       : receiver === 'createAsset' ? { id: 'example.com', displayName: 'Example' }
       : receiver === 'writeAssetColumn' ? { column: 'status', value: 'live', expect: 'build' }
-      : receiver === 'createAnnotation' ? { kind: 'ship' } : undefined;
+      : receiver === 'createAnnotation' ? { kind: 'ship' }
+      : receiver === 'createWatchWindow' ? { ref_kind: 'manual', metric: 'clicks' } : undefined;
     assert.equal((await ingestOperation(receiver, request(path, method, body))).action, action);
   }
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'acknowledge' }))).action, 'findings.write');
@@ -315,21 +317,103 @@ test('config keeps ordinary clock changes and denies protected or mixed semantic
   }
 });
 
-test('cover choices and undo are limited to a single product and cannot change other display settings', async () => {
-  const file = 'config/tower.json', digest = 'a'.repeat(64);
+test('one site\'s type, switches, icons and cover save, and no save replaces the map or names two sites', async () => {
+  const file = 'config/tower.json', digest = 'a'.repeat(64), icon = 'https://example.com/icon.png';
   const change = op => towerOperation(config([{ file, ...op }]));
-  for (const [pointer, value] of [['/sites', { 'example.com': { cover: digest } }], ['/sites/example.com', { cover: 'pattern' }]]) {
-    assert.equal((await change({ kind: 'file-json-insert', pointer, value })).action, 'settings.write');
-    assert.equal((await change({ kind: 'file-json-delete', pointer, expect: value })).action, 'settings.write');
+  for (const row of [{ cover: digest }, { cover: 'pattern' }, { tv: false }, { list: true }, { work: false }, { assetType: 'website' }, { lightIcon: icon }]) {
+    for (const [pointer, value] of [['/sites', { 'example.com': row }], ['/sites/example.com', row]]) {
+      assert.equal((await change({ kind: 'file-json-insert', pointer, value })).action, 'settings.write', JSON.stringify(row));
+      assert.equal((await change({ kind: 'file-json-delete', pointer, expect: value })).action, 'settings.write', JSON.stringify(row));
+    }
+    const [[field, value]] = Object.entries(row), pointer = `/sites/example.com/${field}`;
+    assert.equal((await change({ kind: 'file-json-set', pointer, expectAbsent: true, value })).action, 'settings.write', field);
+    assert.equal((await change({ kind: 'file-json-delete', pointer, expect: value })).action, 'settings.write', field);
   }
   const pointer = '/sites/example.com/cover';
-  assert.equal((await change({ kind: 'file-json-set', pointer, expectAbsent: true, value: digest })).action, 'settings.write');
   assert.equal((await change(set(file, pointer, null, digest))).action, 'settings.write');
   assert.equal((await ingestOperation('applyConfigOps', config([set(file, pointer, digest, 'pattern')]))).action, 'settings.write');
-  assert.equal((await change({ kind: 'file-json-delete', pointer, expect: digest })).action, 'settings.write');
-  await assert.rejects(change(set(file, pointer, 'https://example.com/logo.png', 'pattern')), OperationRefused);
-  await assert.rejects(change({ kind: 'file-json-delete', pointer: '/sites/example.com', expect: { cover: digest, tv: true } }), OperationRefused);
-  await assert.rejects(change({ kind: 'file-json-insert', pointer: '/sites', value: { 'example.com': { cover: digest }, 'b.example.com': {} } }), OperationRefused);
+  assert.equal((await change(set(file, '/sites/example.com/tv', false, true))).action, 'settings.write');
+  // Removing a site takes its whole row out.
+  assert.equal((await change({ kind: 'file-json-delete', pointer: '/sites/example.com', expect: { cover: digest, tv: true } })).action, 'settings.write');
+  for (const refused of [
+    set(file, pointer, 'https://example.com/logo.png', 'pattern'),
+    set(file, '/sites/example.com/tv', 'yes', true),
+    set(file, '/sites/example.com/owner', true, false),
+    set(file, '/sites/example.com', { tv: true }, { tv: false }),
+    set(file, '/sites', { 'example.com': { tv: true } }, {}),
+    { kind: 'file-json-insert', pointer: '/sites/example.com', value: { tv: true, owner: 'example' } },
+    { kind: 'file-json-insert', pointer: '/sites', value: { 'example.com': { cover: digest }, 'b.example.com': {} } },
+    { kind: 'file-json-delete', pointer: '/sites', expect: { 'example.com': { cover: digest }, 'b.example.com': {} } },
+  ]) await assert.rejects(change(refused), OperationRefused, JSON.stringify(refused));
+});
+
+test('the nightly report switch, the daily revenue message and the briefing\'s sites are ordinary settings', async () => {
+  const file = 'config/constants.json';
+  const classify = async op => (await towerOperation(config([op]))).action;
+  for (const op of [
+    set(file, '/no_nightly_report', ['example.com'], []),
+    { kind: 'file-json-set', file, pointer: '/no_nightly_report', expectAbsent: true, value: ['example.com'] },
+    { kind: 'file-json-delete', file, pointer: '/no_nightly_report', expect: ['example.com'] },
+    set(file, '/discord_mediavine_revenue', true, false),
+    set(file, '/portfolio_brief/asset_ids', ['example.com'], null),
+    set('config/pull.json', '/0/enabled', false, true),
+    set('config/pull.json', '/0/url', 'https://example.com/report', 'https://example.com/old'),
+  ]) assert.equal(await classify(op), 'settings.write', JSON.stringify(op));
+  for (const op of [
+    set(file, '/no_nightly_report', 'example.com', []),
+    set(file, '/no_nightly_report/0', 'example.com', 'b.example.com'),
+    set(file, '/discord_mediavine_revenue', 'yes', false),
+    set(file, '/portfolio_brief/asset_ids/0', 'example.com', 'b.example.com'),
+    set(file, '/portfolio_brief/model', 'example', null),
+  ]) await assert.rejects(classify(op), OperationRefused, JSON.stringify(op));
+});
+
+// Every setting the app can save, by its declared name, and who may save it in
+// customer mode. A setting the app gains fails this test until it has a row.
+test('every declared setting says what saving it needs in customer mode', async () => {
+  const add = (file, pointer, value) => ({ kind: 'file-json-insert', file, pointer, value });
+  const lane = { status: 'needs-setup', since: '2026-10-01' };
+  const integrations = 'config/integrations.json', events = 'config/value-events.json', dimensions = 'config/ga4-custom-dimensions.json';
+  const settings = {
+    'asset-integrations': ['measurement.write', add(integrations, '/assets/example.com', { ga4: lane })],
+    'asset-lane': ['settings.write', add(integrations, '/assets/example.com/ga4', lane)],
+    'asset-counters': ['settings.write', add('config/counters.json', '/assets/example.com', { cards: [{ metric: 'users', label: 'Users' }] })],
+    'asset-pull': ['settings.write', add('config/pull.json', '/-', { asset: 'example.com', url: 'https://example.com/report', enabled: true, format: 'envelope' })],
+    'domain-costs': ['settings.write', add('config/domain-costs.json', '/domains/-', { domain: 'example.com', asset: 'example.com', kind: 'renewal', paidUsd: 12, paidOn: '2026-10-01' })],
+    'recurring-costs': ['settings.write', add('config/recurring-costs.json', '/costs/-', { id: 'hosting', label: 'Hosting', asset: 'example.com', family: 'infra', amountUsdPerMonth: 5, from: '2026-10' })],
+    'value-events-assets': ['measurement.write', add(events, '/assets/example.com', { valueEvents: [{ event: 'purchase' }] })],
+    'value-events': ['measurement.write', add(events, '/assets/example.com/valueEvents/-', { event: 'purchase' })],
+    'journeys': ['measurement.write', { kind: 'file-json-delete', file: events, pointer: '/assets/example.com/journeys', expect: [] }],
+    'product-use-stages': ['settings.write', add(events, '/assets/example.com/productUseStages', [{ eventName: 'document_open', label: 'Opened a document', group: 'primary' }])],
+    'ga4-event-params-assets': ['measurement.write', add(dimensions, '/assets/example.com', { eventParams: [{ param: 'error' }] })],
+    'ga4-event-params': ['measurement.write', add(dimensions, '/assets/example.com/eventParams/-', { param: 'error' })],
+    'serp-panel-assets': ['settings.write', add('config/serp-panel.json', '/assets/example.com', { queries: [] })],
+    'serp-panel-queries': ['settings.write', add('config/serp-panel.json', '/assets/example.com/queries/-', { query: 'example', label: 'Example' })],
+    'signal-panels': ['settings.write', add('config/signal-panels.json', '/assets/example.com', { enabled: false, reason: 'no-lane-yet', since: '2026-10-01' })],
+    'entities': ['settings.write', add('config/entities.json', '/entities/-', { slug: 'example', name: 'Example', form: 'LLC', jurisdiction: 'Delaware', assets: [] })],
+    'site-display': ['settings.write', add('config/tower.json', '/sites/example.com', { tv: false })],
+    'panel-refresh-window': ['settings.write', set('config/signal-panels.json', '/refresh/windowDays', 28, 90)],
+    'panel-freshness-bar': ['measurement.write', set('config/signal-panels.json', '/refresh/freshnessMaxAgeDays', 10, 14)],
+  };
+  // A customer workspace's task projects come from Ntasks, and the catalog of
+  // sources is the app's own.
+  const leftOut = ['task-hub-spokes', 'data-source-catalog'];
+  assert.deepEqual([...Object.keys(settings), ...leftOut].sort(), [...Object.keys(CONFIG_REGISTERS), ...Object.keys(CONFIG_KNOBS)].sort());
+  const documents = {
+    'config/tower.json': { '/wall': 'settings.write', '/countdown': 'settings.write', '/view': 'settings.write' },
+    'config/constants.json': { '/schedules': 'settings.write', '/no_nightly_report': 'settings.write', '/portfolio_brief': 'settings.write' },
+    [integrations]: { '/stripeProducts': 'settings.write', '/tempoMpp': 'settings.write' },
+  };
+  assert.deepEqual(Object.fromEntries([...ADDABLE_DOCUMENTS].map(([file, pointers]) => [file, [...pointers].sort()])),
+    Object.fromEntries(Object.entries(documents).map(([file, rows]) => [file, Object.keys(rows).sort()])));
+  const answers = {};
+  for (const [name, [, op]] of Object.entries(settings)) {
+    answers[name] = await towerOperation(config([op])).then(found => found.action, error => error.name);
+  }
+  assert.deepEqual(answers, Object.fromEntries(Object.entries(settings).map(([name, [action]]) => [name, action])));
+  for (const [file, rows] of Object.entries(documents)) for (const [pointer, action] of Object.entries(rows)) {
+    assert.equal((await towerOperation(config([{ kind: 'file-json-delete', file, pointer, expect: {} }]))).action, action, pointer);
+  }
 });
 
 test('declared ordinary fields remain distinct from protected funnels and ancestor replacement', async () => {

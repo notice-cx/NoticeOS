@@ -25,6 +25,7 @@ const metricsUrl = 'https://counts.example.test/metrics', envelopeUrl = 'https:/
 const oldUrl = 'https://events.example.test/changed-report';
 const schedules = Object.fromEntries(['mediavine', 'stripe', 'pull'].map(job => [job, { enabled: true, cron: '* * * * *' }]));
 const key = () => randomBytes(24).toString('base64url');
+const OPERATOR = 'operator@example.test', VIEWER = 'viewer@example.test';
 
 const providerRoutes = {
   'https://api-publishers.mediavine.com/graphql': 'POST',
@@ -206,7 +207,7 @@ test('the attached app schedules existing revenue, search and both nightly repor
     const config = { format: 'noticeos-customer-operating/1', database: {
       app: db.address, identity: db.identityDatabase, grant: db.grantConnectionString,
     }, identitySecret, credentialsKey, workspaces: [east, west].map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })),
-    mailRecipients: [east.email, west.email], collectorProviders: ['mediavine', 'stripe', 'bing-webmaster'],
+    mailRecipients: [east.email, west.email, OPERATOR, VIEWER], collectorProviders: ['mediavine', 'stripe', 'bing-webmaster'],
     sitePulls: [{ workspaceId: east.workspaceId, asset: primary, token: secrets.metrics, urls: [metricsUrl] },
       { workspaceId: east.workspaceId, asset: secondary, token: secrets.envelope, urls: [envelopeUrl] },
       { workspaceId: east.workspaceId, asset: declined, token: key(), urls: ['https://declined.example.test/report'] }] };
@@ -296,6 +297,87 @@ test('the attached app schedules existing revenue, search and both nightly repor
       assert.match(JSON.stringify(refused.json()), /provider-not-approved/u);
       assert.equal(providers.calls.length, before);
       assert.deepEqual(db.cluster.sql("SELECT provider FROM noticeos.integration_connections WHERE provider='posthog'"), []);
+    });
+
+    await t.test('owners and operators add a product and change what is measured; each change names its person', async () => {
+      const elsewhere = () => db.cluster.sql(`SELECT
+        (SELECT count(*) FROM noticeos.config_changes WHERE workspace_id='${west.workspaceId}'::uuid) AS changes,
+        (SELECT count(*) FROM noticeos.workspace_mutation_audit WHERE workspace_id='${west.workspaceId}'::uuid) AS mutations`);
+      const untouched = elsewhere();
+      const invite = (email, role) => {
+        const id = randomUUID();
+        db.cluster.run(`INSERT INTO noticeos_identity.auth_invitation(id,organization_id,email,role,status,expires_at,inviter_id)
+          SELECT :'id'::uuid,:'workspace'::uuid,:'email',:'role','pending',now()+interval '1 hour',id
+          FROM noticeos_identity.auth_user WHERE email=:'owner'`, { vars: { id, workspace: east.workspaceId, email, role, owner: east.email } });
+        return id;
+      };
+      const person = (who, invitation) => {
+        db.cluster.run('DELETE FROM noticeos_identity.auth_rate_limit');
+        return signIn(app, who, invitation);
+      };
+      const owner = await person(east), outsider = await person(west);
+      const operator = await person({ email: OPERATOR, workspaceId: east.workspaceId }, invite(OPERATOR, 'operator'));
+      const viewer = await person({ email: VIEWER, workspaceId: east.workspaceId }, invite(VIEWER, 'viewer'));
+      const refusing = [{}, viewer, { ...outsider, [WORKSPACE_SELECTION_HEADER]: east.workspaceId }];
+      const send = (headers, route, method, body) => browser(app.publicOrigin, route, { method, headers, body });
+      const config = (headers, slug, ops) => send(headers, '/api/config', 'PUT', { slug, ops });
+      const set = (file, pointer, value, expect) => ({ kind: 'file-json-set', file, pointer, value, expect });
+      const insert = (file, pointer, value) => ({ kind: 'file-json-insert', file, pointer, value });
+      const refused = async (...request) => {
+        for (const headers of refusing) assert.ok([401, 403].includes((await send(headers, ...request)).status), request[0]);
+      };
+      const accepted = async (headers, ...request) => {
+        const response = await send(headers, ...request);
+        assert.ok(response.status === 200 || response.status === 201, JSON.stringify(response.json()));
+        return response.json();
+      };
+
+      // Add a product: the product, then its first data sources in one save.
+      const product = 'garden.example.test', since = '2026-12-20';
+      const row = { id: product, displayName: 'Garden', domain: product, status: 'onboarding', senseOnly: 1 };
+      await refused('/api/assets', 'POST', row);
+      await accepted(operator, '/api/assets', 'POST', row);
+      const lanes = (await send(operator, '/api/settings', 'GET')).json().sources.rows
+        .filter(lane => lane.scope === 'property' || lane.scope === 'both');
+      assert.ok(lanes.length > 0);
+      const setup = { slug: 'add-asset-garden-example-test', ops: [
+        insert('config/integrations.json', '/assets/' + product,
+          Object.fromEntries(lanes.map(lane => [lane.id, { status: 'needs-setup', since }]))),
+        insert('config/signal-panels.json', '/assets/' + product, { enabled: false, reason: 'no-lane-yet', since }),
+      ] };
+      await refused('/api/config', 'PUT', setup);
+      await accepted(operator, '/api/config', 'PUT', setup);
+
+      // An alert threshold, the monthly data budget and an outcome check.
+      const threshold = [set('config/constants.json', '/flag_defaults/alpha', 0.02, 0.01)];
+      const budget = [set('config/constants.json', '/monthly_caps/data_usd', 40, 25)];
+      await refused('/api/config', 'PUT', { slug: 'threshold', ops: threshold });
+      await accepted(operator, '/api/config', 'PUT', { slug: 'threshold', ops: threshold });
+      await accepted(owner, '/api/config', 'PUT', { slug: 'budget', ops: budget });
+      const check = { ref_kind: 'manual', ref: 'fixture-change', metric_integration: 'gsc', metric: 'clicks',
+        baseline_start: '2026-01-01', baseline_end: '2026-01-14', check_offsets: [14], note: 'Fixture change' };
+      await refused('/api/assets/' + primary + '/watch-windows', 'POST', check);
+      await accepted(operator, '/api/assets/' + primary + '/watch-windows', 'POST', check);
+
+      // A nightly report address: only one this server approved for that site.
+      const declinedUrl = url => set('config/pull.json', '/2/url', url, oldUrl);
+      const unapproved = await config(operator, 'report-address', [declinedUrl(envelopeUrl)]);
+      assert.equal(unapproved.status, 422);
+      assert.equal(unapproved.json().detail, 'This server may not read that address · Its administrator can approve it');
+      await accepted(operator, '/api/config', 'PUT', { slug: 'report-address', ops: [declinedUrl('https://declined.example.test/report')] });
+
+      const people = Object.fromEntries(db.cluster.sql(`SELECT id::text,email FROM noticeos_identity.auth_user
+        WHERE email IN ('${OPERATOR}','${east.email}')`).map(person => [person.id, person.email]));
+      const changes = db.cluster.sql(`SELECT document_key,actor,changed_at IS NOT NULL AS dated FROM noticeos.config_changes
+        WHERE workspace_id='${east.workspaceId}'::uuid AND actor <> 'fixture' ORDER BY change_id`);
+      assert.deepEqual(changes.slice(-5).map(change => [change.document_key, people[change.actor], change.dated]), [
+        ['integrations', OPERATOR, 't'], ['signal-panels', OPERATOR, 't'], ['constants', OPERATOR, 't'],
+        ['constants', east.email, 't'], ['pull', OPERATOR, 't']]);
+      const events = db.cluster.sql(`SELECT event,asset_id,actor_person_id::text AS person FROM noticeos.workspace_mutation_audit
+        WHERE workspace_id='${east.workspaceId}'::uuid ORDER BY mutation_id`);
+      assert.deepEqual(events.map(event => [event.event, event.asset_id, people[event.person]]),
+        [['asset.create', product, OPERATOR], ['watch.create', primary, OPERATOR]]);
+      assert.deepEqual(elsewhere(), untouched, 'nothing changed in the other workspace');
     });
   } finally {
     try { await app?.close(); } finally { db?.close(); }
