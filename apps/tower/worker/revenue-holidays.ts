@@ -1,3 +1,4 @@
+import { momentTimezoneAdapter } from 'caldate/moment-timezone';
 import Holidays from 'date-holidays';
 import type { RevenueHolidayCalendar } from '@noticeos/contract';
 import type { RevenueHoliday } from '../shared/revenue-projection';
@@ -12,7 +13,9 @@ export function revenueHolidays(calendar: RevenueHolidayCalendar | undefined, ye
   if (cached) return cached;
   const days = new Map<string, string>();
   for (const country of calendar.split(',')) {
-    const holidays = new Holidays(country, { types: ['public'], languages: 'en' });
+    // Worker bundles resolve date-holidays' browser build. Its default adapter
+    // needs the Temporal global, absent at this Worker's compatibility date.
+    const holidays = new Holidays(country, { types: ['public'], languages: 'en', timezoneAdapter: momentTimezoneAdapter });
     for (const y of [year - 1, year]) {
       for (const holiday of holidays.getHolidays(y)) {
         days.set(holiday.date.slice(0, 10), holiday.name.replace(/ \(substitute day\)$/i, ''));

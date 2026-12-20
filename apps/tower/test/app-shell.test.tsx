@@ -459,6 +459,15 @@ describe("the asset list remembers whether it is open", () => {
 });
 
 describe("the small-screen drawer", () => {
+  // jsdom's window is 1024px wide. From `md` up the shell hides the menu
+  // button and leaves focus where it is, so these run on a narrower screen.
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media, matches: false, addEventListener: () => {}, removeEventListener: () => {},
+    }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   it("opens from the menu button and closes on Escape", () => {
     renderShell("/");
 
