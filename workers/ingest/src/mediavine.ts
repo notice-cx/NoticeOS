@@ -49,11 +49,11 @@ function settingOp(asset: string, field: string, held: unknown, value: JsonValue
   return { kind: 'file-json-set', file: FILE, pointer, value,
     ...(held === undefined ? { expectAbsent: true as const } : { expect: held as JsonValue }) };
 }
-async function writeSettings(env: IngestEnv, input: MediavineSettings, lane: Lane): Promise<void> {
+async function writeSettings(env: IngestEnv, input: MediavineSettings, lane: Lane, actor: string): Promise<void> {
   // This door starts a sync and never records a decline: Not using is the
   // site's own row, which saves the reason with it (`declineOps`).
   const starts = input.enabled && !(input.holidayCalendar !== undefined && enabled(lane) && input.siteId === lane.mediavineSiteId);
-  const result = await applyConfigOps(env, { actor: 'operator', reason: 'Configure Mediavine revenue sync', ops: [
+  const result = await applyConfigOps(env, { actor, reason: 'Configure Mediavine revenue sync', ops: [
     settingOp(input.asset, 'mediavineSiteId', lane.mediavineSiteId, input.siteId),
     settingOp(input.asset, 'mediavineEnabled', lane.mediavineEnabled, input.enabled),
     ...(starts ? [settingOp(input.asset, 'status', lane.status, 'needs-setup')] : []),
@@ -61,7 +61,8 @@ async function writeSettings(env: IngestEnv, input: MediavineSettings, lane: Lan
   ] });
   if (!result.ok) throw new MediavineError('invalid', `Settings could not be saved (${result.error}). Reload and try again.`);
 }
-export async function saveMediavineSettings(env: IngestEnv, input: MediavineSettings): Promise<MediavineResult<MediavineStatus>> {
+/** `actor` is who the change history names: the signed-in person in customer mode. */
+export async function saveMediavineSettings(env: IngestEnv, input: MediavineSettings, actor = 'operator'): Promise<MediavineResult<MediavineStatus>> {
   try {
     if (!input || typeof input.asset !== 'string' || typeof input.siteId !== 'string' || typeof input.enabled !== 'boolean') throw new MediavineError('invalid', 'Choose an asset and whether automatic sync is enabled.');
     if (input.holidayCalendar !== undefined && !['none', 'US', 'CA', 'US,CA'].includes(input.holidayCalendar)) throw new MediavineError('invalid', 'Choose a supported holiday calendar.');
@@ -82,7 +83,7 @@ export async function saveMediavineSettings(env: IngestEnv, input: MediavineSett
         const sites = JSON.parse(cached?.sites ?? '[]') as Site[];
         if (!sites.some(site => site.id === input.siteId)) throw new MediavineError('invalid', 'Load your Mediavine sites and choose one this account can access.');
       }
-      await writeSettings(env, input, lane);
+      await writeSettings(env, input, lane, actor);
       // Disable cancels retries; a fresh explicit enable can recover a failed connection.
       if (input.holidayCalendar === undefined || input.enabled !== enabled(lane) || input.siteId !== lane.mediavineSiteId) {
         await env.STORE.write((tx) => tx.execute('DELETE FROM noticeos.mediavine_state WHERE asset_id = $1', [input.asset]));
