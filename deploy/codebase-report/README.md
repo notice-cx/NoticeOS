@@ -91,14 +91,17 @@ docker run --rm --read-only --tmpfs /tmp \
 ## Test checks
 
 The report can name the automated test checks the caller's CI runs on a
-change. Each `--check <name>` adds one name, trimmed, 1 to 120 characters on
-one line, up to 30, each named once (ignoring case); the report carries them as
+change. Each `--check <name>` or `--check=<name>` adds one name, trimmed, 1 to
+120 characters on one line, up to 30, each named once (ignoring case). Only the
+`--check=<name>` form takes a name that starts with `--`. The report carries them as
 `checks: [{ "name": "unit tests" }, ...]` in the order given. `--no-checks`
 writes `checks: []`, the caller's statement that it runs none, and cannot be
 combined with `--check`. Without either, the report has no `checks` key and
 the Tower shows the checks as not reported. The image does not read the
 repository's workflow files to find them. The GitHub Action passes its
-`checks` input this way.
+`checks` input as `--check=<name>`. An installation from before this field
+refuses a report that carries `checks` with a 422, so update the installation
+before a site starts listing its checks.
 
 ## Which files are measured
 

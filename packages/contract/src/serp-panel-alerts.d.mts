@@ -5,7 +5,8 @@ export declare const SERP_NEW_TOP_DOMAIN_RULE_ID = "serp-new-top-domain";
 export declare const SERP_SITELINKS_CHANGED_RULE_ID = "serp-sitelinks-changed";
 export declare const SERP_PANEL_RULE_IDS: readonly ["serp-rank-drop", "serp-aio-citation-lost", "serp-new-top-domain", "serp-sitelinks-changed"];
 export type SerpPanelRuleId = (typeof SERP_PANEL_RULE_IDS)[number];
-/** How many readable weekly readings must precede the judged one. */
+/** How many calendar weeks before the judged one must each hold a readable
+ * reading. */
 export declare const SERP_BASELINE_READINGS = 4;
 /** How far back, in whole days before the judged reading, those readings may
  * sit: four weekly runs plus three days for a run that landed late. */
@@ -65,7 +66,11 @@ export interface SerpPanelVerdict {
 }
 /** The judged reading and the readable readings before it, newest first. One
  * reading per date: the first one given wins, as the panel readers in
- * scripts/signal-insights.mjs do. */
+ * scripts/signal-insights.mjs do. The baseline keeps one reading per calendar
+ * week, the newest, from the weeks before the judged one: a run collected on
+ * demand between weekly runs adds no week, so four runs on consecutive days
+ * are one week of history, and a weekly run that landed a few days late still
+ * fills its own week. */
 export declare function serpPanelBaseline(series: SerpPanelSeries): {
     current: SerpPanelReading | null;
     baseline: SerpPanelReading[];

@@ -77,14 +77,18 @@ runs:
         if [ -n "$BUILD_PASSED" ]; then args+=(--measure "build_passed=$BUILD_PASSED"); fi
         if [ -n "$TESTS_PASSED" ]; then args+=(--measure "tests_passed=$TESTS_PASSED"); fi
         if [ -n "$VULNERABLE_DEPENDENCIES" ]; then args+=(--measure "vulnerable_dependencies=$VULNERABLE_DEPENDENCIES"); fi
-        # One check per line; blank lines are skipped and the image trims each name.
-        checks_text="$(printf '%s' "$CHECKS" | tr -d '\r')"
-        if [ "$(printf '%s' "$checks_text" | tr -d '[:space:]')" = "none" ]; then
+        # One check per line: each line is trimmed, blank lines are skipped and
+        # spaces inside a name are kept. Only a lone line `none` means none.
+        checks=()
+        while IFS= read -r check; do
+          check="${check#"${check%%[![:space:]]*}"}"
+          check="${check%"${check##*[![:space:]]}"}"
+          if [ -n "$check" ]; then checks+=("$check"); fi
+        done <<< "$CHECKS"
+        if [ "${#checks[@]}" -eq 1 ] && [ "${checks[0]}" = "none" ]; then
           args+=(--no-checks)
         else
-          while IFS= read -r check; do
-            if [ -n "$(printf '%s' "$check" | tr -d '[:space:]')" ]; then args+=(--check "$check"); fi
-          done <<< "$checks_text"
+          for check in "${checks[@]}"; do args+=("--check=$check"); done
         fi
         if [ -n "$INGEST_URL" ] && [ -n "$NOTICEOS_ASSET_TOKEN" ]; then
           args+=(--post "$INGEST_URL")

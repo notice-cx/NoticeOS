@@ -132,7 +132,7 @@ const ASSET = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/u;
 const REF = /^[A-Za-z0-9._/@+-]{1,255}$/u;
 const IMAGE_DIGEST = /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[a-f0-9]{64}$/u;
 const HELP = 'Usage: measure.mjs --asset <id> [--repo /repo] [--paths a,b] [--ref <name>] [--out <file>] [--post <ingest url>]'
-  + ' [--measure build_passed|tests_passed|vulnerable_dependencies=<value>]... [--check <name>]... [--no-checks]';
+  + ' [--measure build_passed|tests_passed|vulnerable_dependencies=<value>]... [--check <name> | --check=<name>]... [--no-checks]';
 
 /** A repository-relative path, normalized to forward slashes, or null when it could leave the repository. */
 export function safeRelativePath(value) {
@@ -191,6 +191,13 @@ export function parseArgs(argv) {
     if (flag === '--no-checks') {
       if (noChecks) throw new Error(HELP);
       noChecks = true;
+      continue;
+    }
+    // `--check=<name>` carries any name, one starting with `--` included; the
+    // spaced form refuses a following flag as a missing value.
+    if (flag.startsWith('--check=')) {
+      sent.checks ??= [];
+      sent.checks.push(parseSentCheck(flag.slice('--check='.length), sent.checks));
       continue;
     }
     if (!known.has(flag) || flag in values) throw new Error(HELP);

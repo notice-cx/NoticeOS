@@ -89,6 +89,25 @@ describe('the four tracked-panel alert rules', () => {
     const shifted = { ...stale, readings: stale.readings.map((one, index) => (index === 0 ? { ...one, date: '2026-12-28' } : one)) };
     expect(serpRankDrop(shifted).outcome).toBe('not-applicable');
   });
+
+  it('counts calendar weeks, not collection dates: runs on consecutive days are one week', () => {
+    const daily = ['2027-01-28', '2027-01-29', '2027-01-30', '2027-01-31'].map((date) => reading(date));
+    const rushed: SerpPanelSeries = { ...series(), readings: [...daily, reading('2027-02-01', { bestRank: 8 })] };
+    expect(serpRankDrop(rushed)).toMatchObject({ outcome: 'not-applicable' });
+    // Beside four weekly runs they add no week: the newest run of a week stands for it.
+    const extra = series({ bestRank: 8 });
+    const mixed = { ...extra, readings: [...extra.readings, ...daily.slice(0, 3).map((one) => ({ ...one, bestRank: 5 }))] };
+    expect(serpRankDrop(mixed)).toMatchObject({ outcome: 'fired', inputs: { baselineRanks: [5, 4, 4, 4] } });
+  });
+
+  it('still fills a week from a weekly run that landed a few days late', () => {
+    const late = series({ bestRank: 8 });
+    const readings = late.readings.map((one) => (one.date === '2027-01-25' ? { ...one, date: '2027-01-27' } : one));
+    expect(serpRankDrop({ ...late, readings })).toMatchObject({ outcome: 'fired' });
+    // A run collected later in the judged week is judged; the week's earlier run is not its baseline.
+    const midweek = { ...late, readings: [...late.readings.map((one) => ({ ...one, bestRank: one.date === '2027-02-01' ? 4 : one.bestRank })), reading('2027-02-03', { bestRank: 8 })] };
+    expect(serpRankDrop(midweek)).toMatchObject({ outcome: 'fired', inputs: { rank: 8 } });
+  });
 });
 
 describe('the rank rule', () => {

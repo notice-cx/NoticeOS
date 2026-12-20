@@ -69,6 +69,11 @@ test('--check lists the test checks the caller\'s CI runs; none listed is unknow
   assert.throws(() => parseArgs(['--asset', 'example.com', '--no-checks', '--no-checks']), /Usage/u);
   assert.throws(() => parseArgs(['--asset', 'example.com', '--check', 'Lint', '--check', 'lint']), /twice/u);
   assert.throws(() => parseArgs(['--asset', 'example.com', '--check']), /needs a value/u);
+  // The joined form, which the action sends, carries a name that starts with --.
+  const joined = parseArgs(['--asset', 'example.com', '--check=--smoke', '--check=unit tests', '--check', 'lint']);
+  assert.deepEqual(joined.sent.checks, ['--smoke', 'unit tests', 'lint']);
+  assert.throws(() => parseArgs(['--asset', 'example.com', '--check=']), /--check takes/u);
+  assert.throws(() => parseArgs(['--asset', 'example.com', '--check=lint', '--check', 'Lint']), /twice/u);
   for (const bad of ['', '   ', 'unit\ntests', 'x'.repeat(LIMITS.checkChars + 1)]) {
     assert.throws(() => parseArgs(['--asset', 'example.com', '--check', bad]), /--check takes/u, JSON.stringify(bad));
   }

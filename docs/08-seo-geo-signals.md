@@ -418,8 +418,10 @@ signal family, not kept in a spreadsheet that someone has to remember to check:
   **They are not switched on**: no scheduled job evaluates them yet, so none
   of them raises an alert. Each judges the newest weekly reading of one
   (query, device) against the readings before it:
-  - **Baseline.** The four newest readable readings from 1 to 31 days before
-    the judged one. With fewer than four, every rule stays quiet. A reading is
+  - **Baseline.** The newest readable reading from each of the four newest
+    calendar weeks (Monday to Sunday, UTC) before the judged reading's week,
+    within 31 days of it. A run collected on demand between weekly runs adds no
+    week. With fewer than four weeks, every rule stays quiet. A reading is
     unreadable when the provider returned no result page or the run's organic
     results collapsed to Google's own pages (`assessSerpOrganicQuality`); it is
     skipped, never scored. An unreadable judged reading is not judged.

@@ -5,9 +5,10 @@
 // (query, device) against the readings retained before it.
 //
 // Nothing in the running OS calls these yet, so no alert fires from them.
-// Every rule stays quiet unless four readable weekly readings precede the one
-// it judges: a week whose page could not be read is skipped, never scored as a
-// loss, and an empty cell is unknown, never `false`.
+// Every rule stays quiet unless four readable readings, each from its own
+// calendar week, precede the one it judges: a week whose page could not be
+// read is skipped, never scored as a loss, and an empty cell is unknown, never
+// `false`.
 //
 // Authored TypeScript: `pnpm generate` writes the `.mjs` and `.d.mts`
 // beside it.
@@ -24,7 +25,8 @@ export const SERP_PANEL_RULE_IDS = [
 ] as const;
 export type SerpPanelRuleId = (typeof SERP_PANEL_RULE_IDS)[number];
 
-/** How many readable weekly readings must precede the judged one. */
+/** How many calendar weeks before the judged one must each hold a readable
+ * reading. */
 export const SERP_BASELINE_READINGS = 4;
 /** How far back, in whole days before the judged reading, those readings may
  * sit: four weekly runs plus three days for a run that landed late. */
@@ -97,9 +99,20 @@ function domainOf(value: string): string {
   return value.trim().toLowerCase().replace(/^www\./u, '');
 }
 
+/** The Monday (UTC) that starts the calendar week holding `date`. */
+function weekOf(date: string): string {
+  const ms = Date.parse(`${date}T00:00:00Z`);
+  const sinceMonday = (new Date(ms).getUTCDay() + 6) % 7;
+  return new Date(ms - sinceMonday * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** The judged reading and the readable readings before it, newest first. One
  * reading per date: the first one given wins, as the panel readers in
- * scripts/signal-insights.mjs do. */
+ * scripts/signal-insights.mjs do. The baseline keeps one reading per calendar
+ * week, the newest, from the weeks before the judged one: a run collected on
+ * demand between weekly runs adds no week, so four runs on consecutive days
+ * are one week of history, and a weekly run that landed a few days late still
+ * fills its own week. */
 export function serpPanelBaseline(series: SerpPanelSeries): { current: SerpPanelReading | null; baseline: SerpPanelReading[] } {
   const byDate = new Map<string, SerpPanelReading>();
   for (const reading of series.readings) {
@@ -108,13 +121,16 @@ export function serpPanelBaseline(series: SerpPanelSeries): { current: SerpPanel
   const ordered = [...byDate.values()].sort((left, right) => right.date.localeCompare(left.date));
   const [current = null, ...earlier] = ordered;
   if (current === null) return { current, baseline: [] };
-  const baseline = earlier
-    .filter((reading) => reading.readable)
-    .filter((reading) => {
-      const age = daysBefore(reading.date, current.date);
-      return age >= 1 && age <= SERP_BASELINE_WINDOW_DAYS;
-    })
-    .slice(0, SERP_BASELINE_READINGS);
+  const weeks = new Set([weekOf(current.date)]);
+  const baseline: SerpPanelReading[] = [];
+  for (const reading of earlier) {
+    if (baseline.length === SERP_BASELINE_READINGS) break;
+    if (!reading.readable || daysBefore(reading.date, current.date) > SERP_BASELINE_WINDOW_DAYS) continue;
+    const week = weekOf(reading.date);
+    if (weeks.has(week)) continue;
+    weeks.add(week);
+    baseline.push(reading);
+  }
   return { current, baseline };
 }
 
@@ -133,7 +149,7 @@ function unjudgeable(current: SerpPanelReading | null, baseline: readonly SerpPa
   if (current === null) return 'no reading';
   if (!current.readable) return 'the newest result page could not be read';
   if (baseline.length < SERP_BASELINE_READINGS) {
-    return `${baseline.length} of ${SERP_BASELINE_READINGS} readable weekly readings in the ${SERP_BASELINE_WINDOW_DAYS} days before it`;
+    return `${baseline.length} of ${SERP_BASELINE_READINGS} calendar weeks with a readable reading in the ${SERP_BASELINE_WINDOW_DAYS} days before it`;
   }
   return null;
 }
