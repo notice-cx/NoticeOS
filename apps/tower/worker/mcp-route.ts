@@ -338,7 +338,8 @@ export async function handleMcpRequest(
   const analysis = authority?.principalKind === 'agent' && authority.agentClientId ? authority : null;
   const tools = [
     ...(!allowed || allowed.includes('evidence.read') ? TOOLS : []),
-    ...(deps?.journeyDocument !== undefined || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read') ? [JOURNEYS] : []),
+    // The demo offers no journeys, and refuses a request before anything reads its store.
+    ...(!viewer && (deps?.journeyDocument !== undefined || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read')) ? [JOURNEYS] : []),
     ...(analysis && allowed?.includes('analysis.read') ? [ANALYSIS_READ] : []),
     ...(analysis && allowed?.includes('analysis.complete') ? [ANALYSIS_COMPLETE] : []),
   ];
