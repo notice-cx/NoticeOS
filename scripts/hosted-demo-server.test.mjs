@@ -322,18 +322,11 @@ test('a refused group probe cannot authorize fixture deletion', () => {
   assert.equal(ownedGroupGone(123, () => { throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' }); }), true);
   assert.throws(() => ownedGroupGone(123, () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); }), /EACCES/);
 });
-/** A port the kernel just had free: launches run side by side (issue #25). */
-function loopbackPort() {
-  return new Promise((resolve, reject) => {
-    const probe = http.createServer().once('error', reject);
-    probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-  });
-}
 
 /** How long a launch that should close normally gets to do so, from its stop
- * to its exit, in the supervisor and the runtime alike. A stop that arrives at
- * once also waits out the runtime's start, which on a busy runner took over
- * 3 s (issue #25); the deadline modes pass their own. */
+ * to its exit, in the supervisor and the runtime alike. A stop sent during
+ * startup spends part of it on the rest of that startup; the deadline modes
+ * pass their own. */
 const CLOSE_GRACE_MS = 6000;
 /** How long a launch gets to report ready. Readiness waits for Miniflare's
  * workerd to start; with three launches at once a loaded CI runner took over
@@ -344,13 +337,25 @@ const LAUNCH_MS = READY_MS + CLOSE_GRACE_MS + 10_000;
 
 async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, graceMs = CLOSE_GRACE_MS } = {}) {
   const f = fixture(), trace = path.join(f.root, 'trace.jsonl');
-  f.options.listen.port = await loopbackPort();
   const runtimeFile = path.join(f.root, 'runtime.json'); writeFileSync(runtimeFile, JSON.stringify(f.options), { mode: 0o600 });
   const workerFile = path.join(f.root, 'runtime-child.mjs'), supervisorFile = path.join(f.root, 'supervisor.mjs');
   const url = name => pathToFileURL(path.resolve('scripts', name)).href;
-  writeFileSync(workerFile, `
+  // A stop sent at fork checks that the supervisor keeps it until the runtime
+  // can receive it. Its limit runs while the runtime starts, so this runtime
+  // loads neither the server nor workerd; startup-stop covers closing those.
+  writeFileSync(workerFile, mode === 'immediate-stop' ? `
+    import { appendFileSync } from 'node:fs';
+    import { runHostedDemoWorker } from ${JSON.stringify(url('hosted-demo-worker.mjs'))};
+    const note=event=>appendFileSync(${JSON.stringify(trace)},JSON.stringify({event,pid:process.pid})+'\\n');
+    await new Promise(resolve=>setTimeout(resolve,150));
+    await runHostedDemoWorker(process.argv[3], async()=>{
+      note('startup-entered');
+      return {close:async()=>{note('close-start');note('close-complete')}};
+    },{graceMs:${CLOSE_GRACE_MS}});
+  ` : `
     import { readFileSync, appendFileSync } from 'node:fs';
     import { createRequire } from 'node:module';
+    import { Server } from 'node:net';
     import { spawn } from 'node:child_process';
     import { runHostedDemoWorker } from ${JSON.stringify(url('hosted-demo-worker.mjs'))};
     import { startHostedDemoServer } from ${JSON.stringify(url('hosted-demo-server.mjs'))};
@@ -360,12 +365,15 @@ async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, grace
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const require=createRequire(${JSON.stringify(pathToFileURL(path.resolve('workers/ingest/package.json')).href)});
     const wrangler=createRequire(require.resolve('wrangler/package.json')); const {Miniflare,Log}=v4Miniflare(wrangler);
-    if(mode==='immediate-stop')await delay(150);
     try {
       await runHostedDemoWorker(process.argv[3], async file=>{
         note('startup-entered'); process.stdout.write('startup-entered\\n');
         if(mode==='startup-stop')await delay(150);
         const options=JSON.parse(readFileSync(file,'utf8'));
+        // The kernel picks the gateway's port as it binds. A port found free any
+        // earlier can belong to another process by then, which ends the launch.
+        const {listen}=Server.prototype;
+        Server.prototype.listen=function(port,...rest){return listen.call(this,port===options.listen.port?0:port,...rest)};
         const server=await startHostedDemoServer(options,{
           openTasks:async()=>{
             let command,closed;
@@ -422,7 +430,8 @@ async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, grace
   const child=spawn(process.execPath,[supervisorFile],{env:process.env,detached:true,stdio:['ignore','pipe','pipe']});
   let stdout='',stderr='',timer;
   child.stdout.on('data',chunk=>{stdout+=chunk}); child.stderr.on('data',chunk=>{stderr+=chunk});
-  const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
+  let ended=null;
+  const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>{ended={code,signal};resolve(ended)});});
   const events=(publishedOnly=false)=>{
     const text=readFileSync(trace,'utf8');
     const lines=publishedOnly?text.split('\n').slice(0,-1):text.trim().split('\n');
@@ -430,13 +439,19 @@ async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, grace
   };
   const gone=pid=>{try{process.kill(pid,0);return false}catch(error){assert.equal(error.code,'ESRCH');return true}};
   const wait=(predicate,ms=7000)=>new Promise((resolve,reject)=>{
-    const until=setTimeout(()=>{clearInterval(check);reject(new Error('Owned fixture deadline: '+stdout+' '+stderr))},ms);
-    const check=setInterval(()=>{if(predicate()){clearTimeout(until);clearInterval(check);resolve()}},10);
+    const finish=(settle,value)=>{clearTimeout(until);clearInterval(check);settle(value)};
+    const until=setTimeout(()=>finish(reject,new Error('Owned fixture deadline: '+stdout+' '+stderr)),ms);
+    const check=setInterval(()=>{try{if(predicate())finish(resolve)}catch(error){finish(reject,error)}},10);
   });
   try {
     const awaitsReady=!['startup-failure','disconnect','disconnect-deadline','unexpected-exit','immediate-stop'].includes(mode);
     if(awaitsReady){
-      await wait(()=>stdout.includes(mode==='startup-stop'?'startup-entered':'Demo preview ready.'),READY_MS);
+      const ready=mode==='startup-stop'?'startup-entered':'Demo preview ready.';
+      await wait(()=>{
+        if(stdout.includes(ready))return true;
+        if(ended)throw new Error('Supervisor closed before "'+ready+'": '+JSON.stringify(ended));
+        return false;
+      },READY_MS);
       // Readiness arrives on stdout; detached-child custody arrives on IPC.
       // Acquire the recorded child before interrupting either process.
       if(['deadline','orphan-deadline','fixture-failure','detached-normal'].includes(mode))await wait(()=>{
@@ -468,7 +483,8 @@ async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, grace
     assert.equal(saved.at(-1).event,'supervisor-closed');assert.equal(saved.at(-1).sentinelKept,true);
     if(['startup-failure','close-failure','unexpected-exit','deadline','disconnect-deadline'].includes(mode))assert.equal(result.code,1);else assert.equal(result.code,0);
     assert.equal(result.signal,null);
-    if(['normal','detached-normal','startup-stop','disconnect','close-failure','immediate-stop'].includes(mode)){
+    if(mode==='immediate-stop')assert.ok(saved.some(x=>x.event==='close-complete'));
+    if(['normal','detached-normal','startup-stop','disconnect','close-failure'].includes(mode)){
       for(const event of ['tasks-closed','activity-closed','workers-closed'])assert.ok(saved.some(x=>x.event===event),event);
       if(mode!=='close-failure')assert.ok(saved.some(x=>x.event==='close-complete'));
     }
@@ -476,6 +492,11 @@ async function launchFixture(t, mode, { signal = 'SIGTERM', group = false, grace
     if(mode==='startup-stop')assert.equal(stdout.includes('Demo preview ready.'),false);
     if(mode==='normal'&&signal==='SIGTERM')assert.ok(saved.some(x=>x.event==='unrelated-signal-listener'));
     t.diagnostic(JSON.stringify({mode,signal,group,supervisorPid:child.pid,events:saved,result,stderr}));
+  }catch(error){
+    // What the launch reached before cleanup ends it: a runtime that exited and
+    // one that never became ready otherwise report the same deadline.
+    t.diagnostic(JSON.stringify({mode,failure:error.message,ended,stdout,stderr,events:existsSync(trace)?events(true):[]}));
+    throw error;
   }finally{
     clearTimeout(timer);
     const recorded=existsSync(trace)?events():[];
