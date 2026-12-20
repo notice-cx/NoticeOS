@@ -1369,8 +1369,11 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         assert.equal((await towerFetch.fetch(`${origin}/api/config`, { method: 'PUT', headers: evidence, body: JSON.stringify({ ops }) })).status, 403);
       }
       for (const override of [{ actor: 'foreign-actor' }, { profile: 'standalone' }, { action: 'settings.write' }, { workspaceId: b }]) assert.equal((await put(a, towerFetch, override)).status, 403);
+      // Owners and operators may change what is measured; a viewer may not.
       const protectedOps = [{ kind: 'file-json-set', file: 'config/constants.json', pointer: '/flag_defaults/alpha', expect: 0.01, value: 0.02 }];
-      assert.equal((await put(a, towerFetch, { ops: protectedOps })).status, 403);
+      await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE organization_id=$1 AND user_id=$2", [b, person.id]);
+      try { assert.equal((await put(b, towerFetch, { ops: protectedOps })).status, 403); }
+      finally { await enginePool.query("UPDATE noticeos_identity.auth_member SET role='operator' WHERE organization_id=$1 AND user_id=$2", [b, person.id]); }
       const response = await put(a); assert.equal(response.status, 200, await response.clone().text());
       const rows = (await admin.query("SELECT workspace_id,body->>'os_time_zone' zone,version FROM noticeos.config_documents WHERE document_key='constants' ORDER BY workspace_id")).rows;
       assert.equal(rows.find(row => row.workspace_id === a).zone, 'Europe/London');
@@ -1692,13 +1695,16 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       assert.equal((await demoFetch.fetch(origin + '/api/assets/example.test/watch-windows', { method: 'POST', headers: headers(demo), body: '{}' })).status, 403);
       assert.equal(providerCalls.length, before); assert.equal(outside, 0);
     });
-    await t.test('protected threshold and watch changes stay refused for hosted/demo', async () => {
-      const before = await mutationAudit(a);
-      for (const [workspace, client] of [[a,towerFetch],[demo,demoFetch]]) {
-        assert.equal((await mutate(workspace,'/api/flags/900','PATCH',{ action:'tune',tuned:{} },headers(workspace),client)).status,403);
-        assert.equal((await mutate(workspace,'/api/assets/example.test/watch-windows','POST',{},headers(workspace),client)).status,403);
-      }
-      assert.deepEqual(await mutationAudit(a),before);
+    await t.test('threshold and outcome check changes stay refused for a viewer and the demo', async () => {
+      const before = await mutationAudit(b);
+      await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE organization_id=$1 AND user_id=$2", [b, person.id]);
+      try {
+        for (const [workspace, client] of [[b,towerFetch],[demo,demoFetch]]) {
+          assert.equal((await mutate(workspace,'/api/flags/900','PATCH',{ action:'tune',tuned:{} },headers(workspace),client)).status,403);
+          assert.equal((await mutate(workspace,'/api/assets/example.test/watch-windows','POST',{},headers(workspace),client)).status,403);
+        }
+      } finally { await enginePool.query("UPDATE noticeos_identity.auth_member SET role='operator' WHERE organization_id=$1 AND user_id=$2", [b, person.id]); }
+      assert.deepEqual(await mutationAudit(b),before);
     });
     await t.test('fresh permission changes, revoked member and inactive lifecycle refuse before writes', async () => {
       await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE organization_id=$1", [b]);
