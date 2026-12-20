@@ -26,6 +26,7 @@ import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer } from './customer-backup.mjs';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
+import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
 import { activeCustomerBackupRequest } from './container-backup-channel.mjs';
 
@@ -120,7 +121,13 @@ function gatewayHeaders(request, peerProof) {
   return Object.fromEntries(headers);
 }
 
-async function requestBody(request) {
+const REQUEST_BODY_MAX = 256 * 1024;
+/** A Bing AI export file is the one upload larger than any save; the app
+ * bounds and checks the file itself. */
+const requestBodyMax = (method, pathname) => method === 'POST' && pathname === BING_AI_EXPORTS_PATH
+  ? BING_AI_EXPORT_BODY_MAX : REQUEST_BODY_MAX;
+
+async function requestBody(request, limit = REQUEST_BODY_MAX) {
   if (['GET', 'HEAD'].includes(request.method)) {
     if (request.headers['transfer-encoding'] || Number(request.headers['content-length'] ?? 0) !== 0) throw new Error('Unexpected request body.');
     return undefined;
@@ -129,7 +136,7 @@ async function requestBody(request) {
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > 256 * 1024) throw new Error('Request too large.');
+    if (length > limit) throw new Error('Request too large.');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -231,7 +238,7 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
       }
       if (url.pathname.startsWith('/cdn-cgi/')) throw new Error('Internal runtime path.');
       const input = { method: request.method, redirect: 'manual',
-        headers: gatewayHeaders(request, peerProof), body: await requestBody(request), signal: abort.signal };
+        headers: gatewayHeaders(request, peerProof), body: await requestBody(request, requestBodyMax(request.method, url.pathname)), signal: abort.signal };
       const dispatch = ({ anonymous, sample } = {}) => {
         if (sample) return (previewOnly ? runtime : samples).dispatchFetch(url.href);
         if (anonymous) return runtime.dispatchFetch(publicOrigin + '/', { headers: { accept: 'text/html' }, signal: abort.signal });

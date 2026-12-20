@@ -299,7 +299,7 @@ test('the attached app schedules existing revenue, search and both nightly repor
       assert.deepEqual(db.cluster.sql("SELECT provider FROM noticeos.integration_connections WHERE provider='posthog'"), []);
     });
 
-    await t.test('owners and operators add a product and change what is measured; each change names its person', async () => {
+    await t.test('owners and operators add a product, change what is measured and import a Bing AI export; each change names its person', async () => {
       const elsewhere = () => db.cluster.sql(`SELECT
         (SELECT count(*) FROM noticeos.config_changes WHERE workspace_id='${west.workspaceId}'::uuid) AS changes,
         (SELECT count(*) FROM noticeos.workspace_mutation_audit WHERE workspace_id='${west.workspaceId}'::uuid) AS mutations`);
@@ -378,6 +378,16 @@ test('the attached app schedules existing revenue, search and both nightly repor
       assert.deepEqual(events.map(event => [event.event, event.asset_id, people[event.person]]),
         [['asset.create', product, OPERATOR], ['watch.create', primary, OPERATOR]]);
       assert.deepEqual(elsewhere(), untouched, 'nothing changed in the other workspace');
+
+      // A Bing AI export larger than any save passes the server's front door.
+      const rows = Array.from({ length: 4500 }, (_, index) =>
+        `"how to plan a raised garden bed number ${index}","Learn and Solve","Garden Planning","${index + 1}","0.01%"`);
+      const csv = ['\ufeff"Grounding Query","Intent","Topic","Citations","Citation Share"', ...rows, ''].join('\r\n');
+      const upload = { file: primary + '_AISearchQueriesReport_8_4_2026.csv', contentBase64: Buffer.from(csv).toString('base64') };
+      assert.ok(JSON.stringify(upload).length > 256 * 1024);
+      await refused('/api/integrations/bing-webmaster/ai-exports', 'POST', upload);
+      const imported = await accepted(operator, '/api/integrations/bing-webmaster/ai-exports', 'POST', upload);
+      assert.deepEqual([imported.outcome, imported.asset, imported.rows], ['imported', primary, rows.length]);
     });
   } finally {
     try { await app?.close(); } finally { db?.close(); }
