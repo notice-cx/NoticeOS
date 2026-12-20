@@ -732,6 +732,23 @@ describe("/alerts — the portfolio's open exceptions", () => {
       expect(within(fold).getByText("First detected")).toBeInTheDocument();
     });
 
+    it("names the reading column over opened old alerts when no fresher site has a reading", () => {
+      renderAlerts([
+        alert({ id: 1, message: "Clicks fell off a cliff" }),
+        alert({
+          id: 2, firstFiredAt: "2026-06-01T09:00:00.000Z", ruleId: "flow-poisson-low", metric: "plansSaved",
+          ruleInputs: { metric: "plansSaved", observed: 19, baselinePerDay: 58.2, alpha: 0.01, pLowerTail: 4.1e-6 },
+        }),
+      ]);
+      const fold = board().querySelector<HTMLElement>("[data-alert-long-standing]")!;
+      expect(within(board()).getAllByText("First detected")).toHaveLength(1);
+      expect(within(board()).queryByText("Reading against usual")).toBeNull();
+      unfoldLongStanding();
+      expect(within(fold).getByText("Reading against usual")).toBeInTheDocument();
+      // The age column is already named at the top.
+      expect(within(fold).queryByText("First detected")).toBeNull();
+    });
+
     it("draws a reading against the normal its rule computed, and nothing for a rule that kept none", () => {
       renderAlerts([
         alert({

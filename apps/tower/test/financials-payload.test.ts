@@ -109,6 +109,18 @@ describe("buildFinancialsPayload", () => {
     expect(august.total.net!).toBeCloseTo(250.94);
   });
 
+  it("marks a month whose estimates cancel across products as holding estimates", async () => {
+    await ledger({ kind: "revenue", asset: "meadow.example", period: "2026-08", family: "ads", minor: 10000 });
+    await ledger({ kind: "revenue", asset: "northwind.example", period: "2026-08", family: "ads", minor: -10000 });
+    await ledger({ kind: "revenue", asset: "meadow.example", period: "2026-07", family: "ads", minor: 5000, state: "reconciled" });
+
+    const payload = await buildFinancialsPayload(ctx.call, { osTimeZone: OS_TIME_ZONE, now: NOW, domainOrders: [] });
+    const august = payload.months.find((m) => m.period === "2026-08")!;
+    expect(august.estimated.revenue).toBe(0);
+    expect(august.estimates).toBe(true);
+    expect(payload.months.find((m) => m.period === "2026-07")!.estimates).toBe(false);
+  });
+
   /** Asset nets carry direct costs only, overhead is its own line, and the
    * reader subtracts once. No allocation key appears anywhere. */
   it("keeps overhead out of every asset and reconciles the two tiers", async () => {

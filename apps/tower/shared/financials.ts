@@ -27,6 +27,9 @@ export interface FinancialMonth {
   /** Every current row, whatever its booking state — the shape of the month. */
   total: MoneyFigure;
   sourceLines?: MoneySourceLine[];
+  /** The month holds an estimated row, even where the estimates net to
+   * nothing or mix currencies. Absent from an older release's payload. */
+  estimates?: boolean;
 }
 
 /** One asset's own month, in the ledger's monthly grain: the same arithmetic

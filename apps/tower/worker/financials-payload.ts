@@ -131,6 +131,8 @@ export async function buildFinancialsPayload(
       booked: moneyFigure(entry.booked, entry.estimated[0]?.currency ?? 'USD'),
       estimated: moneyFigure(entry.estimated, entry.booked[0]?.currency ?? 'USD'),
       total: moneyFigure([...entry.booked, ...entry.estimated]),
+      // Each group holds at least one row; its sum can be zero across products.
+      estimates: entry.estimated.length > 0,
       sourceLines: [...entry.sources.values()].map(({ amountMinor, rows: _rows, ...line }) => ({
         ...line, amount: minorToMajorUnits(amountMinor, line.currency),
       })),

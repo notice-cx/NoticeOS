@@ -58,6 +58,11 @@ export function AlertBoard({
   // Each column is named once, beside the heading of the first site whose rows
   // fill it, so a name never stands over empty cells.
   const firstReading = board.sites.find((site) => site.items.some((item) => alertNormal(item) !== null));
+  // Shown below every site, the old rows name a column only no site named.
+  const oldHeads = {
+    reading: unfolded && !firstReading && board.longStanding.some((item) => alertNormal(item) !== null),
+    age: !foldable,
+  };
 
   return (
     <section aria-label="Open alerts" data-alert-board="" className="@container flex flex-col">
@@ -75,24 +80,23 @@ export function AlertBoard({
 
       {board.longStanding.length > 0 ? (
         <div className={cn(foldable && "border-t border-border/60")} data-alert-long-standing={board.longStanding.length}>
-          {foldable ? (
-            <button
-              type="button"
-              aria-expanded={unfolded}
-              onClick={() => setShowOld((value) => !value)}
-              className="flex w-full items-center gap-2 pb-1 pt-3 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 motion-safe:transition-transform", unfolded && "rotate-90")} />
-              <LongStandingTitle count={board.longStanding.length} />
-            </button>
-          ) : (
-            // Nothing fresher above names the columns, so these rows name their own.
-            <ColumnHeads reading={board.longStanding.some((item) => alertNormal(item) !== null)} age>
-              <h3 className="m-0 text-xs font-medium text-muted-foreground">
+          <ColumnHeads {...oldHeads} className="">
+            {foldable ? (
+              <button
+                type="button"
+                aria-expanded={unfolded}
+                onClick={() => setShowOld((value) => !value)}
+                className="flex w-full items-center gap-2 pb-1 pt-3 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 motion-safe:transition-transform", unfolded && "rotate-90")} />
+                <LongStandingTitle count={board.longStanding.length} />
+              </button>
+            ) : (
+              <h3 className="m-0 pb-1 pt-3 text-xs font-medium text-muted-foreground">
                 <LongStandingTitle count={board.longStanding.length} />
               </h3>
-            </ColumnHeads>
-          )}
+            )}
+          </ColumnHeads>
           {unfolded ? (
             <ul className="-mx-3 list-none pb-2 pt-1">
               {board.longStanding.map((item) => (
@@ -125,11 +129,12 @@ function siteName(item: AttentionItem): string {
 }
 
 /** A site's heading on the rows' own columns, naming the columns its rows are
- * the first to fill. The empty last cell is the rows' chevron. */
-function ColumnHeads({ reading, age, children }: { reading: boolean; age: boolean; children: ReactNode }) {
+ * the first to fill. The empty last cell is the rows' chevron. `className`
+ * replaces the spacing, for a heading that carries its own. */
+function ColumnHeads({ reading, age, className = "pt-4 pb-1", children }: { reading: boolean; age: boolean; className?: string; children: ReactNode }) {
   const head = "hidden self-end whitespace-nowrap pb-1 text-micro text-muted-foreground @2xl:row-start-1 @2xl:block";
   return (
-    <div className={cn(ROW_GRID, "pt-4 pb-1")}>
+    <div className={cn(ROW_GRID, className)}>
       <div className="col-span-4 row-start-1 min-w-0 @2xl:col-span-2">{children}</div>
       {reading ? <span aria-hidden className={cn(head, "@2xl:col-start-3")}>Reading against usual</span> : null}
       {age ? <span aria-hidden className={cn(head, "text-end @2xl:col-start-4")}>First detected</span> : null}
