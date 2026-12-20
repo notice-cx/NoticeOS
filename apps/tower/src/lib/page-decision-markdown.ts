@@ -3,6 +3,7 @@ import type {
   SearchPageMover,
   SearchPageTrends,
 } from "@shared/asset-detail";
+import { pageFaultLabel, type FaultyPage, type PageSearchEvidence } from "@shared/page-faults";
 import { formatInt, formatPercent } from "@/lib/format";
 import { taskHandoffSection } from "@/lib/task-handoff";
 import { recommendationHandoffCaveat, type RecommendationValidity } from "@shared/recommendation-validity";
@@ -26,6 +27,8 @@ export interface PageDecisionMarkdownAssessment {
   label: string;
   /** What to do. */
   action: string;
+  /** A page fault's repair, as a second step. */
+  repair?: string | null;
   cause: PageDecisionCause | null;
 }
 
@@ -36,15 +39,20 @@ export interface PageDecisionMarkdownAssessment {
  * `gsc-page` reports and what the next comparison joins on.
  */
 export function pageDecisionMarkdown({
+  page,
   row,
+  fault = null,
   assessment,
   pages,
   asset,
   validity,
 }: {
-  row: SearchPageMover;
+  page: PageIdentity;
+  /** Null for a faulty page the analysis holds no comparison for. */
+  row: SearchPageMover | null;
+  fault?: (FaultyPage & { observedAt: string }) | null;
   assessment: PageDecisionMarkdownAssessment;
-  pages: SearchPageTrends;
+  pages: SearchPageTrends | null;
   asset: Pick<AssetInfo, "id" | "displayName" | "domain">;
   validity?: RecommendationValidity;
 }): string {
@@ -53,10 +61,10 @@ export function pageDecisionMarkdown({
     : `${asset.displayName} (\`${asset.id}\`)`;
 
   return [
-    `# Page decision: ${row.path}`,
+    `# Page decision: ${page.path}`,
     "",
     `- **Asset:** ${propertyIdentity}`,
-    `- **Page:** ${row.page}`,
+    `- **Page:** ${page.page}`,
     `- **What to do:** ${laneLabel(assessment.lane)}`,
     `- **Decision:** ${assessment.label}`,
     ...(assessment.cause
@@ -67,9 +75,72 @@ export function pageDecisionMarkdown({
     "## Suggested next step",
     "",
     assessment.action,
+    ...(assessment.repair ? ["", `Also: ${assessment.repair}`] : []),
     "",
     "## Evidence",
     "",
+    ...(fault ? faultLines(fault, row === null) : []),
+    ...(row && pages ? comparisonLines(row, pages) : []),
+    "",
+    "## Source context and limitations",
+    "",
+    ...(pages ? [`- **Google (\`${pages.source}\`):** ${pages.caveat}`] : []),
+    ...(fault
+      ? ["- **Page check:** It reads up to ten of the most-visited pages each night. Confirm the fault on the live page before editing."]
+      : []),
+    "- **Decision limit:** This is deterministic triage over two stored weeks, not a guaranteed SEO outcome. Open the page and the live result page before editing.",
+    "",
+    ...taskHandoffSection(pageTaskHandoff({ page, assessment, asset, validity })),
+  ].join("\n");
+}
+
+/** The page a decision is about: the address its task is keyed on, and the
+ * shorter form shown to the operator. */
+export interface PageIdentity {
+  page: string;
+  path: string;
+}
+
+/** Impressions for a page without a comparison. Each state names what the
+ * export said, so an unmeasured page never reads as one nobody sees. */
+export function pageSearchLine(search: PageSearchEvidence): string {
+  switch (search.state) {
+    case "none":
+      return "none reported in the last two weeks";
+    case "at-most":
+      return `${formatInt(search.impressions)} or fewer a week`;
+    case "one-week":
+      return search.currentImpressions > 0
+        ? `${formatInt(search.currentImpressions)} in the latest week, not reported the week before`
+        : `not reported in the latest week, ${formatInt(search.previousImpressions)} the week before`;
+    case "compared":
+      return `${formatInt(search.row.currentImpressions)} in the latest week`;
+    case "unknown":
+      return "not in the saved analysis";
+  }
+}
+
+function faultLines(
+  fault: FaultyPage & { observedAt: string },
+  withSearch: boolean,
+): string[] {
+  return [
+    "### Nightly page check",
+    "",
+    `- **Found:** ${pageFaultLabel(fault.faults)}`,
+    `- **Read on:** ${fault.observedAt.slice(0, 10)}`,
+    `- **Address read:** ${fault.url}`,
+    ...(fault.visits28d === null
+      ? []
+      : [`- **Visits from all sources, 28 days:** ${formatInt(fault.visits28d)}`]),
+    ...(withSearch
+      ? [`- **Google impressions:** ${pageSearchLine(fault.search)}`]
+      : [""]),
+  ];
+}
+
+function comparisonLines(row: SearchPageMover, pages: SearchPageTrends): string[] {
+  return [
     `### Google page comparison · ${pages.source}`,
     "",
     `- **Current window:** ${pages.currentStart} to ${pages.currentEnd}`,
@@ -103,14 +174,7 @@ export function pageDecisionMarkdown({
       (entry) =>
         `- **${entry.label}:** ${entry.value}${entry.detail ? ` — ${entry.detail}` : ""}`,
     ),
-    "",
-    "## Source context and limitations",
-    "",
-    `- **Google (\`${pages.source}\`):** ${pages.caveat}`,
-    "- **Decision limit:** This is deterministic triage over two stored weeks, not a guaranteed SEO outcome. Open the page and the live result page before editing.",
-    "",
-    ...taskHandoffSection(pageTaskHandoff({ row, assessment, asset, validity })),
-  ].join("\n");
+  ];
 }
 
 /** Per device, because the surfaces are the finding: an overview can consume the
@@ -148,25 +212,25 @@ function deviceNoun(device: string): string {
  * disagree. Exported because the copied command and the row's File task
  * button file the same task. */
 export function pageTaskHandoff({
-  row,
+  page,
   assessment,
   asset,
   validity,
 }: {
-  row: SearchPageMover;
+  page: PageIdentity;
   assessment: PageDecisionMarkdownAssessment;
   asset: Pick<AssetInfo, "id" | "displayName" | "domain">;
   validity?: RecommendationValidity;
 }) {
-  const key = row.page.trim();
+  const key = page.page.trim();
   if (!key) return null;
   return {
     asset: asset.id,
     kind: "page" as const,
     key,
     rule: assessment.kind || assessment.lane,
-    title: `${LANE_IMPERATIVE[assessment.lane]} ${row.path}`,
-    summary: `From the Notice saved page decision for ${asset.id}: ${assessment.label}. Original suggested step: ${assessment.action}`,
+    title: `${LANE_IMPERATIVE[assessment.lane]} ${page.path}`,
+    summary: `From the Notice saved page decision for ${asset.id}: ${assessment.label}. Original suggested step: ${assessment.action}${assessment.repair ? `. Also: ${assessment.repair}` : ""}`,
     applicabilityReview: recommendationHandoffCaveat(validity),
     priority: LANE_PRIORITY[assessment.lane],
   };

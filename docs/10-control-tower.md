@@ -1117,7 +1117,34 @@ whose largest query has an AI Overview above the results is moved out of the cop
 category exactly as that query is. The page data has no query dimension, so
 its totals cannot be grounding-decontaminated; the row shows the exclusion
 applied to the leading-query join instead, labelled so nobody reads it as a
-correction to the numbers above it. A page row has the same filed-task badge
+correction to the numbers above it.
+
+**Page decisions** also lists every page the newest nightly page check found a
+fault on ([doc 08, page structure](08-seo-geo-signals.md)): a missing title, meta
+description or main heading, more than one main heading, or a canonical link
+that names another page. The fault is joined by page URL to the saved analysis's
+own page evidence, with no Search Console query of its own, and the page's
+traffic decides the category:
+
+- A page that already has a decision, from its own movement or because an AI
+  Overview cites it, stays in that category. The row adds the repair as a second
+  step after "Also:".
+- A page with no other decision goes to **Act next** at 175 or more Google
+  impressions in the latest week, the floor the list already applies before it
+  recommends a title edit. When an AI Overview sits above its largest query and
+  does not cite it, it goes to **Investigate** instead.
+- Below that floor the page goes to **Wait**. A page with no reported
+  impressions is listed there and says so, with its visits from all sources
+  where the check recorded them.
+- A page the analysis cannot speak for also goes to **Wait**, and says that
+  instead: reported in only one of the two weeks, or not covered by the saved
+  analysis. Missing evidence is never shown as no impressions.
+
+The analysis keeps the 16 pages it ranks and, beside them, the search evidence
+of the 50 most-shown pages it does not rank, so a faulty page with steady
+traffic is judged on its own numbers.
+
+A page row has the same filed-task badge
 as the query table, joined on the page URL: `page` is a handoff kind in every
 list that must match — the code that writes handoffs, the snapshot reader, the ingest validator, and the
 Tower's own reader — and a test in `scripts/handoff-kinds.test.mjs`

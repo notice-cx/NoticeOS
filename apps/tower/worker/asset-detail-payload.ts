@@ -110,6 +110,7 @@ import type { WatchSeriesHistory } from "../shared/watch-windows";
 import { WATCH_CALIBRATION_DAYS } from "../shared/watch-windows";
 import { WATCH_SERIES, releasedFreshnessFlag } from "@noticeos/contract";
 import { CORRELATION_WINDOW_HOURS } from "../shared/alert-language";
+import { joinPageFaults, type OtherSearchPage, type OtherSearchPages, type PageFaults } from "../shared/page-faults";
 import { loadLatestTaskSnapshot, type TaskSnapshot } from "./task-snapshot";
 import { snapshotInbox } from "./task-source";
 import { type SeriesPoint, type Severity } from "../shared/wall";
@@ -815,6 +816,70 @@ export function parseSearchPages(value: unknown): SearchPageTrends | null {
     source: block.source,
     caveat: block.caveat,
   };
+}
+
+/** The analysis's evidence for pages its ranked list leaves out, or null on an
+ * analysis saved before it was published: those pages are then unknown, never
+ * pages with no impressions. */
+function parseOtherSearchPages(value: unknown): OtherSearchPages | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const block = value as { pages?: unknown; mostImpressionsLeftOut?: unknown };
+  if (!Array.isArray(block.pages) || !isNullableFiniteNumber(block.mostImpressionsLeftOut)) return null;
+  const count = (one: unknown): one is number => typeof one === "number" && Number.isFinite(one);
+  const pages: OtherSearchPage[] = [];
+  for (const entry of block.pages as Partial<OtherSearchPage>[]) {
+    const comparison = parseSearchPageMover(entry?.comparison);
+    if (
+      !entry || typeof entry.page !== "string" || !count(entry.currentImpressions) || !count(entry.previousImpressions) ||
+      (entry.comparison !== null && comparison === null)
+    ) {
+      // A dropped row would read as a page with no impressions.
+      return null;
+    }
+    pages.push({
+      page: entry.page,
+      currentImpressions: entry.currentImpressions,
+      previousImpressions: entry.previousImpressions,
+      comparison,
+    });
+  }
+  return { pages, mostImpressionsLeftOut: block.mostImpressionsLeftOut };
+}
+
+/** The newest page check that read at least one page: a night the site did not
+ * answer measured nothing and clears nothing. */
+export const PAGE_CHECK_SQL = `SELECT observed_at AS "observedAt", detail::text AS "detailJson"
+           FROM noticeos.hygiene_checks
+          WHERE asset_id = $1
+            AND check_id = 'page-structure'
+            AND value_num > 0
+            AND observed_on >= $2::date
+          ORDER BY observed_on DESC
+          LIMIT 1`;
+
+async function readPageFaults(
+  store: WorkspaceStore,
+  asset: string,
+  now: Date,
+  payload: string | null,
+  pages: SearchPageTrends | null,
+): Promise<PageFaults | null> {
+  const since = new Date(now.getTime() - HYGIENE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const [row] = await store.read((tx) =>
+    tx.query<{ observedAt: string; detailJson: string }>(PAGE_CHECK_SQL, [asset, since]),
+  );
+  if (!row) return null;
+  const published = pages === null
+    ? null
+    : (parsedDetail(payload ?? "")?.searchPages as { pages: unknown[]; otherPages?: unknown });
+  // A ranked row the parser dropped would otherwise read as a page with no
+  // impressions.
+  const complete = published !== null && published.pages.length === pages?.pages.length;
+  return joinPageFaults(
+    { observedAt: javascriptInstant(row.observedAt), detail: parsedDetail(row.detailJson) },
+    pages,
+    complete ? parseOtherSearchPages(published.otherPages) : null,
+  );
 }
 
 /** A nullable date field the producer may not have written: `JSON.stringify`
@@ -1801,6 +1866,7 @@ async function assembleAssetDetail(
             ...(wants("executive") ? {
               executive,
               recommendationEvidence: executive ? await readRecommendationSources(store, id, nowMs) : null,
+              pageFaults: await readPageFaults(store, id, now, row?.payload ?? null, executive?.searchPages ?? null),
             } : {}),
             ...(wants("journeys") ? {
               sessionExploration: await readAssetSessionExploration(store, id, valueEvents.assets[id]?.journeys, now, osTimeZone),

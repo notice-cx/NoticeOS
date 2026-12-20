@@ -151,6 +151,18 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-image.yml 'scripts/ci-*release-image.sh'; then
             bash scripts/ci-test-release-image.sh
           fi
+      # The release workflow starts every image after the merge. Check a change to
+      # how the image installs or starts before it, and main nightly. Keep this
+      # step last: the image builds from a checkout of main.
+      - name: Build the app image and start it
+        if: matrix.shard == 1
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- deploy/compose pnpm-workspace.yaml pnpm-lock.yaml \
+            scripts/os-up.mjs scripts/runner/tower-launch.mjs .github/workflows/release-image.yml scripts/ci-start-release-image.sh; then
+            git checkout -B main
+            node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform linux/amd64
+            bash scripts/ci-start-release-image.sh "noticeos-local:$(git rev-parse HEAD)"
+          fi
 
   # The PR lane builds the app, runs the journey harness and splits journeys
   # tagged @pull-request across two runners. For @phone-nightly journeys,
