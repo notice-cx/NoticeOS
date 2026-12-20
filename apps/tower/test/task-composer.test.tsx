@@ -116,7 +116,7 @@ it("waits for the project roster before filing while preserving the linked draft
   expect(fileTask()).toBeDisabled();
   fireEvent.keyDown(field("Title"), { key: "Enter" });
   expect(lane.calls).toEqual([]);
-  expect(screen.queryByText("Choose the asset whose repo this task belongs to.")).toBeNull();
+  expect(screen.queryByText("Choose the product whose repo this task belongs to.")).toBeNull();
 
   settings.data = { taskHub: { spokes: SPOKES } } as SettingsPayload;
   settings.isPending = false;
@@ -139,7 +139,7 @@ it("refuses a project removed from the roster while its task form is open", asyn
   view.rerender(compose(SPOKES.filter(row => row.asset !== "meadow.example")));
   fireEvent.click(fileTask());
   expect(lane.calls).toEqual([]);
-  expect(await screen.findByText("Choose the asset whose repo this task belongs to.")).toBeInTheDocument();
+  expect(await screen.findByText("Choose the product whose repo this task belongs to.")).toBeInTheDocument();
   client.clear();
 });
 
@@ -519,7 +519,7 @@ describe("TaskComposer", () => {
     fireEvent.click(fileTask());
 
     expect(
-      await screen.findByText("Choose the asset whose repo this task belongs to."),
+      await screen.findByText("Choose the product whose repo this task belongs to."),
     ).toBeInTheDocument();
     expect(lane.calls).toHaveLength(0);
   });

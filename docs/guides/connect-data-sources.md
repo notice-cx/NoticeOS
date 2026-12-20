@@ -50,7 +50,7 @@ Each asset's row moves from **Collecting** to **Working** when its first result 
 ## Skip a source for one asset
 
 1. On the asset's **Data sources** tab, open the row and select **Not using**.
-2. Select **Don't use this product**, **Replaced by another tool**, **Not relevant for this asset**, or type **Your reason**. Your choice is saved at once, with **Undo** in the toast.
+2. Select **Don't use this product**, **Replaced by another tool**, **Not relevant for this product**, or type **Your reason**. Your choice is saved at once, with **Undo** in the toast.
 
 A skipped source is never requested or billed for that asset. **Use again** puts it back.
 

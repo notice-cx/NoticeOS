@@ -482,7 +482,7 @@ export const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWidgetSpec
   // coloured, and that problem's note sits beside the row.
   health: {
     type: 'health',
-    label: 'Asset health',
+    label: 'Product health',
     shows: ['Reachable', 'Speed', 'Errors', 'Search', 'Code'],
     defaultWidth: 1,
     minWidthRem: 24,
@@ -1056,7 +1056,7 @@ export function wallLayoutWarnings(layout: WallLayout): string[] {
   }
   // Site health is a row per site and names each site's problem, so it
   // answers both.
-  if (!present.has('sites') && !present.has('health')) warnings.push('No assets on the TV');
+  if (!present.has('sites') && !present.has('health')) warnings.push('No products on the TV');
   if (!present.has('timeline') && !present.has('needs') && !present.has('health')) warnings.push('No alerts on the TV');
   return warnings;
 }

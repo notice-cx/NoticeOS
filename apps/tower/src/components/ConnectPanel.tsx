@@ -8,7 +8,7 @@ import { acceptedAs } from "@noticeos/contract/integrations";
 import { connectionLabel } from "@shared/connection-status";
 import { feedLines, feedRows, providerName, refusalLine, secretNoun, type ConnectPhase } from "@shared/connect-panel";
 import { parseUrlList } from "@shared/integrations-page";
-import { siteNoun } from "@shared/site-noun";
+import { productNoun } from "@shared/site-noun";
 import { ConnectionActions, type ConnectionSite } from "@/components/ConnectionActions";
 import { IntegrationLogo } from "@/components/IntegrationLogo";
 import { StateChip } from "@/components/StateChip";
@@ -581,7 +581,7 @@ function AcceptedFacts({ provider, facts }: { provider: ConnectSubject; facts: C
   if (facts.sites !== undefined) {
     rows.push({
       value: String(facts.sites),
-      label: siteNoun(facts.sites),
+      label: productNoun(facts.sites),
       extra: facts.sites === 0 && provider.connect?.addSite ? (
         <Button asChild variant="outline" size="sm" className="ms-auto">
           <a href={provider.connect.addSite.url} target="_blank" rel="noreferrer">

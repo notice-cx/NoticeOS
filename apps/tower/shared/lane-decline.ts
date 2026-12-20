@@ -8,12 +8,20 @@
 import type { FileJsonDeleteOp, FileJsonSetOp, JsonValue } from "./changeset";
 import { laneFieldOp, laneFieldUnsetOp } from "./lane-mapping-ops";
 
-/** The three reasons the operator chose to offer, in their words. */
+/** The three reasons the operator chose to offer, in their words. `saved` is
+ * the text a note stores, kept when a `label` is reworded so a reason already
+ * saved still reads as the one picked. */
 export const DECLINE_REASONS = [
-  { id: "product", label: "Don't use this product" },
-  { id: "replaced", label: "Replaced by another tool" },
-  { id: "not-relevant", label: "Not relevant for this asset" },
+  { id: "product", saved: "Don't use this product", label: "Don't use this product" },
+  { id: "replaced", saved: "Replaced by another tool", label: "Replaced by another tool" },
+  { id: "not-relevant", saved: "Not relevant for this asset", label: "Not relevant for this product" },
 ] as const;
+
+/** What a person reads for a saved reason: an offered one by its label, their
+ * own words as they wrote them. */
+export function declineReasonLabel(reason: string): string {
+  return DECLINE_REASONS.find((offered) => offered.saved === reason)?.label ?? reason;
+}
 
 export type DeclineReasonId = (typeof DECLINE_REASONS)[number]["id"];
 

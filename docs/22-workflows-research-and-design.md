@@ -69,7 +69,7 @@ The inventory sorts by **Latest run** by default, newest first, including runs
 in progress; workflows without a recorded run come last. **Needs attention**,
 **Next run** and **Name** are the other orders. Search matches purpose as well
 as name: searching "robots" finds the job that checks search accessibility.
-Purpose groups are Business signals, Asset health, Notifications, Outcomes,
+Purpose groups are Business signals, Product health, Notifications, Outcomes,
 Tasks and System maintenance, each with its own state counts. The sort applies
 within each group; **Group → None** restores the flat order. Sort, filters,
 grouping and the selected run are URL state.

@@ -68,7 +68,7 @@ function TempoMppForm({ setup }: { setup: TempoMppSetup }) {
       chainId, wallet: wallet.trim(), token: token.trim(), startBlock: Number(startBlock), enabled, mappings: savedMappings,
     });
     if (!settings || !/^\d+$/.test(startBlock)) {
-      setFormError('Enter a valid wallet, token contract, and starting block. Add an asset mapping to turn on collection.');
+      setFormError('Enter a valid wallet, token contract, and starting block. Add a product mapping to turn on collection.');
       return;
     }
     setSaving(true);
@@ -110,17 +110,17 @@ function TempoMppForm({ setup }: { setup: TempoMppSetup }) {
           </label>
         </div>
         <fieldset className="grid gap-3">
-          <legend className="mb-2 text-sm font-medium">Asset mappings</legend>
+          <legend className="mb-2 text-sm font-medium">Product mappings</legend>
           {mappings.map(({ key, realm, asset }, index) => (
             <div className="grid items-end gap-2 border-b border-border pb-3 sm:grid-cols-[1fr_1fr_auto]" key={key}>
               <label className="grid gap-1.5 text-sm" htmlFor={`${prefix}-realm-${key}`}>MPP realm *
                 <input id={`${prefix}-realm-${key}`} required maxLength={255} value={realm} spellCheck={false} className={input}
                   onChange={event => editMapping(key, { realm: event.target.value })} />
               </label>
-              <label className="grid gap-1.5 text-sm" htmlFor={`${prefix}-asset-${key}`}>Asset *
+              <label className="grid gap-1.5 text-sm" htmlFor={`${prefix}-asset-${key}`}>Product *
                 <select id={`${prefix}-asset-${key}`} required value={asset} className={input}
                   onChange={event => editMapping(key, { asset: event.target.value })}>
-                  <option value="">Choose an asset</option>
+                  <option value="">Choose a product</option>
                   {asset && !setup.assets.some(row => row.id === asset) ? <option value={asset} disabled>{asset} (unavailable)</option> : null}
                   {setup.assets.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
                 </select>

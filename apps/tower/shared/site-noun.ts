@@ -1,6 +1,10 @@
 /** Product reports use this count independently of the asset register. */
 export function productCount(count: number): string {
-  return `${count} ${count === 1 ? "product" : "products"}`;
+  return `${count} ${productNoun(count)}`;
+}
+
+export function productNoun(count: number): "product" | "products" {
+  return count === 1 ? "product" : "products";
 }
 
 // The module path remains compatible with existing imports. `scripts/ui-lexicon.test.mjs` fails on a hand-rolled singular/plural.

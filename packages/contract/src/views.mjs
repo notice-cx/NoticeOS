@@ -60,7 +60,7 @@ export const FOCUS_IDS = ["money", "visitors", "site-health", "agents", "costs"]
 export const FOCUS_LIBRARY = [
     { id: "money", label: "Money", detail: "this month, and where it comes from", module: "money" },
     { id: "visitors", label: "Visitors", detail: "how many, and how they found you", module: "sites" },
-    { id: "site-health", label: "Asset health", detail: "up, fast, error-free, well built", module: "health" },
+    { id: "site-health", label: "Product health", detail: "up, fast, error-free, well built", module: "health" },
     { id: "agents", label: "The agents' work", detail: "what they built, and whether it worked", module: "factory" },
     { id: "costs", label: "Costs", detail: "what running it all costs", module: "money" },
 ];

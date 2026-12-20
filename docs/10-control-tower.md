@@ -285,9 +285,9 @@ full height beside several ([doc 14](14-design.md) § Regions).
   `apps/tower/test/wall-canvas.test.tsx` checks the default's
   rows, weights and regions.
 - **The library is thirteen widgets** — strip, the loop, the last 24 hours,
-  assets, revenue, work, Needs attention, the feed, Agents, Asset health, The
+  assets, revenue, work, Needs attention, the feed, Agents, Product health, The
   agents, Visitors by channel and Next up; the default places the first six, the
-  business and product presets place Asset health, The agents and Visitors by
+  business and product presets place Product health, The agents and Visitors by
   channel, the business preset places Next up across the TV under the strip,
   and the rest are available for a layout that adds them.
   Seven older types (alerts, portfolio net, System, clock, meetings,
@@ -815,11 +815,11 @@ picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
 | **Money** | This asset's ledger and P&L |
 | **Search** | The tracked-panel board, query decisions, page decisions and the search context |
 | **Codebase** | One sentence on how the code changed in 30 days beside the asset's visitors, five figures (lines of code, repeated code, unused code, hard-to-change functions, test coverage by size), a row of three checks the asset's own workflow sends (**Build**, **Tests**, **Vulnerable packages**), lines of code over time with deploys marked, the languages, and the latest report's findings (repeated blocks, hard-to-change functions, unused, vulnerable packages), each with **Make a task**; before the first report, the ways to send one ([doc 27](27-codebase-health.md)) |
-| **Health** | The five facts of Home's Asset health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
+| **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks** before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
-| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, asset health |
+| **Data sources** | Data sources, the setup checklist, the scheduled jobs (on NoticeOS's own page only), daily metrics, Product health |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
 **Why tabs**: grouping sections by question (*"Where is growth moving?"*, *"What
@@ -966,11 +966,11 @@ config write path with an Undo, and a stale write rejected with a visible messag
   *before* it sets `assets.status` to `retired`. A retired asset shows
   **Restore** in its place, resuming monitoring. An explicit pre-launch hold is preserved.
 - **Remove** — for an asset the operator no longer wants, monitored or already
-  archived. **Remove asset…** opens an inline confirmation that lists what
+  archived. **Remove product…** opens an inline confirmation that lists what
   it does as glyph rows (stops data collection and alerts; stops the tracked
   search terms, with their count and weekly cost, when the asset still buys
   any; clears its settings; takes it off every list) and the chip
-  *Everything it recorded is kept*. **Remove asset** then makes two writes in
+  *Everything it recorded is kept*. **Remove product** then makes two writes in
   this order: `assets.status` to `retired`, unless it is already, and one
   changeset that deletes every settings entry the asset has
   (`config/integrations.json`, `config/signal-panels.json`,

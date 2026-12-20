@@ -70,7 +70,7 @@ function ArchiveConfirm({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onArchive}>
           <Archive className="size-3.5" aria-hidden />
-          {saving ? "Archiving…" : "Archive asset"}
+          {saving ? "Archiving…" : "Archive product"}
         </Button>
         <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
           Cancel
@@ -136,7 +136,7 @@ function RemoveConfirm({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onRemove}>
           <Trash2 className="size-3.5" aria-hidden />
-          {saving ? "Removing…" : "Remove asset"}
+          {saving ? "Removing…" : "Remove product"}
         </Button>
         <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
           Cancel
@@ -192,7 +192,7 @@ function RemovePanel({
       ) : (
         <Button type="button" variant="outline" size="sm" disabled={!writable} onClick={() => { if (writable) setConfirming(true); }}>
           <Trash2 className="size-3.5" aria-hidden />
-          Remove asset…
+          Remove product…
         </Button>
       )}
     </Panel>
@@ -235,8 +235,8 @@ export function ArchiveCard({
     const from = asset.storedStatus ?? asset.status;
     setSaving(true);
     const moved = removed && settingsRestore !== undefined
-      ? restore({ to: target, settings: settingsRestore, label: "Restore asset" })
-      : moveStage(from, target, target === "retired" ? "Archive asset" : "Restore asset");
+      ? restore({ to: target, settings: settingsRestore, label: "Restore product" })
+      : moveStage(from, target, target === "retired" ? "Archive product" : "Restore product");
     void moved
       .then((ok) => {
         if (!ok) return;
@@ -304,7 +304,7 @@ export function ArchiveCard({
       ) : (
         <Button type="button" variant="outline" size="sm" disabled={!writable} onClick={() => { if (writable) setConfirming(true); }}>
           <Archive className="size-3.5" aria-hidden />
-          Archive asset…
+          Archive product…
         </Button>
       )}
     </Panel>

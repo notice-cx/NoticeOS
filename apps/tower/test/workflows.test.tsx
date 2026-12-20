@@ -176,6 +176,14 @@ describe('workflow operating surface', () => {
     expect(screen.getByRole('link', { name: 'Search accessibility checks' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
   });
+  it('opens a category link saved before its label changed, under the current label', async () => {
+    mount('/health/operations?group=Asset+health');
+    const category = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Operation category' });
+    expect(category).toHaveValue('Asset health');
+    expect(category.selectedOptions[0]).toHaveTextContent('Product health');
+    expect(screen.getByRole('region', { name: 'Product health' })).toContainElement(screen.getByRole('link', { name: 'Search accessibility checks' }));
+    expect(screen.queryByRole('link', { name: 'Backups' })).toBeNull();
+  });
   it('does not show stale runtime as active or successful current operation', async () => {
     data.runtimeFresh = false;
     mount();
@@ -236,14 +244,14 @@ describe('workflow operating surface', () => {
     data.runtime = null;
     mount();
     expect(await screen.findByRole('link', { name: 'Live traffic and counters' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Asset counters' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Product counters' })).toBeNull();
     cleanup();
     client.clear();
     data.runtime = { updatedAt: new Date(now).toISOString(), error: null, onlyListedJobs: true, registeredJobs: ['site-counters'],
       jobs: [{ id: 'site-counters', enabled: false, cron: '*/15 * * * *', nextRun: null }] };
     data.workflows = buildWorkflowHistory([], [], [], now, undefined, WORKFLOW_DEFINITIONS.filter(workflow => workflow.id === 'site-counters')).workflows;
     mount('/health/operations/schedule');
-    expect(await screen.findByRole('link', { name: 'Asset counters' })).toHaveAttribute('href', '/health/operations/site-counters');
+    expect(await screen.findByRole('link', { name: 'Product counters' })).toHaveAttribute('href', '/health/operations/site-counters');
     expect(screen.getByText('No upcoming run')).toBeVisible();
   });
   it('shows a pending save while retaining the runner-confirmed next execution', async () => {

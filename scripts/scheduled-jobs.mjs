@@ -31,14 +31,22 @@ export function parseLocalJobRequest(body) {
         return null;
     return { id: job.id, ...('background' in input ? { background: true } : {}) };
 }
+/**
+ * The categories in display order. `key` is each job's `group` and the value a
+ * saved filter link carries (`?group=Asset+health`), so it outlives a reworded
+ * `label`, which is what a person reads.
+ */
 export const WORKFLOW_GROUPS = [
-    { label: 'Business signals' },
-    { label: 'Asset health' },
-    { label: 'Notifications' },
-    { label: 'Outcomes' },
-    { label: 'Tasks' },
-    { label: 'System maintenance' },
+    { key: 'Business signals', label: 'Business signals' },
+    { key: 'Asset health', label: 'Product health' },
+    { key: 'Notifications', label: 'Notifications' },
+    { key: 'Outcomes', label: 'Outcomes' },
+    { key: 'Tasks', label: 'Tasks' },
+    { key: 'System maintenance', label: 'System maintenance' },
 ];
+export function workflowGroupLabel(key) {
+    return WORKFLOW_GROUPS.find((group) => group.key === key)?.label ?? key;
+}
 export const SCHEDULED_JOBS = [
     { id: 'portfolio-brief', manualOnly: true, manualNotice: 'Uses the connected model. Remote providers may charge for generation.', surface: 'system', label: 'Portfolio briefing', group: 'Business signals', cron: '35 * * * *', source: 'OpenAI-compatible model', connections: ['local-model'] },
     { id: 'mercury', surface: 'system', label: 'Bank balances and activity', group: 'Business signals', cron: '40 * * * *', source: 'Mercury',
@@ -79,7 +87,7 @@ export const SCHEDULED_JOBS = [
     { id: 'backup', surface: 'system', label: 'Backups', group: 'System maintenance', cron: '0 4 * * *', keywords: ['central store', 'task hub'], local: true, footer: 'backups' },
 ];
 export const CUSTOMER_SCHEDULED_JOBS = [
-    { id: 'site-counters', customerOnly: true, surface: 'system', label: 'Asset counters', group: 'Asset health', cron: '*/15 * * * *' },
+    { id: 'site-counters', customerOnly: true, surface: 'system', label: 'Product counters', group: 'Asset health', cron: '*/15 * * * *' },
     { id: 'dataforseo-recovery', customerOnly: true, surface: 'system', label: 'Missed search reports', group: 'Business signals',
         cron: '15 12 * * *', source: 'DataForSEO', connections: ['dataforseo'] },
 ];

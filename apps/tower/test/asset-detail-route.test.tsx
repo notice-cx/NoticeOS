@@ -246,7 +246,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       push: {
         endpoint: "POST /api/pulse",
         endpointOwner: "workers/ingest",
-        auth: "Asset token",
+        auth: "Product token",
         authOwner: "workers/ingest/.dev.vars",
       },
       lastPulseReceivedAt: "2026-07-05T02:00:00.000Z",
@@ -2739,14 +2739,14 @@ describe("AssetDetailRoute — the per-asset provider mapping", () => {
     expect(within(chips).getAllByRole("button").map((button) => button.textContent)).toEqual([
       "Don't use this product",
       "Replaced by another tool",
-      "Not relevant for this asset",
+      "Not relevant for this product",
       "Other…",
       "",
     ]);
     expect(within(chips).queryAllByRole("button", { pressed: true })).toHaveLength(0);
     expect(puts).toHaveLength(0);
 
-    fireEvent.click(within(chips).getByRole("button", { name: "Not relevant for this asset" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "Not relevant for this product" }));
 
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]?.ops).toEqual([
@@ -3315,7 +3315,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
           mode: "pull",
           pull: {
             index: 0, url: "https://meadow.example/api/internal/metrics", enabled: true, format: "envelope",
-            metricMap: null, auth: "Asset token", authOwner: "workers/ingest/.dev.vars",
+            metricMap: null, auth: "Product token", authOwner: "workers/ingest/.dev.vars",
           },
           push: null,
         },
@@ -4824,8 +4824,8 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     data.asset = { ...data.asset, status: "live", storedStatus: "baselining" };
     const fetchMock = stubFetch(200, data);
     const { findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
-    fireEvent.click(await findByRole("button", { name: "Archive asset…" }));
-    fireEvent.click(getByRole("button", { name: "Archive asset" }));
+    fireEvent.click(await findByRole("button", { name: "Archive product…" }));
+    fireEvent.click(getByRole("button", { name: "Archive product" }));
     await waitFor(() => expect(patchBody(fetchMock)?.body).toEqual({ column: "status", value: "retired", expect: "baselining" }));
   });
 
@@ -4846,7 +4846,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
       "settings",
     );
 
-    fireEvent.click(await findByRole("button", { name: "Archive asset…" }));
+    fireEvent.click(await findByRole("button", { name: "Archive product…" }));
     const confirm = container.querySelector("[data-archive-confirm]")!;
     expect(confirm.textContent).toContain("Archiving Meadow Board stops:");
     expect(confirm.textContent).toContain("Data collection");
@@ -4854,7 +4854,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     expect(confirm.textContent).toContain("Its card on Home and the TV dashboard");
     expect(patchBody(fetchMock)).toBeUndefined();
 
-    fireEvent.click(getByRole("button", { name: "Archive asset" }));
+    fireEvent.click(getByRole("button", { name: "Archive product" }));
     await waitFor(() => {
       expect(patchBody(fetchMock)).toEqual({
         url: "/api/assets/meadow.example",
@@ -4870,7 +4870,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     const { findByRole, queryByRole } = renderRoute("meadow.example", "", "settings");
 
     const restore = await findByRole("button", { name: "Restore" });
-    expect(queryByRole("button", { name: "Archive asset…" })).toBeNull();
+    expect(queryByRole("button", { name: "Archive product…" })).toBeNull();
 
     fireEvent.click(restore);
     await waitFor(() => {
@@ -4914,9 +4914,9 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
       "settings",
     );
 
-    fireEvent.click(await findByRole("button", { name: "Archive asset…" }));
+    fireEvent.click(await findByRole("button", { name: "Archive product…" }));
     expect(container.querySelector("[data-archive-confirm]")).not.toBeNull();
-    fireEvent.click(getByRole("button", { name: "Archive asset" }));
+    fireEvent.click(getByRole("button", { name: "Archive product" }));
 
     await waitFor(() => {
       expect(annotationBody(fetchMock)).toEqual({
@@ -5169,7 +5169,7 @@ describe("AssetDetailRoute — failed detail read", () => {
     const { container, findByRole } = renderRoute("northwind.example");
 
     await findByRole("button", { name: /try again/i });
-    expect(container.textContent).toContain("Couldn't load this asset");
+    expect(container.textContent).toContain("Couldn't load this product");
     expect(container.textContent).toContain("northwind.example");
     expect(container.textContent).toContain("HTTP 500");
     expect(container.textContent).not.toContain("Loading…");
@@ -5218,7 +5218,7 @@ describe("AssetDetailRoute — failed detail read", () => {
     const { container, findByText } = renderRoute("does.not.exist");
 
     await findByText("Product not found");
-    expect(container.textContent).not.toContain("Couldn't load this asset");
+    expect(container.textContent).not.toContain("Couldn't load this product");
   });
 
   it("shows Loading… while the read is still in flight", () => {
@@ -5437,7 +5437,7 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const fetchMock = stubRemoval(data);
     const { container, findByRole } = renderRoute("meadow.example", "", "settings");
 
-    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
 
     const confirm = container.querySelector("[data-remove-confirm]")!;
     expect([...confirm.querySelectorAll("[data-remove-effect]")].map((row) => row.getAttribute("data-remove-effect")))
@@ -5451,7 +5451,7 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
   it("names no tracked terms for an asset that buys none, or that is already archived", async () => {
     stubRemoval(withRemoval());
     const first = renderRoute("meadow.example", "", "settings");
-    fireEvent.click(await first.findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(await first.findByRole("button", { name: "Remove product…" }));
     expect(first.container.querySelector('[data-remove-effect="terms"]')).toBeNull();
     first.unmount();
 
@@ -5459,7 +5459,7 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     archived.panelConfig = { ...archived.panelConfig, trackedQueries: ["meadow"] };
     stubRemoval(archived);
     const second = renderRoute("meadow.example", "", "settings");
-    fireEvent.click(await second.findByRole("button", { name: "Remove asset…" }));
+    fireEvent.click(await second.findByRole("button", { name: "Remove product…" }));
     expect(second.container.querySelector('[data-remove-effect="terms"]')).toBeNull();
   });
 
@@ -5467,8 +5467,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const fetchMock = stubRemoval(withRemoval({ status: "live", storedStatus: "onboarding" }));
     const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
 
-    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
-    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
+    fireEvent.click(getByRole("button", { name: "Remove product" }));
 
     await waitFor(() => expect(container.querySelector("[data-assets-index]")).not.toBeNull());
     expect(writes(fetchMock)).toEqual([
@@ -5481,8 +5481,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const fetchMock = stubRemoval(withRemoval({ status: "retired", storedStatus: "retired" }));
     const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
 
-    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
-    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
+    fireEvent.click(getByRole("button", { name: "Remove product" }));
 
     await waitFor(() => expect(container.querySelector("[data-assets-index]")).not.toBeNull());
     expect(writes(fetchMock)).toEqual([{ write: "settings", ops: REMOVAL.ops, slug: REMOVAL.slug }]);
@@ -5491,8 +5491,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
   it("puts the settings back, then the stage, when the removal is undone", async () => {
     const fetchMock = stubRemoval(withRemoval({ status: "live", storedStatus: "onboarding" }));
     const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
-    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
-    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
+    fireEvent.click(getByRole("button", { name: "Remove product" }));
     await waitFor(() => expect(container.querySelector("[data-assets-index]")).not.toBeNull());
     fetchMock.mockClear();
 
@@ -5509,8 +5509,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const fetchMock = stubRemoval(withRemoval(), { refuseSettings: true });
     const { container, findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
 
-    fireEvent.click(await findByRole("button", { name: "Remove asset…" }));
-    fireEvent.click(getByRole("button", { name: "Remove asset" }));
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
+    fireEvent.click(getByRole("button", { name: "Remove product" }));
 
     await waitFor(() => expect(toasts.error).toHaveBeenCalled());
     expect(writes(fetchMock).map((sent) => sent.write)).toEqual(["status", "settings"]);
@@ -5522,7 +5522,7 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const fetchMock = stubRemoval(withRemoval(), { writable: false });
     const { findByRole } = renderRoute("meadow.example", "", "settings");
 
-    const remove = await findByRole("button", { name: "Remove asset…" });
+    const remove = await findByRole("button", { name: "Remove product…" });
     await waitFor(() => expect((remove as HTMLButtonElement).disabled).toBe(true));
     fireEvent.click(remove);
     expect(writes(fetchMock)).toEqual([]);
@@ -5533,8 +5533,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     system.asset = { ...system.asset, isOs: true };
     stubRemoval(system);
     const first = renderRoute("meadow.example", "", "settings");
-    await first.findByRole("button", { name: "Archive asset…" });
-    expect(first.queryByRole("button", { name: "Remove asset…" })).toBeNull();
+    await first.findByRole("button", { name: "Archive product…" });
+    expect(first.queryByRole("button", { name: "Remove product…" })).toBeNull();
     first.unmount();
 
     const removed = payload({ settingsRestore: RESTORE });
@@ -5542,7 +5542,7 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     stubRemoval(removed);
     const second = renderRoute("meadow.example", "", "settings");
     await second.findByRole("button", { name: "Restore" });
-    expect(second.queryByRole("button", { name: "Remove asset…" })).toBeNull();
+    expect(second.queryByRole("button", { name: "Remove product…" })).toBeNull();
     // Nor the cards that edit settings it no longer has.
     expect(second.container.querySelector("#tracked-panels")).toBeNull();
   });

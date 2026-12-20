@@ -1099,13 +1099,13 @@ describe("QueryVisibilityRankings comparison labels", () => {
       expect(cited).toHaveAttribute("data-aio-state", "cited");
       expect(cited).toHaveAttribute(
         "aria-label",
-        "AI Overview cites this asset",
+        "AI Overview cites this product",
       );
       const uncited = glyph(panelRow(true, false));
       expect(uncited).toHaveAttribute("data-aio-state", "uncited");
       expect(uncited).toHaveAttribute(
         "aria-label",
-        "AI Overview shown; this asset is not cited",
+        "AI Overview shown; this product is not cited",
       );
       const absent = glyph(panelRow(false, false));
       expect(absent).toHaveAttribute("data-aio-state", "absent");
@@ -1164,7 +1164,7 @@ describe("QueryVisibilityRankings comparison labels", () => {
       ]);
       expect(glyphs[0]).toHaveAttribute(
         "aria-label",
-        "Phone: AI Overview shown; this asset is not cited",
+        "Phone: AI Overview shown; this product is not cited",
       );
 
       expect(container.textContent).toContain(
@@ -2871,7 +2871,7 @@ describe("SerpPanelBoard — how the panel is doing, before what each row is", (
     ]);
     expect(glyphs[0]).toHaveAttribute(
       "aria-label",
-      "Phone: AI Overview shown; this asset is not cited",
+      "Phone: AI Overview shown; this product is not cited",
     );
     expect(glyphs[1]).toHaveAttribute(
       "aria-label",
@@ -2920,7 +2920,7 @@ describe("SerpPanelBoard — how the panel is doing, before what each row is", (
     expect(first.querySelectorAll("[data-aio-state]")).toHaveLength(1);
     expect(first.querySelector("[data-aio-state]")).toHaveAttribute(
       "aria-label",
-      "AI Overview cites this asset",
+      "AI Overview cites this product",
     );
   });
 
@@ -3183,7 +3183,7 @@ describe("AiOverviewGlyphs", () => {
     );
     expect(container.querySelector("[data-aio-state]")).toHaveAttribute(
       "aria-label",
-      "Desktop: AI Overview cites this asset",
+      "Desktop: AI Overview cites this product",
     );
   });
 
@@ -3196,7 +3196,7 @@ describe("AiOverviewGlyphs", () => {
     );
     expect(container.querySelector("[data-aio-state]")).toHaveAttribute(
       "aria-label",
-      "AI Overview cites this asset",
+      "AI Overview cites this product",
     );
   });
 

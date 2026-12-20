@@ -5,7 +5,7 @@ import { BackupExecutionDetails, BackupRunDetails } from './workflows/BackupRunD
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Clock, GitBranch, Pencil, Search } from 'lucide-react';
 import { WORKFLOW_DEFINITIONS, WORKFLOW_STATE_LABEL, installedWorkflows, workflowBasePath, type WorkflowSurface, workflowState, workflowRunAge, type WorkflowsPayload, type WorkflowDefinition, type WorkflowState, type WorkflowRun } from '@shared/workflows';
-import { WORKFLOW_GROUPS, formatNextRun, utcRunReference, localTimezone, scheduleTimezone, scheduleFor, scheduleLabel, isCollectionJob, scheduleHref, type ScheduleOverrides } from '@shared/scheduled-jobs';
+import { WORKFLOW_GROUPS, workflowGroupLabel, formatNextRun, utcRunReference, localTimezone, scheduleTimezone, scheduleFor, scheduleLabel, isCollectionJob, scheduleHref, type ScheduleOverrides } from '@shared/scheduled-jobs';
 import { FilterBar } from '@/components/surface/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { ReadFailed } from '@/components/ReadFailed';
@@ -114,9 +114,9 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
   const setFilter = (key: string, value: string) => { const next = new URLSearchParams(search); if (analysisAvailable) next.set('activity', '1'); if (!value || value === 'all') next.delete(key); else next.set(key, value); setSearch(next, { replace: key === 'q' }); };
   const data = query.data ? { ...query.data, runtimeFresh: query.data.runtimeFresh && !query.isError && now - Date.parse(query.data.generatedAt) < 45_000 } : undefined;
   const definitions = installedWorkflows(data, schedule).filter((workflow) => workflow.surface === surface && (!schedule || !workflow.manualOnly));
-  const categories = WORKFLOW_GROUPS.filter((group) => definitions.some((workflow) => workflow.group === group.label));
+  const categories = WORKFLOW_GROUPS.filter((group) => definitions.some((workflow) => workflow.group === group.key));
   const all = data?.workflows.filter((summary) => definitions.some((workflow) => workflow.id === summary.id)).map((summary) => ({ summary, workflow: WORKFLOW_DEFINITIONS.find((w) => w.id === summary.id)!, state: workflowState(summary, data) })) ?? [];
-  const rows = all.filter(({ workflow, state }) => (!term || [workflow.label, workflow.source ?? '', workflow.group, ...(workflow.keywords ?? [])].join(' ').toLowerCase().includes(term.toLowerCase())) && (group === 'all' || workflow.group === group) &&
+  const rows = all.filter(({ workflow, state }) => (!term || [workflow.label, workflow.source ?? '', workflow.group, workflowGroupLabel(workflow.group), ...(workflow.keywords ?? [])].join(' ').toLowerCase().includes(term.toLowerCase())) && (group === 'all' || workflow.group === group) &&
     (filter === 'all' || filter === 'attention' && ATTENTION.has(state) || filter === 'inactive' && INACTIVE.has(state) || filter === state))
     .sort((a, b) => {
       const name = a.workflow.label.localeCompare(b.workflow.label);
@@ -132,7 +132,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
       const latest = (row: typeof a) => Math.max(Date.parse(row.summary.active?.startedAt ?? '') || -Infinity, Date.parse(row.summary.latest?.startedAt ?? '') || -Infinity);
       return latest(b) - latest(a) || name;
     });
-  const sections = grouped ? [...new Set(rows.map((row) => row.workflow.group))].map((label) => ({ label, items: rows.filter((row) => row.workflow.group === label) })) : [{ label: null, items: rows }];
+  const sections = grouped ? [...new Set(rows.map((row) => row.workflow.group))].map((key) => ({ label: workflowGroupLabel(key), items: rows.filter((row) => row.workflow.group === key) })) : [{ label: null, items: rows }];
   const tab = schedule ? 'schedule' : 'overview';
   const activitySearch = new URLSearchParams(search);
   if (analysisAvailable) activitySearch.set('activity', '1');
@@ -170,7 +170,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
           <FilterBar className="flex flex-wrap items-center gap-3" active={[term, filter !== 'all', group !== 'all', sort !== (schedule ? 'next' : 'latest'), !grouped].filter(Boolean).length}>
             <label className="relative flex min-w-48 flex-1 items-center"><Search className={fieldIconClass} aria-hidden /><span className="sr-only">Search {noun}</span><input className={cn(fieldClass, 'w-full ps-9')} value={term} placeholder={`Search ${noun}…`} onChange={(e) => setFilter('q', e.target.value)} /></label>
             <label><span className="sr-only">{system ? 'Operation' : 'Workflow'} state</span><select className={fieldClass} value={filter} onChange={(e) => setFilter('state', e.target.value)}><option value="all">All states</option><option value="attention">Needs attention</option><option value="failed">Failed</option><option value="running">Running</option><option value="succeeded">{WORKFLOW_STATE_LABEL.succeeded}</option><option value="inactive">Inactive</option></select></label>
-            <label><span className="sr-only">{system ? 'Operation' : 'Workflow'} category</span><select className={fieldClass} value={group} onChange={(e) => setFilter('group', e.target.value)}><option value="all">All categories</option>{categories.map((g) => <option key={g.label}>{g.label}</option>)}</select></label>
+            <label><span className="sr-only">{system ? 'Operation' : 'Workflow'} category</span><select className={fieldClass} value={group} onChange={(e) => setFilter('group', e.target.value)}><option value="all">All categories</option>{categories.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}</select></label>
             <label className="flex items-center gap-2 text-xs text-muted-foreground">Sort<select aria-label={`Sort ${noun}`} className={fieldClass} value={sort} onChange={(e) => setFilter('sort', e.target.value)}><option value="latest">Latest run</option><option value="attention">Needs attention</option><option value="next">Next run</option><option value="name">Name</option></select></label>
             <label className="flex items-center gap-2 text-xs text-muted-foreground">Group<select aria-label={`Group ${noun}`} className={fieldClass} value={grouped ? 'category' : 'flat'} onChange={(e) => setFilter('view', e.target.value)}><option value="category">Category</option><option value="flat">None</option></select></label>
           </FilterBar>
@@ -313,7 +313,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
       {id === 'backup' && <BackupRunDetails run={selected} captured={data.backup} pending={query.isPlaceholderData || Boolean(defaultRun && !runId)} />}
       {!definition.manualOnly ? <RunSettings collapsed={failed} expanded={Boolean(editing)}>
       <div className="flex flex-wrap items-start justify-between gap-4 border-y border-border py-4">
-        <div className="flex flex-wrap gap-x-10 gap-y-3"><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Recovery check · Local time' : 'Schedule · Local time'}</p><p className="text-sm font-medium tabular-nums">{saved?.enabled ? scheduleLabel(saved.cron, scheduleTimezone(saved), now) : 'Paused'}</p></div><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Trigger' : 'Next execution'}</p><NextRun now={now} workflow={definition} data={data} showCadence={false} /></div><div><p className="mb-1 text-xs text-muted-foreground">Category</p><p className="text-sm">{definition.group}</p></div></div>
+        <div className="flex flex-wrap gap-x-10 gap-y-3"><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Recovery check · Local time' : 'Schedule · Local time'}</p><p className="text-sm font-medium tabular-nums">{saved?.enabled ? scheduleLabel(saved.cron, scheduleTimezone(saved), now) : 'Paused'}</p></div><div><p className="mb-1 text-xs text-muted-foreground">{definition.triggerKind === 'event' ? 'Trigger' : 'Next execution'}</p><NextRun now={now} workflow={definition} data={data} showCadence={false} /></div><div><p className="mb-1 text-xs text-muted-foreground">Category</p><p className="text-sm">{workflowGroupLabel(definition.group)}</p></div></div>
         {/* A collection's schedule is edited with the collection: on the
             Manage panel of a connection that feeds it, or in Settings → Data
             collection for one no connection feeds (`scheduleHref`). This page

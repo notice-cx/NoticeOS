@@ -222,7 +222,7 @@ export function domainIssue(domain: string, context: ValidationContext): FieldIs
   if (id.length === 0 || !DOMAIN_RE.test(id) || !ASSET_ID_RE.test(id)) {
     return { field: "domain", message: "Not a domain — like example.com" };
   }
-  if (id.length > ASSET_ID_MAX) return { field: "domain", message: "Too long for an asset id" };
+  if (id.length > ASSET_ID_MAX) return { field: "domain", message: "Too long for a product id" };
   if (context.existingIds.includes(id)) {
     return { field: "domain", message: "Already added", existing: id };
   }
@@ -253,7 +253,7 @@ export function validateDraft(
   context: ValidationContext,
 ): FieldIssue[] {
   const issues: FieldIssue[] = [];
-  if (!isAssetType(draft.assetType)) issues.push({ field: "assetType", message: "Choose an asset type" });
+  if (!isAssetType(draft.assetType)) issues.push({ field: "assetType", message: "Choose a product type" });
   const name = trimmed(draft.displayName);
   if (name.length === 0) issues.push({ field: "displayName", message: "Name needed" });
   else if (name.length > DISPLAY_NAME_MAX) {

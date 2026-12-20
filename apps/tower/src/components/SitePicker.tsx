@@ -5,6 +5,7 @@ import type { CollectNowRefusal, CollectNowResult, CollectNowSite, IntegrationPr
 import { integrationFailureMessage } from "@noticeos/contract/integration-health";
 import type { ConnectionKind, SiteStatus } from "@shared/connection-status";
 import { googleListingGrant, providerName } from "@shared/connect-panel";
+import { declineReasonLabel } from "@shared/lane-decline";
 import {
   COLLECT_REFUSAL_LABEL,
   chosenSite,
@@ -194,7 +195,7 @@ function SitePickerSession({
               <PropertyFavicon domain={row.asset.domain ?? row.asset.id} icons={iconsOf(row.asset.id)} displayName={row.asset.label} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="wrap-anywhere font-medium">{row.asset.label}</span>
-                <span className="wrap-anywhere text-xs text-muted-foreground">{selection.declined?.[row.asset.id] ?? ""}</span>
+                <span className="wrap-anywhere text-xs text-muted-foreground">{declineReasonLabel(selection.declined?.[row.asset.id] ?? "")}</span>
               </span>
               <IntegrationStateChip state="not-using" subject={`site:${provider.id}:${row.asset.id}`} />
             </li>

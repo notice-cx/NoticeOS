@@ -66,7 +66,7 @@ import {
   LanePostureAction,
   NotApplicableLanes,
 } from "@/routes/asset-detail/LaneConfig";
-import { declineReason } from "@shared/lane-decline";
+import { declineReason, declineReasonLabel } from "@shared/lane-decline";
 
 /**
  * The Sources tab: where this asset's numbers come from. The setup checklist
@@ -362,7 +362,7 @@ function LaneRow({
     )
   ) : undefined;
   const action = connect ?? fix ?? manage;
-  const declined = kind === "not-using" && cell.note ? declineReason(cell.note) ?? cell.note : null;
+  const declined = kind === "not-using" && cell.note ? declineReasonLabel(declineReason(cell.note) ?? cell.note) : null;
   const mediavineMoney = canEdit && spec?.id === "mediavine" && cell.mapped && !connect && kind !== "failing"
     ? <Link className="w-fit text-sm underline-offset-4 hover:underline" to={`/assets/${encodeURIComponent(asset)}/financials#mediavine`}>Revenue controls</Link>
     : null;

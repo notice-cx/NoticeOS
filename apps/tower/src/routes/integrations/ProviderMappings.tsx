@@ -57,9 +57,9 @@ export function ProviderMappings({ provider, googleFallbacks, payload, preselect
       .map((lane) => googleListingGrant(lane, discovery, "select Reload list")).filter((grant) => grant !== null)
     : [];
   return (
-    <section className="grid gap-3" aria-label="Asset mappings">
+    <section className="grid gap-3" aria-label="Product mappings">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Asset mappings</h3>
+        <h3 className="text-sm font-semibold">Product mappings</h3>
         <Button type="button" variant="outline" size="sm" onClick={onRetry} aria-busy={loading}>Reload list</Button>
       </div>
       {!discovery.ok ? <p className="text-sm text-muted-foreground">Couldn’t list the connected account.{provider === "adsense" ? " Reload the list to choose a domain." : " You can enter a mapping manually."}</p> : null}

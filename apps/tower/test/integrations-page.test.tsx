@@ -1499,7 +1499,7 @@ describe("connecting in the panel", () => {
     expect(api.connect).toHaveBeenCalledWith("bing-webmaster", { BING_WEBMASTER_API_KEY: "SEKRIT-new-key" });
     expect(api.save).not.toHaveBeenCalled();
     await waitFor(() => expect(dialog.querySelector('[data-connect-state="accepted"]')).toHaveTextContent("Key accepted"));
-    expect(dialog.querySelector('[data-connect-fact="assets"]')).toHaveTextContent("2");
+    expect(dialog.querySelector('[data-connect-fact="products"]')).toHaveTextContent("2");
     expect(dialog.querySelector("[data-site-picker]")).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Disconnect" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));

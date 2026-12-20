@@ -379,7 +379,7 @@ export function AddSiteSheet({ onClose }: { onClose: () => void }) {
     }
     setQueued(false);
     if (assetType !== DEFAULT_ASSET_TYPE && (wall.data === undefined || wall.data.dashboard?.refused?.sites !== undefined)) {
-      setFailed("Asset settings unavailable · try again");
+      setFailed("Product settings unavailable · try again");
       return;
     }
     const draft = siteDraft({ domain, displayName: name, prelaunch, assetType });
