@@ -86,6 +86,23 @@ export function backupFailureFromEvidence(value: unknown): BackupFailure | null 
   return stage ? { stage, cause: 'stage_failed' } : null;
 }
 
+/** Only an explicitly complete operation can become a successful job record.
+ * A backup worker older than this app names no cause; the run's own evidence
+ * still names the part that failed. */
+export function backupRunOutcome(value: unknown): { outcome: 'ran' | 'failed'; detail: string | null } {
+  const result = row(value);
+  if (result?.ok === true) return { outcome: 'ran', detail: null };
+  const named = { stage: result?.stage, cause: result?.cause };
+  const reason = (result?.provider ? backupFailureDetail({ ...named, provider: result.provider }) : null)
+    ?? backupFailureDetail(named) ?? backupFailureDetail(backupFailureFromEvidence(result?.backup));
+  // Only a closed set of outcomes can leave the private worker report.
+  const backup = row(result?.backup);
+  const saved = row(backup?.local)?.status === 'completed'
+    ? backup?.complete ? 'full-local' : row(backup?.offsite)?.status === 'completed' ? 'partial-both' : 'partial-local'
+    : null;
+  return { outcome: 'failed', detail: saved && reason ? `backup-copy:${saved} · ${reason}` : reason };
+}
+
 const FAILED_STAGES: Record<BackupFailure['stage'], string> = {
   preparation: 'Backup preparation', postgres: 'Operational database', r2: 'Stored files', taskHub: 'Tasks',
   assets: 'Asset databases', history: 'Analytical history', recovery: 'Recovery credentials',

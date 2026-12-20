@@ -147,19 +147,18 @@ export async function verifyComposeCustomerWorkspace(origin, operating, localTow
 /** Check the selected effects without contacting a site, Discord or the task service. */
 export async function verifyComposeCustomerFollowups(operating) {
   const { workspaceId } = operating.workspaces[0];
-  const notice = operating.revenueNotices?.find(entry => entry.workspaceId === workspaceId);
+  const notices = operating.revenueNotices?.filter(entry => entry.workspaceId === workspaceId) ?? [];
   const filing = operating.taskFollowups?.find(entry => entry.workspaceId === workspaceId);
-  if (notice) {
+  if (notices.length) {
     try {
       const { readCustomerConnection, customerCredentialFields } = await import('../../scripts/customer-stored-connection.mjs');
-      const { revenueWebhookId } = await import('../../scripts/customer-collection-policy.mjs');
+      const { messageWebhookId } = await import('../../scripts/customer-collection-policy.mjs');
       const row = await readCustomerConnection({ address: operating.address, workspaceId }, 'discord');
       const fields = await customerCredentialFields(row, operating.credentialsKey);
-      const { destinationFor, webhookRouting } = await import('../../packages/contract/src/webhook-routing.mjs');
-      const routing = webhookRouting(fields);
-      const destination = routing && destinationFor(routing, 'revenue');
-      if (destination?.format !== 'discord' || revenueWebhookId(new URL(destination.url)) !== notice.webhookId) throw new Error();
-    } catch { throw new ContainerRefusal('Connect the selected revenue webhook in Integrations before enabling Discord revenue notices.'); }
+      const { webhookRouting } = await import('../../packages/contract/src/webhook-routing.mjs');
+      const saved = webhookRouting(fields)?.destinations.map(({ url }) => messageWebhookId(new URL(url))) ?? [];
+      if (!notices.every(notice => saved.includes(notice.webhookId))) throw new Error();
+    } catch { throw new ContainerRefusal('Save each webhook listed in revenueNotices under Integrations before enabling messages.'); }
   }
   if (filing) {
     const { openWorkspaceServiceGrant } = await import('../../packages/postgres/src/service-grant.mjs');

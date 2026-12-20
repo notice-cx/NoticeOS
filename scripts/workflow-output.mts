@@ -26,6 +26,7 @@ const METRICS: Readonly<Record<string, string>> = {
 const COUNTS: Readonly<Record<string, string>> = { open: 'Open tasks', ready: 'Ready tasks', inProgress: 'In progress', blocked: 'Blocked', deferred: 'Deferred', waiting: 'Waiting', highPriority: 'High priority', closedRecent: 'Recently closed' };
 const REASONS: Readonly<Record<string, string>> = {
   'nothing-to-say': 'No new notifications', 'no-credential': 'Notification account is not connected', 'store-unavailable': 'Notification history is unavailable', 'delivery-failed': 'Notification delivery failed',
+  'not-approved': 'This server may not send to the selected webhook',
   stripe_scope_incomplete: 'A site on this Stripe account has collection disabled',
 };
 const REQUEST_FAILURES: Readonly<Record<string, string>> = {

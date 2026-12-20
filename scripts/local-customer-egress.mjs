@@ -1,6 +1,6 @@
 import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
-import { revenueWebhookId, siteCheckAddress } from './customer-collection-policy.mjs';
+import { messageWebhookId, siteCheckAddress } from './customer-collection-policy.mjs';
 
 function googleDailyQuery(url, method, extendedArchives) {
   if (method !== 'POST' || url.search || url.hash || url.username || url.password) return false;
@@ -75,7 +75,7 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
     const pullAllowed = request.method === 'GET' && pullUrls.has(url.href);
     const website = siteOrigins.length > 0 && request.method === 'GET' && siteCheckAddress(url, siteOrigins)
       && !request.headers.has('authorization') && !request.headers.has('cookie');
-    const discord = request.method === 'POST' && webhooks.has(revenueWebhookId(url));
+    const discord = request.method === 'POST' && webhooks.has(messageWebhookId(url));
     if (!(website || discord || ntasksAllowed || googleAllowed || setupAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed)) return new Response(null, { status: 403 });
     const timeout = AbortSignal.timeout(10000);
     const bounded = AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(request.signal ? [request.signal] : [])]);

@@ -27,7 +27,9 @@ export type HostedJobStep = {
   | { readonly kind: 'database'; readonly run: (call: StepCall, tx: Transaction) => Promise<unknown> }
   | { readonly kind: 'effect'; readonly run: (call: StepCall) => Promise<unknown>;
       /** This adapter's structured failure reports completed observation work. */
-      readonly terminalReportedFailure?: true }
+      readonly terminalReportedFailure?: true;
+      /** A bounded, secret-free reason for the job record, read after this step fails. */
+      readonly failureDetail?: () => string | null }
 );
 /** Projectors select fields safe for operator history; omit credentials and raw provider bodies. */
 export interface HostedDiagnosticPolicy {
@@ -185,7 +187,8 @@ export function createHostedJobRunner(options: {
       if (!key(step.key) || !['database', 'effect'].includes(step.kind) || typeof step.run !== 'function' || typeof step.action !== 'string') refuse();
       if (step.kind === 'effect' && step.terminalReportedFailure !== undefined && step.terminalReportedFailure !== true) refuse();
       return Object.freeze({ key: step.key, kind: step.kind, action: step.action, run: step.run,
-        ...(step.kind === 'effect' && step.terminalReportedFailure ? { terminalReportedFailure: true } : {}) }) as HostedJobStep;
+        ...(step.kind === 'effect' && step.terminalReportedFailure ? { terminalReportedFailure: true } : {}),
+        ...(step.kind === 'effect' && step.failureDetail ? { failureDetail: step.failureDetail } : {}) }) as HostedJobStep;
     });
     if (new Set(steps.map(step => step.key)).size !== steps.length) refuse();
     const hash = hostedJobDefinitionHash(source.version, steps);
@@ -218,7 +221,7 @@ export function createHostedJobRunner(options: {
     const token = randomUUID(), correlation = token;
     const selected = [workspaceId, lane, occurrence] as const;
     const scheduledJob = ALL_SCHEDULED_JOBS.find(job => job.id === lane);
-    const publishAttempts = async (tx: Transaction, row: Stored): Promise<void> => {
+    const publishAttempts = async (tx: Transaction, row: Stored, detail: string | null = null): Promise<void> => {
       if (!scheduledJob) return;
       // Same transaction as terminal attempt evidence: retrying delivery cannot
       // turn one firing into two feed entries or lose its operational outcome.
@@ -228,10 +231,10 @@ export function createHostedJobRunner(options: {
         SELECT workspace_id,$4,NULL,started_at,finished_at,
           CASE WHEN state='succeeded' THEN CASE WHEN $5::boolean THEN 'skipped' ELSE 'ran' END
             WHEN state='blocked' THEN 'skipped' ELSE 'failed' END,
-          'hosted:'||state,clock_timestamp()
+          'hosted:'||state||CASE WHEN attempt=$6::int THEN coalesce(' · '||$7::text,'') ELSE '' END,clock_timestamp()
         FROM noticeos.hosted_job_attempts
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND finished_at IS NOT NULL
-        ON CONFLICT(workspace_id,job,started_at) DO NOTHING`, [...selected, jobRunName(scheduledJob), skipped]);
+        ON CONFLICT(workspace_id,job,started_at) DO NOTHING`, [...selected, jobRunName(scheduledJob), skipped, row.attempt, detail]);
     };
     const same = (row: Stored): void => {
       if (row.service_id !== serviceId || row.definition_hash !== definition.hash || row.input_hash !== inputHash) refuse();
@@ -239,7 +242,7 @@ export function createHostedJobRunner(options: {
     const owns = (row: Stored | null): Stored => {
       if (!row || row.lease_id !== token || row.state !== 'running') refuse(); same(row); return row;
     };
-    const finish = async (state: State, failedStep?: { key: string; evidence: Evidence }): Promise<HostedJobReceipt> => write(async tx => {
+    const finish = async (state: State, failedStep?: { key: string; evidence: Evidence; detail: string | null }): Promise<HostedJobReceipt> => write(async tx => {
       let row = owns(await locked(tx, lane, occurrence));
       if (failedStep) {
         const steps = { ...row.steps, [failedStep.key]: { ...failedStep.evidence, attempt: row.attempt } };
@@ -252,7 +255,7 @@ export function createHostedJobRunner(options: {
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3`, [...selected, state]);
       await tx.execute(`UPDATE noticeos.hosted_job_attempts SET state=$4,finished_at=clock_timestamp()
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND lease_id=$5::uuid`, [...selected, state, token]);
-      await publishAttempts(tx, row);
+      await publishAttempts(tx, row, failedStep?.detail);
       return receipt({ ...row, state });
     });
     const start = await fresh('workflows.run', correlation, async () => write(async tx => {
@@ -353,7 +356,7 @@ export function createHostedJobRunner(options: {
           try { output = captureWorkflowOutput(returned); } catch { /* The verdict can be recorded without output. */ }
         }
         return finish(reportedFailure ? 'exhausted' : effectStarted || startAttempted ? 'uncertain' : admitted ? 'retryable' : 'blocked', admitted ? {
-          key: step.key, evidence: { state: 'failed', summary: verdict?.state === 'failed' ? verdict.summary ?? 'This step failed.' : 'This step failed.', startedAt, finishedAt: new Date().toISOString(),
+          key: step.key, detail: step.kind === 'effect' ? step.failureDetail?.() ?? null : null, evidence: { state: 'failed', summary: verdict?.state === 'failed' ? verdict.summary ?? 'This step failed.' : 'This step failed.', startedAt, finishedAt: new Date().toISOString(),
             ...(output ? { output } : {}),
             diagnostics: diagnostics(definition.diagnostics, input, returned, hasReturned,
               verdict?.state === 'failed' ? undefined : error) },
