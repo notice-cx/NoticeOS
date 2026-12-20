@@ -425,7 +425,9 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       } finally { await Promise.all([store.close(), grant.close()]); }
       return;
     }
-    const occurrence = occurrenceOf({ asset, archive, scheduledAt, manual });
+    // A requested backup never reaches ingest, which checks a run's name, so
+    // each request keeps a name of its own even when two share a moment.
+    const occurrence = job === 'backup' && manual ? `manual/${randomUUID()}` : occurrenceOf({ asset, archive, scheduledAt, manual });
     const filing = isCustomerTaskFiler(job);
     const effectBinding = filing ? collection?.taskFollowups.find(item => item.workspaceId === binding.workspaceId) : binding;
     if (!effectBinding) throw new Error('Task follow-up unavailable.');
