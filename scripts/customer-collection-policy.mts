@@ -13,8 +13,11 @@ export interface CustomerSitePull {
 export interface CustomerSiteCheck { workspaceId: string; asset: string; origins: string[] }
 /** One webhook a workspace's revenue notices and alerts may be sent to. */
 export interface CustomerRevenueNotices { workspaceId: string; webhookId: string }
+/** The web addresses a workspace's calendar feeds may be read from. */
+export interface CustomerCalendars { workspaceId: string; origins: string[] }
 export interface CustomerCollectionPolicy {
   siteChecks: CustomerSiteCheck[];
+  calendars: CustomerCalendars[];
   revenueNotices: CustomerRevenueNotices[];
   taskFollowups: { workspaceId: string; serviceId: string }[];
   googleDaily: boolean;
@@ -81,12 +84,20 @@ function sitePull(value: unknown): value is CustomerSitePull {
     && new Set(value.urls).size === value.urls.length;
 }
 
+function approvedOrigins(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= 8
+    && value.every(origin => typeof origin === 'string' && approvedUrl(origin + '/') && new URL(origin).origin === origin)
+    && new Set(value).size === value.length;
+}
+
 function siteCheck(value: unknown): value is CustomerSiteCheck {
   return isRecord(value) && Object.keys(value).length === 3 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
-    && typeof value.asset === 'string' && value.asset.length <= 512 && ASSET_ID_RE.test(value.asset)
-    && Array.isArray(value.origins) && value.origins.length > 0 && value.origins.length <= 8
-    && value.origins.every(origin => typeof origin === 'string' && approvedUrl(origin + '/') && new URL(origin).origin === origin)
-    && new Set(value.origins).size === value.origins.length;
+    && typeof value.asset === 'string' && value.asset.length <= 512 && ASSET_ID_RE.test(value.asset) && approvedOrigins(value.origins);
+}
+
+function calendar(value: unknown): value is CustomerCalendars {
+  return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
+    && approvedOrigins(value.origins);
 }
 
 function revenueNotice(value: unknown): value is CustomerRevenueNotices {
@@ -125,14 +136,22 @@ export function approvedWebhook(policy: CustomerCollectionPolicy | undefined, wo
   };
 }
 
+/** Whether this workspace's saved calendar feed may be read from its address. */
+export function approvedCalendar(calendars: readonly CustomerCalendars[], workspaceId: string) {
+  const origins = calendars.find(entry => entry.workspaceId === workspaceId)?.origins ?? [];
+  return (address: URL) => origins.includes(address.origin);
+}
+
 /** Host configuration authorizes the targets. A workspace's edited roster can
  * disable a target, but cannot redirect its existing bearer elsewhere. */
 export function customerCollectionPolicy(value: unknown): CustomerCollectionPolicy {
   if (!isRecord(value)) throw new Error('Invalid local customer collection settings.');
   const { googleDaily = false, extendedArchives = false, collectorProviders = [], sitePulls = [],
-    siteChecks = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
+    siteChecks = [], calendars = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
   if (!Array.isArray(siteChecks) || siteChecks.length > 256 || !siteChecks.every(siteCheck)
     || new Set(siteChecks.map(site => JSON.stringify([site.workspaceId, site.asset]))).size !== siteChecks.length
+    || !Array.isArray(calendars) || calendars.length > 64 || !calendars.every(calendar)
+    || new Set(calendars.map(entry => entry.workspaceId)).size !== calendars.length
     || !Array.isArray(revenueNotices) || revenueNotices.length > 64 || !revenueNotices.every(revenueNotice)
     || new Set(revenueNotices.map(notice => JSON.stringify([notice.workspaceId, notice.webhookId]))).size !== revenueNotices.length
     || !Array.isArray(taskFollowups) || taskFollowups.length > 64 || !taskFollowups.every(entry => isRecord(entry)
@@ -147,7 +166,7 @@ export function customerCollectionPolicy(value: unknown): CustomerCollectionPoli
     || new Set(paidDataForSeo.map(paid => paid.workspaceId)).size !== paidDataForSeo.length) {
     throw new Error('Invalid local customer collection settings.');
   }
-  return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, revenueNotices, taskFollowups, paidDataForSeo };
+  return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, revenueNotices, taskFollowups, paidDataForSeo };
 }
 
 const approvedDataForSeoConnection = `EXISTS (SELECT 1 FROM noticeos.integration_connections c

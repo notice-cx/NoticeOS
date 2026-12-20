@@ -190,7 +190,7 @@ export async function askProvider(
     return verdict === 'accepted' ? { verdict: 'accepted', facts: {} }
       : { verdict: verdict === 'refused' ? 'refused' : 'unreachable' };
   }
-  if (provider.id === 'calendar') return fromProbe(() => probeCalendar(fields, withTimeout(fetchImpl)));
+  if (provider.id === 'calendar') return fromProbe(() => probeCalendar(env, fields, withTimeout(fetchImpl)));
   if (provider.id === 'discord') return fromProbe(() => probeWebhooks(fields, withTimeout(fetchImpl)));
   // A provider that declares `connect` without a reader here is a catalog
   // change nobody finished; saying "no answer" keeps it from being stored.
@@ -212,7 +212,7 @@ async function fromProbe(run: () => Promise<ProbeFound>): Promise<CandidateAnswe
   const { result } = found;
   if (found.ok) return { verdict: 'accepted', facts: typeof result.facts?.feeds === 'number' ? { feeds: result.facts.feeds } : {} };
   return result.outcome === 'refused' || result.outcome === 'invalid' || result.outcome === 'not-connected'
-    ? { verdict: 'refused' }
+    ? { verdict: 'refused', ...(result.failure ? { failure: result.failure } : {}) }
     : { verdict: 'unreachable' };
 }
 

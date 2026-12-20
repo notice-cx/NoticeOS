@@ -85,7 +85,6 @@ export function WallRoute() {
         nowMs={now}
         meetings={upcoming.data}
         calendarState={calendarReadState(upcoming)}
-        calendarCheck={upcoming.manual ? { run: () => void upcoming.refetch(), checking: upcoming.isFetching } : undefined}
         weather={weather}
         ga4Realtime={realtime.data}
         ga4RealtimeError={realtime.isError}

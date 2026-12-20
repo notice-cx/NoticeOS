@@ -45,12 +45,18 @@ function sitePull(value) {
         && Array.isArray(value.urls) && value.urls.length > 0 && value.urls.length <= 8 && value.urls.every(approvedUrl)
         && new Set(value.urls).size === value.urls.length;
 }
+function approvedOrigins(value) {
+    return Array.isArray(value) && value.length > 0 && value.length <= 8
+        && value.every(origin => typeof origin === 'string' && approvedUrl(origin + '/') && new URL(origin).origin === origin)
+        && new Set(value).size === value.length;
+}
 function siteCheck(value) {
     return isRecord(value) && Object.keys(value).length === 3 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
-        && typeof value.asset === 'string' && value.asset.length <= 512 && ASSET_ID_RE.test(value.asset)
-        && Array.isArray(value.origins) && value.origins.length > 0 && value.origins.length <= 8
-        && value.origins.every(origin => typeof origin === 'string' && approvedUrl(origin + '/') && new URL(origin).origin === origin)
-        && new Set(value.origins).size === value.origins.length;
+        && typeof value.asset === 'string' && value.asset.length <= 512 && ASSET_ID_RE.test(value.asset) && approvedOrigins(value.origins);
+}
+function calendar(value) {
+    return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
+        && approvedOrigins(value.origins);
 }
 function revenueNotice(value) {
     return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
@@ -86,14 +92,21 @@ export function approvedWebhook(policy, workspaceId) {
         return webhook !== null && approved.has(webhook);
     };
 }
+/** Whether this workspace's saved calendar feed may be read from its address. */
+export function approvedCalendar(calendars, workspaceId) {
+    const origins = calendars.find(entry => entry.workspaceId === workspaceId)?.origins ?? [];
+    return (address) => origins.includes(address.origin);
+}
 /** Host configuration authorizes the targets. A workspace's edited roster can
  * disable a target, but cannot redirect its existing bearer elsewhere. */
 export function customerCollectionPolicy(value) {
     if (!isRecord(value))
         throw new Error('Invalid local customer collection settings.');
-    const { googleDaily = false, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
+    const { googleDaily = false, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], calendars = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
     if (!Array.isArray(siteChecks) || siteChecks.length > 256 || !siteChecks.every(siteCheck)
         || new Set(siteChecks.map(site => JSON.stringify([site.workspaceId, site.asset]))).size !== siteChecks.length
+        || !Array.isArray(calendars) || calendars.length > 64 || !calendars.every(calendar)
+        || new Set(calendars.map(entry => entry.workspaceId)).size !== calendars.length
         || !Array.isArray(revenueNotices) || revenueNotices.length > 64 || !revenueNotices.every(revenueNotice)
         || new Set(revenueNotices.map(notice => JSON.stringify([notice.workspaceId, notice.webhookId]))).size !== revenueNotices.length
         || !Array.isArray(taskFollowups) || taskFollowups.length > 64 || !taskFollowups.every(entry => isRecord(entry)
@@ -108,7 +121,7 @@ export function customerCollectionPolicy(value) {
         || new Set(paidDataForSeo.map(paid => paid.workspaceId)).size !== paidDataForSeo.length) {
         throw new Error('Invalid local customer collection settings.');
     }
-    return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, revenueNotices, taskFollowups, paidDataForSeo };
+    return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, revenueNotices, taskFollowups, paidDataForSeo };
 }
 const approvedDataForSeoConnection = `EXISTS (SELECT 1 FROM noticeos.integration_connections c
         WHERE c.provider='dataforseo' AND c.connection_id=$1::uuid AND c.workspace_id=$2::uuid

@@ -18,8 +18,14 @@ export interface CustomerRevenueNotices {
     workspaceId: string;
     webhookId: string;
 }
+/** The web addresses a workspace's calendar feeds may be read from. */
+export interface CustomerCalendars {
+    workspaceId: string;
+    origins: string[];
+}
 export interface CustomerCollectionPolicy {
     siteChecks: CustomerSiteCheck[];
+    calendars: CustomerCalendars[];
     revenueNotices: CustomerRevenueNotices[];
     taskFollowups: {
         workspaceId: string;
@@ -57,6 +63,8 @@ export declare function siteCheckAddress(url: URL, origins: readonly string[]): 
 export declare function messageWebhookId(url: URL): string | null;
 /** The webhooks this workspace's saved notification routes may use. */
 export declare function approvedWebhook(policy: CustomerCollectionPolicy | undefined, workspaceId: string): ((address: string) => boolean) | null;
+/** Whether this workspace's saved calendar feed may be read from its address. */
+export declare function approvedCalendar(calendars: readonly CustomerCalendars[], workspaceId: string): (address: URL) => boolean;
 /** Host configuration authorizes the targets. A workspace's edited roster can
  * disable a target, but cannot redirect its existing bearer elsewhere. */
 export declare function customerCollectionPolicy(value: unknown): CustomerCollectionPolicy;

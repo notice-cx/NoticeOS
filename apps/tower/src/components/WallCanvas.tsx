@@ -77,7 +77,6 @@ export interface WallCanvasProps {
   /** The surface's own upcoming-meetings poll. */
   meetings?: CalendarUpcoming | null;
   calendarState?: CalendarReadState;
-  calendarCheck?: WallStripProps['calendarCheck'];
   weather?: WallWeatherState;
   /** The independent 30-second GA4 read; failure never blanks a card. */
   ga4Realtime?: Ga4RealtimePayload;
@@ -153,7 +152,6 @@ export function WallCanvas({
   nowMs,
   meetings,
   calendarState,
-  calendarCheck,
   weather,
   ga4Realtime,
   ga4RealtimeError = false,
@@ -177,7 +175,6 @@ export function WallCanvas({
             countdown={data.dashboard.countdown}
             meetings={meetings}
             calendarState={calendarState}
-            calendarCheck={calendarCheck}
             weather={weather}
             weatherUnit={wallWeatherSettings(layout).unit}
             heldSince={lastGood ? data.generatedAt : null}

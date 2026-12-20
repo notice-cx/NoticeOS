@@ -56,10 +56,11 @@ function clarityReport(url, method) {
 
 /** Workers have no fallback to public fetch. The controller belongs to the
  * scheduler lease and also cancels an accepted request if that lease ends. */
-export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googleSetup = false, googleSetupTransport, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], revenueNotices = [], signal, transport = fetch } = {}) {
+export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googleSetup = false, googleSetupTransport, calendarTransport, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], calendars = [], revenueNotices = [], signal, transport = fetch } = {}) {
   const allowed = new Set(collectorProviders);
   const pullUrls = new Set(sitePulls.flatMap(site => site.urls));
   const siteOrigins = siteChecks.flatMap(site => site.origins);
+  const calendarOrigins = new Set(calendars.flatMap(entry => entry.origins));
   const webhooks = new Set(revenueNotices.map(notice => notice.webhookId));
   return async request => {
     const url = new URL(request.url);
@@ -75,17 +76,19 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
     const pullAllowed = request.method === 'GET' && pullUrls.has(url.href);
     const website = siteOrigins.length > 0 && request.method === 'GET' && siteCheckAddress(url, siteOrigins)
       && !request.headers.has('authorization') && !request.headers.has('cookie');
+    const calendar = request.method === 'GET' && calendarOrigins.has(url.origin)
+      && !request.headers.has('authorization') && !request.headers.has('cookie');
     const discord = request.method === 'POST' && webhooks.has(messageWebhookId(url));
-    if (!(website || discord || ntasksAllowed || googleAllowed || setupAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed)) return new Response(null, { status: 403 });
+    if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed)) return new Response(null, { status: 403 });
     const timeout = AbortSignal.timeout(10000);
     const bounded = AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(request.signal ? [request.signal] : [])]);
     bounded.throwIfAborted();
-    const headers = website ? new Headers() : new Headers(request.headers);
-    if (website) for (const name of ['user-agent', 'accept']) {
+    const headers = website || calendar ? new Headers() : new Headers(request.headers);
+    if (website || calendar) for (const name of ['user-agent', 'accept']) {
       if (request.headers.has(name)) headers.set(name, request.headers.get(name));
     }
     headers.set('accept-encoding', 'identity');
-    const send = setupAllowed && googleSetupTransport ? googleSetupTransport : transport;
+    const send = (setupAllowed && googleSetupTransport) || (calendar && calendarTransport) || transport;
     const response = await send(url.href, { method: request.method, headers: Object.fromEntries(headers),
       body: request.body ? await request.arrayBuffer() : undefined, redirect: 'manual', signal: bounded });
     if (response.status >= 300 && response.status < 400 && !(website)) {

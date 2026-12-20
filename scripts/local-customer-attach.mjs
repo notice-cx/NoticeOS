@@ -8,14 +8,14 @@ import { smtpIdentityMail } from './local-identity-mail.mjs';
 /** Start the same customer app without provisioning, rotating logins or
  * changing database ownership. */
 export async function startAttachedCustomer(plan, file, {
-  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, dataForSeoTransport, smtpLaunch, build,
+  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, calendarTransport, dataForSeoTransport, smtpLaunch, build,
 } = {}) {
   const db = await openCustomerOperating(plan, file);
-  return startPreparedCustomer(plan, db, { startSchedules, collectorTransport, dataForSeoTransport, smtpLaunch, build });
+  return startPreparedCustomer(plan, db, { startSchedules, collectorTransport, calendarTransport, dataForSeoTransport, smtpLaunch, build });
 }
 
 export async function startPreparedCustomer(plan, db, {
-  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, googleSetupTransport, dataForSeoTransport, smtpLaunch, deployment, build,
+  startSchedules = startLocalCustomerSchedules, googleTransport, collectorTransport = googleTransport, googleSetupTransport, calendarTransport, dataForSeoTransport, smtpLaunch, deployment, build,
 } = {}) {
   const { operating, signal } = db;
   let app, closing;
@@ -42,9 +42,9 @@ export async function startPreparedCustomer(plan, db, {
       grantConnectionString: operating.grantAddress, credentialsKey: operating.credentialsKey, hostGoogleClient: operating.hostGoogleClient,
       identitySecret: operating.identitySecret, ntasksOrigin: operating.ntasksOrigin,
       startSchedules, resumeSince: db.resumeSince, backupResumeSince: db.backupResumeSince, deployment, build,
-      operating: { googleDaily: operating.googleDaily, extendedArchives: operating.extendedArchives, collectorTransport, googleSetupTransport,
+      operating: { googleDaily: operating.googleDaily, extendedArchives: operating.extendedArchives, collectorTransport, googleSetupTransport, calendarTransport,
         collectorProviders: operating.collectorProviders, sitePulls: operating.sitePulls,
-        siteChecks: operating.siteChecks, revenueNotices: operating.revenueNotices, taskFollowups: operating.taskFollowups,
+        siteChecks: operating.siteChecks, calendars: operating.calendars, revenueNotices: operating.revenueNotices, taskFollowups: operating.taskFollowups,
         paidDataForSeo: operating.paidDataForSeo, dataForSeoTransport,
         siteReports: operating.siteReports, demoWorkspaceId: operating.demoWorkspaceId, signal } });
     db.ready();

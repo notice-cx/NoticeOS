@@ -187,7 +187,7 @@ async function fetchGa4RealtimeRequest(fetch: ApiTransport,
  * proxies a private ingest Service Binding, so this browser call never sees a
  * calendar feed URL. */
 export class CalendarUpcomingReadError extends Error {
-  constructor(message: string, readonly retryAt?: number, readonly consecutiveFailures = 0) { super(message); }
+  constructor(message: string, readonly retryAt?: number, readonly consecutiveFailures = 0, readonly refused = false) { super(message); }
 }
 
 async function fetchCalendarUpcomingRequest(fetch: ApiTransport,
@@ -202,7 +202,7 @@ async function fetchCalendarUpcomingRequest(fetch: ApiTransport,
     const retryAt = hint === null ? undefined : /^\d+$/.test(hint)
       ? Date.now() + Number(hint) * 1_000 : Date.parse(hint);
     throw new CalendarUpcomingReadError(`GET /api/calendar/upcoming failed: ${res.status}`,
-      retryAt !== undefined && Number.isFinite(retryAt) ? retryAt : undefined);
+      retryAt !== undefined && Number.isFinite(retryAt) ? retryAt : undefined, 0, res.status === 401 || res.status === 403);
   }
   const payload: unknown = await res.json();
   if (!isCalendarUpcoming(payload)) {
