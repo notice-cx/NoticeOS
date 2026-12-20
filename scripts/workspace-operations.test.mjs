@@ -69,7 +69,7 @@ test('provider GET and connection tests are effects, not stored summaries', asyn
   assert.equal((await towerOperation(request('/api/site-name?domain=example.com'))).action, 'provider.read');
   assert.equal((await ingestOperation('integrationHealth', request('/api/integrations/health'))).action, 'integrations.summary.read');
   assert.equal((await ingestOperation('listCredentialSummaries', request('/api/integrations/providers'))).action, 'integrations.summary.read');
-  assert.equal((await ingestOperation('mediavineStatus', request('/api/integrations/mediavine/status'))).action, 'integrations.summary.read');
+  assert.equal((await ingestOperation('mediavineStatus', request('/api/integrations/mediavine/status?asset=example.com'))).action, 'integrations.summary.read');
   await assert.rejects(ingestOperation('probeCredential', request('/api/integrations/providers')), OperationRefused);
 });
 
@@ -189,6 +189,7 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
       : receiver === 'readSiteIcons' ? {}
       : receiver === 'collectNow' ? { assets: ['example.test'] }
       : receiver === 'syncMediavine' ? { asset: 'example.test' }
+      : receiver === 'saveMediavineSettings' ? { asset: 'example.test', siteId: 'example', enabled: true }
       : receiver === 'moveAsset' ? { to: 'other.test' }
       : receiver === 'createAsset' ? { id: 'example.com', displayName: 'Example' }
       : receiver === 'writeAssetColumn' ? { column: 'status', value: 'live', expect: 'build' }
@@ -471,6 +472,11 @@ test('collection workflow effects refuse unknown fields and noncanonical selecto
   }
   assert.equal((await ingestOperation('syncMediavine', request(sync, 'POST', { asset: 'example.test' }))).action, 'workflows.run');
   await assert.rejects(ingestOperation('saveMediavineSettings', request(sync, 'POST', { asset: 'example.test' })), OperationRefused);
+  const card = '/api/integrations/mediavine/settings', settings = { asset: 'example.test', siteId: 'example', enabled: true, holidayCalendar: 'US' };
+  for (const original of [request('/api/integrations/mediavine/status'), request('/api/integrations/mediavine/status?asset=example.test&asset=other.test'),
+    request('/api/integrations/mediavine/status?asset=example.test&workspace=other'), request(card + '?asset=other.test', 'PUT', settings),
+    request(card, 'PUT', { ...settings, actor: 'owner' }), request(card, 'PUT', { ...settings, holidayCalendar: 'other' }), request(card, 'POST', settings),
+  ]) await assert.rejects(towerOperation(original), OperationRefused);
 });
 
 test('live panels admit only their fixed method and bounded original selector', async () => {

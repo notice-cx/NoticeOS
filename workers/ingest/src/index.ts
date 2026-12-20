@@ -6,7 +6,7 @@ import { authenticateOperator } from './auth.js';
 import { GOOGLE_OAUTH_MAINTENANCE_CRON, runOAuthMaintenance } from './oauth-maintenance.js';
 import { readIntegrationHealth } from './integration-health-read.js';
 import { readCredentialSummaries } from './credential-summaries-read.js';
-import { configReadFiles, assetMutationArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
+import { configReadFiles, assetMutationArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
 import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mjs';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { googleRedirectVerdict, integrationProvider } from '@noticeos/contract';
@@ -742,8 +742,32 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     return withCallStore(this.env, this.ctx, (env) => runSiteIconsNow(env, input));
   }
 
-  async mediavineStatus(asset: string) { return withCallStore(this.env, this.ctx, (env) => mediavineStatus(env, asset)); }
-  async saveMediavineSettings(input: MediavineSettings) { return withCallStore(this.env, this.ctx, (env) => saveMediavineSettings(env, input)); }
+  async mediavineStatus(asset: string, proof?: Request) {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      const original = proof.clone();
+      const selected = await mediavineCardArguments(asset, original, 'mediavineStatus');
+      return withWorkspaceEntry(this.env, original, call => call.withStore(this.ctx, async store => {
+        await assertCollectionAssets(store, [selected]);
+        return mediavineStatus({ ...this.env, STORE: store }, selected);
+      }));
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
+    return withCallStore(this.env, this.ctx, (env) => mediavineStatus(env, asset));
+  }
+  async saveMediavineSettings(input: MediavineSettings, proof?: Request) {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      const original = proof.clone();
+      const selected = await mediavineCardArguments(input, original, 'saveMediavineSettings');
+      return withWorkspaceEntry(this.env, original, call => call.withStore(this.ctx, async store => {
+        await assertCollectionAssets(store, [selected.asset]);
+        return saveMediavineSettings({ ...this.env, STORE: store }, selected, call.context.principalId);
+      }));
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
+    return withCallStore(this.env, this.ctx, (env) => saveMediavineSettings(env, input));
+  }
   async syncMediavine(input: MediavineSync, proof?: Request) {
     if (workspaceProfile(this.env) !== 'standalone') {
       if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();

@@ -317,6 +317,10 @@ From a checkout, run `pnpm os:customer-check` to check the prepared config, work
 
 The app reads `state/installation/customer-runtime.enabled` on startup. To select customer mode in an approved disposable rehearsal, write `noticeos-compose-customer/1` followed by a newline into that file with the same ownership and permissions, then run `pnpm os:restart:noticeos` or the installation launcher's `noticeos restart noticeos`. On a single-workspace database, remove the enable file and restart the app again to return to standalone. Postgres, archives and the connected Ntasks project keep writes made during the rehearsal. The customer scheduler holds no database connection between its minute ticks. Each scheduled job occurrence is claimed in the store's job journal, so a second customer scheduler on the same database runs none of them again.
 
+#### What customer mode leaves out
+
+Customer mode answers a fixed list of addresses and refuses the rest. It leaves out the **Installation** panel in Settings, importing keys from an old settings file, the two jobs for the retired local task list, minute-by-minute visitor history and weather on the Wall. [`customer-mode-routes.ts`](../../apps/tower/test/customer-mode-routes.ts) lists every standalone address and job with what customer mode does with it, including those it does not have yet. Its test fails when a new address or job is not listed.
+
 #### Site checks, revenue notices and automatic tasks
 
 The hourly freshness job records the Tower’s daily source and connection history from the workspace’s stored evidence. For website uptime, search accessibility and icon checks, add an entry to `siteChecks` with `workspaceId`, `asset` and `origins`. List the site’s full HTTPS origin and each canonical host its redirects or sitemap need. The same entry authorizes the two public connectivity checks the collector uses when a site cannot be reached.

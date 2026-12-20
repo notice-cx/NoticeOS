@@ -9,6 +9,7 @@ import { PRODUCT_ENV, workspaceProfile, type WorkspaceProfile } from './product-
 import { type WorkspaceContext } from './workspace-admission.mjs';
 import { type AssetMutationMethod } from './workspace-operations.mjs';
 import type { ReportReturn } from '../packages/contract/src/report-return.mjs';
+import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
 import type { WatchQueryHistoryInput } from '../packages/contract/src/create-watch-window.js';
 import { type ApplyConfigOpsInput } from '../packages/contract/src/configuration.mjs';
@@ -74,6 +75,8 @@ export declare function providerCollectionArguments(input: unknown, request: Req
     start?: string;
     end?: string;
 }>;
+export declare function mediavineCardArguments(input: unknown, request: Request, method: 'mediavineStatus'): Promise<string>;
+export declare function mediavineCardArguments(input: unknown, request: Request, method: 'saveMediavineSettings'): Promise<MediavineSettings>;
 /** The one site the original path names; the duplicate RPC input cannot name
  * another. Fresh receiver admission and site ownership still precede the read. */
 export declare function siteIconsReadArguments(input: unknown, request: Request): Promise<{
