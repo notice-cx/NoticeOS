@@ -24,7 +24,7 @@ finish() {
       docker inspect --format '{{.Name}}: {{.State.Status}}, exit code {{.State.ExitCode}}, {{.RestartCount}} restarts' "$container"
       docker logs --tail 60 "$container" 2>&1
     done
-    echo "The image did not start; it must not be published." >&2
+    echo "The image failed the start check; it must not be published." >&2
   fi
   docker ps --all --quiet --filter "$own" | xargs -r docker rm --force --volumes >/dev/null
   docker volume ls --quiet --filter "name=^${project}_" | xargs -r docker volume rm >/dev/null
