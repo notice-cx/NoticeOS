@@ -6,7 +6,7 @@
  */
 import { analysisAssignmentRequest, analysisId, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { SITE_COVER_PATTERN, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
+import { DISCORD_REVENUE_KEY, NO_NIGHTLY_REPORT_POINTER, PORTFOLIO_REVIEW_POINTER, SITE_COVER_PATTERN, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, isRowToken, matchKnob, matchRegister } from './config-registers.mjs';
 import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
@@ -94,8 +94,11 @@ export function watchQueryHistoryRequest(request) {
         return null;
     return Object.freeze({ asset: match[1], metric, query });
 }
-/** Fixed existing mutation routes. Protected watch registration is deliberately
- * absent; query/archive reads need their own reviewed entry. */
+/** What a person may send to open an outcome check; the writer validates each. */
+export const WATCH_WINDOW_FIELDS = ['ref_kind', 'ref', 'metric_integration', 'metric', 'baseline_start', 'baseline_end',
+    'check_offsets', 'thresholds', 'scope', 'note'];
+/** Fixed existing mutation routes. Query/archive reads need their own reviewed
+ * entry. */
 export function assetMutationRequest(request) {
     if (!(request instanceof Request) || request.url.length > 12288)
         return null;
@@ -107,14 +110,15 @@ export function assetMutationRequest(request) {
     const flag = /^\/api\/flags\/([1-9]\d*)$/u.exec(url.pathname);
     if (flag && request.method === 'PATCH' && Number.isSafeInteger(Number(flag[1])))
         return Object.freeze({ kind: 'flag', number: Number(flag[1]) });
-    const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|order|goal))?$/u.exec(url.pathname);
+    const asset = /^\/api\/assets\/([^/]+)(?:\/(decisions|annotations|watch-windows|order|goal))?$/u.exec(url.pathname);
     if (!asset)
         return null;
     const kind = asset[2] === 'decisions' && ['POST', 'DELETE'].includes(request.method) ? 'decision'
         : asset[2] === 'annotations' && request.method === 'POST' ? 'annotation'
-            : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
-                : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
-                    : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
+            : asset[2] === 'watch-windows' && request.method === 'POST' ? 'watch'
+                : asset[2] === 'goal' && request.method === 'POST' ? 'goal'
+                    : asset[2] === 'order' && request.method === 'PATCH' ? 'order'
+                        : asset[2] === undefined && request.method === 'PATCH' ? 'column' : null;
     return kind ? Object.freeze({ kind, asset: asset[1] }) : null;
 }
 /** Exact public envelope, bounded by the same catalog parser as other hosted
@@ -137,6 +141,8 @@ export async function assetMutationInput(request) {
         onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
     else if (route.kind === 'annotation')
         onlyKeys(body, ['kind', 'at', 'ref', 'note']);
+    else if (route.kind === 'watch')
+        onlyKeys(body, WATCH_WINDOW_FIELDS);
     else if (route.kind === 'decision')
         onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
     else
@@ -646,7 +652,9 @@ function configAction(ops) {
         if (op.file === 'config/constants.json') {
             if (['flag_defaults', 'monthly_caps', 'explore_sleeve'].includes(tokens[0] ?? ''))
                 protectedOp = true;
-            else if (tokens.length === 1 && ['os_time_zone', 'operator_rate_usd_per_min'].includes(tokens[0])) { /* ordinary */ }
+            else if (tokens.length === 1 && ['os_time_zone', 'operator_rate_usd_per_min', DISCORD_REVENUE_KEY,
+                NO_NIGHTLY_REPORT_POINTER.slice(1), PORTFOLIO_REVIEW_POINTER.split('/')[1]].includes(tokens[0])) { /* ordinary */ }
+            else if (op.pointer === PORTFOLIO_REVIEW_POINTER) { /* ordinary: which sites the AI briefing reads */ }
             else if (tokens[0] === 'schedules' && tokens.length <= 2) { /* ordinary schedule override */ }
             else
                 refuse();
@@ -911,6 +919,8 @@ export async function towerOperation(request) {
             return operation('assets.write');
         if (mutation.kind === 'annotation')
             return operation('annotations.write', ['createAnnotation']);
+        if (mutation.kind === 'watch')
+            return operation('measurement.write', ['createWatchWindow']);
         return operation(mutation.kind === 'flag' && body.action === 'tune' ? 'measurement.write' : 'findings.write');
     }
     const grant = siteReportGrantRequest(request);
@@ -925,8 +935,6 @@ export async function towerOperation(request) {
     }
     const asset = /^\/api\/assets\/[^/]+\/(decisions|annotations|watch-windows|watch-query-history|icons)$/u.exec(pathname);
     if (asset) {
-        if (asset[1] === 'watch-windows' && method === 'POST')
-            return operation('measurement.write', ['createWatchWindow']);
         if (asset[1] === 'icons') {
             await siteIconsReadInput(request);
             return operation('workflows.run', ['readSiteIcons']);

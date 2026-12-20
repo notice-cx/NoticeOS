@@ -56,6 +56,12 @@ function subject(event, input) {
             return { annotationNumber: row.annotationNumber,
                 kind: oneOf(row.kind, ['deploy', 'model-change', 'config', 'incident', 'autonomy-change', 'external']) };
         }
+        case 'watch.create': {
+            const row = fields(input, ['windowId', 'integration', 'metric']);
+            if (typeof row.windowId !== 'string' || !UUID.test(row.windowId))
+                refused();
+            return { windowId: row.windowId, integration: text(row.integration, 64), metric: text(row.metric, 64) };
+        }
         case 'flag.acknowledge':
         case 'flag.resolve':
         case 'flag.snooze':

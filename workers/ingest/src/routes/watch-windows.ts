@@ -14,6 +14,7 @@ import {
   WATCH_QUERY_MAX_CHARS,
   WATCH_READBACK_TASK_MAX,
 } from '@noticeos/contract';
+import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-audit';
 import { assetKnown } from '../asset-registry.js';
 import { authenticateOperator } from '../auth.js';
 import { json } from '../responses.js';
@@ -87,6 +88,7 @@ export async function writeWatchWindow(
   env: IngestEnv,
   input: CreateWatchWindowInput,
   nowMs: number = Date.now(),
+  actor: MutationActor | null = null,
 ): Promise<CreateWatchWindowResult> {
   const body = input as unknown as Record<string, unknown>;
   const issues = new Issues();
@@ -186,6 +188,8 @@ export async function writeWatchWindow(
       // A write that produced no row is never reported as a write that worked.
       throw new Error('watch_window_write_failed: insert returned no row');
     }
+    await recordMutation(tx, actor, { event: 'watch.create', assetId: asset,
+      subject: { windowId: created.id, integration, metric } });
     return { ok: true, created: true, watchWindow: created };
   });
 }

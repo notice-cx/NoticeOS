@@ -14,6 +14,7 @@ export type MutationEvent =
   | { readonly event: 'decision.set'; readonly assetId: string; readonly subject: { readonly kind: 'query' | 'finding'; readonly key: string; readonly status: 'marked' | 'dismissed' } }
   | { readonly event: 'decision.clear'; readonly assetId: string; readonly subject: { readonly kind: 'query' | 'finding'; readonly key: string } }
   | { readonly event: 'annotation.create'; readonly assetId: string; readonly subject: { readonly annotationNumber: string; readonly kind: string } }
+  | { readonly event: 'watch.create'; readonly assetId: string; readonly subject: { readonly windowId: string; readonly integration: string; readonly metric: string } }
   | { readonly event: 'flag.acknowledge' | 'flag.resolve' | 'flag.snooze' | 'flag.unsnooze' | 'flag.tune'; readonly assetId: string; readonly subject: { readonly flagNumber: number; readonly changedCount: number } };
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
@@ -65,6 +66,11 @@ function subject(event: string, input: unknown): Record<string, unknown> {
         || BigInt(row.annotationNumber) > 9223372036854775807n) refused();
       return { annotationNumber: row.annotationNumber,
         kind: oneOf(row.kind, ['deploy', 'model-change', 'config', 'incident', 'autonomy-change', 'external']) };
+    }
+    case 'watch.create': {
+      const row = fields(input, ['windowId', 'integration', 'metric']);
+      if (typeof row.windowId !== 'string' || !UUID.test(row.windowId)) refused();
+      return { windowId: row.windowId, integration: text(row.integration, 64), metric: text(row.metric, 64) };
     }
     case 'flag.acknowledge':
     case 'flag.resolve':

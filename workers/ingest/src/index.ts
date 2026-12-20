@@ -408,7 +408,20 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
    * `POST /api/watch-windows`: a baseline overlapping the change or a final
    * check shorter than the baseline is refused whichever door it arrives through.
    */
-  async createWatchWindow(input: CreateWatchWindowInput): Promise<CreateWatchWindowResult> {
+  async createWatchWindow(input: CreateWatchWindowInput, originalProof?: Request): Promise<CreateWatchWindowResult> {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(originalProof instanceof Request)) throw new WorkspaceEntryRefused();
+      const proof = originalProof.clone();
+      const candidate = structuredClone(input);
+      await assetMutationArguments(candidate, proof, 'createWatchWindow');
+      return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx, store => {
+        const context = call.context;
+        if (context.principalKind !== 'person' || !context.sessionId) throw new WorkspaceEntryRefused();
+        const actor = Object.freeze({ workspaceId: context.workspaceId, principalId: context.principalId, sessionId: context.sessionId });
+        return writeWatchWindow({ ...this.env, STORE: store }, candidate, undefined, actor);
+      }));
+    }
+    if (originalProof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, (env) => writeWatchWindow(env, input));
   }
 

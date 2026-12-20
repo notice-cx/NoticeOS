@@ -10,7 +10,7 @@ import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browse
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
 import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
-import { ingestOperation } from './workspace-operations.mjs';
+import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
 import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import { deepEqual } from './config-documents.mjs';
@@ -190,6 +190,7 @@ export async function assetMutationArguments(input, request, method) {
         refuse();
     const duplicate = structuredClone(input);
     const { route, body } = await assetMutationInput(request);
+    const blank = (value) => typeof value === 'string' && value.trim().length === 0 ? null : value;
     let expected;
     if (method === 'createAsset' && route.kind === 'create')
         expected = body;
@@ -200,14 +201,16 @@ export async function assetMutationArguments(input, request, method) {
     else if (method === 'moveAsset' && route.kind === 'order')
         expected = { asset: route.asset, to: body.to, ...(body.expectRevision === undefined ? {} : { expectRevision: body.expectRevision }) };
     else if (method === 'createAnnotation' && route.kind === 'annotation') {
-        const blank = (value) => typeof value === 'string' && value.trim().length === 0 ? null : value;
         expected = { asset: route.asset, kind: body.kind, at: body.at, ref: blank(body.ref), note: blank(body.note) };
     }
+    else if (method === 'createWatchWindow' && route.kind === 'watch')
+        expected = { ...body, asset: route.asset, note: blank(body.note) };
     else
         refuse();
-    if (method === 'createAnnotation') {
+    if (method === 'createAnnotation' || method === 'createWatchWindow') {
+        const allowed = method === 'createAnnotation' ? ['kind', 'at', 'ref', 'note'] : WATCH_WINDOW_FIELDS;
         if (!duplicate || typeof duplicate !== 'object' || Array.isArray(duplicate)
-            || Object.keys(duplicate).some(key => !['asset', 'kind', 'at', 'ref', 'note'].includes(key)))
+            || Object.keys(duplicate).some(key => key !== 'asset' && !allowed.includes(key)))
             refuse();
         // Ordinary optional fields may be absent or undefined after JSON fixture
         // transport. Every supplied value and unexpected key still counts.
