@@ -16,6 +16,7 @@ import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
 import { TASK_MCP_TOOLS } from './hosted-task-mcp.mjs';
 import { McpToolError } from './mcp-protocol.mjs';
 import { CHANGE_STREAM_PATH } from './change-topics.mjs';
+import { areaReadOf, isAreaIcon } from './hosted-task-request.mjs';
 import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
 import { withNoticeosRecords } from './task-service.mjs';
 import { boardReads, LABEL_READS, readLabelled } from './runner/task-service-poll.mjs';
@@ -193,13 +194,16 @@ const READ = /^\/api\/tasks(?:\/(?:projects|capabilities|agent-stats|[a-z0-9]+-[
  * answers within what a visitor may read. */
 const PAGE_READS: ReadonlySet<string> = new Set(['/api/workspaces', '/api/access/me', '/api/fields', '/api/version', '/api/home', '/api/areas']);
 const UI_READS = new Set([...PAGE_READS, '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown']);
+/** An Area page's reads, which Ntasks answers only for an Area the visitor
+ * reaches. Not its icon: the demo's Ntasks holds none, and these routes answer JSON only. */
+const areaPageRead = (pathname: string) => areaReadOf(pathname) !== null && !isAreaIcon(pathname);
 
 /** Whether the demo server sends a request at `pathname` to these task
  * routes rather than to the Workers: every task and gate address, so a change
  * is refused here, and the pages' other Ntasks reads. */
 export function demoTaskAddress(pathname: string): boolean {
   return pathname === '/api/tasks' || pathname.startsWith('/api/tasks/') || pathname.startsWith('/api/gates/')
-    || PAGE_READS.has(pathname) || pathname === CHANGE_STREAM_PATH;
+    || PAGE_READS.has(pathname) || areaPageRead(pathname) || pathname === CHANGE_STREAM_PATH;
 }
 
 /** The demo's task routes for its pages: every read answered by its Ntasks as
@@ -213,7 +217,7 @@ export function createDemoTaskGateway({ ntasks, workspaceId, now = () => Date.no
     // Ntasks's account routes require sign-in. The demo presents its fixed visitor identity.
     if (url.pathname === '/api/workspaces') return json(200, { workspaces: [{ workspaceId, name: WORKSPACE_NAME, role: null }] });
     if (url.pathname === '/api/access/me') return json(200, { kind: 'visitor', name: 'Visitor', deploymentAdmin: false, projects: [] });
-    if (!READ.test(url.pathname) && !UI_READS.has(url.pathname)
+    if (!READ.test(url.pathname) && !UI_READS.has(url.pathname) && !areaPageRead(url.pathname)
       && !(url.pathname === '/api/changes' && url.searchParams.has('after'))) return json(404, { error: 'not_found' });
     if (url.pathname === '/api/tasks/agent-stats') return json(200, await agentStats(ntasks, url, now()));
     const reply = await ntasks.call('GET', url.pathname + url.search, { signal: request.signal });

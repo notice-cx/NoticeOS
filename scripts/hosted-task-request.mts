@@ -12,9 +12,23 @@ const TASK_DECIDE = new RegExp(`^/api/(?:tasks/${TASK}/(?:respond|choose|dismiss
 // workspace's mapped projects.
 const BOARD_READS = new Set(['/api/workspaces', '/api/access/me', '/api/home', '/api/areas', '/api/fields', '/api/changes', '/api/tasks',
   '/api/tasks/projects', '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
+// One Area's reads: its overview, one of its goals, its project list, one
+// project, and its icon. Ntasks answers each only for an Area the credential's
+// grant reaches. The ID grammar is Ntasks's own.
+const AREA_READ = new RegExp(`^/api/areas/([A-Za-z0-9_.-]{1,64})/(?:overview|goals/${UUID}|projects(?:/${TASK})?|icon)$`, 'u');
+
+/** The Area a GET of one Area's page or icon reads, or null for any other address. */
+export function areaReadOf(pathname: string): string | null {
+  return AREA_READ.exec(pathname)?.[1] ?? null;
+}
+
+/** Whether `pathname` is an Area's icon, which Ntasks answers with an image rather than JSON. */
+export function isAreaIcon(pathname: string): boolean {
+  return areaReadOf(pathname) !== null && pathname.endsWith('/icon');
+}
 
 function taskOperation(pathname: string, method: string) {
-  if (method === 'GET' && (BOARD_READS.has(pathname) || TASK_READ.test(pathname))) {
+  if (method === 'GET' && (BOARD_READS.has(pathname) || TASK_READ.test(pathname) || areaReadOf(pathname) !== null)) {
     return { kind: 'read', action: 'tasks.read' } as const;
   }
   if (method === 'POST' && TASK_DECIDE.test(pathname)) return { kind: 'decide', action: 'tasks.decide' } as const;

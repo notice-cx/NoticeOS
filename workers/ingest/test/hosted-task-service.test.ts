@@ -19,6 +19,9 @@ const PERSON = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const OTHER = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const ACCOUNT_A = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const ACCOUNT_B = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const GOAL = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+/** A PNG file's signature: enough bytes to tell an image passed through from one rewritten. */
+const ICON = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 it('uses separate project grants for the same Tower and saves only complete observed summaries', async () => {
   const first = await env.STORE.workspaceId();
@@ -49,6 +52,10 @@ it('uses separate project grants for the same Tower and saves only complete obse
     if (!actor || removeGrant && actor === north) return Response.json({ error: 'refused' }, { status: 403 });
     const method = init?.method ?? 'GET';
     sends.push({ ntasks: actor.ntasks, token, path: url.pathname, method, key: headers.get('idempotency-key') });
+    if (url.pathname.endsWith('/icon')) {
+      return new Response(url.searchParams.get('v') === 'page' ? '<html></html>' : ICON,
+        { headers: { 'content-type': url.searchParams.get('v') === 'page' ? 'text/html' : 'image/png' } });
+    }
     if (url.pathname === '/api/access/me') return Response.json(token === actor.service
       ? { kind: 'service', projects: [{ workspaceId: ntasks, projectId: actor.projectId, access: 'write' }] }
       : { kind: 'person', name: 'Fixture person', app: { workspaceId: ntasks, clientId: `${actor.prefix}-client`, scopes: ['tasks:decide'] } });
@@ -112,6 +119,26 @@ it('uses separate project grants for the same Tower and saves only complete obse
       expect((await request(0, path)).status).toBe(200);
       expect(sends.at(-1)).toEqual({ ntasks: north.ntasks, token: north.service, method: 'GET', path, key: null });
     }
+    // One Area's pages and icon go the same way, for an Area on the
+    // workspace's map only: another workspace's Area never reaches Ntasks.
+    const area = `/api/areas/${north.projectId}`;
+    for (const path of [`${area}/overview`, `${area}/goals/${GOAL}`, `${area}/projects`, `${area}/projects/${north.prefix}-one`]) {
+      expect((await request(0, path)).status).toBe(200);
+      expect(sends.at(-1)).toEqual({ ntasks: north.ntasks, token: north.service, method: 'GET', path, key: null });
+    }
+    const icon = await request(0, `${area}/icon?v=1`);
+    expect(icon.status).toBe(200);
+    expect(Object.fromEntries(['content-type', 'x-content-type-options'].map(name => [name, icon.headers.get(name)])))
+      .toEqual({ 'content-type': 'image/png', 'x-content-type-options': 'nosniff' });
+    expect(icon.headers.get('content-security-policy')).toMatch(/default-src 'none'.*sandbox/u);
+    expect(new Uint8Array(await icon.arrayBuffer())).toEqual(ICON);
+    expect(sends.at(-1)).toEqual({ ntasks: north.ntasks, token: north.service, method: 'GET', path: `${area}/icon`, key: null });
+    expect((await request(0, `${area}/icon?v=page`)).status).toBe(503);
+    const readsBeforeOtherArea = sends.length;
+    for (const path of [`/api/areas/${south.projectId}/overview`, `/api/areas/${south.projectId}/icon`]) {
+      expect((await request(0, path)).status).toBe(404);
+    }
+    expect(sends.slice(readsBeforeOtherArea).filter(row => row.path.startsWith('/api/areas/'))).toEqual([]);
     expect((await request(0, `/api/tasks?project=${south.projectId}`)).status).toBe(404);
     const requestsBeforeInvalid = sends.length;
     expect((await request(0, APP, { method: 'POST', body: null })).status).toBe(403);
