@@ -77,8 +77,9 @@ export async function collectProductData(
     const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let payload: unknown;
     try {
+      // workerd does not support redirect: 'error'; manual keeps the token off a redirect's target.
       const response = await fetchImpl(url, { method: 'GET', headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
-        redirect: 'error', signal: controller.signal });
+        redirect: 'manual', signal: controller.signal });
       if (response.status !== 200) {
         await response.body?.cancel();
         throw new Error(`product data endpoint returned ${response.status}`);

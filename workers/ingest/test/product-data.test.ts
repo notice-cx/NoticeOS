@@ -22,9 +22,10 @@ const payload = () => ({ generatedAt, definitions: { firstResults: 'Within the f
 
 describe('product data acquisition', () => {
   it('uses the asset bearer and archives the source date, raw document and normalized reports', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async (_input, init) => {
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture-product-token');
-      expect(init?.redirect).toBe('error');
+      // workerd's own validation: a plain fetch mock would accept options the runtime refuses.
+      expect(new Request(input, init).redirect).toBe('manual');
       expect(init?.signal).toBeInstanceOf(AbortSignal);
       return Response.json(payload());
     });

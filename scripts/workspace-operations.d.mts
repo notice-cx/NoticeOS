@@ -202,6 +202,8 @@ export type StoredResearchRead = {
 /** Only the existing stored tools and candidate-rule replay. No provider call,
  * arbitrary RPC, threshold write or request-selected authority is inferred. */
 export declare function storedResearchReadRequest(request: Request): Promise<StoredResearchRead | null>;
+/** A person asks for one scheduled job to run now. */
+export declare function isScheduledJobRunRequest(request: Request): boolean;
 export declare function isBingAiExportRequest(request: Request): boolean;
 /** One file's name and bytes, or the read of what is held. The size limit and
  * every refusal of the file itself stay with the import route. */

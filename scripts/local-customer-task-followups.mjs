@@ -46,7 +46,7 @@ function scopedTaskService(connection, callNtasks, fetchImpl, authorize) {
 
 export function localCustomerTaskFollowups({ sourceRoot, root, credentialsKey, ntasksOrigin, configurationRoot, transport = fetch }) {
   let tools;
-  return async ({ job, binding, store, signal, grant, collection, scheduledAt }) => {
+  return async ({ job, binding, store, signal, grant, collection, scheduledAt, manual = false }) => {
     const { workspaceId, serviceId } = binding;
     if (!isCustomerTaskFiler(job) || !collection?.taskFollowups?.some(item => item.workspaceId === workspaceId && item.serviceId === serviceId)
       || await store.workspaceId() !== workspaceId || !ntasksOrigin) throw new Error('Task follow-up unavailable.');
@@ -62,7 +62,7 @@ export function localCustomerTaskFollowups({ sourceRoot, root, credentialsKey, n
     const selected = (await customerSchedules(store, null, collection)).find(item => item.job === job);
     if (!selected?.schedule.enabled) return { outcome: 'skipped' };
     const cron = new Cron(selected.schedule.cron, { timezone: scheduleTimezone(selected.schedule), paused: true });
-    if (!cron.match(new Date(scheduledAt))) return { outcome: 'skipped' };
+    if (!manual && !cron.match(new Date(scheduledAt))) return { outcome: 'skipped' };
     const api = await (tools ??= loadCustomerWorkflowModule(sourceRoot, root, `
       export { readHostedTaskConnection, readHostedTaskMapping } from './routes/hosted-task-service.ts';
       export { callNtasks } from './ntasks.ts';

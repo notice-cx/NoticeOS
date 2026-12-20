@@ -44,7 +44,8 @@ async function get(path: string, token: string, fetchImpl: typeof fetch, query?:
   if (query) url.search = query.toString();
   const answer = await fetchImpl(url, {
     headers: { authorization: `Bearer ${token}` },
-    redirect: 'error',
+    // workerd does not support redirect: 'error'; manual keeps the token off a redirect's target.
+    redirect: 'manual',
     signal: AbortSignal.timeout(12_000),
   });
   if (!answer.ok) {

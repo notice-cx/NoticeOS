@@ -33,6 +33,16 @@ export function scheduledAnalysisId(job) {
   return analysisId(id) ? id : null;
 }
 export const isCustomerTaskFiler = job => job === 'panel-review' || job === 'watch-readbacks';
+/** The jobs a workspace's own people may run when they ask. An analysis has its
+ * own route, and one backup covers every workspace on the server. */
+const runsOnRequest = job => job !== 'backup' && scheduledAnalysisId(job) === null;
+// How long a person's request waits to learn that its run has begun.
+const START_WAIT_MS = 10_000;
+
+/** The journal's name for one run of one target: the minute it was due, or the
+ * moment a person asked for it. */
+const occurrenceOf = ({ asset, archive, scheduledAt, manual }) => (manual ? 'manual/' : '') + scheduledAt + '/'
+  + (asset === null ? 'workspace' : createHash('sha256').update(customerJobSubject(asset, archive)).digest('hex'));
 
 /** The outside service a job calls, or null for a job that calls none or only
  * the workspace's own sites. */
@@ -94,7 +104,7 @@ function latest(schedule, at) {
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
   warn = () => console.warn('Customer collection could not finish. See workflow history.') }) {
-  const added = (binding, resumes, load = { running: 0 }) => ({ binding, declared: false, resumes, jobs: [], planned: false,
+  const added = (binding, resumes, load = { running: 0, calls: new Set() }) => ({ binding, declared: false, resumes, jobs: [], planned: false,
     queued: new Map(), load, discovery: -Infinity, retryDelay: MINUTE, initial: true, analysisPending: false });
   const entries = workspaces.map(binding => ({ ...added(binding, true), declared: true }));
   const running = new Set();
@@ -156,7 +166,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   function again(entry, key, call) {
     const at = now(), scheduled = Date.parse(call.scheduledAt), attempt = call.attempt ?? 1;
     const item = CATCH_UP_JOBS.includes(call.job) ? entry.jobs.find(item => selects(item, call)) : undefined;
-    if (stopped || !item || !entries.includes(entry) || entry.queued.has(key)
+    if (stopped || call.manual || !item || !entries.includes(entry) || entry.queued.has(key)
       || scheduled < at - 24 * HOUR || latest(item.schedule, at) !== scheduled) return;
     entry.queued.set(key, { ...call, binding: entry.binding, attempt: attempt + 1,
       retryAt: at + Math.min(15, 2 ** (attempt - 1)) * MINUTE });
@@ -169,9 +179,11 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         const candidate = entries[turn % entries.length];
         turn = (turn + 1) % entries.length;
         if (!candidate.planned || candidate.load.running >= limits.perWorkspace) continue;
-        ready = candidate.queued.entries().find(([, call]) => (call.retryAt ?? -Infinity) <= at
+        const waiting = candidate.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
           && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
-          && (busy.get(provider(call)) ?? 0) < limits.perProvider);
+          && (busy.get(provider(call)) ?? 0) < limits.perProvider).toArray();
+        // What a person asked for runs before the rest of the workspace's waiting work.
+        ready = waiting.find(([, call]) => call.manual) ?? waiting[0];
         if (ready) { entry = candidate; break; }
       }
       if (!entry) return;
@@ -179,6 +191,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       const service = provider(call), { load } = entry;
       entry.queued.delete(key);
       load.running++;
+      load.calls.add(call);
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
       const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
         if (state === 'busy') again(entry, key, call);
@@ -195,7 +208,8 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
           entry.queued.set(key, { ...call, binding: entry.binding, attempt: attempt + 1, retryAt: now() + attempt * MINUTE });
         }
       }).finally(() => {
-        running.delete(work); load.running--;
+        running.delete(work); load.running--; load.calls.delete(call);
+        call.begun?.(false);
         if (!load.running && departed.get(entry.binding.workspaceId) === load) departed.delete(entry.binding.workspaceId);
         if (service !== null) busy.set(service, busy.get(service) - 1);
         launch();
@@ -289,9 +303,32 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       if (stopped || !entry) return null;
       const operations = entry.jobs.filter(item => scheduledAnalysisId(item.job) === null);
       return { onlyListedJobs: true, hostLanes: false, registeredJobs: operations.map(item => item.job),
+        manualJobs: operations.map(item => item.job).filter(runsOnRequest),
         updatedAt: new Date(now()).toISOString(), error: entry.planned ? null : 'waiting', overrides: null,
         jobs: operations.map(({ job, schedule, due }) => ({ id: job, ...schedule,
           nextRun: Number.isFinite(due) ? new Date(due).toISOString() : null })) };
+    },
+    /** Runs one scheduled job now for one workspace, on the same targets and
+     * within the same limits as its schedule. The caller has already admitted
+     * the person asking. Answers once the run has begun, or says that it waits
+     * behind work already running. */
+    async start(workspaceId, job, waitMs = START_WAIT_MS) {
+      const entry = entries.find(item => item.binding.workspaceId === workspaceId);
+      if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
+      const item = entry.jobs.find(item => item.job === job && runsOnRequest(job));
+      const targets = item?.archives ?? item?.assets.map(asset => ({ asset }));
+      if (!targets?.length) return { error: 'local_job_not_allowed' };
+      if (!item.schedule.enabled) return { error: 'job_paused' };
+      if ([...entry.load.calls, ...entry.queued.values()].some(call => call.job === job)) return { error: 'job_busy' };
+      const scheduledAt = new Date(now()).toISOString(), first = Promise.withResolvers();
+      targets.forEach((target, index) => entry.queued.set(JSON.stringify(['manual', job, index]),
+        { binding: entry.binding, job, ...target, scheduledAt, manual: true, ...(index === 0 ? { begun: first.resolve } : {}) }));
+      const runId = `${job}@${occurrenceOf({ ...targets[0], scheduledAt, manual: true })}/1`;
+      launch();
+      const timer = setTimeout(() => first.resolve('waiting'), waitMs);
+      const begun = await first.promise;
+      clearTimeout(timer);
+      return begun === 'waiting' ? { job, outcome: 'waiting' } : begun ? { job, outcome: 'running', runId } : { error: 'runner_unavailable' };
     },
     tick() {
       if (stopped) return Promise.resolve();
@@ -374,7 +411,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     },
     run,
   });
-  async function run({ binding, job, asset, archive, scheduledAt, manual }) {
+  async function run({ binding, job, asset, archive, scheduledAt, manual, begun }) {
     const workflowId = scheduledAnalysisId(job);
     if (workflowId !== null) {
       const { store, grant } = resources(binding);
@@ -388,8 +425,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       } finally { await Promise.all([store.close(), grant.close()]); }
       return;
     }
-    const occurrence = manual ? `manual/${randomUUID()}`
-      : scheduledAt + '/' + (asset === null ? 'workspace' : createHash('sha256').update(customerJobSubject(asset, archive)).digest('hex'));
+    const occurrence = occurrenceOf({ asset, archive, scheduledAt, manual });
     const filing = isCustomerTaskFiler(job);
     const effectBinding = filing ? collection?.taskFollowups.find(item => item.workspaceId === binding.workspaceId) : binding;
     if (!effectBinding) throw new Error('Task follow-up unavailable.');
@@ -402,9 +438,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       steps: [{ key: snapshot ? 'backup' : reporting ? 'report' : customerJobStep(job), kind: 'effect', action: filing ? 'tasks.write' : 'workflows.run',
         ...(reporting ? {} : { terminalReportedFailure: true }),
         ...(snapshot ? { failureDetail: () => backupResult ? backupRunOutcome(backupResult).detail : null } : {}), async run({ context, signal }) {
+        begun?.(true);
         if (filing) {
           if (!taskFollowups) throw new Error('Task follow-up unavailable.');
-          return taskFollowups({ job, binding: effectBinding, ...scoped, collection, scheduledAt, signal });
+          return taskFollowups({ job, binding: effectBinding, ...scoped, collection, scheduledAt, manual, signal });
         }
         if (snapshot) {
           if (!manual && !(await readBackupSchedule(scoped.store)).enabled) return { outcome: 'skipped' };
@@ -431,8 +468,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     active.add(runner);
     try {
       const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) })
-        .catch(error => { throw manual ? error : failed(true); });
-      if (manual) {
+        .catch(error => { throw snapshot && manual ? error : failed(true); });
+      if (snapshot && manual) {
         if (receipt.state === 'succeeded' && backupResult?.ok || receipt.state === 'exhausted' && backupResult?.ok === false) return backupResult;
         if (receipt.state === 'uncertain' && backupResult?.unconfirmed) return { ok: false, stage: backupResult.stage, cause: backupResult.cause };
         return { ok: false, stage: 'preparation', cause: 'stage_failed' };
@@ -441,7 +478,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state));
     } finally { active.delete(runner); await runner.close(); }
   }
-  return { tick: clock.tick, status: clock.status, whenIdle: clock.whenIdle,
+  return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };

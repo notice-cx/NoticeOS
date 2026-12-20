@@ -129,9 +129,11 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (paid !== paidWorker || paid && asset !== null) return denied();
     const archive = customerArchive(body.archive);
     if (job === 'signal-dumps' ? !archive || asset === null : body.archive !== undefined) return denied();
-    const [at, suffix, extra] = occurrence.split('/');
+    // A scheduled run is named by the minute it was due, a person's own by the moment they asked.
+    const manual = occurrence.startsWith('manual/');
+    const [at, suffix, extra] = (manual ? occurrence.slice('manual/'.length) : occurrence).split('/');
     const time = Date.parse(at ?? '');
-    if (!Number.isFinite(time) || time % 60_000 || new Date(time).toISOString() !== at || extra !== undefined) return denied();
+    if (!Number.isFinite(time) || !manual && time % 60_000 || new Date(time).toISOString() !== at || extra !== undefined) return denied();
     const digest = asset === null ? 'workspace' : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
       new TextEncoder().encode(customerJobSubject(asset, archive ?? undefined)))), byte => byte.toString(16).padStart(2, '0')).join('');
     if (suffix !== digest) return denied();
@@ -147,7 +149,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       const plan = (await customerSchedules(store, asset, policy, claimedGoogle)).find(item => item.job === job && (archive
         ? item.archives?.some(target => target.asset === asset && target.archive.provider === archive.provider && target.archive.report === archive.report)
         : item.assets.includes(asset)));
-      if (!plan?.schedule.enabled || !new Cron(plan.schedule.cron, { timezone: plan.schedule.timezone ?? 'UTC', paused: true }).match(new Date(time))) {
+      if (!plan?.schedule.enabled || !manual && !new Cron(plan.schedule.cron, { timezone: plan.schedule.timezone ?? 'UTC', paused: true }).match(new Date(time))) {
         return Response.json({ outcome: 'skipped' });
       }
       const signal = request.signal;

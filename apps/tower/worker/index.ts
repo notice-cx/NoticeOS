@@ -38,6 +38,7 @@ import { handleIntegrationSummaryRead } from './integration-summary-route';
 import { handleTempoMppSetup } from './tempo-mpp-route';
 import { TEMPO_MPP_SETTINGS_PATH } from '@noticeos/contract/tempo-mpp';
 import { handleHostedWorkflowRead } from './hosted-workflow-read';
+import { handleHostedWorkflowRun } from './hosted-workflow-run';
 import { handleDemoPresentationRead, type DemoPresentationBindings } from './demo-presentation-route';
 import { DEMO_PRESENTATION_PATH } from '../shared/demo-presentation';
 import { compiledConfig } from "./compiled-config";
@@ -804,6 +805,8 @@ const towerHandler = {
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
       }
+      const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env) : null;
+      if (started !== null) return started;
       const mutation = await handleHostedAssetMutation(request, env, ctx);
       if (mutation !== null) return mutation;
       const preference = await handleHostedPersonPreference(request, env, ctx, profile);

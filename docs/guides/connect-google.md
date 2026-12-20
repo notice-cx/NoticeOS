@@ -64,7 +64,7 @@ Google accepts a plain `http://` return address only on the computer running Not
 2. Make sure the redirect address the panel shows there is in the web client's redirect list.
 3. Sign in. Every other device then shows the Google row as connected; only starting a sign-in needs the local address.
 
-An installation served over `https://` needs none of this: register that address's redirect instead.
+An installation served over `https://` needs none of this: register that address's redirect instead. This includes a hosted server with a public address, where you also replace an expired sign-in from **Integrations**.
 
 ## Remove the seven-day limit
 

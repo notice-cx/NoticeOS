@@ -488,7 +488,12 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
             routerConfig: { has_user_worker: true }, assetConfig: { not_found_handling: assets.not_found_handling } },
           serviceBindings: { INGEST: 'ingest', NOTICEOS_IDENTITY_EMAIL: 'mail',
             ...(startSchedules ? { NOTICEOS_CUSTOMER_SCHEDULES: async request => {
-              const status = schedules?.status(new URL(request.url).pathname.slice(1));
+              const workspaceId = new URL(request.url).pathname.slice(1);
+              // The Tower has admitted this person to run jobs in this workspace.
+              if (request.method === 'POST') {
+                return Response.json(await schedules?.start(workspaceId, (await request.json()).job) ?? { error: 'runner_unavailable' });
+              }
+              const status = schedules?.status(workspaceId);
               return status ? Response.json(status) : new Response(null, { status: 404 });
             } } : {}) },
           r2Buckets: { NOTICEOS_PORTFOLIO: 'customer-portfolio-summaries' } },

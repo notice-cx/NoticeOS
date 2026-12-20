@@ -9,6 +9,7 @@ import { isPrivateTowerOrigin, WORKSPACE_SELECTION_HEADER } from './browser-requ
 import { SITE_COVER_PATTERN, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, isRowToken, matchKnob, matchRegister } from './config-registers.mjs';
+import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
 import { MCP_METHODS, parseMcpMessage } from './mcp-protocol.mjs';
 import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
 import { VIEW_PREFERENCE_PATH } from '../packages/contract/src/views.mjs';
@@ -786,6 +787,10 @@ export async function storedResearchReadRequest(request) {
         refuse();
     return Object.freeze({ method: 'mcp', body, tool: params.name });
 }
+/** A person asks for one scheduled job to run now. */
+export function isScheduledJobRunRequest(request) {
+    return request instanceof Request && request.method === 'POST' && new URL(request.url).pathname === '/api/workflows';
+}
 export function isBingAiExportRequest(request) {
     return request instanceof Request && new URL(request.url).pathname === BING_AI_EXPORTS_PATH;
 }
@@ -861,6 +866,14 @@ export async function towerOperation(request) {
         const body = await jsonBody(request);
         onlyKeys(body, ['ops', 'slug', 'reason', 'expectVersions']);
         return operation(configAction(body.ops), ['applyConfigOps']);
+    }
+    if (isScheduledJobRunRequest(request)) {
+        const body = await jsonBody(request);
+        onlyKeys(body, ['id', 'background']);
+        // The job's own runs are the private scheduler's; no ingest method takes this request.
+        if (!parseLocalJobRequest(JSON.stringify(body), ALL_SCHEDULED_JOBS))
+            refuse();
+        return operation('workflows.run');
     }
     if (pathname === '/api/mcp' && method === 'POST')
         return mcp(request);

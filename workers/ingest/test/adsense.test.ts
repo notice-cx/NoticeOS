@@ -30,6 +30,8 @@ function google(scope = SCOPE) {
     { name: OTHER_SITE, domain: 'northwind.example', reportingDimensionId: 'site:2', state: 'READY' },
   ];
   const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+    // workerd's own validation: a plain fetch mock would accept options the runtime refuses.
+    new Request(input, init);
     const url = new URL(String(input));
     if (url.href === 'https://oauth2.googleapis.com/token') {
       expect(init?.method).toBe('POST');

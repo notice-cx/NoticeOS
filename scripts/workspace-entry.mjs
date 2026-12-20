@@ -11,7 +11,7 @@ import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
 import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
 import { ingestOperation } from './workspace-operations.mjs';
-import { isBingAiExportRequest, isCloudflareD1Request, mediavineCardInput, mediavineCardRequest } from './workspace-operations.mjs';
+import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
@@ -291,7 +291,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
         && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
         && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
         && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
-        && !personPreferenceRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
+        && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
         || selected.kind !== 'workspace' || selected.action === null)
         refuse();
     const origin = binding(env, 'workspaceOrigin');
@@ -304,7 +304,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
     const agent = bearer !== null;
     if (agent && (bearer === false || kind !== 'hosted' || pathname !== AGENT_RESOURCE_PATH))
         refuse();
-    if (!agent && (proof.method === 'PUT' || googleStart || storedResearch || assetMutationRequest(proof)
+    if (!agent && (proof.method === 'PUT' || googleStart || isScheduledJobRunRequest(proof) || storedResearch || assetMutationRequest(proof)
         || (reportGrant && reportGrant.method !== 'GET')
         || ((isCloudflareD1Request(proof) || isBingAiExportRequest(proof)) && proof.method === 'POST')))
         browser.assertEffect(proof);

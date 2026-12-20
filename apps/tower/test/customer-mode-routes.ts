@@ -100,7 +100,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   // Workflows.
   read("GET /api/workflows"),
   read("GET /api/scheduled-jobs"),
-  missing("POST /api/workflows", "Run now is off for every job in customer mode.", { body: { id: "freshness" } }),
+  served("operator", "POST /api/workflows", { body: { id: "freshness" } }),
 
   // Integrations.
   read("GET /api/integrations"),

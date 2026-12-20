@@ -9,6 +9,7 @@ import { SITE_COVER_PATTERN, TEMPO_MPP_POINTER, TOWER_CONFIG_FILES } from '../pa
 import type { WorkspaceAction } from './workspace-admission.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, isRowToken, matchKnob, matchRegister } from './config-registers.mjs';
+import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
 import { MCP_METHODS, parseMcpMessage, type McpMessage } from './mcp-protocol.mjs';
 import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
@@ -686,6 +687,10 @@ export async function storedResearchReadRequest(request: Request): Promise<Store
     || (args.windowDays !== undefined && (typeof args.windowDays !== 'number' || !Number.isFinite(args.windowDays) || args.windowDays <= 0)))) refuse();
   return Object.freeze({ method: 'mcp', body, tool: params.name as string });
 }
+/** A person asks for one scheduled job to run now. */
+export function isScheduledJobRunRequest(request: Request): boolean {
+  return request instanceof Request && request.method === 'POST' && new URL(request.url).pathname === '/api/workflows';
+}
 export function isBingAiExportRequest(request: Request): boolean {
   return request instanceof Request && new URL(request.url).pathname === BING_AI_EXPORTS_PATH;
 }
@@ -742,6 +747,13 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
     const body = await jsonBody(request);
     onlyKeys(body, ['ops', 'slug', 'reason', 'expectVersions']);
     return operation(configAction(body.ops), ['applyConfigOps']);
+  }
+  if (isScheduledJobRunRequest(request)) {
+    const body = await jsonBody(request);
+    onlyKeys(body, ['id', 'background']);
+    // The job's own runs are the private scheduler's; no ingest method takes this request.
+    if (!parseLocalJobRequest(JSON.stringify(body), ALL_SCHEDULED_JOBS)) refuse();
+    return operation('workflows.run');
   }
   if (pathname === '/api/mcp' && method === 'POST') return mcp(request);
   if (analysisAssignmentRequest(request)) return operation('analysis.assign', ['analysisAssignment']);

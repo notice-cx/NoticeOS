@@ -1665,7 +1665,7 @@ async function runLocalJobRequest(fetch: ApiTransport, id: string, background = 
   const result = await response.json().catch((error: unknown) => {
     throw background ? new Error(resultUnconfirmed) : error;
   }) as { job: string; outcome: string; error?: string; detail?: string; runId?: string };
-  if (background && (!result || result.error === 'runner_unavailable' || response.status === 202 &&
+  if (background && (!result || result.error === 'runner_unavailable' || response.status === 202 && result.outcome !== 'waiting' &&
       (result.outcome !== 'running' || typeof result.runId !== 'string' || !result.runId.startsWith(`${id}@manual/`)))) {
     throw new Error(resultUnconfirmed);
   }

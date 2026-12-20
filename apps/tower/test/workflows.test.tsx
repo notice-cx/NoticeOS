@@ -746,6 +746,15 @@ describe('run a scheduled job from its detail page', () => {
     expect(screen.queryByText('PRIVATE-SENTINEL')).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Run Search review tasks now' })).toBeEnabled());
   });
+  it('says a requested run starts after the jobs already running', async () => {
+    enable();
+    replyToRun(async () => Response.json({ job: 'panel-refresh', outcome: 'waiting' }, { status: 202 }));
+    mount('/health/operations/panel-refresh');
+    const run = await screen.findByRole('button', { name: 'Run Local research summaries now' });
+    fireEvent.click(run);
+    expect(await screen.findByText('Starts after the jobs already running.')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   it('disables a paused job and explains how to make it available', async () => {
     enable(); data.runtime!.jobs.find(job => job.id === 'panel-refresh')!.enabled = false;
     mount('/health/operations/panel-refresh');
