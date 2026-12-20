@@ -73,7 +73,7 @@
     "@noticeos/contract": "workspace:*",
     "better-auth": "1.7.30",
     "jose": "6.3.1",
-    "kysely": "0.29.9",
+    "kysely": "0.29.10",
     "pg": "8.23.1"
   }
 }
