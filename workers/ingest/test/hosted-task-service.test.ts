@@ -98,7 +98,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)) });
     const selected = hostedTaskRequest(original)!;
     return admission.withAdmission(selected.action, { requestedWorkspaceId: workspace.noticeos, correlationId: 'fixture' },
-      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspaces[index]!, context, fixtureFetch));
+      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspaces[index]!, context, fixtureFetch, () => clock));
   };
   try {
     for (const [i, actor] of actors.entries()) {
