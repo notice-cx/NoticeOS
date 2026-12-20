@@ -111,6 +111,35 @@ test('customer nightly and manual backup need independently scoped Ntasks custod
   }
 });
 
+test('a failed check at startup repeats until it passes and never hides a failed backup', { timeout: 90_000 }, async t => {
+  const root = testFixtureRoot('n-cust-recover-');
+  let db;
+  try {
+    const home = path.join(root, 'customer');
+    fs.mkdirSync(home, { mode: 0o700 });
+    db = await skipWithoutPostgres(t, async () => openDevelopmentStart(startPlan({ dir: home, port: await availableCustomerPort() }), { profile: 'hosted' }));
+    if (!db) return;
+    const workspaceId = randomUUID(), waits = [], { signal } = new AbortController();
+    db.cluster.run(`INSERT INTO noticeos.workspaces(workspace_id,slug,display_name,status) VALUES ('${workspaceId}','fixture','Fixture','active');`);
+    let available = false;
+    const backup = createCustomerBackup({ address: db.address, workspaceId, credentialsKey: randomBytes(32).toString('base64'),
+      client: '/fixture/request', staging: root, backupStatus: async () => ({ available }),
+      requestBackup: async () => ({ ok: false, stage: 'postgres', cause: 'stage_failed' }),
+      wait: async pause => { waits.push(pause); available = waits.length === 3; } });
+    assert.notEqual(await backup.check(), null);
+    await backup.recover(signal);
+    assert.deepEqual(waits, [5_000, 10_000, 20_000]);
+    assert.equal(backup.healthy(), true);
+    assert.equal((await backup.run(signal)).ok, false);
+    await backup.recover(signal);
+    assert.equal(waits.length, 3);
+    assert.equal(backup.healthy(), false);
+  } finally {
+    db?.close();
+    if (!fs.existsSync(path.join(root, 'customer/.local/customer-postgres/data/postmaster.pid'))) fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the private D1 backup transport admits only signed downloads and exact exports', async () => {
   const account = 'a'.repeat(32), database = randomUUID(), download = `https://${account}.r2.cloudflarestorage.com/dump?X-Amz-Signature=fixture`;
   const api = `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${database}/export`;
