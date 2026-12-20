@@ -27,7 +27,7 @@ It prints a version when Docker is running and this account can use it. When it 
 ls ~/noticeos
 ```
 
-When the folder exists, Notice is probably installed already. Run `~/noticeos/noticeos status`, show the person the result and skip to [Connect the agent](#connect-the-agent). Set up a second installation only when the person asks for one: it needs its own folder and Compose project, given after `setup` as `--dir ~/noticeos-2 --project noticeos-2`.
+When the folder exists, Notice is probably installed already. Run `~/noticeos/noticeos status`, show the person the result and skip to [Connect the agent](#connect-the-agent). Set up a second installation only when the person asks for one: it needs its own folder and Compose project, given after `setup` as `--dir ~/noticeos-2 --project noticeos-2`. It takes the next free port unless `--tower-port <n>` names one.
 
 ## Set up Notice
 
@@ -47,7 +47,7 @@ Notice has no login on this kind of installation and listens only on `127.0.0.1`
 ~/noticeos/noticeos status
 ```
 
-`postgres`, `backup` and `noticeos` are running and healthy, and the database line reads `database: has every migration this code carries`. Opening Notice's address shows **Home** with **Add your first product**.
+With `--dir`, run the `noticeos` launcher in that folder instead; setup prints its path. `postgres`, `backup` and `noticeos` are running and healthy, and the database line reads `database: has every migration this code carries`. Notice's address answers HTTP 200. The page builds **Home** in the browser, where it shows **Add your first product**.
 
 ## Connect the agent
 
@@ -57,7 +57,7 @@ Register Notice's MCP endpoint, `/api/mcp` at Notice's address, with the port se
 claude mcp add --scope user --transport http noticeos http://127.0.0.1:5173/api/mcp --header 'X-NoticeOS-Actor: claude'
 ```
 
-Another client registers the same address, with the header `X-NoticeOS-Actor` set to the agent's name ([Connect an agent](/guides/connect-an-agent)). Run the registration yourself: `~/noticeos/noticeos mcp` starts the server over standard input when no terminal is attached, and waits there.
+For a second installation, use another server name, such as `noticeos-2`, so the first installation's entry stays. Another client registers the same address, with the header `X-NoticeOS-Actor` set to the agent's name ([Connect an agent](/guides/connect-an-agent)). Run the registration yourself: `~/noticeos/noticeos mcp` starts the server over standard input when no terminal is attached, and waits there.
 
 A new session loads the server: its `list_workspaces` tool returns the installation's one workspace.
 
