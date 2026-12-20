@@ -4,6 +4,7 @@ import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { openWorkspaceServiceGrant, readScheduleServices } from '../packages/postgres/src/service-grant.mjs';
 import { CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mjs';
 import { isCustomerDataForSeoJob } from './customer-collection-policy.mjs';
+import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
 import { createHostedJobRunner } from './hosted-job-runner.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mjs';
@@ -386,7 +387,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     let backupResult;
     const definitions = [{ key: job, version: 'customer-v1', parseInput: value => value, diagnostics: false,
       steps: [{ key: snapshot ? 'backup' : reporting ? 'report' : customerJobStep(job), kind: 'effect', action: filing ? 'tasks.write' : 'workflows.run',
-        ...(reporting ? {} : { terminalReportedFailure: true }), async run({ context, signal }) {
+        ...(reporting ? {} : { terminalReportedFailure: true }),
+        ...(snapshot ? { failureDetail: () => backupResult ? backupRunOutcome(backupResult).detail : null } : {}), async run({ context, signal }) {
         if (filing) {
           if (!taskFollowups) throw new Error('Task follow-up unavailable.');
           return taskFollowups({ job, binding: effectBinding, ...scoped, collection, scheduledAt, signal });

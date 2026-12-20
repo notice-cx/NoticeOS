@@ -306,7 +306,7 @@ asset's observations, with no asset-specific coefficients.
 Under **Ad revenue → Forecast holiday calendar**, choose US, Canada, both, or
 weekday patterns only. Public holiday dates come from
 [date-holidays](https://github.com/commenthol/date-holidays) (ISC code;
-CC BY-SA 3.0 calendar data). Holiday traffic is compared with nearby normal
+CC BY-SA 4.0 calendar data). Holiday traffic is compared with nearby normal
 occurrences of the same weekday; a multiplier is estimated only after two
 distinct holidays have observations. It can represent an increase or a decrease.
 School vacations, private closures, and other unobserved events are not inferred.

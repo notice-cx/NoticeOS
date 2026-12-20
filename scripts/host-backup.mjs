@@ -5,7 +5,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { backupEvidenceFromReport, backupFailureDetail, backupFailureFromEvidence, backupFolder } from '../packages/contract/src/backup-evidence.mjs';
+import { backupEvidenceFromReport, backupFolder, backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
+export { backupRunOutcome };
 import { claimBackup, BACKUP_OWNER_FAILURE } from './backup-claim.mjs';
 import { redactLogText } from './os-log.mjs';
 import { HOST_BACKUP_FILE, checkoutRelative, readablePath, installationDir } from './installation.mjs';
@@ -107,21 +108,6 @@ function containerSummary(stages, firstFailed, claimIssue, reported) {
   return stages.offsite.status === 'completed'
     ? 'All configured stores backed up; declared offsite handoff completed.'
     : 'All configured stores backed up.';
-}
-
-/** Only an explicitly complete operation can become a successful job record.
- * A backup worker older than this app names no cause; the run's own evidence
- * still names the part that failed. */
-export function backupRunOutcome(result) {
-  if (result?.ok === true) return { outcome: 'ran', detail: null };
-  const named = { stage: result?.stage, cause: result?.cause };
-  const reason = (result?.provider ? backupFailureDetail({ ...named, provider: result.provider }) : null)
-    ?? backupFailureDetail(named) ?? backupFailureDetail(backupFailureFromEvidence(result?.backup));
-  // Only a closed set of outcomes can leave the private worker report.
-  const saved = result?.backup?.local?.status === 'completed'
-    ? result.backup.complete ? 'full-local' : result.backup.offsite?.status === 'completed' ? 'partial-both' : 'partial-local'
-    : null;
-  return { outcome: 'failed', detail: saved && reason ? `backup-copy:${saved} · ${reason}` : reason };
 }
 
 /** This host's backup settings for the checkout at `repoRoot`: the

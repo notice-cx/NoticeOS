@@ -10,6 +10,7 @@ import type { WorkspaceAction } from './workspace-admission.mjs';
 import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, isRowToken, matchKnob, matchRegister } from './config-registers.mjs';
 import { MCP_METHODS, parseMcpMessage, type McpMessage } from './mcp-protocol.mjs';
+import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
 import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
 import { VIEW_PREFERENCE_PATH } from '../packages/contract/src/views.mjs';
@@ -268,6 +269,42 @@ export async function providerCollectionInput(request: Request): Promise<Provide
     ...(typeof body.end === 'string' ? { end: body.end } : {}),
   }) });
 }
+export type MediavineCardMethod = 'mediavineStatus' | 'saveMediavineSettings';
+/** The Mediavine card on a site's Revenue tab: what it last collected, and the
+ * site and forecast calendar it is set to. */
+export function mediavineCardRequest(request: Request): MediavineCardMethod | null {
+  if (!(request instanceof Request) || request.url.length > 2048) return null;
+  const url = new URL(request.url);
+  if (url.hash || url.username || url.password) return null;
+  if (url.pathname === '/api/integrations/mediavine/status' && request.method === 'GET' && request.body === null) return 'mediavineStatus';
+  return url.pathname === '/api/integrations/mediavine/settings' && request.method === 'PUT' && !request.url.includes('?')
+    ? 'saveMediavineSettings' : null;
+}
+type MediavineCardInput =
+  | { readonly method: 'mediavineStatus'; readonly input: string }
+  | { readonly method: 'saveMediavineSettings'; readonly input: MediavineSettings };
+const HOLIDAY_CALENDARS = ['none', 'US', 'CA', 'US,CA'] as const;
+/** The one site a card names, and the exact settings it saves. Whether the
+ * workspace holds that site is the receiver's check. */
+export async function mediavineCardInput(request: Request): Promise<MediavineCardInput> {
+  const method = mediavineCardRequest(request);
+  const asset = (value: unknown): value is string => typeof value === 'string'
+    && value.length > 0 && value.length <= 253 && value.trim() === value;
+  if (method === 'mediavineStatus') {
+    const { searchParams } = new URL(request.url);
+    const named = searchParams.get('asset');
+    if ([...searchParams.keys()].length !== 1 || !asset(named)) refuse();
+    return Object.freeze({ method, input: named });
+  }
+  if (method !== 'saveMediavineSettings') refuse();
+  const body = await jsonBody(request);
+  onlyKeys(body, ['asset', 'siteId', 'enabled', 'holidayCalendar']);
+  const { holidayCalendar } = body;
+  if (!asset(body.asset) || typeof body.siteId !== 'string' || body.siteId.length > 160 || typeof body.enabled !== 'boolean'
+    || (holidayCalendar !== undefined && !HOLIDAY_CALENDARS.some(value => value === holidayCalendar))) refuse();
+  return Object.freeze({ method, input: Object.freeze({ asset: body.asset, siteId: body.siteId, enabled: body.enabled,
+    ...(holidayCalendar === undefined ? {} : { holidayCalendar: holidayCalendar as MediavineSettings['holidayCalendar'] }) }) });
+}
 /** A site's Read again: one fixed workflow effect on the one site its path
  * names. The body is an empty JSON object; nothing in it selects anything. */
 export function siteIconsReadRequest(request: Request): { readonly asset: string } | null {
@@ -424,6 +461,7 @@ const hostedStoredRoutes: Readonly<Record<string, WorkspaceOperation>> = Object.
   '/api/wall': operation('evidence.read', [configRead, 'refreshHostedTaskSummary']),
   '/api/wall/feed': evidence,
   '/api/financials': evidence,
+  '/api/alerts/daily': operation('evidence.read'),
   '/api/alerts/history': operation('evidence.read'),
   '/api/alerts/rules': operation('evidence.read'),
   // The board reads the saved time zone, where its week starts.
@@ -792,9 +830,9 @@ export async function towerOperation(request: Request): Promise<WorkspaceOperati
       const write = await credentialWriteInput(request);
       return operation('integrations.write', [write.method]);
     }
-    if (pathname.startsWith('/api/integrations/mediavine/')) {
-      if (end === 'status' && method === 'GET') return operation('integrations.summary.read', ['mediavineStatus']);
-      if (end === 'settings' && method === 'PUT') return operation('integrations.write', ['saveMediavineSettings']);
+    if (mediavineCardRequest(request)) {
+      const card = await mediavineCardInput(request);
+      return operation(card.method === 'mediavineStatus' ? 'integrations.summary.read' : 'integrations.write', [card.method]);
     }
   }
   refuse();

@@ -26,7 +26,7 @@ import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, w
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
 import { isCloudflareD1Request, cloudflareD1Request, isBingAiExportRequest, bingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
 import { crossOrigin } from './http';
-import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
+import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
 import { type AssetOrderWriter, handleAssetOrderRequest } from './asset-order-route';
@@ -51,6 +51,7 @@ import { analysisAssignmentRequest } from '../../../scripts/analysis-workflow-re
 import { type CallContext, type StoreBinding, type WorkspaceStore, withWorkspaceStore } from "@noticeos/postgres";
 import { handleDecisionsRequest } from "./decision-route";
 import { handleFlagRequest } from "./flag-route";
+import { answerHostedFeature } from './hosted-feature';
 import { handleHostedAssetMutation } from './hosted-asset-mutation-route';
 import { handleHostedPersonPreference } from './person-preference-route';
 import { JSON_HEADERS, jsonError } from "./http";
@@ -622,6 +623,12 @@ const towerHandler = {
             return response;
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
+      }
+      if (profile === 'hosted' && mediavineCardRequest(request)) {
+        return answerHostedFeature(request, env, ask => handleMediavineRequest(request, new URL(request.url), {
+          mediavineStatus: asset => ask(proof => env.INGEST.mediavineStatus(asset, proof)),
+          saveMediavineSettings: input => ask(proof => env.INGEST.saveMediavineSettings(input, proof)),
+        }));
       }
       const credentialWrite = credentialWriteRequest(request);
       if (profile === 'hosted' && credentialWrite && integrationProvider(credentialWrite.provider) !== null) {

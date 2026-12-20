@@ -319,11 +319,17 @@ From a checkout, run `pnpm os:customer-check` to check the prepared config, work
 
 The app reads `state/installation/customer-runtime.enabled` on startup. To select customer mode in an approved disposable rehearsal, write `noticeos-compose-customer/1` followed by a newline into that file with the same ownership and permissions, then run `pnpm os:restart:noticeos` or the installation launcher's `noticeos restart noticeos`. On a single-workspace database, remove the enable file and restart the app again to return to standalone. Postgres, archives and the connected Ntasks project keep writes made during the rehearsal. The customer scheduler holds no database connection between its minute ticks. Each scheduled job occurrence is claimed in the store's job journal, so a second customer scheduler on the same database runs none of them again.
 
-#### Site checks, revenue notices and automatic tasks
+#### What customer mode leaves out
+
+Customer mode answers a fixed list of addresses and refuses the rest. It leaves out the **Installation** panel in Settings, importing keys from an old settings file, the two jobs for the retired local task list, minute-by-minute visitor history and weather on the Wall. [`customer-mode-routes.ts`](../../apps/tower/test/customer-mode-routes.ts) lists every standalone address and job with what customer mode does with it, including those it does not have yet. Its test fails when a new address or job is not listed.
+
+#### Site checks, messages and automatic tasks
 
 The hourly freshness job records the Tower’s daily source and connection history from the workspace’s stored evidence. For website uptime, search accessibility and icon checks, add an entry to `siteChecks` with `workspaceId`, `asset` and `origins`. List the site’s full HTTPS origin and each canonical host its redirects or sitemap need. The same entry authorizes the two public connectivity checks the collector uses when a site cannot be reached.
 
-To deliver daily revenue notices, connect Discord in **Integrations**, enable the revenue notice in Settings, then add `{ "workspaceId": "...", "webhookId": "..." }` to `revenueNotices`. The numeric webhook ID is the first path segment after `/api/webhooks/`. The encrypted connection holds the complete URL. Check the pending revenue notices before enabling delivery after downtime. The sender applies the existing queue age limit.
+To send error alerts, data source failures, backup failures and daily revenue notices, connect a webhook in **Integrations**, then add `{ "workspaceId": "...", "webhookId": "..." }` to `revenueNotices`. One entry covers every notification type routed to that webhook. Add an entry for each further webhook the workspace routes to. For Discord, the webhook ID is the number after `/api/webhooks/`. For Slack, it is the two segments after `/services/`, such as `T000/B000`. The encrypted connection holds the complete URL. Daily revenue notices also need their switch in Settings.
+
+Messages go out on the **Operator notifications** schedule, five minutes past each hour by default, and a refused message is sent again on the next run. A message routed to a webhook without an entry stays unsent, and the run is listed as failed in **Workflows**. A failed or missed backup raises its alert at the hourly freshness check. The sender drops messages more than 24 hours old, except a backup alert that is still open.
 
 To enable automatic Ntasks search reviews and outcome updates, set `ntasksOrigin`, connect a writable project-scoped service credential and map each asset to its Ntasks project. Add `{ "workspaceId": "...", "serviceId": "..." }` to `taskFollowups`. Use a separate scheduler identity for task writes. A database administrator can create its expiring grant with the following statement after owner enrollment. In a `psql` session for the installation database, set `workspace_id` and `scheduler_id` to the ordinary scheduler’s IDs from the declaration, and `expires_at` to the approved expiration. Save the returned `service_id` with the matching workspace in `taskFollowups`.
 
@@ -449,8 +455,9 @@ Preparation reads the selected stack's container/image metadata and Compose
 declarations, then takes main's image. CI publishes every `main` commit that
 passes CI as `ghcr.io/notice-cx/noticeos:<commit>`, for linux/amd64 and
 linux/arm64, with a build provenance attestation
-([`release-image.yml`](../../.github/workflows/release-image.yml)), once a new
-installation has started from it on each platform
+([`release-image.yml`](../../.github/workflows/release-image.yml)), once, on
+each platform, a new installation has started from it and an existing one has
+updated to it
 ([`ci-start-release-image.sh`](../../scripts/ci-start-release-image.sh)). Preparation
 pulls it and uses it only when its labels name this checkout's main commit,
 its schema and the hash of the public build inputs this checkout prepares for
@@ -495,11 +502,15 @@ The selected image is pinned through a private `stack-deploy/current.json`
 Compose override beside the selector. The command adds that override to the
 selector; it does not edit the installation's original Compose files or env
 file. Keep using this selector for later operations. Plans, journals and the
-previous image remain available for recovery. When the health check fails,
-the command restores the previous app image if identities and mounts still
-match. When the drift is unknown or recovery is interrupted, the command
-stops, writes an operator recovery journal and keeps the stack lock. Establish that the recorded update and its Docker commands
-have stopped before removing that lock under an approved recovery plan.
+previous image remain available for recovery. The app's health is what Docker
+reports; for an image without a health check, the command runs the app's own
+(`deploy/compose/health.mjs`) in its container. When the new app does not become
+healthy, the command restores the previous app image if identities and mounts
+still match. It prints the check that failed, and keeps the new app's last log
+lines in `stack-deploy/failed-app.log`, because recovery removes its container.
+When the drift is unknown or recovery is interrupted, the command stops, writes
+an operator recovery journal and keeps the stack lock. Establish that the
+recorded update and its Docker commands have stopped before removing that lock under an approved recovery plan.
 
 Go back to the recorded previous image with:
 

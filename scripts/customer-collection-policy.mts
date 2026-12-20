@@ -11,6 +11,7 @@ export interface CustomerSitePull {
   urls: string[];
 }
 export interface CustomerSiteCheck { workspaceId: string; asset: string; origins: string[] }
+/** One webhook a workspace's revenue notices and alerts may be sent to. */
 export interface CustomerRevenueNotices { workspaceId: string; webhookId: string }
 export interface CustomerCollectionPolicy {
   siteChecks: CustomerSiteCheck[];
@@ -90,7 +91,7 @@ function siteCheck(value: unknown): value is CustomerSiteCheck {
 
 function revenueNotice(value: unknown): value is CustomerRevenueNotices {
   return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
-    && typeof value.webhookId === 'string' && /^[0-9]{17,20}$/u.test(value.webhookId);
+    && typeof value.webhookId === 'string' && /^(?:[0-9]{17,20}|T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})$/u.test(value.webhookId);
 }
 
 /** The stored site's domain must still match an origin approved for this workspace and asset. */
@@ -105,9 +106,23 @@ export function siteCheckAddress(url: URL, origins: readonly string[]) {
   return !url.username && !url.password && !url.hash && (origins.includes(url.origin) || HEALTH_BEACONS.some(target => target === url.href));
 }
 
-export function revenueWebhookId(url: URL) {
-  if (url.origin !== 'https://discord.com' || url.username || url.password || url.hash || url.search) return null;
+/** The public part of a Discord or Slack webhook address, which host settings can name without its secret. */
+export function messageWebhookId(url: URL) {
+  if (url.username || url.password || url.hash || url.search) return null;
+  if (url.origin === 'https://hooks.slack.com') {
+    return /^\/services\/(T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})\/[A-Za-z0-9]{16,256}$/u.exec(url.pathname)?.[1] ?? null;
+  }
+  if (url.origin !== 'https://discord.com') return null;
   return /^\/api\/webhooks\/([0-9]{17,20})\/[A-Za-z0-9_-]{16,256}$/u.exec(url.pathname)?.[1] ?? null;
+}
+
+/** The webhooks this workspace's saved notification routes may use. */
+export function approvedWebhook(policy: CustomerCollectionPolicy | undefined, workspaceId: string) {
+  const approved = new Set(policy?.revenueNotices?.filter(notice => notice.workspaceId === workspaceId).map(notice => notice.webhookId));
+  return approved.size === 0 ? null : (address: string) => {
+    const webhook = messageWebhookId(new URL(address));
+    return webhook !== null && approved.has(webhook);
+  };
 }
 
 /** Host configuration authorizes the targets. A workspace's edited roster can
@@ -119,7 +134,7 @@ export function customerCollectionPolicy(value: unknown): CustomerCollectionPoli
   if (!Array.isArray(siteChecks) || siteChecks.length > 256 || !siteChecks.every(siteCheck)
     || new Set(siteChecks.map(site => JSON.stringify([site.workspaceId, site.asset]))).size !== siteChecks.length
     || !Array.isArray(revenueNotices) || revenueNotices.length > 64 || !revenueNotices.every(revenueNotice)
-    || new Set(revenueNotices.map(notice => notice.workspaceId)).size !== revenueNotices.length
+    || new Set(revenueNotices.map(notice => JSON.stringify([notice.workspaceId, notice.webhookId]))).size !== revenueNotices.length
     || !Array.isArray(taskFollowups) || taskFollowups.length > 64 || !taskFollowups.every(entry => isRecord(entry)
       && Object.keys(entry).length === 2 && typeof entry.workspaceId === 'string' && UUID.test(entry.workspaceId)
       && typeof entry.serviceId === 'string' && UUID.test(entry.serviceId))

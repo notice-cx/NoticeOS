@@ -140,7 +140,8 @@ export function createHostedJobRunner(options) {
             if (step.kind === 'effect' && step.terminalReportedFailure !== undefined && step.terminalReportedFailure !== true)
                 refuse();
             return Object.freeze({ key: step.key, kind: step.kind, action: step.action, run: step.run,
-                ...(step.kind === 'effect' && step.terminalReportedFailure ? { terminalReportedFailure: true } : {}) });
+                ...(step.kind === 'effect' && step.terminalReportedFailure ? { terminalReportedFailure: true } : {}),
+                ...(step.kind === 'effect' && step.failureDetail ? { failureDetail: step.failureDetail } : {}) });
         });
         if (new Set(steps.map(step => step.key)).size !== steps.length)
             refuse();
@@ -178,7 +179,7 @@ export function createHostedJobRunner(options) {
         const token = randomUUID(), correlation = token;
         const selected = [workspaceId, lane, occurrence];
         const scheduledJob = ALL_SCHEDULED_JOBS.find(job => job.id === lane);
-        const publishAttempts = async (tx, row) => {
+        const publishAttempts = async (tx, row, detail = null) => {
             if (!scheduledJob)
                 return;
             // Same transaction as terminal attempt evidence: retrying delivery cannot
@@ -189,10 +190,10 @@ export function createHostedJobRunner(options) {
         SELECT workspace_id,$4,NULL,started_at,finished_at,
           CASE WHEN state='succeeded' THEN CASE WHEN $5::boolean THEN 'skipped' ELSE 'ran' END
             WHEN state='blocked' THEN 'skipped' ELSE 'failed' END,
-          'hosted:'||state,clock_timestamp()
+          'hosted:'||state||CASE WHEN attempt=$6::int THEN coalesce(' · '||$7::text,'') ELSE '' END,clock_timestamp()
         FROM noticeos.hosted_job_attempts
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND finished_at IS NOT NULL
-        ON CONFLICT(workspace_id,job,started_at) DO NOTHING`, [...selected, jobRunName(scheduledJob), skipped]);
+        ON CONFLICT(workspace_id,job,started_at) DO NOTHING`, [...selected, jobRunName(scheduledJob), skipped, row.attempt, detail]);
         };
         const same = (row) => {
             if (row.service_id !== serviceId || row.definition_hash !== definition.hash || row.input_hash !== inputHash)
@@ -217,7 +218,7 @@ export function createHostedJobRunner(options) {
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3`, [...selected, state]);
             await tx.execute(`UPDATE noticeos.hosted_job_attempts SET state=$4,finished_at=clock_timestamp()
         WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=$3 AND lease_id=$5::uuid`, [...selected, state, token]);
-            await publishAttempts(tx, row);
+            await publishAttempts(tx, row, failedStep?.detail);
             return receipt({ ...row, state });
         });
         const start = await fresh('workflows.run', correlation, async () => write(async (tx) => {
@@ -345,7 +346,7 @@ export function createHostedJobRunner(options) {
                     catch { /* The verdict can be recorded without output. */ }
                 }
                 return finish(reportedFailure ? 'exhausted' : effectStarted || startAttempted ? 'uncertain' : admitted ? 'retryable' : 'blocked', admitted ? {
-                    key: step.key, evidence: { state: 'failed', summary: verdict?.state === 'failed' ? verdict.summary ?? 'This step failed.' : 'This step failed.', startedAt, finishedAt: new Date().toISOString(),
+                    key: step.key, detail: step.kind === 'effect' ? step.failureDetail?.() ?? null : null, evidence: { state: 'failed', summary: verdict?.state === 'failed' ? verdict.summary ?? 'This step failed.' : 'This step failed.', startedAt, finishedAt: new Date().toISOString(),
                         ...(output ? { output } : {}),
                         diagnostics: diagnostics(definition.diagnostics, input, returned, hasReturned, verdict?.state === 'failed' ? undefined : error) },
                 } : undefined);

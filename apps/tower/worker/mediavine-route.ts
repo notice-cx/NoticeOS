@@ -3,12 +3,12 @@ import { crossOrigin, isJsonRequest, JSON_HEADERS, jsonError } from './http';
 // A site's revenue settings and sync; the account's site list is
 // site-discovery-route.ts.
 export interface MediavineBinding {
-  mediavineStatus(asset: string): Promise<MediavineStatus>;
-  saveMediavineSettings(input: MediavineSettings): Promise<MediavineResult<MediavineStatus>>;
+  mediavineStatus(asset: string, originalProof?: Request): Promise<MediavineStatus>;
+  saveMediavineSettings(input: MediavineSettings, originalProof?: Request): Promise<MediavineResult<MediavineStatus>>;
   syncMediavine(input: MediavineSync, originalProof?: Request): Promise<MediavineResult<MediavineStatus>>;
 }
 export async function handleMediavineRequest(request: Request, url: URL,
-  ingest: MediavineBinding | Pick<MediavineBinding, 'syncMediavine'>): Promise<Response> {
+  ingest: MediavineBinding | Pick<MediavineBinding, 'syncMediavine'> | Pick<MediavineBinding, 'mediavineStatus' | 'saveMediavineSettings'>): Promise<Response> {
   const action = url.pathname.slice('/api/integrations/mediavine/'.length);
   const method = action === 'status' ? 'GET' : action === 'settings' ? 'PUT' : 'POST';
   if (!['status', 'settings', 'sync'].includes(action)) return jsonError('not_found', 404);
@@ -45,6 +45,7 @@ export async function handleMediavineRequest(request: Request, url: URL,
       if (fields.holidayCalendar !== undefined && (typeof fields.holidayCalendar !== 'string' || !['none', 'US', 'CA', 'US,CA'].includes(fields.holidayCalendar))) return jsonError('bad_request', 400);
       result = await ingest.saveMediavineSettings({ asset: fields.asset, siteId: fields.siteId, enabled: fields.enabled, ...(fields.holidayCalendar === undefined ? {} : { holidayCalendar: fields.holidayCalendar as MediavineSettings['holidayCalendar'] }) });
     } else {
+      if (!('syncMediavine' in ingest)) return jsonError('not_found', 404);
       if ((fields.start !== undefined && typeof fields.start !== 'string') || (fields.end !== undefined && typeof fields.end !== 'string')) return jsonError('bad_request', 400);
       result = await ingest.syncMediavine({ asset: fields.asset,
         ...(typeof fields.start === 'string' ? { start: fields.start } : {}),

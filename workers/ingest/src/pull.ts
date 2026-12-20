@@ -14,7 +14,7 @@ import { PulseEnvelope, type Metric } from '@noticeos/contract';
 import { ingestPulseEnvelope, isRetiredForAlert, pulseDay, type WritePulseResult } from './db.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
 import { type ConfigSourceMap, configSourceLine } from './config-store.js';
-import { appendReading, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
+import { type ConditionChange, type OngoingCondition, observeCondition, priorCount } from './ongoing-condition.js';
 import pullConfigJson from '../../../config/pull.json';
 import { isRecord } from './shared.js';
 
@@ -270,7 +270,7 @@ async function envelopeFromResponse(entry: EnvelopePullConfig, res: Response): P
   return body;
 }
 
-// --- pull-failure flag (mirrors the freshness flag's fire/resolve rules) -----
+// --- pull-failure flag ------------------------------------------------------
 
 /** What a pull-failure flag persists in `rule_inputs`, rewritten on every failure. */
 interface PullFailureInputs {
@@ -288,39 +288,24 @@ interface PullFailureInputs {
   evaluatedAt: string;
 }
 
-/** The running failure count carried by an open flag's inputs (0 if unreadable). */
-function priorFailureCount(ruleInputs: string | null | undefined): number {
-  if (!ruleInputs) return 0;
-  try {
-    const prev = JSON.parse(ruleInputs) as Partial<PullFailureInputs>;
-    return typeof prev.failureCount === 'number' && Number.isFinite(prev.failureCount)
-      ? prev.failureCount
-      : 0;
-  } catch {
-    return 0;
-  }
-}
-
 /** Whether a failure's own record was kept (`noticeos.flag_evidence`). */
 export type FlagEvidenceWrite = 'recorded';
 
-export interface PullFailureFlagWrite {
-  /** 1 when a new flag row was inserted. */
-  fired: number;
-  /** 1 when an already-open flag took this failure as its newest reading. */
-  refreshed: number;
-  /** Whether this failure's own record was kept (`flag_evidence`). */
-  evidence: FlagEvidenceWrite;
-}
+/** An asset's failing pull. Every failed night keeps its own record, the first
+ * included. */
+const pullFailure = (asset: string): OngoingCondition => ({
+  asset,
+  ruleId: PULL_FAILED_RULE_ID,
+  keepsEveryReading: true,
+});
 
 /**
  * Raise a warn `asset-pull-failed` flag on the asset, unless one is open: a
  * persistent outage is one flag. When one is open the failure becomes its
  * newest reading rather than being dropped, because a multi-night outage can
  * change cause between nights; `fired_at` stays the first night and
- * `failureCount`/`lastFailedAt` carry how long it has been going. Every night
- * keeps its own record in `noticeos.flag_evidence`, and the alert reads as its
- * newest.
+ * `failureCount`/`lastFailedAt` carry how long it has been going. An asset
+ * retired while its pull ran is left as it is.
  */
 async function firePullFailure(
   env: IngestEnv,
@@ -330,59 +315,34 @@ async function firePullFailure(
   error: string,
   provider: ProviderError | undefined,
   failedAt: string,
-): Promise<PullFailureFlagWrite | null> {
-  return env.STORE.write(async (tx) => {
-    await holdCondition(tx, asset, PULL_FAILED_RULE_ID);
-    if (await isRetiredForAlert(tx, asset)) return null;
-    const open = await readOpenAlert(tx, asset, PULL_FAILED_RULE_ID);
-
-    const inputs: PullFailureInputs = {
-      rule: PULL_FAILED_RULE_ID,
-      url,
-      status,
-      error,
-      ...(provider?.error !== undefined ? { providerError: provider.error } : {}),
-      ...(provider?.message !== undefined ? { providerMessage: provider.message } : {}),
-      failureCount: priorFailureCount(open?.ruleInputs) + 1,
-      lastFailedAt: failedAt,
-      evaluatedAt: failedAt,
-    };
-    // The message does not name the property: the flag row's `asset` column
-    // carries that fact, and the attention band renders it from there.
-    const message = `pull failed: ${error}`;
-    const serialized = JSON.stringify(inputs);
-    const reading = { observedAt: failedAt, severity: 'warn', message, ruleInputs: serialized };
-
-    // This night's record lands on exactly the alert it opened or joined.
-    if (open === null) {
-      const flagId = await raiseAlertUnlessOpen(tx, {
-        asset,
-        firedAt: failedAt,
-        severity: 'warn',
-        kind: 'anomaly',
-        metric: null,
-        message,
-        ruleId: PULL_FAILED_RULE_ID,
-        ruleInputs: serialized,
-      });
-      if (flagId !== null) await appendReading(tx, [flagId], reading);
-      return { fired: flagId === null ? 0 : 1, refreshed: 0, evidence: 'recorded' };
-    }
-    const openIds = (
-      await tx.query<{ flag_id: bigint }>(
-        `SELECT flag_id FROM noticeos.flags
-          WHERE asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL`,
-        [asset, PULL_FAILED_RULE_ID],
-      )
-    ).map((row) => row.flag_id);
-    await appendReading(tx, openIds, reading);
-    return { fired: 0, refreshed: openIds.length, evidence: 'recorded' };
-  });
+): Promise<ConditionChange> {
+  return observeCondition(
+    env,
+    pullFailure(asset),
+    failedAt,
+    (prior) => {
+      const inputs: PullFailureInputs = {
+        rule: PULL_FAILED_RULE_ID,
+        url,
+        status,
+        error,
+        ...(provider?.error !== undefined ? { providerError: provider.error } : {}),
+        ...(provider?.message !== undefined ? { providerMessage: provider.message } : {}),
+        failureCount: priorCount(prior, 'failureCount') + 1,
+        lastFailedAt: failedAt,
+        evaluatedAt: failedAt,
+      };
+      // The message does not name the property: the flag row's `asset` column
+      // carries that fact, and the attention band renders it from there.
+      return { state: 'firing', severity: 'warn', message: `pull failed: ${error}`, inputs };
+    },
+    async (tx) => !(await isRetiredForAlert(tx, asset)),
+  );
 }
 
 /** Resolve any open pull-failure flag for the asset (a successful pull clears it). */
 async function resolvePullFailure(env: IngestEnv, asset: string, resolvedAt: string): Promise<number> {
-  return env.STORE.write((tx) => resolveOpen(tx, asset, PULL_FAILED_RULE_ID, resolvedAt));
+  return (await observeCondition(env, pullFailure(asset), resolvedAt, () => ({ state: 'clear' }))).resolved;
 }
 
 /** Look up an asset's token from the env.ASSET_TOKENS JSON map. */
@@ -589,7 +549,14 @@ async function pullOne(
       provider,
       at,
     );
-    return { asset: entry.asset, ok: false, status, fired: 0, refreshed: 0, resolved: 0, ...failure, error };
+    return {
+      asset: entry.asset,
+      ok: false,
+      status,
+      ...failure,
+      ...(failure.fired + failure.refreshed > 0 ? { evidence: 'recorded' as const } : {}),
+      error,
+    };
   }
 }
 

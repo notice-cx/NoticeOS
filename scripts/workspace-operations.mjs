@@ -284,6 +284,44 @@ export async function providerCollectionInput(request) {
             ...(typeof body.end === 'string' ? { end: body.end } : {}),
         }) });
 }
+/** The Mediavine card on a site's Revenue tab: what it last collected, and the
+ * site and forecast calendar it is set to. */
+export function mediavineCardRequest(request) {
+    if (!(request instanceof Request) || request.url.length > 2048)
+        return null;
+    const url = new URL(request.url);
+    if (url.hash || url.username || url.password)
+        return null;
+    if (url.pathname === '/api/integrations/mediavine/status' && request.method === 'GET' && request.body === null)
+        return 'mediavineStatus';
+    return url.pathname === '/api/integrations/mediavine/settings' && request.method === 'PUT' && !request.url.includes('?')
+        ? 'saveMediavineSettings' : null;
+}
+const HOLIDAY_CALENDARS = ['none', 'US', 'CA', 'US,CA'];
+/** The one site a card names, and the exact settings it saves. Whether the
+ * workspace holds that site is the receiver's check. */
+export async function mediavineCardInput(request) {
+    const method = mediavineCardRequest(request);
+    const asset = (value) => typeof value === 'string'
+        && value.length > 0 && value.length <= 253 && value.trim() === value;
+    if (method === 'mediavineStatus') {
+        const { searchParams } = new URL(request.url);
+        const named = searchParams.get('asset');
+        if ([...searchParams.keys()].length !== 1 || !asset(named))
+            refuse();
+        return Object.freeze({ method, input: named });
+    }
+    if (method !== 'saveMediavineSettings')
+        refuse();
+    const body = await jsonBody(request);
+    onlyKeys(body, ['asset', 'siteId', 'enabled', 'holidayCalendar']);
+    const { holidayCalendar } = body;
+    if (!asset(body.asset) || typeof body.siteId !== 'string' || body.siteId.length > 160 || typeof body.enabled !== 'boolean'
+        || (holidayCalendar !== undefined && !HOLIDAY_CALENDARS.some(value => value === holidayCalendar)))
+        refuse();
+    return Object.freeze({ method, input: Object.freeze({ asset: body.asset, siteId: body.siteId, enabled: body.enabled,
+            ...(holidayCalendar === undefined ? {} : { holidayCalendar: holidayCalendar }) }) });
+}
 /** A site's Read again: one fixed workflow effect on the one site its path
  * names. The body is an empty JSON object; nothing in it selects anything. */
 export function siteIconsReadRequest(request) {
@@ -451,6 +489,7 @@ const hostedStoredRoutes = Object.freeze({
     '/api/wall': operation('evidence.read', [configRead, 'refreshHostedTaskSummary']),
     '/api/wall/feed': evidence,
     '/api/financials': evidence,
+    '/api/alerts/daily': operation('evidence.read'),
     '/api/alerts/history': operation('evidence.read'),
     '/api/alerts/rules': operation('evidence.read'),
     // The board reads the saved time zone, where its week starts.
@@ -936,11 +975,9 @@ export async function towerOperation(request) {
             const write = await credentialWriteInput(request);
             return operation('integrations.write', [write.method]);
         }
-        if (pathname.startsWith('/api/integrations/mediavine/')) {
-            if (end === 'status' && method === 'GET')
-                return operation('integrations.summary.read', ['mediavineStatus']);
-            if (end === 'settings' && method === 'PUT')
-                return operation('integrations.write', ['saveMediavineSettings']);
+        if (mediavineCardRequest(request)) {
+            const card = await mediavineCardInput(request);
+            return operation(card.method === 'mediavineStatus' ? 'integrations.summary.read' : 'integrations.write', [card.method]);
         }
     }
     refuse();

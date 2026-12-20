@@ -270,6 +270,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         async putSiteToken(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/credential'); return this.env.INGEST.putSiteToken(input, proof); }
         async collectNow(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/collection'); return this.env.INGEST.collectNow(input, proof); }
         async syncMediavine(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/collection'); return this.env.INGEST.syncMediavine(input, proof); }
+        async mediavineStatus(asset, proof) { await this.env.CONTROL.fetch('https://fixture-control/collection'); return this.env.INGEST.mediavineStatus(asset, proof); }
+        async saveMediavineSettings(input, proof) { await this.env.CONTROL.fetch('https://fixture-control/collection'); return this.env.INGEST.saveMediavineSettings(input, proof); }
         async ga4Realtime(proof) { await this.env.CONTROL.fetch('https://fixture-control/panel'); return this.env.INGEST.ga4Realtime(proof); }
         async calendarUpcoming(proof) { await this.env.CONTROL.fetch('https://fixture-control/panel'); return this.env.INGEST.calendarUpcoming(proof); }
         async researchLookup(query, proof) { await this.env.CONTROL.fetch('https://fixture-control/research'); return this.env.INGEST.researchLookup(query, proof); }
@@ -654,7 +656,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       assert.equal((await rpc('getConfigDocuments', [Object.values(TOWER_CONFIG_FILES)], { url: `${origin}/api/config`, init: { headers: matched } })).status, 200);
     });
     await t.test('stored dashboard and Settings reads use one selected workspace across HTTP and config RPC', async () => {
-      const routes = ['/api/settings', '/api/wall', '/api/wall/feed', '/api/financials', '/api/alerts/history', '/api/alerts/rules', '/api/work', '/api/task-source', '/api/integrations'];
+      const routes = ['/api/settings', '/api/wall', '/api/wall/feed', '/api/financials', '/api/alerts/daily', '/api/alerts/history', '/api/alerts/rules', '/api/work', '/api/task-source', '/api/integrations'];
       for (const [workspace, marker] of [[a, 'tenant-a'], [b, 'tenant-b']]) {
         for (const pathname of routes) {
           const response = await towerFetch.fetch(origin + pathname, { headers: headers(workspace) });
@@ -805,6 +807,32 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         assert.equal(busy.status, 422); assert.equal((await busy.json()).ok, false);
         assert.equal(providerCalls.length, again, 'existing recent-attempt control prevents another provider sync');
       }
+      const card = (workspace, evidence = discoveryHeaders(workspace), client = towerFetch) =>
+        client.fetch(`${origin}/api/integrations/mediavine/status?asset=example.test`, { headers: evidence });
+      const saveCard = (workspace, body, evidence = discoveryHeaders(workspace), client = towerFetch) =>
+        client.fetch(`${origin}/api/integrations/mediavine/settings`, { method: 'PUT',
+          headers: { ...evidence, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const settings = { asset: 'example.test', siteId: 'shared-site', enabled: true, holidayCalendar: 'US' };
+      const calendar = async workspace => JSON.parse((await admin.query("SELECT body::text FROM noticeos.config_documents WHERE workspace_id=$1 AND document_key='integrations'", [workspace])).rows[0].body)
+        .assets['example.test']['ad-network'].revenueHolidayCalendar;
+      for (const [workspace, total] of [[a, 250], [b, 500]]) {
+        const response = await card(workspace);
+        assert.equal(response.status, 200, await response.clone().text());
+        const { value } = await response.json();
+        assert.equal(value.daily.reduce((sum, day) => sum + day.amountMinor, 0), total, 'each workspace reads its own revenue');
+        assert.equal(value.holidayCalendar, 'none');
+      }
+      for (const [client, evidence] of [[towerFetch, {}], [towerFetch, discoveryHeaders(randomUUID())],
+        [towerFetch, { ...discoveryHeaders(a), cookie: otherCookie }], [demoFetch, {}]]) {
+        assert.equal((await card(a, evidence, client)).status, 403);
+        assert.equal((await saveCard(a, settings, evidence, client)).status, 403);
+      }
+      assert.equal((await saveCard(a, { ...settings, asset: 'absent.test' })).status, 403, 'a site the workspace does not hold');
+      const saved = await saveCard(a, settings);
+      assert.equal(saved.status, 200, await saved.clone().text());
+      assert.equal((await saved.json()).value.holidayCalendar, 'US');
+      assert.deepEqual([await calendar(a), await calendar(b)], ['US', undefined]);
+      assert.equal((await admin.query('SELECT actor FROM noticeos.config_changes WHERE workspace_id=$1 ORDER BY change_id DESC LIMIT 1', [a])).rows[0].actor, person.id);
       assert.equal((await admin.query('SELECT * FROM noticeos.mediavine_runs WHERE workspace_id=$1', [demo])).rows.length, 0);
       assert.equal(outside, 0, JSON.stringify(outsideDetails));
     });

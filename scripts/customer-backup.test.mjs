@@ -94,6 +94,9 @@ test('customer nightly and manual backup need independently scoped Ntasks custod
       assert.equal(handed.length, 2);
       assert.deepEqual(fs.readFileSync(file), saved);
     }
+    const records = db.cluster.sql(`SELECT outcome,detail FROM noticeos.job_runs WHERE workspace_id='${workspaceId}' AND job='backup' ORDER BY started_at`);
+    assert.deepEqual(records.map(row => row.outcome), ['ran', 'ran', 'failed', 'failed']);
+    assert.equal(records[3].detail, 'hosted:exhausted · backup-failure:taskHub:stage_failed');
     connect(tasks.backupToken, 4);
     assert.equal(await backup.check(), null);
     assert.equal(backup.healthy(), true);

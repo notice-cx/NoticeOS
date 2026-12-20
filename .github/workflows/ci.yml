@@ -151,17 +151,24 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-image.yml 'scripts/ci-*release-image.sh'; then
             bash scripts/ci-test-release-image.sh
           fi
-      # The release workflow starts every image after the merge. Check a change to
-      # how the image installs or starts before it, and main nightly. Keep this
-      # step last: the image builds from a checkout of main.
-      - name: Build the app image and start it
+      # The release workflow checks every image after the merge. Check a change to
+      # how the image installs, starts, publishes or updates before it, and main
+      # nightly, through a local registry. Keep this step last: the image builds
+      # from a checkout of main.
+      - name: Build the app image, start it and update to it
         if: matrix.shard == 1
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- deploy/compose pnpm-workspace.yaml pnpm-lock.yaml \
-            scripts/os-up.mjs scripts/runner/tower-launch.mjs .github/workflows/release-image.yml scripts/ci-start-release-image.sh; then
+            scripts/os-up.mjs scripts/runner/tower-launch.mjs scripts/os-setup.mjs scripts/stack-deploy.mjs \
+            .github/workflows/release-image.yml scripts/ci-start-release-image.sh scripts/ci-release-image.sh; then
             git checkout -B main
+            COMMIT=$(git rev-parse HEAD)
+            export COMMIT REPOSITORY=127.0.0.1:5000/noticeos
             node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform linux/amd64
-            bash scripts/ci-start-release-image.sh "noticeos-local:$(git rev-parse HEAD)"
+            docker run --detach --rm --publish 127.0.0.1:5000:5000 registry:2.8.3
+            curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:5000/v2/
+            bash scripts/ci-release-image.sh platform "noticeos-local:$COMMIT" amd64
+            bash scripts/ci-start-release-image.sh "$REPOSITORY:$COMMIT-amd64"
           fi
 
   # The PR lane builds the app, runs the journey harness and splits journeys

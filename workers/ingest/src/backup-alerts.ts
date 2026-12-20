@@ -38,8 +38,10 @@ async function wasDue(tx: Transaction, due: Date): Promise<boolean> {
 }
 
 /** Re-read the ledger under the condition lock. The runner replays batches on
- * restart, and an older failure must never reopen a recovered incident. */
-export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<void> {
+ * restart, and an older failure must never reopen a recovered incident.
+ * On a server that backs up only some workspaces, `onlyIfBackedUpBefore` infers
+ * no missed backup for a workspace that has no recorded one. */
+export async function checkBackupAlert(tx: Transaction, nowMs: number, options: { onlyIfBackedUpBefore?: boolean } = {}): Promise<void> {
   const asset = await osAssetIn(tx);
   if (!asset) return;
   await holdCondition(tx, asset, RULE);
@@ -50,13 +52,13 @@ export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<
   if (schedulesRefusal(overrides)) return;
   const schedule = scheduleFor(manualScheduledJob('backup')!, overrides);
   const [state] = await tx.query<{
-    last_good: string | null; failed_at: string | null; detail: string | null; oldest: string | null;
+    last_good: string | null; failed_at: string | null; detail: string | null; oldest: string | null; recorded: boolean;
   }>(`WITH backups AS (
         SELECT started_at, outcome, detail FROM noticeos.job_runs
         WHERE job = 'backup' AND (outcome = 'ran' OR detail IS DISTINCT FROM $1)
       )
       SELECT (SELECT max(started_at) FROM backups WHERE outcome = 'ran') AS last_good,
-        (SELECT min(started_at) FROM noticeos.job_runs) AS oldest,
+        (SELECT min(started_at) FROM noticeos.job_runs) AS oldest, EXISTS (SELECT 1 FROM backups) AS recorded,
         failure.started_at AS failed_at, failure.detail
       FROM (VALUES (1)) AS base(n)
       LEFT JOIN LATERAL (SELECT started_at, detail FROM backups WHERE outcome = 'failed'
@@ -72,7 +74,7 @@ export async function checkBackupAlert(tx: Transaction, nowMs: number): Promise<
       .previousRuns(1, new Date(nowMs - GRACE_MS + 1))[0]
     : undefined;
   // Do not infer a missed run before there is evidence the scheduler existed.
-  const missed = due && due.getTime() > last && state.oldest && Date.parse(javascriptInstant(state.oldest)) < due.getTime()
+  const missed = due && (state.recorded || !options.onlyIfBackedUpBefore) && due.getTime() > last && state.oldest && Date.parse(javascriptInstant(state.oldest)) < due.getTime()
     && await wasDue(tx, due) ? due.toISOString() : null;
   // A schedule edit can remove a missed tick from the calculation. Only a
   // successful run after that incident can resolve it. A replay can also

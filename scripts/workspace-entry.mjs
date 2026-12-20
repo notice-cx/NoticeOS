@@ -11,7 +11,7 @@ import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
 import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
 import { ingestOperation } from './workspace-operations.mjs';
-import { isBingAiExportRequest, isCloudflareD1Request } from './workspace-operations.mjs';
+import { isBingAiExportRequest, isCloudflareD1Request, mediavineCardInput, mediavineCardRequest } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
@@ -159,6 +159,17 @@ export async function providerCollectionArguments(input, request, method) {
             ...(parsed.input.families === undefined ? {} : { families: [...parsed.input.families] }) }
         : { ...parsed.input };
 }
+/** The card's one site and settings, as the original request wrote them. Fresh
+ * receiver admission and site ownership still precede the read or the save. */
+export async function mediavineCardArguments(input, request, method) {
+    if (!(request instanceof Request))
+        refuse();
+    const parsed = await mediavineCardInput(request);
+    if (parsed.method !== method || !deepEqual(input, parsed.input))
+        refuse();
+    await ingestOperation(method, request);
+    return parsed.input;
+}
 /** The one site the original path names; the duplicate RPC input cannot name
  * another. Fresh receiver admission and site ownership still precede the read. */
 export async function siteIconsReadArguments(input, request) {
@@ -278,7 +289,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
         refuse();
     if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
         && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
-        && !providerCollectionRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
+        && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
         && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
         && !personPreferenceRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
         || selected.kind !== 'workspace' || selected.action === null)
