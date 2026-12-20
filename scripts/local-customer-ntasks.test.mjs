@@ -66,7 +66,7 @@ test('the local customer Tower reads and writes to distinct workspaces in a sepa
       cli('provision', '--from', request, '--out', out);
       const provision = JSON.parse(readFileSync(out, 'utf8'));
       if (index > 0) provision.statements = provision.statements.filter(row =>
-        /^INSERT INTO (?:auth_user|workspaces|workspace_members|access_service_credentials|access_service_grants)\s*\(/u.test(row.sql));
+        /^INSERT INTO (?:auth_user|workspaces|workspace_members|access_service_credentials|access_service_area_grants)\s*\(/u.test(row.sql));
       await applyDemoNtasksProvision(database, provision);
       const source = `${prefix}-seed.json`, backup = `${prefix}-backup.json`, token = `${prefix}.token`;
       writeFileSync(source, JSON.stringify({ format: 'ntasks-seed-v1', projects: [{ id: seed.projectId, prefix: seed.prefix,

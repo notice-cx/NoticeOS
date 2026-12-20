@@ -116,6 +116,19 @@ describe('the demo\'s own Ntasks', { skip }, () => {
     assert.equal(mcpRead.structuredContent.task.id, fact.id);
   });
 
+  test('the demo\'s Tasks page Home shows the waiting question, every site\'s Area and the agents\' recent work', async () => {
+    const tasks = pages();
+    const prefixes = scenario.manifest.taskProjects.map(project => project.prefix).sort();
+    const areas = await read(tasks, '/api/areas');
+    assert.deepEqual(areas.body.areas.map(area => area.prefix).sort(), prefixes);
+    const home = await read(tasks, '/api/home');
+    assert.equal(home.status, 200);
+    const waiting = scenario.tasks.filter(task => task.human && task.events.at(-1).status !== 'closed').map(task => task.id);
+    assert.ok(waiting.length > 0 && home.body.asks.length > 0 && home.body.asks.every(ask => waiting.includes(ask.taskId) && !ask.canDecide));
+    assert.deepEqual(home.body.areas.map(area => area.prefix).sort(), prefixes);
+    assert.ok(home.body.outcomes.some(outcome => outcome.kind === 'closed' && outcome.model !== null));
+  });
+
   test('a visitor\'s changes are refused, by the demo and by Ntasks itself, and change nothing', async () => {
     const tasks = pages();
     const fact = scenario.tasks.find(task => task.events.at(-1).status === 'open' && task.issueType === 'task');
@@ -204,12 +217,15 @@ describe('the demo\'s own Ntasks', { skip }, () => {
       [{ id, type: 'task', status: 'in_progress', assignee: 'service:demo/codex', labels: ['synthetic-demo', 'synthetic:test-week'] }]);
     await tasks.close(id, 'Reviewed the week.', 'codex', 'GPT-5-Codex', signal);
     await tasks.comment(id, 'Verdict posted. Window w-1.', 'outcome-task-updates', signal);
-    assert.deepEqual(await tasks.comments(projectId, id, signal), [{ author: 'service:demo/outcome-task-updates', text: 'Verdict posted. Window w-1.' }]);
+    // Ntasks closes it only with evidence for its one criterion, which the close reason gives.
+    assert.deepEqual(await tasks.comments(projectId, id, signal), [
+      { author: 'service:demo/codex', text: 'Reported acceptance evidence\n\nCriterion 1: Reviewed.\n> Reviewed the week.' },
+      { author: 'service:demo/outcome-task-updates', text: 'Verdict posted. Window w-1.' }]);
     const closed = (await pages().handle(new Request(`${PUBLIC}/api/tasks/${id}?project=${projectId}`)));
     const task = (await closed.json()).task;
     assert.deepEqual([task.status, task.metadata.noticeos_closed_by, task.metadata.noticeos_closed_model], ['closed', 'service:demo/codex', 'GPT-5-Codex']);
     const own = scenario.manifest.taskProjects.find(project => scenario.assets.find(asset => asset.id === project.asset).isOs);
     await assert.rejects(tasks.create(projects.get(own.prefix), { title: 'Not here', description: '', acceptance: '', labels: [] }, 'test-own', signal),
-      /names no project in this workspace/u);
+      /no accessible Area matches/u);
   });
 });

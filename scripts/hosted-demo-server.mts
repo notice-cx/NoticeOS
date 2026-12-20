@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, openSync, closeSync, fstatSync, constants } from 'node:fs';
 import { MCP_PATH, READ_MODELS_HEADER } from './hosted-mcp.mjs';
-import { demoNtasksOrigin, openDemoTasks } from './demo-ntasks.mjs';
+import { demoNtasksOrigin, demoTaskAddress, openDemoTasks } from './demo-ntasks.mjs';
 import type { IdentityOptions } from '../packages/postgres/src/identity.mjs';
 import { startHostedDemo, type HostedDemoRuntimeOptions } from './hosted-demo-runtime.mjs';
 import { demoScenarioHash, generateDemoScenario } from './demo-scenario.mjs';
@@ -214,7 +214,6 @@ const TYPES: Readonly<Record<string, string>> = Object.freeze({ '.html': 'text/h
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.zip': 'application/zip' });
 // Fixed built app routes, including its public legacy aliases (App.tsx).
 const PAGE = /^\/(?:|wall(?:\/edit)?|financials|settings(?:\/[^/]+)?|integrations|agents|workflows(?:\/[^/]+)?|tasks(?:\/[^/]+){0,3}|work|(?:assets|properties)(?:\/[^/]+(?:\/[^/]+)?)?|alerts(?:\/[^/]+)?|health(?:\/operations(?:\/[^/]+)?)?)$/u;
-const NTASKS_UI_PATHS = new Set(['/api/workspaces', '/api/access/me', '/api/fields', '/api/version']);
 function page(pathname: string): boolean {
   return !/\.(?:m?[jt]sx?|map|json|env|css|html)$/iu.test(pathname) && !pathname.includes('%') && PAGE.test(pathname);
 }
@@ -412,9 +411,7 @@ export async function startHostedDemoServer(input: HostedDemoServerOptions, adap
           else if (target.pathname === '/api/app-release') response = method === 'GET' && !target.search ? json(200, { release: artifact.release }) : json(405, { error: 'method_not_allowed' });
           else if (target.pathname === '/api/ga4/realtime') response = method === 'GET' && !target.search ? json(200, realtime.read(Date.now())) : json(405, { error: 'method_not_allowed' });
           else if (target.pathname === '/api/calendar/upcoming') response = method === 'GET' && !target.search ? json(200, calendar.read(Date.now())) : json(405, { error: 'method_not_allowed' });
-          else if (target.pathname === '/api/tasks' || target.pathname.startsWith('/api/tasks/') || target.pathname.startsWith('/api/gates/')
-            || NTASKS_UI_PATHS.has(target.pathname) || target.pathname === CHANGE_STREAM_PATH
-            || target.pathname === MCP_PATH && !headers.has(READ_MODELS_HEADER)) response = await tasks!.handle(proof);
+          else if (demoTaskAddress(target.pathname) || target.pathname === MCP_PATH && !headers.has(READ_MODELS_HEADER)) response = await tasks!.handle(proof);
           else response = await dispatch(proof);
           const amended = new Headers(response.headers); amended.set(RELEASE_HEADER, artifact.release); amended.set('cache-control', 'no-store');
           response = new Response(response.body, { status: response.status, statusText: response.statusText, headers: amended });
