@@ -13,7 +13,7 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "build": "pnpm -r --if-present run build",
-    "prepare": "node scripts/install-git-hooks.mjs",
+    "prepare": "node scripts/after-install.mjs",
     "generate": "node scripts/generate.mjs",
     "os:setup": "node scripts/os-setup.mjs",
     "os:convert-legacy": "node scripts/os-convert-legacy.mjs",
