@@ -15,6 +15,10 @@ export const HOST_FACTS = ['NOTICEOS_HOST_FOLDER', 'NOTICEOS_HOST_TOWER_ADDRESS'
   'NOTICEOS_HOST_POSTGRES_PORT', 'NOTICEOS_HOST_LAUNCHER'];
 /** The app's home folder, inside the installation's state so it outlives the container. */
 export const APP_HOME = '/state/home';
+/** How the image installed its packages (Dockerfile). pnpm compares it with the
+ * install before it runs anything, and the workspace file's own value is for
+ * checkouts that share packages, so every pnpm command in the container needs it. */
+export const INSTALL_LAYOUT = 'PNPM_CONFIG_VIRTUAL_STORE_TYPE';
 
 export function containerEnvironment(env = process.env, { fs: io = fs, checkDependencies = developmentDependencies } = {}) {
   const mode = env.NOTICEOS_CONTAINER_MODE ?? 'prepared';
@@ -35,7 +39,7 @@ export function containerEnvironment(env = process.env, { fs: io = fs, checkDepe
   if (typeof bindings.CREDENTIALS_KEY !== 'string' || !bindings.CREDENTIALS_KEY.trim() ||
     typeof bindings.OPERATOR_TOKEN !== 'string' || !bindings.OPERATOR_TOKEN.trim()) throw new ContainerRefusal('The prepared bootstrap credentials are incomplete.');
   const selected = {};
-  for (const key of ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', ...HOST_FACTS]) if (env[key] !== undefined) selected[key] = env[key];
+  for (const key of ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', INSTALL_LAYOUT, ...HOST_FACTS]) if (env[key] !== undefined) selected[key] = env[key];
   if (env.NOTICEOS_CUSTOMER_GOOGLE_SETUP === '1') selected.NOTICEOS_CUSTOMER_GOOGLE_SETUP = '1';
   // The backup worker asks this app by its service name; Vite's host guard refuses names it was not given.
   selected.TOWER_ALLOWED_HOSTS = [env.TOWER_ALLOWED_HOSTS, new URL(BACKUP_APP_ORIGIN).hostname].filter(Boolean).join(',');
