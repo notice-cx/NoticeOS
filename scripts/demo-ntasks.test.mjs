@@ -129,6 +129,17 @@ describe('the demo\'s own Ntasks', { skip }, () => {
     assert.ok(home.body.outcomes.some(outcome => outcome.kind === 'closed' && outcome.model !== null));
   });
 
+  test('a visitor opens each site\'s Area page from Home, and Ntasks answers no Area outside the demo', async () => {
+    const tasks = pages();
+    for (const area of (await read(tasks, '/api/areas')).body.areas) {
+      const overview = await read(tasks, `/api/areas/${area.areaId}/overview?`);
+      assert.equal(overview.status, 200, area.prefix);
+      assert.ok(overview.body.areaId === area.areaId && overview.body.loose.items.length > 0, area.prefix);
+      assert.equal((await read(tasks, `/api/areas/${area.areaId}/projects`)).status, 200, area.prefix);
+    }
+    assert.equal((await read(tasks, `/api/areas/${crypto.randomUUID()}/overview`)).status, 404);
+  });
+
   test('a visitor\'s changes are refused, by the demo and by Ntasks itself, and change nothing', async () => {
     const tasks = pages();
     const fact = scenario.tasks.find(task => task.events.at(-1).status === 'open' && task.issueType === 'task');

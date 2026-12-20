@@ -231,11 +231,18 @@ test('actual HTTP gateway preserves original proof, refuses hostile Host/release
     assert.equal(proof.headers.get('sec-fetch-site'), 'cross-site'); assert.equal(proof.headers.get('forwarded'), null);
     assert.equal(proof.headers.get('x-forwarded-proto'), null); assert.equal(await proof.text(), '{"exact":true}');
     for (const [address, method] of [['/api/workspaces', 'GET'], ['/api/access/me', 'PATCH'], ['/api/fields?project=fixture', 'GET'],
-      ['/api/changes?after=0', 'GET'], ['/api/version', 'GET'], ['/api/home', 'GET'], ['/api/areas', 'GET']]) {
+      ['/api/changes?after=0', 'GET'], ['/api/version', 'GET'], ['/api/home', 'GET'], ['/api/areas', 'GET'],
+      ['/api/areas/area-1/overview?cursor=history', 'GET'], ['/api/areas/area-1/goals/ffffffff-ffff-4fff-8fff-ffffffffffff?history=1', 'GET'],
+      ['/api/areas/area-1/projects', 'GET'], ['/api/areas/area-1/projects/ab-1', 'GET']]) {
       await request(address, { method, ...(method === 'PATCH' ? { body: '{}' } : {}) });
       assert.equal(a.calls.at(-1).lane, 'tasks', address);
       assert.equal(a.calls.at(-1).proof.url, origin + address);
     }
+    // Only an Area page's reads: its icon, its goal list and unknown parts stay with the Workers.
+    const taskCalls = () => a.calls.filter(call => call.lane === 'tasks').length;
+    const beforeOtherAreaAddresses = taskCalls();
+    for (const address of ['/api/areas/area-1/icon', '/api/areas/area-1/goals', '/api/areas/area-1/settings']) await request(address);
+    assert.equal(taskCalls(), beforeOtherAreaAddresses);
     for (const address of ['/health', '/health/operations/job', '/workflows/job', '/assets/example.com/search', '/alerts/history', '/wall',
       '/tasks/projects/example.com/tasks', '/tasks/settings/projects']) {
       // The page's absolute URLs name the configured origin, never a request header's.

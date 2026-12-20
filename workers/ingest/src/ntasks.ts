@@ -117,34 +117,57 @@ export type TaskServiceAnswer =
   | { readonly answered: true; readonly status: number; readonly body: unknown }
   | { readonly answered: false; readonly reason: 'not-connected' | ConnectionFailure['kind']; readonly status?: number };
 
-async function boundedText(response: Response): Promise<string> {
+async function boundedBytes(response: Response, limit = RESPONSE_BYTES): Promise<Uint8Array> {
   const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > RESPONSE_BYTES) { await response.body?.cancel(); throw new TaskServiceError({ kind: 'too-large' }); }
+  if (Number.isFinite(declared) && declared > limit) { await response.body?.cancel(); throw new TaskServiceError({ kind: 'too-large' }); }
   const reader = response.body?.getReader();
-  if (!reader) return '';
+  if (!reader) return new Uint8Array();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > RESPONSE_BYTES) { await reader.cancel(); throw new TaskServiceError({ kind: 'too-large' }); }
+    if (bytes > limit) { await reader.cancel(); throw new TaskServiceError({ kind: 'too-large' }); }
     chunks.push(value);
   }
   const all = new Uint8Array(bytes);
   let at = 0;
   for (const chunk of chunks) { all.set(chunk, at); at += chunk.byteLength; }
-  return new TextDecoder().decode(all);
+  return all;
 }
 
-/** One call to Ntasks with these connection fields. Throws TaskServiceError
- * when Ntasks gave no answer this caller can read. */
-export async function callNtasks(fields: Record<string, string>, call: TaskServiceCall,
-  fetchImpl: typeof fetch = fetch, timeoutMs = TIMEOUT_MS): Promise<{ status: number; body: unknown }> {
+const boundedText = async (response: Response) => new TextDecoder().decode(await boundedBytes(response));
+
+/** The image types Ntasks keeps an Area icon in, and the largest it keeps. */
+const ICON_TYPES = new Set(['image/png', 'image/x-icon', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml']);
+const ICON_BYTES = 100 * 1024;
+
+/** An Area's icon as Ntasks answers it: the image, or the status it refused
+ * with. Throws TaskServiceError when Ntasks gave no answer, or answered 200
+ * with something other than an icon. */
+export async function readNtasksIcon(fields: Record<string, string>, call: { path: string; workspaceId: string },
+  fetchImpl: typeof fetch = fetch): Promise<{ status: number; image: { contentType: string; bytes: Uint8Array } | null }> {
+  return sendNtasks(fields, { method: 'GET', ...call }, 'image/*', fetchImpl, TIMEOUT_MS, async (answer) => {
+    if (answer.status !== 200) { await answer.body?.cancel(); return { status: answer.status, image: null }; }
+    const contentType = answer.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    if (!ICON_TYPES.has(contentType)) {
+      await answer.body?.cancel();
+      throw new TaskServiceError({ kind: 'invalid-response', status: answer.status });
+    }
+    return { status: 200, image: { contentType, bytes: await boundedBytes(answer, ICON_BYTES) } };
+  });
+}
+
+/** Sends one call to Ntasks with these connection fields and reads its
+ * answer with `read`, both within `timeoutMs`. Throws TaskServiceError when
+ * Ntasks gave no answer or redirected. */
+async function sendNtasks<T>(fields: Record<string, string>, call: TaskServiceCall, accept: string,
+  fetchImpl: typeof fetch, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
   const origin = ntasksOrigin(fields[NTASKS_URL] ?? '');
   const token = fields[NTASKS_TOKEN]?.trim();
   if (!token) throw new TaskServiceError({ kind: 'configuration' });
-  const headers = new Headers({ accept: 'application/json', authorization: `Bearer ${token}` });
+  const headers = new Headers({ accept, authorization: `Bearer ${token}` });
   if (call.workspaceId !== undefined) headers.set('x-ntasks-workspace', call.workspaceId);
   if (call.body !== undefined) headers.set('content-type', 'application/json');
   if (call.idempotencyKey !== undefined) headers.set('idempotency-key', call.idempotencyKey);
@@ -165,21 +188,29 @@ export async function callNtasks(fields: Record<string, string>, call: TaskServi
       await response.body?.cancel();
       throw new TaskServiceError({ kind: 'redirect', status: response.status });
     }
+    try { return await read(response); } catch (error) {
+      if (error instanceof TaskServiceError) throw error;
+      throw new TaskServiceError({ kind: timedOut ? 'timeout' : 'network' });
+    }
+  } finally { clearTimeout(timer); }
+}
+
+/** One call to Ntasks with these connection fields. Throws TaskServiceError
+ * when Ntasks gave no answer this caller can read. */
+export async function callNtasks(fields: Record<string, string>, call: TaskServiceCall,
+  fetchImpl: typeof fetch = fetch, timeoutMs = TIMEOUT_MS): Promise<{ status: number; body: unknown }> {
+  return sendNtasks(fields, call, 'application/json', fetchImpl, timeoutMs, async (response) => {
     if (call.statusOnly?.includes(response.status)) {
       void response.body?.cancel().catch(() => {});
       return { status: response.status, body: null };
     }
-    let text: string;
-    try { text = await boundedText(response); } catch (error) {
-      if (error instanceof TaskServiceError) throw error;
-      throw new TaskServiceError({ kind: timedOut ? 'timeout' : 'network' });
-    }
+    const text = await boundedText(response);
     let body: unknown = null;
     if (text !== '') {
       try { body = JSON.parse(text); } catch { throw new TaskServiceError({ kind: 'invalid-response', status: response.status }); }
     }
     return { status: response.status, body };
-  } finally { clearTimeout(timer); }
+  });
 }
 
 /** The workspaces Ntasks lists for the current credential. */

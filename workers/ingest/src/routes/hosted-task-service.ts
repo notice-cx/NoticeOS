@@ -1,10 +1,10 @@
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
-import { hostedTaskRequest } from '../../../../scripts/hosted-task-request.mjs';
+import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/hosted-task-request.mjs';
 import { readHostedTaskConnection } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';
-import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, registerNtasksApp } from '../ntasks.js';
+import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp } from '../ntasks.js';
 import { json as jsonResponse } from '../responses.js';
 import { isRecord } from '../shared.js';
 
@@ -14,6 +14,9 @@ const APP_REQUEST_BYTES = 4096;
 const DECISIONS = ['respond', 'choose', 'dismiss', 'dispute', 'accept', 'resolve', 'decline', 'performed', 'step', 'release'];
 const unavailable = 'Ntasks is unavailable. Check the connection in Task projects.';
 const json = (body: unknown, status = 200) => jsonResponse(body, status, { 'cache-control': 'no-store' });
+// Ntasks's own policy for an icon read from a website: an SVG opened on its
+// own runs no script and loads nothing.
+const ICON_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 export { readHostedTaskConnection, readHostedTaskMapping } from '../hosted-task-connection.js';
 
@@ -83,6 +86,15 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     if (projects.length > 1 || projects.some(project => !connection.selectedIds.has(project))) return json({ error: 'not_found' }, 404);
     const taskPrefix = /^\/api\/(?:tasks|gates)\/([a-z0-9]+)-[a-z0-9]+(?:\.|\/|$)/u.exec(pathname)?.[1];
     if (taskPrefix && !connection.catalog.some(project => project.prefix === taskPrefix)) return json({ error: 'not_found' }, 404);
+    const area = areaReadOf(pathname);
+    if (area !== null && !connection.selectedIds.has(area)) return json({ error: 'not_found' }, 404);
+    if (isAreaIcon(pathname)) {
+      const { status: code, image } = await readNtasksIcon(credential.fields, { path: pathname + search, workspaceId }, fetchImpl);
+      if (image) return new Response(image.bytes, { headers: { 'content-type': image.contentType, 'cache-control': 'private, no-cache',
+        'x-content-type-options': 'nosniff', 'content-security-policy': ICON_POLICY } });
+      if (code === 400 || code === 404) return json({ error: code === 400 ? 'invalid_request' : 'not_found' }, code);
+      return json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+    }
     if (selected.kind === 'write' && !canWrite) return json({ error: 'forbidden' }, 403);
     if (request.method !== 'GET' && (!isRecord(body) || typeof body.projectId !== 'string' || !connection.selectedIds.has(body.projectId))) {
       return json({ error: 'not_found' }, 404);
