@@ -57,6 +57,28 @@ export async function readOpenAlert(
   return row === undefined ? null : { flagId: row.flag_id, ruleInputs: row.rule_inputs };
 }
 
+/**
+ * Hold a condition's open alerts until the transaction ends, so an operator's
+ * action on one waits for it: an alert read as open after this stays open. An
+ * action already on its way is waited for first. Called under `holdCondition`.
+ */
+export async function holdOpenAlerts(
+  tx: Transaction,
+  asset: string,
+  ruleId: string,
+  metric?: string | null,
+): Promise<void> {
+  const params: (string | null)[] = [asset, ruleId];
+  const metricClause = metric === undefined ? '' : (params.push(metric), ' AND metric IS NOT DISTINCT FROM $3');
+  await tx.query(
+    `SELECT flag_id FROM noticeos.flags
+      WHERE asset_id = $1 AND rule_id = $2${metricClause} AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL
+      ORDER BY flag_id
+      FOR NO KEY UPDATE`,
+    params,
+  );
+}
+
 /** One new firing. */
 export interface NewAlert {
   asset: string;

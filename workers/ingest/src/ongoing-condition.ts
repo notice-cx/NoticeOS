@@ -15,7 +15,9 @@
 //
 // Observations of one condition take turns. Each runs in a transaction that
 // holds the condition's lock from before its alert is read until commit, so a
-// second observer waits and then reads what the first one wrote. Nothing here
+// second observer waits and then reads what the first one wrote. The operator
+// takes turns with them too: a Resolve lands before an observation, which then
+// finds nothing open, or after its reading is kept, never between. Nothing here
 // retries: a transaction that fails changes nothing and its error reaches the
 // caller.
 
@@ -24,6 +26,7 @@ import {
   appendReading,
   appendReadingToOpen,
   holdCondition,
+  holdOpenAlerts,
   raiseAlertUnlessOpen,
   readOpenAlert,
   resolveOpen,
@@ -62,7 +65,8 @@ export type Observation =
 export interface ConditionChange {
   /** Alerts raised. */
   fired: number;
-  /** Open alerts that took the observation as their newest reading. */
+  /** Open alerts the observation reached, one that already held a reading at
+   * its instant included. */
   refreshed: number;
   resolved: number;
 }
@@ -95,6 +99,7 @@ export async function observeCondition(
   return env.STORE.write(async (tx) => {
     await holdCondition(tx, asset, ruleId, metric);
     if (applies && !(await applies(tx))) return UNCHANGED;
+    await holdOpenAlerts(tx, asset, ruleId, metric);
     const open = await readOpenAlert(tx, asset, ruleId, metric);
     const observation = observe(parseInputs(open?.ruleInputs ?? null));
 

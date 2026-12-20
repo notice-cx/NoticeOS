@@ -124,10 +124,11 @@ describe('an ongoing condition', () => {
   });
 });
 
-describe('two observers of one condition at once', () => {
-  /** An env whose first write stops between its work and its commit, holding
-   * every lock it took, until `release`; an error given to it rolls it back. */
-  function holdFirstWrite() {
+describe('a condition two transactions reach at once', () => {
+  /** An env whose first write stops, holding every lock it took, until
+   * `release`: before the first statement matching `before`, or else between
+   * its work and its commit. An error given to `release` rolls it back. */
+  function holdFirstWrite(before?: RegExp) {
     const store = env.STORE;
     let holding!: () => void;
     const held = new Promise<void>((resolve) => { holding = resolve; });
@@ -137,33 +138,38 @@ describe('two observers of one condition at once', () => {
     const write = <T>(work: (tx: Transaction) => Promise<T>): Promise<T> => {
       if (!first) return store.write(work);
       first = false;
+      const stop = () => { holding(); return gate; };
       return store.write(async (tx) => {
+        if (before) {
+          return work({ ...tx, query: async (sql, params) => {
+            if (before.test(sql)) await stop();
+            return tx.query(sql, params);
+          } });
+        }
         const result = await work(tx);
-        holding();
-        await gate;
+        await stop();
         return result;
       });
     };
     return { env: { ...env, STORE: { ...store, write } }, held, release };
   }
 
-  /** Settles once an observer of this store is waiting for a condition's lock. */
+  /** Settles once a transaction on this store is waiting for another's lock. */
   const someoneWaits = () => vi.waitFor(async () => {
     const [row] = await pgRows<{ n: number }>(
-      `SELECT count(*)::int AS n FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-        WHERE l.locktype = 'advisory' AND NOT l.granted AND d.datname = current_database()`,
+      `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
     );
     expect(row?.n).toBe(1);
   }, { timeout: 10_000, interval: 20 });
 
-  /** `first` up to its commit, then `second` up to the lock `first` holds,
-   * then `end`; what each came to. */
+  /** `first` up to where it stops, then `second` up to the lock `first` holds,
+   * then both to their end; what each came to. */
   async function race<T>(
     first: (held: IngestEnv) => Promise<T>,
     second: () => Promise<T>,
-    failFirst?: Error,
+    { failFirst, stopBefore }: { failFirst?: Error; stopBefore?: RegExp } = {},
   ): Promise<PromiseSettledResult<T>[]> {
-    const { env: holder, held, release } = holdFirstWrite();
+    const { env: holder, held, release } = holdFirstWrite(stopBefore);
     const running = [first(holder)];
     try {
       await held;
@@ -196,11 +202,32 @@ describe('two observers of one condition at once', () => {
   });
 
   it('leaves nothing of one that failed, and the waiting one raises the onset', async () => {
-    expect(await race(observe(firing(), NIGHT[0]), () => observe(firing(), NIGHT[1])(), new Error('connection lost'))).toMatchObject([
+    expect(await race(observe(firing(), NIGHT[0]), () => observe(firing(), NIGHT[1])(), { failFirst: new Error('connection lost') })).toMatchObject([
       { status: 'rejected', reason: { message: 'connection lost' } },
       { value: { fired: 1, refreshed: 0 } },
     ]);
     expect(await alerts()).toMatchObject([{ firedAt: NIGHT[1], inputs: { nights: 1 } }]);
+  });
+
+  /** The operator's Resolve, as the Tower writes it; how many it closed. */
+  const resolve = (on: IngestEnv = env) => on.STORE.write((tx) => tx.execute(
+    `UPDATE noticeos.flags SET resolved_at = $1::timestamptz WHERE rule_id = $2 AND resolved_at IS NULL`, [NIGHT[2], CONDITION.ruleId]));
+
+  it('keeps the reading of a run the operator resolves beside', async () => {
+    await observeCondition(env, CONDITION, NIGHT[0], firing());
+    const ran = await race<unknown>(observe(firing('worse'), NIGHT[1]), () => resolve(), { stopBefore: /INSERT INTO noticeos\.flag_evidence/u });
+    expect(ran).toMatchObject([{ value: { fired: 0, refreshed: 1 } }, { value: 1 }]);
+    expect(await alerts()).toMatchObject([{ resolvedAt: NIGHT[2], inputs: { cause: 'worse', nights: 2 }, readings: 1 }]);
+  });
+
+  it('raises again after a Resolve it had to wait for', async () => {
+    await observeCondition(env, CONDITION, NIGHT[0], firing());
+    const ran = await race<unknown>((held) => resolve(held), () => observe(firing(), NIGHT[3])());
+    expect(ran).toMatchObject([{ value: 1 }, { value: { fired: 1, refreshed: 0 } }]);
+    expect(await alerts()).toMatchObject([
+      { resolvedAt: NIGHT[2], inputs: { nights: 1 }, readings: 0 },
+      { firedAt: NIGHT[3], resolvedAt: null, inputs: { nights: 1 } },
+    ]);
   });
 
   it('never holds up another condition already open', async () => {
