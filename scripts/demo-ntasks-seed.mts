@@ -28,8 +28,10 @@ export interface NtasksSeedTask {
 }
 export interface NtasksSeed { format: typeof NTASKS_SEED_FORMAT; projects: NtasksSeedProject[]; tasks: NtasksSeedTask[] }
 
+/** The backup format the pinned Ntasks's seed command writes. */
+const SEED_BACKUP_FORMAT = 'ntasks-backup-v3';
 interface SeedBackup {
-  format: 'ntasks-backup-v1';
+  format: typeof SEED_BACKUP_FORMAT;
   tables: {
     tasks: { id: string; type: string; await_type: string | null; steps?: string | null }[];
     task_events: { task_id: string; kind: string; changes: string }[];
@@ -41,7 +43,7 @@ interface SeedBackup {
 export function addDemoChecklistSteps(backup: SeedBackup, facts: readonly DemoTaskFact[]): void {
   for (const fact of facts) {
     if (!fact.steps) continue;
-    const task = backup.format === 'ntasks-backup-v1' && backup.tables.tasks.find(row => row.id === fact.id);
+    const task = backup.format === SEED_BACKUP_FORMAT && backup.tables.tasks.find(row => row.id === fact.id);
     const created = backup.tables.task_events.find(event => event.task_id === fact.id && event.kind === 'created');
     if (!task || task.type !== 'gate' || task.await_type !== 'human' || task.steps != null || !created) {
       throw new Error('Demo checklist has no matching Ntasks seed request.');

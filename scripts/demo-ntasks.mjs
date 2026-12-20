@@ -16,6 +16,7 @@ import { DEMO_READ_ONLY } from './demo-viewer-policy.mjs';
 import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
 import { TASK_MCP_TOOLS } from './hosted-task-mcp.mjs';
 import { McpToolError } from './mcp-protocol.mjs';
+import { CHANGE_STREAM_PATH } from './change-topics.mjs';
 import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
 import { withNoticeosRecords } from './task-service.mjs';
 import { boardReads, LABEL_READS, readLabelled } from './runner/task-service-poll.mjs';
@@ -165,7 +166,18 @@ function withRecords(body) {
     return { ...body, ...(tasks === undefined ? {} : { tasks }), ...(task === undefined ? {} : { task }) };
 }
 const READ = /^\/api\/tasks(?:\/(?:projects|capabilities|agent-stats|[a-z0-9]+-[a-z0-9]+(?:\.[0-9]+)*(?:\/history)?))?$/u;
-const UI_READS = new Set(['/api/fields', '/api/version', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown']);
+/** The addresses outside `/api/tasks` that the demo's task pages read: the
+ * account reads answered here, and Ntasks's Home and Area list, which it
+ * answers within what a visitor may read. */
+const PAGE_READS = new Set(['/api/workspaces', '/api/access/me', '/api/fields', '/api/version', '/api/home', '/api/areas']);
+const UI_READS = new Set([...PAGE_READS, '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown']);
+/** Whether the demo server sends a request at `pathname` to these task
+ * routes rather than to the Workers: every task and gate address, so a change
+ * is refused here, and the pages' other Ntasks reads. */
+export function demoTaskAddress(pathname) {
+    return pathname === '/api/tasks' || pathname.startsWith('/api/tasks/') || pathname.startsWith('/api/gates/')
+        || PAGE_READS.has(pathname) || pathname === CHANGE_STREAM_PATH;
+}
 /** The demo's task routes for its pages: every read answered by its Ntasks as
  * a visitor, and every change refused here, as the demo refuses any other. */
 export function createDemoTaskGateway({ ntasks, workspaceId, now = () => Date.now() }) {
@@ -247,6 +259,28 @@ async function agentStats(ntasks, url, nowMs) {
     }
     return { readAt, projects: projects.length, broken, stats: readAgentStats(read, nowMs) };
 }
+const CRITERION_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?/u;
+const CRITERION_HEADING = /^\s{0,3}#{1,6}(?:\s|$)/u;
+/** The unchecked criteria of an acceptance text, read as Ntasks reads them
+ * (its packages/domain/src/criteria.ts): each list item, and each other line
+ * that is not blank or a heading, without its marker and box; an indented
+ * line that is no list item continues the criterion before it. */
+function uncheckedCriteria(acceptance) {
+    const criteria = [];
+    for (const line of acceptance.split(/\r?\n/u)) {
+        if (line.trim() === '' || CRITERION_HEADING.test(line))
+            continue;
+        const item = CRITERION_ITEM.exec(line), last = criteria.at(-1);
+        if (item === null && /^\s/u.test(line) && last !== undefined) {
+            last.text += ` ${line.trim()}`;
+            continue;
+        }
+        const text = (item === null ? line : line.slice(item[0].length)).trim();
+        if (text !== '')
+            criteria.push({ text, ticked: item?.[1] === 'x' || item?.[1] === 'X' });
+    }
+    return criteria.filter(criterion => !criterion.ticked).map(criterion => criterion.text);
+}
 /** The simulator's task service: the demo credential's reads and changes. */
 export function createDemoTaskService({ ntasks, now = () => Date.now() }) {
     const rowsOf = (reply) => {
@@ -277,7 +311,11 @@ export function createDemoTaskService({ ntasks, now = () => Date.now() }) {
             await ntasks.tool('claim_task', { task: taskId, ...(model ? { model } : {}) }, { onBehalfOf: agent, signal });
         },
         async close(taskId, reason, agent, model, signal) {
-            await ntasks.tool('close_task', { task: taskId, reason, ...(model ? { model } : {}) }, { onBehalfOf: agent, signal });
+            // Ntasks closes a task only with evidence for each unchecked acceptance
+            // criterion; the simulator's close reason is that evidence.
+            const acceptance = record(record(await ntasks.tool('get_task', { task: taskId }, { signal }))?.task)?.acceptance;
+            const checks = uncheckedCriteria(typeof acceptance === 'string' ? acceptance : '').map(criterion => ({ criterion, evidence: reason }));
+            await ntasks.tool('close_task', { task: taskId, reason, ...(checks.length ? { checks } : {}), ...(model ? { model } : {}) }, { onBehalfOf: agent, signal });
         },
         async comments(projectId, taskId, signal) {
             const reply = await ntasks.call('GET', `/api/tasks/${encodeURIComponent(taskId)}?project=${encodeURIComponent(projectId)}`, { signal });

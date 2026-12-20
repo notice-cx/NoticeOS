@@ -51,8 +51,10 @@ export interface NtasksSeed {
     projects: NtasksSeedProject[];
     tasks: NtasksSeedTask[];
 }
+/** The backup format the pinned Ntasks's seed command writes. */
+declare const SEED_BACKUP_FORMAT = "ntasks-backup-v3";
 interface SeedBackup {
-    format: 'ntasks-backup-v1';
+    format: typeof SEED_BACKUP_FORMAT;
     tables: {
         tasks: {
             id: string;

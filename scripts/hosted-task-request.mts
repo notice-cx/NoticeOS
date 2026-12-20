@@ -7,8 +7,11 @@ const TASK_READ = new RegExp(`^/api/tasks/${TASK}(?:/history)?$`, 'u');
 const TASK_EDIT = new RegExp(`^/api/tasks/${TASK}$`, 'u');
 const TASK_WRITE = new RegExp(`^/api/tasks/${TASK}/(?:close|comments)$`, 'u');
 const TASK_DECIDE = new RegExp(`^/api/(?:tasks/${TASK}/(?:respond|choose|dismiss|dispute|accept|release)|gates/${TASK}/(?:resolve|decline|performed|steps))$`, 'u');
-const BOARD_READS = new Set(['/api/workspaces', '/api/access/me', '/api/fields', '/api/changes', '/api/tasks', '/api/tasks/projects',
-  '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
+// Home and the Area list are workspace-wide reads: Ntasks answers them within
+// the credential's grant, which the ingest refuses unless it is exactly the
+// workspace's mapped projects.
+const BOARD_READS = new Set(['/api/workspaces', '/api/access/me', '/api/home', '/api/areas', '/api/fields', '/api/changes', '/api/tasks',
+  '/api/tasks/projects', '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
 
 function taskOperation(pathname: string, method: string) {
   if (method === 'GET' && (BOARD_READS.has(pathname) || TASK_READ.test(pathname))) {

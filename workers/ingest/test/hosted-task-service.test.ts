@@ -106,6 +106,12 @@ it('uses separate project grants for the same Tower and saves only complete obse
       const listed = await request(i, '/api/tasks/projects');
       expect(await listed.json()).toMatchObject({ projects: [{ projectId: actor.projectId }] });
     }
+    // The Tasks page's Home and Area list go through the workspace's own
+    // service credential, whose grant is exactly its mapped projects.
+    for (const path of ['/api/home', '/api/areas']) {
+      expect((await request(0, path)).status).toBe(200);
+      expect(sends.at(-1)).toEqual({ ntasks: north.ntasks, token: north.service, method: 'GET', path, key: null });
+    }
     expect((await request(0, `/api/tasks?project=${south.projectId}`)).status).toBe(404);
     const requestsBeforeInvalid = sends.length;
     expect((await request(0, APP, { method: 'POST', body: null })).status).toBe(403);

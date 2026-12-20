@@ -139,6 +139,10 @@ export declare function demoNtasks({ workspaceId, token, origin, fetch }: {
     origin?: string;
     fetch?: typeof globalThis.fetch;
 }): DemoNtasks;
+/** Whether the demo server sends a request at `pathname` to these task
+ * routes rather than to the Workers: every task and gate address, so a change
+ * is refused here, and the pages' other Ntasks reads. */
+export declare function demoTaskAddress(pathname: string): boolean;
 /** The demo's task routes for its pages: every read answered by its Ntasks as
  * a visitor, and every change refused here, as the demo refuses any other. */
 export declare function createDemoTaskGateway({ ntasks, workspaceId, now }: {

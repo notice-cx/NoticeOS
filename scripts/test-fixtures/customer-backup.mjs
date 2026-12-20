@@ -20,7 +20,7 @@ export async function openBackupNtasks(root, pinned, { restore } = {}) {
   assert.equal(execFileSync('git', ['-C', pinned, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), commit);
   fs.mkdirSync(root, { mode: 0o700 });
   const settings = { workspaceId: randomUUID(), authSecret: randomBytes(48).toString('base64url') };
-  const projectId = restore ? JSON.parse(fs.readFileSync(restore)).tables.projects[0].id : randomUUID();
+  const projectId = restore ? JSON.parse(fs.readFileSync(restore)).tables.areas[0].id : randomUUID();
   const cli = (...args) => execFileSync(process.execPath, [path.join(pinned, 'tools/migrate/src/cli.ts'), ...args], { encoding: 'utf8' });
   const file = name => path.join(root, name);
   privateJson(file('settings.json'), settings);

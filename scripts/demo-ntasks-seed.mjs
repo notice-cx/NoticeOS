@@ -11,13 +11,15 @@ export const NTASKS_SEED_FORMAT = 'ntasks-seed-v1';
 /** The operator who files every demo task, as the scenario names her. */
 const OPERATOR = 'Mara';
 const AGENTS = new Set([DEMO_BUILDER, DEMO_VERIFIER]);
+/** The backup format the pinned Ntasks's seed command writes. */
+const SEED_BACKUP_FORMAT = 'ntasks-backup-v3';
 /** The pinned Ntasks seed format has no steps field. Its backup format holds
  * the checklist in both the task row and the creation event. */
 export function addDemoChecklistSteps(backup, facts) {
     for (const fact of facts) {
         if (!fact.steps)
             continue;
-        const task = backup.format === 'ntasks-backup-v1' && backup.tables.tasks.find(row => row.id === fact.id);
+        const task = backup.format === SEED_BACKUP_FORMAT && backup.tables.tasks.find(row => row.id === fact.id);
         const created = backup.tables.task_events.find(event => event.task_id === fact.id && event.kind === 'created');
         if (!task || task.type !== 'gate' || task.await_type !== 'human' || task.steps != null || !created) {
             throw new Error('Demo checklist has no matching Ntasks seed request.');

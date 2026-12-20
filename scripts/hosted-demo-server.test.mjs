@@ -231,7 +231,7 @@ test('actual HTTP gateway preserves original proof, refuses hostile Host/release
     assert.equal(proof.headers.get('sec-fetch-site'), 'cross-site'); assert.equal(proof.headers.get('forwarded'), null);
     assert.equal(proof.headers.get('x-forwarded-proto'), null); assert.equal(await proof.text(), '{"exact":true}');
     for (const [address, method] of [['/api/workspaces', 'GET'], ['/api/access/me', 'PATCH'], ['/api/fields?project=fixture', 'GET'],
-      ['/api/changes?after=0', 'GET'], ['/api/version', 'GET']]) {
+      ['/api/changes?after=0', 'GET'], ['/api/version', 'GET'], ['/api/home', 'GET'], ['/api/areas', 'GET']]) {
       await request(address, { method, ...(method === 'PATCH' ? { body: '{}' } : {}) });
       assert.equal(a.calls.at(-1).lane, 'tasks', address);
       assert.equal(a.calls.at(-1).proof.url, origin + address);
