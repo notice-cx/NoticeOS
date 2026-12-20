@@ -31,6 +31,7 @@
     "packages/contract/src/revenue-sources.mts",
     "packages/contract/src/posthog-families.mts",
     "packages/contract/src/search-market.mts",
+    "packages/contract/src/serp-panel-alerts.mts",
     "packages/contract/src/signal-families.mts",
     "packages/contract/src/bing-ai-export-files.mts",
     "packages/contract/src/task-metadata.mts",
