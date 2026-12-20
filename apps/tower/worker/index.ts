@@ -43,6 +43,7 @@ import { DEMO_PRESENTATION_PATH } from '../shared/demo-presentation';
 import { compiledConfig } from "./compiled-config";
 import {
   type ConfigDocumentReader,
+  TOWER_CONFIG_FILES,
   towerConfigResolver,
 } from "./config-source";
 import { handleIntegrationHealthRequest } from "./connection-status-daily";
@@ -80,7 +81,7 @@ import {
   handleGoogleOAuthStartRequest,
   handleGooglePropertiesRequest,
 } from "./integrations-oauth-route";
-import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, mcpDependencies } from "./mcp-route";
+import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, mcpDependencies } from "./mcp-route";
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
@@ -721,6 +722,7 @@ const towerHandler = {
           const proof = request.clone();
           const research = await storedResearchReadRequest(proof);
           if (!research) throw new Error('Stored question unavailable.');
+          if (research.method === 'mcp' && isJourneyMcpTool(research.tool) && profile !== 'hosted') throw new Error('Journeys unavailable.');
           return await withWorkspaceEntry(env, proof, async call => {
             if (research.method === 'mcp' && (research.tool === null || isAnalysisMcpTool(research.tool))) {
               if (research.tool !== null && (profile !== 'hosted' || env.NOTICEOS_CUSTOMER_SHADOW || call.context.principalKind !== 'agent')) {
@@ -729,9 +731,10 @@ const towerHandler = {
               return call.withStore(ctx, store => handleMcpRequest(request, store, null, viewer, call.context));
             }
             let receiverFailed = false;
+            let saved: Awaited<ReturnType<ConfigDocumentReader['getConfigDocuments']>> = [];
             const ingest = {
               async getConfigDocuments(files: string[]) {
-                try { return await snapshotRpcData(env.INGEST.getConfigDocuments(files, proof.clone())); }
+                try { return saved = await snapshotRpcData(env.INGEST.getConfigDocuments(files, proof.clone())); }
                 catch (error) { receiverFailed = true; throw error; }
               },
               async researchLookup(query: Parameters<McpIngest['researchLookup']>[0]) {
@@ -749,7 +752,11 @@ const towerHandler = {
                 const cfg = await towerConfigResolver(ingest, compiledConfig())();
                 if (receiverFailed) throw new Error('Workspace receiver rejected the request.');
                 const deps = mcpDependencies(cfg, ingest);
-                if (profile === 'hosted') deps.portfolioSummary = portfolioSummaryStore(env.NOTICEOS_PORTFOLIO, call.context.workspaceId);
+                if (profile === 'hosted') {
+                  deps.portfolioSummary = portfolioSummaryStore(env.NOTICEOS_PORTFOLIO, call.context.workspaceId);
+                  const journeys = saved.find(document => document.file === TOWER_CONFIG_FILES.valueEvents);
+                  deps.journeyDocument = journeys && journeys.version !== null ? { version: journeys.version, body: journeys.body } : null;
+                }
                 return handleMcpRequest(request, store, deps, viewer);
               });
             if (receiverFailed) throw new Error('Workspace receiver rejected the request.');

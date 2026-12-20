@@ -36,6 +36,8 @@ import type { IntegrationsConfig } from "../shared/integrations";
 import { DEMO_READ_ONLY, demoMcpRequestAllowed, type DemoViewerDescriptor } from '../shared/demo-viewer';
 import { McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mjs";
 import { READ_MODEL_TOOLS } from "../../../scripts/read-model-tools.mjs";
+import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.mjs";
+import { createJourneyManagement, type JourneyDocument } from "../../../scripts/journey-management.mjs";
 import { analysisId } from "../../../scripts/analysis-workflow-request.mjs";
 import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, readAnalysisWorkflowRun } from "./analysis-workflow-store";
@@ -99,6 +101,9 @@ export interface McpDeps {
   /** The private INGEST Service Binding, or null where it is not bound. */
   ingest: McpIngest | null;
   portfolioSummary?: PortfolioSummaryStore;
+  /** Hosted only: the saved journeys document, null where none is stored.
+   * Elsewhere the standalone endpoint answers `get_journeys` itself. */
+  journeyDocument?: JourneyDocument | null;
 }
 
 /** Both entry profiles use the same released read-model configuration. */
@@ -259,6 +264,22 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
   },
 };
 const TOOLS: ToolDefinition[] = READ_MODEL_TOOLS.map((tool) => ({ ...tool, run: RUNS[tool.name]! }));
+/** The journeys an asset has, as the standalone endpoint answers them. */
+const JOURNEYS: ToolDefinition = {
+  name: JOURNEY_READ_TOOL.name, description: JOURNEY_READ_TOOL.description, inputSchema: JOURNEY_READ_TOOL.inputSchema,
+  async run(store, deps, args) {
+    const reply = await createJourneyManagement({
+      async read(asset) {
+        const known = await store.read((tx) => tx.query("SELECT 1 AS known FROM noticeos.assets WHERE asset_id = $1", [asset]));
+        return { known: known.length === 1, document: deps.journeyDocument ?? null };
+      },
+      apply: () => Promise.reject(new Error("Agents only read journeys here.")),
+    }).get(requireAsset(args));
+    if (reply.status !== 200) throw new McpToolError(journeyRefusal(reply.status, reply.body));
+    return reply.body;
+  },
+};
+export const isJourneyMcpTool = (name: string | null): boolean => name === JOURNEYS.name;
 
 function wallOptions(deps: McpDeps) {
   return {
@@ -317,6 +338,8 @@ export async function handleMcpRequest(
   const analysis = authority?.principalKind === 'agent' && authority.agentClientId ? authority : null;
   const tools = [
     ...(!allowed || allowed.includes('evidence.read') ? TOOLS : []),
+    // The demo offers no journeys, and refuses a request before anything reads its store.
+    ...(!viewer && (deps?.journeyDocument !== undefined || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read')) ? [JOURNEYS] : []),
     ...(analysis && allowed?.includes('analysis.read') ? [ANALYSIS_READ] : []),
     ...(analysis && allowed?.includes('analysis.complete') ? [ANALYSIS_COMPLETE] : []),
   ];
@@ -333,7 +356,7 @@ export async function handleMcpRequest(
     async call(name, args) {
       if (!isAnalysisMcpTool(name)) {
         if (!deps) throw new McpToolError('The requested report is unavailable.');
-        return TOOLS.find(tool => tool.name === name)!.run(store, deps, args);
+        return (isJourneyMcpTool(name) ? JOURNEYS : TOOLS.find(tool => tool.name === name)!).run(store, deps, args);
       }
       const { workflowId, runId } = args;
       if (!analysis?.agentClientId || !analysisId(workflowId) || !analysisId(runId)) throw new McpToolError('Select the workspace and saved analysis run.');

@@ -42,7 +42,8 @@ export function localCustomerReports({ sourceRoot, root, bucket }) {
       const { schedule, active } = await reportConfiguration(store);
       return active.length ? [{ job: REPORT_JOB.id, schedule, assets: active }] : [];
     },
-    async run({ store, workspaceId, asset, scheduledAt, signal = new AbortController().signal }) {
+    /** `health` reads how each source's collection stands now, null when unknown. */
+    async run({ store, workspaceId, asset, scheduledAt, signal = new AbortController().signal, health = async () => null }) {
       if (!UUID.test(workspaceId) || await store.workspaceId() !== workspaceId) throw new Error('Customer report workspace unavailable.');
       signal.throwIfAborted();
       const { schedule, roster, documents, active } = await reportConfiguration(store);
@@ -88,10 +89,12 @@ export function localCustomerReports({ sourceRoot, root, bucket }) {
         },
         head(key) { signal.throwIfAborted(); heads++; return bucket.head(key); },
       });
+      const items = await health();
       const report = await refreshAsset(asset, { door: ORIGIN, publish: true,
         downloadsRoot: path.join(work, 'downloads'), historyRoot: path.join(work, 'history'), analysisRoot: path.join(work, 'reports'),
       }, {
         token: '', now: () => at, market, windowDays, freshnessMaxAgeDays: roster.freshnessMaxAgeDays,
+        collection: { readAt: at, available: items !== null, items: items ?? [] },
         validateArchives(rows) {
           for (const row of rows) {
             if (typeof row.objectKey === 'string' && !row.objectKey.startsWith(`workspaces/${workspaceId}/raw/`)) {

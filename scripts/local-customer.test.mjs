@@ -16,6 +16,7 @@ import { PostgresUnavailable } from './postgres-dev.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { assertCustomerSchedule, prepareCustomerSchedule } from './test-fixtures/customer-schedule.mjs';
 import { prepareCustomerReports, prepareReportObjects, verifyCustomerReports } from './test-fixtures/customer-report.mjs';
+import { assertCustomerAgents } from './test-fixtures/customer-agents.mjs';
 import { customerArchiveFixture } from './test-fixtures/customer-archive.mjs';
 import { useCustomerProfileBrowser } from './test-fixtures/customer-profile-browser.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
@@ -367,6 +368,8 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     assert.equal(warning.mock.calls.filter(call => /report settings/u.test(String(call.arguments[0]))).length, 1);
     assert.equal(cold?.objectReads, reportObjects.length);
     await verifyCustomerReports({ db, app, resources, cold, t });
+    await t.test('a signed-in agent reads panels and journeys only where its person belongs', () =>
+      assertCustomerAgents({ origin, db, east, west, eastOwner: eastHeaders, westOwner: westHeaders, asset: 'fixture-app' }));
     const collected = await archive.verify({ db, options: resources, t });
     const property = await http('/api/assets/fixture-app', { headers: eastHeaders });
     assert.equal(property.status, 200);

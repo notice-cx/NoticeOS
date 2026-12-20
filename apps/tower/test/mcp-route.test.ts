@@ -190,6 +190,22 @@ describe("the MCP surface — tools", () => {
     }
   });
 
+  it("answers an asset's saved journeys only where the deployment hands it the document", async () => {
+    const journey = { id: "plan", label: "Make a plan", goal: "A finished plan", kind: "funnel", status: "active", version: 2, steps: [
+      { id: "start", label: "Start", alternatives: [{ eventName: "plan_started" }] },
+      { id: "finish", label: "Finish", alternatives: [{ eventName: "plan_finished" }] }] };
+    const journeyDocument = { version: 3, body: { assets: { "meadow.example": { journeys: [journey] } } } };
+    const ask = async (asset: string, overrides: Partial<McpDeps>) =>
+      (await call("tools/call", { name: "get_journeys", arguments: { asset } }, overrides)).body;
+    const { result } = await ask("meadow.example", { journeyDocument }) as { result: { structuredContent: unknown } };
+    expect(result.structuredContent).toMatchObject({ asset: "meadow.example", documentVersion: 3, journeys: [{ definition: journey }] });
+    const refusal = async (asset: string, overrides: Partial<McpDeps>) =>
+      (await ask(asset, overrides) as { result: { isError: boolean; content: { text: string }[] } }).result;
+    expect(await refusal("unknown.example", { journeyDocument })).toMatchObject({ isError: true, content: [{ text: "refused: This asset does not exist." }] });
+    expect((await refusal("meadow.example", { journeyDocument: null })).content[0]!.text).toMatch(/^unavailable:/);
+    expect(await ask("meadow.example", {})).toMatchObject({ error: { message: "no tool named get_journeys" } });
+  });
+
   it("answers what the portfolio holds and what it earned", async () => {
     const { body } = await call("tools/call", { name: "list_properties" });
     const result = (body.result as { structuredContent: Record<string, unknown> })

@@ -14,6 +14,8 @@ export interface HostedMcpWorkspace {
 export interface HostedMcpOptions {
     readonly profile: 'hosted' | 'demo' | 'standalone';
     readonly trustedOrigin: string;
+    /** Set only when the deployment declares its private-network address as the trusted origin. */
+    readonly localTowerOrigin?: string;
     readonly demoWorkspaceId?: string;
     /** Standalone only, and required there: the installation's one workspace. */
     readonly standaloneWorkspaceId?: string;
@@ -35,8 +37,8 @@ export interface HostedMcpOptions {
     readonly panels?: PanelOperations;
     /** Standalone only: the Tower's typed journey resource; never collects. */
     readonly journeys?: (request: Request) => Promise<Response>;
-    /** Standalone only, and required there: where the installation's tasks
-     * live, read for each request. Agents use Ntasks's own MCP endpoint, and the
+    /** Never the demo's, and required standalone: where the installation's tasks
+     * live, read for each request. A hosted deployment without it has no task service. Agents use Ntasks's own MCP endpoint, and the
      * instructions and guide here name that address. `forTaskTool` waits for the
      * ingest's current answer before a task tool is refused with where the tasks
      * are; otherwise the wait is short, then the ingest's last answer stands. */

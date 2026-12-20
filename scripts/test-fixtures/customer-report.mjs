@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
+import { readCustomerCollectionHealth } from '../customer-schedule-tick.mjs';
 
 const asset = 'fixture-app';
 const reportMs = 60_000 * Math.floor(Date.now() / 60_000);
@@ -74,7 +75,10 @@ export async function verifyCustomerReports({ db, app, resources, cold, t }) {
   const eastStore = openWorkspaceStore(connectionString, { workspaceId: east.workspaceId });
   const westStore = openWorkspaceStore(connectionString, { workspaceId: west.workspaceId });
   try {
-    const input = { workspaceId: east.workspaceId, store: eastStore, asset, scheduledAt: good.generatedAt };
+    const health = () => readCustomerCollectionHealth(resources.worker, east);
+    assert.ok(Array.isArray(await health()));
+    assert.equal(await readCustomerCollectionHealth(resources.worker, { ...east, serviceId: west.serviceId }), null);
+    const input = { workspaceId: east.workspaceId, store: eastStore, asset, scheduledAt: good.generatedAt, health };
     const warm = await reports.run(input);
     assert.equal(warm.objectReads, 0);
     assert.equal(warm.publication.created, false);

@@ -9,5 +9,9 @@ export interface JourneyToolContext {
 export interface JourneyTool extends McpTool {
     run(context: JourneyToolContext, args: Args): Promise<unknown>;
 }
+/** A refused journey request, as the calling agent reads it. */
+export declare function journeyRefusal(status: number, payload: unknown): string;
 export declare const JOURNEY_MCP_TOOLS: readonly JourneyTool[];
+/** The one journey tool that changes nothing. */
+export declare const JOURNEY_READ_TOOL: JourneyTool;
 export {};

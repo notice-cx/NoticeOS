@@ -2,6 +2,7 @@
 import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS } from './scheduled-jobs.mjs';
 import { CUSTOMER_DATAFORSEO_JOBS, customerDataForSeoFacts, isCustomerDataForSeoJob, selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull } from './customer-collection-policy.mjs';
 export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/google-archive-targets';
+export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collection-health';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
     'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', ...CUSTOMER_DATAFORSEO_JOBS];
 export const isCustomerJob = (value) => CUSTOMER_JOBS.some(job => job === value);

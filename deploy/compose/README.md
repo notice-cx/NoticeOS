@@ -319,7 +319,7 @@ The app reads `state/installation/customer-runtime.enabled` on startup. To selec
 
 #### What customer mode leaves out
 
-Customer mode answers a fixed list of addresses and refuses the rest. It leaves out the **Installation** panel in Settings, importing keys from an old settings file, the two jobs for the retired local task list, minute-by-minute visitor history and weather on the Wall. [`customer-mode-routes.ts`](../../apps/tower/test/customer-mode-routes.ts) lists every standalone address and job with what customer mode does with it, including those it does not have yet. Its test fails when a new address or job is not listed.
+Customer mode answers a fixed list of addresses and refuses the rest. It leaves out the **Installation** panel in Settings, importing keys from an old settings file, the two jobs for the retired local task list, minute-by-minute visitor history, weather on the Wall and agents saving journeys. [`customer-mode-routes.ts`](../../apps/tower/test/customer-mode-routes.ts) lists every standalone address and job with what customer mode does with it, including those it does not have yet. Its test fails when a new address or job is not listed.
 
 #### Site checks, messages and automatic tasks
 
