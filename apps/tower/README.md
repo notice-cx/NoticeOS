@@ -182,7 +182,12 @@ On a standalone installation the dev-server lane (`vite/mcp-lane.ts`)
 answers the same path with `scripts/standalone-mcp.mts`, which adds the panel
 and journey tools and passes the read-model calls through to this Worker. It
 lists no task tools: the installation's tasks live in Ntasks, and its
-`get_task_guide` names Ntasks's MCP endpoint. The operator-facing list is
+`get_task_guide` names Ntasks's MCP endpoint. In customer mode the server in
+front of the Workers (`scripts/local-customer-agents.mjs`) answers a request
+that carries an agent's access token and no workspace header. It adds the panel
+tools and passes the read-model and `get_journeys` calls to this Worker, which
+checks the agent's role again. Every other request reaches this Worker
+directly. The operator-facing list is
 [Connect an agent](../../docs/guides/connect-an-agent.md).
 
 ```jsonc

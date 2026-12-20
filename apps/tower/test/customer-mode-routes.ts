@@ -68,8 +68,8 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "POST /api/assets/:asset/annotations", { body: { kind: "deploy", at: "2026-09-01T00:00:00Z" } }),
   missing("POST /api/assets/:asset/watch-windows", "Nobody may open an outcome check in customer mode.", { body: { metric: "clicks" } }),
   read("GET /api/assets/:asset/watch-query-history", { query: "?metric=clicks&query=example" }),
-  missing("GET /api/assets/:asset/journeys", "The journeys agents read are served only by the standalone agent connection."),
-  missing("PUT /api/assets/:asset/journeys/:journey", "The journeys agents save are served only by the standalone agent connection.", { body: { journey: { id: "example" } } }),
+  leftOut("GET /api/assets/:asset/journeys", "Only agents ask this, and in customer mode the get_journeys tool of the agent connection answers them."),
+  leftOut("PUT /api/assets/:asset/journeys/:journey", "Only agents save here, and in customer mode no agent may change what is measured.", { body: { journey: { id: "example" } } }),
   served("operator", "GET /api/site-name", { query: "?domain=example.com" }),
 
   // Settings.
@@ -136,6 +136,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
 
   // Agents.
   read("POST /api/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_properties", arguments: {} } } }),
+  served("viewer", "POST /api/mcp?get_journeys", { body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_journeys", arguments: { asset: "example.com" } } } }),
 
   // The server itself.
   leftOut("GET /api/health", "The customer server checks its own processes; no page asks this."),

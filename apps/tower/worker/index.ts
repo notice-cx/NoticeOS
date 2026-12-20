@@ -731,9 +731,10 @@ const towerHandler = {
               return call.withStore(ctx, store => handleMcpRequest(request, store, null, viewer, call.context));
             }
             let receiverFailed = false;
+            let saved: Awaited<ReturnType<ConfigDocumentReader['getConfigDocuments']>> = [];
             const ingest = {
               async getConfigDocuments(files: string[]) {
-                try { return await snapshotRpcData(env.INGEST.getConfigDocuments(files, proof.clone())); }
+                try { return saved = await snapshotRpcData(env.INGEST.getConfigDocuments(files, proof.clone())); }
                 catch (error) { receiverFailed = true; throw error; }
               },
               async researchLookup(query: Parameters<McpIngest['researchLookup']>[0]) {
@@ -753,10 +754,8 @@ const towerHandler = {
                 const deps = mcpDependencies(cfg, ingest);
                 if (profile === 'hosted') {
                   deps.portfolioSummary = portfolioSummaryStore(env.NOTICEOS_PORTFOLIO, call.context.workspaceId);
-                  deps.journeyDocument = async () => {
-                    const [saved] = await ingest.getConfigDocuments([TOWER_CONFIG_FILES.valueEvents]);
-                    return saved && saved.version !== null ? { version: saved.version, body: saved.body } : null;
-                  };
+                  const journeys = saved.find(document => document.file === TOWER_CONFIG_FILES.valueEvents);
+                  deps.journeyDocument = journeys && journeys.version !== null ? { version: journeys.version, body: journeys.body } : null;
                 }
                 return handleMcpRequest(request, store, deps, viewer);
               });

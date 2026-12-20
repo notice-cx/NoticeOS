@@ -65,7 +65,7 @@ The task records the model beside the agent's name, the Wall's **Live feed** sho
 | `get_task_guide` | Return where the installation's tasks live: the Ntasks MCP endpoint to connect to, or that no task service is connected. It takes no arguments |
 | `list_properties`, `property_report`, `property_history`, `research_lookup` | Read asset reports and stored research. `list_properties` gives each asset's last 28 days in totals: daily revenue per source, each source named with its provider and family, and traffic per provider and metric. `property_history` gives the days behind them for one asset or every asset (`days`, up to 365), and revenue per accounting month by source and booking state (`months`, up to 120) |
 | `list_panels`, `get_panel`, `get_search_review`, `query_panel`, `read_panel_document` | Read each asset's published data panel. `get_panel` lists the reports and their freshness. `get_search_review` compares complete weeks and shows tracked-search coverage. `query_panel` runs one read-only SQL `SELECT` against a pinned version. Each version stays readable for 14 days. See [Signal panels](../20-signal-panels.md#how-an-agent-reads-a-panel). |
-| `get_journeys`, `save_journey` | On a standalone installation, read and save an asset's Journey definitions. Saving preserves the other journeys and settings. Active funnels join the existing daily GA4 collection; planned journeys are saved without collection. These tools do not fetch provider data |
+| `get_journeys`, `save_journey` | Read and save an asset's Journey definitions. Saving preserves the other journeys and settings. Active funnels join the existing daily GA4 collection; planned journeys are saved without collection. These tools do not fetch provider data. A hosted workspace has only `get_journeys` |
 
 ### Set up journeys by asking the agent
 
@@ -85,7 +85,7 @@ The same standalone operations have HTTP endpoints:
 
 Saving does not establish that a funnel is measurable. Browser and server events must identify the same person, and a completion event must represent the stated outcome. Ordered GA4 users are separate from session exploration, which requires a supported session-path source.
 
-Journey writes use the standalone operator's existing configuration access. Hosted and demo MCP connections do not offer these write tools; protected measurement permissions remain unchanged.
+Journey writes use the standalone operator's existing configuration access. A hosted MCP connection offers `get_journeys` and not `save_journey`, because an agent may not change what a hosted workspace measures. The demo offers neither.
 
 ## Tasks
 
@@ -110,7 +110,13 @@ You run the agent in your own tool. Your repository and deployment service contr
 
 ## A hosted workspace
 
-In a hosted workspace the agent signs in at its workspace's `/api/mcp` address. Review the access it asks for before granting it. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
+Add the address you open the hosted Tower at, followed by `/api/mcp`. The agent opens a sign-in page on first use. Review the access it asks for before granting it.
+
+```sh
+claude mcp add --scope user --transport http noticeos https://notice.example.com/api/mcp
+```
+
+The agent gets the same tools as on a standalone installation, except `save_journey`. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
 
 ## Verify
 

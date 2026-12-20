@@ -3,7 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { AGENT_ACCESS_PATHS } from '../agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER } from '../browser-request-policy.mjs';
 
-async function agentToken(origin, person, scope) {
+/** Signs an agent in for `person` as its client would, and returns its access token. */
+export async function agentToken(origin, person, scope) {
   const redirectUri = 'http://127.0.0.1:49195/oauth-test';
   const call = (path, init) => fetch(origin + path, { ...init, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
   const json = { 'content-type': 'application/json' };

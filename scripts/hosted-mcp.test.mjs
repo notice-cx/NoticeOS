@@ -20,7 +20,7 @@ const TOKENS = new Map([[FULL, ['tasks:read', 'tasks:write', 'evidence:read']], 
 const token = request => request.headers.get('authorization')?.slice('Bearer '.length);
 
 /** `taskTools`: the demo's Ntasks, recording each task tool call it is sent. */
-function fixture({ profile = 'hosted', readModels, taskTools } = {}) {
+function fixture({ profile = 'hosted', readModels, taskTools, taskHome } = {}) {
   const forwarded = [], ran = [];
   const agents = profile === 'demo' ? undefined : {
     verify: async request => TOKENS.has(token(request)) ? { scopes: TOKENS.get(token(request)) } : null,
@@ -29,7 +29,7 @@ function fixture({ profile = 'hosted', readModels, taskTools } = {}) {
   };
   const mcp = createHostedMcp({ profile, trustedOrigin: origin, ...(profile === 'demo' ? { demoWorkspaceId: DEMO,
     taskTools: async (name, args) => { ran.push({ name, args }); return taskTools ? taskTools(name, args) : { tasks: [] }; } } : {}),
-    ...(agents ? { agents } : {}),
+    ...(agents ? { agents } : {}), ...(taskHome ? { taskHome } : {}),
     readModels: readModels ?? (async request => {
       forwarded.push({ url: request.url, headers: new Headers(request.headers), body: await request.json() });
       const { name, arguments: args } = forwarded.at(-1).body.params;
@@ -74,7 +74,7 @@ test('one endpoint in both protocol eras: a 401 to sign in, then discovery, one 
   const { tools } = (await (await f.mcp(post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }))).json()).result;
   assert.deepEqual((await (await f.mcp(modern('tools/list'))).json()).result.tools, tools, 'one tool list in both eras');
   // A hosted workspace has no task service: no task tool is listed.
-  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES]);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, 'get_journeys']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
     assert.equal(tool.inputSchema.required.includes('workspace'), !['list_workspaces', 'get_task_guide'].includes(tool.name), `${tool.name} names its workspace`);
@@ -135,6 +135,12 @@ test('a hosted task tool call is refused with where the tasks are, after the tok
   assert.deepEqual(f.forwarded, []);
 });
 
+test('a hosted deployment with its own Ntasks names that address', async () => {
+  const f = fixture({ taskHome: async () => ({ kind: 'ntasks', origin: 'https://tasks.example.com' }) });
+  assert.match((await call(f, 'get_task_guide', {})).structuredContent.guide, /https:\/\/tasks\.example\.com\/api\/mcp/u);
+  assert.match((await call(f, 'list_tasks', { workspace: A })).content[0].text, /^refused: .*https:\/\/tasks\.example\.com/u);
+});
+
 test('read-model tools are forwarded to the Worker with the token, the named workspace and their own arguments', async () => {
   const f = fixture();
   const listed = await call(f, 'list_properties', { workspace: B });
@@ -145,6 +151,8 @@ test('read-model tools are forwarded to the Worker with the token, the named wor
     [`Bearer ${FULL}`, B, 'read-models']);
   assert.deepEqual(sent.body.params, { name: 'list_properties', arguments: {} });
   assert.equal((await call(f, 'property_report', { workspace: A, asset: 'missing' })).content[0].text, 'no property with id missing');
+  await call(f, 'get_journeys', { workspace: B, asset: 'example.com' });
+  assert.deepEqual(f.forwarded.at(-1).body.params, { name: 'get_journeys', arguments: { asset: 'example.com' } });
   const refusedHere = fixture({ readModels: async () => Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }) });
   assert.match((await call(refusedHere, 'list_properties', { workspace: A })).content[0].text, /^refused:/u);
   // A token without evidence:read is asked to step up before anything is forwarded.
@@ -152,8 +160,10 @@ test('read-model tools are forwarded to the Worker with the token, the named wor
   TOKENS.set(tasksOnly, ['tasks:read']);
   try {
     const before = f.forwarded.length;
-    assert.equal((await call(f, 'list_properties', { workspace: A }, { bearer: tasksOnly, status: 403 })).headers.get('www-authenticate')
-      .includes('scope="evidence:read"'), true);
+    for (const [name, args] of [['list_properties', {}], ['get_journeys', { asset: 'example.com' }]]) {
+      assert.equal((await call(f, name, { workspace: A, ...args }, { bearer: tasksOnly, status: 403 })).headers.get('www-authenticate')
+        .includes('scope="evidence:read"'), true);
+    }
     assert.equal(f.forwarded.length, before);
   } finally { TOKENS.delete(tasksOnly); }
 });
@@ -202,9 +212,9 @@ test('each profile takes only its own way to tasks', () => {
     { profile: 'demo', demoWorkspaceId: DEMO, taskTools, taskHome },
     { profile: 'standalone', standaloneWorkspaceId: A },
     { profile: 'standalone', standaloneWorkspaceId: A, taskHome, taskTools },
-    { profile: 'hosted', agents, taskHome },
+    { profile: 'hosted', agents, taskHome: 'https://tasks.example.com' },
     { profile: 'hosted', agents, taskTools },
   ]) assert.throws(() => createHostedMcp({ trustedOrigin: origin, ...options }), /MCP configuration refused/u, JSON.stringify(Object.keys(options)));
   for (const options of [{ profile: 'demo', demoWorkspaceId: DEMO, taskTools }, { profile: 'standalone', standaloneWorkspaceId: A, taskHome },
-    { profile: 'hosted', agents }]) assert.equal(typeof createHostedMcp({ trustedOrigin: origin, ...options }), 'function');
+    { profile: 'hosted', agents }, { profile: 'hosted', agents, taskHome }]) assert.equal(typeof createHostedMcp({ trustedOrigin: origin, ...options }), 'function');
 });

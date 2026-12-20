@@ -360,6 +360,7 @@ test('bounded JSON parsing preserves the actual handler body and denies authorit
 test('MCP helper selection inspects the bounded actual tool request', async () => {
   assert.equal((await towerOperation(mcp('list_properties'))).action, 'evidence.read');
   assert.equal((await towerOperation(mcp('property_report', { asset: 'example.com' }))).action, 'evidence.read');
+  assert.equal((await towerOperation(mcp('get_journeys', { asset: 'example.com' }))).action, 'evidence.read');
   const workflowId = '10000000-0000-4000-8000-000000000000', runId = '20000000-0000-4000-8000-000000000000';
   const selection = { workflowId, runId };
   const result = { outcome: 'insufficient-evidence', summary: 'Saved reports do not contain comparable dates.', findings: [] };
@@ -375,7 +376,7 @@ test('MCP helper selection inspects the bounded actual tool request', async () =
   }
   assert.equal((await ingestOperation('researchLookup', mcp('research_lookup', { endpoint: 'fixture/report', params: {} }))).action, 'evidence.read');
   await assert.rejects(ingestOperation('researchLookup', mcp('list_properties')), OperationRefused);
-  for (const [name, args] of [['run_job', {}], ['property_report', {}], ['property_report', { asset: 'example.com', actor: 'owner' }],
+  for (const [name, args] of [['run_job', {}], ['save_journey', { asset: 'example.com' }], ['get_journeys', {}], ['property_report', {}], ['property_report', { asset: 'example.com', actor: 'owner' }],
     ['research_lookup', { endpoint: 'fixture/report', params: {}, windowDays: -1 }],
     ['property_history', { days: 0 }], ['property_history', { days: 366 }], ['property_history', { months: 1.5 }],
     ['property_history', { asset: '' }], ['property_history', { asset: 'example.com', actor: 'owner' }]]) {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Cron } from 'croner';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { openWorkspaceServiceGrant, readScheduleServices } from '../packages/postgres/src/service-grant.mjs';
-import { CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mjs';
+import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mjs';
 import { isCustomerDataForSeoJob } from './customer-collection-policy.mjs';
 import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
 import { createHostedJobRunner } from './hosted-job-runner.mjs';
@@ -56,6 +56,19 @@ export async function readCustomerGoogleArchiveScope(worker, { workspaceId, serv
   if (!Array.isArray(targets) || !targets.every(target => target && typeof target.asset === 'string'
     && (target.provider === 'ga4' || target.provider === 'gsc'))) throw new Error('Google archive targets unavailable.');
   return targets;
+}
+
+/** How each source's collection stands, for the record a report keeps of its
+ * inputs. Null when it cannot be read: the report is still published. */
+export async function readCustomerCollectionHealth(worker, { workspaceId, serviceId }) {
+  try {
+    const response = await worker.fetch(new Request(CUSTOMER_COLLECTION_HEALTH_URL, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId, serviceId }),
+      signal: AbortSignal.timeout(60_000),
+    }));
+    const health = response.ok ? await response.json() : null;
+    return health?.available === true && Array.isArray(health.items) ? health.items : null;
+  } catch { return null; }
 }
 
 function next(schedule, after) {
@@ -399,7 +412,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
           if (backupResult.unconfirmed) throw new Error('The backup worker did not confirm completion.');
           return backupResult;
         }
-        if (reporting) return await reports.run({ store: scoped.store, workspaceId: context.workspaceId, asset, scheduledAt, signal })
+        if (reporting) return await reports.run({ store: scoped.store, workspaceId: context.workspaceId, asset, scheduledAt, signal,
+          health: () => readCustomerCollectionHealth(worker, binding) })
           ?? { state: 'skipped', summary: 'No eligible reports were archived.' };
         const response = await (paid ? paidWorker : worker).fetch(new Request(privateUrl, { method: 'POST', signal,
           headers: { 'content-type': 'application/json' },

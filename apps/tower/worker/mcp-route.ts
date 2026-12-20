@@ -103,7 +103,7 @@ export interface McpDeps {
   portfolioSummary?: PortfolioSummaryStore;
   /** Hosted only: the saved journeys document, null where none is stored.
    * Elsewhere the standalone endpoint answers `get_journeys` itself. */
-  journeyDocument?: () => Promise<JourneyDocument | null>;
+  journeyDocument?: JourneyDocument | null;
 }
 
 /** Both entry profiles use the same released read-model configuration. */
@@ -270,11 +270,8 @@ const JOURNEYS: ToolDefinition = {
   async run(store, deps, args) {
     const reply = await createJourneyManagement({
       async read(asset) {
-        const [known, document] = await Promise.all([
-          store.read((tx) => tx.query("SELECT 1 AS known FROM noticeos.assets WHERE asset_id = $1", [asset])),
-          deps.journeyDocument!(),
-        ]);
-        return { known: known.length === 1, document };
+        const known = await store.read((tx) => tx.query("SELECT 1 AS known FROM noticeos.assets WHERE asset_id = $1", [asset]));
+        return { known: known.length === 1, document: deps.journeyDocument ?? null };
       },
       apply: () => Promise.reject(new Error("Agents only read journeys here.")),
     }).get(requireAsset(args));
@@ -341,7 +338,7 @@ export async function handleMcpRequest(
   const analysis = authority?.principalKind === 'agent' && authority.agentClientId ? authority : null;
   const tools = [
     ...(!allowed || allowed.includes('evidence.read') ? TOOLS : []),
-    ...(deps?.journeyDocument || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read') ? [JOURNEYS] : []),
+    ...(deps?.journeyDocument !== undefined || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read') ? [JOURNEYS] : []),
     ...(analysis && allowed?.includes('analysis.read') ? [ANALYSIS_READ] : []),
     ...(analysis && allowed?.includes('analysis.complete') ? [ANALYSIS_COMPLETE] : []),
   ];
