@@ -101,8 +101,9 @@ export type SiteRevenueHistory = DailyRevenueHistory & Required<Pick<DailyRevenu
 
 export interface PortfolioDailyRevenue extends DailyRevenueHistory {
   /** Each source owed at least one day of the window. `since` is its first
-   * reported day: it owes no day before it. */
-  sources: { asset: string; displayName: string; since: string }[];
+   * reported day: it owes no day before it. `until`, on an archived or
+   * removed asset, is the last day it owes: the day before its archive. */
+  sources: { asset: string; displayName: string; since: string; until?: string }[];
   /** Per day: the number of complete assets and which assets have an overdue
    * report or are still waiting. Resolve names through `sources`. */
   coverage: { date: string; reported: number; missingAssets: string[]; pendingAssets?: string[] }[];

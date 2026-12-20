@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { journeyRequestHandler, journeyRoute } from "../vite/journey-lane";
+import { journeyRequestHandler, journeyRoute, removedInSettings } from "../vite/journey-lane";
 import { handleConfigRequest } from "../vite/config-write-lane";
 import type { JourneyManagementSource } from "../../../scripts/journey-management.mjs";
 
@@ -65,6 +65,18 @@ describe("the standalone Journey HTTP resource", () => {
     expect((await f.handle({ method: "POST", headers, body: "{}", url: target })).status).toBe(405);
     expect((await f.handle({ method: "GET", headers, body: "", url: "/api/assets/missing.example/journeys" })).status).toBe(404);
     expect(f.writes).toEqual([]);
+  });
+});
+
+describe("which asset the standalone journey resource treats as removed", () => {
+  const saved = { catalog: [], assets: { "kept.example": {} } };
+  it("is an archived asset the saved asset list leaves out, and nothing else", () => {
+    expect(removedInSettings("retired", "gone.example", saved)).toBe(true);
+    // Archived and still in the list, or listed by no saved document at all.
+    expect(removedInSettings("retired", "kept.example", saved)).toBe(false);
+    expect(removedInSettings("live", "gone.example", saved)).toBe(false);
+    expect(removedInSettings("retired", "gone.example", { assets: {} })).toBe(false);
+    expect(removedInSettings("retired", "gone.example", undefined)).toBe(false);
   });
 });
 

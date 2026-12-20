@@ -8,9 +8,13 @@ export interface JourneyDocument {
     version: number;
     body: unknown;
 }
+/** `removed`: the asset was removed (archived, with no settings entry). It
+ * reads as having no journeys and refuses a save, which would put back a
+ * settings entry the removal deleted. */
 export interface JourneyRead {
     known: boolean;
     document: JourneyDocument | null;
+    removed?: boolean;
 }
 export interface JourneySource {
     read(asset: string): Promise<JourneyRead>;

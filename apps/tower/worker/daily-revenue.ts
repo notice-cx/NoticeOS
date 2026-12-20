@@ -1,5 +1,6 @@
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { assetDisplayName } from '@noticeos/contract/asset-name';
+import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import {
   commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
@@ -238,9 +239,27 @@ export async function loadDailyRevenue(store: WorkspaceStore, asset: string, opt
     ?? emptyRevenueHistory(options.now, options.days, options.fallback);
 }
 
+/** Each site's name, and for an archived site the last day it owes a report:
+ * the day before its newest move into archived, on the operator's clock. A
+ * move the timeline never recorded falls back to the row's last change, which
+ * is never earlier than the archive. Revenue it recorded on any day still
+ * counts. */
+async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
+  return store.read((tx) => tx.query<{ asset: string; displayName: string; isOs: boolean; archivedOn: string | null }>(
+    `SELECT a.asset_id AS asset, a.display_name AS "displayName", a.is_os AS "isOs",
+            CASE WHEN a.status = 'retired' THEN (COALESCE(
+              (SELECT max(n.at) FROM noticeos.annotations n
+                WHERE n.workspace_id = a.workspace_id AND n.asset_id = a.asset_id AND n.kind = $2
+                  AND n.ref LIKE $3 AND n.ref NOT LIKE $4),
+              a.updated_at) AT TIME ZONE $1)::date::text END AS "archivedOn"
+       FROM noticeos.assets a`,
+    [operatorTimeZone, LIFECYCLE_ANNOTATION_KIND, `${LIFECYCLE_REF_PREFIX}%>retired`, `${LIFECYCLE_REF_PREFIX}retired>%`]));
+}
+
 /** A reported subtotal, with explicit coverage of every site that reports.
  * Stripe keeps local yesterday visible while other sources finish reporting.
- * A site owes a day from each of its sources' first report onward. Sources in
+ * A site owes a day from each of its sources' first report onward, and an
+ * archived or removed site owes none from the day it was archived. Sources in
  * different currencies are not added. */
 export async function loadPortfolioDailyRevenue(store: WorkspaceStore, period: string, now: Date, operatorTimeZone: string): Promise<PortfolioDailyRevenue> {
   const from = `${period}-01`;
@@ -258,7 +277,7 @@ export async function loadPortfolioDailyRevenue(store: WorkspaceStore, period: s
     source === STRIPE_REVENUE_SOURCE ? { ...clock, timeZone: operatorTimeZone } : clock)]));
   const closed = new Map([...clocks].map(([source, clock]) => [source, windowOn(clock, now, 1).to]));
   // Text is ordered byte for byte.
-  const [stripe, { rows, names }] = await Promise.all([
+  const [stripe, { rows }, names] = await Promise.all([
     loadStripeCalendar(store, operatorTimeZone, from, to, stripeAssets),
     store.read(async (tx) => ({
       rows: await tx.query<{ asset: string; source: string; date: string; amountMinor: bigint }>(
@@ -266,17 +285,27 @@ export async function loadPortfolioDailyRevenue(store: WorkspaceStore, period: s
            FROM noticeos.current_revenue WHERE revenue_date BETWEEN $1::date AND $2::date AND source <> 'stripe'
           GROUP BY asset_id, source, revenue_date
           ORDER BY revenue_date, asset_id COLLATE "C", source COLLATE "C"`, [from, to]),
-      names: await tx.query<{ asset: string; displayName: string; isOs: boolean }>(
-        `SELECT asset_id AS asset, display_name AS "displayName", is_os AS "isOs" FROM noticeos.assets`),
     })),
+    readSiteNames(store, operatorTimeZone),
   ]);
   const named = new Map(names.map((row) => [row.asset, assetDisplayName(row.isOs, row.displayName)]));
+  // The last day an archived site owes.
+  const until = new Map(names.flatMap((row) => row.archivedOn === null ? [] : [[row.asset, shiftRevenueDate(row.archivedOn, -1)] as const]));
+  const owes = (pair: SourcePair, date: string) => {
+    const last = until.get(pair.asset);
+    return pair.since <= date && (last === undefined || date <= last);
+  };
   const owedBy = new Map<string, SourcePair[]>();
   for (const pair of pairs) {
-    if (pair.since <= to) owedBy.set(pair.asset, [...(owedBy.get(pair.asset) ?? []), pair]);
+    const last = until.get(pair.asset);
+    if (pair.since > to) continue;
+    // Archived before this window opened, or before it ever reported.
+    if (last !== undefined && (last < from || last < pair.since)) continue;
+    owedBy.set(pair.asset, [...(owedBy.get(pair.asset) ?? []), pair]);
   }
   const sources = [...owedBy].map(([asset, sitePairs]) => ({
     asset, displayName: named.get(asset) ?? asset, since: sitePairs.map((pair) => pair.since).sort()[0]!,
+    ...(until.has(asset) ? { until: until.get(asset)! } : {}),
   })).sort((a, b) => (a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : a.asset < b.asset ? -1 : a.asset > b.asset ? 1 : 0));
   const byDate = new Map<string, Map<string, Set<string>>>();
   const totals = new Map<string, number>();
@@ -303,7 +332,7 @@ export async function loadPortfolioDailyRevenue(store: WorkspaceStore, period: s
     const missingAssets: string[] = [];
     const pendingAssets: string[] = [];
     for (const site of sources) {
-      const owed = owedBy.get(site.asset)!.filter((pair) => pair.since <= date);
+      const owed = owedBy.get(site.asset)!.filter((pair) => owes(pair, date));
       if (owed.length === 0) continue;
       const absent = owed.filter((pair) => !reported?.get(site.asset)?.has(pair.source));
       if (absent.length === 0) complete += 1;
