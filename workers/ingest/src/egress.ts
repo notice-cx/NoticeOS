@@ -10,8 +10,8 @@
 // status, and down only when every one fails at the transport level. Requests
 // go out under this OS's own honest User-Agent.
 
-import { type OpenAlert, appendReading, holdCondition, raiseAlertUnlessOpen, readOpenAlert } from './alert-store.js';
 import { HEALTH_BEACONS } from '../../../scripts/customer-collection-policy.mjs';
+import { type ConditionChange, type ConditionInputs, type OngoingCondition, observeCondition, readCondition } from './ongoing-condition.js';
 import { readOsAssetId } from './os-asset.js';
 import { isRecord } from './shared.js';
 
@@ -275,7 +275,7 @@ export class EgressGate {
   async finalize(options: EgressFinalizeOptions = {}): Promise<EgressRunOutcome> {
     if (this.verdict === null) {
       const open = await this.openFlag();
-      if (open !== null && owesProbe(readPriorInputs(open.ruleInputs), this.lane)) {
+      if (open !== null && owesProbe(readPriorInputs(open), this.lane)) {
         await this.check();
       }
     }
@@ -317,10 +317,10 @@ export class EgressGate {
     );
   }
 
-  /** The open self-flag, or null when none is open (or there is no OS row). */
-  private async openFlag(): Promise<OpenAlert | null> {
+  /** The open self-flag's inputs, or null when none is open (or there is no OS row). */
+  private async openFlag(): Promise<ConditionInputs | null> {
     const asset = await readOsAssetId(this.env);
-    return asset === null ? null : await readOpenEgressFlag(this.env, asset);
+    return asset === null ? null : await readCondition(this.env, egressDown(asset));
   }
 
   /**
@@ -337,30 +337,19 @@ export class EgressGate {
   private async settle(
     verdict: EgressVerdict,
     covers: (asset: string, part: string | null) => boolean,
-  ): Promise<{ fired: number; refreshed: number; resolved: number }> {
-    const none = { fired: 0, refreshed: 0, resolved: 0 };
+  ): Promise<ConditionChange> {
     const asset = await readOsAssetId(this.env);
-    if (asset === null) return none;
+    if (asset === null) return { fired: 0, refreshed: 0, resolved: 0 };
 
-    return this.env.STORE.write(async (tx) => {
-      await holdCondition(tx, asset, EGRESS_DOWN_RULE_ID);
-      const open = await readOpenAlert(tx, asset, EGRESS_DOWN_RULE_ID);
-      const prior = readPriorInputs(open?.ruleInputs ?? null);
+    return observeCondition(this.env, egressDown(asset), this.at, (stored) => {
+      const prior = readPriorInputs(stored);
       const lanes = { ...prior.lanes };
       const entry = nextLaneRecord(prior.lanes[this.lane], this.unmeasured, covers, this.at);
       if (entry === null) delete lanes[this.lane];
       else lanes[this.lane] = entry;
       const owed = Object.keys(lanes).length > 0;
 
-      if (verdict.up && !owed) {
-        if (open === null) return none;
-        const resolved = await tx.execute(
-          `UPDATE noticeos.flags SET resolved_at = $1::timestamptz
-            WHERE flag_id = $2 AND resolved_at IS NULL`,
-          [this.at, open.flagId],
-        );
-        return { ...none, resolved: resolved > 0 ? 1 : 0 };
-      }
+      if (verdict.up && !owed) return { state: 'clear' };
 
       const lastDown = this.lastDown;
       const inputs: EgressFlagInputs = {
@@ -385,33 +374,13 @@ export class EgressGate {
           : null,
         evaluatedAt: this.at,
       };
-      const message = egressFlagMessage(inputs);
-      const serialized = JSON.stringify(inputs);
-
-      if (open === null) {
-        const flagId = await raiseAlertUnlessOpen(tx, {
-          asset,
-          firedAt: this.at,
-          severity: 'warn',
-          kind: 'anomaly',
-          metric: null,
-          message,
-          ruleId: EGRESS_DOWN_RULE_ID,
-          ruleInputs: serialized,
-        });
-        return { ...none, fired: flagId === null ? 0 : 1 };
-      }
-
-      await appendReading(tx, [open.flagId], { observedAt: null, severity: 'warn', message, ruleInputs: serialized });
-      return { ...none, refreshed: 1 };
+      return { state: 'firing', severity: 'warn', message: egressFlagMessage(inputs), inputs };
     });
   }
 }
 
-/** The open os-egress-down alert, as its newest reading states it. */
-async function readOpenEgressFlag(env: IngestEnv, asset: string): Promise<OpenAlert | null> {
-  return env.STORE.read((tx) => readOpenAlert(tx, asset, EGRESS_DOWN_RULE_ID));
-}
+/** The OS's own connection being down, on the OS's asset. */
+const egressDown = (asset: string): OngoingCondition => ({ asset, ruleId: EGRESS_DOWN_RULE_ID });
 
 /**
  * What the open flag says one collector is still owed, or null when nothing is
@@ -423,9 +392,9 @@ export async function openEgressLaneRecord(
 ): Promise<EgressLaneRecord | null> {
   const asset = await readOsAssetId(env);
   if (asset === null) return null;
-  const open = await readOpenEgressFlag(env, asset);
+  const open = await readCondition(env, egressDown(asset));
   if (open === null) return null;
-  return readPriorInputs(open.ruleInputs).lanes[lane] ?? null;
+  return readPriorInputs(open).lanes[lane] ?? null;
 }
 
 /** Does this collector's run owe the open flag a probe? See `finalize`. */
@@ -493,8 +462,8 @@ function egressFlagMessage(inputs: EgressFlagInputs): string {
     : `OS connection back — ${n} ${noun} not yet re-checked`;
 }
 
-/** Parse whatever the open flag holds, keeping only well-formed fields. */
-function readPriorInputs(ruleInputs: string | null): PriorEgressInputs {
+/** Read whatever the open flag holds, keeping only well-formed fields. */
+function readPriorInputs(raw: ConditionInputs): PriorEgressInputs {
   const prior: PriorEgressInputs = {
     beacons: [],
     lanes: {},
@@ -502,14 +471,6 @@ function readPriorInputs(ruleInputs: string | null): PriorEgressInputs {
     lastFailedAt: null,
     connectionBackAt: null,
   };
-  if (!ruleInputs) return prior;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(ruleInputs);
-  } catch {
-    return prior;
-  }
-  if (!isRecord(raw)) return prior;
   if (Array.isArray(raw.beacons)) {
     prior.beacons = raw.beacons.flatMap((beacon) =>
       isRecord(beacon) && typeof beacon.url === 'string'

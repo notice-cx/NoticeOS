@@ -9,7 +9,8 @@ import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
 import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer, type TreeAdapter } from 'parse5';
-import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
+import { readOpenAlert } from './alert-store.js';
+import { type ConditionChange, observeCondition, priorCount, readCondition } from './ongoing-condition.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
 import type { LaneRegister } from './lane-mapping.js';
@@ -928,23 +929,6 @@ async function sitemapBaseline(
     : null;
 }
 
-/** The open flag's stored inputs for one guard, so an ongoing condition can be
- * told apart from a fresh one. */
-async function openFlagInputs(
-  env: IngestEnv,
-  asset: string,
-  ruleId: string,
-): Promise<Record<string, unknown> | null> {
-  const open = await env.STORE.read((tx) => readOpenAlert(tx, asset, ruleId));
-  if (!open?.ruleInputs) return null;
-  try {
-    const parsed = JSON.parse(open.ruleInputs) as unknown;
-    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Upsert today's reading; a same-day re-run replaces it. */
 export async function writeReading(
   env: IngestEnv,
@@ -983,25 +967,6 @@ interface HygieneFlagBookkeeping {
   evaluatedAt: string;
 }
 
-function priorOccurrences(ruleInputs: string | null | undefined): number {
-  if (!ruleInputs) return 0;
-  try {
-    const previous = JSON.parse(ruleInputs) as Partial<HygieneFlagBookkeeping>;
-    return typeof previous.occurrences === 'number' && Number.isFinite(previous.occurrences)
-      ? previous.occurrences
-      : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export interface HygieneFlagWrite {
-  /** 1 when a new flag row was inserted. */
-  fired: number;
-  /** 1 when an already-open flag was rewritten with tonight's observation. */
-  refreshed: number;
-}
-
 /**
  * File a hygiene flag as an ongoing condition observed once a night: the first
  * night inserts, every night after becomes the open alert's newest reading
@@ -1021,54 +986,16 @@ async function fireHygieneFlag(
   at: string,
   severity: 'warn' | 'error' = 'warn',
   flagMetric?: string | null,
-): Promise<HygieneFlagWrite> {
-  const metricMatch = flagMetric === undefined ? undefined : flagMetric;
-  // One transaction holds the condition: read the open alert as its newest
-  // reading states it, then raise one or append tonight's reading.
-  return env.STORE.write(async (tx) => {
-    await holdCondition(tx, asset, ruleId, metricMatch);
-    const open = await readOpenAlert(tx, asset, ruleId, metricMatch);
-
+): Promise<ConditionChange> {
+  return observeCondition(env, { asset, ruleId, metric: flagMetric }, at, (prior) => {
     const bookkeeping: HygieneFlagBookkeeping = {
       rule: ruleId,
       check,
-      occurrences: priorOccurrences(open?.ruleInputs) + 1,
+      occurrences: priorCount(prior, 'occurrences') + 1,
       lastObservedAt: at,
       evaluatedAt: at,
     };
-    const serialized = JSON.stringify({ ...bookkeeping, ...inputs });
-
-    if (open) {
-      const refreshed = await appendReadingToOpen(
-        tx,
-        asset,
-        ruleId,
-        {
-          observedAt: null,
-          severity,
-          message,
-          ruleInputs: serialized,
-        },
-        metricMatch,
-      );
-      return { fired: 0, refreshed };
-    }
-
-    const flagId = await raiseAlertUnlessOpen(
-      tx,
-      {
-        asset,
-        firedAt: at,
-        severity,
-        kind: 'anomaly',
-        metric: flagMetric === undefined ? check : flagMetric,
-        message,
-        ruleId,
-        ruleInputs: serialized,
-      },
-      flagMetric !== undefined,
-    );
-    return { fired: flagId === null ? 0 : 1, refreshed: 0 };
+    return { state: 'firing', severity, message, inputs: { ...bookkeeping, ...inputs }, metric: check };
   });
 }
 
@@ -1083,7 +1010,7 @@ async function resolveHygieneFlag(
   at: string,
   flagMetric?: string | null,
 ): Promise<number> {
-  return env.STORE.write((tx) => resolveOpen(tx, asset, ruleId, at, flagMetric));
+  return (await observeCondition(env, { asset, ruleId, metric: flagMetric }, at, () => ({ state: 'clear' }))).resolved;
 }
 
 // --- the sweep --------------------------------------------------------------
@@ -1442,7 +1369,7 @@ async function checkSecurityHeaders(
     .find((reading): reading is { observedOn: string; headers: Partial<Record<SecurityHeader, string | null>> } =>
       reading.headers !== null) ?? null;
 
-  const openInputs = await openFlagInputs(env, entry.asset, SECURITY_HEADERS_RULE_ID);
+  const openInputs = await readCondition(env, { asset: entry.asset, ruleId: SECURITY_HEADERS_RULE_ID });
   const alreadyMissing = Array.isArray(openInputs?.missing_headers)
     ? (openInputs.missing_headers as unknown[]).filter(
         (name): name is SecurityHeader => typeof name === 'string' && (SECURITY_HEADERS as readonly string[]).includes(name),
@@ -1627,7 +1554,7 @@ async function checkRobotsAiAccess(
   };
 
   // --- site level ---
-  const openInputs = await openFlagInputs(env, entry.asset, ROBOTS_AI_RULE_ID);
+  const openInputs = await readCondition(env, { asset: entry.asset, ruleId: ROBOTS_AI_RULE_ID });
   const alreadyFlaggedLost = Array.isArray(openInputs?.lost_bots)
     ? (openInputs.lost_bots as unknown[]).filter((bot): bot is string => typeof bot === 'string')
     : [];
@@ -1648,7 +1575,7 @@ async function checkRobotsAiAccess(
   // --- page level ---
   const previousPages = new Map((previousDetail.pages ?? []).map((page) => [page.url, page]));
   const tonightPages = new Map(pages.map((page) => [page.url, page]));
-  const openPageInputs = await openFlagInputs(env, entry.asset, PAGE_DIRECTIVES_RULE_ID);
+  const openPageInputs = await readCondition(env, { asset: entry.asset, ruleId: PAGE_DIRECTIVES_RULE_ID });
   const alreadyBlocked = Array.isArray(openPageInputs?.blocked_urls)
     ? (openPageInputs.blocked_urls as unknown[]).filter((url): url is string => typeof url === 'string')
     : [];

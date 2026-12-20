@@ -6,8 +6,8 @@
 // remaining tokens cross a reserve.
 
 import type { Ga4PropertyQuota, Ga4QuotaStatus } from '@noticeos/contract';
-import { appendReadingToOpen, holdCondition, raiseAlertUnlessOpen, readOpenAlert, resolveOpen } from './alert-store.js';
-import { asRecord } from './shared.js';
+import { type ConditionChange, type ConditionInputs, observeCondition, priorCount } from './ongoing-condition.js';
+import { arrayField, asRecord } from './shared.js';
 
 /**
  * The flag a quota crunch raises, on the property whose budget is thin, because
@@ -125,12 +125,6 @@ export interface Ga4QuotaRecord {
   at: string;
 }
 
-export interface Ga4QuotaWrite {
-  fired: number;
-  refreshed: number;
-  resolved: number;
-}
-
 /**
  * Record what a run cost: always a structured log line, and a flag while a
  * bucket is under pressure. The flag is an ongoing condition: the first
@@ -142,7 +136,7 @@ export interface Ga4QuotaWrite {
 export async function recordGa4Quota(
   env: IngestEnv,
   input: Ga4QuotaRecord,
-): Promise<Ga4QuotaWrite> {
+): Promise<ConditionChange> {
   const { asset, lane, propertyRef, quota, at } = input;
   const pressured = quotaPressure(quota);
   const ruleId = lane === 'ga4-realtime' ? 'ga4-realtime-quota-pressure' : lane === 'ga4-journeys' ? 'ga4-funnel-quota-pressure' : GA4_QUOTA_RULE_ID;
@@ -160,23 +154,11 @@ export async function recordGa4Quota(
     }),
   );
 
+  // A run that reported no quota has observed nothing.
+  if (quota === null) return { fired: 0, refreshed: 0, resolved: 0 };
   if (pressured.length === 0) {
-    // Only a measured healthy reading retracts.
-    if (quota === null) return { fired: 0, refreshed: 0, resolved: 0 };
-    const resolved = await env.STORE.write(async tx => {
-      const open = await readOpenAlert(tx, asset, ruleId);
-      if (!open) return 0;
-      let buckets: string[] = [];
-      try { buckets = (JSON.parse(open.ruleInputs ?? '{}') as { pressured?: { bucket: string }[] }).pressured?.map(item => item.bucket) ?? []; }
-      catch { return 0; }
-      if (!buckets.length || !buckets.every(bucket => {
-        if (bucket !== 'tokensPerDay' && bucket !== 'tokensPerHour') return false;
-        const remaining = quota[bucket]?.remaining;
-        return remaining != null && remaining > GA4_QUOTA_RESERVE[bucket];
-      })) return 0;
-      return resolveOpen(tx, asset, ruleId, at);
-    });
-    return { fired: 0, refreshed: 0, resolved };
+    return observeCondition(env, { asset, ruleId }, at, (prior) =>
+      ({ state: refilled(prior, quota) ? 'clear' : 'unknown' }));
   }
 
   const tightest = pressured.reduce((low, entry) => (entry.remaining / entry.threshold < low.remaining / low.threshold ? entry : low));
@@ -185,57 +167,33 @@ export async function recordGa4Quota(
     `GA4 ${tightest.bucket === 'tokensPerHour' ? 'hourly' : 'daily'} quota low: ` +
     `${tightest.remaining} tokens remaining for ${propertyRef}`;
 
-  // One transaction holds the condition: read the open alert as its newest
-  // reading states it, then raise one or append this reading.
-  return env.STORE.write(async (tx) => {
-    await holdCondition(tx, asset, ruleId);
-    const open = await readOpenAlert(tx, asset, ruleId);
-
-    const inputs = JSON.stringify({
+  return observeCondition(env, { asset, ruleId }, at, (prior) => ({
+    state: 'firing',
+    severity: 'warn',
+    message,
+    metric: 'ga4-quota',
+    inputs: {
       rule: ruleId,
       lane,
       propertyRef,
-      observations: priorObservations(open?.ruleInputs) + 1,
+      observations: priorCount(prior, 'observations') + 1,
       lastObservedAt: at,
       pool: lane === 'ga4-realtime' ? 'realtime' : lane === 'ga4-journeys' ? 'funnel' : 'core',
       reserves: GA4_QUOTA_RESERVE,
-      tokensPerDay: quota?.tokensPerDay ?? null,
-      tokensPerHour: quota?.tokensPerHour ?? null,
+      tokensPerDay: quota.tokensPerDay,
+      tokensPerHour: quota.tokensPerHour,
       pressured,
-    });
-
-    if (open) {
-      const refreshed = await appendReadingToOpen(tx, asset, ruleId, {
-        observedAt: null,
-        severity: 'warn',
-        message,
-        ruleInputs: inputs,
-      });
-      return { fired: 0, refreshed, resolved: 0 };
-    }
-
-    const flagId = await raiseAlertUnlessOpen(tx, {
-      asset,
-      firedAt: at,
-      severity: 'warn',
-      kind: 'anomaly',
-      metric: 'ga4-quota',
-      message,
-      ruleId,
-      ruleInputs: inputs,
-    });
-    return { fired: flagId === null ? 0 : 1, refreshed: 0, resolved: 0 };
-  });
+    },
+  }));
 }
 
-function priorObservations(ruleInputs: string | null | undefined): number {
-  if (!ruleInputs) return 0;
-  try {
-    const previous = JSON.parse(ruleInputs) as { observations?: unknown };
-    return typeof previous.observations === 'number' && Number.isFinite(previous.observations)
-      ? previous.observations
-      : 0;
-  } catch {
-    return 0;
-  }
+/** Whether every bucket the open alert fired on was measured back above its
+ * reserve. A bucket this run did not measure may still be low. */
+function refilled(prior: ConditionInputs, quota: Ga4PropertyQuota): boolean {
+  const buckets = arrayField(prior, 'pressured').map((entry) => asRecord(entry)?.bucket);
+  return buckets.length > 0 && buckets.every((bucket) => {
+    if (bucket !== 'tokensPerDay' && bucket !== 'tokensPerHour') return false;
+    const remaining = quota[bucket]?.remaining;
+    return remaining != null && remaining > GA4_QUOTA_RESERVE[bucket];
+  });
 }
