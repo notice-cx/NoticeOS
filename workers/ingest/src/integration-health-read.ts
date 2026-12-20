@@ -30,8 +30,11 @@ import { CRUX_DAILY_CAPABILITY } from './crux.js';
 import { ADSENSE_REVENUE_CAPABILITY } from './adsense.js';
 import { STRIPE_LANE, STRIPE_REVENUE_CAPABILITY } from './stripe.js';
 import { BING_CREDENTIAL_REF } from './bing-client.js';
+import { BING_AI_CREDENTIAL_REF } from './bing-ai-exports.js';
 
-type Spec = { connection: HealthConnection; capability: string; asset?: string; target?: string; family?: string; detail?: string; report?: string; reportDate?: string; paused?: boolean; requiredSince?: string | null; observations?: IntegrationObservation[]; verifiedArchive?: boolean; lastSuccessAt?: string | null; nextAttemptAt?: string | null; unpublishedAt?: string };
+type Spec = { connection: HealthConnection; capability: string; asset?: string; target?: string; family?: string; detail?: string; report?: string; reportDate?: string; paused?: boolean; requiredSince?: string | null; observations?: IntegrationObservation[]; verifiedArchive?: boolean; lastSuccessAt?: string | null; nextAttemptAt?: string | null; unpublishedAt?: string;
+  /** Show the item only for an attempt started at or after this instant: a target that owes no collection of its own. */
+  attemptedSince?: string | null };
 interface SignalRow { id: string; asset: string; integration: string; property_ref: string; started_at: string; finished_at: string; status: string; error_code: string | null; credential_ref: string;
   /** An archive run whose report is incomplete: truncated where truncation is not the family's own depth. */
   cut_short?: number }
@@ -119,20 +122,43 @@ async function readDailyRuns(
 
 /**
  * The Bing properties a site's collections were saved under, each once, in
- * byte order, at most 50: its daily runs' and its report runs'.
+ * byte order, at most 50: its daily runs' and its report runs'. With each, when
+ * its newest attempt started, and its newest successful one. An AI report
+ * imported by hand is saved under the bare domain and is no collection.
  */
-async function savedBingProperties(env: IngestEnv, asset: string): Promise<{ property_ref: string }[]> {
-  return env.STORE.read((tx) =>
-    tx.query<{ property_ref: string }>(
-      `SELECT property_ref
-         FROM (SELECT property_ref FROM noticeos.signal_runs WHERE asset_id = $1 AND integration = 'bing-webmaster'
-               UNION
-               SELECT property_ref FROM noticeos.archive_runs WHERE asset_id = $1 AND integration = 'bing-webmaster') saved
+async function savedBingProperties(env: IngestEnv, asset: string): Promise<{ ref: string; attemptedAt: string; collectedAt: string | null }[]> {
+  const rows = await env.STORE.read((tx) =>
+    tx.query<{ property_ref: string; attempted_at: string; collected_at: string | null }>(
+      `SELECT property_ref, max(at) AS attempted_at, max(at) FILTER (WHERE status <> 'error') AS collected_at
+         FROM (SELECT property_ref, started_at AS at, status FROM noticeos.signal_runs WHERE asset_id = $1 AND integration = 'bing-webmaster'
+               UNION ALL
+               SELECT property_ref, requested_at, status FROM noticeos.archive_runs WHERE asset_id = $1 AND integration = 'bing-webmaster' AND credential_ref <> $2) saved
+        GROUP BY property_ref
         ORDER BY property_ref COLLATE "C"
         LIMIT 50`,
-      [asset],
+      [asset, BING_AI_CREDENTIAL_REF],
     ),
   );
+  return rows.map((row) => ({ ref: row.property_ref, attemptedAt: javascriptInstant(row.attempted_at), collectedAt: row.collected_at === null ? null : javascriptInstant(row.collected_at) }));
+}
+
+/**
+ * The Bing addresses a site with no mapping is judged under, and since when.
+ * The collectors file a failure under the bare domain when they have no
+ * verified address for the site: the site list never arrived, or does not name
+ * it. Once a full address of the same host has been collected, nothing is owed
+ * under the bare domain, so only an attempt no collection has followed yet
+ * counts there (a tie counts). With no full address collected, the bare domain
+ * is the site's own address.
+ */
+async function bingInventory(env: IngestEnv, asset: string, domain: string): Promise<{ ref: string; attemptedSince: string | null }[]> {
+  const host = siteHost(domain);
+  // A ref siteHost cannot read is not inventory.
+  const saved = (await savedBingProperties(env, asset)).filter(row => row.ref === domain || host !== null && siteHost(row.ref) === host);
+  const collectedAt = saved.flatMap(row => row.ref === domain ? [] : row.collectedAt ?? []).sort().at(-1) ?? null;
+  const refs = saved.flatMap(row => row.ref !== domain ? [{ ref: row.ref, attemptedSince: null }]
+    : collectedAt === null || row.attemptedAt >= collectedAt ? [{ ref: row.ref, attemptedSince: collectedAt }] : []);
+  return refs.length > 0 ? refs : [{ ref: domain, attemptedSince: null }];
 }
 
 /** A read of saved evidence only. No provider requests, probes, deliveries or
@@ -189,6 +215,8 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     const key = integrationScopeKey(scope);
     const saved = observed.get(key);
     const stored = spec.capability === 'mediavine-revenue' && saved?.safe_code === 'incomplete-report' ? undefined : saved;
+    const { attemptedSince } = spec;
+    if (attemptedSince && ![stored?.started_at, ...(spec.observations ?? []).map(item => item.startedAt)].some(at => at !== undefined && at >= attemptedSince)) return;
     const legacyUnverified = !spec.connection.demo && !spec.verifiedArchive && spec.observations !== undefined && spec.observations.length > 0 && !stored;
     // A source result cannot prove this connection recovered, but an unmatched
     // newer attempt does invalidate an older green monitoring result.
@@ -232,12 +260,12 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       failure: failure?.failure ?? null, code: failure?.code ?? null, nextAttemptAt: null };
   };
   const afterEdit = (connection: HealthConnection, at: string) => !connection.changedAt || Date.parse(at) >= Date.parse(connection.changedAt);
-  const daily = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, hours: number, paused: boolean, nextAttemptAt?: string | null) => {
+  const daily = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, hours: number, paused: boolean, nextAttemptAt?: string | null, attemptedSince?: string | null) => {
     const { runs, success } = await readDailyRuns(env.STORE, asset, lane, target, connection.changedAt ?? null);
     const history = runs.filter(row => afterEdit(connection, row.started_at));
-    await add({ connection, capability, asset, target, detail: lane === 'bing-webmaster' ? target.split('?')[0] : undefined, paused, nextAttemptAt, requiredSince: since(nowMs, hours), lastSuccessAt: success?.finished_at, observations: await Promise.all(history.map(row => fromLegacy(connection, capability, asset, target, '', row))) });
+    await add({ connection, capability, asset, target, detail: lane === 'bing-webmaster' ? target.split('?')[0] : undefined, paused, nextAttemptAt, attemptedSince, requiredSince: since(nowMs, hours), lastSuccessAt: success?.finished_at, observations: await Promise.all(history.map(row => fromLegacy(connection, capability, asset, target, '', row))) });
   };
-  const archive = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, plan: { report: string; date?: string; cadenceDays: number; staleAfterHours?: number }[], paused: boolean) => {
+  const archive = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, plan: { report: string; date?: string; cadenceDays: number; staleAfterHours?: number }[], paused: boolean, attemptedSince?: string | null) => {
     // Latest outcome of each exact report/date, plus its last successful attempt.
     // No age cut-off can make an unresolved failed date disappear.
     const scope = await healthScope(connection, capability, asset, target);
@@ -347,7 +375,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
         && item.row.status !== 'error' && item.row.cut_short === 0;
       await add({ connection, capability, asset, target, family, detail: [item.report, item.date, ...(lane === 'bing-webmaster' ? [target.split('?')[0]] : [])].filter(Boolean).join(' · '),
         report: item.report || undefined, reportDate: /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : undefined, paused,
-        requiredSince: item.staleAfterHours === undefined ? since(nowMs, item.cadenceDays * 24) : new Date(nowMs - item.staleAfterHours * 3_600_000).toISOString(), observations, verifiedArchive, lastSuccessAt: item.row?.last_success_at });
+        requiredSince: item.staleAfterHours === undefined ? since(nowMs, item.cadenceDays * 24) : new Date(nowMs - item.staleAfterHours * 3_600_000).toISOString(), observations, verifiedArchive, attemptedSince, lastSuccessAt: item.row?.last_success_at });
     }
   };
 
@@ -394,19 +422,11 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       } else if (provider === 'bing-webmaster') {
         for (const target of await loadBingPortfolioCandidates(env.STORE)) {
           const mapped = bingSiteMapping(target.asset, target.domain, null, register)?.value;
-          const saved = mapped ? [] : await savedBingProperties(env, target.asset);
-          const refs = new Set<string>(mapped ? [mapped] : []);
-          const host = siteHost(target.domain);
-          for (const row of saved) {
-            if (row.property_ref === target.domain) { refs.add(row.property_ref); continue; }
-            // A ref siteHost cannot read is not inventory.
-            if (host !== null && siteHost(row.property_ref) === host) refs.add(row.property_ref);
-          }
-          if (!refs.size) refs.add(target.domain);
+          const refs = mapped ? [{ ref: mapped, attemptedSince: null }] : await bingInventory(env, target.asset, target.domain);
           const paused = cellDeclined(register.assets[target.asset]?.['bing-webmaster']);
-          for (const ref of refs) {
-            await daily(connection, 'bing-daily', target.asset, ref, 'bing-webmaster', INTEGRATION_CADENCE_HOURS.bingSignals, paused);
-            if (!connection.demo) await archive(connection, 'bing-archive', target.asset, ref, 'bing-webmaster', BING_ARCHIVE_FAMILIES, paused);
+          for (const { ref, attemptedSince } of refs) {
+            await daily(connection, 'bing-daily', target.asset, ref, 'bing-webmaster', INTEGRATION_CADENCE_HOURS.bingSignals, paused, null, attemptedSince);
+            if (!connection.demo) await archive(connection, 'bing-archive', target.asset, ref, 'bing-webmaster', BING_ARCHIVE_FAMILIES, paused, attemptedSince);
           }
         }
       } else if (provider === 'dataforseo') {

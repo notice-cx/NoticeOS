@@ -6,6 +6,7 @@ import { asOwner, emptyTables, forgetConfigDocuments, pgExecute, refuseHealthSta
 import { POSTHOG_FAMILIES } from '@noticeos/contract';
 import { EGRESS_BEACONS } from '../src/egress.js';
 import { runPosthogDumps } from '../src/posthog-dumps.js';
+import { BING_AI_CREDENTIAL_REF } from '../src/bing-ai-exports.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
 import { healthConnection, observeIntegration, observeIntegrationAttempt } from '../src/integration-health-context.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
@@ -468,11 +469,126 @@ it('lists a Bing site\'s saved properties once each, in text order, from both ki
   const site = { asset: 'meadow.example', integration: 'bing-webmaster' as const, credentialRef: 'env:BING_WEBMASTER_API_KEY', propertyRef: 'https://meadow.example/' };
   const collected = { pages: [{ request: {}, response: { d: [] } }], providerRows: 0, providerTruncated: false };
   await storeSignalRun({ id: 'daily-www', asset: 'meadow.example', integration: 'bing-webmaster', property_ref: 'https://www.meadow.example/', finished_at: new Date(NOW - 3000).toISOString() });
+  // A failure filed under the bare domain between the two: both addresses stay, it does not.
+  await storeSignalRun({ id: 'daily-stand-in', asset: 'meadow.example', integration: 'bing-webmaster', property_ref: 'meadow.example', finished_at: new Date(NOW - 2500).toISOString(), status: 'error', error_code: 'request_timeout' });
   await storeSignalRun({ id: 'daily-bare', asset: 'meadow.example', integration: 'bing-webmaster', property_ref: 'https://meadow.example/', finished_at: new Date(NOW - 2000).toISOString() });
   await archiveCollectedDump(env, { monitoring: bing, provider: 'microsoft', target: site, report: 'rank-traffic', reportDate: '2026-09-14', requestedAt: new Date(NOW - 1000).toISOString(), dataState: 'provider-snapshot', collected });
   const result = await readIntegrationHealth(env, Date.now() + 1000);
   expect(result.items.filter(i => i.asset === 'meadow.example' && i.capability === 'bing-daily').map(i => i.detail))
     .toEqual(['https://meadow.example/', 'https://www.meadow.example/']);
+});
+const BING_FULL = 'https://meadow.example/';
+// Where the Bing collectors file a failure when no verified address is known.
+const BING_BARE = 'meadow.example';
+const BING_DAILY_REPORTS = ['rank-traffic', 'crawl-stats', 'crawl-issues', 'feeds'];
+const BING_WEEKLY_REPORTS = ['pages', 'queries'];
+/** meadow.example's Bing collections under one long-standing connection, saved
+ * and observed as its two jobs save them. A `code` makes the attempt a failure. */
+async function bingSite() {
+  await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: 'synthetic-bing-key' } });
+  await setConnection('bing-webmaster', { updated_at: new Date(NOW - 90 * 86_400_000).toISOString() });
+  const monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
+  const target = (propertyRef: string) => ({ asset: 'meadow.example', integration: 'bing-webmaster' as const, credentialRef: 'store:BING_WEBMASTER_API_KEY', propertyRef });
+  const at = (daysAgo: number) => new Date(NOW - daysAgo * 86_400_000).toISOString();
+  return {
+    async daily(ref: string, daysAgo: number, code?: string) {
+      const window = { start: at(daysAgo).slice(0, 10), end: at(daysAgo).slice(0, 10) };
+      if (code) await recordSignalFailure(env, target(ref), window, Date.parse(at(daysAgo)), new SignalError(code, 'Synthetic failure'), monitoring);
+      else await recordSignalSuccess(env, target(ref), window, at(daysAgo), { observations: [], providerRows: 0, dataState: 'final', provisionalFrom: null }, monitoring);
+    },
+    async archive(ref: string, daysAgo: number, reports: string[], code?: string) {
+      for (const report of reports) {
+        const run = { monitoring, target: target(ref), report, reportDate: at(daysAgo).slice(0, 10), requestedAt: at(daysAgo), dataState: 'provider-snapshot' as const };
+        if (code) await archiveDumpFailure(env.STORE, { ...run, error: new SignalError(code, 'Synthetic failure') });
+        else await archiveCollectedDump(env, { ...run, provider: 'microsoft', collected: { pages: [{ request: {}, response: { d: [] } }], providerRows: 0, providerTruncated: false } });
+      }
+    },
+    /** Each Bing item as its report ('daily' for the daily job), address and state. */
+    async health() {
+      const { items } = await readIntegrationHealth(env, Date.now() + 1000);
+      return items.filter(item => item.asset === 'meadow.example' && (item.capability === 'bing-daily' || item.capability === 'bing-archive'))
+        .map(item => `${item.report ?? 'daily'} ${item.detail?.split(' · ').at(-1)} ${item.state}`).sort();
+    },
+  };
+}
+const bingStates = (ref: string, state: string, reports: string[]) => reports.map(report => `${report} ${ref} ${state}`);
+const ALL_BING = ['daily', ...BING_DAILY_REPORTS, ...BING_WEEKLY_REPORTS];
+
+it('lists no bare-domain Bing item once the full address has collected since the failure filed there', async () => {
+  const bing = await bingSite();
+  // One day's site list never came back for the archive job, with no weekly report due.
+  await bing.archive(BING_BARE, 20, BING_DAILY_REPORTS, 'request_failed');
+  await bing.archive(BING_FULL, 5, BING_WEEKLY_REPORTS);
+  await bing.daily(BING_FULL, 0.5);
+  await bing.archive(BING_FULL, 0.4, BING_DAILY_REPORTS);
+  expect(await bing.health()).toEqual(bingStates(BING_FULL, 'healthy', ALL_BING).sort());
+});
+it('clears every bare-domain Bing failure on the first later success, weekly reports alone included', async () => {
+  const bing = await bingSite();
+  await bing.daily(BING_BARE, 20, 'bwt_site_unverified');
+  await bing.archive(BING_BARE, 20, [...BING_DAILY_REPORTS, ...BING_WEEKLY_REPORTS], 'bwt_site_unverified');
+  await bing.archive(BING_FULL, 5, BING_WEEKLY_REPORTS);
+  const health = await bing.health();
+  expect(health.filter(item => item.includes(` ${BING_BARE} `))).toEqual([]);
+  expect(health).toEqual(expect.arrayContaining(bingStates(BING_FULL, 'healthy', BING_WEEKLY_REPORTS)));
+});
+it.each([
+  ['a refused key', 'bwt_http_401'],
+  ['an unavailable site list', 'request_timeout'],
+  ['a site no longer verified', 'bwt_site_unverified'],
+])('keeps %s failing under the bare domain until the full address collects again', async (_, code) => {
+  const bing = await bingSite();
+  await bing.archive(BING_FULL, 5, BING_WEEKLY_REPORTS);
+  await bing.daily(BING_FULL, 1.5);
+  await bing.archive(BING_FULL, 1.4, BING_DAILY_REPORTS);
+  await bing.daily(BING_BARE, 0.5, code);
+  await bing.archive(BING_BARE, 0.4, BING_DAILY_REPORTS, code);
+  // The weekly reports were not due, so nothing was asked for them: they are not "never run".
+  expect(await bing.health()).toEqual([
+    ...bingStates(BING_FULL, 'healthy', ALL_BING),
+    ...bingStates(BING_BARE, 'failing', ['daily', ...BING_DAILY_REPORTS]),
+  ].sort());
+
+  await bing.daily(BING_FULL, 0.1);
+  expect((await bing.health()).filter(item => item.includes(` ${BING_BARE} `))).toEqual([]);
+});
+it('shows only the newest bare-domain Bing failure, not one an earlier collection already answered', async () => {
+  const bing = await bingSite();
+  await bing.daily(BING_BARE, 20, 'bwt_http_401');
+  await bing.archive(BING_BARE, 20, BING_DAILY_REPORTS, 'bwt_http_401');
+  await bing.archive(BING_FULL, 5, BING_WEEKLY_REPORTS);
+  await bing.daily(BING_FULL, 0.5);
+  await bing.archive(BING_BARE, 0.4, ['feeds'], 'bwt_http_401');
+  expect((await bing.health()).filter(item => item.includes(` ${BING_BARE} `))).toEqual(bingStates(BING_BARE, 'failing', ['feeds']));
+});
+it('lists no bare-domain Bing item for an AI report imported by hand', async () => {
+  const bing = await bingSite();
+  await bing.archive(BING_FULL, 5, BING_WEEKLY_REPORTS);
+  await bing.daily(BING_FULL, 0.5);
+  await bing.archive(BING_FULL, 0.4, BING_DAILY_REPORTS);
+  await storeArchiveRun({ id: 'ai-import', asset: 'meadow.example', integration: 'bing-webmaster', report: 'ai-overview', credential_ref: BING_AI_CREDENTIAL_REF,
+    property_ref: BING_BARE, report_date: new Date(NOW).toISOString().slice(0, 10), finished_at: new Date(NOW).toISOString() });
+  expect(await bing.health()).toEqual(bingStates(BING_FULL, 'healthy', ALL_BING).sort());
+});
+it('keeps the bare domain as the Bing inventory of a site no full address was collected for', async () => {
+  const bing = await bingSite();
+  expect(await bing.health()).toEqual(bingStates(BING_BARE, 'never-run', ALL_BING).sort());
+  await bing.daily(BING_BARE, 0.5, 'bwt_site_unverified');
+  await bing.archive(BING_BARE, 0.4, BING_DAILY_REPORTS, 'bwt_site_unverified');
+  expect(await bing.health()).toEqual([
+    ...bingStates(BING_BARE, 'failing', ['daily', ...BING_DAILY_REPORTS]),
+    ...bingStates(BING_BARE, 'never-run', BING_WEEKLY_REPORTS),
+  ].sort());
+});
+it('reads a mapped Bing site under its mapping alone, whatever was saved under other addresses', async () => {
+  const bing = await bingSite();
+  await bing.daily(BING_FULL, 1.5);
+  await bing.daily(BING_BARE, 0.5, 'bwt_site_unverified');
+  const mapped = 'https://www.meadow.example/';
+  const config = structuredClone((await getConfigDocument(env, 'config/integrations.json')).body) as LaneRegister;
+  config.assets['meadow.example'] = { ...config.assets['meadow.example'], 'bing-webmaster': { ...config.assets['meadow.example']?.['bing-webmaster'], siteUrl: mapped } };
+  await seedConfigDocuments(env, { documents: { 'config/integrations.json': config }, actor: 'test', force: ['config/integrations.json'], reason: 'test' });
+  expect(await bing.health()).toEqual(bingStates(mapped, 'never-run', ALL_BING).sort());
 });
 it('shows no PostHog network failure once the next healthy run has asked the lost window again', async () => {
   await putCredential(env, { provider: 'posthog', fields: { POSTHOG_KEYS: JSON.stringify({ 'meadow.example': 'phx_health_read_fixture' }) } });
