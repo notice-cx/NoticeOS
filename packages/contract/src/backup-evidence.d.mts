@@ -40,6 +40,13 @@ export declare function backupFailureDetail(failure: unknown): string | null;
 export declare function readBackupFailureDetail(detail: unknown): BackupFailure | null;
 /** The first failed part in a run's own evidence, for a run that names no cause. */
 export declare function backupFailureFromEvidence(value: unknown): BackupFailure | null;
+/** Only an explicitly complete operation can become a successful job record.
+ * A backup worker older than this app names no cause; the run's own evidence
+ * still names the part that failed. */
+export declare function backupRunOutcome(value: unknown): {
+    outcome: 'ran' | 'failed';
+    detail: string | null;
+};
 /** The recorded reason as the Tower's pages show it. */
 export declare function backupFailureLabel({ stage, cause, provider }: BackupFailure): string;
 export declare function backupFolder(value: unknown): string | null;

@@ -13,7 +13,7 @@ export function stepResult(result) {
     const failed = typeof result?.failed === 'number' ? result.failed : Array.isArray(result?.failed) ? result.failed.length : 0;
     if (result === false || result?.outcome === 'failed' || result?.ok === false || failed > 0 ||
         (typeof result?.code === 'number' && result.code !== 0) ||
-        ['delivery-failed', 'store-unavailable'].includes(result?.skipped) ||
+        ['delivery-failed', 'store-unavailable', 'not-approved'].includes(result?.skipped) ||
         result?.projects?.some?.((project) => project.ok === false)) {
         return { state: 'failed', summary: failed > 0 ? `${failed} collection${failed === 1 ? '' : 's'} failed.` : 'The operation reported a failure.' };
     }

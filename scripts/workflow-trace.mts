@@ -19,7 +19,7 @@ export function stepResult(result: unknown): StepVerdict {
   const failed = typeof (result as Probe)?.failed === 'number' ? (result as Probe)!.failed as number : Array.isArray((result as Probe)?.failed) ? ((result as Probe)!.failed as unknown[]).length : 0;
   if (result === false || (result as Probe)?.outcome === 'failed' || (result as Probe)?.ok === false || failed > 0 ||
       (typeof (result as Probe)?.code === 'number' && (result as Probe)!.code !== 0) ||
-      ['delivery-failed', 'store-unavailable'].includes((result as Probe)?.skipped as string) ||
+      ['delivery-failed', 'store-unavailable', 'not-approved'].includes((result as Probe)?.skipped as string) ||
       ((result as Probe)?.projects as Probe[] | undefined)?.some?.((project) => project!.ok === false)) {
     return { state: 'failed', summary: failed > 0 ? `${failed} collection${failed === 1 ? '' : 's'} failed.` : 'The operation reported a failure.' };
   }

@@ -15,13 +15,15 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { customerBuild } from './test/customer-build.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 
-test('approved sites and revenue notifications run once in their own workspace', { timeout: 150000 }, async t => {
+test('approved sites, revenue notices and alerts run once in their own workspace', { timeout: 150000 }, async t => {
   const root = testFixtureRoot('n-customer-health-');
   const build = customerBuild(root);
   const plan = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const other = startPlan({ dir: path.join(root, 'attached'), port: plan.port });
   const asset = 'fixture-shop', domain = 'shop.example.test', origin = 'https://' + domain;
   const webhookId = '123456789012345678', webhook = 'https://discord.com/api/webhooks/' + webhookId + '/' + randomUUID();
+  const alertsId = 'T0FIXTURE/B0FIXTURE', alerts = 'https://hooks.slack.com/services/' + alertsId + '/' + 'x'.repeat(24);
+  const westId = '223456789012345678', westWebhook = 'https://discord.com/api/webhooks/' + westId + '/' + randomUUID();
   let app, db;
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
@@ -35,40 +37,58 @@ test('approved sites and revenue notifications run once in their own workspace',
     for (const { workspaceId } of [east, west]) {
       db.cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,domain,display_name,status,list_position)
           VALUES(:'ws'::uuid,:'asset',:'domain','Example shop','live',1);
+        INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,list_position,is_os)
+          VALUES(:'ws'::uuid,'fixture-system','System','live',2,true);
         UPDATE noticeos.config_documents SET body=(body::jsonb || jsonb_build_object('schedules',:'settings'::jsonb,'discord_mediavine_revenue',true))::json
           WHERE workspace_id=:'ws'::uuid AND document_key='constants';
         UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{assets}',jsonb_build_object(:'asset','{}'::jsonb))::json
           WHERE workspace_id=:'ws'::uuid AND document_key='integrations';
         INSERT INTO noticeos.notification_events(workspace_id,notification_type,source_kind,source_ref,occurrence,payload,occurred_at,next_attempt_at)
           VALUES(:'ws'::uuid,'daily-mediavine-revenue','asset',:'asset','2026-11-16',
-          '{"amount_minor":2345,"month_minor":10000,"month_reported_days":13}',now()-interval '1 hour',now()-interval '1 hour'),
-          (:'ws'::uuid,'open-error','alert','12','open','{}',now(),now());`,
+          '{"amount_minor":2345,"month_minor":10000,"month_reported_days":13}',now()-interval '1 hour',now()-interval '1 hour');
+        INSERT INTO noticeos.flags(workspace_id,asset_id,fired_at,severity,kind,metric,message,rule_id)
+          VALUES(:'ws'::uuid,:'asset',now(),'error','anomaly','orders','No orders today','fixture-orders');
+        INSERT INTO noticeos.job_runs(workspace_id,job,started_at,finished_at,outcome,detail,recorded_at)
+          VALUES(:'ws'::uuid,'backup',now()-interval '10 minutes',now()-interval '9 minutes','failed',
+          'hosted:exhausted · backup-failure:taskHub:tasks_changed',now());`,
       { vars: { ws: workspaceId, asset, domain, settings: JSON.stringify(workspaceId === east.workspaceId ? schedules :
         { ...schedules, freshness: { enabled: false, cron: '* * * * *' } }) } });
-      const primary = 'https://example.com/general';
       const id = randomUUID();
-      const routing = { destinations: [{ id: 'default', label: 'General', format: 'slack', url: primary },
-        { id, label: 'Revenue', format: 'discord', url: webhook.replace('discord.com/', 'discord.com:443/') }],
+      // West saved East's alert channel. Its alerts must stay unsent.
+      const routing = { destinations: [{ id: 'default', label: 'Alerts', format: 'slack', url: alerts },
+        { id, label: 'Revenue', format: 'discord', url: (workspaceId === east.workspaceId ? webhook : westWebhook).replace('discord.com/', 'discord.com:443/') }],
         routes: { default: 'default', revenue: id } };
       db.cluster.run(sealedProviderSql(workspaceId, credentialsKey, 'discord', {
-        DISCORD_WEBHOOK_URL: primary, NOTIFICATION_WEBHOOKS: JSON.stringify(routing),
+        DISCORD_WEBHOOK_URL: alerts, NOTIFICATION_WEBHOOKS: JSON.stringify(routing),
       }));
+      db.cluster.run(sealedProviderSql(workspaceId, credentialsKey, 'stripe', { STRIPE_API_KEY: 'rk_test_fixture' }));
+      db.cluster.run(`UPDATE noticeos.integration_connections SET last_used_at=now(),last_error='The key was refused.'
+        WHERE workspace_id=:'ws'::uuid AND provider='stripe'`, { vars: { ws: workspaceId } });
     }
     const file = path.join(root, 'config.json');
     const config = { format: 'noticeos-customer-operating/1', database: { app: db.address, identity: db.identityDatabase, grant: db.grantConnectionString },
       identitySecret, credentialsKey, workspaces: [east, west].map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })),
       mailRecipients: [east.email, west.email], siteChecks: [{ workspaceId: east.workspaceId, asset, origins: [origin] }],
-      revenueNotices: [{ workspaceId: east.workspaceId, webhookId }] };
+      revenueNotices: [{ workspaceId: east.workspaceId, webhookId }, { workspaceId: east.workspaceId, webhookId: alertsId },
+        { workspaceId: west.workspaceId, webhookId: westId }] };
     const foreign = 'https://west.example.test';
     config.siteChecks.push({ workspaceId: west.workspaceId, asset, origins: [foreign] });
     const preflight = () => verifyComposeCustomerFollowups({ ...config, address: db.address, workspaces: [east] });
     await preflight();
-    const probes = [], destinations = [], messages = [];
+    const probes = [], destinations = [], messages = [], channel = [];
+    let refuseAlerts = true;
     const launch = async () => {
       writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
       app = await startAttachedCustomer(other, file, { build, startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => clock }),
         collectorTransport: async (url, options) => {
           destinations.push(url);
+          if (url === alerts) {
+            const { text } = JSON.parse(Buffer.from(options.body).toString());
+            if (refuseAlerts && text.includes('No orders today')) return new Response(null, { status: 503 });
+            channel.push(text);
+            return new Response('ok');
+          }
+          if (url === westWebhook) return new Response(null, { status: 204 });
           if (url === webhook) {
             messages.push(JSON.parse(Buffer.from(options.body).toString()));
             return new Response(null, { status: 204 });
@@ -93,26 +113,49 @@ test('approved sites and revenue notifications run once in their own workspace',
     assert.ok(probes.includes('/catalog.xml') && probes.includes('/products'));
     assert.ok(destinations.every(url => new URL(url).origin !== foreign));
     assert.equal(messages.length, 1);
-    assert.deepEqual(states().filter(row => row.state === 'sent').map(row => [row.workspace_id,row.notification_type]), [[east.workspaceId,'daily-mediavine-revenue']]);
-    assert.ok(states().filter(row => row.state !== 'sent').every(row => row.attempts === '0'));
+    const sent = workspaceId => states().filter(row => row.workspace_id === workspaceId && row.state === 'sent').map(row => row.notification_type);
+    assert.deepEqual(sent(east.workspaceId), ['daily-mediavine-revenue', 'source-failing']);
+    assert.deepEqual(sent(west.workspaceId), ['daily-mediavine-revenue']);
+    const unsent = workspaceId => states().filter(row => row.workspace_id === workspaceId && row.state === 'pending').map(row => [row.notification_type, row.attempts]);
+    assert.deepEqual(unsent(west.workspaceId), [['open-error', '0'], ['source-failing', '0']], 'West has no approved channel for its alerts');
+    assert.equal(channel.length, 1);
+    assert.match(channel[0], /stripe stopped working — The key was refused\./u);
+    const deliveries = Object.fromEntries(db.cluster.sql(`SELECT workspace_id,state,steps->'collect'->'output'->'fields' AS fields
+      FROM noticeos.hosted_job_occurrences WHERE lane='notifications'`).map(row => [row.workspace_id, row]));
+    for (const [workspace, reason] of [[east, 'Notification delivery failed'], [west, 'This server may not send to the selected webhook']]) {
+      assert.equal(deliveries[workspace.workspaceId].state, 'exhausted');
+      assert.ok(JSON.stringify(deliveries[workspace.workspaceId].fields).includes(reason), reason);
+    }
     for (const table of ['hygiene_checks','asset_icons','connection_daily_counts','connection_status_daily_counts']) {
       const rows = db.cluster.sql('SELECT DISTINCT workspace_id FROM noticeos.' + table);
       assert.deepEqual(rows.map(row => row.workspace_id), [east.workspaceId], table);
     }
     const first = [...probes];
     await app.close(); app = undefined; await launch();
-    assert.deepEqual(probes, first); assert.equal(messages.length, 1);
+    assert.deepEqual(probes, first); assert.equal(messages.length, 1); assert.equal(channel.length, 1);
     await app.close(); app = undefined;
+    // The refused alert is due again, and the hourly check has raised the failed backup.
+    refuseAlerts = false;
+    db.cluster.run(`UPDATE noticeos.notification_events SET next_attempt_at=now() WHERE state='pending'`);
+    clock += 60000; await launch();
+    assert.equal(channel.length, 3);
+    assert.ok(channel.some(text => text.includes('No orders today')));
+    assert.ok(channel.some(text => text.includes('Ntasks changed during every export attempt. No complete backup recorded')));
+    assert.ok(sent(west.workspaceId).every(type => type === 'daily-mediavine-revenue'));
+    await app.close(); app = undefined;
+    first.splice(0, first.length, ...probes);
     // An approved asset with a newly assigned domain and a different configured webhook cannot receive the earlier workspace's credentials or reports.
     db.cluster.run(`UPDATE noticeos.assets SET domain='moved.example.test' WHERE workspace_id=:'ws'::uuid AND asset_id=:'asset';
       INSERT INTO noticeos.notification_events(workspace_id,notification_type,source_kind,source_ref,occurrence,payload,occurred_at,next_attempt_at)
-      SELECT workspace_id,notification_type,source_kind,source_ref,'2026-11-17',payload,now(),now() FROM noticeos.notification_events WHERE state='sent';`,
+      SELECT workspace_id,notification_type,source_kind,source_ref,'2026-11-17',payload,now(),now() FROM noticeos.notification_events
+        WHERE state='sent' AND workspace_id=:'ws'::uuid AND notification_type='daily-mediavine-revenue';`,
       { vars: { ws: east.workspaceId, asset } });
     config.revenueNotices[0].webhookId = '987654321012345678';
     await assert.rejects(preflight(), /webhook/u);
     clock += 60000; await launch();
     assert.deepEqual(probes, first); assert.equal(messages.length, 1);
-    assert.equal(states().filter(row => row.state === 'sent').length, 1);
+    assert.equal(sent(east.workspaceId).filter(type => type === 'daily-mediavine-revenue').length, 1);
+    assert.equal(channel.length, 3, 'each alert is sent once');
     await app.close(); app = undefined;
     config.revenueNotices[0].webhookId = webhookId;
     db.cluster.run(`UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{discord_mediavine_revenue}','false')::json
@@ -124,7 +167,8 @@ test('approved sites and revenue notifications run once in their own workspace',
         WHERE workspace_id=:'ws'::uuid AND document_key='constants';
       UPDATE noticeos.assets SET status='retired' WHERE workspace_id=:'ws'::uuid AND NOT is_os;
       INSERT INTO noticeos.notification_events(workspace_id,notification_type,source_kind,source_ref,occurrence,payload,occurred_at,next_attempt_at)
-      SELECT workspace_id,notification_type,source_kind,source_ref,'2026-11-18',payload,now(),now() FROM noticeos.notification_events WHERE state='sent';`, { vars: { ws: east.workspaceId } });
+      SELECT workspace_id,notification_type,source_kind,source_ref,'2026-11-18',payload,now(),now() FROM noticeos.notification_events
+        WHERE state='sent' AND workspace_id=:'ws'::uuid AND notification_type='daily-mediavine-revenue';`, { vars: { ws: east.workspaceId } });
     clock += 60000; await launch();
     assert.equal(messages.length, 2, 'the pending workspace notification is delivered after its last site retires');
     assert.deepEqual(probes, first);

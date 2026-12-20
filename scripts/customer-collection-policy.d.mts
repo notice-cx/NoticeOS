@@ -13,6 +13,7 @@ export interface CustomerSiteCheck {
     asset: string;
     origins: string[];
 }
+/** One webhook a workspace's revenue notices and alerts may be sent to. */
 export interface CustomerRevenueNotices {
     workspaceId: string;
     webhookId: string;
@@ -52,7 +53,10 @@ export declare function selectedCustomerSite(policy: CustomerCollectionPolicy | 
 /** The reference reads distinguish a site's outage from a collector without internet access. */
 export declare const HEALTH_BEACONS: readonly ["https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204"];
 export declare function siteCheckAddress(url: URL, origins: readonly string[]): boolean;
-export declare function revenueWebhookId(url: URL): string | null;
+/** The public part of a Discord or Slack webhook address, which host settings can name without its secret. */
+export declare function messageWebhookId(url: URL): string | null;
+/** The webhooks this workspace's saved notification routes may use. */
+export declare function approvedWebhook(policy: CustomerCollectionPolicy | undefined, workspaceId: string): ((address: string) => boolean) | null;
 /** Host configuration authorizes the targets. A workspace's edited roster can
  * disable a target, but cannot redirect its existing bearer elsewhere. */
 export declare function customerCollectionPolicy(value: unknown): CustomerCollectionPolicy;

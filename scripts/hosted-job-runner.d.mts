@@ -27,6 +27,8 @@ export type HostedJobStep = {
     readonly run: (call: StepCall) => Promise<unknown>;
     /** This adapter's structured failure reports completed observation work. */
     readonly terminalReportedFailure?: true;
+    /** A bounded, secret-free reason for the job record, read after this step fails. */
+    readonly failureDetail?: () => string | null;
 });
 /** Projectors select fields safe for operator history; omit credentials and raw provider bodies. */
 export interface HostedDiagnosticPolicy {

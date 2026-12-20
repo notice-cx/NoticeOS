@@ -206,6 +206,15 @@ describe('backup alerts', () => {
     expect(discord.posts).toHaveLength(enabled ? 1 : 0);
     if (enabled) expect(discord.posts[0]?.content).toContain('Scheduled backup did not finish');
   });
+
+  it('infers no missed backup for a workspace the server has never backed up', async () => {
+    await writeJobRuns(env, { runs: [run(40, 'ran', 'unrelated')] }, NOW);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW, { onlyIfBackedUpBefore: true }));
+    expect(await open()).toHaveLength(0);
+    await writeJobRuns(env, { runs: [run(39, 'ran')] }, NOW);
+    await env.STORE.write(tx => checkBackupAlert(tx, NOW, { onlyIfBackedUpBefore: true }));
+    expect(await open()).toHaveLength(1);
+  });
 });
 
 describe('first daily revenue notifications', () => {

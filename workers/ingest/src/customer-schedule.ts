@@ -7,7 +7,7 @@ import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
 import { CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
   type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mjs';
-import { customerCollectionPolicy, isCustomerDataForSeoJob, revenueWebhookId, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
+import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
 import { readCollectorConfigs } from './config-store.js';
 import { ruleConfigFromConstants, runAssetZeroPulse, runFreshnessCheck } from './db.js';
@@ -20,8 +20,7 @@ import { googleAccessToken, googleAuthCacheKey, type GoogleAuth } from './google
 import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
 import { runNotifier } from './notifier.js';
-import { resolveCredential } from './credentials.js';
-import { destinationFor, webhookRouting } from '@noticeos/contract';
+import { checkBackupAlert } from './backup-alerts.js';
 import { runWatchWindows } from './watch-windows.js';
 import { laneDeclined, type LaneRegister } from './lane-mapping.js';
 import { runBingSignals } from './bing-signals.js';
@@ -42,6 +41,7 @@ interface ScheduleEnv extends IngestEnv {
 }
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const denied = () => new Response(null, { status: 403 });
+const MESSAGE_PASSES = 20;
 // Only admitted archive calls share these tokens. Reading the current credential first
 // changes the key on rotation, and missing, expired and rejected grants are never reused.
 const googleArchiveTokens = new Map<string, { accessToken: string; expiresAt: number }>();
@@ -185,25 +185,22 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         return Response.json(await runCustomerSiteCheck(env, policy, workspaceId, asset, job, fetchImpl));
       }
       if (job === 'notifications') {
-        const approved = policy?.revenueNotices?.find(notice => notice.workspaceId === workspaceId);
-        if (!approved) return denied();
-        const destination = async () => {
-          const current = await resolveCredential(env, 'discord', 'store-only');
-          const saved = webhookRouting(current.fields);
-          if (current.source !== 'store' || !saved) return null;
-          const destination = destinationFor(saved, 'revenue');
-          if (destination.format !== 'discord') return null;
-          const target = new URL(destination.url);
-          return revenueWebhookId(target) === approved.webhookId ? target.href : null;
-        };
-        if (!await destination()) return denied();
-        const notice = await runNotifier(env, { revenueOnly: true, fetchImpl: async (input, init) => {
-          const request = new Request(input, init);
-          if (request.url !== await destination()) throw new Error('Revenue notification destination is unavailable.');
-          return fetchImpl(request);
-        } });
-        const failed = notice.skipped === 'delivery-failed' || notice.skipped === 'store-unavailable';
-        return Response.json(notice, { status: failed ? 503 : 200 });
+        const approves = approvedWebhook(policy, workspaceId);
+        if (!approves) return denied();
+        const total = { found: 0, sent: 0 };
+        let failure: string | null = null;
+        // Each pass claims one batch of one kind. A batch that fails or has no approved
+        // channel is due again later, so the passes after it reach the other kinds.
+        for (let pass = 0; pass < MESSAGE_PASSES; pass++) {
+          signal?.throwIfAborted();
+          const notice = await runNotifier(env, { approves, fetchImpl, recover: pass === 0 });
+          total.found += notice.found;
+          total.sent += notice.sent;
+          if (notice.skipped === 'nothing-to-say') break;
+          failure ??= notice.skipped;
+          if (notice.skipped === 'no-credential' || notice.skipped === 'store-unavailable') break;
+        }
+        return Response.json({ ...total, skipped: failure ?? (total.sent === 0 ? 'nothing-to-say' : null) });
       }
       if (job === 'watch-windows') {
         const result = await runWatchWindows(env, time);
@@ -222,6 +219,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       const constants = documents['config/constants.json'];
       if (job === 'freshness') {
         await runFreshnessCheck(env);
+        await store.write(tx => checkBackupAlert(tx, Date.now(), { onlyIfBackedUpBefore: true }));
         await checkSearchTraffic(env, ruleConfigFromConstants(constants));
         if (policy) return Response.json({ outcome: 'ran', history: await recordCustomerHealthHistory(env, Date.now()) });
         return Response.json({ outcome: 'ran' });

@@ -25,9 +25,13 @@ export interface NotifierResult {
   found: number;
   fresh: number;
   sent: number;
-  skipped: null | 'nothing-to-say' | 'no-credential' | 'store-unavailable' | 'delivery-failed' | 'paused';
+  skipped: null | 'nothing-to-say' | 'no-credential' | 'not-approved' | 'store-unavailable' | 'delivery-failed' | 'paused';
 }
-export interface NotifierOptions { nowMs?: number; fetchImpl?: typeof fetch; recover?: boolean; revenueOnly?: boolean }
+export interface NotifierOptions {
+  nowMs?: number; fetchImpl?: typeof fetch; recover?: boolean;
+  /** Use only the workspace's own connection, and leave messages routed to any other address unsent. */
+  approves?: (address: string) => boolean;
+}
 
 // The same eligibility predicate cancels stale intent and chooses what to send.
 // A later successful call closes a connection episode even if it failed again.
@@ -43,15 +47,14 @@ const ELIGIBLE = `(q.notification_type = 'open-error' AND EXISTS (
 const NOTIFICATION_EVENTS = `channel = '${NOTIFICATION_CHANNEL}'
   AND notification_type IN ('open-error', 'source-failing', '${DAILY_REVENUE}')`;
 
-async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: boolean): Promise<Candidate[]> {
-  const events = revenueOnly ? `channel = '${NOTIFICATION_CHANNEL}' AND notification_type = '${DAILY_REVENUE}'` : NOTIFICATION_EVENTS;
+async function claim(env: IngestEnv, now: string, lease: string): Promise<Candidate[]> {
   const cutoff = new Date(Date.parse(now) - NOTIFY_WINDOW_HOURS * 3_600_000).toISOString();
   return env.STORE.write(async tx => {
     // Two consumers must not divide the rows of one response between messages.
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`noticeos.discord-claim:${tx.workspaceId}`]);
     await tx.execute(`UPDATE noticeos.notification_events q SET state = 'cancelled', finished_at = $1::timestamptz,
       lease_id = NULL, lease_until = NULL WHERE q.state = 'pending'
-        AND ${events}
+        AND ${NOTIFICATION_EVENTS}
         AND (q.lease_until IS NULL OR q.lease_until <= $1::timestamptz)
         AND (NOT (${ELIGIBLE}) OR (q.occurred_at < $2::timestamptz AND NOT EXISTS (
           SELECT 1 FROM noticeos.current_flags f WHERE q.notification_type = 'open-error'
@@ -66,7 +69,7 @@ async function claim(env: IngestEnv, now: string, lease: string, revenueOnly: bo
     }>(`WITH ready AS NOT MATERIALIZED (
       SELECT q.*, EXISTS (SELECT 1 FROM noticeos.current_flags f WHERE q.notification_type = 'open-error'
         AND f.flag_number::text = q.source_ref AND f.rule_id = 'backup-failed') AS backup
-      FROM noticeos.notification_events q WHERE state = 'pending' AND ${events}
+      FROM noticeos.notification_events q WHERE state = 'pending' AND ${NOTIFICATION_EVENTS}
         AND next_attempt_at <= $1::timestamptz AND (lease_until IS NULL OR lease_until <= $1::timestamptz)
     ), first AS (
       SELECT ready.payload ->> 'batch_id' AS batch_id, ready.notification_type AS kind, ready.backup
@@ -150,8 +153,8 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
   const lease = crypto.randomUUID();
   let candidates: Candidate[];
   try {
-    if (options.recover && !options.revenueOnly) await recoverIntents(env, now);
-    candidates = await claim(env, now, lease, options.revenueOnly === true);
+    if (options.recover) await recoverIntents(env, now);
+    candidates = await claim(env, now, lease);
     if (candidates.some(candidate => candidate.type === 'source-failing')) {
       const carded = new Set(integrationProviderCards().map(provider => provider.id));
       const summaries = await listCredentialSummaries(env);
@@ -172,7 +175,7 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
        attempts = attempts - CASE WHEN $3::boolean THEN 1 ELSE 0 END,
        next_attempt_at = $2::timestamptz WHERE lease_id = $1::uuid AND state = 'pending'`,
     [lease, new Date(nowMs + Date.now() - beganAt + delayMs).toISOString(), disconnected]));
-  const credential = await resolveCredential(env, NOTIFICATION_PROVIDER, options.revenueOnly ? 'store-only' : 'legacy-fallback');
+  const credential = await resolveCredential(env, NOTIFICATION_PROVIDER, options.approves ? 'store-only' : 'legacy-fallback');
   // Each claim has one notification type. An unavailable route must never
   // redirect a pending message to a different audience.
   const first = candidates[0]!;
@@ -185,6 +188,10 @@ export async function runNotifier(env: IngestEnv, options: NotifierOptions = {})
     return { found: count, fresh: count, sent: 0, skipped: missing ? 'no-credential' : 'delivery-failed' };
   }
   const webhook = destinationFor(saved, route);
+  if (options.approves && !options.approves(webhook.url)) {
+    await retry(60_000, true);
+    return { found: count, fresh: count, sent: 0, skipped: 'not-approved' };
+  }
   const health = await tryHealthConnection(env, 'discord', credential);
   // A failed read of the forecast and other sources still permits delivery of the saved daily figures.
   const reports = candidates.flatMap(candidate => candidate.type === DAILY_REVENUE
