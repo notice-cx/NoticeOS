@@ -8,7 +8,7 @@
 // names none leaves the answer to its network rules.
 
 import { approvedWebhook, customerCollectionPolicy, type CustomerConnections } from '../../../scripts/customer-collection-policy.mjs';
-import { workspaceProfile } from '../../../scripts/workspace-entry.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 
 declare global {
   interface IngestEnv {
