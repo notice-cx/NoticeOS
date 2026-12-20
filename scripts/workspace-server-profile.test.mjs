@@ -122,7 +122,7 @@ test('pinned plugin conversion keeps the reserved binding across local sources a
   // callback again, when a local secret file changes. A dependency upgrade
   // must review this compatibility pin.
   assert.equal(JSON.parse(readFileSync(new URL('../apps/tower/node_modules/@cloudflare/vite-plugin/package.json', import.meta.url), 'utf8')).version, '1.67.0');
-  assert.equal(JSON.parse(readFileSync(towerRequire.resolve('wrangler/package.json'), 'utf8')).version, '4.158.0');
+  assert.equal(JSON.parse(readFileSync(towerRequire.resolve('wrangler/package.json'), 'utf8')).version, '4.173.1');
   const root = mkdtempSync(path.join(os.tmpdir(), 'noticeos-profile-'));
   const keys = ['CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV', 'CLOUDFLARE_INCLUDE_PROCESS_ENV', 'CLOUDFLARE_ENV', selector];
   const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
