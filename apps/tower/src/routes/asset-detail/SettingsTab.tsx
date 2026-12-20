@@ -357,7 +357,7 @@ function OwningEntity({ asset }: { asset: AssetInfo }) {
 }
 
 function LifecycleCard({ asset }: { asset: AssetInfo }) {
-  const demoReadonly = useDemoReadonly();
+  const { writable } = useConfigWritable();
   const moveStage = useAssetLifecycle(asset.id);
   const [saving, setSaving] = useState(false);
   const stored = asset.storedStatus ?? asset.status;
@@ -366,8 +366,9 @@ function LifecycleCard({ asset }: { asset: AssetInfo }) {
       <KnobRow label="Stage" value={STATUS_LABEL[asset.status]} />
       <p className="text-sm text-muted-foreground">Determined from collected data. Live after the first collection.</p>
       {asset.status === "pre-launch" ? (
-        <Button type="button" variant="outline" size="sm" disabled={saving || demoReadonly}
+        <Button type="button" variant="outline" size="sm" disabled={saving || !writable}
           onClick={() => {
+            if (!writable) return;
             setSaving(true);
             void moveStage(stored, "onboarding", "Begin monitoring").finally(() => setSaving(false));
           }}>

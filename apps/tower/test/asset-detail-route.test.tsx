@@ -4800,6 +4800,19 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
 
 describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   /** The PATCH the store lane makes, or undefined when nothing was written. */
+  /** `stubFetch`, except that the save-availability read says yes: a stage
+   * move is a settings save, offered only to someone who may save. */
+  function stubSaving(body: unknown): ReturnType<typeof stubFetch> {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = String(input) === "/api/config" && (init?.method ?? "GET") === "GET"
+        ? { writable: true, reason: null, sources: {} }
+        : body;
+      return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
   function patchBody(fetchMock: ReturnType<typeof stubFetch>) {
     const call = fetchMock.mock.calls.find(
       ([, init]) => (init as RequestInit | undefined)?.method === "PATCH",
@@ -4813,7 +4826,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   }
 
   it("shows lifecycle as derived and offers no stage assignment", async () => {
-    const fetchMock = stubFetch(200, payload());
+    const fetchMock = stubSaving(payload());
     const { findByText, queryByLabelText } = renderRoute("meadow.example", "", "settings");
     await findByText("Determined from collected data. Live after the first collection.");
     expect(queryByLabelText("Change lifecycle stage")).toBeNull();
@@ -4823,7 +4836,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   it("uses the stored control for archive guards when the derived stage differs", async () => {
     const data = payload();
     data.asset = { ...data.asset, status: "live", storedStatus: "baselining" };
-    const fetchMock = stubFetch(200, data);
+    const fetchMock = stubSaving(data);
     const { findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
     fireEvent.click(await findByRole("button", { name: "Archive product…" }));
     fireEvent.click(getByRole("button", { name: "Archive product" }));
@@ -4833,14 +4846,14 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   it("lets the operator release a pre-launch hold without selecting a progress stage", async () => {
     const data = payload();
     data.asset = { ...data.asset, status: "pre-launch", storedStatus: "pre-launch" };
-    const fetchMock = stubFetch(200, data);
+    const fetchMock = stubSaving(data);
     const { findByRole } = renderRoute("meadow.example", "", "settings");
     fireEvent.click(await findByRole("button", { name: "Begin monitoring" }));
     await waitFor(() => expect(patchBody(fetchMock)?.body).toEqual({ column: "status", value: "onboarding", expect: "pre-launch" }));
   });
 
   it("names what archiving stops before it writes anything", async () => {
-    const fetchMock = stubFetch(200, payload());
+    const fetchMock = stubSaving(payload());
     const { container, findByRole, getByRole } = renderRoute(
       "meadow.example",
       "",
@@ -4867,7 +4880,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   it("offers Restore instead of Archive on an asset that is already retired", async () => {
     const data = payload();
     data.asset = { ...data.asset, status: "retired" };
-    const fetchMock = stubFetch(200, data);
+    const fetchMock = stubSaving(data);
     const { findByRole, queryByRole } = renderRoute("meadow.example", "", "settings");
 
     const restore = await findByRole("button", { name: "Restore" });
@@ -4908,7 +4921,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   }
 
   it("records the stage an archive moved the asset out of", async () => {
-    const fetchMock = stubFetch(200, payload());
+    const fetchMock = stubSaving(payload());
     const { container, findByRole, getByRole } = renderRoute(
       "meadow.example",
       "",
@@ -4928,7 +4941,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   });
 
   it("restores monitoring without assigning the old progress stage", async () => {
-    const fetchMock = stubFetch(200, archivedFrom("baselining"));
+    const fetchMock = stubSaving(archivedFrom("baselining"));
     const { container, findByRole, queryByRole } = renderRoute(
       "meadow.example",
       "",
@@ -4961,7 +4974,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
       ],
       olderCount: 0,
     };
-    stubFetch(200, data);
+    stubSaving(data);
     const { findByRole } = renderRoute("meadow.example", "", "settings");
 
     await findByRole("button", { name: "Restore" });
@@ -4970,7 +4983,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   it("restores without a stage picker when no archive history is available", async () => {
     const data = payload();
     data.asset = { ...data.asset, status: "retired" };
-    const fetchMock = stubFetch(200, data);
+    const fetchMock = stubSaving(data);
     const { container, findByRole } = renderRoute("meadow.example", "", "settings");
     const restore = await findByRole("button", { name: "Restore" });
     expect(container.querySelector("[data-restore-stage]")).toBeNull();
@@ -4979,7 +4992,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
   });
 
   it("preserves the explicit pre-launch hold on restore", async () => {
-    const fetchMock = stubFetch(200, archivedFrom("pre-launch"));
+    const fetchMock = stubSaving(archivedFrom("pre-launch"));
     const { findByRole } = renderRoute("meadow.example", "", "settings");
     fireEvent.click(await findByRole("button", { name: "Restore" }));
     await waitFor(() => expect(patchBody(fetchMock)?.body).toEqual({ column: "status", value: "pre-launch", expect: "retired" }));
@@ -4992,7 +5005,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
       items: [{ id: 60, at: "2026-07-02T09:00:00.000Z", kind: "config", ref: "flags@41", note: "raise alpha" }],
       olderCount: 0,
     };
-    stubFetch(200, data);
+    stubSaving(data);
     const { container, findByRole } = renderRoute("meadow.example", "", "settings");
 
     await findByRole("button", { name: "Restore" });

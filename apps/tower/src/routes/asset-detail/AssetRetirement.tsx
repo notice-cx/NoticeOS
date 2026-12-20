@@ -1,4 +1,3 @@
-import { useDemoReadonly } from '@/lib/browser-context';
 import { Archive, ArchiveRestore, Bell, Check, Database, Eraser, LayoutGrid, ListX, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -217,13 +216,12 @@ export function ArchiveCard({
   settingsRestore?: AssetSettingsChange;
   trackedTerms?: number;
 }) {
-  const demoReadonly = useDemoReadonly();
-  const { writable: settingsWritable } = useConfigWritable();
+  // A stage move is a settings save too: whoever cannot save settings (a
+  // view-only member, a backup preview, the demo) cannot archive or restore.
+  const { writable } = useConfigWritable();
   const moveStage = useAssetLifecycle(asset.id);
   const { restore } = useAssetRemoval(asset.id);
   const removed = asset.removed === true && settingsRestore !== undefined;
-  // Restoring a removed asset writes settings, which more can refuse.
-  const writable = removed ? settingsWritable : !demoReadonly;
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const retired = asset.status === "retired";

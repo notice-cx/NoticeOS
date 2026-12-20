@@ -12,10 +12,10 @@ const journey = (id = 'calculate') => ({ id, label: 'Complete calculation', kind
   ] });
 const saved = (id = 'calculate') => ({ ...journey(id), version: 1 });
 function fixture(body = { assets: {} }) {
-  const state = { body: structuredClone(body), version: 7, reads: 0, applies: [], known: true,
+  const state = { body: structuredClone(body), version: 7, reads: 0, applies: [], known: true, removed: undefined,
     beforeApply: null, rejectApply: null };
   const management = createJourneyManagement({
-    async read() { state.reads++; return { known: state.known, document: { version: state.version, body: structuredClone(state.body) } }; },
+    async read() { state.reads++; return { known: state.known, removed: state.removed, document: { version: state.version, body: structuredClone(state.body) } }; },
     async apply(input) {
       state.applies.push(structuredClone(input));
       await state.beforeApply?.();
@@ -223,4 +223,23 @@ test('first-party exploration creates without GA4 conditions and source changes 
   assert.equal(restored.body.definition.version, 3);
   const delayed = await management.save(ASSET, input({ ...exploration, reportingLagDays: 3 }, restored.body.edit_token));
   assert.equal(delayed.body.definition.version, 4);
+});
+
+test('a removed asset reads as having no journeys and refuses every save, dry runs included', async () => {
+  // A journey left in the document stays unread: Remove deleted the entry it
+  // would sit in, and a save would put that entry back.
+  const { state, management } = fixture({ assets: { [ASSET]: { valueEvents: ['purchase'], journeys: [saved()] } } });
+  state.removed = true;
+  const read = await management.get(ASSET);
+  assert.equal(read.status, 200);
+  assert.deepEqual([read.body.journeys, read.body.eventNames], [[], []]);
+  for (const extra of [{}, { dry_run: true }]) {
+    const refused = await management.save(ASSET, input(journey('another'), null, extra));
+    assert.deepEqual([refused.status, refused.body.error], [409, 'asset_removed']);
+  }
+  assert.equal(state.applies.length, 0);
+  // An archived asset that keeps its settings saves as before.
+  state.removed = false;
+  assert.equal((await management.save(ASSET, input(journey('another')))).status, 200);
+  assert.equal(state.applies.length, 1);
 });

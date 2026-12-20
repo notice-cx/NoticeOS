@@ -8,6 +8,7 @@ import {
 } from "../worker/mcp-route";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { seedAssets } from "./invented-sites";
+import { addSites } from "./sites";
 import type { IntegrationsConfig } from "../shared/integrations";
 import type { DashboardConfig } from "../shared/dashboard";
 import { buildAssetDetailPayload } from "../worker/asset-detail-payload";
@@ -361,13 +362,40 @@ describe("the MCP surface — revenue by source and traffic by provider", () => 
     expect(meadow!.traffic.days).toBe(7);
   });
 
-  it("returns every property when no asset is named", async () => {
+  it("returns the properties list_properties lists when no asset is named", async () => {
     await seedMeadow();
-    const listed = (await tool("list_properties")).structuredContent.properties as unknown[];
+    const listed = (await tool("list_properties")).structuredContent.properties as { asset: string }[];
     const result = await tool("property_history", { months: 0 });
     const properties = result.structuredContent.properties as { asset: string; revenue: Record<string, unknown> }[];
-    expect(properties.length).toBeGreaterThanOrEqual(listed.length);
+    expect(properties.map((property) => property.asset).sort()).toEqual(listed.map((property) => property.asset).sort());
     expect(properties.every((property) => !("months" in property.revenue))).toBe(true);
+  });
+
+  it("leaves a removed asset out of the unnamed history and its journeys, and keeps an archived one", async () => {
+    await addSites(ctx, [
+      { id: "gone.example", displayName: "Gone", status: "retired" },
+      { id: "resting.example", displayName: "Resting", status: "retired" },
+    ]);
+    // Archived with its settings kept; the other has no settings entry.
+    const integrations = { ...INTEGRATIONS, assets: { ...INTEGRATIONS.assets, "resting.example": {} } };
+    const journey = { id: "plan", label: "Make a plan", goal: "A finished plan", kind: "funnel", status: "active", version: 1, steps: [
+      { id: "start", label: "Start", alternatives: [{ eventName: "plan_started" }] },
+      { id: "finish", label: "Finish", alternatives: [{ eventName: "plan_finished" }] }] };
+    const journeyDocument = { version: 2, body: { assets: { "gone.example": { journeys: [journey] }, "resting.example": { journeys: [journey] } } } };
+    const run = async (name: string, args: Record<string, unknown>) =>
+      ((await call("tools/call", { name, arguments: args }, { integrations, journeyDocument })).body.result as {
+        structuredContent: Record<string, unknown> });
+
+    const unnamed = (await run("property_history", { months: 0 })).structuredContent.properties as { asset: string }[];
+    expect(unnamed.map((property) => property.asset)).toContain("resting.example");
+    expect(unnamed.map((property) => property.asset)).not.toContain("gone.example");
+    // Named, a removed asset's kept history still answers.
+    const named = (await run("property_history", { asset: "gone.example", months: 0 })).structuredContent.properties as { asset: string }[];
+    expect(named.map((property) => property.asset)).toEqual(["gone.example"]);
+
+    expect((await run("get_journeys", { asset: "gone.example" })).structuredContent).toMatchObject({ asset: "gone.example", journeys: [] });
+    expect((await run("get_journeys", { asset: "resting.example" })).structuredContent)
+      .toMatchObject({ asset: "resting.example", journeys: [{ definition: journey }] });
   });
 
   it("refuses days, months or a property out of range as a correctable error", async () => {

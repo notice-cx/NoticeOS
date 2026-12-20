@@ -3,6 +3,19 @@ import { createJourneyManagement, type JourneyManagementSource } from "../../../
 import { configStoreRequest, readConfigSnapshot } from "../../../scripts/config-store-client.mjs";
 import { doorConfigStore, handleConfigRequest, type ConfigWriteLaneOptions } from "./config-write-lane";
 import { crossOrigin, isJson, laneMiddleware, type LaneRequest, type LaneReply } from "./lane";
+import { assetRemoved } from "../shared/asset-removal";
+
+const ASSET_LIST_FILE = "config/integrations.json";
+
+/** Whether `asset` is removed, out of its stored status and the saved asset
+ * list. As the Tower reads it (`config-source.ts`): only a saved document
+ * holding both `assets` and `catalog` is the asset list in force. */
+export function removedInSettings(status: unknown, asset: string, integrations: unknown): boolean {
+  if (typeof status !== "string" || integrations === null || typeof integrations !== "object") return false;
+  const { assets, catalog } = integrations as { assets?: unknown; catalog?: unknown };
+  if (assets === null || typeof assets !== "object" || Array.isArray(assets) || !Array.isArray(catalog)) return false;
+  return assetRemoved(status, asset, { assets: assets as Record<string, unknown> });
+}
 
 const ROUTE = /^\/api\/assets\/([A-Za-z0-9][A-Za-z0-9._-]{0,252})\/journeys(?:\/([A-Za-z][A-Za-z0-9_-]{0,59}))?$/u;
 
@@ -24,8 +37,10 @@ export function localJourneySource(config: ConfigWriteLaneOptions = {}): Journey
       if (state === null || typeof state !== "object" || typeof (state as { known?: unknown }).known !== "boolean") {
         throw new Error("Asset settings are unavailable.");
       }
+      const { known, columns } = state as { known: boolean; columns?: { status?: unknown } | null };
       const document = documents.get("config/value-events.json");
-      return { known: (state as { known: boolean }).known, document: document ? { version: document.version, body: document.body } : null };
+      return { known, document: document ? { version: document.version, body: document.body } : null,
+        removed: known && removedInSettings(columns?.status, asset, documents.get(ASSET_LIST_FILE)?.body) };
     },
     async apply(input) {
       return handleConfigRequest({ method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }, {
