@@ -186,6 +186,9 @@ Expected. Take a backup, run `pnpm os:migrate -- --apply`, then `pnpm os:update`
 **`os:update` prints that main changes the Postgres roles.**
 That is operator maintenance on the database, outside an app update. Follow the Postgres host guide on GitHub: https://github.com/notice-cx/NoticeOS/blob/main/db/postgres/host/README.md.
 
+**"Application update failed: … The previous image is healthy again."**
+The update was undone and nothing else changed. The message names the check that failed. When the new app did not become healthy, it also names the file that keeps that app's last log lines; the last `REFUSING` or error line there is the cause.
+
 **`os:update` stops because the source, declarations or image labels changed.**
 The stack changed between preparing and applying the plan. Run `pnpm os:status`, then prepare a new plan.
 

@@ -453,8 +453,9 @@ Preparation reads the selected stack's container/image metadata and Compose
 declarations, then takes main's image. CI publishes every `main` commit that
 passes CI as `ghcr.io/notice-cx/noticeos:<commit>`, for linux/amd64 and
 linux/arm64, with a build provenance attestation
-([`release-image.yml`](../../.github/workflows/release-image.yml)), once a new
-installation has started from it on each platform
+([`release-image.yml`](../../.github/workflows/release-image.yml)), once, on
+each platform, a new installation has started from it and an existing one has
+updated to it
 ([`ci-start-release-image.sh`](../../scripts/ci-start-release-image.sh)). Preparation
 pulls it and uses it only when its labels name this checkout's main commit,
 its schema and the hash of the public build inputs this checkout prepares for
@@ -499,11 +500,15 @@ The selected image is pinned through a private `stack-deploy/current.json`
 Compose override beside the selector. The command adds that override to the
 selector; it does not edit the installation's original Compose files or env
 file. Keep using this selector for later operations. Plans, journals and the
-previous image remain available for recovery. When the health check fails,
-the command restores the previous app image if identities and mounts still
-match. When the drift is unknown or recovery is interrupted, the command
-stops, writes an operator recovery journal and keeps the stack lock. Establish that the recorded update and its Docker commands
-have stopped before removing that lock under an approved recovery plan.
+previous image remain available for recovery. The app's health is what Docker
+reports; for an image without a health check, the command runs the app's own
+(`deploy/compose/health.mjs`) in its container. When the new app does not become
+healthy, the command restores the previous app image if identities and mounts
+still match. It prints the check that failed, and keeps the new app's last log
+lines in `stack-deploy/failed-app.log`, because recovery removes its container.
+When the drift is unknown or recovery is interrupted, the command stops, writes
+an operator recovery journal and keeps the stack lock. Establish that the
+recorded update and its Docker commands have stopped before removing that lock under an approved recovery plan.
 
 Go back to the recorded previous image with:
 

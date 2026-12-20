@@ -10,11 +10,17 @@ trap 'docker stop "$registry"' EXIT
 curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:5000/v2/
 for arch in amd64 arm64; do
   image="fixture:$arch"
-  docker build --platform "linux/$arch" --tag "$image" --label "org.opencontainers.image.revision=$COMMIT" -f - .github <<'EOF'
+  # The app's image has a health check; the codebase report's has none.
+  health='HEALTHCHECK --interval=10s --retries=3 CMD ["/fixture", "a b"]'
+  [[ $arch == amd64 ]] || health=
+  docker build --platform "linux/$arch" --tag "$image" --label "org.opencontainers.image.revision=$COMMIT" -f - .github <<EOF
 FROM scratch
 COPY workflows/ci.yml /fixture
+$health
 EOF
   bash scripts/ci-release-image.sh platform "$image" "$arch"
+  published=$(skopeo inspect --config --raw --tls-verify=false "docker://$REPOSITORY:$COMMIT-$arch" | jq -c .config.Healthcheck)
+  test "$published" = "$(docker image inspect --format '{{json .Config.Healthcheck}}' "$image")"
 done
 
 export GITHUB_OUTPUT="$RUNNER_TEMP/fixture-output"
