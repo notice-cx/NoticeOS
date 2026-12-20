@@ -2,7 +2,7 @@
 // recognizable countdown. System problems live in Needs attention rather than as
 // an aggregate header badge.
 
-import { fireEvent, render } from "./render";
+import { render } from "./render";
 import { describe, expect, it, vi } from "vitest";
 import type { CalendarUpcoming } from "@noticeos/contract";
 import { NO_READS } from "@shared/connection-status";
