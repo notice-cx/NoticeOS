@@ -279,8 +279,8 @@ async function seedReports(ctx: TestStore) {
     ruleId: "ingest-freshness",
   });
   // Nightly reports: root-os and meadow reported inside the cadence (live);
-  // northwind's last one is 3 days old (degraded); areas + ferns.example have never
-  // reported (needs-setup).
+  // northwind's last one is 3 days old (degraded); acorn + ferns.example have never
+  // reported, so none is expected of them (not-applicable).
   const report = (asset: string, date: string, receivedAt: string) => ({ asset, date, receivedAt, envelope: '{"metrics":{}}' });
   await storeReports(store, [
     report("root-os", "2026-07-05", new Date(NOW_MS - 2 * HOUR).toISOString()),

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "./render";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "./render";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetDetailPayload } from "@shared/asset-detail";
@@ -192,6 +192,38 @@ describe("Codebase tab checks from the asset's workflow", () => {
     const findings = container.querySelector<HTMLElement>("[data-codebase-findings]")!;
     expect(findings.querySelector("[data-codebase-vulnerable]")).toBeNull();
     expect(within(findings).getByText("Not measured · The workflow sent no package audit.")).toBeInTheDocument();
+  });
+});
+
+describe("Codebase tab test checks", () => {
+  async function testChecks(checks: { name: string }[] | undefined) {
+    const payload = everyTabPayload();
+    const report = codebaseReport("meadow.example", "2026-07-05", { code_lines: 900 });
+    if (checks) report.checks = checks;
+    payload.codebase = { history: [], latest: { date: "2026-07-05", revision: 1, receivedAt: "2026-07-05T03:13:00.000Z", report } };
+    const { container } = renderCodebase(payload);
+    return waitFor(() => {
+      const node = container.querySelector<HTMLElement>("[data-codebase-test-checks]");
+      expect(node).not.toBeNull();
+      return node!;
+    });
+  }
+
+  it("lists each check the site's workflow reported", async () => {
+    const section = await testChecks([{ name: "unit tests" }, { name: "browser journeys" }]);
+    expect(section.dataset.codebaseTestChecks).toBe("listed");
+    expect(within(section).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["unit tests", "browser journeys"]);
+  });
+
+  it("tells a reported empty list apart from a report that named no checks", async () => {
+    const none = await testChecks([]);
+    expect(none.dataset.codebaseTestChecks).toBe("none");
+    expect(none.textContent).toContain("None. The workflow that sends this report says it runs no test checks.");
+    cleanup();
+    const unknown = await testChecks(undefined);
+    expect(unknown.dataset.codebaseTestChecks).toBe("unknown");
+    expect(unknown.textContent).toContain("Not reported.");
+    expect(within(unknown).queryByRole("listitem")).toBeNull();
   });
 });
 

@@ -24,7 +24,7 @@ test('arguments: the asset id is required, folders stay inside the repository, t
   const parsed = parseArgs(['--asset', 'example.com', '--repo', '/repo', '--paths', 'apps/site, packages/ui/', '--ref', 'main']);
   assert.deepEqual(parsed, {
     asset: 'example.com', repo: '/repo', paths: ['apps/site', 'packages/ui'], ref: 'main', out: null, post: null,
-    sent: { measures: {}, unmeasured: {} },
+    sent: { measures: {}, unmeasured: {}, checks: null },
     asOf: null, settings: null,
   });
   assert.equal(parseArgs(['--asset', 'example.com']).repo, '/repo');
@@ -41,7 +41,7 @@ test('arguments: the asset id is required, folders stay inside the repository, t
 test('--measure carries the build, test and vulnerable-package results of the caller\'s own steps, validated', () => {
   const parsed = parseArgs(['--asset', 'example.com', '--measure', 'build_passed=success', '--measure', 'tests_passed=failure',
     '--measure', 'vulnerable_dependencies=3']);
-  assert.deepEqual(parsed.sent, { measures: { build_passed: 1, tests_passed: 0, vulnerable_dependencies: 3 }, unmeasured: {} });
+  assert.deepEqual(parsed.sent, { measures: { build_passed: 1, tests_passed: 0, vulnerable_dependencies: 3 }, unmeasured: {}, checks: null });
   for (const [text, value] of [['build_passed=true', 1], ['build_passed=1', 1], ['build_passed=PASSED', 1], ['tests_passed=false', 0],
     ['tests_passed=0', 0], ['vulnerable_dependencies=0', 0]]) {
     assert.equal(parseSentMeasure(text).value, value, text);
@@ -54,6 +54,26 @@ test('--measure carries the build, test and vulnerable-package results of the ca
   }
   assert.throws(() => parseArgs(['--asset', 'example.com', '--measure', 'build_passed=success', '--measure', 'build_passed=failure']), /twice/u);
   assert.throws(() => parseArgs(['--asset', 'example.com', '--measure']), /needs a value/u);
+});
+
+test('--check lists the test checks the caller\'s CI runs; none listed is unknown, --no-checks is a confirmed none', () => {
+  const listed = parseArgs(['--asset', 'example.com', '--check', ' unit tests ', '--measure', 'tests_passed=success', '--check', 'browser journeys']);
+  assert.deepEqual(listed.sent.checks, ['unit tests', 'browser journeys']);
+  assert.deepEqual(buildEnvelope(envelopeInput({ checks: listed.sent.checks })).checks, [{ name: 'unit tests' }, { name: 'browser journeys' }]);
+  assert.equal(parseArgs(['--asset', 'example.com']).sent.checks, null);
+  assert.equal('checks' in buildEnvelope(envelopeInput()), false);
+  const none = parseArgs(['--no-checks', '--asset', 'example.com']);
+  assert.deepEqual(none.sent.checks, []);
+  assert.deepEqual(buildEnvelope(envelopeInput({ checks: none.sent.checks })).checks, []);
+  assert.throws(() => parseArgs(['--asset', 'example.com', '--check', 'lint', '--no-checks']), /not both/u);
+  assert.throws(() => parseArgs(['--asset', 'example.com', '--no-checks', '--no-checks']), /Usage/u);
+  assert.throws(() => parseArgs(['--asset', 'example.com', '--check', 'Lint', '--check', 'lint']), /twice/u);
+  assert.throws(() => parseArgs(['--asset', 'example.com', '--check']), /needs a value/u);
+  for (const bad of ['', '   ', 'unit\ntests', 'x'.repeat(LIMITS.checkChars + 1)]) {
+    assert.throws(() => parseArgs(['--asset', 'example.com', '--check', bad]), /--check takes/u, JSON.stringify(bad));
+  }
+  const many = Array.from({ length: LIMITS.checks + 1 }, (_, i) => ['--check', `check ${i}`]).flat();
+  assert.throws(() => parseArgs(['--asset', 'example.com', ...many]), /more than 30/u);
 });
 
 test('a measure the caller did not send stays absent with its reason; a sent one joins the measures', () => {
