@@ -447,7 +447,9 @@ Preparation reads the selected stack's container/image metadata and Compose
 declarations, then takes main's image. CI publishes every `main` commit that
 passes CI as `ghcr.io/notice-cx/noticeos:<commit>`, for linux/amd64 and
 linux/arm64, with a build provenance attestation
-([`release-image.yml`](../../.github/workflows/release-image.yml)). Preparation
+([`release-image.yml`](../../.github/workflows/release-image.yml)), once a new
+installation has started from it on each platform
+([`ci-start-release-image.sh`](../../scripts/ci-start-release-image.sh)). Preparation
 pulls it and uses it only when its labels name this checkout's main commit,
 its schema and the hash of the public build inputs this checkout prepares for
 that commit: the image was built from exactly this source. On a mismatch it

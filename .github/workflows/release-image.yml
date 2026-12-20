@@ -6,7 +6,9 @@ name: Release image
 # only when its labels match the commit, schema and public build inputs the
 # checkout prepares for the same commit (scripts/stack-deploy.mjs). The
 # image's name is RELEASE_REPOSITORY in scripts/published-image.mjs. Each platform is built on
-# its own native runner with the same command an installation builds with.
+# its own native runner with the same command an installation builds with, and
+# published only after a new installation has started from it there
+# (scripts/ci-start-release-image.sh).
 
 on:
   workflow_run:
@@ -51,6 +53,10 @@ jobs:
       - id: repository
         run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mjs'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
       - run: node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform ${{ matrix.platform }} --source-url "https://github.com/${{ github.repository }}"
+      # An image that cannot start stops here, before anything is pushed. The
+      # publish job needs both platforms, so neither tag an installation pulls moves.
+      - run: bash scripts/ci-start-release-image.sh "noticeos-local:$COMMIT"
+        timeout-minutes: 15
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
