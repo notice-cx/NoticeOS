@@ -9,6 +9,7 @@ import { useGa4Realtime } from '@/hooks/useGa4Realtime';
 import { useConfigWritable } from '@/hooks/useConfigWritable';
 import { FileTaskButton } from '@/components/TaskComposer';
 import { FlagActions } from '@/components/FlagActions';
+import { BrowserRuntimeProvider, type BrowserContextValue } from '@/lib/browser-context';
 
 const clock = vi.hoisted(() => ({ now: Date.parse('2026-09-16T12:00:00.000Z') }));
 vi.mock('@/hooks/useNow', () => ({ useNow: () => clock.now }));
@@ -36,6 +37,20 @@ describe('the synthetic viewer screen state', () => {
     expect(screen.getByText('Generated 5m ago')).toHaveAttribute('title', '2026-09-16T11:55:00.000Z');
     clock.now += 60 * 60 * 1000; view.rerender(<DemoViewerStatus />);
     expect(screen.getByText('Generated 1h ago')).toHaveAttribute('title', '2026-09-16T11:55:00.000Z');
+  });
+  it('leads a hosted visitor from the sample to sign-in, and a demo-only preview nowhere', () => {
+    const value = { runtime: { owner: { mode: 'demo' } }, workspaceLabel: null, resetSample: vi.fn() } as unknown as BrowserContextValue;
+    const demo = <BrowserRuntimeProvider value={value}><DemoViewerStatus /></BrowserRuntimeProvider>;
+    const hosted = render(demo);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/');
+    hosted.unmount();
+    const preview = document.head.appendChild(document.createElement('meta'));
+    preview.name = 'notice-preview';
+    try {
+      render(demo);
+      expect(screen.getByRole('button', { name: 'Reset demo' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+    } finally { preview.remove(); }
   });
   it('two independent visitors never request providers or external favicons and start read-only', async () => {
     vi.stubGlobal('__DEMO_VIEWER__', descriptor());

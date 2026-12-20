@@ -106,6 +106,8 @@ backup destination for another set that includes the added archive bytes.
 Preparation checks capacity on the archive volume before writing and
 processes a bounded batch at a time. If interrupted, rerun the same command
 to resume. Wait for `complete: true` for the selected workspace before switching.
+The standalone app keeps collecting afterwards. If it saved more reports, the
+plan shows `complete: false` again; the same command then copies only those.
 
 The command verifies the historical objects against their recorded report
 identities and copies the compressed bytes into the workspace's own prefix
@@ -344,7 +346,7 @@ RETURNING service_id, workspace_id, expires_at;
 
 Preflight checks that the selected webhook matches the saved Discord connection and that the automatic task grant is active. These two checks run against the local database. The search review job checks the published version against the collected reports before it creates a task. Outcome updates use saved measurements. The separate service grant and the selected Ntasks project's write access must both be active. To stop automatic filings, pause **Search review tasks** and **Outcome task updates** in the schedule editor, or revoke the dedicated service grant. Manual task editing uses the existing Tower connection.
 
-With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. `noticeos backup` runs a manual backup alongside the nightly schedule. Other standalone manual jobs remain in the standalone profile. See the [backup and restore procedure](backup.README.md).
+With a configured backup worker, the preflight checks the private backup request channel and verifies access to the saved Ntasks workspace's backup route. In **Integrations → Ntasks**, connect the project-scoped **Service credential**, the **Ntasks workspace ID**, and a separate **Backup credential** with only backup access. The readiness check requires the customer schedule, compiled Tower and ingest Workers, and a ready backup worker. If Ntasks or the backup worker does not answer while the app starts, the app repeats the check until both do. `noticeos backup` runs a manual backup alongside the nightly schedule. Other standalone manual jobs remain in the standalone profile. See the [backup and restore procedure](backup.README.md).
 
 Run the isolated full-image test with a prepared local proof image tagged `noticeos-local:compose-proof-<id>`.
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,8 @@ import { STACK_SOURCES } from './installation-layout.mjs';
 const OLD = `sha256:${'a'.repeat(64)}`;
 const NEW = `sha256:${'b'.repeat(64)}`;
 const SCHEMA = 'c'.repeat(64);
+const HBA = 'db/postgres/host/pg_hba.conf';
+const CUSTOMER_RULE = '\n# NoticeOS customer roles\nhost    noticeos  noticeos_platform,noticeos_identity,noticeos_service_grant  samenet  scram-sha-256\n';
 const quiet = { write() {} };
 
 test('the image line is the only line a move rewrites', () => {
@@ -55,6 +57,8 @@ function installation(t, { app = OLD, images = {}, drift = false, roles = 'roles
   // With taskServerLeaves the installation's own definition runs the task server and the image's does not.
   for (const file of ['stack.yaml', 'backup.compose.yaml']) writeFileSync(path.join(stack, 'deploy/compose', file), `services: {}\n${taskServerLeaves ? '# dolt\n' : ''}`);
   writeFileSync(path.join(stack, 'db/postgres/roles.sql'), roles);
+  mkdirSync(path.join(stack, 'db/postgres/host'));
+  writeFileSync(path.join(stack, HBA), 'local all postgres trust\n');
   writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="noticeos"\nNOTICEOS_APP_IMAGE="${app}"\n`);
   const selectorFile = path.join(dir, 'stack.json');
   writeFileSync(selectorFile, JSON.stringify({ project: 'noticeos', files: [path.join(stack, 'deploy/compose/stack.yaml'), path.join(stack, 'deploy/compose/backup.compose.yaml')],
@@ -108,6 +112,7 @@ function installation(t, { app = OLD, images = {}, drift = false, roles = 'roles
     writeFileSync(path.join(root, file), file.endsWith('.yaml') ? 'services: {}\n' : '');
   }
   writeFileSync(path.join(root, 'db/postgres/roles.sql'), 'roles v1');
+  writeFileSync(path.join(root, HBA), 'local all postgres trust\n');
   const env = { PATH: process.env.PATH, NOTICEOS_CLI_IMAGE: 'ghcr.io/example/noticeos:main', NOTICEOS_DIR: dir };
   return { dir, root, selectorFile, run, calls, env, state };
 }
@@ -169,4 +174,42 @@ test('an update past the task server recreates the app first, then stops the tas
   const earlierAppUp = at((args) => args.includes('up') && args.at(-1) === 'noticeos', updated);
   assert.ok(taskServerUp >= 0 && earlierAppUp > taskServerUp, 'the task server runs before the earlier app starts');
   assert.deepEqual(own.state, { image: OLD, taskServer: 'running' });
+});
+
+test('the rule that lets sign-in reach the database survives an update, a failed update and a rollback, in the file Postgres holds', async (t) => {
+  const published = (id) => ({ images: { 'ghcr.io/example/noticeos:main': { id, revision: 'f'.repeat(40), schema: SCHEMA } } });
+  const template = 'local all postgres trust\n';
+  const at = (own, folder = 'stack') => path.join(own.dir, folder, HBA);
+  const own = installation(t, { taskServerLeaves: true, ...published(NEW) });
+  writeFileSync(at(own), template + CUSTOMER_RULE);
+  const held = statSync(at(own)).ino;
+  const keeps = (when) => {
+    assert.equal(readFileSync(at(own), 'utf8'), template + CUSTOMER_RULE, when);
+    assert.equal(statSync(at(own)).ino, held, `${when}: Postgres still holds the installed file`);
+  };
+
+  const failing = async (command, args, options) => args.includes('up') && args.at(-1) === 'noticeos' && readFileSync(args[args.indexOf('--env-file') + 1], 'utf8').includes(NEW)
+    ? { code: 1, stdout: '' } : await own.run(command, args, options);
+  await assert.rejects(move(own, { confirm: 'update' }, { run: failing }), /Starting noticeos failed/u);
+  keeps('after a failed update');
+
+  assert.equal(await move(own, { confirm: 'update' }), 0);
+  keeps('after an update');
+  // Roles prepared only after the update are missing from the earlier version's copy.
+  writeFileSync(at(own, 'stack.previous'), template);
+  assert.equal(await move(own, { rollback: true, confirm: 'rollback' }), 0);
+  keeps('after a rollback');
+
+  // A version with other database rules brings them, and the customer rule stays.
+  const changed = installation(t, { taskServerLeaves: true, ...published(NEW) });
+  writeFileSync(at(changed), template + CUSTOMER_RULE);
+  writeFileSync(path.join(changed.root, HBA), 'local all postgres peer\n');
+  assert.equal(await move(changed, { confirm: 'update' }), 0);
+  assert.equal(readFileSync(at(changed), 'utf8'), `local all postgres peer\n${CUSTOMER_RULE}`);
+  assert.equal(readFileSync(at(changed, 'stack.previous'), 'utf8'), template + CUSTOMER_RULE);
+
+  // Without customer roles an update adds no rule.
+  const standalone = installation(t, { taskServerLeaves: true, ...published(NEW) });
+  assert.equal(await move(standalone, { confirm: 'update' }), 0);
+  assert.equal(readFileSync(at(standalone), 'utf8'), template);
 });

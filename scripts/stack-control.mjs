@@ -171,6 +171,9 @@ export function actionArgs(action, args) {
 
 const SETUP_ENV = Object.freeze({ NOTICEOS_CUSTOMER_GOOGLE_SETUP: '1', NOTICEOS_TOWER_BIND: '127.0.0.1' });
 const NORMAL_ENV = Object.freeze({ NOTICEOS_CUSTOMER_GOOGLE_SETUP: '0' });
+// Starts the containers that exist and waits for their health. `start --wait`
+// would need a newer Compose than the one the app's image carries.
+const START_EXISTING = ['up', '--detach', '--no-deps', '--no-recreate', '--no-build', '--pull', 'never', '--wait', '--wait-timeout', '90'];
 const APP_REPLACE = ['up', '--detach', '--no-deps', '--no-build', '--pull', 'never', '--force-recreate', '--wait', '--wait-timeout', '90', 'noticeos'];
 
 function googleSetupRecovery(selectorFile) {
@@ -297,7 +300,7 @@ async function customerGoogleSetup(action, { original, inventory, call, docker, 
     if (app && await inspect(app.id) === normal) {
       if (app.health === 'healthy') return;
       if (app.state === 'running') await call(['restart', '--no-deps', 'noticeos'], 'Restarting the usual Tower', 130000, NORMAL_ENV);
-      await call(['start', '--wait', '--wait-timeout', '90', 'noticeos'], 'Starting the usual Tower', 130000, NORMAL_ENV);
+      await call([...START_EXISTING, 'noticeos'], 'Starting the usual Tower', 130000, NORMAL_ENV);
       await verifyHealthy(normal);
       return;
     }
@@ -419,7 +422,7 @@ export async function stackControl(action, input, { run = runCommand, out = proc
     return;
   }
   const backup = original.has('backup') ? ['backup'] : [];
-  const wait = services => ['start','--wait','--wait-timeout','90',...services];
+  const wait = services => [...START_EXISTING, ...services];
   const one = own.service ?? null;
   if (one === 'backup' && !backup.length) refuse('This installation runs no backup worker.');
   // Postgres restarts with the app and backup worker stopped, as in the whole
@@ -434,9 +437,10 @@ export async function stackControl(action, input, { run = runCommand, out = proc
     const current = await inventory();
     if (current.size !== original.size || [...original].some(([service, row]) => current.get(service)?.id !== row.id)) refuse('Stack containers changed; no next step ran.');
     const names = step.filter(word => SERVICES.includes(word));
-    out.write(`${step[0]} ${names.join(', ')}\n`);
+    const verb = step[0] === 'up' ? 'start' : step[0];
+    out.write(`${verb} ${names.join(', ')}\n`);
     try {
-      await call(step, `Stack ${step[0]}`, 130000);
+      await call(step, `Stack ${verb}`, 130000);
     } catch (error) {
       if (!step.includes('--wait')) throw error;
       refuse(await notHealthy(names, inventory, () => database(selector, { root, run, env })));

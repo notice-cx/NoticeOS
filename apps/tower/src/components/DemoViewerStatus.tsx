@@ -34,6 +34,8 @@ export function DemoViewerStatus({ className, viewer = demoViewer(), nowMs }: {
 function SampleStatus({ className, reset }: { className?: string; reset: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const Tour = useContext(SampleTour);
+  // A demo-only preview has no sign-in to lead to.
+  const signIn = !document.querySelector('meta[name="notice-preview"]');
   return <div role="region" aria-label="Demo workspace" className={cn(STATUS_CLASS, 'gap-x-2 py-1.5 bg-accent-soft/40 max-sm:justify-between', className)}>
     <span className="mr-auto text-pretty max-sm:basis-full" aria-live="polite">
       {confirm ? 'Clear your choices in this tab?' : <><strong className="mr-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent-text">Demo</strong>Sample data and simulated agents</>}
@@ -42,7 +44,10 @@ function SampleStatus({ className, reset }: { className?: string; reset: () => v
     {confirm ? <>
       <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>Cancel</Button>
       <Button size="sm" onClick={reset}>Reset now</Button>
-    </> : <Button size="sm" variant="ghost" className="text-xs" onClick={() => setConfirm(true)}>Reset demo</Button>}
+    </> : <>
+      <Button size="sm" variant="ghost" className="text-xs" onClick={() => setConfirm(true)}>Reset demo</Button>
+      {signIn && <Button asChild size="sm" variant="ghost" className="text-xs"><a href="/">Sign in</a></Button>}
+    </>}
   </div>;
 }
 function HostedDemoStatus({ className, nowMs }: { className?: string; nowMs?: number }) {

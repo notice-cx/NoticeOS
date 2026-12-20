@@ -63,8 +63,8 @@ the same asset. Account activation and recurring export impact still require
 the owner's specific production approval.
 
 The worker runs with UID 0 to read existing private credentials. Its
-capabilities are limited to `DAC_OVERRIDE`, `CHOWN`, `SETUID` and `SETGID`, with
-a read-only image and explicit mounts. Postgres capture uses the existing socket
+capabilities are limited to `DAC_OVERRIDE`, `CHOWN`, `FOWNER`, `SETUID` and
+`SETGID`, with a read-only image and explicit mounts. Postgres capture uses the existing socket
 superuser authority. The tasks come from the Ntasks export the app takes for
 each run ([Keep tasks in Ntasks](../../docs/guides/keep-tasks-in-ntasks.md#the-nightly-backup)).
 In customer mode the app checks its separate backup-only Ntasks credential and

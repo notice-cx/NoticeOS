@@ -1,7 +1,8 @@
 /** Browser-visible protocol names only; none grants identity or membership. */
-const instancePaths = new Set(['api', 'system', 'demo', 'agent-access', 'sign-in', 'auth', 'oauth', 'cdn-cgi', 'brand', 'fonts', 'assets']);
+/** First path segments the app keeps, so no workspace can use one as its address. */
+export const RESERVED_ADDRESSES: ReadonlySet<string> = new Set(['api', 'system', 'demo', 'agent-access', 'sign-in', 'auth', 'oauth', 'cdn-cgi', 'brand', 'fonts', 'assets']);
 export function customerAddress(value: unknown): value is string {
-  return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/u.test(value) && !instancePaths.has(value);
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/u.test(value) && !RESERVED_ADDRESSES.has(value);
 }
 
 export const EMAIL_CODE_PATHS = Object.freeze({

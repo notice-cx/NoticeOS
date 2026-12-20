@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { rm } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { cloudflareAccountId, storedD1Selection, CLOUDFLARE_D1_TARGETS } from '../packages/contract/src/cloudflare-d1.mjs';
 import { containerBackupStatus, requestContainerBackup } from './container-backup-channel.mjs';
 import { ntasksBackupAccess, ntasksBackupCredential, ntasksEndpoint, NTASKS_BACKUP_SCOPE_QUERY } from './ntasks-backup-access.mjs';
@@ -37,8 +38,8 @@ export function customerBackupBearer(header, token) {
 }
 
 export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging,
-  fetchImpl = fetch, requestBackup = requestContainerBackup, backupStatus = containerBackupStatus }) {
-  let active = false, healthy = false;
+  fetchImpl = fetch, requestBackup = requestContainerBackup, backupStatus = containerBackupStatus, wait = delay }) {
+  let active = false, healthy = false, runs = 0;
   let revision;
 
   async function taskSource(signal) {
@@ -84,20 +85,33 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
     return row === null ? null : `${row.connection_id}/${row.secret_version}`;
   }
 
+  async function check(signal = AbortSignal.timeout(WAKE_MS)) {
+    const run = runs;
+    healthy = false;
+    try {
+      if (!(await backupStatus(client)).available) return 'The configured backup worker is unavailable.';
+      const source = await taskSource(signal);
+      if (source.service) await firstNtasksBackupPage(source.service);
+    } catch { return 'Verify the saved workspace connection and its separate backup-only Ntasks credential.'; }
+    try {
+      await inventory();
+    } catch { return 'Verify the saved Cloudflare connection and backup selection.'; }
+    // A backup that ran meanwhile has the later word.
+    if (run === runs) healthy = true;
+    return null;
+  }
+
   return {
     healthy: () => healthy,
-    async check(signal = AbortSignal.timeout(WAKE_MS)) {
-      healthy = false;
-      try {
-        if (!(await backupStatus(client)).available) return 'The configured backup worker is unavailable.';
-        const source = await taskSource(signal);
-        if (source.service) await firstNtasksBackupPage(source.service);
-      } catch { return 'Verify the saved workspace connection and its separate backup-only Ntasks credential.'; }
-      try {
-        await inventory();
-      } catch { return 'Verify the saved Cloudflare connection and backup selection.'; }
-      healthy = true;
-      return null;
+    check,
+    /** The worker or Ntasks can be away for a moment while the app starts, so
+     * a failed first check repeats until it passes. A backup ends this: its own
+     * result then stands, and a later check must not hide that it failed. */
+    async recover(signal) {
+      for (let pause = 5_000; !healthy && runs === 0; pause = Math.min(pause * 2, 300_000)) {
+        try { await wait(pause, undefined, { signal, ref: false }); } catch { return; }
+        if (!healthy && runs === 0) await check(AbortSignal.any([signal, AbortSignal.timeout(WAKE_MS)]));
+      }
     },
     inventory,
     async sameTaskRevision() {
@@ -109,6 +123,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
     async run(signal) {
       if (active) return BUSY;
       active = true;
+      runs += 1;
       let exported;
       try {
         if (!(await backupStatus(client)).available) { healthy = false; return FAIL_WORKER; }

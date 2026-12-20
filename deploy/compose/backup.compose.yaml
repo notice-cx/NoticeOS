@@ -18,7 +18,8 @@ services:
     read_only: true
     stop_grace_period: 60s
     cap_drop: [ALL]
-    cap_add: [DAC_OVERRIDE, CHOWN, SETUID, SETGID]
+    # FOWNER: on Linux, copying a file or setting a mode needs it when the app's user owns the file.
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER, SETUID, SETGID]
     security_opt: [no-new-privileges:true]
     entrypoint: [node, deploy/compose/backup-entrypoint.mjs]
     environment:

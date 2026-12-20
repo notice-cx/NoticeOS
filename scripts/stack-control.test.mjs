@@ -9,6 +9,8 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 
 const selector = { project: 'synthetic-stack', files: ['/fixture/compose.yaml'], envFile: '/fixture/compose.env', dockerHost: 'unix:///fixture/docker.sock' };
 const rows = (backup = true) => ['noticeos','postgres',...(backup ? ['backup'] : [])].map((Service, i) => ({ Project: selector.project, Service, ID: String(i + 1).repeat(64), State: 'running', Health: 'healthy' }));
+/** Start one existing container and wait for its health, in options every supported Compose has. */
+const startStep = service => ['up','--detach','--no-deps','--no-recreate','--no-build','--pull','never','--wait','--wait-timeout','90',service];
 /** The stopped task server an installation set up while its tasks were in Dolt keeps. */
 const retired = { Project: selector.project, Service: 'dolt', ID: '9'.repeat(64), State: 'exited', Health: '' };
 function fixture({ inventory = rows(), failure, changeAt, ndjson = false, revision = null, main = 'a'.repeat(40), development=false, at = selector } = {}) {
@@ -90,7 +92,7 @@ test('missing, extra, duplicate and foreign services refuse before any mutation'
 });
 test('start waits Postgres, optional backup and app without creating resources', async () => {
   const own = fixture(); await stackControl('start', selector, own);
-  assert.deepEqual(own.writes(), [['start','--wait','--wait-timeout','90','postgres'],['start','--wait','--wait-timeout','90','backup'],['start','--wait','--wait-timeout','90','noticeos']]);
+  assert.deepEqual(own.writes(), [startStep('postgres'),startStep('backup'),startStep('noticeos')]);
 });
 test('stop shuts down app, backup then Postgres', async () => {
   const own = fixture(); await stackControl('stop', selector, own);
@@ -98,7 +100,7 @@ test('stop shuts down app, backup then Postgres', async () => {
 });
 test('restart stops consumers before Postgres and waits each restarted layer', async () => {
   const own = fixture(); await stackControl('restart', selector, own);
-  assert.deepEqual(own.writes(), [['stop','noticeos','backup'],['restart','--no-deps','postgres'],['start','--wait','--wait-timeout','90','postgres'],['restart','--no-deps','backup'],['start','--wait','--wait-timeout','90','backup'],['restart','--no-deps','noticeos'],['start','--wait','--wait-timeout','90','noticeos']]);
+  assert.deepEqual(own.writes(), [['stop','noticeos','backup'],['restart','--no-deps','postgres'],startStep('postgres'),['restart','--no-deps','backup'],startStep('backup'),['restart','--no-deps','noticeos'],startStep('noticeos')]);
 });
 test('an earlier stack\'s stopped task server is neither listed, started, stopped nor restarted', async () => {
   const inventory = [...rows(), retired];
@@ -113,22 +115,22 @@ test('an earlier stack\'s stopped task server is neither listed, started, stoppe
 });
 test('a stack without a backup worker omits it and only uses existing-container operations', async () => {
   const own = fixture({ inventory: rows(false) }); await stackControl('restart', selector, own);
-  assert.ok(own.writes().every(step => !step.includes('backup') && ['start','stop','restart'].includes(step[0])));
+  assert.ok(own.writes().every(step => !step.includes('backup') && (['stop','restart'].includes(step[0]) || step.includes('--no-recreate'))));
   assert.equal(own.writes().length, 5);
 });
 test('restarting the app or the backup worker restarts that container alone and waits for its health', async () => {
   for (const service of ['noticeos', 'backup']) {
     const own = fixture(); await stackControl('restart', selector, { ...own, args: [service] });
-    assert.deepEqual(own.writes(), [['restart','--no-deps',service],['start','--wait','--wait-timeout','90',service]], service);
+    assert.deepEqual(own.writes(), [['restart','--no-deps',service],startStep(service)], service);
     assert.match(own.output(), new RegExp(`${service} restart complete\\.\\n$`, 'u'));
   }
 });
 test('restarting Postgres stops the app and backup worker until it is healthy again', async () => {
   const own = fixture(); await stackControl('restart', selector, { ...own, args: ['postgres'] });
-  assert.deepEqual(own.writes(), [['stop','noticeos','backup'],['restart','--no-deps','postgres'],['start','--wait','--wait-timeout','90','postgres'],
-    ['start','--wait','--wait-timeout','90','backup'],['start','--wait','--wait-timeout','90','noticeos']]);
+  assert.deepEqual(own.writes(), [['stop','noticeos','backup'],['restart','--no-deps','postgres'],startStep('postgres'),
+    startStep('backup'),startStep('noticeos')]);
   const lean = fixture({ inventory: rows(false) }); await stackControl('restart', selector, { ...lean, args: ['postgres'] });
-  assert.deepEqual(lean.writes(), [['stop','noticeos'],['restart','--no-deps','postgres'],['start','--wait','--wait-timeout','90','postgres'],['start','--wait','--wait-timeout','90','noticeos']]);
+  assert.deepEqual(lean.writes(), [['stop','noticeos'],['restart','--no-deps','postgres'],startStep('postgres'),startStep('noticeos')]);
 });
 test('a one-service restart names a service the stack has, and nothing else', async () => {
   for (const args of [['foreign'], ['noticeos', 'postgres'], ['--all']]) assert.throws(() => actionArgs('restart', args), /Usage/u, args.join(' '));
@@ -185,8 +187,8 @@ test('Google setup replaces only the selected app, keeps its custom port, and cl
       ? answer(`noticeos ${env.NOTICEOS_CUSTOMER_GOOGLE_SETUP === '1' ? setup : normal}`)
       : answer(JSON.stringify({ services: { noticeos: model } }));
     if (action === 'exec') return { code: standalone ? 1 : 0, stdout: '' };
-    if (action === 'start') {
-      assert.deepEqual(rest, ['--wait', '--wait-timeout', '90', 'noticeos']);
+    if (rest.includes('--no-recreate')) {
+      assert.deepEqual([action, ...rest], startStep('noticeos'));
       assert.equal(current, normal);
       started.push(appId);
       healthy = true;
@@ -326,7 +328,7 @@ process.stdout.write('[]');
 });
 
 test('health failure stops later steps and never exposes raw subprocess errors', async () => {
-  const own = fixture({ failure: 'start' }); await assert.rejects(stackControl('start', selector, own), /postgres \(running, healthy\) did not become healthy; nothing after it was started\. pnpm os:logs -- postgres shows why\./u);
+  const own = fixture({ failure: 'up' }); await assert.rejects(stackControl('start', selector, own), /postgres \(running, healthy\) did not become healthy; nothing after it was started\. pnpm os:logs -- postgres shows why\./u);
   assert.equal(own.writes().length, 1); assert.ok(!own.output().includes('PRIVATE-SENTINEL'));
 });
 test('a replaced container refuses the next mutation', async () => {
@@ -453,7 +455,7 @@ test('an app that does not become healthy is named, with its logs and the databa
   let calls = 0;
   const own = fixture({ inventory });
   const run = async (command, args, options) => {
-    if (args.slice(9).join(' ') === 'start --wait --wait-timeout 90 noticeos') { calls++; return { code: 1, stdout: '', stderr: 'PRIVATE-SENTINEL' }; }
+    if (args.slice(9).join(' ') === startStep('noticeos').join(' ')) { calls++; return { code: 1, stdout: '', stderr: 'PRIVATE-SENTINEL' }; }
     return own.run(command, args, options);
   };
   const behind = async () => ({ ok: false, line: 'it is 2 migrations behind this code; pnpm os:migrate -- --apply brings it up to date' });

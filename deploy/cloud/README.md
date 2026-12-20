@@ -42,6 +42,14 @@ volumes intact. To send old links to the new workspace, run
 loopback port (16448 by default, configurable with `NOTICE_OLD_PORT`) and
 returns a temporary redirect to `/demo`. It has no volume or database access.
 
+## Move an existing installation here
+
+[Move an installation to the Cloud server](owner-move.md) is the ordered runbook
+for bringing a standalone installation, with its data, beside this preview:
+each step's check, where to stop and how to go back. `inventory.sh` measures
+both machines without changing them, and `restore.sh` loads a backup into a new
+installation.
+
 ## Add the demo to an existing owner installation
 
 Use only after the owner has approved the target and the change. The database
