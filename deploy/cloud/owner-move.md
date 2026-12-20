@@ -328,9 +328,10 @@ offsite copy leaves out the `recovery` folder, so store one privately as well;
 without its key the saved connections cannot be opened.
 
 Other things that pointed at the original need the new address: agents connected
-over MCP, scripts that send site reports, and bookmarks. Reconnecting Google or
-AdSense uses a local setup window that does not work behind the tunnel, so renew
-any sign-in that is about to expire before step 4.
+over MCP, scripts that send site reports, and bookmarks. To reconnect Google or
+AdSense, or replace an expired sign-in, use **Integrations** at the public
+address. The Google client must list the two public redirect addresses
+([Customer mode](../compose/README.md#customer-mode-on-the-existing-app-service)).
 
 With separate approval, then remove `~/incoming`, `~/move`, the empty database
 `noticeos_empty`, the `*.empty` copies under `~/noticeos/state`, the preview and
