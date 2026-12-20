@@ -19,9 +19,9 @@ pnpm licenses list --recursive --json
 Record the lockfile hash and platform with a release inventory. An installed
 platform's report does not cover optional native packages for other platforms.
 Package metadata is an index, not a replacement for the distributed license
-text. In particular, `date-holidays` 3.36.1's `LICENSE` identifies its holiday
-data as **CC BY-SA 3.0** and includes source attributions, although its package
-metadata says CC-BY-3.0. Keep the full license and attributions with that data.
+text. In particular, `date-holidays` 4.0.1's `LICENSE` covers its code under ISC
+and its holiday data under **CC BY-SA 4.0**, and lists attributions for the
+sources. Keep the full license and attributions with that data.
 
 ## Bundled assets
 
