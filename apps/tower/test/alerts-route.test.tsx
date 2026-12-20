@@ -728,6 +728,8 @@ describe("/alerts — the portfolio's open exceptions", () => {
       expect(within(fold).getByRole("heading", { name: "Open for over a week · 1" })).toBeInTheDocument();
       expect(within(fold).queryByRole("button", { name: /Open for over a week/ })).toBeNull();
       expect(fold.querySelector('[data-alert-row="2"]')).not.toBeNull();
+      // No site group above names the age column, so this one does.
+      expect(within(fold).getByText("First detected")).toBeInTheDocument();
     });
 
     it("draws a reading against the normal its rule computed, and nothing for a rule that kept none", () => {

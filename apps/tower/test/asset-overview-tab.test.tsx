@@ -496,16 +496,17 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(money.querySelector("[data-bar-strip]")).toBeNull();
   });
 
-  it("says what a booked net leaves out, since Money counts it", async () => {
+  // Under one dollar it keeps its cents, so a real estimate never reads as $0.
+  it.each([[1054, "$1,054"], [0.25, "$0.25"]])("says what a booked net leaves out, since Money counts it (%s)", async (amount, shown) => {
     const body = payload();
     body.ledger.periods[0]!.booked = { figure: { currency: "USD", revenue: 0, cost: 70, net: -70 }, revenueByFamily: [], costByFamily: [{ currency: "USD", family: "infra", amount: 70 }] };
-    body.ledger.periods[0]!.forecast = { figure: { currency: "USD", revenue: 1054, cost: 0, net: 1054 }, revenueByFamily: [{ currency: "USD", family: "ads", amount: 1054 }], costByFamily: [] };
+    body.ledger.periods[0]!.forecast = { figure: { currency: "USD", revenue: amount, cost: 0, net: amount }, revenueByFamily: [{ currency: "USD", family: "ads", amount }], costByFamily: [] };
     stubJsonFetch(body);
     const { container } = renderOverview();
     await screen.findByRole("tablist");
     const money = measure(container, "money");
     expect(money).toHaveTextContent("costs $70.00");
-    expect(money).toHaveTextContent("Leaves out $1,054 of estimated revenue");
+    expect(money).toHaveTextContent(`Leaves out ${shown} of estimated revenue`);
   });
 
   it("opens the chart on the first measure with days and moves it when another figure is pressed", async () => {

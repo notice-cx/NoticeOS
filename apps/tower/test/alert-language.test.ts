@@ -1,6 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { reportAgedNow, translateAlert, type AlertFacts } from "@shared/alert-language";
+
+// Dates in headlines are the reader's local day.
+vi.hoisted(() => {
+  process.env.TZ = "UTC";
+});
 
 const facts = (over: Partial<AlertFacts>): AlertFacts => ({
   ruleId: null, metric: null, message: "", ruleInputs: null, ...over,

@@ -9,7 +9,7 @@ description: "Review the next decision or urgent problem, check weekly prioritie
 
 ## What you see
 
-**Needs attention** highlights an urgent problem, with its figures in the sentence under it. Choose **Review problem** to open the affected item.
+**Needs attention** highlights an urgent problem. Figures that follow its name, such as the day of the last complete backup, are in the sentence under it; a figure that is part of the name, as in **No nightly report in 68h**, stays in the heading. Choose **Review problem** to open the affected item.
 
 **Your decision** shows an approval holding up work or another request. Choose **Review approval** or **Review decision** to check the latest details and answer on [Tasks](/tower/tasks). **Leave pending** sets it aside for this visit. The request stays open.
 
@@ -25,7 +25,7 @@ The draft stays in this browser for this sign-in. It leaves the shared Ntasks or
 
 When two products share a color, the chart shows one total per day. A dashed outline marks a day when only some products reported. See **Portfolio** for each product’s revenue and share of the month.
 
-**Decisions** lists up to three requests in priority order. When several requests are pending, choose **Review one at a time** to open Focus. **All decisions →** opens **Waiting for you** on Tasks when the list is incomplete or only one request is waiting. **Problems** shows up to three issues, with errors first, and how long each has been open. Open a row to investigate, or choose **All alerts →**.
+**Decisions** lists up to three requests in priority order. When several requests are pending, choose **Review one at a time** to open Focus. **All decisions →** opens **Waiting for you** on Tasks when the list is incomplete or only one request is waiting. **Problems** shows up to three issues, with errors first, and how long each has been open, or **?** when its start is not recorded. Open a row to investigate, or choose **All alerts →**.
 
 **Portfolio** compares the listed assets in the order you choose on [Portfolio](/tower/sites). Each line of daily visitors ends on the last finished day. With one asset, Home shows its own numbers and chart. The **Home and Portfolio** switch controls which rows appear. Hiding a row leaves its revenue, visitors and problems in the portfolio totals.
 

@@ -10,7 +10,8 @@ import { runnerRow, readLabelled } from './task-service-poll.mjs';
 
 function failed(what, reply) {
   const detail = typeof reply.body?.detail === 'string' ? `: ${reply.body.detail}` : '';
-  return new Error(`Ntasks ${what} answered HTTP ${reply.status}${detail}`);
+  return Object.assign(new Error(`Ntasks ${what} answered HTTP ${reply.status}${detail}`),
+    { status: reply.status, code: typeof reply.body?.error === 'string' ? reply.body.error : undefined });
 }
 
 /**

@@ -59,7 +59,8 @@ function todayFocus({ work, failed, issues, rows, nowMs, destination, systemId }
     title: shortHeadline(problem.line), to: destination(problem),
     action: "Review problem", urgent: problem.severity === "error",
     detail: problem.conditions.includes("rollback-failure")
-      ? "Recovery failed. Check the affected product before making another change." : issueFigures(problem.line),
+      ? [issueFigures(problem.line), "Recovery failed. Check the affected product before making another change."].filter(Boolean).join(" ")
+      : issueFigures(problem.line),
   });
   if (urgent) return issue(urgent);
   const missing = !work?.projects.length || work.projects.some(project => !project.ok || project.counts.waiting === null);

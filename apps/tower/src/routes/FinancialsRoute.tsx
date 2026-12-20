@@ -538,7 +538,9 @@ function Ledger({ data }: { data: FinancialsPayload }) {
           period={data.period}
           openPeriod={openPeriod}
           sites={sites}
-          estimates={Boolean(equation.breakdown?.estimated.revenue || equation.breakdown?.estimated.cost)}
+          // Estimates in two currencies have no one sum (currency null), but they are there.
+          estimates={Boolean(equation.breakdown && (equation.breakdown.estimated.currency === null
+            || equation.breakdown.estimated.revenue || equation.breakdown.estimated.cost))}
         />
         <SectionPair>
           {data.revenueLines && data.revenueLines.length > 0 ? (

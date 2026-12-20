@@ -86,9 +86,12 @@ export function AlertBoard({
               <LongStandingTitle count={board.longStanding.length} />
             </button>
           ) : (
-            <h3 className="m-0 pb-1 pt-3 text-xs font-medium text-muted-foreground">
-              <LongStandingTitle count={board.longStanding.length} />
-            </h3>
+            // Nothing fresher above names the columns, so these rows name their own.
+            <ColumnHeads reading={board.longStanding.some((item) => alertNormal(item) !== null)} age>
+              <h3 className="m-0 text-xs font-medium text-muted-foreground">
+                <LongStandingTitle count={board.longStanding.length} />
+              </h3>
+            </ColumnHeads>
           )}
           {unfolded ? (
             <ul className="-mx-3 list-none pb-2 pt-1">

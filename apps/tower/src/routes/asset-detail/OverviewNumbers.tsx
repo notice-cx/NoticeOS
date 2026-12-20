@@ -178,7 +178,7 @@ function estimateLeftOut(data: AssetDetailFor<"overview">, period: string): Reac
   const figure = data.ledger.periods.find((candidate) => candidate.period === period)?.forecast.figure;
   if (!figure || figure.currency === null) return undefined;
   const parts = ([["revenue", figure.revenue], ["cost", figure.cost]] as const).filter(([, amount]) => amount);
-  return parts.length ? <>Leaves out {parts.map(([kind, amount], index) => <span key={kind}>{index ? " and " : ""}<b>{formatMoney(amount, figure.currency)}</b> of estimated {kind}</span>)}</> : undefined;
+  return parts.length ? <>Leaves out {parts.map(([kind, amount], index) => <span key={kind}>{index ? " and " : ""}<b>{formatMoney(amount, figure.currency, { cents: Math.abs(amount) < 1 })}</b> of estimated {kind}</span>)}</> : undefined;
 }
 
 function measureContext(measure: Measure, data: AssetDetailFor<"overview">, days: RangeDays): ReactNode {

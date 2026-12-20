@@ -23,6 +23,12 @@ it("leads with the problem once, its figures in a sentence under it", () => {
   expect(screen.getByText("Last complete backup Dec 19.")).toBeInTheDocument();
 });
 
+it("keeps a failed recovery's figures beside what to do about it", () => {
+  draw(problem({ site: "Light Brief", line: "Revert decision needed — Clicks down 31%", assets: ["brief.example"], conditions: ["open-flags", "rollback-failure"] }));
+  expect(screen.getByRole("heading", { name: "Revert decision needed" })).toBeInTheDocument();
+  expect(screen.getByText("Clicks down 31%. Recovery failed. Check the affected product before making another change.")).toBeInTheDocument();
+});
+
 it("shows a product's picture beside its problem, and none for the System", () => {
   const { container, unmount } = draw(problem({}));
   expect(container.querySelector("[data-product-cover]")).toBeNull();
