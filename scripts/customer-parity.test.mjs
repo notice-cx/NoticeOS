@@ -1,8 +1,9 @@
 // The proof that moving to a customer server loses nothing on the pages people
-// read: one made-up portfolio is written into a standalone installation and
-// into a customer workspace, and Home and the Wall, every site page and
-// Settings must answer the same, apart from the differences listed below.
-// Addresses and jobs customer mode leaves out are listed in
+// read: one made-up portfolio, with the same settings, is written into a
+// standalone installation and into a customer workspace, and every read behind
+// Home, the Wall, each site page view and Settings must answer the same, apart
+// from the differences listed below. Addresses and jobs customer mode leaves
+// out, Home's AI briefing among them, are listed in
 // apps/tower/test/customer-mode-routes.ts.
 
 import assert from 'node:assert/strict';
@@ -26,16 +27,19 @@ import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { startThrowawayTower } from './tower-verify.mjs';
 
-/** What customer mode answers differently on purpose. `at` is a dotted path
- * with `*` for any one key or index; `on` is where the field exists. */
+/** What customer mode answers differently on purpose. `at` is the path of keys,
+ * `*` standing for any one key, index or id; `on` is where the field exists;
+ * `when` narrows a one-sided path to the values it accepts. */
 export const PAGE_DIFFERENCES = Object.freeze([
-  { route: '/api/wall', at: 'assets.*.reportedGa4Day', on: 'customer',
-    why: "Today's visitors come from the stored daily report; at home the Wall asks Google directly." },
-  { route: '/api/wall', at: 'portfolioSummary', on: 'customer',
-    why: 'Customer servers keep a published summary of the portfolio for the Wall.' },
-  { route: '/api/settings', at: 'taskHub.local', on: 'both',
-    why: 'The retired local task list exists only at home (owner decision of 2026-12-20).' },
-  { route: '/api/settings', at: 'taskHub.spokes.*.repo', on: 'home',
+  { route: '/api/wall', at: ['assets', '*', 'reportedGa4Day'], on: 'customer',
+    why: "The Wall's Today count comes from the server's periodic Google check; customer servers keep no minute-by-minute visitor history." },
+  { route: '/api/wall', at: ['portfolioSummary'], on: 'customer',
+    why: 'The Wall names the version and date of the portfolio summary a customer server keeps for agents.' },
+  { route: '/api/integrations/health', at: ['items', '*'], on: 'home', when: item => ['ga4-realtime', 'ga4-comparison'].includes(item.capability),
+    why: 'Realtime traffic and Activity comparison are the minute-by-minute visitor history, which only a home installation collects.' },
+  { route: '/api/settings', at: ['taskHub', 'local'], on: 'both',
+    why: 'The retired local task list exists only at home; customer tasks live in Ntasks.' },
+  { route: '/api/settings', at: ['taskHub', 'spokes', '*', 'repo'], on: 'home',
     why: "Folders on the owner's computer that the retired local task list reads; a customer server has none." },
 ]);
 
@@ -50,24 +54,36 @@ function settled(value, since) {
   return value;
 }
 
-/** Every path where the two answers differ, with which side has it. */
-export function differences(home, customer, at = '') {
+const identified = value => Array.isArray(value) && value.length > 0
+  && value.every(item => item !== null && typeof item === 'object' && typeof item.id === 'string');
+
+/** Every path where the two answers differ, as a list of keys, with which side
+ * has it and, for a one-sided path, its value. Lists whose entries carry an
+ * `id` are compared by id, so one missing entry does not make every later one
+ * differ; their order is compared at `[...list, '(order)']`. */
+export function differences(home, customer, at = []) {
   if (JSON.stringify(home) === JSON.stringify(customer)) return [];
+  if (identified(home) && identified(customer)) {
+    const byId = list => Object.fromEntries(list.map(item => [item.id, item]));
+    const shared = list => list.map(item => item.id).filter(id => home.some(h => h.id === id) && customer.some(c => c.id === id));
+    const order = JSON.stringify(shared(home)) === JSON.stringify(shared(customer)) ? [] : [{ at: [...at, '(order)'], on: 'both' }];
+    return [...order, ...differences(byId(home), byId(customer), at)];
+  }
   const object = value => value !== null && typeof value === 'object';
   if (!object(home) || !object(customer) || Array.isArray(home) !== Array.isArray(customer)) return [{ at, on: 'both' }];
   const found = [];
   for (const key of new Set([...Object.keys(home), ...Object.keys(customer)])) {
-    const next = at ? `${at}.${key}` : key;
-    if (!Object.hasOwn(customer, key)) found.push({ at: next, on: 'home' });
-    else if (!Object.hasOwn(home, key)) found.push({ at: next, on: 'customer' });
+    const next = [...at, key];
+    if (!Object.hasOwn(customer, key)) found.push({ at: next, on: 'home', value: home[key] });
+    else if (!Object.hasOwn(home, key)) found.push({ at: next, on: 'customer', value: customer[key] });
     else found.push(...differences(home[key], customer[key], next));
   }
   return found;
 }
 
-const matches = (pattern, at) => {
-  const want = pattern.split('.'), have = at.split('.');
-  return want.length === have.length && want.every((part, index) => part === '*' || part === have[index]);
+const matches = (known, item) => {
+  return known.route === item.route.split('?')[0] && known.on === item.on && known.at.length === item.at.length
+    && known.at.every((part, index) => part === '*' || part === item.at[index]) && (known.when?.(item.value) ?? true);
 };
 
 test('a portfolio answers the same at home and in a customer workspace, apart from the listed differences', { timeout: 300_000 }, async t => {
@@ -78,7 +94,8 @@ test('a portfolio answers the same at home and in a customer workspace, apart fr
   const write = tx => fillDemo(tx, scenario, { evaluatePulse: helpers.evaluatePulse, codebaseRules: helpers.codebaseRules,
     developmentProfile: { setting: 'noticeos.profile', value: 'development' } });
   const sites = scenario.assets.map(site => site.id);
-  const routes = ['/api/wall', '/api/wall/feed', '/api/settings', '/api/settings?view=preferences',
+  const routes = ['/api/wall', '/api/wall/feed', '/api/work', '/api/integrations/providers', '/api/integrations/health',
+    '/api/settings', '/api/settings?view=preferences',
     ...sites.flatMap(site => ASSET_DETAIL_VIEWS.map(view => `/api/assets/${encodeURIComponent(site)}?view=${view}`))];
   const read = async (get) => {
     const answers = {};
@@ -142,11 +159,10 @@ test('a portfolio answers the same at home and in a customer workspace, apart fr
     } finally { await standalone.stop(); }
 
     const found = routes.flatMap(route => differences(home[route], customer[route]).map(item => ({ route, ...item })));
-    const listed = found.filter(item => PAGE_DIFFERENCES.some(known => known.route === item.route.split('?')[0]
-      && known.on === item.on && matches(known.at, item.at)));
-    assert.deepEqual(found.filter(item => !listed.includes(item)), [], 'every difference is listed');
+    const listed = found.filter(item => PAGE_DIFFERENCES.some(known => matches(known, item)));
+    assert.deepEqual(found.filter(item => !listed.includes(item)).map(({ value, ...item }) => item), [], 'every difference is listed');
     for (const known of PAGE_DIFFERENCES) {
-      assert.ok(listed.some(item => item.route.split('?')[0] === known.route && matches(known.at, item.at)), `${known.route} ${known.at} still differs`);
+      assert.ok(listed.some(item => matches(known, item)), `${known.route} ${known.at.join('.')} still differs`);
     }
     t.diagnostic(`${routes.length} answers compared for ${sites.length} sites; ${found.length} listed differences.`);
   } finally {
