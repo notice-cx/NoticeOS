@@ -498,7 +498,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
               const workspaceId = new URL(request.url).pathname.slice(1);
               // The Tower has admitted this person to run jobs in this workspace.
               if (request.method === 'POST') {
-                return Response.json(await schedules?.start(workspaceId, (await request.json()).job) ?? { error: 'runner_unavailable' });
+                const { job, briefing } = await request.json();
+                return Response.json(await schedules?.start(workspaceId, job, undefined, briefing) ?? { error: 'runner_unavailable' });
               }
               const status = schedules?.status(workspaceId);
               return status ? Response.json(status) : new Response(null, { status: 404 });

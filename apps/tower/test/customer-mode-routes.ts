@@ -37,7 +37,6 @@ const served = (from: Role, route: string, sample: Sample = {}): StandaloneRoute
 const read = (route: string, sample: Sample = {}): StandaloneRoute => ({ route, ...sample, customer: { is: "served", from: "viewer", demo: true } });
 const ownCheck = (route: string, why: string, sample: Sample = {}): StandaloneRoute => ({ route, ...sample, customer: { is: "own check", why } });
 const leftOut = (route: string, why: string, sample: Sample = {}): StandaloneRoute => ({ route, ...sample, customer: { is: "left out", why } });
-const missing = (route: string, why: string, sample: Sample = {}): StandaloneRoute => ({ route, ...sample, customer: { is: "missing", why } });
 
 const operationOn = (op: object) => ({ body: { ops: [op] } });
 
@@ -53,7 +52,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "PATCH /api/flags/:number", { body: { action: "snooze", until: "2026-10-01" } }),
   served("operator", "GET /api/ga4/realtime"),
   served("operator", "GET /api/calendar/upcoming"),
-  missing("GET /api/portfolio-brief", "The AI briefing reads and runs only in a standalone installation."),
+  served("viewer", "GET /api/portfolio-brief"),
   leftOut("GET /api/changes", "Pages in customer mode ask again on a timer instead of holding a stream open."),
 
   // Sites.
@@ -129,8 +128,8 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "PUT /api/integrations/cloudflare/d1", { body: { version: 1, accountId: ACCOUNT, targets: [{ databaseId: DATABASE, asset: "example.com" }] } }),
   served("operator", "POST /api/integrations/cloudflare/d1", { body: { accountId: ACCOUNT, databaseId: DATABASE } }),
   read("GET /api/integrations/tempo-mpp"),
-  missing("GET /api/integrations/local-model/models", "A model can be listed only in a standalone installation."),
-  missing("PUT /api/integrations/local-model/budget", "The model's output limit can be saved only in a standalone installation.", { body: { maxOutputTokens: 1024 } }),
+  served("operator", "POST /api/integrations/local-model/models", { body: { fields: { LOCAL_MODEL_BASE_URL: "https://models.example.com/v1/" } } }),
+  served("operator", "PUT /api/integrations/local-model/budget", { body: { modelOutputTokens: 1024 } }),
   leftOut("GET /api/integrations/import-env", "Copies keys from an old .env file on the operator's computer, which a customer workspace does not have."),
   leftOut("POST /api/integrations/import-env", "Copies keys from an old .env file on the operator's computer, which a customer workspace does not have.", { body: {} }),
 
@@ -197,7 +196,6 @@ export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
   "ga4-realtime": { is: "left out", why: "Minute-by-minute visitor history is kept only at home; the Wall shows today's count from the periodic Google check." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
-  "portfolio-brief": { is: "missing", why: "The AI briefing reads and runs only in a standalone installation." },
   "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },
   "adsense": { is: "missing", why: "AdSense revenue is not collected in customer mode." },
   "tempo-mpp": { is: "missing", why: "Tempo sales are not collected in customer mode." },

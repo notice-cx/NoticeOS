@@ -1,9 +1,11 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBrowserRuntime, useOwnerMutation } from '@/lib/browser-context';
 
-/** Reads the saved briefing; polling never invokes the model. */
+/** Reads the saved briefing; polling never invokes the model. A customer
+ * server answers a refresh once the run has started, and the next read shows
+ * the briefing the model wrote. */
 export function usePortfolioBrief() {
-  const { owner, api: { fetchPortfolioBrief, runLocalJob } } = useBrowserRuntime();
+  const { api: { fetchPortfolioBrief, runLocalJob } } = useBrowserRuntime();
   const client = useQueryClient();
   const refreshing = useIsMutating({ mutationKey: ['portfolio-brief-refresh'] });
   const refresh = useOwnerMutation({
@@ -17,7 +19,6 @@ export function usePortfolioBrief() {
   });
   const read = useQuery({
     queryKey: ['portfolio-brief'],
-    enabled: owner.mode !== 'hosted',
     queryFn: ({ signal }) => fetchPortfolioBrief(signal),
     staleTime: 60_000,
     refetchInterval: 60_000,
@@ -26,5 +27,6 @@ export function usePortfolioBrief() {
   });
   return { ...read, refresh: () => { if (client.isMutating({ mutationKey: ['portfolio-brief-refresh'] }) === 0) refresh.mutate(); }, isRefreshing: refreshing > 0,
     refreshError: refresh.isError ? refresh.error.message : refresh.data?.outcome === 'failed' ? refresh.data.detail ?? 'The refresh failed.' : null,
-    refreshNotice: refresh.data?.outcome === 'skipped' ? refresh.data.detail ?? 'The refresh was skipped.' : null };
+    refreshNotice: refresh.data?.outcome === 'skipped' ? refresh.data.detail ?? 'The refresh was skipped.'
+      : refresh.data?.outcome === 'running' || refresh.data?.outcome === 'waiting' ? 'The model is writing a new briefing. It appears here when it is ready.' : null };
 }

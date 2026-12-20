@@ -568,6 +568,34 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
 });
 
+test('a briefing runs only when a person asks, with the evidence the Tower gathered for it', async () => {
+  let now = Date.parse('2026-11-17T10:00:00Z');
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now,
+    read: async () => [{ job: 'portfolio-brief', schedule: { enabled: true, cron: '35 * * * *' }, assets: [null], manualOnly: true },
+      { job: 'hygiene', schedule: { enabled: true, cron: '35 * * * *' }, assets: ['one'] }],
+    async run(call) { runs.push([call.job, call.manual === true, call.briefing]); call.begun?.(true); },
+    warn() {},
+  });
+  try {
+    for (let minute = 0; minute < 3 * 60; minute++, now += 60_000) { await clock.tick(); await clock.whenIdle(); }
+    assert.deepEqual(runs, Array.from({ length: 3 }, () => ['hygiene', false, undefined]), 'its saved time never starts it');
+    assert.ok(clock.status('east').manualJobs.includes('portfolio-brief'));
+    assert.equal(clock.status('east').jobs.find(job => job.id === 'portfolio-brief').nextRun, null);
+    const evidence = { asOf: new Date(now).toISOString(), facts: [] };
+    for (const [job, briefing] of [['portfolio-brief', undefined], ['portfolio-brief', {}], ['portfolio-brief', { evidence: [] }],
+      ['portfolio-brief', { evidence, skipped: 'Both' }], ['hygiene', { evidence }]]) {
+      assert.deepEqual(await clock.start('east', job, undefined, briefing), { error: 'local_job_not_allowed' }, JSON.stringify([job, briefing]));
+    }
+    assert.equal((await clock.start('east', 'portfolio-brief', undefined, { evidence })).outcome, 'running');
+    await clock.whenIdle();
+    assert.equal((await clock.start('east', 'portfolio-brief', undefined, { skipped: 'No assets are selected for AI portfolio review' })).outcome, 'running');
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(3), [['portfolio-brief', true, { evidence }],
+      ['portfolio-brief', true, { skipped: 'No assets are selected for AI portfolio review' }]]);
+  } finally { await clock.close(); }
+});
+
 test('a person’s run that fails before it begins says so and is not tried again', async () => {
   let now = Date.parse('2026-11-17T10:01:00Z'), attempts = 0;
   const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now,

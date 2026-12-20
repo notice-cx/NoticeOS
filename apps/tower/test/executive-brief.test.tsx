@@ -10,7 +10,7 @@ import { createBrowserRuntime } from '@/lib/browser-runtime';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const empty: PortfolioBriefRead = { state: 'disconnected', briefing: null, stale: false, error: null, lastAttemptAt: null, nextAttemptAt: null };
-it.each(['standalone', 'hosted'] as const)('reads saved briefings only where available in %s', async mode => {
+it.each(['standalone', 'hosted'] as const)('reads the saved briefing every minute in %s', async mode => {
   vi.useFakeTimers();
   const id = '11111111-1111-4111-8111-111111111111';
   const owner = mode === 'hosted' ? { mode, principalId: id, sessionId: id, workspaceId: id } : { mode };
@@ -24,8 +24,29 @@ it.each(['standalone', 'hosted'] as const)('reads saved briefings only where ava
     </BrowserRuntimeProvider> });
   try {
     await act(async () => vi.advanceTimersByTimeAsync(60_001));
-    expect(fetch).toHaveBeenCalledTimes(mode === 'hosted' ? 0 : 2);
-    expect(hook.result.current.data?.state).toBe(mode === 'hosted' ? undefined : 'disconnected');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.data?.state).toBe('disconnected');
+  } finally {
+    hook.unmount();
+    runtime.retire();
+  }
+});
+it('says a started refresh is being written when the server answers before the model does', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const fetch = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/api/workflows')
+    ? Response.json({ job: 'portfolio-brief', outcome: 'running', runId: 'portfolio-brief@manual/2026-11-06T12:00:00.000Z/workspace/1' }, { status: 202 })
+    : Response.json(empty));
+  const runtime = createBrowserRuntime({ mode: 'hosted', principalId: id, sessionId: id, workspaceId: id, clientGeneration: 1 }, {
+    origin: window.location.origin, fetch, sendAnswer: async () => {},
+  });
+  const hook = renderHook(usePortfolioBrief, { wrapper: ({ children }) =>
+    <BrowserRuntimeProvider value={{ runtime, workspaceLabel: null }}>
+      <QueryClientProvider client={runtime.queries}>{children}</QueryClientProvider>
+    </BrowserRuntimeProvider> });
+  try {
+    await act(async () => { hook.result.current.refresh(); });
+    await vi.waitFor(() => expect(hook.result.current.refreshNotice).toBe('The model is writing a new briefing. It appears here when it is ready.'));
+    expect(hook.result.current.refreshError).toBeNull();
   } finally {
     hook.unmount();
     runtime.retire();

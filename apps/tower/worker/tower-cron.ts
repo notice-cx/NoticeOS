@@ -22,11 +22,38 @@ import { buildPortfolioBriefEvidence } from './portfolio-brief-evidence';
 import { loadPortfolioBriefReadings } from './portfolio-brief-readings';
 import { loadPortfolioBriefAcquisition } from './portfolio-brief-acquisition';
 import { packPortfolioBriefContext } from './portfolio-brief-context';
+import { PORTFOLIO_BRIEF_FRESHNESS_MS, portfolioBriefRunOutcome, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
 
 /** The hourly tick's expression: the Data freshness checks job's dispatch key,
  * which the runner fires whatever time the operator saved for it. */
 export const HOURLY_TICK: string = SCHEDULED_JOBS.find((job) => job.id === "freshness")!.cron;
 export const BRIEFING_TICK: string = SCHEDULED_JOBS.find((job) => job.id === 'portfolio-brief')!.cron;
+
+/** What a briefing reads: the selected sites' Wall, work, revenue and readings
+ * as of `at`, packed to the model's budget, or why there is nothing to read. */
+export async function portfolioBriefEvidence(store: WorkspaceStore, cfg: TowerConfig, at: Date): Promise<{ evidence: PortfolioBriefEvidence } | { skipped: string }> {
+  const reviewAssetIds = cfg.portfolioReviewAssetIds ?? null;
+  if (reviewAssetIds?.length === 0) return { skipped: 'No assets are selected for AI portfolio review' };
+  const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
+  const [wall, work, inventory] = await Promise.all([
+    buildWallPayload(store, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig,
+      dashboard: cfg.dashboard, serpPanel: cfg.serpPanel, osTimeZone: cfg.osTimeZone, noNightlyReport: cfg.noNightlyReport, counters: cfg.counters, schedules: cfg.schedules }),
+    buildWorkPayload(store, { now: at, projects: cfg.beads.spokes.filter(project => selected === null || selected.has(project.asset)), timeZone: cfg.osTimeZone }),
+    listedAssets(store, cfg, 'asset_id'),
+  ]);
+  const assets = inventory.filter(asset => selected === null || selected.has(asset.id))
+    .map(asset => ({ id: asset.id, displayName: assetDisplayName(asset.isOs, asset.displayName) }));
+  if (reviewAssetIds !== null && assets.length === 0) return { skipped: 'No selected assets are available for AI portfolio review' };
+  const assetIds = assets.map(asset => asset.id);
+  const [revenueByAsset, readings, acquisition] = await Promise.all([
+    loadRevenueHistories(store, { now: at, days: 28, fallback: operatorRevenueClock(cfg.osTimeZone), assets: assetIds }),
+    loadPortfolioBriefReadings(store, { now: at, assets, timeZone: cfg.osTimeZone, reviewAssetIds }),
+    loadPortfolioBriefAcquisition(store, { now: at, assets }),
+  ]);
+  const base = buildPortfolioBriefEvidence(wall, work, { now: at, revenueByAsset, reviewAssetIds });
+  return { evidence: packPortfolioBriefContext({ ...base, facts: [...base.facts, ...readings.facts, ...acquisition.facts],
+    insightEvidenceIds: [...base.insightEvidenceIds, ...readings.insightEvidenceIds, ...acquisition.insightEvidenceIds] }) };
+}
 
 export interface TowerCronEnv {
   STORE: WorkspaceStore;
@@ -69,37 +96,13 @@ export async function runTowerCron(cron: string, env: TowerCronEnv, now: () => D
       const state = await env.briefing.ingest.portfolioBrief();
       if (state.state === 'disconnected') return 'Connect a model provider before generating a briefing';
       if (state.state === 'unsupported') return 'Briefing generation is unavailable';
-      const at = now();
-      const cfg = await env.briefing.config();
-      const reviewAssetIds = cfg.portfolioReviewAssetIds ?? null;
-      if (reviewAssetIds?.length === 0) return 'No assets are selected for AI portfolio review';
-      const selected = reviewAssetIds === null ? null : new Set(reviewAssetIds);
-      const [wall, work, inventory] = await Promise.all([
-        buildWallPayload(env.STORE, { now: at, constants: cfg.monthlyCaps, integrations: cfg.integrations, assetListSaved: cfg.assetListSaved, pullConfig: cfg.pullConfig,
-          dashboard: cfg.dashboard, serpPanel: cfg.serpPanel, osTimeZone: cfg.osTimeZone, noNightlyReport: cfg.noNightlyReport, counters: cfg.counters, schedules: cfg.schedules }),
-        buildWorkPayload(env.STORE, { now: at, projects: cfg.beads.spokes.filter(project => selected === null || selected.has(project.asset)), timeZone: cfg.osTimeZone }),
-        listedAssets(env.STORE, cfg, 'asset_id'),
-      ]);
-      const assets = inventory.filter(asset => selected === null || selected.has(asset.id))
-        .map(asset => ({ id: asset.id, displayName: assetDisplayName(asset.isOs, asset.displayName) }));
-      if (reviewAssetIds !== null && assets.length === 0) return 'No selected assets are available for AI portfolio review';
-      const assetIds = assets.map(asset => asset.id);
-      const [revenueByAsset, readings, acquisition] = await Promise.all([
-        loadRevenueHistories(env.STORE, { now: at, days: 28, fallback: operatorRevenueClock(cfg.osTimeZone), assets: assetIds }),
-        loadPortfolioBriefReadings(env.STORE, { now: at, assets, timeZone: cfg.osTimeZone, reviewAssetIds }),
-        loadPortfolioBriefAcquisition(env.STORE, { now: at, assets }),
-      ]);
-      const base = buildPortfolioBriefEvidence(wall, work, { now: at, revenueByAsset, reviewAssetIds });
-      const evidence = packPortfolioBriefContext({ ...base, facts: [...base.facts, ...readings.facts, ...acquisition.facts],
-        insightEvidenceIds: [...base.insightEvidenceIds, ...readings.insightEvidenceIds, ...acquisition.insightEvidenceIds] });
-      const freshnessMs = 24 * 60 * 60_000;
-      capture.input({ evidence, freshnessMs });
-      const result = await env.briefing.ingest.refreshPortfolioBrief(evidence, freshnessMs);
+      const gathered = await portfolioBriefEvidence(env.STORE, await env.briefing.config(), now());
+      if ('skipped' in gathered) return gathered.skipped;
+      const { evidence } = gathered;
+      capture.input({ evidence, freshnessMs: PORTFOLIO_BRIEF_FRESHNESS_MS });
+      const result = await env.briefing.ingest.refreshPortfolioBrief(evidence, PORTFOLIO_BRIEF_FRESHNESS_MS);
       if (result.diagnostics) capture.adopt(result.diagnostics);
-      if (result.error) return { operation: 'portfolio-brief', ok: false, failure: result.failure };
-      if (result.state === 'disconnected' || result.state === 'unsupported') return 'Briefing generation is unavailable';
-      if (result.lastAttemptAt === state.lastAttemptAt) return 'Another briefing run prevented generation';
-      if (trigger === 'manual' && evidence.insightEvidenceIds.length === 0) return 'No recent observations are available for briefing insights';
+      return portfolioBriefRunOutcome(state, result, evidence, trigger === 'manual') ?? undefined;
     });
   } else {
     await step("connection-counts", capture => {

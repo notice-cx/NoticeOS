@@ -23,9 +23,16 @@ export interface CustomerCalendars {
     workspaceId: string;
     origins: string[];
 }
+/** The OpenAI-compatible model address a workspace's briefing may call,
+ * ending in `/` as a saved model connection writes it. */
+export interface CustomerModel {
+    workspaceId: string;
+    baseUrl: string;
+}
 export interface CustomerCollectionPolicy {
     siteChecks: CustomerSiteCheck[];
     calendars: CustomerCalendars[];
+    models: CustomerModel[];
     revenueNotices: CustomerRevenueNotices[];
     taskFollowups: {
         workspaceId: string;
@@ -63,6 +70,8 @@ export declare function siteCheckAddress(url: URL, origins: readonly string[]): 
 export declare function messageWebhookId(url: URL): string | null;
 /** The webhooks this workspace's saved notification routes may use. */
 export declare function approvedWebhook(policy: CustomerCollectionPolicy | undefined, workspaceId: string): ((address: string) => boolean) | null;
+/** The model address this workspace's briefing may call, or null. */
+export declare function approvedModel(models: readonly CustomerModel[], workspaceId: string): string | null;
 /** Whether this workspace's saved calendar feed may be read from its address. */
 export declare function approvedCalendar(calendars: readonly CustomerCalendars[], workspaceId: string): (address: URL) => boolean;
 /** Host configuration authorizes the targets. A workspace's edited roster can
@@ -71,7 +80,8 @@ export declare function customerCollectionPolicy(value: unknown): CustomerCollec
 /** What a person's own press may reach from the server: the providers it may
  * check a connection with or collect from, and the webhooks it may test. The
  * paid DataForSEO reports run only on their own schedule. `reports` are the
- * addresses a site's nightly report may be saved to come from. */
+ * addresses a site's nightly report may be saved to come from, and `models`
+ * the model address each workspace's briefing may call. */
 export interface CustomerConnections {
     connect: string[];
     collect: string[];
@@ -81,6 +91,7 @@ export interface CustomerConnections {
         asset: string;
         urls: string[];
     }[];
+    models: CustomerModel[];
 }
 export declare function customerConnections(policy: CustomerCollectionPolicy, host: {
     googleSignIn: boolean;

@@ -86,7 +86,7 @@ import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, 
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
-import { runTowerCron } from "./tower-cron";
+import { portfolioBriefEvidence, runTowerCron } from "./tower-cron";
 import { handlePortfolioBriefRequest, type PortfolioBriefIngest } from './portfolio-brief-route';
 import { handleTasksRequest, isTasksPath } from "./tasks-route";
 import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
@@ -501,11 +501,21 @@ const towerHandler = {
         return await withWorkspaceEntry(env, proof, () => env.INGEST.siteReportGrant!(proof.clone()));
       } catch { return jsonError('workspace_entry_unavailable', 403); }
     }
+    // On a customer server the host approves the one model address each
+    // workspace may call; ingest refuses any other before calling it.
     if (new URL(request.url).pathname === MODEL_BUDGET_PATH) {
+      if (profile === 'hosted') {
+        return answerHostedFeature(request, env, ask => handleModelBudgetRequest(request, {
+          setModelOutputTokens: input => ask(proof => env.INGEST.setModelOutputTokens!(input, proof)) }));
+      }
       if (profile !== 'standalone') return jsonError('model_budget_not_supported', 403);
       return handleModelBudgetRequest(request, env.INGEST);
     }
     if (new URL(request.url).pathname === MODEL_DISCOVERY_PATH) {
+      if (profile === 'hosted') {
+        return answerHostedFeature(request, env, ask => handleModelDiscoveryRequest(request, {
+          discoverModelProvider: input => ask(proof => env.INGEST.discoverModelProvider(input, proof)) }));
+      }
       if (profile !== 'standalone') return jsonError('model_discovery_not_supported', 403);
       return handleModelDiscoveryRequest(request, env.INGEST);
     }
@@ -549,6 +559,10 @@ const towerHandler = {
       }
       if (pathname === '/api/portfolio-brief') {
         if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } });
+        if (profile === 'hosted') {
+          return answerHostedFeature(request, env, ask => handlePortfolioBriefRequest(request, {
+            portfolioBrief: () => ask(proof => env.INGEST.portfolioBrief!(proof)) }));
+        }
         return Response.json({ state: 'unsupported', briefing: null, lastAttemptAt: null, nextAttemptAt: null, error: null, stale: false }, { headers: { 'cache-control': 'no-store' } });
       }
       if (profile === 'hosted' && [GOOGLE_INTEGRATION_CALLBACK, ADSENSE_OAUTH_CALLBACK_PATH].includes(pathname)) {
@@ -805,7 +819,10 @@ const towerHandler = {
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
       }
-      const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env) : null;
+      const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env, (ask, call) => call.withStore(ctx, async store => {
+        const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());
+        return portfolioBriefEvidence(store, await config(), new Date());
+      })) : null;
       if (started !== null) return started;
       const mutation = await handleHostedAssetMutation(request, env, ctx);
       if (mutation !== null) return mutation;

@@ -78,6 +78,10 @@ export const PORTFOLIO_BRIEF_FAILURES = {
         summary: 'The model request or response exceeded the size limit.',
         action: 'Check the model server’s response settings before retrying.',
     },
+    'address-not-approved': {
+        summary: 'This server may not call that model address.',
+        action: 'Connect the model at the address this server’s administrator approved, or ask them to approve this one.',
+    },
     'not-supported': {
         summary: 'Model generation is unavailable in this installation.',
         action: 'Use a standalone installation to generate portfolio briefings.',

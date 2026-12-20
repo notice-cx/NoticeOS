@@ -2,6 +2,7 @@ import type { ConnectionFailure, DiscoverModelProviderInput, DiscoverModelProvid
 import { LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '@noticeos/contract/local-model-settings';
 import { MODEL_GENERATION_TIMEOUT_MS } from '../../../scripts/portfolio-brief-failure.mjs';
 import { PORTFOLIO_BRIEF_MAX_BYTES } from '@noticeos/contract/portfolio-brief';
+import { approvedModel, customerCollectionPolicy, type CustomerConnections } from '../../../scripts/customer-collection-policy.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 
 export const LOCAL_MODEL_BASE_URL = 'LOCAL_MODEL_BASE_URL';
@@ -11,12 +12,30 @@ const RESPONSE_BYTES = 1_048_576;
 const DIAGNOSTIC_BYTES = 65_536;
 // Encoding evidence JSON as a message can double its bytes; reserve space for the prompt and envelope.
 const REQUEST_BYTES = 2 * PORTFOLIO_BRIEF_MAX_BYTES + 64 * 1024;
-export type LocalModelCode = 'unavailable' | 'configuration' | 'redirect' | 'network' | 'timeout' | 'aborted' | 'access' | 'rate-limit' | 'not-found' | 'model-missing' | 'invalid-output' | 'empty-output' | 'truncated-output' | 'refused-output' | 'reasoning-limit' | 'too-large';
+export type LocalModelCode = 'unavailable' | 'not-approved' | 'configuration' | 'redirect' | 'network' | 'timeout' | 'aborted' | 'access' | 'rate-limit' | 'not-found' | 'model-missing' | 'invalid-output' | 'empty-output' | 'truncated-output' | 'refused-output' | 'reasoning-limit' | 'too-large';
 export class LocalModelError extends Error {
   constructor(readonly code: LocalModelCode, readonly status?: number) { super(`OpenAI-compatible model: ${code}.`); this.name = 'LocalModelError'; }
 }
 export function assertLocalModelAvailable(env: unknown): void {
-  if (!env || typeof env !== 'object' || workspaceProfile(env) !== 'standalone') throw new LocalModelError('unavailable');
+  if (!env || typeof env !== 'object' || !['standalone', 'hosted'].includes(workspaceProfile(env))) throw new LocalModelError('unavailable');
+}
+/** The model address this workspace may call: undefined on a standalone
+ * installation, which calls the one it saved; null where the host approves none.
+ * A person's own press reads the connection approvals, a scheduled run the
+ * schedule's; the host writes both from one list. Kept apart from the other
+ * host approvals, which read the store, so model calls bundle without it. */
+export async function approvedModelAddress(env: IngestEnv): Promise<string | null | undefined> {
+  if (workspaceProfile(env) === 'standalone') return undefined;
+  const connections = env.NOTICEOS_CUSTOMER_CONNECTIONS ? JSON.parse(env.NOTICEOS_CUSTOMER_CONNECTIONS) as CustomerConnections : undefined;
+  const models = connections?.models ?? (env.NOTICEOS_CUSTOMER_COLLECTION
+    ? customerCollectionPolicy(JSON.parse(env.NOTICEOS_CUSTOMER_COLLECTION)).models : undefined);
+  return models ? approvedModel(models, await env.STORE.workspaceId()) : null;
+}
+/** A customer server calls only the model address its administrator approved
+ * for this workspace; a standalone installation calls the one it saved. */
+async function assertApprovedModel(env: unknown, base: URL): Promise<void> {
+  const approved = await approvedModelAddress(env as IngestEnv);
+  if (approved !== undefined && approved !== base.href) throw new LocalModelError('not-approved');
 }
 /** Plain HTTP is limited to local address classes; remote providers require TLS. */
 export function isLocalAddress(hostname: string): boolean {
@@ -72,6 +91,7 @@ async function request(env: unknown, fields: Record<string, string>, path: strin
   fetchImpl: typeof fetch, timeoutMs: number, signal?: AbortSignal, onDiagnostics?: LocalModelOptions['onDiagnostics']): Promise<unknown> {
   assertLocalModelAvailable(env);
   const base = localModelBaseUrl(fields[LOCAL_MODEL_BASE_URL] ?? '');
+  await assertApprovedModel(env, base);
   if (body && new TextEncoder().encode(body).byteLength > REQUEST_BYTES) throw new LocalModelError('too-large');
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -156,7 +176,7 @@ export function localModelFailure(error: unknown): ConnectionFailure {
   if (!(error instanceof LocalModelError)) return { kind: 'network' };
   const kind: ConnectionFailure['kind'] = error.code === 'access' ? 'access'
     : error.code === 'not-found' ? 'not-found' : error.code === 'model-missing' ? 'model-missing'
-    : error.code === 'unavailable' ? 'not-supported' : error.code === 'redirect' ? 'redirect' : error.code === 'configuration' ? 'configuration'
+    : error.code === 'unavailable' ? 'not-supported' : error.code === 'not-approved' ? 'address-not-approved' : error.code === 'redirect' ? 'redirect' : error.code === 'configuration' ? 'configuration'
     : error.code === 'timeout' ? 'timeout' : error.code === 'rate-limit' ? 'rate-limited'
     : ['invalid-output', 'empty-output', 'truncated-output', 'refused-output', 'reasoning-limit'].includes(error.code) ? 'invalid-response' : error.code === 'too-large' ? 'too-large' : 'network';
   return { kind, ...(error.status === undefined ? {} : { status: error.status }) };

@@ -65,6 +65,12 @@ export declare function credentialWriteArguments(input: unknown, request: Reques
     asset: string;
     token: string;
 }>;
+export declare function modelSettingsArguments(input: unknown, request: Request, method: 'discoverModelProvider'): Promise<{
+    fields: Record<string, string>;
+}>;
+export declare function modelSettingsArguments(input: unknown, request: Request, method: 'setModelOutputTokens'): Promise<{
+    modelOutputTokens: number;
+}>;
 export declare function providerCollectionArguments(input: unknown, request: Request, method: 'collectNow'): Promise<{
     provider: string;
     assets: string[];

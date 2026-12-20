@@ -1,10 +1,10 @@
 import type { DiscoverModelProviderInput, DiscoverModelProviderResult } from '@noticeos/contract';
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from './http';
 
-export const MODEL_DISCOVERY_PATH = '/api/integrations/local-model/models';
+export { MODEL_DISCOVERY_PATH } from '../../../scripts/workspace-operations.mjs';
 
 export interface ModelDiscoveryReader {
-  discoverModelProvider(input: DiscoverModelProviderInput): Promise<DiscoverModelProviderResult>;
+  discoverModelProvider(input: DiscoverModelProviderInput, proof?: Request): Promise<DiscoverModelProviderResult>;
 }
 
 export async function handleModelDiscoveryRequest(request: Request, ingest: ModelDiscoveryReader): Promise<Response> {

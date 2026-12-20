@@ -1,16 +1,17 @@
 import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS, type JobSchedule, type ScheduleOverrides } from './scheduled-jobs.mjs';
 import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
-import { CUSTOMER_DATAFORSEO_JOBS, customerDataForSeoFacts, isCustomerDataForSeoJob,
+import { CUSTOMER_DATAFORSEO_JOBS, approvedModel, customerDataForSeoFacts, isCustomerDataForSeoJob,
   selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull, type CustomerCollectionPolicy } from './customer-collection-policy.mjs';
 
 export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/google-archive-targets';
 export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collection-health';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
-  'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', ...CUSTOMER_DATAFORSEO_JOBS] as const;
+  'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', ...CUSTOMER_DATAFORSEO_JOBS] as const;
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
 export const isCustomerJob = (value: unknown): value is CustomerJob => CUSTOMER_JOBS.some(job => job === value);
 export const customerJobStep = (job: CustomerJob) => job === 'asset-zero' ? 'report' : job === 'site-counters' ? 'counters'
-  : job === 'posthog' ? 'product' : job === 'clarity' ? 'clarity' : isCustomerDataForSeoJob(job) ? 'search' : 'collect';
+  : job === 'posthog' ? 'product' : job === 'clarity' ? 'clarity' : job === 'portfolio-brief' ? 'briefing'
+  : isCustomerDataForSeoJob(job) ? 'search' : 'collect';
 const ARCHIVE_REPORTS = {
   ga4: ['pages-screens', 'landing-pages', 'traffic-acquisition', 'events', 'events-28d', 'page-events'],
   gsc: ['query', 'page', 'page-query'],
@@ -28,6 +29,8 @@ export interface CustomerSchedule {
   assets: (string | null)[];
   archives?: { asset: string; archive: CustomerArchive }[];
   portfolioAssets?: string[];
+  /** Runs only when a person presses Run now, whatever its saved time. */
+  manualOnly?: true;
 }
 
 export function customerArchive(value: unknown): CustomerArchive | null {
@@ -58,7 +61,8 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
       (v.body->'assets'->a.asset_id->'journeys')::text AS journeys,
       ARRAY (SELECT DISTINCT g.provider FROM noticeos.integration_connections g
         JOIN noticeos.connection_secrets s USING(workspace_id,connection_id)
-        WHERE g.provider IN ('google','mediavine','stripe','bing-webmaster','discord','ntasks','posthog','clarity') AND g.workspace_id=c.workspace_id) AS connected
+        WHERE g.provider IN ('google','mediavine','stripe','bing-webmaster','discord','ntasks','posthog','clarity','local-model')
+          AND g.workspace_id=c.workspace_id) AS connected
     FROM noticeos.config_documents c
     LEFT JOIN noticeos.assets a ON a.workspace_id=c.workspace_id AND (
       (a.is_os AND $1::text IS NULL) OR
@@ -85,6 +89,10 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
   const connected = new Set(enrolled[0]!.connected);
   if (asset === null && policy?.revenueNotices?.some(n => n.workspaceId === workspace) && connected.has('discord')) {
     planned.push({ job: 'notifications', schedule: settings('notifications'), assets: [null] });
+  }
+  // A briefing calls only the model address the host approved for this workspace.
+  if (asset === null && policy && approvedModel(policy.models, workspace) && connected.has('local-model')) {
+    planned.push({ job: 'portfolio-brief', schedule: settings('portfolio-brief'), assets: [null], manualOnly: true });
   }
   if (asset === null && policy?.taskFollowups?.some(binding => binding.workspaceId === workspace)) {
     for (const job of ['watch-windows', 'panel-review', 'watch-readbacks'] as const) {

@@ -3,9 +3,9 @@ import { MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS } from '@n
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
 import { crossOrigin, isJsonRequest, jsonError } from './http';
 
-export const MODEL_BUDGET_PATH = '/api/integrations/local-model/budget';
+export { MODEL_BUDGET_PATH } from '../../../scripts/workspace-operations.mjs';
 export interface ModelBudgetWriter {
-  setModelOutputTokens?(input: SetModelOutputTokensInput): Promise<SetModelOutputTokensResult>;
+  setModelOutputTokens?(input: SetModelOutputTokensInput, proof?: Request): Promise<SetModelOutputTokensResult>;
 }
 
 export async function handleModelBudgetRequest(request: Request, ingest: ModelBudgetWriter): Promise<Response> {

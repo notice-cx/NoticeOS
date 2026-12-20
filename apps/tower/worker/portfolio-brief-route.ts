@@ -2,7 +2,8 @@ import type { PortfolioBriefEvidence, PortfolioBriefRead, PortfolioBriefRefreshR
 import { JSON_HEADERS } from './http';
 
 export interface PortfolioBriefIngest {
-  portfolioBrief?(): Promise<PortfolioBriefRead>;
+  /** A customer server's read carries the person's own request as its proof. */
+  portfolioBrief?(proof?: Request): Promise<PortfolioBriefRead>;
   refreshPortfolioBrief?(evidence: PortfolioBriefEvidence, freshnessMs: number): Promise<PortfolioBriefRefreshRead>;
 }
 

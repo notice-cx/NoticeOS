@@ -3,8 +3,7 @@
 // standalone installation and into a customer workspace, and every read behind
 // Home, the Wall, each site page view and Settings must answer the same, apart
 // from the differences listed below. Addresses and jobs customer mode leaves
-// out, Home's AI briefing among them, are listed in
-// apps/tower/test/customer-mode-routes.ts.
+// out are listed in apps/tower/test/customer-mode-routes.ts.
 
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
@@ -94,7 +93,7 @@ test('a portfolio answers the same at home and in a customer workspace, apart fr
   const write = tx => fillDemo(tx, scenario, { evaluatePulse: helpers.evaluatePulse, codebaseRules: helpers.codebaseRules,
     developmentProfile: { setting: 'noticeos.profile', value: 'development' } });
   const sites = scenario.assets.map(site => site.id);
-  const routes = ['/api/wall', '/api/wall/feed', '/api/work', '/api/integrations/providers', '/api/integrations/health',
+  const routes = ['/api/wall', '/api/wall/feed', '/api/work', '/api/portfolio-brief', '/api/integrations/providers', '/api/integrations/health',
     '/api/settings', '/api/settings?view=preferences',
     ...sites.flatMap(site => ASSET_DETAIL_VIEWS.map(view => `/api/assets/${encodeURIComponent(site)}?view=${view}`))];
   const read = async (get) => {

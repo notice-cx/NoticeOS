@@ -397,6 +397,43 @@ export async function credentialWriteInput(request) {
         refuse();
     return Object.freeze({ method, input: Object.freeze({ provider, asset: body.asset, token: body.token }) });
 }
+/** The model connection's two settings routes beside its saved credential:
+ * listing the models a typed address offers, and the briefing's output limit. */
+export const MODEL_DISCOVERY_PATH = '/api/integrations/local-model/models';
+export const MODEL_BUDGET_PATH = '/api/integrations/local-model/budget';
+export function isModelSettingsRequest(request) {
+    if (!(request instanceof Request))
+        return false;
+    const { pathname } = new URL(request.url);
+    return pathname === MODEL_DISCOVERY_PATH && request.method === 'POST' || pathname === MODEL_BUDGET_PATH && request.method === 'PUT';
+}
+/** Grammar only; the route still judges each value. */
+export async function modelSettingsInput(request) {
+    if (!isModelSettingsRequest(request) || request.url.length > 2048)
+        refuse();
+    const url = new URL(request.url);
+    if (url.search || url.hash || url.username || url.password)
+        refuse();
+    if (url.pathname === MODEL_DISCOVERY_PATH) {
+        const body = await jsonBody(request, 16_384);
+        onlyKeys(body, ['fields']);
+        const raw = record(body.fields);
+        if (Object.values(raw).some(value => typeof value !== 'string'))
+            refuse();
+        return Object.freeze({ method: 'discoverModelProvider', input: Object.freeze({
+                fields: Object.freeze(Object.fromEntries(Object.entries(raw)))
+            }) });
+    }
+    const body = await jsonBody(request, 512);
+    onlyKeys(body, ['modelOutputTokens']);
+    if (typeof body.modelOutputTokens !== 'number')
+        refuse();
+    return Object.freeze({ method: 'setModelOutputTokens', input: Object.freeze({ modelOutputTokens: body.modelOutputTokens }) });
+}
+export const PORTFOLIO_BRIEF_PATH = '/api/portfolio-brief';
+export function isPortfolioBriefRead(request) {
+    return request instanceof Request && request.method === 'GET' && new URL(request.url).pathname === PORTFOLIO_BRIEF_PATH;
+}
 export function googleOAuthRequest(request, trustedOrigin, phase) {
     if (!(request instanceof Request) || request.url.length > 12288 || !['start', 'callback'].includes(phase))
         refuse();
@@ -870,10 +907,22 @@ export async function towerOperation(request) {
     if (isScheduledJobRunRequest(request)) {
         const body = await jsonBody(request);
         onlyKeys(body, ['id', 'background']);
-        // The job's own runs are the private scheduler's; no ingest method takes this request.
-        if (!parseLocalJobRequest(JSON.stringify(body), ALL_SCHEDULED_JOBS))
+        // The job's own runs are the private scheduler's. A briefing's facts are
+        // gathered under this request first, with the workspace's own settings.
+        const job = parseLocalJobRequest(JSON.stringify(body), ALL_SCHEDULED_JOBS);
+        if (!job)
             refuse();
-        return operation('workflows.run');
+        return operation('workflows.run', job.id === 'portfolio-brief' ? [configRead] : []);
+    }
+    if (pathname === PORTFOLIO_BRIEF_PATH) {
+        if (method !== 'GET')
+            refuse();
+        await emptyRequestBody(request);
+        return operation('evidence.read', ['portfolioBrief']);
+    }
+    if ([MODEL_DISCOVERY_PATH, MODEL_BUDGET_PATH].includes(pathname)) {
+        const selected = await modelSettingsInput(request);
+        return operation('integrations.write', [selected.method]);
     }
     if (pathname === '/api/mcp' && method === 'POST')
         return mcp(request);

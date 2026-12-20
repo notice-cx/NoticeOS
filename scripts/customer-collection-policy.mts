@@ -15,9 +15,13 @@ export interface CustomerSiteCheck { workspaceId: string; asset: string; origins
 export interface CustomerRevenueNotices { workspaceId: string; webhookId: string }
 /** The web addresses a workspace's calendar feeds may be read from. */
 export interface CustomerCalendars { workspaceId: string; origins: string[] }
+/** The OpenAI-compatible model address a workspace's briefing may call,
+ * ending in `/` as a saved model connection writes it. */
+export interface CustomerModel { workspaceId: string; baseUrl: string }
 export interface CustomerCollectionPolicy {
   siteChecks: CustomerSiteCheck[];
   calendars: CustomerCalendars[];
+  models: CustomerModel[];
   revenueNotices: CustomerRevenueNotices[];
   taskFollowups: { workspaceId: string; serviceId: string }[];
   googleDaily: boolean;
@@ -100,6 +104,11 @@ function calendar(value: unknown): value is CustomerCalendars {
     && approvedOrigins(value.origins);
 }
 
+function model(value: unknown): value is CustomerModel {
+  return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
+    && approvedUrl(value.baseUrl) && value.baseUrl.endsWith('/') && !new URL(value.baseUrl).search;
+}
+
 function revenueNotice(value: unknown): value is CustomerRevenueNotices {
   return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
     && typeof value.webhookId === 'string' && /^(?:[0-9]{17,20}|T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})$/u.test(value.webhookId);
@@ -136,6 +145,11 @@ export function approvedWebhook(policy: CustomerCollectionPolicy | undefined, wo
   };
 }
 
+/** The model address this workspace's briefing may call, or null. */
+export function approvedModel(models: readonly CustomerModel[], workspaceId: string): string | null {
+  return models.find(entry => entry.workspaceId === workspaceId)?.baseUrl ?? null;
+}
+
 /** Whether this workspace's saved calendar feed may be read from its address. */
 export function approvedCalendar(calendars: readonly CustomerCalendars[], workspaceId: string) {
   const origins = calendars.find(entry => entry.workspaceId === workspaceId)?.origins ?? [];
@@ -147,11 +161,13 @@ export function approvedCalendar(calendars: readonly CustomerCalendars[], worksp
 export function customerCollectionPolicy(value: unknown): CustomerCollectionPolicy {
   if (!isRecord(value)) throw new Error('Invalid local customer collection settings.');
   const { googleDaily = false, extendedArchives = false, collectorProviders = [], sitePulls = [],
-    siteChecks = [], calendars = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
+    siteChecks = [], calendars = [], models = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
   if (!Array.isArray(siteChecks) || siteChecks.length > 256 || !siteChecks.every(siteCheck)
     || new Set(siteChecks.map(site => JSON.stringify([site.workspaceId, site.asset]))).size !== siteChecks.length
     || !Array.isArray(calendars) || calendars.length > 64 || !calendars.every(calendar)
     || new Set(calendars.map(entry => entry.workspaceId)).size !== calendars.length
+    || !Array.isArray(models) || models.length > 64 || !models.every(model)
+    || new Set(models.map(entry => entry.workspaceId)).size !== models.length
     || !Array.isArray(revenueNotices) || revenueNotices.length > 64 || !revenueNotices.every(revenueNotice)
     || new Set(revenueNotices.map(notice => JSON.stringify([notice.workspaceId, notice.webhookId]))).size !== revenueNotices.length
     || !Array.isArray(taskFollowups) || taskFollowups.length > 64 || !taskFollowups.every(entry => isRecord(entry)
@@ -166,18 +182,19 @@ export function customerCollectionPolicy(value: unknown): CustomerCollectionPoli
     || new Set(paidDataForSeo.map(paid => paid.workspaceId)).size !== paidDataForSeo.length) {
     throw new Error('Invalid local customer collection settings.');
   }
-  return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, revenueNotices, taskFollowups, paidDataForSeo };
+  return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, models, revenueNotices, taskFollowups, paidDataForSeo };
 }
 
 /** What a person's own press may reach from the server: the providers it may
  * check a connection with or collect from, and the webhooks it may test. The
  * paid DataForSEO reports run only on their own schedule. `reports` are the
- * addresses a site's nightly report may be saved to come from. */
-export interface CustomerConnections { connect: string[]; collect: string[]; webhooks: CustomerRevenueNotices[]; reports: { workspaceId: string; asset: string; urls: string[] }[] }
+ * addresses a site's nightly report may be saved to come from, and `models`
+ * the model address each workspace's briefing may call. */
+export interface CustomerConnections { connect: string[]; collect: string[]; webhooks: CustomerRevenueNotices[]; reports: { workspaceId: string; asset: string; urls: string[] }[]; models: CustomerModel[] }
 export function customerConnections(policy: CustomerCollectionPolicy, host: { googleSignIn: boolean; cloudflareD1: boolean }): CustomerConnections {
   const collect: string[] = [...policy.collectorProviders, ...(policy.googleDaily ? ['google'] : []),
     ...(policy.googleDaily && policy.extendedArchives ? ['ga4'] : [])];
-  return { collect, webhooks: policy.revenueNotices,
+  return { collect, webhooks: policy.revenueNotices, models: policy.models,
     // The site's bearer token stays with the scheduled reader.
     reports: policy.sitePulls.map(({ workspaceId, asset, urls }) => ({ workspaceId, asset, urls })), connect: [...new Set([...collect,
     ...(host.googleSignIn ? ['google', 'adsense'] : []), ...(policy.paidDataForSeo.length ? ['dataforseo'] : []),

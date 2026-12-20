@@ -33,6 +33,8 @@ import { runPosthogDumps } from './posthog-dumps.js';
 import { runClarityDumps } from './clarity-dumps.js';
 import { runCustomerDataForSeo } from './customer-dataforseo.js';
 import { isolateState } from './isolate-state.js';
+import { readPortfolioBrief, refreshPortfolioBrief } from './portfolio-brief.js';
+import { PORTFOLIO_BRIEF_FRESHNESS_MS, PORTFOLIO_BRIEF_MAX_BYTES, portfolioBriefRunOutcome, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
 
 interface ScheduleEnv extends IngestEnv {
   NOTICEOS_WORKSPACE_DATABASE_URL?: string;
@@ -43,6 +45,9 @@ interface ScheduleEnv extends IngestEnv {
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const denied = () => new Response(null, { status: 403 });
 const MESSAGE_PASSES = 20;
+const BODY_BYTES = 4096;
+// A briefing's body also carries the evidence the Tower gathered for it.
+const BRIEFING_BODY_BYTES = BODY_BYTES + PORTFOLIO_BRIEF_MAX_BYTES;
 // Only admitted archive calls share these tokens. Reading the current credential first
 // changes the key on rotation, and missing, expired and rejected grants are never reused.
 const googleArchiveTokens = new Map<string, { accessToken: string; expiresAt: number }>();
@@ -102,11 +107,14 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && url.href !== 'https://scheduler.internal/collect')
       || request.method !== 'POST' || !this.env.NOTICEOS_SCHEDULE_GRANT_DB
       || !this.env.NOTICEOS_WORKSPACE_DATABASE_URL) return denied();
-    let body: { workspaceId?: unknown; serviceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown };
-    try { body = JSON.parse(await readBoundedJsonText(request, 4096)); }
+    let body: { workspaceId?: unknown; serviceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown; evidence?: unknown };
+    let text: string;
+    try { text = await readBoundedJsonText(request, BRIEFING_BODY_BYTES); body = JSON.parse(text); }
     catch { return denied(); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return denied();
     const { workspaceId, serviceId, job, asset, occurrence } = body;
+    const briefing = job === 'portfolio-brief';
+    if (!briefing && (new TextEncoder().encode(text).byteLength > BODY_BYTES || body.evidence !== undefined)) return denied();
     if (typeof workspaceId !== 'string' || !uuid.test(workspaceId)
       || typeof serviceId !== 'string' || !uuid.test(serviceId)) return denied();
     if ((planning || health) && (paidWorker || Object.keys(body).length !== 2)) return denied();
@@ -131,6 +139,8 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (job === 'signal-dumps' ? !archive || asset === null : body.archive !== undefined) return denied();
     // A scheduled run is named by the minute it was due, a person's own by the moment they asked.
     const manual = occurrence.startsWith('manual/');
+    // A briefing runs only on a person's request, with the evidence gathered for it.
+    if (briefing && (!manual || asset !== null || !body.evidence || typeof body.evidence !== 'object' || Array.isArray(body.evidence))) return denied();
     const [at, suffix, extra] = (manual ? occurrence.slice('manual/'.length) : occurrence).split('/');
     const time = Date.parse(at ?? '');
     if (!Number.isFinite(time) || !manual && time % 60_000 || new Date(time).toISOString() !== at || extra !== undefined) return denied();
@@ -166,6 +176,15 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         if (response.status === 401) authorization?.reject();
         return response;
       };
+      if (briefing) {
+        const evidence = body.evidence as PortfolioBriefEvidence;
+        const before = await readPortfolioBrief(env);
+        if (before.state === 'disconnected') return Response.json({ operation: job, skipped: 'Connect a model provider before generating a briefing' });
+        if (before.state === 'unsupported') return Response.json({ operation: job, skipped: 'Briefing generation is unavailable' });
+        const result = await refreshPortfolioBrief(env, evidence, PORTFOLIO_BRIEF_FRESHNESS_MS, { fetchImpl });
+        const outcome = portfolioBriefRunOutcome(before, result, evidence, true);
+        return Response.json(typeof outcome === 'string' ? { operation: job, skipped: outcome } : outcome ?? { operation: job, ok: true });
+      }
       if (paid) {
         const approval = policy?.paidDataForSeo.find(item => item.workspaceId === workspaceId);
         const assets = plan.portfolioAssets;

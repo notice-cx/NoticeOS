@@ -41,7 +41,8 @@ import {
   readEnvCredential,
 } from '@noticeos/contract';
 import { getConfigDocument } from './config-store.js';
-import { localModelBaseUrl } from './local-model.js';
+import { approvedModelAddress, localModelBaseUrl } from './local-model.js';
+import { connectionFailureLabel } from '@noticeos/contract/integrations';
 import { LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '@noticeos/contract/local-model-settings';
 import { hostedNtasksAddress, NTASKS_APP_CLIENT_ID, NTASKS_URL, ntasksOrigin } from './ntasks.js';
 import { unsealCredential } from '../../../scripts/sealed-credential.mjs';
@@ -1008,8 +1009,17 @@ export async function putCredential(
   if (provider === null) {
     return { ok: false, error: 'unknown_provider', provider: String(input.provider) };
   }
-  if (provider.id === 'local-model' && workspaceProfile(env) !== 'standalone') {
-    return { ok: false, error: 'validation', issues: [issue('provider', 'unavailable', 'Model connections require a standalone installation.')] };
+  if (provider.id === 'local-model' && !['standalone', 'hosted'].includes(workspaceProfile(env))) {
+    return { ok: false, error: 'validation', issues: [issue('provider', 'unavailable', 'The demo has no model connections.')] };
+  }
+  if (provider.id === 'local-model' && workspaceProfile(env) === 'hosted' && input.fields !== null
+    && typeof input.fields === 'object' && typeof (input.fields as Record<string, unknown>).LOCAL_MODEL_BASE_URL === 'string') {
+    let base: string | null = null;
+    try { base = localModelBaseUrl((input.fields as Record<string, string>).LOCAL_MODEL_BASE_URL!).href; } catch { /* the field check below names it */ }
+    if (base !== null && base !== await approvedModelAddress(env)) {
+      return { ok: false, error: 'validation', issues: [issue('LOCAL_MODEL_BASE_URL', 'not_approved',
+        connectionFailureLabel({ kind: 'address-not-approved' }))] };
+    }
   }
   const raw = input.fields;
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -1576,7 +1586,7 @@ export async function saveCloudflareSelection(env: IngestEnv, captured: Resolved
 
 /** A generation setting changes no endpoint, credential, connection identity or health verdict. */
 export async function setModelOutputTokens(env: IngestEnv, input: SetModelOutputTokensInput): Promise<SetModelOutputTokensResult> {
-  if (workspaceProfile(env) !== 'standalone') return { ok: false, error: 'not_supported' };
+  if (!['standalone', 'hosted'].includes(workspaceProfile(env))) return { ok: false, error: 'not_supported' };
   if (!input || typeof input !== 'object' || Object.keys(input).join(',') !== 'modelOutputTokens' ||
     typeof input.modelOutputTokens !== 'number' || !Number.isInteger(input.modelOutputTokens) ||
     input.modelOutputTokens < MIN_LOCAL_MODEL_OUTPUT_TOKENS || input.modelOutputTokens > MAX_LOCAL_MODEL_OUTPUT_TOKENS) return { ok: false, error: 'validation' };

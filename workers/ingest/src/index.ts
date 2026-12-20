@@ -6,7 +6,7 @@ import { authenticateOperator } from './auth.js';
 import { GOOGLE_OAUTH_MAINTENANCE_CRON, runOAuthMaintenance } from './oauth-maintenance.js';
 import { readIntegrationHealth } from './integration-health-read.js';
 import { readCredentialSummaries } from './credential-summaries-read.js';
-import { configReadFiles, assetMutationArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
+import { configReadFiles, assetMutationArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, modelSettingsArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
 import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mjs';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { googleRedirectVerdict, integrationProvider } from '@noticeos/contract';
@@ -358,8 +358,14 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     return withCallStore(this.env, this.ctx, env => readCalendarUpcoming(env));
   }
 
-  async portfolioBrief() {
-    if (workspaceProfile(this.env) !== 'standalone') throw new WorkspaceEntryRefused();
+  async portfolioBrief(proof?: Request) {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      await ingestOperation('portfolioBrief', proof);
+      return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx,
+        store => readPortfolioBrief({ ...this.env, STORE: store })));
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, env => readPortfolioBrief(env));
   }
 
@@ -603,13 +609,26 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     return withCallStore(this.env, this.ctx, (env) => putCredential(env, input));
   }
 
-  async setModelOutputTokens(input: SetModelOutputTokensInput): Promise<SetModelOutputTokensResult> {
-    if (workspaceProfile(this.env) !== 'standalone') throw new WorkspaceEntryRefused();
+  async setModelOutputTokens(input: SetModelOutputTokensInput, proof?: Request): Promise<SetModelOutputTokensResult> {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      const selected = await modelSettingsArguments(input, proof, 'setModelOutputTokens');
+      return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx,
+        store => setModelOutputTokens({ ...this.env, STORE: store }, selected)));
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, env => setModelOutputTokens(env, input));
   }
 
-  async discoverModelProvider(input: DiscoverModelProviderInput): Promise<DiscoverModelProviderResult> {
-    if (workspaceProfile(this.env) !== 'standalone') throw new WorkspaceEntryRefused();
+  async discoverModelProvider(input: DiscoverModelProviderInput, proof?: Request): Promise<DiscoverModelProviderResult> {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      const selected = await modelSettingsArguments(input, proof, 'discoverModelProvider');
+      // The approved address is this workspace's, so the check needs its store.
+      return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx,
+        store => discoverLocalModels({ ...this.env, STORE: store }, selected)));
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
     return discoverLocalModels(this.env, input);
   }
 

@@ -17,6 +17,8 @@ declare global {
   interface IngestEnv {
     /** The host's `CustomerConnections`, as JSON. */
     NOTICEOS_CUSTOMER_CONNECTIONS?: string;
+    /** The host's `CustomerCollectionPolicy`, as JSON, on the Workers that run its schedule. */
+    NOTICEOS_CUSTOMER_COLLECTION?: string;
   }
 }
 
