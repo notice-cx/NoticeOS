@@ -19,6 +19,8 @@ const roles = ['noticeos_platform', 'noticeos_identity', 'noticeos_service_grant
 const hbaTarget = '/etc/noticeos/pg_hba.conf';
 const hbaRule = `host    ${DATABASE}  ${roles.join(',')}  samenet  scram-sha-256`;
 const hbaAddition = `\n# NoticeOS customer roles\n${hbaRule}\n`;
+/** Another version's HBA text, with the customer roles' rule present exactly when `installed` has it. */
+export const keepCustomerRule = (installed, text) => text.replace(hbaAddition, '') + (installed.endsWith(hbaAddition) ? hbaAddition : '');
 const usage = 'Use prepare, status, apply or rollback with --config <stack selector> --plan <private directory>. Apply and rollback require --confirm <project>.';
 const refuse = message => { throw new RoleRefused(message); };
 class RoleRefused extends Error {}

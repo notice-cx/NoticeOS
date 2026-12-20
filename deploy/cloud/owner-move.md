@@ -257,10 +257,12 @@ Turn on what the original collects, from `Connections saved` and
 | Pulled site reports, site checks, revenue notices, automatic tasks | `"sitePulls"`, `"siteChecks"`, `"revenueNotices"`, `"taskFollowups"` |
 
 [Customer mode](../compose/README.md#customer-mode-on-the-existing-app-service)
-describes each one. Then start it and take its first backup:
+describes each one. Then start it and take its first backup. The first command
+starts nothing if the customer settings are missing: without them the app would
+run with no sign-in and collect on the owner's data.
 
 ```sh
-~/noticeos/noticeos start
+test -f ~/noticeos/state/installation/customer-runtime.enabled && ~/noticeos/noticeos start
 ~/noticeos/noticeos customer-check
 ~/noticeos/noticeos backup
 curl -sS -o /dev/null -w '%{http_code}\n' -H "Host: $HOST" -H 'X-Forwarded-Proto: https' http://127.0.0.1:15173/sign-in
@@ -371,7 +373,7 @@ report files were not prepared yet.
 
 | Part | Free disk |
 | --- | --- |
-| The app's version, with its download | 2.6 GB |
+| The app's version, with its download (0.5 GB more if the preview runs another Postgres version) | 2.6 GB |
 | The next version and the one to go back to | 2 × 1.4 GB |
 | Database and its log | `D` + 1 GB |
 | Report files | `A` on disk + `L` |

@@ -21,6 +21,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { keepCustomerRule } from './customer-postgres-roles.mjs';
 import { imageInstallation } from './image-installation.mjs';
 import { copyStack, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
@@ -33,6 +34,7 @@ import { stackAtomic, stackImageMetadata, stackSnapshot } from './stack-deploy.m
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORD = 'noticeos-image-previous/1';
 const ROLES = path.join('db', 'postgres', 'roles.sql');
+const HBA = path.join('db', 'postgres', 'host', 'pg_hba.conf');
 const IMAGE_LINE = /^NOTICEOS_APP_IMAGE="[^"\n]*"$/mu;
 
 class UpdateRefused extends Error {}
@@ -185,6 +187,16 @@ export async function moveVersion(options, { run = runCommand, env = process.env
   await holdingStackLock(options.selectorFile, verb, async () => {
     const moves = options.rollback ? [[stack, spare], [previous, stack], [spare, previous]]
       : [...(fs.existsSync(previous) ? [[previous, spare]] : []), [stack, previous], [next, stack]];
+    // Sign-in's database logins are allowed by a rule added to the installed pg_hba.conf, so the
+    // other version's copy gets it too. Postgres keeps the file it started with, not the path:
+    // when the text is the same, that file moves along, and a later change to the rule reaches Postgres.
+    const installedHba = fs.readFileSync(path.join(stack, HBA), 'utf8');
+    const stagedHba = keepCustomerRule(installedHba, fs.readFileSync(path.join(staged, HBA), 'utf8'));
+    fs.writeFileSync(path.join(staged, HBA), stagedHba);
+    if (stagedHba === installedHba) {
+      const held = path.join(records, 'pg_hba.conf');
+      moves.push([path.join(previous, HBA), held], [path.join(stack, HBA), path.join(previous, HBA)], [held, path.join(stack, HBA)]);
+    }
     const done = [];
     let undone = false;
     const restore = () => {
