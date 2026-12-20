@@ -6,9 +6,10 @@ name: Release image
 # only when its labels match the commit, schema and public build inputs the
 # checkout prepares for the same commit (scripts/stack-deploy.mjs). The
 # image's name is RELEASE_REPOSITORY in scripts/published-image.mjs. Each platform is built on
-# its own native runner with the same command an installation builds with, and
-# published only after a new installation has started from it there
-# (scripts/ci-start-release-image.sh).
+# its own native runner with the same command an installation builds with and
+# pushed under a name no installation pulls. The commit and main tags name it
+# only after it was pulled back there, a new installation started from it and an
+# existing one updated to it (scripts/ci-start-release-image.sh).
 
 on:
   workflow_run:
@@ -43,6 +44,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          # The update check sets up the version before this one from its own source.
+          fetch-depth: 0
       # The builder builds main from a clean checkout at main.
       - run: git checkout -B main
       - uses: actions/setup-node@v7
@@ -53,10 +56,6 @@ jobs:
       - id: repository
         run: echo "name=$(node --input-type=module -e "const m = await import('./scripts/published-image.mjs'); console.log(m.RELEASE_REPOSITORY)")" >> "$GITHUB_OUTPUT"
       - run: node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform ${{ matrix.platform }} --source-url "https://github.com/${{ github.repository }}"
-      # An image that cannot start stops here, before anything is pushed. The
-      # publish job needs both platforms, so neither tag an installation pulls moves.
-      - run: bash scripts/ci-start-release-image.sh "noticeos-local:$COMMIT"
-        timeout-minutes: 15
       - env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -64,6 +63,13 @@ jobs:
       - env:
           REPOSITORY: ${{ steps.repository.outputs.name }}
         run: bash scripts/ci-release-image.sh platform "noticeos-local:$COMMIT" ${{ matrix.arch }}
+      # What was pushed is what people pull: the push converts the image. One
+      # that cannot start or be updated to stops here. The publish job needs both
+      # platforms, so neither tag an installation pulls moves.
+      - env:
+          REPOSITORY: ${{ steps.repository.outputs.name }}
+        run: bash scripts/ci-start-release-image.sh "$REPOSITORY:$COMMIT-${{ matrix.arch }}" "$REPOSITORY:main"
+        timeout-minutes: 20
 
   publish:
     needs: build

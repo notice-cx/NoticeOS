@@ -41,7 +41,7 @@ function fixture(t) {
   }]));
   const images=new Map([[OLD,{Id:OLD,Os:'linux',Architecture:'arm64',Config:{Labels:{}}}]]);
   const calls=[]; const contexts=[]; let output=''; let updates=0;
-  const control={database:{ok:true},databaseCalls:0,failUpdate:false,failRecovery:false,drift:false,extraConfig:false,builtImage:NEW,timedOut:false,foreignApp:false,buildThrows:false,buildTimeout:false};
+  const control={database:{ok:true},databaseCalls:0,failUpdate:false,failRecovery:false,drift:false,extraConfig:false,builtImage:NEW,timedOut:false,foreignApp:false,buildThrows:false,buildTimeout:false,asked:0,answers:true,failedState:{Status:'running',Health:{Status:'unhealthy'}}};
   const run=async(command,args,options)=>{
     if(command==='git') {assert.equal(options.cwd,root);return runCommand(command,args,{...options,env});}
     assert.equal(command,'docker'); assert.equal(args[0],'--host'); assert.equal(args[1],selector.dockerHost);
@@ -63,6 +63,8 @@ function fixture(t) {
       return {code:0,stdout:''};
     }
     if(step[0]==='image') {const row=images.get(step[2]);return {code:row?0:1,stdout:JSON.stringify(row?[row]:[])};}
+    if(step[0]==='exec') {assert.deepEqual(step.slice(2),['node','deploy/compose/health.mjs']);control.asked++;return {code:control.answers?0:1,stdout:''};}
+    if(step[0]==='logs') return {code:0,stdout:'REFUSING to start: synthetic cause\n',stderr:''};
     if(step[0]==='inspect') return {code:0,stdout:JSON.stringify(Object.values(containers).filter(row=>row.Id===step[1]))};
     assert.equal(step[0],'compose');assert.equal(step[2],selector.project);
     const files=step.flatMap((word,i)=>word==='-f'?[step[i+1]]:[]); const end=step.indexOf('--env-file');assert.equal(step[end+1],envFile);
@@ -70,18 +72,18 @@ function fixture(t) {
     const config=()=>{const current=structuredClone(model);for(const file of files.slice(1)) Object.assign(current.services.noticeos,JSON.parse(fs.readFileSync(file,'utf8')).services.noticeos);
       if(control.extraConfig && files.length>1) current.services.postgres.image='changed'; return current;};
     if(action[0]==='config') return {code:0,stdout:JSON.stringify(config())};
-    if(action[0]==='ps') return {code:0,stdout:JSON.stringify(Object.entries(containers).map(([Service,row])=>({Project:'synthetic',Service,ID:row.Id,State:row.State.Status,Health:row.State.Health.Status})))};
+    if(action[0]==='ps') return {code:0,stdout:JSON.stringify(Object.entries(containers).map(([Service,row])=>({Project:'synthetic',Service,ID:row.Id,State:row.State.Status,Health:row.State.Health?.Status??''})))};
     assert.deepEqual(action,['up','--detach','--no-deps','--no-build','--pull','never','--force-recreate','--wait','--wait-timeout','90','noticeos']);
     assert.equal(options.timeoutMs,130000);updates++;
     const image=config().services.noticeos.image; const failed=updates===1?control.failUpdate:control.failRecovery;
-    containers.noticeos={...containers.noticeos,Id:(updates===1?'e':'f').repeat(64),Image:image,Config:{Labels:{...containers.noticeos.Config.Labels,...images.get(image).Config.Labels}},State:{Status:'running',Health:{Status:failed?'unhealthy':'healthy'}}};
+    containers.noticeos={...containers.noticeos,Id:(updates===1?'e':'f').repeat(64),Image:image,Config:{Labels:{...containers.noticeos.Config.Labels,...images.get(image).Config.Labels}},State:failed?control.failedState:{Status:'running',...(control.unreported?{}:{Health:{Status:'healthy'}})}};
     if(control.drift) containers.postgres.Id='c'.repeat(64);
     if(control.foreignApp) containers.noticeos.Image='sha256:'+'d'.repeat(64);
     return {code:failed?1:0,timedOut:control.timedOut,stdout:'',stderr:'PRIVATE-SENTINEL'};
   };
   const out={write:value=>{output+=value;}};
   const database=async(declared,{root:checked})=>{control.databaseCalls++;assert.deepEqual(declared,selector);assert.equal(checked,root);return control.database;};
-  const options={root,selectorFile,baselineCommit,run,env,out,database};
+  const options={root,selectorFile,baselineCommit,run,env,out,database,healthWaitMs:0};
   return {parent,root,write,git,commit,baselineCommit,selectorFile,selector,composeFile,model,containers,images,calls,contexts,control,options,output:()=>output,
     prepare:()=>prepareDeployment(options),build:()=>buildApplicationImage({...options,dockerHost:selector.dockerHost,platform:'linux/arm64'}),
     writes:()=>calls.filter(call=>call[0]==='compose'&&call.includes('up'))};
@@ -170,9 +172,23 @@ test('effective changes beyond app image refuse before update and a concurrent d
 });
 test('failed health restores only the previous app image and leaves the original selector intact',async t=>{
   const f=fixture(t);const plan=await f.prepare();const selector=fs.readFileSync(f.selectorFile,'utf8');const siblings=structuredClone(f.containers);f.control.failUpdate=true;
-  await assert.rejects(applyDeployment(plan.file,f.options),/previous image is healthy again/);assert.equal(f.writes().length,2);assert.equal(f.containers.noticeos.Image,OLD);
+  await assert.rejects(applyDeployment(plan.file,f.options),/failed: the new app did not become healthy \(Docker reported it running, unhealthy\)\..*previous image is healthy again/);assert.equal(f.writes().length,2);assert.equal(f.containers.noticeos.Image,OLD);
   for(const name of ['postgres','dolt','backup']) assert.deepEqual(f.containers[name],siblings[name]);assert.equal(fs.readFileSync(f.selectorFile,'utf8'),selector);
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/journal.json'),'utf8')).phase,'rolled-back');
+});
+test('a rollback says what stopped the new app and keeps its last log lines',async t=>{
+  const f=fixture(t);const plan=await f.prepare();f.control.failUpdate=true;f.control.failedState={Status:'restarting',ExitCode:1};
+  await assert.rejects(applyDeployment(plan.file,f.options),/Docker reported it restarting, exit code 1\)\. Its last log lines are in .*failed-app\.log\. The previous image is healthy again/);
+  assert.match(fs.readFileSync(path.join(f.parent,'stack-deploy/failed-app.log'),'utf8'),/synthetic cause/);
+  assert.match(JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/journal.json'),'utf8')).reason,/restarting, exit code 1/);
+});
+test('an app whose image has no health check is asked itself, before and after an update',async t=>{
+  const f=fixture(t);delete f.containers.noticeos.State.Health;f.control.answers=false;
+  await assert.rejects(f.prepare(),/^Error: noticeos is running; an update needs every service running and healthy/);
+  f.control.answers=true;f.control.unreported=true;
+  const plan=await f.prepare();await applyDeployment(plan.file,f.options);assert.equal(f.containers.noticeos.Image,NEW);
+  f.control.answers=false;f.containers.noticeos.State.Health={Status:'healthy'};f.control.asked=0;
+  await prepareDeployment({...f.options,rollback:true});assert.equal(f.control.asked,0,'the health Docker reports is the answer');
 });
 test('unrelated drift or failed recovery retains a recovery journal and never mutates databases',async t=>{
   for(const drift of [true,false]) {
@@ -207,7 +223,7 @@ test('journal failures still recover the app and restore the prior rollback reco
     if(file.endsWith('/journal.json') && (healthyFailed || JSON.parse(bytes).phase==='healthy')) {healthyFailed=true;throw new Error('synthetic full disk');}
     fs.writeFileSync(file,bytes);
   };
-  await assert.rejects(applyDeployment(plan.file,{...f.options,persist}),/previous image is healthy again/);
+  await assert.rejects(applyDeployment(plan.file,{...f.options,persist}),/failed: synthetic full disk\. The previous image is healthy again/);
   assert.equal(f.containers.noticeos.Image,NEW);assert.equal(fs.readFileSync(previousFile,'utf8'),previous);assert.equal(fs.readFileSync(f.selectorFile,'utf8'),selector);
   assert.equal(fs.existsSync(path.join(f.parent,'stack-deploy/lock')),false);
 });

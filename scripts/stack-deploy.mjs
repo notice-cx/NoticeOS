@@ -99,16 +99,31 @@ async function imageMetadata(run, selector, image, env) {
     schema: DIGEST.test(labels[SCHEMA_LABEL] ?? '') ? labels[SCHEMA_LABEL] : null,
     source: DIGEST.test(labels[SOURCE_LABEL] ?? '') ? labels[SOURCE_LABEL] : null };
 }
-async function snapshot(run, selector, env) {
+/**
+ * Whether the app answers its own health check within `waitMs`. Docker
+ * reports none for a container whose image was published without one, and
+ * such an installation could otherwise never be updated.
+ */
+async function answersHealthy(run, selector, id, env, waitMs) {
+  for (const deadline = Date.now() + waitMs;;) {
+    const result = await run('docker', ['--host', selector.dockerHost, 'exec', id, 'node', 'deploy/compose/health.mjs'], { env: ownEnv(env), timeoutMs: 20_000 }).catch(() => null);
+    if (result?.code === 0) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise(resolve => { setTimeout(resolve, 2000); });
+  }
+}
+async function snapshot(run, selector, env, { healthWaitMs = 90_000 } = {}) {
   const inventory = parseServices(await compose(run, selector, ['ps','--all','--format','json'], env, 'Stack inspection'), selector.project);
   const result = {};
   for (const [service, { id }] of inventory) {
     const rows = readJson(await call(run, selector, ['inspect',id], env, 'Container inspection'), 'Container inspection');
     if (!Array.isArray(rows) || rows.length !== 1) fail('Container inspection returned an ambiguous identity.');
-    result[service] = metadata(rows[0], selector.project, service);
-    if (result[service].state !== 'running' || result[service].health !== 'healthy') {
-      const health = result[service].health ? `, ${result[service].health}` : '';
-      throw Object.assign(new Error(`${service} is ${result[service].state}${health}; an update needs every service running and healthy. pnpm os:logs -- ${service} shows why.`), { service });
+    const row = metadata(rows[0], selector.project, service);
+    result[service] = row;
+    const unreported = service === 'noticeos' && row.state === 'running' && row.health === null;
+    if (row.state !== 'running' || row.health !== 'healthy' && !(unreported && await answersHealthy(run, selector, id, env, healthWaitMs))) {
+      const health = row.health ? `, ${row.health}` : '';
+      throw Object.assign(new Error(`${service} is ${row.state}${health}; an update needs every service running and healthy. pnpm os:logs -- ${service} shows why.`), { service });
     }
   }
   return result;
@@ -302,11 +317,11 @@ export async function buildDevelopmentImage({ root = ROOT, dockerHost, platform,
 
 /** Prepare a reviewable deployment without changing any service. */
 export async function prepareDeployment({ root = ROOT, selectorFile, baselineCommit = null, rollback = false, preparedImage = null, build = false,
-  run = runCommand, env = process.env, out = process.stdout, database = stackDatabaseCurrent, image = mainImage } = {}) {
+  run = runCommand, env = process.env, out = process.stdout, database = stackDatabaseCurrent, image = mainImage, healthWaitMs } = {}) {
   const selector = readSelector(selectorFile);
   const inputHashes = inputSeal(selectorFile, selector);
   let before;
-  try { before = await snapshot(run, selector, env); }
+  try { before = await snapshot(run, selector, env, { healthWaitMs }); }
   catch (error) {
     // An app whose database lacks this code's migrations refuses to start.
     if (error.service !== 'noticeos') throw error;
@@ -351,8 +366,24 @@ export async function prepareDeployment({ root = ROOT, selectorFile, baselineCom
     compositionHash: model.seal, before, previous: { ...old, image: old.id }, ...target, preparedAt: new Date().toISOString() });
 }
 
+/**
+ * What Docker reports for an app that did not become healthy. Its last log
+ * lines, which say why, are kept in `file`: recovery removes the container.
+ */
+async function describeFailedApp(run, selector, env, file) {
+  const said = 'the new app did not become healthy';
+  try {
+    const { id } = parseServices(await compose(run, selector, ['ps','--all','--format','json'], env, 'Failed app inspection'), selector.project).get('noticeos');
+    const [{ State: state }] = readJson(await call(run, selector, ['inspect',id], env, 'Failed app inspection'), 'Failed app inspection');
+    const reported = state.Status === 'running' ? `running, ${state.Health?.Status ?? 'with no health check'}` : `${state.Status}, exit code ${state.ExitCode}`;
+    const logs = await run('docker', ['--host', selector.dockerHost, 'logs','--tail','200',id], { env: ownEnv(env), timeoutMs: 20_000 });
+    atomic(file, `${logs.stdout ?? ''}${logs.stderr ?? ''}`);
+    return `${said} (Docker reported it ${reported}). Its last log lines are in ${file}`;
+  } catch { return said; }
+}
+
 /** Revalidates the reviewed target, and recreates only noticeos with pinned images. */
-export async function applyDeployment(file, { run = runCommand, env = process.env, out = process.stdout, persist = atomic } = {}) {
+export async function applyDeployment(file, { run = runCommand, env = process.env, out = process.stdout, persist = atomic, healthWaitMs } = {}) {
   const plan = readDeploymentPlan(file);
   const dir = directory(plan.selectorFile);
   const lock = path.join(dir, 'lock');
@@ -397,7 +428,7 @@ export async function applyDeployment(file, { run = runCommand, env = process.en
     oldPrevious = fs.existsSync(previousFile) ? regular(previousFile) : null;
     const source = await currentSource(run, plan.root);
     if ((!plan.rollback && source.commit !== plan.commit) || source.schema !== plan.schemaHash) fail('Main or its schema changed after review; prepare a new plan.');
-    const before = await snapshot(run, plan.selector, env);
+    const before = await snapshot(run, plan.selector, env, { healthWaitMs });
     if (!unchanged(plan.before,before)) fail('Stack containers changed after review; prepare a new plan.');
     const beforeConfig = await composition(run,plan.selector,env);
     if (beforeConfig.seal !== plan.compositionHash) fail('Effective Compose configuration changed after review.');
@@ -411,12 +442,12 @@ export async function applyDeployment(file, { run = runCommand, env = process.en
     beforeConfig.value.services.noticeos.image = plan.image;
     beforeConfig.value.services.noticeos.pull_policy = 'never';
     if (json(beforeConfig.value) !== json(afterConfig)) fail('The image override changed more than the application image.');
-    if (!sameInputs(plan.inputHashes) || !unchanged(before,await snapshot(run,plan.selector,env))) fail('Stack inputs or containers changed during preflight.');
+    if (!sameInputs(plan.inputHashes) || !unchanged(before,await snapshot(run,plan.selector,env,{ healthWaitMs }))) fail('Stack inputs or containers changed during preflight.');
     journal({ phase:'applying',plan:file,previousImage:plan.previous.image,targetImage:plan.image });
     started = true;
     out.write(`Updating ${selected.project}/noticeos to ${plan.commit.slice(0,12)}.\n`);
-    await up(selected);
-    const after = await snapshot(run, selected, env);
+    try { await up(selected); } catch (error) { throw Object.assign(error, { service: 'noticeos' }); }
+    const after = await snapshot(run, selected, env, { healthWaitMs });
     if (!unchanged(before,after,{appMayChange:true}) || after.noticeos.image !== plan.image) fail('Post-update identity or mounts do not match the reviewed application update.');
     if (!sameInputs(plan.inputHashes)) fail('Stack declarations changed during deployment.');
     activeBytes = json({ services: { noticeos: { image: plan.image, pull_policy: 'never' } } });
@@ -437,7 +468,8 @@ export async function applyDeployment(file, { run = runCommand, env = process.en
       recoveryJournal({ phase:'recovery-required',plan:file,previousImage:plan.previous.image,reason:'command termination uncertain' });
       fail('Application update did not terminate reliably. Automatic recovery refused; retain the journal for operator recovery.');
     }
-    recoveryJournal({ phase:'recovering',plan:file,previousImage:plan.previous.image });
+    const reason = error.service === 'noticeos' ? await describeFailedApp(run, selected, env, path.join(dir,'failed-app.log')) : error.message.replace(/\.$/u,'');
+    recoveryJournal({ phase:'recovering',plan:file,previousImage:plan.previous.image,reason });
     try {
       restoreOwnedDeclarations();
       if (!sameInputs(plan.inputHashes)) fail('Stack declarations changed; automatic recovery refused.');
@@ -445,15 +477,15 @@ export async function applyDeployment(file, { run = runCommand, env = process.en
       if (!unchanged(plan.before,current,{appMayChange:true}) || ![plan.previous.image,plan.image].includes(current.noticeos.image)) fail('Unrelated containers, application image or mounts changed; automatic recovery refused.');
       const previous = pinned(plan.previous.image);
       await up(previous);
-      const recovered = await snapshot(run,previous,env);
+      const recovered = await snapshot(run,previous,env,{ healthWaitMs });
       if (!unchanged(plan.before,recovered,{appMayChange:true}) || recovered.noticeos.image !== plan.previous.image) fail('Previous application did not return with its original mounts.');
-      recoveryJournal({ phase:'rolled-back',plan:file,image:plan.previous.image,appContainer:recovered.noticeos.id });
+      recoveryJournal({ phase:'rolled-back',plan:file,image:plan.previous.image,appContainer:recovered.noticeos.id,reason });
     } catch {
       retainLock = true;
-      recoveryJournal({ phase:'recovery-required',plan:file,previousImage:plan.previous.image });
-      fail('Application update and recovery did not complete. Keep the journal and previous image for operator recovery.');
+      recoveryJournal({ phase:'recovery-required',plan:file,previousImage:plan.previous.image,reason });
+      fail(`Application update failed: ${reason}. Recovery did not complete either. Keep the journal and previous image for operator recovery.`);
     }
-    fail('Application update failed; the previous image is healthy again.');
+    fail(`Application update failed: ${reason}. The previous image is healthy again.`);
   } finally { fs.closeSync(handle); if (!retainLock) fs.unlinkSync(lock); }
 }
 async function snapshotForRecovery(run,selector,env) {
