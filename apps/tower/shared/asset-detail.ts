@@ -1683,6 +1683,9 @@ export interface AssetDetailPayload {
   /** The nightly served-layer history, read-only. null until the hygiene
    * guard's first night for this asset. */
   hygiene: HygieneHistory | null;
+  /** Pages the newest nightly page check found a fault on, each with its search
+   * evidence from the saved analysis. null until a check has read a page. */
+  pageFaults: import("./page-faults").PageFaults | null;
   /** This site's most recent failed nightly-report fetches, newest first: the
    * readings of its `asset-pull-failed` alerts (`flag_evidence`). [] when none. */
   fetchFailures: FetchFailure[];

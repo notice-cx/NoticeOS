@@ -333,7 +333,8 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   A structural fault is not automatically an *act*. A missing title on a page
   with impressions is worth a morning's work; the same fault on a page nobody
   reaches is worth nothing. That triage needs traffic evidence, which is in the
-  Tower's page decisions and not in this check.
+  Tower's page decisions and not in this check
+  ([Page decisions](10-control-tower.md)).
 - The depth, robots and sitemap guards file at **warn**, not the `error` the
   alert-rules line below specifies. `error` is reserved for failures that stop
   revenue, and a hand-written word count that has never fired in production

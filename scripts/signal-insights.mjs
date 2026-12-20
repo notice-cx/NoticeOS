@@ -738,6 +738,11 @@ export function buildSearchQueryTrends(families, market = null) {
 // labelled so nobody reads it as a correction to the totals above it.
 const PAGE_DECISION_LIMIT = 16;
 
+// The nightly page check reads each asset's ten most-visited pages, and any of
+// them can sit outside the ranked list because its clicks held still. Their
+// search evidence travels beside the list, most shown first.
+const OTHER_PAGE_LIMIT = 50;
+
 /** The leading query per page over the current window only, off the
  * grounding-decontaminated page/query series, plus whatever the tracked panel
  * saw on that term. "Leading" is by impressions, not clicks: the question is
@@ -811,6 +816,39 @@ function pageGroundingEvidence(excluded) {
 }
 
 /**
+ * The search evidence for pages the ranked list leaves out: past its limit, or
+ * reported in only one of the two weeks (`comparison: null`, since one week
+ * compares with nothing). `mostImpressionsLeftOut` bounds every page this list
+ * itself leaves out, and is null when it leaves out none: only then does a
+ * missing page mean the export reported no impressions for it in either week.
+ */
+function otherPageReach(current, previous, compared) {
+  const ranked = new Set(
+    compared.slice(0, PAGE_DECISION_LIMIT).map((row) => row.page),
+  );
+  const comparisons = new Map(compared.map((row) => [row.page, row]));
+  const shown = (row) => Math.max(row.currentImpressions, row.previousImpressions);
+  const others = [...new Set([...current.keys(), ...previous.keys()])]
+    .filter((page) => !ranked.has(page))
+    .map((page) => ({
+      page,
+      currentImpressions: current.get(page)?.impressions ?? 0,
+      previousImpressions: previous.get(page)?.impressions ?? 0,
+      comparison: comparisons.get(page) ?? null,
+    }))
+    .filter((row) => shown(row) > 0)
+    .sort(
+      (left, right) =>
+        shown(right) - shown(left) || left.page.localeCompare(right.page),
+    );
+  return {
+    pages: others.slice(0, OTHER_PAGE_LIMIT),
+    mostImpressionsLeftOut:
+      others.length > OTHER_PAGE_LIMIT ? shown(others[OTHER_PAGE_LIMIT]) : null,
+  };
+}
+
+/**
  * One row per page present in both comparable Google windows — the page-grain
  * analogue of the query movers. A page reported in only one week is unknown,
  * not zero: `gsc-page` is a top-row export, so a page below the cut-off did
@@ -860,7 +898,7 @@ export function buildSearchPageTrends(families) {
     value.positionImpressions > 0
       ? value.weightedPosition / value.positionImpressions
       : null;
-  const pages = [...current.values()]
+  const compared = [...current.values()]
     .flatMap((value) => {
       const prior = previous.get(value.page);
       if (!prior || value.impressions <= 0 || prior.impressions <= 0) return [];
@@ -904,9 +942,9 @@ export function buildSearchPageTrends(families) {
         Math.abs(right.clickDelta) - Math.abs(left.clickDelta) ||
         right.currentImpressions - left.currentImpressions ||
         left.path.localeCompare(right.path),
-    )
-    .slice(0, PAGE_DECISION_LIMIT);
-  if (pages.length === 0) return null;
+    );
+  if (compared.length === 0) return null;
+  const pages = compared.slice(0, PAGE_DECISION_LIMIT);
   return {
     provider: 'google',
     currentStart: weeks.currentStart,
@@ -915,6 +953,7 @@ export function buildSearchPageTrends(families) {
     previousEnd: weeks.previousEnd,
     daysPerWindow: weeks.daysPerWindow,
     pages,
+    otherPages: otherPageReach(current, previous, compared),
     evidence: [pageGroundingEvidence(excluded)],
     source: source('gsc', 'page'),
     caveat:

@@ -981,6 +981,20 @@ test('builds page decisions from two complete weeks, joining each page its leadi
     'a page reported in only one week is unknown, not a page that appeared from nothing',
   );
 
+  // The page the list leaves out keeps its impressions, so a fault found on it
+  // can still be judged by its own traffic.
+  assert.deepEqual(pages.otherPages, {
+    pages: [
+      {
+        page: 'https://meadow.example/new-page',
+        currentImpressions: 6300,
+        previousImpressions: 0,
+        comparison: null,
+      },
+    ],
+    mostImpressionsLeftOut: null,
+  });
+
   const calculator = pages.pages[0];
   assert.equal(calculator.currentClicks, 21);
   assert.equal(calculator.previousClicks, 84);
@@ -1049,6 +1063,41 @@ test('builds page decisions from two complete weeks, joining each page its leadi
   );
   assert.equal(clean.evidence[0].value, '0');
   assert.match(clean.evidence[0].detail, /No quoted-literal queries in this window/);
+});
+
+test('keeps search evidence for pages past the page decision limit, and states what it still leaves out', () => {
+  const site = (count) => {
+    const pageRows = reportedDates(14).flatMap((report_date, index) =>
+      Array.from({ length: count }, (_, page) => ({
+        report_date,
+        page: `https://meadow.example/${String(page).padStart(2, '0')}`,
+        // Every page but the last sixteen holds still, so the ranked list is
+        // full of the least-shown pages.
+        clicks: page >= count - 16 && index >= 7 ? 5 : 1,
+        impressions: 10 * (count - page),
+        position: 5,
+      })),
+    );
+    return buildSearchPageTrends(new Map([['gsc-page', pageRows]]));
+  };
+
+  const small = site(20);
+  assert.equal(small.pages.length, 16);
+  assert.deepEqual(
+    small.otherPages.pages.map((row) => [row.page, row.currentImpressions, row.comparison.clickDelta]),
+    [
+      ['https://meadow.example/00', 1400, 0],
+      ['https://meadow.example/01', 1330, 0],
+      ['https://meadow.example/02', 1260, 0],
+      ['https://meadow.example/03', 1190, 0],
+    ],
+  );
+  assert.equal(small.otherPages.mostImpressionsLeftOut, null);
+
+  // 70 pages: 16 ranked, the 50 most shown of the rest, 4 named nowhere.
+  const large = site(70);
+  assert.equal(large.otherPages.pages.length, 50);
+  assert.equal(large.otherPages.mostImpressionsLeftOut, 70 * 20);
 });
 
 test('ranks only queries present in equal comparison windows and keeps providers separate', () => {

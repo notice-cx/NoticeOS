@@ -42,6 +42,7 @@ import {
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import { OwnerChip } from "@/components/OwnerChip";
 import { PageDecisions } from "@/components/PageDecisions";
+import type { FaultyPage, PageFaults, PageSearchEvidence } from "@shared/page-faults";
 import { PanelReviewLine } from "@/components/PanelReviewLine";
 import {
   PropertyFavicon,
@@ -3241,7 +3242,7 @@ describe("PageDecisions", () => {
   });
 
   /** The rationale reaches the operator through the copied handoff, not the row. */
-  async function copiedMarkdown(pages: SearchPageTrends) {
+  async function copiedMarkdown(pages: SearchPageTrends, faults: PageFaults | null = null) {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const original = navigator.clipboard;
     Object.defineProperty(navigator, "clipboard", {
@@ -3250,7 +3251,7 @@ describe("PageDecisions", () => {
     });
     try {
       const { container } = render(
-        <PageDecisions pages={pages} asset={asset} />,
+        <PageDecisions pages={pages} faults={faults} asset={asset} />,
       );
       fireEvent.click(
         container.querySelector(
@@ -3537,6 +3538,155 @@ describe("PageDecisions", () => {
     );
     expect(container.querySelector("[data-page-decision-kind]")).toBeNull();
     expect(getByText("Needs two full weeks of Search Console data")).toBeTruthy();
+  });
+
+  describe("pages the nightly check found a fault on", () => {
+    const faultyPage = (overrides: Partial<FaultyPage> & Pick<FaultyPage, "url" | "search">): FaultyPage => ({
+      path: new URL(overrides.url).pathname,
+      faults: ["no-title"],
+      visits28d: null,
+      ...overrides,
+    });
+    const compared = (row: SearchPageMover, overrides: Partial<FaultyPage> = {}) =>
+      faultyPage({ url: row.page, search: { state: "compared", row }, ...overrides });
+    const FLAT = pageRow({ page: "https://meadow.example/guides", path: "/guides" });
+    const GROWING = pageRow({
+      page: "https://meadow.example/plan",
+      path: "/plan",
+      currentClicks: 60,
+      clickDelta: 40,
+      clickDeltaPercent: 200,
+    });
+
+    function renderFaults(
+      rows: SearchPageMover[],
+      faulty: FaultyPage[],
+      props: { collapsed?: boolean } = {},
+    ) {
+      const { container } = render(
+        <PageDecisions
+          pages={pageTrends(rows)}
+          faults={{ observedAt: "2026-07-06T04:00:00.000Z", pages: faulty }}
+          asset={asset}
+          {...props}
+        />,
+      );
+      return {
+        container,
+        row: (path: string) =>
+          [...container.querySelectorAll<HTMLElement>("[data-page-decision-kind]")].find(
+            (candidate) => candidate.textContent?.includes(path),
+          )!,
+      };
+    }
+
+    // The same fault every time: only the page's own traffic differs.
+    it.each([
+      { name: "searches show it", row: FLAT, kind: "page-fault", lane: "Act next", says: "Add a title" },
+      {
+        name: "an AI Overview takes its clicks",
+        row: withAio(FLAT, true, false),
+        kind: "page-fault-walled",
+        lane: "Investigate",
+        says: "See who the AI Overview cites, then add a title",
+      },
+      { name: "an AI Overview cites it", row: withAio(FLAT, true, true), kind: "aio-champion", lane: "Protect", says: "Also: Add a title" },
+      {
+        name: "its impressions are one short of the floor for editing a title",
+        row: { ...FLAT, currentImpressions: 174 },
+        kind: "page-fault-quiet",
+        lane: "Wait",
+        says: "Few Google searches show this page; with its next edit, add a title",
+      },
+    ])("places a page with no title in $lane when $name", ({ row, kind, lane, says }) => {
+      const view = renderFaults([row], [compared(row)]);
+      const drawn = view.row("/guides");
+      expect(drawn).toHaveAttribute("data-page-decision-kind", kind);
+      expect(drawn).toHaveAttribute("data-page-decision-fault", "no-title");
+      expect(within(drawn).getByText(lane)).toBeTruthy();
+      expect(drawn.textContent).toContain(says);
+      expect(drawn.textContent).toContain("Page check: No title · read Jul 6");
+    });
+
+    it("leaves a page where its own traffic put it and adds the repair as a second step", () => {
+      const { row } = renderFaults([GROWING, HARVEST], [compared(GROWING), compared(HARVEST)]);
+      expect(row("/plan")).toHaveAttribute("data-page-decision-kind", "growing");
+      expect(within(row("/plan")).getByText("Protect")).toBeTruthy();
+      expect(row("/plan").textContent).toContain("Also: Add a title");
+      expect(row("/recipes")).toHaveAttribute("data-page-decision-kind", "harvest");
+      expect(row("/recipes").textContent).toContain("Also: Add a title");
+    });
+
+    it("lists a faulty page no search shows under Wait, and says so", () => {
+      const { container, row } = renderFaults(
+        [FLAT],
+        [faultyPage({ url: "https://meadow.example/old", search: { state: "none" }, visits28d: 1240 })],
+      );
+      const drawn = row("/old");
+      expect(within(drawn).getByText("Wait")).toBeTruthy();
+      expect(drawn.textContent).toContain("No Google searches show this page; with its next edit, add a title");
+      expect(drawn.textContent).toContain("Google impressions: none reported in the last two weeks");
+      // People still open it, so "no searches" must not read as "nobody".
+      expect(drawn.textContent).toContain("Visits from all sources: 1,240 in 28 days");
+      // A page with a fault is ahead of one with nothing to do.
+      const order = [...container.querySelectorAll("[data-page-decision-kind]")].map((one) =>
+        one.getAttribute("data-page-decision-kind"),
+      );
+      expect(order).toEqual(["page-fault-quiet", "watch"]);
+    });
+
+    it.each([
+      { name: "an analysis that does not cover it", search: { state: "unknown" }, says: "Look this page up in Search Console" },
+      { name: "a cut above the floor", search: { state: "at-most", impressions: 900 }, says: "Look this page up in Search Console" },
+      {
+        name: "a single week",
+        search: { state: "one-week", currentImpressions: 900, previousImpressions: 0 },
+        says: "Wait for a second week of Google data",
+      },
+    ] as { name: string; search: PageSearchEvidence; says: string }[])(
+      "never calls a page unseen on $name",
+      ({ search, says }) => {
+        const { row } = renderFaults([FLAT], [faultyPage({ url: "https://meadow.example/old", search })]);
+        expect(row("/old")).toHaveAttribute("data-page-decision-kind", "page-fault-unmeasured");
+        expect(row("/old").textContent).toContain(says);
+        expect(row("/old").textContent).not.toContain("No Google searches");
+      },
+    );
+
+    it("lists faulty pages before any two-week comparison exists", () => {
+      const { container, getByText } = render(
+        <PageDecisions
+          pages={null}
+          faults={{
+            observedAt: "2026-07-06T04:00:00.000Z",
+            pages: [faultyPage({ url: "https://meadow.example/old", search: { state: "unknown" } })],
+          }}
+          asset={asset}
+          collapsed
+        />,
+      );
+      expect(getByText("Needs two full weeks of Search Console data")).toBeTruthy();
+      expect(container.querySelectorAll("[data-page-decision-kind]")).toHaveLength(1);
+    });
+
+    it("hands a faulty page off with what was found and the page's address", async () => {
+      const faults = {
+        observedAt: "2026-07-06T04:00:00.000Z",
+        pages: [
+          faultyPage({
+            url: "https://meadow.example/old",
+            faults: ["no-h1", "no-meta-description"],
+            search: { state: "none" },
+          }),
+        ],
+      };
+      const markdown = await copiedMarkdown(pageTrends([]), faults);
+      expect(markdown).toContain("- **Page:** https://meadow.example/old");
+      expect(markdown).toContain("- **What to do:** Wait");
+      expect(markdown).toContain("- **Found:** No main heading, no meta description");
+      expect(markdown).toContain("- **Google impressions:** none reported in the last two weeks");
+      expect(markdown).toContain("with its next edit, add a main heading and add a meta description");
+    });
   });
 
   it("offers File task on every page row", () => {

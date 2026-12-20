@@ -52,6 +52,7 @@ export function SearchTab({
   const analysis = useAnalysisValidity(
     data.executive ?? { generatedAt: "", windowStart: null, windowEnd: null },
   );
+  const hasPageFaults = (data.pageFaults?.pages.length ?? 0) > 0;
   // What the line at the top of this tab already says, so neither list says
   // it again. Nothing is stated when there is no saved analysis to state.
   const statedState = data.executive ? analysis.state : null;
@@ -95,7 +96,7 @@ export function SearchTab({
         </section>
       ) : null}
 
-      {hasDecisions ? (
+      {hasDecisions || hasPageFaults ? (
         // No card around the pair: both lists already carry their own rules
         // and their own hairlines.
         <div className="grid min-w-0 gap-3.5" {...(hero === "decisions" ? { "data-surface-hero": "" } : {})}>
@@ -112,6 +113,7 @@ export function SearchTab({
               to the page that answers it. */}
           <PageDecisions
             pages={data.executive?.searchPages ?? null}
+            faults={data.pageFaults}
             asset={data.asset}
             handoffTasks={data.handoffTasks}
             annotations={data.annotations}

@@ -552,6 +552,7 @@ export function everyTabPayload(): AssetDetailPayload {
     watches: { open: [], closed: [], history: [] },
     reclamation: null,
     hygiene: null,
+    pageFaults: null,
     fetchFailures: [],
     codebase: codebaseSlice("meadow.example", "2026-07-05"),
     integrations: {

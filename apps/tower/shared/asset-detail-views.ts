@@ -40,8 +40,8 @@ interface SectionFields {
   journeys: Pick<AssetDetailPayload, "journeys" | "sessionExploration" | "firstPartyFunnels">;
   /** The 90-day provider trends (the heaviest read on the page). */
   performance: Pick<AssetDetailPayload, "performance">;
-  /** The saved analysis and its source attempts. */
-  executive: Pick<AssetDetailPayload, "executive" | "recommendationEvidence">;
+  /** The saved analysis, its source attempts, and the page faults it ranks. */
+  executive: Pick<AssetDetailPayload, "executive" | "recommendationEvidence" | "pageFaults">;
   /** The 30 newest nightly reports, per metric. */
   metrics: Pick<AssetDetailPayload, "metrics" | "productEvidence" | "productGoal">;
   /** The site's all-time totals, resolved against its counter readings. */
@@ -94,7 +94,7 @@ export const ASSET_VIEW_SECTIONS = {
 export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof AssetDetailPayload)[] } = {
   journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
   performance: ["performance"],
-  executive: ["executive", "recommendationEvidence"],
+  executive: ["executive", "recommendationEvidence", "pageFaults"],
   metrics: ["metrics", "productEvidence", "productGoal"],
   counters: ["counters"],
   ledger: ["ledger"],

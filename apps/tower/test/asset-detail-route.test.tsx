@@ -421,6 +421,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     watches: { open: [], closed: [], history: [] },
     reclamation: null,
     hygiene: null,
+    pageFaults: null,
     fetchFailures: [],
     codebase: { history: [], latest: null },
     integrations: {
