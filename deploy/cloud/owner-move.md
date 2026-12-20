@@ -384,8 +384,9 @@ report files were not prepared yet.
 
 **Free disk before step 3 = 9.4 GB + `D` + `A` + `L` + 5 × `S` + growth.**
 
-Memory, beside the preview's fixed limit of 1.5 GB: 1.4 GB for the app, 0.3 GB
-for Postgres, 0.1 GB for the backup worker and 0.5 GB for the system. That is
-**4 GB as the minimum**. Reports over a long history can use up to 4 GB more
-while they are prepared, so **8 GB is the safe size**. The full app sets no
-memory limit of its own.
+Memory, beside the preview's fixed limit of 1.5 GB: up to 2.1 GB for the app in
+the minute after it starts (0.7 GB once sign-in is on), 0.3 GB for Postgres,
+0.1 GB for the backup worker and 0.5 GB for the system. That is **4.5 GB as the
+minimum**. Reports over a long history can use up to 4 GB more while they are
+prepared, so **8 GB is the safe size**. The full app sets no memory limit of its
+own.
