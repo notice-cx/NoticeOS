@@ -224,14 +224,27 @@ it('treats a stored PostHog top-results cap as complete while preserving a later
     report_date: reportDate, property_ref: target.propertyRef, finished_at: requestedAt, provider_truncated: true });
   await recordCollectedHealth({ target, monitoring, attempt: { id: 'previous-depth', startedAt: requestedAt, finishedAt: requestedAt,
     source: 'signal_dump_runs', ok: false, code: 'incomplete-report', report: 'exceptions', reportDate } });
-  await archiveCollectedDump(env, { monitoring, provider: 'posthog', target, report: 'rageclicks', reportDate, requestedAt,
-    dataState: 'provider-snapshot', collected: { pages: [{ request: {}, response: {} }], providerRows: 100, providerTruncated: true } });
-  const reports = async () => (await readIntegrationHealth(env, Date.now() + 10_000)).items
-    .filter(item => item.asset === target.asset && item.capability === 'posthog-archive' && item.reportDate === reportDate);
+  // Slow-tap reports stored as incomplete before their cap counted as depth.
+  const earlierDate = new Date(NOW - 86_400_000).toISOString().slice(0, 10);
+  await storeArchiveRun({ id: 'previous-slow-taps', asset: target.asset, integration: target.integration, report: 'inp-targets',
+    report_date: earlierDate, property_ref: target.propertyRef, finished_at: requestedAt, provider_truncated: true });
+  await recordCollectedHealth({ target, monitoring, attempt: { id: 'previous-slow-taps', startedAt: requestedAt, finishedAt: requestedAt,
+    source: 'signal_dump_runs', ok: false, code: 'incomplete-report', report: 'inp-targets', reportDate: earlierDate } });
+  for (const [report, providerRows] of [['rageclicks', 100], ['inp-targets', 300], ['web-vitals', 300]] as const) {
+    await archiveCollectedDump(env, { monitoring, provider: 'posthog', target, report, reportDate, requestedAt,
+      dataState: 'provider-snapshot', collected: { pages: [{ request: {}, response: {} }], providerRows, providerTruncated: true } });
+  }
+  const archived = async () => (await readIntegrationHealth(env, Date.now() + 10_000)).items
+    .filter(item => item.asset === target.asset && item.capability === 'posthog-archive');
+  const reports = async () => (await archived()).filter(item => item.reportDate === reportDate);
   expect(await reports()).toEqual(expect.arrayContaining([
     expect.objectContaining({ report: 'exceptions', state: 'healthy', failure: null }),
     expect.objectContaining({ report: 'rageclicks', state: 'healthy', failure: null }),
+    expect.objectContaining({ report: 'inp-targets', state: 'healthy', failure: null }),
+    // Its rows are every segment of the top pages, so its cap cuts the report short.
+    expect.objectContaining({ report: 'web-vitals', state: 'failing', failure: 'incomplete-report' }),
   ]));
+  expect((await archived()).filter(item => item.report === 'inp-targets' && item.state === 'failing')).toEqual([]);
   await archiveDumpFailure(env.STORE, { monitoring, target, report: 'exceptions', reportDate,
     requestedAt: new Date(NOW + 1).toISOString(), dataState: 'provider-snapshot',
     error: new SignalError('posthog_incomplete_query', 'The query is unfinished.') });
