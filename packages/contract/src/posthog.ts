@@ -67,8 +67,12 @@ export const POSTHOG_ROW_LIMITS: Readonly<Record<PosthogFamily, number>> = {
   funnels: POSTHOG_FUNNEL_LIMITS.maxFunnels * POSTHOG_FUNNEL_LIMITS.maxSteps,
 };
 
-/** Ranked exception and rage-click reports retain the highest counts. */
-export const POSTHOG_DEPTH_BOUNDED_REPORTS: readonly PosthogFamily[] = ['exceptions', 'rageclicks'];
+/** Reports that are a ranked top list by design: exceptions by count, rage
+ * clicks by people, slow-tap elements by measurement count. Reaching the row
+ * limit is their intended depth, not an incomplete report; the archive is still
+ * marked truncated. `web-vitals` is absent: it is every segment of its top
+ * paths, so reaching its limit drops segments that belong in the report. */
+export const POSTHOG_DEPTH_BOUNDED_REPORTS: readonly PosthogFamily[] = ['exceptions', 'rageclicks', 'inp-targets'];
 
 /** Web vitals keep the top paths by measurement count, then every device and
  * OS segment of those paths. */

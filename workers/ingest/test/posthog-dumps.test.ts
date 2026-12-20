@@ -320,19 +320,44 @@ describe('PostHog product analytics archive', () => {
   });
 
   it('keeps the contract bound and marks the archive truncated when PostHog had more', async () => {
-    const many = Array.from({ length: 501 }, (_, i) => [`event_${String(i).padStart(3, '0')}`, 1000 - i, 1, '2026-09-10', '2026-09-20']);
+    const many: Record<string, unknown[][]> = {
+      events: Array.from({ length: 501 }, (_, i) => [`event_${String(i).padStart(3, '0')}`, 1000 - i, 1, '2026-09-10', '2026-09-20']),
+      // A top list by design, so its run is healthy at the bound; readers still see it was cut.
+      'inp-targets': Array.from({ length: 301 }, (_, i) => ['/calculator', 'Mobile', 'iOS', `button#b${i}`, 'pointer', 1000 - i, 200, 8, 40, 152]),
+    };
     const { fetchImpl, calls } = posthogFetch((call) =>
-      call.family === 'events' ? Response.json(posthogBody('events', many)) : answerAll(call),
+      many[call.family ?? ''] ? Response.json(posthogBody(call.family!, many[call.family!])) : answerAll(call),
     );
     await runPosthogDumps(env, { nowMs: NOW, fetchImpl, rawKeys: KEYS, laneRegister: register() });
-    // Asked for one more than the bound, so "exactly the bound" and "more" differ.
-    expect(calls.find((c) => c.family === 'events')!.query).toMatch(/LIMIT 501$/);
-    const events = (await manifests()).find((row) => row.report === 'events')!;
-    expect(events).toMatchObject({ status: 'success', providerRows: 500, providerTruncated: 1 });
-    const { envelope } = await archivedBody(events.objectKey!);
-    const body = (envelope.pages as { response: { rows: unknown[]; truncated: boolean } }[])[0]!.response;
-    expect(body.rows).toHaveLength(500);
-    expect(body.truncated).toBe(true);
+    const rows = await manifests();
+    for (const [family, bound] of [['events', 500], ['inp-targets', 300]] as const) {
+      // Asked for one more than the bound, so "exactly the bound" and "more" differ.
+      expect(calls.find((c) => c.family === family)!.query).toMatch(new RegExp(`LIMIT ${bound + 1}$`));
+      const run = rows.find((row) => row.report === family)!;
+      expect(run).toMatchObject({ status: 'success', providerRows: bound, providerTruncated: 1 });
+      const { envelope } = await archivedBody(run.objectKey!);
+      const body = (envelope.pages as { response: { rows: unknown[]; truncated: boolean } }[])[0]!.response;
+      expect(body.rows).toHaveLength(bound);
+      expect(body.truncated).toBe(true);
+    }
+  });
+
+  it('archives a device with no rage clicks as zero, and refuses the report when a count is null', async () => {
+    const collect = async (estimatedDesktop: number | null) => {
+      const row = ['/calculator', 'button', 'Next', null, 2, 2, 0, 2, 0, 40, 6, estimatedDesktop, 6, 0, 1];
+      const { fetchImpl } = posthogFetch((call) =>
+        call.family === 'rageclicks' ? Response.json(posthogBody('rageclicks', [row])) : answerAll(call),
+      );
+      await runPosthogDumps(env, { nowMs: NOW, fetchImpl, rawKeys: KEYS, laneRegister: register() });
+      return (await manifests()).filter((run) => run.report === 'rageclicks').at(-1)!;
+    };
+    expect(await collect(null)).toMatchObject({ status: 'error', errorCode: 'posthog_invalid_response', objectKey: null });
+    const run = await collect(0);
+    expect(run).toMatchObject({ status: 'success', providerRows: 1 });
+    const { envelope } = await archivedBody(run.objectKey!);
+    expect((envelope.pages as { response: { rows: unknown[] } }[])[0]!.response.rows).toEqual([
+      expect.objectContaining({ desktopClicks: 0, mobileClicks: 2, estimatedClicks: 6, estimatedDesktopClicks: 0, estimatedMobileClicks: 6, estimatedTabletClicks: 0 }),
+    ]);
   });
 
   it('stops the whole run on a 429 budget refusal and records which families were skipped', async () => {

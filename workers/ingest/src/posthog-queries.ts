@@ -142,6 +142,10 @@ export function posthogQuery(
         ].join('\n'),
       };
     case 'rageclicks':
+      // ClickHouse's sumIf over a nullable weight is NULL when no event matches,
+      // where countIf is 0: a device with no clicks is a counted zero. The plain
+      // sum needs no default, because every group holds at least one event and
+      // every event has a weight.
       return {
         columns: [
           'path',
@@ -178,9 +182,9 @@ export function posthogQuery(
           "    countIf(device = 'Mobile') AS mobile_clicks,",
           "    countIf(device = 'Tablet') AS tablet_clicks,",
           "    sum(sample_weight) AS estimated_clicks,",
-          "    sumIf(sample_weight, device = 'Desktop') AS estimated_desktop_clicks,",
-          "    sumIf(sample_weight, device = 'Mobile') AS estimated_mobile_clicks,",
-          "    sumIf(sample_weight, device = 'Tablet') AS estimated_tablet_clicks,",
+          "    coalesce(sumIf(sample_weight, device = 'Desktop'), 0) AS estimated_desktop_clicks,",
+          "    coalesce(sumIf(sample_weight, device = 'Mobile'), 0) AS estimated_mobile_clicks,",
+          "    coalesce(sumIf(sample_weight, device = 'Tablet'), 0) AS estimated_tablet_clicks,",
           "    countIf(sample_weight > 1) AS sampled_events",
           '  FROM (',
           '    SELECT',

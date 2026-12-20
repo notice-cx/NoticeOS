@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  POSTHOG_DEPTH_BOUNDED_REPORTS,
   POSTHOG_FAMILIES,
   POSTHOG_FAMILY_ROWS,
   POSTHOG_ROW_LIMITS,
@@ -41,6 +42,10 @@ describe('PostHog archive contract', () => {
     expect(POSTHOG_ROW_LIMITS.rageclicks).toBe(100);
     expect(POSTHOG_ROW_LIMITS['web-vitals']).toBe(300);
     expect(POSTHOG_ROW_LIMITS['inp-targets']).toBe(300);
+  });
+
+  it('counts the row limit as intended depth only for the ranked top lists', () => {
+    expect([...POSTHOG_DEPTH_BOUNDED_REPORTS].sort()).toEqual(['exceptions', 'inp-targets', 'rageclicks']);
   });
 
   it('accepts a body per family and rejects rows of another family', () => {
