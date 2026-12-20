@@ -27,7 +27,7 @@ import {
   calendarFeedField,
 } from '@noticeos/contract/provider-requests';
 import { approvedCalendar, customerCollectionPolicy } from '../../../scripts/customer-collection-policy.mjs';
-import { workspaceProfile } from '../../../scripts/workspace-entry.mjs';
+import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { resolveCredential, type ResolvedCredential } from './credentials.js';
 import { cachedProviderRead, ProviderReadCacheError, providerCacheScope } from './provider-read-cache.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
