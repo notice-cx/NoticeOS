@@ -547,7 +547,6 @@ export function WallEditRoute() {
               data={data}
               meetings={upcoming.data}
               calendarState={calendarReadState(upcoming)}
-              calendarCheck={upcoming.manual ? { run: () => void upcoming.refetch(), checking: upcoming.isFetching } : undefined}
               ga4Realtime={realtime.data}
               ga4RealtimeError={realtime.isError}
               reportGa4Today={reportGa4Today}
@@ -562,7 +561,6 @@ export function WallEditRoute() {
               data={data}
               meetings={upcoming.data}
               calendarState={calendarReadState(upcoming)}
-              calendarCheck={upcoming.manual ? { run: () => void upcoming.refetch(), checking: upcoming.isFetching } : undefined}
               weather={weather}
               ga4Realtime={realtime.data}
               ga4RealtimeError={realtime.isError}

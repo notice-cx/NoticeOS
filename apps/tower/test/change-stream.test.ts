@@ -100,7 +100,7 @@ describe('browser reads on an idle portfolio', () => {
     } finally { tab.unmount(); runtime.retire(); }
   });
 
-  it('checks the visible hosted report and health once an hour, then pauses both while hidden', async () => {
+  it('checks the visible hosted report and health every five minutes, then pauses both while hidden', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse(now));
     focusManager.setFocused(true);
@@ -132,9 +132,9 @@ describe('browser reads on an idle portfolio', () => {
       expect(count('/api/wall')).toBe(2);
       expect(count('/api/integrations/health')).toBe(2);
       expect(count('/api/integrations/providers')).toBe(1);
-      const hourly = new Date(Date.parse(now) + HOSTED_WALL_REFRESH_MS).toISOString();
-      expect(tab.result.current.wall.data?.generatedAt).toBe(hourly);
-      expect(tab.result.current.connections.snapshot?.checkedAt).toBe(hourly);
+      const refreshed = new Date(Date.parse(now) + HOSTED_WALL_REFRESH_MS).toISOString();
+      expect(tab.result.current.wall.data?.generatedAt).toBe(refreshed);
+      expect(tab.result.current.connections.snapshot?.checkedAt).toBe(refreshed);
       focusManager.setFocused(false);
       await act(() => vi.advanceTimersByTimeAsync(2 * HOSTED_WALL_REFRESH_MS));
       expect(reads).toHaveLength(5);
@@ -146,19 +146,43 @@ describe('browser reads on an idle portfolio', () => {
     } finally { tab.unmount(); runtime.retire(); }
   });
 
-  it('loads the hosted calendar only when explicitly requested', async () => {
-    const request = vi.fn<typeof fetch>(async () => Response.json(fixture['/api/calendar/upcoming']));
+  it('reads the hosted calendar with the report, pauses it while hidden and drops it when access ends', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(now));
+    focusManager.setFocused(true);
+    let status = 200;
+    const request = vi.fn<typeof fetch>(async () => status === 200
+      ? Response.json({ fetchedAt: new Date().toISOString(), feedsConfigured: 1, feedsOk: 1, calendars: [{ id: 'work', color: null, status: 'ok' }], meetings: [] })
+      : Response.json({ error: 'workspace_entry_unavailable' }, { status }));
     const runtime = createBrowserRuntime(hosted, { origin: 'https://desk.example', fetch: request, sendAnswer: async () => {} });
     const wrapper = ({ children }: { children: ReactNode }) => createElement(BrowserRuntimeProvider,
-      { value: { runtime, workspaceLabel: null }, children: createElement(QueryClientProvider, { client: runtime.queries }, children) });
+      { value: { runtime, workspaceLabel: null, workspaceRole: 'owner' }, children: createElement(QueryClientProvider, { client: runtime.queries }, children) });
     const tab = renderHook(useCalendarUpcoming, { wrapper });
     try {
-      expect(request).not.toHaveBeenCalled();
-      await act(async () => { await tab.result.current.refetch(); });
-      await waitFor(() => expect(tab.result.current.data?.fetchedAt).toBe(now));
-      expect(request).toHaveBeenCalledTimes(1);
-      expect(new URL(String(request.mock.calls[0]?.[0])).pathname).toBe('/api/calendar/upcoming');
-    } finally { tab.unmount(); runtime.retire(); }
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(tab.result.current.data?.fetchedAt).toBe(now);
+      await act(() => vi.advanceTimersByTimeAsync(HOSTED_WALL_REFRESH_MS));
+      expect(request).toHaveBeenCalledTimes(2);
+      focusManager.setFocused(false);
+      await act(() => vi.advanceTimersByTimeAsync(3 * HOSTED_WALL_REFRESH_MS));
+      expect(request).toHaveBeenCalledTimes(2);
+      status = 403;
+      focusManager.setFocused(true);
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(tab.result.current.data).toBeUndefined();
+    } finally { tab.unmount(); runtime.retire(); window.sessionStorage.clear(); }
+  });
+
+  it.each(['viewer', undefined] as const)('asks for no hosted calendar as %s', async workspaceRole => {
+    const request = vi.fn<typeof fetch>();
+    const runtime = createBrowserRuntime(hosted, { origin: 'https://desk.example', fetch: request, sendAnswer: async () => {} });
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(BrowserRuntimeProvider,
+      { value: { runtime, workspaceLabel: null, workspaceRole }, children: createElement(QueryClientProvider, { client: runtime.queries }, children) });
+    const tab = renderHook(useCalendarUpcoming, { wrapper });
+    expect(tab.result.current.isFetching).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    tab.unmount(); runtime.retire();
   });
 });
 

@@ -12,6 +12,7 @@ import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { readCustomerOperating, openCustomerOperating } from './local-customer-operating.mjs';
 import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mjs';
 import { startAttachedCustomer } from './local-customer-attach.mjs';
+import { assertCustomerCalendar, customerCalendarProvider } from './test-fixtures/customer-calendar.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
@@ -47,7 +48,12 @@ test('the operator chooses the one loopback database and only explicit providers
     { database: { ...config.database, identity: config.database.app } },
     { ntasksOrigin: 'http://127.0.0.1:11424' }, { ntasksOrigin: 'https://tasks.example.test/elsewhere' },
     { ntasksOrigin: 'http://tasks.example.test' }, { googleDaily: 'yes' }, { siteReports: 'yes' },
+    { calendars: [{ workspaceId: randomUUID(), origins: ['https://calendar.example.test'] }] },
+    ...[['http://calendar.example.test'], ['https://calendar.example.test/ical'], ['https://127.0.0.1'], []]
+      .map(origins => ({ calendars: [{ workspaceId: config.workspaces[0].workspaceId, origins }] })),
   ]) assert.throws(() => read(override), /private customer config/u);
+  const calendars = [{ workspaceId: config.workspaces[0].workspaceId, origins: ['https://calendar.example.test'] }];
+  assert.deepEqual(read({ calendars }).calendars, calendars);
   const targets = [];
   const transport = async (url, init) => {
     targets.push({ url, method: init.method, redirect: init.redirect });
@@ -64,10 +70,16 @@ test('the operator chooses the one loopback database and only explicit providers
   const tasks = localCustomerOutbound({ ntasksOrigin: 'https://tasks.example.test', transport });
   assert.equal((await tasks(new Request('https://tasks.example.test/api/task-database'))).status, 403);
   assert.equal((await tasks(new Request('https://tasks.example.test/api/tasks'))).status, 502);
+  const feeds = localCustomerOutbound({ calendars, transport });
+  const feed = 'https://calendar.example.test/ical/private-fixture/basic.ics';
+  for (const request of [new Request(feed.replace('calendar.', 'other.')), new Request(feed, { method: 'POST' }),
+    new Request(feed, { headers: { authorization: 'Bearer fixture' } })]) assert.equal((await feeds(request)).status, 403);
+  assert.equal((await feeds(new Request(feed))).status, 502, 'a redirect is not followed to an unapproved address');
   assert.deepEqual(targets, [
     { url: reporting.url, method: 'POST', redirect: 'manual' },
     { url: 'https://oauth2.googleapis.com/token', method: 'POST', redirect: 'manual' },
     { url: 'https://tasks.example.test/api/tasks', method: 'GET', redirect: 'manual' },
+    { url: feed, method: 'GET', redirect: 'manual' },
   ]);
 });
 
@@ -346,13 +358,14 @@ test('an attached customer collects on its schedule, stops on shutdown and resum
     relay = await identitySmtpFixture(root);
     writeFileSync(path.join(root, 'mail.json'), JSON.stringify(relay.declaration), { mode: 0o600 });
 
+    const calendar = customerCalendarProvider();
     let resources;
-    const launch = () => startAttachedCustomer(operator, configFile, { build, googleTransport: provider.send, smtpLaunch: relay.launch, startSchedules(options) {
+    const launch = () => startAttachedCustomer(operator, configFile, { build, googleTransport: provider.send, calendarTransport: calendar.send, smtpLaunch: relay.launch, startSchedules(options) {
       resources = options;
       const now = Date.now();
       return startLocalCustomerSchedules({ ...options, now: () => now });
     } });
-    save(false, false, 'mail.json');
+    save(false, false, 'mail.json', { calendars: [{ workspaceId: workspaces[0].workspaceId, origins: calendar.origins }] });
     app = await launch();
     await app.whenIdle();
     assert.equal(provider.calls(), 0);
@@ -370,6 +383,7 @@ test('an attached customer collects on its schedule, stops on shutdown and resum
     assert.equal(relay.recipients.length, attempts);
     assert.equal((await fetch(app.publicOrigin + '/api/mcp')).status, 401);
     assert.equal((await fetch(app.publicOrigin + '/api/assets/archive-app/report-token', { method: 'POST', headers: owner })).status, 404);
+    await assertCustomerCalendar({ origin: app.publicOrigin, db, credentialsKey, provider: calendar, owner, otherOwner });
     assert.equal(provider.calls(), 0);
     await app.close(); app = undefined;
 

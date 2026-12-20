@@ -23,9 +23,11 @@ import type { RevenueProjection } from './revenue-projection';
 import type { DailyRevenueSummary } from './daily-revenue';
 import type { WorkItem, WorkWeeks } from './work';
 
-/** `milestone` is a kind, not a severity — never here. */
-export const HOSTED_WALL_REFRESH_MS = 60 * 60 * 1000;
+/** How often a visible hosted Wall or Home reads again. Each read rebuilds the
+ * report from Postgres, and no change stream runs there to say when it moved. */
+export const HOSTED_WALL_REFRESH_MS = 5 * 60 * 1000;
 
+/** `milestone` is a kind, not a severity — never here. */
 export type Severity = "error" | "warn" | "info";
 
 /** flags.kind — the meaning of a flag, kept separate from how urgently it

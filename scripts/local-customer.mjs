@@ -434,7 +434,9 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       NOTICEOS_IDENTITY_DATABASE_URL: identityDatabase, NOTICEOS_IDENTITY_SESSION_SECRET: identitySecret,
       NOTICEOS_WORKSPACE_DATABASE_URL: connectionString };
     const denyOutbound = localCustomerOutbound();
-    const interactiveOutbound = localCustomerOutbound({ ntasksOrigin, googleSetup: plan.googleSetup,
+    const collection = operating ? customerCollectionPolicy(operating) : undefined;
+    const { paidDataForSeo = [], calendars = [], ...freeCollection } = collection ?? {};
+    const interactiveOutbound = localCustomerOutbound({ ntasksOrigin, calendars, calendarTransport: operating?.calendarTransport, googleSetup: plan.googleSetup,
       ...(plan.googleSetup ? { googleSetupTransport: operating?.googleSetupTransport } : {}), signal: operating?.signal });
     const ingestOutbound = request => fixtureProvider && new URL(request.url).origin !== ntasksOrigin
       ? fixtureProvider(request) : interactiveOutbound(request);
@@ -444,8 +446,6 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         .map(file => ({ type: 'ESModule', path: path.join(artifactRoot, file) })),
       outboundService });
     const tower = worker('tower', artifact.tower), ingest = worker('ingest', artifact.ingest, ingestOutbound);
-    const collection = operating ? customerCollectionPolicy(operating) : undefined;
-    const { paidDataForSeo = [], ...freeCollection } = collection ?? {};
     const isolated = collection && (collection.googleDaily || collection.collectorProviders.length || collection.sitePulls.length
       || collection.siteChecks.length || collection.revenueNotices.length || collection.taskFollowups.length);
     const paid = Boolean(startSchedules && paidDataForSeo.length);
@@ -487,6 +487,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
             } } : {}) },
           r2Buckets: { NOTICEOS_PORTFOLIO: 'customer-portfolio-summaries' } },
         { ...ingest, ...archive, bindings: { ...ingestBindings, ...googleClient, ...siteReports, ...(isolated ? {} : scheduleBindings),
+          ...(calendars.length ? { NOTICEOS_CUSTOMER_CALENDARS: JSON.stringify(calendars) } : {}),
           ...(ntasksOrigin === null ? {} : { NOTICEOS_NTASKS_ORIGIN: ntasksOrigin }) },
           ...(isolated ? {} : scheduleTransport) },
         ...(isolated ? [{

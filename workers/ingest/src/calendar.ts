@@ -26,6 +26,8 @@ import {
   CALENDAR_USER_AGENT,
   calendarFeedField,
 } from '@noticeos/contract/provider-requests';
+import { approvedCalendar, customerCollectionPolicy } from '../../../scripts/customer-collection-policy.mjs';
+import { workspaceProfile } from '../../../scripts/workspace-entry.mjs';
 import { resolveCredential, type ResolvedCredential } from './credentials.js';
 import { cachedProviderRead, ProviderReadCacheError, providerCacheScope } from './provider-read-cache.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
@@ -70,6 +72,23 @@ export interface CalendarUpcomingOptions {
   cache?: Cache;
 }
 
+type ApprovedAddress = (address: URL) => boolean;
+
+declare global {
+  interface IngestEnv {
+    /** The host's approved calendar addresses, by workspace. */
+    NOTICEOS_CUSTOMER_CALENDARS?: string;
+  }
+}
+
+/** A hosted workspace's feeds are read only from addresses its host approved.
+ * A standalone operator's own addresses need no approval. */
+export async function calendarAddresses(env: IngestEnv): Promise<ApprovedAddress | undefined> {
+  if (workspaceProfile(env) === 'standalone') return undefined;
+  const { calendars } = customerCollectionPolicy({ calendars: JSON.parse(env.NOTICEOS_CUSTOMER_CALENDARS ?? '[]') as unknown });
+  return approvedCalendar(calendars, await env.STORE.workspaceId());
+}
+
 // --- the entry point --------------------------------------------------------
 
 /**
@@ -88,7 +107,7 @@ export async function calendarUpcoming(
   const credential = await resolveCredential(env, 'calendar');
   const raw = options.rawFeeds ?? credential.fields.CALENDAR_FEEDS;
   const health = await tryHealthConnection(env, 'calendar', credential);
-  const round = await feedRound(env, credential, raw, fetchImpl, nowMs, options.cache);
+  const round = await feedRound(env, credential, raw, fetchImpl, nowMs, await calendarAddresses(env), options.cache);
   const targets = parseFeedTargets(raw);
   const recorded = await Promise.all(round.calendars.map((feed) => observeIntegration(env, health, {
     capability: 'calendar-feed', target: targets.find((target) => target.label === feed.id)?.url ?? feed.id,
@@ -137,15 +156,17 @@ async function feedRound(
   raw: string | undefined,
   fetchImpl: typeof fetch,
   nowMs: number,
+  approved?: ApprovedAddress,
   cache?: Cache,
 ): Promise<FeedRound> {
   const targets = parseFeedTargets(raw);
   if (targets.length === 0) return fetchFeedRound(targets, '', fetchImpl, nowMs);
-  // The full target fingerprint invalidates label, URL, color and attendee
-  // changes immediately; only its opaque digest becomes a cache key.
+  // The full target fingerprint invalidates label, URL, color, attendee and
+  // approval changes immediately; only its opaque digest becomes a cache key.
   const scope = await providerCacheScope([
     credential.source, credential.provider, credential.revision ?? null,
     targets.map(target => [target.label, target.url, target.color, target.selfEmail]),
+    ...(approved ? [targets.map(target => target.url !== null && URL.canParse(target.url) && approved(new URL(target.url)))] : []),
   ]);
   if (!env.STORE) throw new CalendarReadError('calendar_read_ownership_unavailable', new Date(nowMs).toISOString(), new Date(nowMs + CALENDAR_CACHE_TTL_MS).toISOString());
   try {
@@ -154,7 +175,7 @@ async function feedRound(
       nowMs, ttlMs: CALENDAR_CACHE_TTL_MS, leaseMs: 30_000,
       allowEarlyRead: false, failureRetryMs: CALENDAR_CACHE_TTL_MS,
     }, async (): Promise<StoredFeedRound> => {
-      const round = await fetchFeedRound(targets, scope, fetchImpl, nowMs);
+      const round = await fetchFeedRound(targets, scope, fetchImpl, nowMs, approved);
       return { ...round, events: round.events.map(event => ({ ...event, excluded: [...event.excluded] })) };
     }, (_error, observedAt, refreshAt) => ({ ok: false as const, code: 'calendar_read_unavailable', observedAt, refreshAt }));
     if (!entry.ok) throw new CalendarReadError(entry.code, entry.observedAt, entry.refreshAt);
@@ -173,6 +194,7 @@ async function fetchFeedRound(
   signature: string,
   fetchImpl: typeof fetch,
   nowMs: number,
+  approved?: ApprovedAddress,
 ): Promise<FeedRound> {
   // `Promise.all` preserves order, which keeps `calendars` in config order:
   // the Tower keys each calendar's colour off that position.
@@ -186,7 +208,7 @@ async function fetchFeedRound(
         return {
           target,
           status: 'ok' as const,
-          events: await fetchFeedEvents(target, fetchImpl),
+          events: await fetchFeedEvents(target, fetchImpl, approved),
         };
       } catch (error) {
         const code = feedErrorCode(error);
@@ -400,6 +422,7 @@ const MISCONFIGURED_CODES = new Set([
   'config_missing_url',
   'invalid_url',
   'unsupported_scheme',
+  'config_address_not_approved',
 ]);
 
 /**
@@ -427,6 +450,7 @@ function warnFeedFailure(label: string | null, code: string): void {
 async function fetchFeedEvents(
   target: FeedTarget,
   fetchImpl: typeof fetch,
+  approved?: ApprovedAddress,
 ): Promise<CalendarEvent[]> {
   let url: URL;
   try {
@@ -437,6 +461,7 @@ async function fetchFeedEvents(
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new CalendarFeedError('unsupported_scheme', target.label);
   }
+  if (approved && !approved(url)) throw new CalendarFeedError('config_address_not_approved', target.label);
 
   let response: Response;
   try {

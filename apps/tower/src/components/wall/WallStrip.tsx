@@ -132,7 +132,6 @@ export interface WallStripProps {
   /** The surface's separate calendar read. */
   meetings?: CalendarUpcoming | null;
   calendarState?: CalendarReadState;
-  calendarCheck?: { run(): void; checking: boolean };
   weather?: WallWeatherState;
   weatherUnit?: "fahrenheit" | "celsius";
   /** The displayed report's time when a newer report could not be read. */
@@ -141,7 +140,7 @@ export interface WallStripProps {
   nowMs: number;
 }
 
-export function WallStrip({ countdown, meetings, calendarState, calendarCheck, weather, weatherUnit, heldSince = null, nowMs }: WallStripProps) {
+export function WallStrip({ countdown, meetings, calendarState, weather, weatherUnit, heldSince = null, nowMs }: WallStripProps) {
   const meeting = stripMeeting(meetings, nowMs);
   const left = countdown ? stripCountdown(nowMs, countdown.targetAt) : null;
   const [count, unit] = left?.split(" ") ?? [];
@@ -160,7 +159,7 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
   const version = compiledSourceVersion();
   const liveSource = compiledLiveSource();
   const release = compiledAppRelease();
-  const hasAgenda = meeting !== null || calendarState !== undefined || heldSince !== null || calendarCheck !== undefined;
+  const hasAgenda = meeting !== null || calendarState !== undefined || heldSince !== null;
   const versionDate = version ? new Intl.DateTimeFormat(undefined, {
     month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
   }).format(new Date(version.committedAt)) : null;
@@ -178,18 +177,8 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
       {calendarState === "partial" ? <ClockAlert className="size-4 shrink-0 self-center" aria-hidden /> : null}
       <span>{calendarState === "loading" ? "Loading events…"
         : calendarState === "partial" ? "Some calendars unavailable"
-        : calendarCheck ? "Calendar unavailable"
         : meeting !== null && meetings ? `Retrying automatically · cached ${formatAge(ageMs(nowMs, meetings.fetchedAt))} old`
         : "Retrying automatically"}</span>
-    </span>
-  ) : null;
-  const calendarAction = calendarCheck ? (
-    <span className="inline-flex flex-wrap items-baseline gap-x-2 text-wall-strip-label">
-      <button type="button" disabled={calendarCheck.checking} onClick={calendarCheck.run}
-        className="rounded px-1 text-foreground underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground">
-        {calendarCheck.checking ? "Checking calendar…" : meetings ? "Refresh calendar" : "Check calendar"}
-      </button>
-      {meetings ? <span className="text-muted-foreground">Updated {formatAge(ageMs(nowMs, meetings.fetchedAt))} ago</span> : null}
     </span>
   ) : null;
   return (
@@ -256,17 +245,12 @@ export function WallStrip({ countdown, meetings, calendarState, calendarCheck, w
                 {heldSince === null && !calendarState ? <span className="text-wall-strip-label text-muted-foreground" data-strip-meeting-cue>{meeting.inProgress ? "Now" : "Up next"}</span> : null}
                 {calendarCaption}
                 {heldCaption}
-                {calendarAction}
               </div>
             </div>
           )
-        ) : calendarCheck ? <div>{calendarAction}</div>
-          : <span className="text-wall-strip-time font-medium text-muted-foreground">{calendarState ? "Calendar" : "Reconnecting"}</span>}
+        ) : <span className="text-wall-strip-time font-medium text-muted-foreground">{calendarState ? "Calendar" : "Reconnecting"}</span>}
         {meeting === null || meeting === "none-today" ? <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          {calendarCaption}{heldCaption}{meeting === "none-today" ? calendarAction : null}
-          {calendarCheck && meetings?.feedsConfigured === 0
-            ? <span className="text-wall-strip-label text-muted-foreground" role="status" data-status-for="read:calendar">No calendar connected</span>
-            : null}
+          {calendarCaption}{heldCaption}
         </div> : null}
       </div> : null}
       {countdown && left !== null ? (

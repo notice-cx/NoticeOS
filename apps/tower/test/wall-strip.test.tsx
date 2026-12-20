@@ -57,17 +57,6 @@ const CALENDAR: CalendarUpcoming = {
   meetings: [],
 } as CalendarUpcoming;
 
-it('lets a hosted viewer request a calendar check and keeps its source age separate', () => {
-  const run = vi.fn();
-  const { getByRole, getByText, rerender } = render(<WallStrip system={HEALTHY} assets={[]} nowMs={NOW}
-    calendarCheck={{ run, checking: false }} />);
-  fireEvent.click(getByRole('button', { name: 'Check calendar' }));
-  expect(run).toHaveBeenCalledTimes(1);
-  rerender(<WallStrip system={HEALTHY} assets={[]} nowMs={NOW} meetings={CALENDAR}
-    calendarCheck={{ run, checking: false }} />);
-  expect(getByText('Updated 1m ago')).toBeVisible();
-});
-
 /** Renders as a viewer whose locale is `locale`: every `Intl.DateTimeFormat`
  * the strip makes is made in it. */
 function inLocale<T>(locale: string, run: () => T): T {

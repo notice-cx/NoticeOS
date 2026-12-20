@@ -10,7 +10,7 @@ function accessLost(error: unknown): boolean {
 }
 
 /**
- * A visible hosted Wall checks for completed reports hourly and on return. Hidden tabs do no periodic work.
+ * A visible hosted Wall checks for completed reports every five minutes and on return. Hidden tabs do no periodic work.
  * Transient read failures retain the last result. An access refusal discards
  * it and rechecks the browser session.
  */

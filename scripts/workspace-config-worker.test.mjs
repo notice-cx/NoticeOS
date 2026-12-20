@@ -127,7 +127,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
     }
     for (const [id, role] of [[a, 'owner'], [b, 'operator']]) await enginePool.query('INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) VALUES($1,$2,$3,$4,now())', [randomUUID(), id, person.id, role]);
     for (const id of [a, b]) await enginePool.query("INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) VALUES($1,$2,$3,'owner',now())", [randomUUID(), id, otherPerson.id]);
-    const common = { NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_ORIGIN: origin, NOTICEOS_WORKSPACE_DATABASE_URL: appUrl, NOTICEOS_IDENTITY_DATABASE_URL: url.href, NOTICEOS_IDENTITY_SESSION_SECRET: secret };
+    const common = { NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_ORIGIN: origin, NOTICEOS_WORKSPACE_DATABASE_URL: appUrl, NOTICEOS_IDENTITY_DATABASE_URL: url.href, NOTICEOS_IDENTITY_SESSION_SECRET: secret,
+      NOTICEOS_CUSTOMER_CALENDARS: JSON.stringify([[a, 'tenant-a'], [b, 'tenant-b']].map(([workspaceId, slug]) => ({ workspaceId, origins: [`https://${slug}.calendar.example.com`] }))) };
     let outside = 0;
     const outsideDetails = [];
     let revoke = false;
@@ -911,10 +912,12 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const realtimeHealthBefore = (await admin.query("SELECT count(*)::int AS count FROM noticeos.capability_targets WHERE capability='ga4-realtime'")).rows[0].count;
       for (const [workspace, slug, expected] of [[a, 'tenant-a', 7], [b, 'tenant-b', 14]]) {
         await collectionConfigWrite(workspace, 'config/integrations.json', '/assets/example.test/ga4/propertyId', '12345', undefined);
-        const feed = `https://calendar.example.com/${randomBytes(24).toString('base64url')}`;
+        const feed = `https://${slug}.calendar.example.com/${randomBytes(24).toString('base64url')}`;
+        // The other workspace's approved address is not approved here.
+        const unapproved = feed.replace(slug, slug === 'tenant-a' ? 'tenant-b' : 'tenant-a');
         calendarFeeds.set(feed, slug);
         await admin.query("INSERT INTO noticeos.integration_connections(workspace_id,connection_id,provider,scope,created_at,updated_at,account) VALUES($1,$2,'calendar','shared',now(),now(),$3)", [workspace, calendarConnection, `${slug} calendar`]);
-        assert.equal((await credentialWrite(workspace, 'calendar', 'putCredential', { fields: { CALENDAR_FEEDS: JSON.stringify({ Shared: feed }) } })).status, 204);
+        assert.equal((await credentialWrite(workspace, 'calendar', 'putCredential', { fields: { CALENDAR_FEEDS: JSON.stringify({ Shared: feed, Elsewhere: unapproved }) } })).status, 204);
         await admin.query(`INSERT INTO noticeos.realtime_traffic_readings
           (workspace_id,asset_id,property_ref,observed_at,active_users_five_minutes,active_users_thirty_minutes,minutes)
           VALUES($1,'example.test','12345',now(),$2,$2,$3::jsonb)`, [workspace, expected, JSON.stringify(Array(30).fill(expected))]);
@@ -930,8 +933,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         const upcoming = await panel(workspace, 1);
         assert.equal(upcoming.status, 200, await upcoming.clone().text());
         const text = await upcoming.text(), calendar = JSON.parse(text);
-        assert.equal(calendar.feedsConfigured, 1); assert.equal(calendar.feedsOk, 1);
-        assert.equal(calendar.calendars[0].id, 'Shared');
+        assert.equal(calendar.feedsConfigured, 2); assert.equal(calendar.feedsOk, 1);
+        assert.deepEqual(calendar.calendars.map(({ id, status }) => [id, status]), [['Shared', 'ok'], ['Elsewhere', 'misconfigured']]);
         assert.equal(calendar.meetings[0].title, `${slug} meeting`);
         assert.equal(text.includes(feed), false);
         assert.ok(providerCalls.slice(before).length >= 1);

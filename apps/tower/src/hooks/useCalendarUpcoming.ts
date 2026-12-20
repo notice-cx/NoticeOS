@@ -1,11 +1,11 @@
-import { useDemoReadonly } from '@/lib/browser-context';
-import { useBrowserRuntime } from '@/lib/browser-context';
+import { useBrowserRuntime, useCanEditWorkspace, useDemoReadonly } from '@/lib/browser-context';
 import { keepPreviousData, skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { CalendarUpcoming } from "@noticeos/contract";
 import { useMemo } from "react";
 import { CalendarUpcomingReadError } from "@/lib/api";
 import { createCalendarCache, retainCalendarEvents } from "@/lib/calendar-cache";
 import { demoViewer } from "@shared/demo-viewer";
+import { HOSTED_WALL_REFRESH_MS } from '@shared/wall';
 
 // Observers of the same owner-bound query share the attempt count and deadline.
 // Leaving and returning to the editor cannot bypass a held retry time.
@@ -15,6 +15,8 @@ const attempts = new WeakMap<QueryClient, { failures: number; retryAt: number }>
  * calendar feed must never delay the asset cards. The panel's own time math
  * runs off the wall clock, so a held snapshot keeps aging correctly between
  * polls — sixty seconds is fine for a surface whose smallest unit is a minute.
+ * A hosted Wall asks at its own refresh interval, which is also how long the
+ * server keeps one reading, and only for a person who may read providers.
  *
  * A hidden tab does not poll, as `useWall`: TanStack's background is
  * `visibilityState === "hidden"`, not a missing focus, so the TV is on screen
@@ -23,10 +25,9 @@ const attempts = new WeakMap<QueryClient, { failures: number; retryAt: number }>
 export function useCalendarUpcoming() {
   const demoReadonly = useDemoReadonly();
   const runtime = useBrowserRuntime();
-  // Viewing the hosted Wall must not make a calendar provider request.
-  const manual = runtime.owner.mode === 'hosted';
-  const available = demoViewer() === null;
-  const enabled = available && !manual;
+  const hosted = runtime.owner.mode === 'hosted';
+  const canEdit = useCanEditWorkspace();
+  const enabled = demoViewer() === null && (!hosted || canEdit);
   const client = useQueryClient();
   const read = useMemo(() => {
     let storage: Storage | undefined;
@@ -48,7 +49,7 @@ export function useCalendarUpcoming() {
     queryKey: ["calendar-upcoming"],
     initialData: read.saved,
     initialDataUpdatedAt: read.saved ? Date.parse(read.saved.fetchedAt) : undefined,
-    queryFn: available ? async ({ signal }) => {
+    queryFn: enabled ? async ({ signal }) => {
       try {
         const snapshot = await runtime.api.fetchCalendarUpcoming(signal);
         // An unreadable configured calendar cannot replace saved event information.
@@ -56,7 +57,7 @@ export function useCalendarUpcoming() {
           throw new CalendarUpcomingReadError("Google Calendar is unavailable", Date.parse(snapshot.fetchedAt) + 300_000);
         }
         const held = retainCalendarEvents(snapshot, client.getQueryData<CalendarUpcoming>(["calendar-upcoming"]));
-        if (!manual) read.cache.write(held);
+        read.cache.write(held);
         if (snapshot.feedsOk < snapshot.feedsConfigured) {
           read.state.failures += 1;
           read.state.retryAt = Math.max(Date.now() + 30_000, Date.parse(snapshot.fetchedAt) + 300_000);
@@ -68,14 +69,15 @@ export function useCalendarUpcoming() {
       } catch (error) {
         if (!signal.aborted && runtime.guard(() => true)() === true) {
           read.state.failures += 1;
+          const refused = hosted && error instanceof CalendarUpcomingReadError && error.refused;
           const delay = Math.min(30_000 * 2 ** Math.min(read.state.failures - 1, 4), 300_000);
           read.state.retryAt = Math.max(Date.now() + delay, error instanceof CalendarUpcomingReadError ? error.retryAt ?? 0 : 0);
-          throw new CalendarUpcomingReadError("Calendar read failed", read.state.retryAt, read.state.failures);
+          throw new CalendarUpcomingReadError("Calendar read failed", read.state.retryAt, read.state.failures, refused);
         }
         throw error;
       }
     } : skipToken,
-    refetchInterval: () => !enabled ? false : read.state.failures > 0 ? Math.max(1_000, read.state.retryAt - Date.now()) : 60_000,
+    refetchInterval: () => !enabled ? false : read.state.failures > 0 ? Math.max(1_000, read.state.retryAt - Date.now()) : hosted ? HOSTED_WALL_REFRESH_MS : 60_000,
     refetchIntervalInBackground: false,
     refetchOnMount: () => Date.now() >= read.state.retryAt,
     retryOnMount: Date.now() >= read.state.retryAt,
@@ -87,5 +89,7 @@ export function useCalendarUpcoming() {
     // inflate the failure count and ask again inside the server's cooldown.
     retry: false,
   });
-  return { ...query, manual, consecutiveFailures: query.error instanceof CalendarUpcomingReadError ? query.error.consecutiveFailures : read.state.failures };
+  // A person who lost access keeps no earlier meetings on screen.
+  const denied = query.error instanceof CalendarUpcomingReadError && query.error.refused;
+  return { ...query, data: denied ? undefined : query.data, consecutiveFailures: query.error instanceof CalendarUpcomingReadError ? query.error.consecutiveFailures : read.state.failures };
 }

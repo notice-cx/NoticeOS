@@ -27,6 +27,7 @@ import type {
 } from '@noticeos/contract';
 import { OS_TIME_ZONE, integrationProvider, probeLine, savedOsTimeZone, siteHost } from '@noticeos/contract';
 import { getBingVerifiedSites } from './bing-client.js';
+import { calendarAddresses } from './calendar.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import {
   credentialAssetKeys,
@@ -213,7 +214,7 @@ async function runProbe(
   if (provider === 'adsense-oauth-app') return probeGoogleOAuthApp(fields.ADSENSE_OAUTH_CLIENT_ID ?? '');
   if (provider === 'bing-webmaster') return probeBing(fields, fetchImpl);
   if (provider === 'dataforseo') return probeDataForSeo(env, fields, fetchImpl, nowMs);
-  if (provider === 'calendar') return probeCalendar(fields, fetchImpl);
+  if (provider === 'calendar') return probeCalendar(env, fields, fetchImpl);
   if (provider === 'discord') return probeWebhooks(fields, fetchImpl);
   if (provider === 'posthog') return probePosthog(env, fields, fetchImpl);
   if (provider === 'crux') return probeCrux(env, fields, fetchImpl);
@@ -464,6 +465,7 @@ async function probeDataForSeo(
 /** Calendars: one bounded GET per feed, reported by label. The url is the
  * credential and never appears in the verdict. */
 export async function probeCalendar(
+  env: IngestEnv,
   fields: Record<string, string>,
   fetchImpl: typeof fetch,
 ): Promise<ProbeFound> {
@@ -482,9 +484,16 @@ export async function probeCalendar(
   }
 
   const failures: string[] = [];
+  const approved = await calendarAddresses(env);
+  let unapproved = false;
   for (const [label, entry] of entries) {
     const url = credentialFeedUrl(entry);
     if (url === null) {
+      failures.push(label);
+      continue;
+    }
+    if (approved && !(URL.canParse(url) && approved(new URL(url)))) {
+      unapproved = true;
       failures.push(label);
       continue;
     }
@@ -511,7 +520,8 @@ export async function probeCalendar(
   // A failing feed is most often a rotated secret link: its fix is a new one.
   return ok
     ? { ok, result: { outcome: 'answered', facts } }
-    : { ok, result: { outcome: 'refused', facts, failing: failures, fix: { kind: 'replace' } } };
+    : { ok, result: { outcome: 'refused', facts, failing: failures, fix: { kind: 'replace' },
+        ...(unapproved ? { failure: { kind: 'address-not-approved' } } : {}) } };
 }
 
 /** Saving or testing the connection posts one labelled message per destination. */

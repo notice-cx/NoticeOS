@@ -2688,7 +2688,7 @@ exactly the count of `ok`, so the two can never disagree:
 | `status` | Codes behind it | What it asks |
 |---|---|---|
 | `ok` | — | Nothing; its meetings are in the list |
-| `misconfigured` | `config_missing_url`, `invalid_url`, `unsupported_scheme` | The operator must edit the secret — and no request is made on its behalf |
+| `misconfigured` | `config_missing_url`, `invalid_url`, `unsupported_scheme`, and in customer mode `config_address_not_approved` | The operator must edit the secret, or add the address to the server's `calendars` — and no request is made on its behalf |
 | `unreachable` | `http_*`, `timeout`, `unreachable`, `not_calendar`, `too_large` | The round asked and no calendar came back |
 
 The line between the two failures is **"could ingest tell without asking"**, not
