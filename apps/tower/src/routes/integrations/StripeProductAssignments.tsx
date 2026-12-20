@@ -22,6 +22,7 @@ export function StripeProductAssignments({ status, onClose }: {
         <p role="alert" data-status-for="integration:stripe" className="text-sm text-error">
           {discovery?.ok === false && discovery.reason === "test-mode" ? "This Stripe key is in test mode. Revenue tracking requires a live key."
             : discovery?.ok === false && discovery.reason === "refused" ? "Stripe refused access. Check the key’s read permissions."
+            : discovery?.ok === false && discovery.reason === "not-approved" ? "Stripe is off on this server. Its administrator can turn it on."
             : "Stripe products could not be loaded."}
         </p>
         <div><Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button></div>

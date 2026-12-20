@@ -11,6 +11,7 @@ import { BING_CREDENTIAL_REF, bingRequest, bingResponseRows } from './bing-clien
 import { bingRefused } from './credential-connect.js';
 import { discoverGoogleSites } from './credential-probes.js';
 import { resolveCredential } from './credentials.js';
+import { hostAllows } from './host-approvals.js';
 import { dataForSeoCandidates } from './dataforseo-dumps.js';
 import { discoverMediavineSites } from './mediavine-connection.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT, discoverPosthogProjects } from './posthog-account.js';
@@ -34,6 +35,8 @@ export async function discoverSites(
   if (declared === null || !['bing-webmaster', 'dataforseo', 'posthog', 'mediavine', 'google', 'stripe', 'adsense'].includes(declared.id)) {
     return { ok: false, provider, checkedAt, reason: 'not-supported' };
   }
+  // DataForSEO's list is the portfolio's own sites; nothing asks the provider.
+  if (declared.id !== 'dataforseo' && !hostAllows(env, 'connect', declared.id)) return { ok: false, provider, checkedAt, reason: 'not-approved' };
   const credential = await resolveCredential(env, declared.id as IntegrationProviderId);
   if (credential.source === 'none') return { ok: false, provider, checkedAt, reason: 'not-connected' };
 

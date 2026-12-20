@@ -14,7 +14,7 @@ import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { openCustomerDemo, previewClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
 import { localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
-import { customerCollectionPolicy } from './customer-collection-policy.mjs';
+import { customerCollectionPolicy, customerConnections } from './customer-collection-policy.mjs';
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
 import { localCustomerTaskFollowups } from './local-customer-task-followups.mjs';
 import { localCustomerReports } from './local-customer-reports.mjs';
@@ -429,15 +429,21 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const backupProof = randomBytes(32).toString('base64url');
     const require = createRequire(new URL('../workers/ingest/package.json', import.meta.url));
     const { Miniflare, Log } = v4Miniflare(createRequire(require.resolve('wrangler/package.json')));
-    const setupRequired = deployment?.bridgePeer && !plan.googleSetup ? { NOTICEOS_GOOGLE_SETUP_REQUIRED: true } : {};
+    // Google accepts a sign-in back at an HTTPS address or at this computer's own.
+    const googleSignIn = Boolean(plan.googleSetup || tunnelOrigin);
+    const setupRequired = deployment?.bridgePeer && !googleSignIn ? { NOTICEOS_GOOGLE_SETUP_REQUIRED: true } : {};
     const bindings = { ...localBindings, ...setupRequired, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_ORIGIN: publicOrigin,
       NOTICEOS_IDENTITY_DATABASE_URL: identityDatabase, NOTICEOS_IDENTITY_SESSION_SECRET: identitySecret,
       NOTICEOS_WORKSPACE_DATABASE_URL: connectionString };
     const denyOutbound = localCustomerOutbound();
     const collection = operating ? customerCollectionPolicy(operating) : undefined;
     const { paidDataForSeo = [], calendars = [], ...freeCollection } = collection ?? {};
-    const interactiveOutbound = localCustomerOutbound({ ntasksOrigin, calendars, calendarTransport: operating?.calendarTransport, googleSetup: plan.googleSetup,
-      ...(plan.googleSetup ? { googleSetupTransport: operating?.googleSetupTransport } : {}), signal: operating?.signal });
+    // A person's own press reaches what the host approved for collection, and the sign-in and
+    // connection checks beside it. A site's stored token stays with the scheduled Worker.
+    const connections = collection && customerConnections(collection, { googleSignIn, cloudflareD1: Boolean(deployment?.backup) });
+    const interactiveOutbound = localCustomerOutbound({ ...freeCollection, sitePulls: [], ntasksOrigin, calendars, googleSetup: googleSignIn,
+      connections: connections?.connect, calendarTransport: operating?.calendarTransport, googleSetupTransport: operating?.googleSetupTransport,
+      collectorTransport: operating?.collectorTransport, signal: operating?.signal });
     const ingestOutbound = request => fixtureProvider && new URL(request.url).origin !== ntasksOrigin
       ? fixtureProvider(request) : interactiveOutbound(request);
     const worker = (name, entry, outboundService = denyOutbound) => ({ name, compatibilityDate: entry.compatibilityDate, compatibilityFlags: entry.compatibilityFlags,
@@ -488,6 +494,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
           r2Buckets: { NOTICEOS_PORTFOLIO: 'customer-portfolio-summaries' } },
         { ...ingest, ...archive, bindings: { ...ingestBindings, ...googleClient, ...siteReports, ...(isolated ? {} : scheduleBindings),
           ...(calendars.length ? { NOTICEOS_CUSTOMER_CALENDARS: JSON.stringify(calendars) } : {}),
+          ...(connections ? { NOTICEOS_CUSTOMER_CONNECTIONS: JSON.stringify(connections) } : {}),
           ...(ntasksOrigin === null ? {} : { NOTICEOS_NTASKS_ORIGIN: ntasksOrigin }) },
           ...(isolated ? {} : scheduleTransport) },
         ...(isolated ? [{

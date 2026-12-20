@@ -68,6 +68,18 @@ export declare function approvedCalendar(calendars: readonly CustomerCalendars[]
 /** Host configuration authorizes the targets. A workspace's edited roster can
  * disable a target, but cannot redirect its existing bearer elsewhere. */
 export declare function customerCollectionPolicy(value: unknown): CustomerCollectionPolicy;
+/** What a person's own press may reach from the server: the providers it may
+ * check a connection with or collect from, and the webhooks it may test. The
+ * paid DataForSEO reports run only on their own schedule. */
+export interface CustomerConnections {
+    connect: string[];
+    collect: string[];
+    webhooks: CustomerRevenueNotices[];
+}
+export declare function customerConnections(policy: CustomerCollectionPolicy, host: {
+    googleSignIn: boolean;
+    cloudflareD1: boolean;
+}): CustomerConnections;
 export declare function dataForSeoConnectionMatches(tx: Transaction, pin: DataForSeoConnectionPin): Promise<boolean>;
 export declare function customerDataForSeoFacts(store: WorkspaceStore, approval: CustomerDataForSeoApproval): Promise<{
     connectionMatches: boolean;

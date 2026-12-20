@@ -123,6 +123,13 @@ export function customerCollectionPolicy(value) {
     }
     return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, revenueNotices, taskFollowups, paidDataForSeo };
 }
+export function customerConnections(policy, host) {
+    const collect = [...policy.collectorProviders, ...(policy.googleDaily ? ['google'] : []),
+        ...(policy.googleDaily && policy.extendedArchives ? ['ga4'] : [])];
+    return { collect, webhooks: policy.revenueNotices, connect: [...new Set([...collect,
+                ...(host.googleSignIn ? ['google', 'adsense'] : []), ...(policy.paidDataForSeo.length ? ['dataforseo'] : []),
+                ...(host.cloudflareD1 ? ['cloudflare'] : [])])] };
+}
 const approvedDataForSeoConnection = `EXISTS (SELECT 1 FROM noticeos.integration_connections c
         WHERE c.provider='dataforseo' AND c.connection_id=$1::uuid AND c.workspace_id=$2::uuid
           AND (SELECT max(s.secret_version) FROM noticeos.connection_secrets s WHERE s.workspace_id=c.workspace_id

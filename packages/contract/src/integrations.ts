@@ -190,7 +190,7 @@ export interface ProviderFacts {
 /** Safe categories and numeric codes only; provider text and transport errors
  * can contain credentials and must not enter a connection response. */
 export interface ConnectionFailure {
-  kind: 'not-supported' | 'redirect' | 'configuration' | 'access' | 'not-found' | 'model-missing' | 'network' | 'dns' | 'tls' | 'timeout' | 'http' | 'rate-limited' | 'invalid-response' | 'invalid-inventory' | 'too-large' | 'backup-missing' | 'address-not-approved';
+  kind: 'not-supported' | 'redirect' | 'configuration' | 'access' | 'not-found' | 'model-missing' | 'network' | 'dns' | 'tls' | 'timeout' | 'http' | 'rate-limited' | 'invalid-response' | 'invalid-inventory' | 'too-large' | 'backup-missing' | 'address-not-approved' | 'provider-not-approved';
   status?: number;
   providerCode?: number;
 }
@@ -211,6 +211,7 @@ export function connectionFailureLabel(failure: ConnectionFailure): string {
     'too-large': 'Response exceeds the connection check limit',
     'backup-missing': 'Credential cannot read backups · Make one with "backup": true',
     'address-not-approved': 'This server may not read that address · Its administrator can approve it',
+    'provider-not-approved': 'Off on this server · Its administrator can turn it on',
   };
   return [
     labels[failure.kind],

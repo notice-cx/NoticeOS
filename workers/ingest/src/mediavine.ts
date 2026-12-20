@@ -10,6 +10,7 @@ import { credentialSummary, deleteCredential, putCredential, recordCredentialOut
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { MEDIAVINE_LEASE, mediavineClient, mediavineMessage, withMediavineLease, type MediavineOptions } from './mediavine-connection.js';
 import { WATCHED_REQUEST_TIMEOUT_MS } from './shared.js';
+import { hostAllows } from './host-approvals.js';
 import { enqueueRevenueNotifications } from './revenue-notifications.js';
 
 interface Lane { mediavineSiteId?: string; mediavineEnabled?: boolean; status?: string; revenueHolidayCalendar?: MediavineSettings['holidayCalendar'] }
@@ -342,7 +343,10 @@ async function planReport(env: IngestEnv, input: MediavineSync, now: number, aut
 
 /** `unfinished`: Mediavine answered, and a requested day has no figure yet. */
 export async function syncMediavine(env: IngestEnv, input: MediavineSync, options: MediavineOptions & { automatic?: boolean } = {}): Promise<MediavineResult<MediavineStatus> & Pick<ScheduledRunResult, 'outcome'> & { unfinished?: true }> {
-
+  // A refused request would stop the scheduled reads until someone signs in again.
+  if (!hostAllows(env, 'collect', 'mediavine')) {
+    return { ok: false, message: 'Mediavine is off on this server. Its administrator can turn it on.', outcome: 'skipped' };
+  }
   const now = options.nowMs ?? Date.now(); const clock = pacificDay(now);
   // Set inside the lease's callback, so declared wide rather than narrowed.
   let outcome = 'skipped' as ScheduledRunResult['outcome'];

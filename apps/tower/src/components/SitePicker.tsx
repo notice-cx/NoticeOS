@@ -227,7 +227,9 @@ function SitePickerSession({
         {failed || refused ? (
           <p className="flex items-center gap-2 text-sm text-error">
             <TriangleAlert className="size-4 shrink-0" aria-hidden />
-            {refused && discovery?.reason === "refused" ? `${name} rejected the key` : `No response from ${name}`}
+            {refused && discovery?.reason === "refused" ? `${name} rejected the key`
+              : refused && discovery?.reason === "not-approved" ? `${name} is off on this server. Its administrator can turn it on.`
+              : `No response from ${name}`}
             {onRetry ? (
               <Button type="button" size="sm" variant="outline" className="ms-auto" onClick={onRetry}>
                 Try again

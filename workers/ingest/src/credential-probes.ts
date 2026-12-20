@@ -28,6 +28,7 @@ import type {
 import { OS_TIME_ZONE, integrationProvider, probeLine, savedOsTimeZone, siteHost } from '@noticeos/contract';
 import { getBingVerifiedSites } from './bing-client.js';
 import { calendarAddresses } from './calendar.js';
+import { hostAllows, webhookAddresses } from './host-approvals.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import {
   credentialAssetKeys,
@@ -86,6 +87,10 @@ export async function probeCredential(
   providerId: string,
   options: ProbeOptions = {},
 ): Promise<CredentialProbe> {
+  if (!hostAllows(env, 'connect', providerId)) {
+    return { ...answer(false, { outcome: 'not-checked', failure: { kind: 'provider-not-approved' } }),
+      checkedAt: new Date(options.nowMs ?? Date.now()).toISOString() };
+  }
   // Discovery owns the probe timestamp and records only actual provider calls.
   if (providerId === 'mediavine') {
     const listed = await discoverMediavineSites(env, options, 'mediavine-test');
@@ -215,7 +220,7 @@ async function runProbe(
   if (provider === 'bing-webmaster') return probeBing(fields, fetchImpl);
   if (provider === 'dataforseo') return probeDataForSeo(env, fields, fetchImpl, nowMs);
   if (provider === 'calendar') return probeCalendar(env, fields, fetchImpl);
-  if (provider === 'discord') return probeWebhooks(fields, fetchImpl);
+  if (provider === 'discord') return probeWebhooks(env, fields, fetchImpl);
   if (provider === 'posthog') return probePosthog(env, fields, fetchImpl);
   if (provider === 'crux') return probeCrux(env, fields, fetchImpl);
   if (provider === 'stripe') return probeStripe(fields, fetchImpl);
@@ -526,11 +531,16 @@ export async function probeCalendar(
 
 /** Saving or testing the connection posts one labelled message per destination. */
 export async function probeWebhooks(
+  env: IngestEnv,
   fields: Record<string, string>,
   fetchImpl: typeof fetch,
 ): Promise<ProbeFound> {
   const saved = webhookRouting(fields);
   if (!saved) return webhookAnswer(null);
+  const approved = await webhookAddresses(env);
+  if (approved && !saved.destinations.every(destination => approved(destination.url))) {
+    return { ok: false, result: { outcome: 'refused', failure: { kind: 'address-not-approved' }, fix: { kind: 'replace' } } };
+  }
   const results = await Promise.all(saved.destinations.map(async destination => {
     const response = await postWebhook(destination, 'test', PROBE_TIMEOUT_MS, fetchImpl);
     await response.body?.cancel();
@@ -627,6 +637,9 @@ export async function discoverGoogleProperties(
   const nowMs = options.nowMs ?? Date.now();
   const checkedAt = new Date(nowMs).toISOString();
 
+  if (!hostAllows(env, 'connect', 'google')) {
+    return { ok: false, message: 'Google is off on this server. Its administrator can turn it on.', checkedAt, account: null, auth: null, properties: [] };
+  }
   const health = await tryHealthConnection(env, 'google');
   const resolved = await probeGoogleAuth(env, {});
   if (resolved === null) {
