@@ -15,6 +15,8 @@ export interface StackedWeek {
   /** Still running. */
   current: boolean;
   counts: Readonly<Record<string, number>>;
+  /** Said after the week's split, in its hover line and in the chart in words. */
+  note?: string;
 }
 
 export interface StackedWeeksProps {
@@ -113,6 +115,7 @@ export function StackedWeeks({ weeks, keys, names, unit, ariaLabel, className }:
           <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
             Week of {formatSeriesDate(shown.start)} · {keys.filter((key) => (shown.counts[key] ?? 0) > 0)
               .map((key) => `${names[key] ?? key} ${formatInt(shown.counts[key]!)}`).join(" · ") || `no ${unit}`}
+            {shown.note ? ` · ${shown.note}` : ""}
             {shown.current ? " · still counting" : ""}
           </span>
         ) : weeks.map((week, index) => (
@@ -140,7 +143,8 @@ export function weeksSummary(
   if (settled >= 0) {
     const split = keys.filter((key) => (weeks[settled]!.counts[key] ?? 0) > 0)
       .map((key) => `${names[key] ?? key} ${formatInt(weeks[settled]!.counts[key]!)}`).join(", ");
-    parts.push(`week of ${formatSeriesDate(weeks[settled]!.start)} ${formatInt(totals[settled]!)} ${unit}${split ? ` (${split})` : ""}`);
+    const note = weeks[settled]!.note ? `, ${weeks[settled]!.note}` : "";
+    parts.push(`week of ${formatSeriesDate(weeks[settled]!.start)} ${formatInt(totals[settled]!)} ${unit}${split ? ` (${split})` : ""}${note}`);
   }
   const current = weeks.findIndex((week) => week.current);
   if (current >= 0) parts.push(`this week so far ${formatInt(totals[current]!)}`);

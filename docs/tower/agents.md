@@ -13,7 +13,7 @@ When an agent is blocked, open **Review decision** to see the pending request ho
 
 The weekly summary shows changes shipped in the last 7 days compared with the 7 days before, plus **In progress**, **Blocked** and **Time to finish**. A change is shipped when it merged or went live, and a pull request counts once however many tasks closed with it. Where the task source records no merges, the page shows tasks closed in their place and no shipped column. Time to finish is the median task duration across the history, calculated from valid claim and close times.
 
-**Tasks closed each week** shows the last 8 calendar weeks, including the current week. The three models with the most closes have named segments; the rest share **Other**. Historical closes remain in this chart even when the model has no recent activity.
+**Tasks closed each week** shows the last 8 calendar weeks, including the current week. The three models with the most closes have named segments; the rest share **Other**. Historical closes remain in this chart even when the model has no recent activity. Beside the title, the chart says how many of its closes were tasks created and closed the same day, in UTC, and each week's details say the same for that week. A task source that does not count them shows neither.
 
 **Who's working** shows one row per model, in name order with **Other** last, for each model with closes or changes shipped in the last 7 days, work in progress or blocked work. Assigned open and deferred tasks do not add rows. Each row shows the changes shipped with one of the model's tasks, current work counts, daily closes, total closes, median claim-to-close time and blocked tasks. A change with tasks of two models counts once in each row and once in the weekly summary.
 

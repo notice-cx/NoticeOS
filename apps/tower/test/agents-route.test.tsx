@@ -59,6 +59,27 @@ it('qualifies partial figures and a failed refresh', () => {
   expect(document.querySelector('[data-status-for="agents:refresh"]')).toBeVisible();
 });
 
+it('says how many of the weeks’ closes were tasks created and closed the same day, where Ntasks counts them', () => {
+  const stats = empty();
+  const [first, second] = stats.work.velocity.weeks.slice(-3);
+  Object.assign(first!, { total: 10, counts: { Other: 10 }, sameDay: { Other: 7 } });
+  Object.assign(second!, { total: 4, counts: { Other: 4 }, sameDay: { Other: 1 } });
+  stats.work.velocity.keys = ['Other'];
+  state.read.mockReturnValue(stats);
+  const page = render(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  const chart = screen.getByRole('region', { name: 'Velocity' });
+  expect(chart.querySelector('[data-agents-same-day]')).toHaveTextContent('8 of 14 created and closed the same day');
+  // The newest settled week, in the chart's words.
+  expect(within(chart).getByRole('img').getAttribute('aria-label')).toContain('(Other 4), 1 created and closed the same day');
+
+  // An Ntasks that does not count them sends no sameDay, and the page claims none.
+  for (const week of stats.work.velocity.weeks) delete week.sameDay;
+  state.read.mockReturnValue({ ...stats });
+  page.rerender(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  expect(screen.getByRole('region', { name: 'Velocity' }).querySelector('[data-agents-same-day]')).toBeNull();
+  expect(within(screen.getByRole('region', { name: 'Velocity' })).getByRole('img').getAttribute('aria-label')).not.toContain('same day');
+});
+
 it('renders one compact statistics row per model without task or agent details', () => {
   render(<WorkerRows workers={[row()]} />);
   expect(screen.getAllByRole('row')).toHaveLength(2);
