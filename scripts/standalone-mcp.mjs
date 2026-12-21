@@ -11,7 +11,7 @@ import { DEFAULT_TOWER_ORIGIN } from './dev-secrets.mjs';
 import { createHostedMcp, MCP_PATH } from './hosted-mcp.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { createBrowserRequestPolicy } from './browser-request-policy.mjs';
-import { createPanelOperations } from './panel-mcp.mjs';
+import { createPanelOperations, removedAssetIds } from './panel-mcp.mjs';
 import { PANEL_REPORTS_ROOT } from './signal-panel-paths.mjs';
 /** The origin every request to the endpoint is addressed to, whatever carried it. */
 export const STANDALONE_MCP_ORIGIN = 'http://localhost';
@@ -37,19 +37,6 @@ export function taskHome(service) {
     };
 }
 const NO_TASK_SERVICE = Object.freeze({ kind: 'none' });
-/** The workspace's removed assets: archived, and no entry in the saved asset
- * list (`isRemovedAsset`, packages/contract/src/asset-lifecycle.ts). A list
- * never saved, or saved without its catalog, is the built-in copy, which
- * removes nothing. */
-const REMOVED_ASSETS_SQL = `SELECT a.asset_id FROM noticeos.assets a
-  JOIN noticeos.config_documents i ON i.workspace_id = a.workspace_id AND i.document_key = 'integrations'
- WHERE NOT a.is_os AND a.status = 'retired'
-   AND jsonb_typeof(i.body::jsonb -> 'assets') = 'object' AND jsonb_typeof(i.body::jsonb -> 'catalog') = 'array'
-   AND NOT (i.body::jsonb -> 'assets') ? a.asset_id`;
-export async function removedAssetIds(store, workspaceId) {
-    const rows = await store.inWorkspace(workspaceId, tx => tx.query(REMOVED_ASSETS_SQL));
-    return new Set(rows.map(row => row.asset_id));
-}
 export async function openStandaloneMcp(options) {
     const store = options.store ?? openStore(options.databaseUrl ?? '', { maxConnections: 1 });
     let workspaceId;

@@ -154,9 +154,9 @@ describe('saved daily earnings', () => {
         ['2026-09-18', ['meadow.example']],
       ]);
       expect(september.sources).toEqual([
-        { asset: 'ferns.example', displayName: 'Ferns', since: '2026-09-01', until: '2026-09-17' },
+        { asset: 'ferns.example', displayName: 'Ferns', since: '2026-09-01', archived: [{ from: '2026-09-18' }] },
         { asset: 'meadow.example', displayName: 'Meadow Board', since: '2026-09-01' },
-        { asset: 'northwind.example', displayName: 'Northwind', since: '2026-09-01', until: '2026-09-14' },
+        { asset: 'northwind.example', displayName: 'Northwind', since: '2026-09-01', archived: [{ from: '2026-09-15' }] },
       ]);
       // Before the archive every site counts in the day's total.
       expect(september.days.find(day => day.date === '2026-09-10')).toEqual({ date: '2026-09-10', amountMinor: 147 });
@@ -167,6 +167,65 @@ describe('saved daily earnings', () => {
       // A month that opens after the archive does not list the site.
       const october = await loadPortfolioDailyRevenue(store, '2026-10', new Date('2026-10-05T12:00:00Z'), 'UTC');
       expect(october.sources.map(source => source.asset)).toEqual(['meadow.example']);
+    } finally { await raw.close(); }
+  });
+
+  /** A restored site owes its days again from the restore on, but not the
+   * days it was archived. An Archive undone the same day excuses no day. */
+  it('expects no report from a restored site for the days it was archived, and expects the rest', async () => {
+    const ctx = await createTestStore();
+    const raw = ctx;
+    const at = '2026-09-22T19:30:00Z';
+    try {
+      await addSites(raw, [
+        { id: 'meadow.example', domain: null, displayName: 'Meadow Board', status: 'live', senseOnly: 0, createdAt: at },
+        { id: 'northwind.example', domain: null, displayName: 'Northwind', status: 'live', senseOnly: 0, createdAt: at },
+      ]);
+      const store = ctx.call;
+      await storeChanges(store, [
+        // Archived on Sep 10 and restored on Sep 14.
+        { asset: 'meadow.example', at: '2026-09-10T08:00:00Z', kind: 'config', ref: 'lifecycle:live>retired' },
+        { asset: 'meadow.example', at: '2026-09-14T09:00:00Z', kind: 'config', ref: 'lifecycle:retired>live' },
+        // Archived and undone within Sep 5.
+        { asset: 'northwind.example', at: '2026-09-05T08:00:00Z', kind: 'config', ref: 'lifecycle:live>retired' },
+        { asset: 'northwind.example', at: '2026-09-05T08:01:00Z', kind: 'config', ref: 'lifecycle:retired>live' },
+      ]);
+      const shift = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      const days = (skip: readonly string[]): [string, number][] => {
+        const out: [string, number][] = [];
+        for (let date = '2026-09-01'; date <= '2026-09-21'; date = shift(date)) if (!skip.includes(date)) out.push([date, 100]);
+        return out;
+      };
+      await writeMediavine(store, [
+        // Nothing while archived, and the 17th, after the restore, is a real gap.
+        { id: 'run-meadow', asset: 'meadow.example', siteId: 'mv-meadow', start: '2026-09-01', end: '2026-09-21', attemptedAt: at,
+          days: days(['2026-09-10', '2026-09-11', '2026-09-12', '2026-09-13', '2026-09-17']) },
+        { id: 'run-northwind', asset: 'northwind.example', siteId: 'mv-northwind', start: '2026-09-01', end: '2026-09-21', attemptedAt: at,
+          days: days(['2026-09-05']) },
+      ]);
+      const september = await loadPortfolioDailyRevenue(store, '2026-09', new Date(at), 'UTC');
+
+      expect(september.coverage.filter(day => day.missingAssets.length > 0).map(day => [day.date, day.missingAssets])).toEqual([
+        ['2026-09-05', ['northwind.example']],
+        ['2026-09-17', ['meadow.example']],
+      ]);
+      expect(september.sources).toEqual([
+        { asset: 'meadow.example', displayName: 'Meadow Board', since: '2026-09-01', archived: [{ from: '2026-09-10', to: '2026-09-13' }] },
+        { asset: 'northwind.example', displayName: 'Northwind', since: '2026-09-01' },
+      ]);
+      // Inside the stretch only Northwind is expected; the days around it expect both.
+      expect(september.coverage.find(day => day.date === '2026-09-12')).toEqual({ date: '2026-09-12', reported: 1, missingAssets: [] });
+      expect(september.coverage.find(day => day.date === '2026-09-09')).toEqual({ date: '2026-09-09', reported: 2, missingAssets: [] });
+      expect(september.coverage.find(day => day.date === '2026-09-14')).toEqual({ date: '2026-09-14', reported: 2, missingAssets: [] });
+      expect(portfolioDailyRevenue(september)).toBe(true);
+      // Money counts Meadow's days without the four it was archived.
+      expect(monthDays(september).short).toEqual([
+        { asset: 'meadow.example', name: 'Meadow Board', reported: 16, owed: 17 },
+        { asset: 'northwind.example', name: 'Northwind', reported: 20, owed: 21 },
+      ]);
+      // A month the stretch does not meet lists no stretch.
+      const october = await loadPortfolioDailyRevenue(store, '2026-10', new Date('2026-10-05T12:00:00Z'), 'UTC');
+      expect(october.sources.find(source => source.asset === 'meadow.example')?.archived).toBeUndefined();
     } finally { await raw.close(); }
   });
 

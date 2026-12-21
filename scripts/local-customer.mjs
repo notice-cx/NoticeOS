@@ -545,7 +545,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const reports = path.join(customer, 'reports');
     // A read-only shadow and presenter mode admit no agent.
     if (!shadowAdmission && !demo) {
-      agents = await openCustomerAgents({ identityDatabase, identitySecret, publicOrigin, localTowerOrigin, ntasksOrigin, reportRoot: reports,
+      agents = await openCustomerAgents({ identityDatabase, identitySecret, workspaceDatabase: connectionString, publicOrigin, localTowerOrigin,
+        ntasksOrigin, reportRoot: reports,
         readModels: async request => runtime.dispatchFetch(request.url, { method: request.method, redirect: 'manual',
           headers: Object.fromEntries(request.headers), body: await request.text(), signal: request.signal }) });
     }

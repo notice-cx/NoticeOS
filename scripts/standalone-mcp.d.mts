@@ -38,5 +38,4 @@ export interface StandaloneMcpOptions {
 export declare function taskHome(service: TaskService): (options: {
     readonly forTaskTool: boolean;
 }) => Promise<TaskHome>;
-export declare function removedAssetIds(store: Pick<PostgresStore, 'inWorkspace'>, workspaceId: string): Promise<ReadonlySet<string>>;
 export declare function openStandaloneMcp(options: StandaloneMcpOptions): Promise<StandaloneMcp>;

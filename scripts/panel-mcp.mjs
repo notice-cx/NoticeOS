@@ -78,6 +78,20 @@ function bounded(value) {
     return { truncated: true, bytes: size, outline,
         note: `This part is ${Math.round(size / 1024)} KB; pass a pointer to one of the keys above (for example /${Array.isArray(value) ? '0' : Object.keys(value)[0] ?? ''}).` };
 }
+/** The workspace's removed assets: archived, and no entry in the saved asset
+ * list (`isRemovedAsset`, packages/contract/src/asset-lifecycle.ts). A list
+ * never saved, or saved without its catalog, is the built-in copy, which
+ * removes nothing. */
+const REMOVED_ASSETS_SQL = `SELECT a.asset_id FROM noticeos.assets a
+  JOIN noticeos.config_documents i ON i.workspace_id = a.workspace_id AND i.document_key = 'integrations'
+ WHERE NOT a.is_os AND a.status = 'retired'
+   AND jsonb_typeof(i.body::jsonb -> 'assets') = 'object' AND jsonb_typeof(i.body::jsonb -> 'catalog') = 'array'
+   AND NOT (i.body::jsonb -> 'assets') ? a.asset_id`;
+/** `removedAssets` read from the workspace's store, on the standalone and hosted profiles alike. */
+export async function removedAssetIds(store, workspaceId) {
+    const rows = await store.inWorkspace(workspaceId, tx => tx.query(REMOVED_ASSETS_SQL), { readOnly: true });
+    return new Set(rows.map(row => row.asset_id));
+}
 export function createPanelOperations(options) {
     const admission = options.admission;
     const root = options.root;
