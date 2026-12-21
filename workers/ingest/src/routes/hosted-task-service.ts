@@ -1,7 +1,7 @@
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
 import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/hosted-task-request.mjs';
-import { readHostedTaskConnection } from '../hosted-task-connection.js';
+import { readHostedTaskConnection, UnlinkedTaskProjects } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';
 import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp } from '../ntasks.js';
@@ -19,6 +19,17 @@ const json = (body: unknown, status = 200) => jsonResponse(body, status, { 'cach
 const ICON_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 export { readHostedTaskConnection, readHostedTaskMapping } from '../hosted-task-connection.js';
+
+/** Why the Tasks page is empty when the saved key reaches projects no site
+ * links to. Only people who can change the key see those projects' names. */
+function unlinkedReason(error: UnlinkedTaskProjects, context: WorkspaceContext) {
+  if (!context.allowedActions.includes('integrations.write')) {
+    return 'The saved Ntasks key reaches projects that no site here links to, so Notice reads no tasks. A workspace owner or operator can limit the key in Ntasks.';
+  }
+  const names = new Intl.ListFormat('en', { type: 'conjunction' })
+    .format(error.projects.map(project => `${project.displayName} (${project.prefix})`));
+  return `The saved Ntasks key also reaches ${names}, which no site here links to, so Notice reads no tasks. In Ntasks, limit the key to the projects linked to sites.`;
+}
 
 function status(connected: boolean | null, reason?: string) {
   return json({ connected, origin: null, projects: null, required: true, ...(reason ? { reason } : {}) });
@@ -136,8 +147,9 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     }
     if (code === 401 || code === 403) return selected.kind === 'decide' ? json(reply, code) : json({ error: 'task_service_unavailable', detail: unavailable }, 503);
     return code === 204 ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json(reply, code);
-  } catch {
-    if (selected.kind === 'status') return status(null, unavailable);
-    return json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+  } catch (error) {
+    const reason = error instanceof UnlinkedTaskProjects ? unlinkedReason(error, context) : unavailable;
+    if (selected.kind === 'status') return status(null, reason);
+    return json({ error: 'task_service_unavailable', detail: reason }, 503);
   }
 }

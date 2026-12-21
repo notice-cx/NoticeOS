@@ -44,6 +44,8 @@ export interface TaskSourceStatus {
   readAt: string | null;
   /** Projects that read could not open. */
   failing: number;
+  /** Ntasks refused the last read, so no project could be read. */
+  unavailable?: true;
 }
 
 /** `GET /api/task-source`. */
@@ -60,6 +62,7 @@ export interface TaskSourcePayload {
  * older than twice its cadence, or Failing when no project could be read.
  */
 export function taskSourceConnection(status: TaskSourceStatus, nowMs: number): ConnectionKind {
+  if (status.unavailable && status.projects > 0) return "failing";
   if (!status.connected) return status.projects > 0 ? "collecting" : "not-connected";
   if (isAmber(nowMs, status.readAt, WORK_POLL_CADENCE_HOURS)) return "overdue";
   return status.failing > 0 && status.failing >= status.projects ? "failing" : "working";

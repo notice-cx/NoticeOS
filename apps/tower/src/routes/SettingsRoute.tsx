@@ -1342,6 +1342,8 @@ function TaskHubSection({ settings }: { settings: SettingsPayload }) {
         <div className="flex flex-col gap-2 text-sm">
           {!taskHub.local ? null : <NtasksConnection />}
           <TaskSourceSection />
+          {service?.connected === null && service.reason
+            ? <p role="alert" className="m-0 text-sm text-error" data-task-service-reason>{service.reason}</p> : null}
         </div>
       </SettingsPanel>
       <SettingsPanel

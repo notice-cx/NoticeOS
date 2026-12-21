@@ -53,17 +53,20 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     const signal = AbortSignal.timeout(remaining);
     return fetchImpl(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
   };
-  // An authoritative loss of access retires the current summary. History
-  // stays dated, and a transport failure leaves the current summary intact.
-  const retire = async () => {
-    if (!prior || prior.mapping === 'unavailable') return;
+  // An authoritative loss of access retires the current summary, including one
+  // this reader did not write, such as a copy a move brought from a standalone
+  // installation. A refusal is recorded even with no summary yet, so the
+  // screens say the tasks are unavailable instead of waiting for a first read.
+  // History stays dated, and a transport failure leaves the current summary intact.
+  const retire = async (refused: boolean) => {
+    if (prior?.mapping === 'unavailable' || !latest && !refused) return;
     const at = new Date(started).toISOString();
     await writeTaskSnapshot(env, { capturedAt: at, projects: [] }, now(),
       { mapping: 'unavailable', cursor: 0, checkedAt: at, boardReadAt: at });
   };
   try {
     const connection = afterAnswer ?? await readHostedTaskConnection(env, boundedFetch);
-    if (connection === null) { await retire(); return false; }
+    if (connection === null) { await retire(false); return false; }
     const { credential, workspaceId } = connection;
     const mapping = JSON.stringify([credential.connectionId, credential.secretVersion, workspaceId,
       connection.projects.map(project => [project.asset, project.prefix, project.project?.projectId ?? null])]);
@@ -101,7 +104,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     return (await writeTaskSnapshot(env, { capturedAt: boardReadAt, projects }, now(), { mapping, cursor: feed.cursor, checkedAt, boardReadAt })).ok;
   } catch (error) {
     if (error instanceof TaskServiceUnavailable && error.reason === 'refused'
-      || error instanceof TaskServiceError && ['access', 'configuration'].includes(error.failure.kind)) await retire();
+      || error instanceof TaskServiceError && ['access', 'configuration'].includes(error.failure.kind)) await retire(true);
     return false;
   }
 }
