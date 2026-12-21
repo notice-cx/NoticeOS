@@ -1,6 +1,7 @@
 # Move an installation to the Cloud server
 
-This runbook moves one packaged installation, with its sites, history, reports
+This runbook moves one installation, packaged or
+[run from a checkout](#an-original-that-runs-from-a-checkout), with its sites, history, reports
 and saved connections, from the machine it runs on to a Linux server that
 already runs the [demo-only preview](README.md#start-a-demo-only-preview). At the
 end the owner signs in at the server's public address, the demo stays at
@@ -47,6 +48,26 @@ Have these ready. Nobody needs to paste a credential into a chat or a task.
   **Settings > Task projects**. With one project more, the server's Tasks page
   says Ntasks is unavailable, although the original shows it.
 - `inventory.sh` and `restore.sh` from this folder.
+
+### An original that runs from a checkout
+
+An original set up from a checkout has no `noticeos` launcher in its folder.
+The checkout's `.local/stack.json` selects it instead. On that original, run
+each `~/noticeos/noticeos <command>` of this runbook as
+`pnpm os:<command> -- --config <checkout>/.local/stack.json`, and
+`rollback` as `pnpm os:rollback`. Run them from a separate clone whose `main`
+is the commit of step 2, and leave the original checkout as it is:
+
+```sh
+git clone --no-checkout <checkout> ~/notice-at-commit
+git -C ~/notice-at-commit checkout -B main <commit>
+```
+
+A worktree of the checkout will not do: it shares the checkout's `main`, and
+`pnpm os:update` runs only where `HEAD` is `main`. Without a terminal, confirm
+`migrate` with `--apply --confirm <database>`, using the database name
+`migrate` prints. Prepare the update with `pnpm os:update -- --prepare --config …`,
+then apply the plan it prints with `pnpm os:update -- --apply <plan>`.
 
 ## 1. Measure both machines
 
