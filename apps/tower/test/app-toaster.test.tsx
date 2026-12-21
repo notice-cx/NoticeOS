@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "./render";
 import { toast } from "sonner";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppToaster } from "@/lib/toaster";
 
 // A toast must not bounce keyboard focus back to the control it came from.
@@ -22,19 +22,40 @@ function Page() {
   );
 }
 
-async function showToast(text: string): Promise<HTMLElement> {
+function raiseToast(text: string) {
   act(() => {
     toast(text, { duration: Number.POSITIVE_INFINITY });
   });
-  const shown = (await screen.findByText(text)).closest<HTMLElement>("[data-sonner-toast]");
+}
+
+function drawnToast(text: string): HTMLElement {
+  const shown = screen.getByText(text).closest<HTMLElement>("[data-sonner-toast]");
   if (!shown) throw new Error("The toast did not render as a sonner toast");
   return shown;
+}
+
+async function showToast(text: string): Promise<HTMLElement> {
+  raiseToast(text);
+  await screen.findByText(text);
+  return drawnToast(text);
+}
+
+/** Runs the fake clock one timer at a time until none is left, rendering
+ * after each, so a timer that a render starts runs in its turn. Testing
+ * Library's async queries wait on a timer of their own, which only Jest's
+ * fake clock advances, so a test on Vitest's fake clock uses this instead. */
+function runTimers() {
+  for (let ran = 0; vi.getTimerCount() > 0; ran++) {
+    if (ran === 100) throw new Error("Timers were still being started after 100 had run");
+    act(() => vi.advanceTimersToNextTimer());
+  }
 }
 
 afterEach(() => {
   act(() => {
     toast.dismiss();
   });
+  vi.useRealTimers();
 });
 
 describe("AppToaster keyboard focus", () => {
@@ -50,9 +71,16 @@ describe("AppToaster keyboard focus", () => {
     expect(document.body).toHaveFocus();
   });
 
-  it("does not pull focus back when the operator moves on, or when the toast closes", async () => {
+  it("does not pull focus back when the operator moves on, or when the toast closes", () => {
+    // Sonner removes a dismissed toast after an animation frame and its exit
+    // animation's timer, which a busy machine stretches past any wait for it.
+    // On the fake clock the test runs every timer itself, including a focus
+    // return due once the toast is gone.
+    vi.useFakeTimers();
     render(<Page />);
-    const shown = await showToast("Saved — move on");
+    raiseToast("Saved — move on");
+    runTimers();
+    const shown = drawnToast("Saved — move on");
     const first = screen.getByRole("button", { name: "First" });
     act(() => screen.getByRole("button", { name: "Last" }).focus());
     act(() => shown.focus());
@@ -61,7 +89,8 @@ describe("AppToaster keyboard focus", () => {
     act(() => {
       toast.dismiss();
     });
-    await waitFor(() => expect(screen.queryByText("Saved — move on")).toBeNull());
+    runTimers();
+    expect(screen.queryByText("Saved — move on")).toBeNull();
     expect(first).toHaveFocus();
   });
 
