@@ -537,6 +537,30 @@ When the drift is unknown or recovery is interrupted, the command stops, writes
 an operator recovery journal and keeps the stack lock. Establish that the
 recorded update and its Docker commands have stopped before removing that lock under an approved recovery plan.
 
+Once an update succeeds, and before it releases the stack lock, the command
+tells the installation's Ntasks that the merges it installed went live. It
+lists the commits on `main` since the checkpoint in
+`stack-deploy/delivery.json`, the last commit Ntasks was told every merge up
+to. The first update that reports saves the replaced image's revision there
+before it changes the app, and stops with nothing changed when it cannot save
+it, or when the file is there but cannot be read. The command runs the new app's `report-delivery`
+job (`scripts/report-delivery.mjs`) with those commits. The job sends Ntasks's
+`report_delivery` tool one `live` signal for repository `notice-cx/NoticeOS`
+per 100 commits, through the app's `/api/task-service` route with the service
+credential saved under **Settings** > **Task projects**. The checkpoint moves
+to the new commit only once Ntasks took every signal; a report that fails
+leaves it where it was. A rollback or a failed update reports nothing. A
+shallow checkout (`git rev-parse --is-shallow-repository` prints `true`)
+reports nothing until `git fetch --unshallow` restores main's history, and a
+checkout that lacks the checkpoint's commit reports nothing until `git fetch`
+brings it back. When no
+task service is connected, Ntasks refuses the signal or Git cannot list the
+commits, the update still succeeds and prints `Ntasks was not told about this
+update`. When the connection fails or times out after a signal was sent, it
+prints `Ntasks may not have been told about this update`, or how many commits
+Ntasks confirmed. Either way the next update sends those commits again, and a
+repeated signal moves no task back.
+
 Go back to the recorded previous image with:
 
 ```sh

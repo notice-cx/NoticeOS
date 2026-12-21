@@ -166,7 +166,7 @@ jobs:
             export COMMIT REPOSITORY=127.0.0.1:5000/noticeos
             node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform linux/amd64
             docker run --detach --rm --publish 127.0.0.1:5000:5000 registry:2.8.3
-            curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:5000/v2/
+            curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-all-errors http://127.0.0.1:5000/v2/
             bash scripts/ci-release-image.sh platform "noticeos-local:$COMMIT" amd64
             bash scripts/ci-start-release-image.sh "$REPOSITORY:$COMMIT-amd64"
           fi
