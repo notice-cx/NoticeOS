@@ -548,12 +548,16 @@ job (`scripts/report-delivery.mjs`) with those commits. The job sends Ntasks's
 `report_delivery` tool one `live` signal for repository `notice-cx/NoticeOS`
 per 100 commits, through the app's `/api/task-service` route with the service
 credential saved under **Settings** > **Task projects**. The checkpoint moves
-to the new commit only once Ntasks took every signal. A rollback or a failed
-update reports nothing. When no task service is connected, Ntasks does not
-answer or Git cannot list the commits, the update still succeeds and prints
-`Ntasks was not told about this update` (or how many commits Ntasks
-confirmed); the next update sends those commits again, and a repeated signal
-moves no task back.
+to the new commit only once Ntasks took every signal; a report that fails
+leaves it where it was. A rollback or a failed update reports nothing. A
+shallow checkout (`git rev-parse --is-shallow-repository` prints `true`)
+reports nothing until `git fetch --unshallow` restores main's history. When no
+task service is connected, Ntasks refuses the signal or Git cannot list the
+commits, the update still succeeds and prints `Ntasks was not told about this
+update`. When the connection fails or times out after a signal was sent, it
+prints `Ntasks may not have been told about this update`, or how many commits
+Ntasks confirmed. Either way the next update sends those commits again, and a
+repeated signal moves no task back.
 
 Go back to the recorded previous image with:
 

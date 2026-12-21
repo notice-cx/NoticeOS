@@ -386,6 +386,8 @@ async function describeFailedApp(run, selector, env, file) {
   } catch { return said; }
 }
 
+/** Reasons the job gives when no signal reached Ntasks; after any other, whether Ntasks applied the batch it was sending is unknown. */
+const UNSENT = new Set(['not-connected', 'refused', 'invalid-input', 'configuration', 'rate-limited', 'access', 'redirect', 'dns', 'address-not-approved', 'not-supported']);
 /** Ntasks's answer, in a sentence, when it was not told. */
 function untold(answer) {
   if (answer?.reason === 'not-connected') return 'no task service is connected (Settings → Task projects)';
@@ -394,7 +396,7 @@ function untold(answer) {
   }
   if (answer?.reason === 'refused') return 'Ntasks refused it';
   if (answer?.reason === 'ingest') return 'the app\'s ingest did not answer';
-  return typeof answer?.reason === 'string' && /^[a-z-]{1,40}$/u.test(answer.reason) ? `Ntasks did not answer (${answer.reason})` : 'the app did not run the report';
+  return typeof answer?.reason === 'string' && /^[a-z-]{1,40}$/u.test(answer.reason) ? `Ntasks did not answer (${answer.reason})` : 'the report job gave no answer';
 }
 
 /** The commit `delivery.json` says Ntasks was told every merge up to, or null. */
@@ -415,20 +417,30 @@ function saveCheckpoint(record, plan, commit, persist) {
  * Tells Ntasks that every commit on main the new image holds, since the
  * checkpoint, went live: one update's merges when every report reached it,
  * and the earlier ones again when one did not. The checkpoint moves only
- * once Ntasks took every batch. Never throws; says when Ntasks was not told.
+ * once Ntasks took every batch. Never throws; says when Ntasks was not told,
+ * or may not have been. An update to the running source sends again what an
+ * earlier report did not confirm.
  */
 async function reportInstalled(plan, appContainer, record, { run, env, out, persist }) {
-  const notTold = (reason, answer = null) => {
+  const later = 'Any task it did not mark Live stays at Merged until a later update reports it.';
+  // Nothing reached Ntasks: a Git step or the job said so.
+  const notTold = reason => out.write(`Ntasks was not told about this update: ${reason}. Its tasks stay at Merged until a later update reports them.\n`);
+  // Something may have reached Ntasks; the checkpoint stays, so a later update sends it all again.
+  const unconfirmed = (reason, answer = null) => {
     const sent = Number.isSafeInteger(answer?.commitsTold) && answer.commitsTold > 0 && Number.isSafeInteger(answer.moved) ? answer : null;
-    out.write(sent ? `Ntasks confirmed ${sent.commitsTold} of the merges this update installed before it stopped: ${reason}. It marked ${sent.moved} task${sent.moved === 1 ? '' : 's'} Live; whether it took the rest is unknown. Any task it did not mark Live stays at Merged until a later update reports it.\n`
-      : `Ntasks was not told about this update: ${reason}. Its tasks stay at Merged until a later update reports them.\n`);
+    out.write(sent ? `Ntasks confirmed ${sent.commitsTold} of the merges this update installed before it stopped: ${reason}. It marked ${sent.moved} task${sent.moved === 1 ? '' : 's'} Live; whether it took the rest is unknown. ${later}\n`
+      : `Ntasks may not have been told about this update: ${reason}. ${later}\n`);
   };
   try {
+    // A shallow checkout can hide merges between the checkpoint and main, or
+    // the checkpoint's ancestry, so its range is never taken as complete.
+    const shallow = await run('git', ['rev-parse','--is-shallow-repository'], { cwd: plan.root, timeoutMs: 20_000 });
+    if (shallow.code !== 0 || shallow.stdout.trim() !== 'false') return notTold('this checkout holds only part of main\'s history; `git fetch --unshallow` lets the next update report these merges');
     let since = plan.previous.revision;
     const saved = deliveryCheckpoint(record, plan);
     if (saved) {
       const ancestry = await run('git', ['merge-base','--is-ancestor',saved,plan.commit], { cwd: plan.root, timeoutMs: 20_000 });
-      // 1 means main's history no longer holds the checkpoint; any other failure leaves it to retry.
+      // 1, in a full history, means main no longer holds the checkpoint; any other failure keeps it to retry.
       if (ancestry.code === 0) since = saved;
       else if (ancestry.code !== 1) return notTold(`this checkout cannot read main's history back to ${saved.slice(0,12)}`);
     }
@@ -443,17 +455,17 @@ async function reportInstalled(plan, appContainer, record, { run, env, out, pers
         { env: ownEnv(env), timeoutMs: 30_000 + 25_000 * Math.ceil(commits.length / 100),
           stdin: JSON.stringify({ repository: SOURCE_REPOSITORY, stage: 'live', commits }) });
     } catch { result = null; }
-    if (result?.timedOut === true) {
-      saveCheckpoint(record, plan, since, persist);
-      return out.write('Ntasks may not have been told about this update: the report did not finish in time. Any task it did not mark Live stays at Merged until a later update reports it.\n');
-    }
+    // A report that failed leaves the checkpoint where it was.
+    if (result?.timedOut === true) return unconfirmed('the report did not finish in time');
     let answer = null;
     try { answer = JSON.parse(String(result?.stdout ?? '').trim().split('\n').at(-1)); } catch { answer = null; }
-    if (answer?.told !== true || !Number.isSafeInteger(answer.moved)) { saveCheckpoint(record, plan, since, persist); return notTold(untold(answer), answer); }
+    if (answer?.told !== true || !Number.isSafeInteger(answer.moved)) {
+      return UNSENT.has(answer?.reason) && !answer?.commitsTold ? notTold(untold(answer)) : unconfirmed(untold(answer), answer);
+    }
     saveCheckpoint(record, plan, plan.commit, persist);
     const merges = commits.length === 1 ? '1 merge' : `${commits.length} merges`;
     out.write(`Told Ntasks that ${merges} went live; it marked ${answer.moved} task${answer.moved === 1 ? '' : 's'} Live.\n`);
-  } catch { try { notTold('the report stopped before Ntasks answered'); } catch { /* The update is done whatever this terminal accepts. */ } }
+  } catch { try { unconfirmed('the report stopped before Ntasks answered'); } catch { /* The update is done whatever this terminal accepts. */ } }
 }
 
 /**
