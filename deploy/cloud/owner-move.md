@@ -49,8 +49,10 @@ Have these ready. Nobody needs to paste a credential into a chat or a task.
   single task project. Notice checks this credential once and does not save it.
 - The service and backup credentials saved in **Integrations > Ntasks** on the
   original. The service credential there must reach exactly the projects linked
-  to sites in **Settings > Task projects**. With one project more, the server's
-  Tasks page says Ntasks is unavailable, although the original shows it.
+  to sites in **Settings > Task projects**. With one project more, the server
+  reads no tasks: its Tasks page and Wall keep the original's last task list,
+  marked **Stale**. Compare the credential's projects in Ntasks with that list
+  before step 5.
 - `inventory.sh` and `restore.sh` from this folder.
 
 ### An original that runs from a checkout
@@ -298,8 +300,15 @@ fs.writeFileSync(`${target}/customer-runtime.enabled`, 'noticeos-compose-custome
 JS
 ```
 
-Turn on what the original collects, from `Connections saved` and
-`Sources that are on` in its inventory:
+Turn on what the original collects. `Sources that are on` in its inventory
+lists only each site's own sources. Also list every job that ran on the
+original in the last day, from **Workflows** or from its job history in the
+loaded database:
+
+```sh
+docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
+  -c "SELECT job, count(*) FROM noticeos.job_runs WHERE outcome = 'ran' AND started_at > now() - interval '1 day' GROUP BY 1 ORDER BY 1"
+```
 
 | The original has | Add to `customer-runtime.json` |
 | --- | --- |
@@ -308,7 +317,9 @@ Turn on what the original collects, from `Connections saved` and
 | Mediavine, Stripe, Bing, PostHog, Clarity | Their names in `"collectorProviders"` |
 | DataForSEO | `"paidDataForSeo"`, with its approved monthly limit |
 | Sites that send their own reports | `"siteReports": true` |
-| Pulled site reports, site checks, revenue notices, automatic tasks | `"sitePulls"`, `"siteChecks"`, `"revenueNotices"`, `"taskFollowups"` |
+| Calendar feeds on the Wall | `"calendars"`, with each feed's HTTPS origin |
+| A model for Home's AI briefing | `"models"`, at a public HTTPS address; a model on the original's computer cannot be reached |
+| Pulled site reports and product counters, site checks, messages to a webhook, automatic tasks | `"sitePulls"`, `"siteChecks"`, `"revenueNotices"`, `"taskFollowups"` |
 
 [Customer mode](../compose/README.md#customer-mode-on-the-existing-app-service)
 describes each one. Then start it and take its first backup. The first command
