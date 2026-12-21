@@ -34,8 +34,9 @@ export interface StandaloneMcp {
 }
 export interface StandaloneMcpOptions {
   readonly databaseUrl?: string;
-  /** Tests supply a store instead of a database. */
-  readonly store?: Pick<PostgresStore, 'onlyWorkspace' | 'close'>;
+  /** Tests supply a store instead of a database; one without `inWorkspace`
+   * lists every published panel. */
+  readonly store?: Pick<PostgresStore, 'onlyWorkspace' | 'close'> & Partial<Pick<PostgresStore, 'inWorkspace'>>;
   /** Where the Tower answers its read-model MCP calls. */
   readonly tower?: string;
   readonly fetch?: typeof globalThis.fetch;
@@ -61,6 +62,21 @@ export function taskHome(service: TaskService): (options: { readonly forTaskTool
 
 const NO_TASK_SERVICE: TaskHome = Object.freeze({ kind: 'none' });
 
+/** The workspace's removed assets: archived, and no entry in the saved asset
+ * list (`isRemovedAsset`, packages/contract/src/asset-lifecycle.ts). A list
+ * never saved, or saved without its catalog, is the built-in copy, which
+ * removes nothing. */
+const REMOVED_ASSETS_SQL = `SELECT a.asset_id FROM noticeos.assets a
+  JOIN noticeos.config_documents i ON i.workspace_id = a.workspace_id AND i.document_key = 'integrations'
+ WHERE NOT a.is_os AND a.status = 'retired'
+   AND jsonb_typeof(i.body::jsonb -> 'assets') = 'object' AND jsonb_typeof(i.body::jsonb -> 'catalog') = 'array'
+   AND NOT (i.body::jsonb -> 'assets') ? a.asset_id`;
+
+export async function removedAssetIds(store: Pick<PostgresStore, 'inWorkspace'>, workspaceId: string): Promise<ReadonlySet<string>> {
+  const rows = await store.inWorkspace(workspaceId, tx => tx.query<{ asset_id: string }>(REMOVED_ASSETS_SQL));
+  return new Set(rows.map(row => row.asset_id));
+}
+
 export async function openStandaloneMcp(options: StandaloneMcpOptions): Promise<StandaloneMcp> {
   const store = options.store ?? openStore(options.databaseUrl ?? '', { maxConnections: 1 });
   let workspaceId: string;
@@ -76,7 +92,8 @@ export async function openStandaloneMcp(options: StandaloneMcpOptions): Promise<
     taskHome: options.taskService ? taskHome(options.taskService) : async () => NO_TASK_SERVICE,
     readModels: async request => fetch(tower + MCP_PATH,
       { method: 'POST', headers: request.headers, body: await request.text(), signal: request.signal }),
-    panels: createPanelOperations({ admission, root: () => panelRoot }),
+    panels: createPanelOperations({ admission, root: () => panelRoot,
+      ...(store.inWorkspace ? { removedAssets: (id: string) => removedAssetIds(store as Pick<PostgresStore, 'inWorkspace'>, id) } : {}) }),
     journeys: async request => {
       if (actorOf(request) === null) return Response.json({ error: 'invalid actor' }, { status: 403 });
       const url = new URL(request.url);

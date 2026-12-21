@@ -201,7 +201,7 @@ export function connectionReadinessRequest(request: Request): {
   return null;
 }
 export type CredentialWriteMethod = 'putCredential' | 'deleteCredential' |
-  'setCredentialExpiry' | 'connectCredential' | 'putSiteToken';
+  'setCredentialExpiry' | 'connectCredential' | 'putSiteToken' | 'deleteSiteToken';
 
 export const SITE_REPORT_INTAKE_PATH = '/api/pulse';
 
@@ -343,14 +343,16 @@ export function credentialWriteRequest(request: Request): {
     : match[2] === 'credential' && request.method === 'DELETE' ? 'deleteCredential'
     : match[2] === 'expiry' && request.method === 'PUT' ? 'setCredentialExpiry'
     : match[2] === 'connect' && request.method === 'POST' ? 'connectCredential'
-    : match[2] === 'site-token' && request.method === 'PUT' ? 'putSiteToken' : null;
+    : match[2] === 'site-token' && request.method === 'PUT' ? 'putSiteToken'
+    : match[2] === 'site-token' && request.method === 'DELETE' ? 'deleteSiteToken' : null;
   return method ? Object.freeze({ provider: match[1]!, method }) : null;
 }
 type CredentialWriteInput =
   | { readonly method: 'putCredential' | 'connectCredential'; readonly input: { provider: string; fields: Record<string, string> } }
   | { readonly method: 'deleteCredential'; readonly input: string }
   | { readonly method: 'setCredentialExpiry'; readonly input: { provider: string; expiresAt: string | null } }
-  | { readonly method: 'putSiteToken'; readonly input: { provider: string; asset: string; token: string } };
+  | { readonly method: 'putSiteToken'; readonly input: { provider: string; asset: string; token: string } }
+  | { readonly method: 'deleteSiteToken'; readonly input: { provider: string; asset: string } };
 /** A bounded snapshot of the original body, shared with the fixed receiver's
  * duplicate-argument check. Secrets are neither logged nor returned to HTTP. */
 export async function credentialWriteInput(request: Request): Promise<CredentialWriteInput> {
@@ -373,6 +375,11 @@ export async function credentialWriteInput(request: Request): Promise<Credential
     onlyKeys(body, ['expiresAt']);
     if (body.expiresAt !== null && typeof body.expiresAt !== 'string') refuse();
     return Object.freeze({ method, input: Object.freeze({ provider, expiresAt: body.expiresAt }) });
+  }
+  if (method === 'deleteSiteToken') {
+    onlyKeys(body, ['asset']);
+    if (typeof body.asset !== 'string') refuse();
+    return Object.freeze({ method, input: Object.freeze({ provider, asset: body.asset }) });
   }
   onlyKeys(body, ['asset', 'token']);
   if (typeof body.asset !== 'string' || typeof body.token !== 'string') refuse();

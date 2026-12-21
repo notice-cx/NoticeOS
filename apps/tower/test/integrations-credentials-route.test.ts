@@ -6,6 +6,8 @@ import type {
   CredentialStoreState,
   CredentialSummary,
   DeleteCredentialResult,
+  DeleteSiteTokenInput,
+  DeleteSiteTokenResult,
   IntegrationMeter,
   PutCredentialInput,
   PutSiteTokenInput,
@@ -82,6 +84,7 @@ interface Stub {
   probes: string[];
   connects: PutCredentialInput[];
   siteTokens: PutSiteTokenInput[];
+  forgotten: DeleteSiteTokenInput[];
 }
 
 function stubIngest(replies: {
@@ -92,6 +95,7 @@ function stubIngest(replies: {
   probe?: CredentialProbe | Error;
   connect?: ConnectCredentialResult | Error;
   siteToken?: PutSiteTokenResult | Error;
+  forget?: DeleteSiteTokenResult | Error;
 } = {}): Stub {
   const puts: PutCredentialInput[] = [];
   const expiries: SetCredentialExpiryInput[] = [];
@@ -99,6 +103,7 @@ function stubIngest(replies: {
   const probes: string[] = [];
   const connects: PutCredentialInput[] = [];
   const siteTokens: PutSiteTokenInput[] = [];
+  const forgotten: DeleteSiteTokenInput[] = [];
   const answer = <T>(value: T | Error | undefined, fallback: T): T => {
     if (value instanceof Error) throw value;
     return value ?? fallback;
@@ -110,6 +115,7 @@ function stubIngest(replies: {
     probes,
     connects,
     siteTokens,
+    forgotten,
     ingest: {
       async listCredentialSummaries() {
         return answer(replies.list, storeState());
@@ -147,6 +153,10 @@ function stubIngest(replies: {
       async putSiteToken(input) {
         siteTokens.push(input);
         return answer(replies.siteToken, { ok: true, summary: summary() });
+      },
+      async deleteSiteToken(input) {
+        forgotten.push(input);
+        return answer(replies.forget, { ok: true, removed: true, disconnected: false });
       },
     },
   };
@@ -735,6 +745,44 @@ describe("PUT /api/integrations/:provider/site-token", () => {
     });
     expect((await handleIntegrationConnectRequest(request, new URL(request.url), ingest, "clarity")).status).toBe(409);
     expect(connects).toEqual([]);
+  });
+});
+
+describe("DELETE /api/integrations/:provider/site-token", () => {
+  const url = (provider = "clarity") => new URL(`https://tower.local/api/integrations/${provider}/site-token`);
+  const remove = (body: unknown, headers: Record<string, string> = {}, provider = "clarity"): Request =>
+    new Request(url(provider), { method: "DELETE", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+  it("asks the ingest to forget one site's key and says whether that emptied the connection", async () => {
+    const { ingest, forgotten } = stubIngest({ forget: { ok: true, removed: true, disconnected: true } });
+    const response = await handleIntegrationSiteTokenRequest(remove({ asset: "example.com" }), url(), ingest, "clarity");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ removed: true, disconnected: true });
+    expect(forgotten).toEqual([{ provider: "clarity", asset: "example.com" }]);
+  });
+
+  it("forgets a PostHog site key though PostHog keys are not pasted one site at a time", async () => {
+    const { ingest, forgotten } = stubIngest();
+    const response = await handleIntegrationSiteTokenRequest(remove({ asset: "example.com" }, {}, "posthog"), url("posthog"), ingest, "posthog");
+    expect(response.status).toBe(200);
+    expect(forgotten).toEqual([{ provider: "posthog", asset: "example.com" }]);
+  });
+
+  it("refuses a provider with no per-site keys, a foreign origin and any body but the asset", async () => {
+    const { ingest, forgotten } = stubIngest();
+    const bing = await handleIntegrationSiteTokenRequest(remove({ asset: "example.com" }, {}, "bing-webmaster"), url("bing-webmaster"), ingest, "bing-webmaster");
+    expect(bing.status).toBe(409);
+    expect((await handleIntegrationSiteTokenRequest(remove({ asset: "example.com" }, { origin: "https://evil.test" }), url(), ingest, "clarity")).status).toBe(403);
+    expect((await handleIntegrationSiteTokenRequest(remove({ asset: "example.com", token: SECRET }), url(), ingest, "clarity")).status).toBe(422);
+    expect((await handleIntegrationSiteTokenRequest(remove({}), url(), ingest, "clarity")).status).toBe(422);
+    expect(forgotten).toEqual([]);
+  });
+
+  it("carries a store that cannot open the keys as a 503 and a failed binding as a 500", async () => {
+    const keyless = stubIngest({ forget: { ok: false, error: "key_missing", message: "Generate CREDENTIALS_KEY." } });
+    expect((await handleIntegrationSiteTokenRequest(remove({ asset: "example.com" }), url(), keyless.ingest, "clarity")).status).toBe(503);
+    const down = stubIngest({ forget: new Error("binding down") });
+    expect((await handleIntegrationSiteTokenRequest(remove({ asset: "example.com" }), url(), down.ingest, "clarity")).status).toBe(500);
   });
 });
 

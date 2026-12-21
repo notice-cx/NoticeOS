@@ -27,6 +27,8 @@ import type {
   IntegrationMeter,
   ProviderMeterReading,
   DeleteCredentialResult,
+  DeleteSiteTokenInput,
+  DeleteSiteTokenResult,
   IntegrationCredentialsPayload,
   IntegrationProvider,
   IntegrationProviderAssetRef,
@@ -38,7 +40,7 @@ import type {
   SetCredentialExpiryInput,
   SetCredentialExpiryResult,
 } from "@noticeos/contract";
-import { INTEGRATION_PROVIDERS, integrationProvider } from "@noticeos/contract";
+import { holdsSiteKeys, INTEGRATION_PROVIDERS, integrationProvider } from "@noticeos/contract";
 import { legacyBindingAsset, STRIPE_REVENUE_LANE, stripeProductTargets, stripeRevenueAssignments } from "@noticeos/contract/configuration";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { ENV_IMPORT_ELSEWHERE_DETAIL, type EnvImportAvailability } from "../shared/env-import";
@@ -58,6 +60,7 @@ export interface IntegrationCredentialWriter {
   probeCredential(provider: string, originalProof?: Request): Promise<CredentialProbe>;
   connectCredential(input: PutCredentialInput, originalProof?: Request): Promise<ConnectCredentialResult>;
   putSiteToken(input: PutSiteTokenInput, originalProof?: Request): Promise<PutSiteTokenResult>;
+  deleteSiteToken(input: DeleteSiteTokenInput, originalProof?: Request): Promise<DeleteSiteTokenResult>;
 }
 
 /** The path prefix all four routes share. */
@@ -428,6 +431,10 @@ export async function handleIntegrationConnectRequest(
  * ingest merges it into the provider's per-site map, so a paste never
  * replaces another site's token. 204 with no body.
  *
+ * `DELETE` with body `{ asset }` forgets that site's key from every per-site
+ * map the provider keeps (a removed site's Clarity token or PostHog key);
+ * answers `{ removed, disconnected }`.
+ *
  * Errors: 405 · 403 forbidden · 415 · 400 bad_request · 404
  * provider_not_found · 409 site_tokens_not_supported · 422
  * invalid_credential {field} · 503 credentials_key_missing /
@@ -436,14 +443,15 @@ export async function handleIntegrationConnectRequest(
 export async function handleIntegrationSiteTokenRequest(
   request: Request,
   url: URL,
-  ingest: Pick<IntegrationCredentialWriter, 'putSiteToken'>,
+  ingest: Pick<IntegrationCredentialWriter, 'putSiteToken' | 'deleteSiteToken'>,
   provider: string,
 ): Promise<Response> {
-  if (request.method !== "PUT") return jsonError("method_not_allowed", 405);
+  if (request.method !== "PUT" && request.method !== "DELETE") return jsonError("method_not_allowed", 405);
   if (crossOrigin(request, url)) return jsonError("forbidden", 403);
   const declared = integrationProvider(provider);
   if (declared === null) return jsonError("provider_not_found", 404, { provider });
-  if (declared.connect?.kind !== "site-tokens") return jsonError("site_tokens_not_supported", 409, { provider });
+  const supported = request.method === "DELETE" ? holdsSiteKeys(declared) : declared.connect?.kind === "site-tokens";
+  if (!supported) return jsonError("site_tokens_not_supported", 409, { provider });
   if (!isJsonRequest(request)) return jsonError("unsupported_media_type", 415);
   let body: unknown;
   try {
@@ -452,6 +460,22 @@ export async function handleIntegrationSiteTokenRequest(
     return jsonError("bad_request", 400);
   }
   const record = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  if (request.method === "DELETE") {
+    if (record === null || typeof record.asset !== "string" || Object.keys(record).length !== 1) {
+      return jsonError("invalid_credential", 422, { field: "asset" });
+    }
+    let forgotten: DeleteSiteTokenResult;
+    try {
+      forgotten = await ingest.deleteSiteToken({ provider, asset: record.asset });
+    } catch {
+      return jsonError("credential_write_failed", 500);
+    }
+    if (forgotten.ok) {
+      return Response.json({ removed: forgotten.removed, disconnected: forgotten.disconnected },
+        { headers: { ...JSON_HEADERS, "cache-control": "no-store" } });
+    }
+    return siteTokenRefusal(forgotten, provider);
+  }
   if (record === null || typeof record.asset !== "string" || typeof record.token !== "string") {
     return jsonError("invalid_credential", 422, { field: record && typeof record.asset === "string" ? "token" : "asset" });
   }
@@ -462,6 +486,11 @@ export async function handleIntegrationSiteTokenRequest(
     return jsonError("credential_write_failed", 500);
   }
   if (result.ok) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  return siteTokenRefusal(result, provider);
+}
+
+/** A site-token write the store refused, as the browser reads it. */
+function siteTokenRefusal(result: Extract<PutSiteTokenResult | DeleteSiteTokenResult, { ok: false }>, provider: string): Response {
   if (result.error === "unknown_provider") return jsonError("provider_not_found", 404, { provider });
   if (result.error === "not_supported") return jsonError("site_tokens_not_supported", 409, { provider });
   if (result.error === "key_missing") return jsonError("credentials_key_missing", 503, { detail: result.message });

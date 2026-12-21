@@ -92,18 +92,28 @@ export interface PanelOperationsOptions {
   readonly admission: WorkspaceAdmission;
   /** Where a workspace's panels are published. */
   readonly root: (workspaceId: string) => string;
+  /** The workspace's removed assets, which `list_panels` leaves out: their
+   * last panel stays on disk and still answers by name. */
+  readonly removedAssets?: (workspaceId: string) => Promise<ReadonlySet<string>>;
   readonly now?: () => Date;
 }
 export function createPanelOperations(options: PanelOperationsOptions): PanelOperations {
   const admission: WorkspaceAdmission = options.admission;
   const root = options.root;
+  const removedAssets = options.removedAssets;
   const now = options.now ?? (() => new Date());
   if (typeof admission?.withAdmission !== 'function' || typeof root !== 'function') throw new Error('Panel configuration refused');
   return Object.freeze({
     read: <T,>(proof: Request, workspaceId: string, work: (store: ReturnType<typeof createPanelStore>, asOf: string) => Promise<T>) =>
       admission.withAdmission('evidence.read', { requestedWorkspaceId: workspaceId, correlationId: 'panels' }, proof, async context => {
         admission.assertContext(context, 'evidence.read');
-        try { return await work(createPanelStore(root(context.workspaceId)), now().toISOString()); } catch (error) {
+        try {
+          const store = createPanelStore(root(context.workspaceId));
+          const removed = removedAssets === undefined ? null : await removedAssets(context.workspaceId);
+          const listed = removed === null || removed.size === 0 ? store
+            : { ...store, sites: async () => (await store.sites()).filter(asset => !removed.has(asset)) };
+          return await work(listed, now().toISOString());
+        } catch (error) {
           if (error instanceof PanelReadError || error instanceof PanelQueryError) throw new McpToolError(error.message);
           throw error;
         }

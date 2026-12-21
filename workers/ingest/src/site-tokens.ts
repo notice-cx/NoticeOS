@@ -7,9 +7,10 @@
 // map held before, from the store or folded from the legacy environment
 // bindings, is carried into the write.
 
-import type { IntegrationProvider, PutSiteTokenInput, PutSiteTokenResult } from '@noticeos/contract';
-import { integrationProvider } from '@noticeos/contract';
+import type { DeleteSiteTokenInput, DeleteSiteTokenResult, IntegrationProvider, PutSiteTokenInput, PutSiteTokenResult } from '@noticeos/contract';
+import { credentialAuthState, holdsSiteKeys, integrationProvider } from '@noticeos/contract';
 import { putCredential, resolveCredential } from './credentials.js';
+import { disconnectCredential } from './credential-probes.js';
 
 /** The per-site map field a `site-tokens` provider stores its tokens in. */
 export function siteTokenField(provider: IntegrationProvider): string | null {
@@ -57,4 +58,61 @@ export async function putSiteToken(env: IngestEnv, input: PutSiteTokenInput): Pr
   }
   fields[field] = JSON.stringify(map);
   return putCredential(env, { provider: provider.id, fields });
+}
+
+/** A per-site map as stored: site → key, keys that are not text dropped. */
+function siteKeyMap(held: unknown): Record<string, string> | null {
+  if (typeof held !== 'string' || held.trim() === '') return null;
+  try {
+    const parsed: unknown = JSON.parse(held);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Forget one site's key from each per-site map its provider stores (Clarity's
+ * project tokens, PostHog's older keys per site), for a site the operator
+ * removed. Inside the Worker that alone can open the credential, every other
+ * field and every other site's key is written back as it was. When the site's
+ * key was all the credential held, the credential is disconnected instead:
+ * a row that answers for no site is not a connection.
+ */
+export async function deleteSiteToken(env: IngestEnv, input: DeleteSiteTokenInput): Promise<DeleteSiteTokenResult> {
+  const provider = integrationProvider(String(input?.provider));
+  if (provider === null) return { ok: false, error: 'unknown_provider', provider: String(input?.provider) };
+  if (!holdsSiteKeys(provider)) return { ok: false, error: 'not_supported', provider: provider.id };
+  const asset = typeof input.asset === 'string' ? input.asset.trim() : '';
+  if (asset === '') return { ok: false, error: 'validation', issues: [{ path: 'asset', code: 'required', message: 'The asset is required.' }] };
+
+  // Only what the store holds: a key from the legacy environment bindings is
+  // the operator's file to edit, not a row this write can change.
+  const current = await resolveCredential(env, provider.id, 'store-only');
+  if (current.source !== 'store') return { ok: true, removed: false, disconnected: false };
+  const fields: Record<string, string> = {};
+  let removed = false;
+  for (const field of provider.fields) {
+    const value = current.fields[field.name];
+    if (typeof value !== 'string' || value === '') continue;
+    const map = field.kind === 'asset-map' ? siteKeyMap(value) : null;
+    if (map === null || !Object.hasOwn(map, asset)) {
+      fields[field.name] = value;
+      continue;
+    }
+    delete map[asset];
+    removed = true;
+    // An emptied map is dropped: the store refuses an empty object.
+    if (Object.keys(map).length > 0) fields[field.name] = JSON.stringify(map);
+  }
+  if (!removed) return { ok: true, removed: false, disconnected: false };
+  if (!credentialAuthState(provider, Object.keys(fields)).complete) {
+    const gone = await disconnectCredential(env, provider.id);
+    return gone.ok ? { ok: true, removed: true, disconnected: true } : gone;
+  }
+  // Every field is named, a managed one included, so nothing the write left
+  // out is carried back: that would restore the key just removed.
+  const saved = await putCredential(env, { provider: provider.id, fields }, { wholeGrant: true });
+  return saved.ok ? { ok: true, removed: true, disconnected: false } : saved;
 }

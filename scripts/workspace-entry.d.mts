@@ -65,6 +65,10 @@ export declare function credentialWriteArguments(input: unknown, request: Reques
     asset: string;
     token: string;
 }>;
+export declare function credentialWriteArguments(input: unknown, request: Request, method: 'deleteSiteToken'): Promise<{
+    provider: string;
+    asset: string;
+}>;
 export declare function modelSettingsArguments(input: unknown, request: Request, method: 'discoverModelProvider'): Promise<{
     fields: Record<string, string>;
 }>;

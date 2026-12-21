@@ -254,6 +254,9 @@ export async function handleStoredRead(request: Request, {
         schedules: cfg.schedules,
         savedDocuments: cfg.saved,
         assetListSaved: cfg.assetListSaved,
+        recurringCosts: cfg.recurringCosts,
+        domainOrders: cfg.domainOrders,
+        taskProjects: cfg.beads.spokes,
       };
       const payload = view === null
         ? await buildAssetDetailPayload(store, id, deps)

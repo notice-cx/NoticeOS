@@ -113,6 +113,7 @@ function refusingIngest(): TowerEnv["INGEST"] {
     backupCloudflareD1: refuse('backupCloudflareD1'),
     bingAiExports: refuse('bingAiExports'),
     putSiteToken: refuse("putSiteToken"),
+    deleteSiteToken: refuse("deleteSiteToken"),
     beginGoogleOAuth: refuse("beginGoogleOAuth"),
     completeGoogleOAuth: refuse("completeGoogleOAuth"),
     discoverGoogleProperties: refuse("discoverGoogleProperties"),

@@ -22,8 +22,9 @@ export interface StandaloneMcp {
 }
 export interface StandaloneMcpOptions {
     readonly databaseUrl?: string;
-    /** Tests supply a store instead of a database. */
-    readonly store?: Pick<PostgresStore, 'onlyWorkspace' | 'close'>;
+    /** Tests supply a store instead of a database; one without `inWorkspace`
+     * lists every published panel. */
+    readonly store?: Pick<PostgresStore, 'onlyWorkspace' | 'close'> & Partial<Pick<PostgresStore, 'inWorkspace'>>;
     /** Where the Tower answers its read-model MCP calls. */
     readonly tower?: string;
     readonly fetch?: typeof globalThis.fetch;
@@ -37,4 +38,5 @@ export interface StandaloneMcpOptions {
 export declare function taskHome(service: TaskService): (options: {
     readonly forTaskTool: boolean;
 }) => Promise<TaskHome>;
+export declare function removedAssetIds(store: Pick<PostgresStore, 'inWorkspace'>, workspaceId: string): Promise<ReadonlySet<string>>;
 export declare function openStandaloneMcp(options: StandaloneMcpOptions): Promise<StandaloneMcp>;

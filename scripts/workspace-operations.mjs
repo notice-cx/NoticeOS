@@ -363,7 +363,8 @@ export function credentialWriteRequest(request) {
         : match[2] === 'credential' && request.method === 'DELETE' ? 'deleteCredential'
             : match[2] === 'expiry' && request.method === 'PUT' ? 'setCredentialExpiry'
                 : match[2] === 'connect' && request.method === 'POST' ? 'connectCredential'
-                    : match[2] === 'site-token' && request.method === 'PUT' ? 'putSiteToken' : null;
+                    : match[2] === 'site-token' && request.method === 'PUT' ? 'putSiteToken'
+                        : match[2] === 'site-token' && request.method === 'DELETE' ? 'deleteSiteToken' : null;
     return method ? Object.freeze({ provider: match[1], method }) : null;
 }
 /** A bounded snapshot of the original body, shared with the fixed receiver's
@@ -391,6 +392,12 @@ export async function credentialWriteInput(request) {
         if (body.expiresAt !== null && typeof body.expiresAt !== 'string')
             refuse();
         return Object.freeze({ method, input: Object.freeze({ provider, expiresAt: body.expiresAt }) });
+    }
+    if (method === 'deleteSiteToken') {
+        onlyKeys(body, ['asset']);
+        if (typeof body.asset !== 'string')
+            refuse();
+        return Object.freeze({ method, input: Object.freeze({ provider, asset: body.asset }) });
     }
     onlyKeys(body, ['asset', 'token']);
     if (typeof body.asset !== 'string' || typeof body.token !== 'string')

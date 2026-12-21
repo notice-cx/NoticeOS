@@ -147,6 +147,7 @@ export function credentialWriteArguments(input: unknown, request: Request, metho
 export function credentialWriteArguments(input: unknown, request: Request, method: 'deleteCredential'): Promise<string>;
 export function credentialWriteArguments(input: unknown, request: Request, method: 'setCredentialExpiry'): Promise<{ provider: string; expiresAt: string | null }>;
 export function credentialWriteArguments(input: unknown, request: Request, method: 'putSiteToken'): Promise<{ provider: string; asset: string; token: string }>;
+export function credentialWriteArguments(input: unknown, request: Request, method: 'deleteSiteToken'): Promise<{ provider: string; asset: string }>;
 /** Exact duplicate input, not a caller's authority. The canonical snapshot
  * excludes OAuth-only metadata and is followed by fresh receiver admission. */
 export async function credentialWriteArguments(input: unknown, request: Request, method: CredentialWriteMethod) {

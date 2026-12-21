@@ -40,6 +40,8 @@ import type {
   CollectNowResult,
   ConnectCredentialResult,
   PutSiteTokenInput,
+  DeleteSiteTokenInput,
+  DeleteSiteTokenResult,
   PutSiteTokenResult,
   CreateAnnotationInput,
   CreateAnnotationResult,
@@ -83,7 +85,7 @@ import {
   probeCredential,
 } from './credential-probes.js';
 import { connectCredential } from './credential-connect.js';
-import { putSiteToken } from './site-tokens.js';
+import { deleteSiteToken, putSiteToken } from './site-tokens.js';
 import { mediavineStatus, saveMediavineSettings, syncMediavine, putMediavineCredential } from './mediavine.js';
 import type { MediavineSettings, MediavineSync } from '@noticeos/contract';
 import {
@@ -724,6 +726,23 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     }
     if (proof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, (env) => putSiteToken(env, input));
+  }
+
+  /**
+   * Forget one removed site's key from its provider's per-site map, here where
+   * the map can be opened, so every other site's key stays. Answers whether a
+   * key went, never a value.
+   */
+  async deleteSiteToken(input: DeleteSiteTokenInput, proof?: Request): Promise<DeleteSiteTokenResult> {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      const selected = await credentialWriteArguments(input, proof, 'deleteSiteToken');
+      if (integrationProvider(selected.provider) === null) throw new WorkspaceEntryRefused();
+      return withWorkspaceEntry(this.env, proof, call => call.withStore(this.ctx,
+        store => deleteSiteToken({ ...this.env, STORE: store }, selected)));
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
+    return withCallStore(this.env, this.ctx, (env) => deleteSiteToken(env, input));
   }
 
   /**

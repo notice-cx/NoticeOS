@@ -17,6 +17,16 @@ You need one thing on the machine:
 
 To work on Notice itself or build its image yourself, [install from source](/start/install-from-source) instead.
 
+## Install with your agent
+
+Paste this prompt into Claude Code, Codex or Gemini CLI. The agent follows [Install with an agent](/start/install-with-an-agent): it sets up Notice, connects itself to it and hands you the steps that need your accounts.
+
+```text
+Install Notice for me by following https://docs.notice.cx/start/install-with-an-agent
+```
+
+To run the steps yourself, continue below.
+
 ## Steps
 
 1. Set up the installation, then open **http://127.0.0.1:5173/**:

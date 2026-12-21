@@ -26,6 +26,8 @@ import { buildAssetDetailPayload } from "./asset-detail-payload";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { JSON_HEADERS } from "./http";
 import { buildWallPayload } from "./wall-payload";
+import { listedAssets } from "./asset-registry";
+import { assetRemoved } from "../shared/asset-removal";
 import { PORTFOLIO_HISTORY_DAYS, readPortfolioSummary, type PortfolioSummaryStore } from './portfolio-summary';
 import {
   loadPropertyHistories, PROPERTY_HISTORY_MAX_DAYS, PROPERTY_HISTORY_MAX_MONTHS, summarizePropertyHistory,
@@ -220,11 +222,18 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
     const asset = args.asset === undefined ? undefined : requireAsset(args);
     const days = wholeNumber(args, "days", 1, PROPERTY_HISTORY_MAX_DAYS, LIST_DAYS);
     const months = wholeNumber(args, "months", 0, PROPERTY_HISTORY_MAX_MONTHS, 12);
-    const histories = await loadPropertyHistories(store, { now: deps.now, days, months, osTimeZone: deps.osTimeZone, ...(asset ? { asset } : {}) });
+    const [histories, listed] = await Promise.all([
+      loadPropertyHistories(store, { now: deps.now, days, months, osTimeZone: deps.osTimeZone, ...(asset ? { asset } : {}) }),
+      // With no asset named, the properties `list_properties` lists: no
+      // System and no removed asset. A named one answers whatever it is, as
+      // its page does: a removed asset's history is kept.
+      asset === undefined ? portfolioAssetIds(store, deps) : null,
+    ]);
     if (asset !== undefined && !histories.has(asset)) {
       throw new McpToolError(`no asset with id ${asset} — call list_properties for the ids in use`);
     }
-    return { generatedAt: deps.now.toISOString(), days, months, properties: [...histories.values()] };
+    const properties = [...histories.values()].filter((history) => listed === null || listed.has(history.asset));
+    return { generatedAt: deps.now.toISOString(), days, months, properties };
   },
   async research_lookup(_store, deps, args) {
     if (deps.ingest === null) {
@@ -263,6 +272,13 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
     };
   },
 };
+/** The ids of the properties `list_properties` lists: every asset but the
+ * System and the removed ones. */
+async function portfolioAssetIds(store: WorkspaceStore, deps: McpDeps): Promise<Set<string>> {
+  const assets = await listedAssets(store, { integrations: deps.integrations, assetListSaved: deps.assetListSaved ?? true }, "asset_id");
+  return new Set(assets.filter((asset) => !asset.isOs).map((asset) => asset.id));
+}
+
 const TOOLS: ToolDefinition[] = READ_MODEL_TOOLS.map((tool) => ({ ...tool, run: RUNS[tool.name]! }));
 /** The journeys an asset has, as the standalone endpoint answers them. */
 const JOURNEYS: ToolDefinition = {
@@ -270,8 +286,10 @@ const JOURNEYS: ToolDefinition = {
   async run(store, deps, args) {
     const reply = await createJourneyManagement({
       async read(asset) {
-        const known = await store.read((tx) => tx.query("SELECT 1 AS known FROM noticeos.assets WHERE asset_id = $1", [asset]));
-        return { known: known.length === 1, document: deps.journeyDocument ?? null };
+        const [row] = await store.read((tx) =>
+          tx.query<{ status: string }>("SELECT status FROM noticeos.assets WHERE asset_id = $1", [asset]));
+        return { known: row !== undefined, document: deps.journeyDocument ?? null,
+          removed: row !== undefined && assetRemoved(row.status, asset, deps.integrations, deps.assetListSaved ?? true) };
       },
       apply: () => Promise.reject(new Error("Agents only read journeys here.")),
     }).get(requireAsset(args));

@@ -1449,6 +1449,18 @@ async function saveSiteTokenRequest(fetch: ApiTransport, provider: string, asset
 }
 
 /**
+ * Forget one removed site's key from a provider's per-site map. Nothing comes
+ * back but whether a key went, and whether it was all the connection held.
+ */
+async function deleteSiteTokenRequest(fetch: ApiTransport, provider: string, asset: string): Promise<{ removed: boolean; disconnected: boolean }> {
+  const path = `/api/integrations/${encodeURIComponent(provider)}/site-token`;
+  const res = await fetch(path, { method: "DELETE", headers: JSON_WRITE_HEADERS, body: JSON.stringify({ asset }) });
+  if (!res.ok) throw await refusal(res, `DELETE ${path} failed: ${res.status}`);
+  const body = await res.json() as { removed?: unknown; disconnected?: unknown };
+  return { removed: body.removed === true, disconnected: body.disconnected === true };
+}
+
+/**
  * What a connected account lists, beside the portfolio's assets and what the
  * register already maps: the connect panel's second screen. One free provider
  * read inside the ingest; nothing is stored.
@@ -1839,6 +1851,7 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     discoverModelProvider: bind(discoverModelProviderRequest),
     saveModelOutputTokens: bind(saveModelOutputTokensRequest),
     saveSiteToken: bind(saveSiteTokenRequest),
+    deleteSiteToken: bind(deleteSiteTokenRequest),
     fetchProviderSites: bind(fetchProviderSitesRequest),
     collectProviderSites: bind(collectProviderSitesRequest),
     readSiteIcons: bind(readSiteIconsRequest),
@@ -1935,6 +1948,7 @@ export const {
   discoverModelProvider,
   saveModelOutputTokens,
   saveSiteToken,
+  deleteSiteToken,
   fetchProviderSites,
   collectProviderSites,
   readSiteIcons,

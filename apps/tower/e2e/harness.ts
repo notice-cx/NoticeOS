@@ -6,6 +6,7 @@ import type {
   GoogleOAuthCompletion, GoogleOAuthStart, GooglePropertyDiscovery,
   CredentialSummary, DeleteCredentialResult, IntegrationHealthPayload, IntegrationProviderId, MediavineResult, MediavineStatus,
   MediavineSync, PutCredentialInput, PutCredentialResult, PutSiteTokenInput, PutSiteTokenResult, SiteDiscovery,
+  DeleteSiteTokenInput, DeleteSiteTokenResult,
 } from "@noticeos/contract";
 import type { ConfigWriteMismatch, JsonValue } from "@noticeos/contract/configuration";
 import { savedOsTimeZone } from "@noticeos/contract/time-zone-setting";
@@ -121,6 +122,8 @@ export interface JourneyIngest {
   /** workers/ingest/src/site-tokens.ts: one site's token merged into its
    * provider's per-site map, run unchanged. */
   putSiteToken(env: JourneyIngestEnv, input: PutSiteTokenInput): Promise<PutSiteTokenResult>;
+  /** The same file: a removed site's key taken out of that map. */
+  deleteSiteToken(env: JourneyIngestEnv, input: DeleteSiteTokenInput): Promise<DeleteSiteTokenResult>;
   deleteCredential(env: JourneyIngestEnv, provider: string): Promise<DeleteCredentialResult>;
   recordCredentialOutcome(env: JourneyIngestEnv, provider: IntegrationProviderId, outcome: { ok: boolean; error?: string | null; at?: string }): Promise<void>;
   /** workers/ingest/src/integration-health-context.ts */
@@ -800,6 +803,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     // A token pasted on a site's row (Clarity): the production merge into
     // the per-site map, over the fixture store.
     putSiteToken: (input) => ingestCode.putSiteToken(ingestEnv(), input),
+    deleteSiteToken: (input) => ingestCode.deleteSiteToken(ingestEnv(), input),
     // With PostHog's queries refused, the key's test is stamped a second
     // before the collection that meets the refusal, as it is on an
     // installation, so the card reads the later answer (compare google-revoked).

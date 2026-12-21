@@ -7,12 +7,18 @@
 // carried with the changeset that puts every entry back.
 
 import { isRemovedAsset } from "@noticeos/contract/asset-lifecycle";
-import { PORTFOLIO_REVIEW_FILE, PORTFOLIO_REVIEW_POINTER } from "@noticeos/contract/configuration";
+import {
+  PORTFOLIO_REVIEW_FILE,
+  PORTFOLIO_REVIEW_POINTER,
+  readStripeProductMapping,
+  readTempoMppSettings,
+} from "@noticeos/contract/configuration";
 import type { FileJsonDeleteOp, FileJsonInsertOp, FileOp, JsonValue } from "./changeset";
 import { changesetSlug, toPointer } from "./changeset";
 import { defaultAssetEntryOps } from "./asset-wizard";
 import { CONFIG_REGISTERS, fieldOf } from "./config-registers";
 import { entityReleaseOp, type EntityRow } from "./entities";
+import { domainOrderTerm, type DomainOrder, type RecurringCost } from "./financials";
 import type { LaneScope } from "./integrations";
 import { SITE_DISPLAY_FILE } from "./site-display";
 
@@ -132,7 +138,9 @@ function assetOf(entry: unknown): unknown {
  * Every settings entry `asset` has, removed in one changeset. Money records
  * (`config/domain-costs.json`, `config/recurring-costs.json`), a provider's own
  * product and account mappings, and the task project list are not settings of
- * the asset alone and stay.
+ * the asset alone and stay; the confirmation names the ones still booking or
+ * linked (`removalLeftovers`), each with where it is ended. Saved provider
+ * keys stay unless the operator ticks their deletion on the confirmation.
  *
  * `listed` says whether the settings in force list the asset. Null when they
  * do and the saved documents hold no such entry: the settings in force then
@@ -221,4 +229,58 @@ export function assetRestoreChange(
     .map((op): FileJsonDeleteOp => ({ kind: "file-json-delete", file: op.file, pointer: op.pointer, expect: op.value }))
     .reverse();
   return { ops, undo, slug: changesetSlug("restore-asset", asset) };
+}
+
+/**
+ * Something outside the asset's settings that still names it after Remove and
+ * that Remove leaves as it is: a cost still booking, a provider product or
+ * realm whose revenue books to it, or the task project linked to it. The
+ * confirmation names each with where it is ended.
+ */
+export type RemovalLeftover =
+  | { kind: "recurring-cost"; label: string; amountUsdPerMonth: number }
+  | { kind: "domain-order"; domain: string; lastPeriod: string }
+  | { kind: "stripe-product"; product: string }
+  | { kind: "tempo-realm"; realm: string }
+  | { kind: "task-project"; prefix: string };
+
+/** What `removalLeftovers` reads, as the settings in force hold it. */
+export interface RemovalLeftoverSources {
+  recurringCosts: readonly RecurringCost[];
+  domainOrders: readonly DomainOrder[];
+  /** `config/integrations.json` as saved: its `/stripeProducts` and
+   * `/tempoMpp`. */
+  integrationsDocument: unknown;
+  taskProjects: readonly { asset: string; prefix: string }[];
+  /** The operator's month, `YYYY-MM`. A cost that ended before it, and a domain
+   * order whose term is over, no longer books. */
+  currentPeriod: string;
+}
+
+export function removalLeftovers(asset: string, sources: RemovalLeftoverSources): RemovalLeftover[] {
+  const rows: RemovalLeftover[] = [];
+  for (const cost of sources.recurringCosts) {
+    if (cost.asset !== asset || (cost.to !== undefined && cost.to < sources.currentPeriod)) continue;
+    rows.push({ kind: "recurring-cost", label: cost.label, amountUsdPerMonth: cost.amountUsdPerMonth });
+  }
+  for (const order of sources.domainOrders) {
+    const { last } = domainOrderTerm(order);
+    if (order.asset !== asset || last < sources.currentPeriod) continue;
+    rows.push({ kind: "domain-order", domain: order.domain, lastPeriod: last });
+  }
+  const document = sources.integrationsDocument;
+  const held = document !== null && typeof document === "object" && !Array.isArray(document)
+    ? (document as Record<string, unknown>)
+    : {};
+  const stripe = readStripeProductMapping(held.stripeProducts);
+  for (const [product, target] of Object.entries(stripe?.products ?? {})) {
+    if (target === asset) rows.push({ kind: "stripe-product", product });
+  }
+  for (const mapping of readTempoMppSettings(held.tempoMpp)?.mappings ?? []) {
+    if (mapping.asset === asset) rows.push({ kind: "tempo-realm", realm: mapping.realm });
+  }
+  for (const spoke of sources.taskProjects) {
+    if (spoke.asset === asset) rows.push({ kind: "task-project", prefix: spoke.prefix });
+  }
+  return rows;
 }

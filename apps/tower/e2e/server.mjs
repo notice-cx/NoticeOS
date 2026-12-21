@@ -107,7 +107,7 @@ const { readPortfolioBrief } = await ingest("portfolio-brief.ts");
 const { readCredentialSummaries } = await ingest("credential-summaries-read.ts");
 const { putCredential, deleteCredential, recordCredentialOutcome } = await ingest("credentials.ts");
 const { connectCredential } = await ingest("credential-connect.ts");
-const { putSiteToken } = await ingest("site-tokens.ts");
+const { putSiteToken, deleteSiteToken } = await ingest("site-tokens.ts");
 const { tryHealthConnection, observeIntegration } = await ingest("integration-health-context.ts");
 const { beginCollection, recordCollectedHealth } = await ingest("collection-attempt.ts");
 const { discoverSites } = await ingest("site-discovery.ts");
@@ -133,7 +133,7 @@ const postgres = await journeyPostgres();
 // What a failure's words may never carry: this run's database password.
 const secrets = [decodeURIComponent(new URL(postgres.appUrl).password)];
 const harness = createJourneyHarness({ readPortfolioBrief, forgetConfigCache, createAsset, moveAsset, readAssetState, writeAssetColumn, writeAnnotation, readIntegrationHealth, readCredentialSummaries, putCredential,
-  connectCredential, putSiteToken, deleteCredential, recordCredentialOutcome, tryHealthConnection, observeIntegration, beginCollection, recordCollectedHealth,
+  connectCredential, putSiteToken, deleteSiteToken, deleteCredential, recordCredentialOutcome, tryHealthConnection, observeIntegration, beginCollection, recordCollectedHealth,
   discoverSites, runCollectNow, runUptimeChecks, mediavineStatus, syncMediavine, disconnectMediavine, probeCredential,
   beginGoogleOAuth, completeGoogleOAuth, discoverGoogleProperties, GOOGLE_OAUTH_REVOKED_MESSAGE,
   runNotifier, runHygieneChecks, recordGa4Quota, recordTimeZoneChange, recordSignalSuccess, writeWatchWindow, runWatchWindows,

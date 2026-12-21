@@ -452,8 +452,10 @@ function SourceCoverage({ history }: { history: PortfolioDailyRevenue }) {
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" data-source-coverage>
       {history.sources.map((source) => {
-        // Its days are the ones since it first reported.
-        const owed = history.coverage.filter((day) => day.date >= source.since && !day.pendingAssets?.includes(source.asset));
+        // Its days are the ones since it first reported, and before its
+        // archive when it was archived.
+        const owed = history.coverage.filter((day) => day.date >= source.since
+          && (source.until === undefined || day.date <= source.until) && !day.pendingAssets?.includes(source.asset));
         const days = owed.length;
         const reported = owed.filter(
           (day) => !day.missingAssets.includes(source.asset),

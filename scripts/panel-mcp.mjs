@@ -81,6 +81,7 @@ function bounded(value) {
 export function createPanelOperations(options) {
     const admission = options.admission;
     const root = options.root;
+    const removedAssets = options.removedAssets;
     const now = options.now ?? (() => new Date());
     if (typeof admission?.withAdmission !== 'function' || typeof root !== 'function')
         throw new Error('Panel configuration refused');
@@ -88,7 +89,11 @@ export function createPanelOperations(options) {
         read: (proof, workspaceId, work) => admission.withAdmission('evidence.read', { requestedWorkspaceId: workspaceId, correlationId: 'panels' }, proof, async (context) => {
             admission.assertContext(context, 'evidence.read');
             try {
-                return await work(createPanelStore(root(context.workspaceId)), now().toISOString());
+                const store = createPanelStore(root(context.workspaceId));
+                const removed = removedAssets === undefined ? null : await removedAssets(context.workspaceId);
+                const listed = removed === null || removed.size === 0 ? store
+                    : { ...store, sites: async () => (await store.sites()).filter(asset => !removed.has(asset)) };
+                return await work(listed, now().toISOString());
             }
             catch (error) {
                 if (error instanceof PanelReadError || error instanceof PanelQueryError)

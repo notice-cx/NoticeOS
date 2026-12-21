@@ -251,6 +251,29 @@ export type PutSiteTokenResult =
   | PutCredentialResult
   | { ok: false; error: 'not_supported'; provider: string };
 
+/** Forget one site's key from a provider's per-site map: the operator removed
+ * the site. Other sites' keys stay. */
+export interface DeleteSiteTokenInput {
+  provider: string;
+  asset: string;
+}
+
+/** `removed` is false when the store held no key for the site; a key that
+ * only the legacy environment holds is not the store's to forget.
+ * `disconnected` is true when that key was all the credential held, so the
+ * whole credential went. `not_supported` names a provider with no per-site
+ * map. */
+export type DeleteSiteTokenResult =
+  | { ok: true; removed: boolean; disconnected: boolean }
+  | Extract<PutCredentialResult, { ok: false }>
+  | { ok: false; error: 'not_supported'; provider: string };
+
+/** Whether a provider keeps a key per site, in a map the store can forget one
+ * site from. */
+export function holdsSiteKeys(provider: IntegrationProvider): boolean {
+  return provider.fields.some((field) => field.kind === 'asset-map');
+}
+
 /**
  * What a metered provider spends, where the OS's own rows can count it. The
  * two shapes differ, hence a union: Clarity's ceiling is calls per asset per

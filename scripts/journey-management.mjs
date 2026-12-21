@@ -86,12 +86,17 @@ export function createJourneyManagement(source) {
             return reply(404, 'asset_not_found', 'This asset does not exist.');
         if (result.document === null)
             return reply(503, 'store_unavailable', 'Journey settings have not been acknowledged by the configuration store.');
-        return parseState(result.document, asset) ?? reply(503, 'invalid_stored_config', 'Stored journey settings are invalid; no changes were made.');
+        const state = parseState(result.document, asset);
+        if (state === null)
+            return reply(503, 'invalid_stored_config', 'Stored journey settings are invalid; no changes were made.');
+        return result.removed === true ? { ...state, removed: true } : state;
     }
     return {
         async get(asset) {
             const state = await read(asset);
-            return 'status' in state ? state : { status: 200, body: view(asset, state) };
+            if ('status' in state)
+                return state;
+            return { status: 200, body: view(asset, state.removed ? { ...state, definitions: [], eventNames: [] } : state) };
         },
         async save(asset, input) {
             const parsed = parseInput(input);
@@ -100,6 +105,8 @@ export function createJourneyManagement(source) {
             const state = await read(asset);
             if ('status' in state)
                 return state;
+            if (state.removed)
+                return reply(409, 'asset_removed', 'This asset was removed. Restore it on its Settings tab before saving a journey.');
             const previous = state.definitions.find(definition => definition.id === parsed.journey.id);
             const desired = { ...parsed.journey, version: previous?.version ?? 1 };
             if (previous && canonical(previous) === canonical(desired)) {

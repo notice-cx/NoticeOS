@@ -45,7 +45,7 @@ export function dailyRevenueSummary(value: unknown): boolean {
 
 export function portfolioDailyRevenue(value: unknown): boolean {
   if (!dailyRevenueHistory(value) || !fields(value, {
-    sources: list(item => fields(item, { asset: string, displayName: string, since: day })),
+    sources: list(item => fields(item, { asset: string, displayName: string, since: day }, { until: day })),
     coverage: list(item => fields(item, { date: day, reported: integer, missingAssets: list(string) }, { pendingAssets: list(string) })),
   }) || !Array.isArray(value.sources) || !Array.isArray(value.coverage)) return false;
   const assets = new Set(value.sources.map(item => (item as { asset: string }).asset));

@@ -4,7 +4,10 @@ import { CONFIG_REGISTERS, resolveContainer } from './config-registers.mjs';
 
 export interface JourneyReply { status: number; body: Record<string, unknown> }
 export interface JourneyDocument { version: number; body: unknown }
-export interface JourneyRead { known: boolean; document: JourneyDocument | null }
+/** `removed`: the asset was removed (archived, with no settings entry). It
+ * reads as having no journeys and refuses a save, which would put back a
+ * settings entry the removal deleted. */
+export interface JourneyRead { known: boolean; document: JourneyDocument | null; removed?: boolean }
 export interface JourneySource {
   read(asset: string): Promise<JourneyRead>;
   apply(input: { ops: unknown[]; slug: string; expectVersions: Record<string, number | null> }): Promise<JourneyReply>;
@@ -19,7 +22,7 @@ export interface JourneyManagement {
   get(asset: string): Promise<JourneyReply>;
   save(asset: string, input: unknown): Promise<JourneyReply>;
 }
-type State = { version: number; holderExists: boolean; listExists: boolean; definitions: JourneyDefinition[]; declaredEventNames: string[]; eventNames: string[] };
+type State = { version: number; holderExists: boolean; listExists: boolean; definitions: JourneyDefinition[]; declaredEventNames: string[]; eventNames: string[]; removed?: boolean };
 const register = CONFIG_REGISTERS.journeys;
 const COLLECTION = Object.freeze({ source: 'ga4', schedule: 'daily', immediateFetch: false,
   detail: 'Active GA4 funnels are collected by the daily GA4 collection. Saving does not fetch data. First-party session paths are supplied by asset reports.' });
@@ -86,18 +89,22 @@ export function createJourneyManagement(source: JourneySource): JourneyManagemen
     catch { return reply(503, 'store_unavailable', 'Journey settings are unavailable.'); }
     if (!result.known) return reply(404, 'asset_not_found', 'This asset does not exist.');
     if (result.document === null) return reply(503, 'store_unavailable', 'Journey settings have not been acknowledged by the configuration store.');
-    return parseState(result.document, asset) ?? reply(503, 'invalid_stored_config', 'Stored journey settings are invalid; no changes were made.');
+    const state = parseState(result.document, asset);
+    if (state === null) return reply(503, 'invalid_stored_config', 'Stored journey settings are invalid; no changes were made.');
+    return result.removed === true ? { ...state, removed: true } : state;
   }
   return {
     async get(asset) {
       const state = await read(asset);
-      return 'status' in state ? state : { status: 200, body: view(asset, state) };
+      if ('status' in state) return state;
+      return { status: 200, body: view(asset, state.removed ? { ...state, definitions: [], eventNames: [] } : state) };
     },
     async save(asset, input) {
       const parsed = parseInput(input);
       if (!parsed) return reply(422, 'invalid_journey', 'Supply journey, edit_token, and an optional boolean dry_run; version is managed automatically.');
       const state = await read(asset);
       if ('status' in state) return state;
+      if (state.removed) return reply(409, 'asset_removed', 'This asset was removed. Restore it on its Settings tab before saving a journey.');
       const previous = state.definitions.find(definition => definition.id === parsed.journey.id);
       const desired = { ...parsed.journey, version: previous?.version ?? 1 };
       if (previous && canonical(previous) === canonical(desired)) {

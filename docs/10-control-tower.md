@@ -982,8 +982,18 @@ config write path with an Undo, and a stale write rejected with a visible messag
   A refused changeset leaves an
   archived asset with its settings. The page moves to Portfolio and the toast
   carries **Undo**, which puts the entries back and then the stage. Cost rows,
-  a provider's product and account mappings, the task project and
-  credentials saved for the asset are not settings entries and stay. A
+  a provider's product and account mappings and the task project are not
+  settings entries and stay: under *Remove leaves these as they are* the
+  confirmation names each recurring cost and domain order still booking to
+  the asset, each Stripe product and Tempo realm whose revenue books to it,
+  and its task project, each with a link to **Money**, **Integrations** or
+  **Settings** > **Task projects**, where it is changed. When the asset has
+  saved keys (a Microsoft Clarity token or PostHog key in that provider's
+  per-asset map, or a hosted workspace's nightly report token), the tick
+  **Also delete its saved keys** deletes them once the removal is saved; it
+  starts unticked, and **Undo** does not bring them back. An agent's
+  `list_panels` leaves out a removed asset; its last panel still answers
+  `get_panel` by name. A
   removed asset is an archived asset with no entry in
   `config/integrations.json` `/assets`: it is on no list in the Tower,
   **AI portfolio review** included, not in `list_properties` and not in the

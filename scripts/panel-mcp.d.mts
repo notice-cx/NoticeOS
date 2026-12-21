@@ -22,6 +22,9 @@ export interface PanelOperationsOptions {
     readonly admission: WorkspaceAdmission;
     /** Where a workspace's panels are published. */
     readonly root: (workspaceId: string) => string;
+    /** The workspace's removed assets, which `list_panels` leaves out: their
+     * last panel stays on disk and still answers by name. */
+    readonly removedAssets?: (workspaceId: string) => Promise<ReadonlySet<string>>;
     readonly now?: () => Date;
 }
 export declare function createPanelOperations(options: PanelOperationsOptions): PanelOperations;
