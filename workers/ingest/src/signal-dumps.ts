@@ -58,6 +58,7 @@ import { depthBoundedReports, healthFailure } from './integration-health-store.j
 import ga4CustomDimensionsJson from '../../../config/ga4-custom-dimensions.json';
 import valueEventsJson from '../../../config/value-events.json';
 import { arrayField, asRecord, sha256Hex, stringField, wholeUtcDaysBetween } from './shared.js';
+import { withoutArchived } from './asset-registry.js';
 import { assetJourneyDefinitions, GA4_JOURNEY_REQUEST_LIMIT, runGa4Journeys, type JourneyConfig } from './ga4-journeys.js';
 
 const SCHEMA_VERSION = 1;
@@ -568,14 +569,15 @@ export async function runGa4JourneyDumps(
   const health = await tryHealthConnection(env, 'google', google.credential, [google.oauth?.clientId ?? '', google.oauth?.clientSecret ?? '']);
   const monitoring = beginCollection(env.STORE, health);
   const selected = new Set(options.assets);
-  const targets = googleTargets(
+  const targets = await withoutArchived(env.STORE, googleTargets(
     { accounts: options.rawConfig ?? google.accounts, oauth: google.oauth, connected: google.connected },
     options.rawConfig === undefined ? google.source : 'env', googleCredentialResolver(env),
     options.laneRegister, options.osTimeZone,
   ).filter((target) => target.integration === 'ga4' && selected.has(target.asset)
     && !laneDeclined(target.asset, 'ga4', options.laneRegister)
     && assetJourneyDefinitions(options.journeyConfig ?? valueEventsJson, target.asset)
-      .some((definition) => definition.kind === 'funnel' && definition.status === 'active' && definition.source !== 'first-party'));
+      .some((definition) => definition.kind === 'funnel' && definition.status === 'active' && definition.source !== 'first-party')),
+  (target) => target.asset);
   const budget = { remaining: GA4_JOURNEY_REQUEST_LIMIT };
   const outcomes: SignalDumpOutcome[] = [];
   for (const [, accountTargets] of groupGoogleTargetsByAccount(targets)) {
@@ -636,15 +638,17 @@ export async function runSignalDumps(
   const googleSource: CredentialSource = options.rawConfig === undefined ? google?.source ?? 'none' : 'env';
   // The register first, the credential blob second. An install with nothing
   // mapped, or with Google not connected, archives nothing rather than failing
-  // every family; a property its Data sources row declines is not archived.
-  const targets = google ? googleTargets(
+  // every family; a property its Data sources row declines, or an archived
+  // site's, is not archived.
+  const targets = google ? await withoutArchived(env.STORE, googleTargets(
     { accounts: options.rawConfig ?? google.accounts, oauth: google.oauth, connected: google.connected },
     googleSource,
     googleCredentialResolver(env),
     options.laneRegister,
     options.osTimeZone,
   ).filter((target) => !laneDeclined(target.asset, target.integration, options.laneRegister)
-    && (!googleArchive || target.asset === googleArchive.asset && target.integration === googleArchive.integration)) : [];
+    && (!googleArchive || target.asset === googleArchive.asset && target.integration === googleArchive.integration)),
+  (target) => target.asset) : [];
   const outcomes: SignalDumpOutcome[] = [];
   const journeyBudget = { remaining: GA4_JOURNEY_REQUEST_LIMIT };
   const timeoutRetries = { remaining: SEARCH_APPEARANCE_TIMEOUT_RETRIES };

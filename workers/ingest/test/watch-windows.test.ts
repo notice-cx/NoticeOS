@@ -1,5 +1,5 @@
 import { createExecutionContext, env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   WATCH_MIN_WINDOW_COVERAGE,
   WATCH_SERIES,
@@ -20,7 +20,7 @@ import { recordSignalSuccess } from '../src/signal-store.js';
 import { writeWatchWindow } from '../src/routes/watch-windows.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import type { SqlValue } from '@noticeos/postgres';
-import { asOwner, call, insertAnnotation, insertFlag, pgCount, pgRows, reset, storeArchiveRun, storeSignalRun, storedCount } from './helpers.js';
+import { archiveAsset, asOwner, call, insertAnnotation, insertFlag, pgCount, pgRows, reset, storeArchiveRun, storeSignalRun, storedCount } from './helpers.js';
 
 function worker(): IngestWorker {
   return new IngestWorker(createExecutionContext(), env);
@@ -740,6 +740,20 @@ describe('watch-window evaluation — readings', () => {
     // necessarily reaches back over the change. It is a reading, not a verdict.
     expect(interim?.pre_change_days).toBe(4);
     expect(await closedFlags()).toHaveLength(0);
+  });
+
+  it('reads no window of an archived site and still reads the active one beside it', async () => {
+    await observeClicks(10, 13);
+    const active = await register();
+    const archived = await register({ asset: 'northwind.example' });
+    onTestFinished(await archiveAsset('northwind.example'));
+
+    const result = await runWatchWindows(env, INTERIM_RUN_MS);
+    expect(result).toMatchObject({ scanned: 1, evaluated: 1, readings: 1, failed: [], overdue: [] });
+    expect(readings(await storedWindow(active))).toHaveLength(1);
+    const untouched = await storedWindow(archived);
+    expect(untouched).toMatchObject({ status: 'open', last_checked_at: null });
+    expect(readings(untouched)).toHaveLength(0);
   });
 
   it('leaves an offset that is not due yet alone', async () => {

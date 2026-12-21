@@ -11,6 +11,7 @@
 
 import { fetchScrape, parsePrometheus, tokenFor, totalFor } from './pull.js';
 import { type ConfigSourceMap, configSourceLine } from './config-store.js';
+import { withoutArchived } from './asset-registry.js';
 import countersConfigJson from '../../../config/counters.json';
 
 /** One big-number card: which envelope metric, and where its total is read from. */
@@ -158,12 +159,13 @@ export async function runCountersScrape(
   const observedAt = new Date(opts.nowMs ?? Date.now()).toISOString();
 
   // Skipped, never fetched: a property with no `source` (its cards are fed by
-  // its nightly report instead), a paused lane, or nothing to read.
-  const scrapable = Object.entries(config.assets).flatMap(([asset, entry]) =>
+  // its nightly report instead), a paused lane, an archived site, or nothing
+  // to read.
+  const scrapable = await withoutArchived(env.STORE, Object.entries(config.assets).flatMap(([asset, entry]) =>
     (!opts.credential || opts.credential.asset === asset) && entry.source?.enabled === true && entry.cards.length > 0
       ? [{ asset, source: entry.source, cards: entry.cards }]
       : [],
-  );
+  ), (entry) => entry.asset);
 
   const outcomes: CounterAssetOutcome[] = [];
   for (const entry of scrapable) {

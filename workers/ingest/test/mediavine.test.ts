@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { dates, MEDIAVINE_REPORTING_CLOCK, type Period } from '@noticeos/mediavine';
 import { MEDIAVINE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { discoverMediavineSites, withMediavineLease } from '../src/mediavine-connection.js';
@@ -11,7 +11,7 @@ import { connectionState, mediavineSyncOn } from '@noticeos/contract';
 import { credentialSummary, putCredential, resolveCredential, saveMediavineSession, rotateCredentialKeys } from '../src/credentials.js';
 import { probeCredential } from '../src/credential-probes.js';
 import { applyConfigOps, forgetConfigCache, getConfigDocument, seedConfigDocuments } from '../src/config-store.js';
-import { bookEntry, call, credentialVerdict, reset, emptyTables, storedCount, storedCredential, storedHealthStates } from './helpers.js';
+import { archiveAsset, bookEntry, call, credentialVerdict, reset, emptyTables, storedCount, storedCredential, storedHealthStates } from './helpers.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { runNotifier } from '../src/notifier.js';
 import { readIntegrationHealth } from '../src/integration-health-read.js';
@@ -283,6 +283,33 @@ describe('daily accounting', () => {
     await syncMediavine(env, { asset: ASSET, start: '2026-09-08', end: '2026-09-08' }, { fetchImpl: transport(), nowMs: NOW });
     expect((await runMediavine(env, { fetchImpl: transport(), nowMs: NOW + 86_400_000 })).outcome).toBe('ran');
     expect(await count('revenue_observations')).toBe(9);
+  });
+  it('collects no revenue for an archived site and still collects the active one beside it', async () => {
+    const other = { id: 'synthetic-site-2', title: 'Second publisher', domain: 'second.example.test' };
+    const sites = [SITE, other];
+    expect((await putMediavineCredential(env, { provider: 'mediavine', fields: { MEDIAVINE_USER: 'fake@example.test', MEDIAVINE_PASSWORD: SECRET } })).ok).toBe(true);
+    expect((await discoverMediavineSites(env, { fetchImpl: transport({ sites }), nowMs: NOW })).ok).toBe(true);
+    for (const [asset, siteId] of [[ASSET, SITE.id], ['northwind.example', other.id]] as const) {
+      const saved = await saveMediavineSettings(env, { asset, siteId, enabled: true });
+      expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    }
+    onTestFinished(await archiveAsset(ASSET));
+    expect((await runMediavine(env, { fetchImpl: transport({ sites }), nowMs: NOW })).outcome).toBe('ran');
+    const collected = await env.STORE.read((tx) => tx.query<{ asset: string }>(
+      'SELECT DISTINCT asset_id AS asset FROM noticeos.revenue_observations ORDER BY 1'));
+    expect(collected).toEqual([{ asset: 'northwind.example' }]);
+  });
+  it('refuses a manual sync for an archived site before any provider request', async () => {
+    await connect();
+    const restore = await archiveAsset(ASSET);
+    onTestFinished(restore);
+    const fetchImpl = transport();
+    const refused = await syncMediavine(env, { asset: ASSET }, { fetchImpl, nowMs: NOW });
+    expect(refused).toMatchObject({ ok: false, message: 'This product is archived. Restore it to sync its Mediavine revenue.' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await count('revenue_observations')).toBe(0);
+    await restore();
+    expect((await syncMediavine(env, { asset: ASSET }, { fetchImpl, nowMs: NOW })).ok).toBe(true);
   });
   it('recognizes a payment under another source through its original estimate', async () => {
     await connect();

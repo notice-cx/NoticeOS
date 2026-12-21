@@ -166,16 +166,29 @@ export async function importBingAiExports(options, deps = {}) {
 
   // The panel dir is the surface a property agent reads (docs/20), so the
   // import ends with the same refresh the cron runs, scoped to the properties
-  // this run touched; it costs no provider calls.
+  // this run touched; it costs no provider calls. An archived asset's export
+  // is stored, but its panel is not rebuilt until it is restored.
+  const refresh = deps.refreshPanels ?? refreshPanels;
   const refreshed = [];
   for (const asset of [...new Set(imported.map((result) => result.asset))]) {
-    const { failures } = await refreshPanels(
+    const { failures, archived = [] } = await refresh(
       parsePanelArgs(['--asset', asset, '--door', options.door]),
       { token },
     );
-    refreshed.push({ asset, failures });
+    const skipped = archived.includes(asset);
+    if (skipped) {
+      console.log(`${asset}: the export is stored, but its panel was not rebuilt because ${asset} is archived. ` +
+        `After Restore, run pnpm signals:refresh --asset ${asset}.`);
+    }
+    refreshed.push({ asset, failures, archived: skipped });
   }
   return { imported, refreshed };
+}
+
+/** Whether the run did less than it was asked: a failed refresh, or a panel
+ * left unrebuilt because its asset is archived. */
+export function importIncomplete(refreshed) {
+  return refreshed.some((entry) => entry.failures.length > 0 || entry.archived);
 }
 
 const isEntrypoint =
@@ -183,7 +196,7 @@ const isEntrypoint =
 if (isEntrypoint) {
   try {
     const { refreshed } = await importBingAiExports(parseArgs(process.argv.slice(2)));
-    if (refreshed.some((entry) => entry.failures.length > 0)) process.exitCode = 1;
+    if (importIncomplete(refreshed)) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     usage();

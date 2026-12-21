@@ -48,7 +48,8 @@ only by the Control Tower.
   secret). The pushing asset's bearer token must match the token registered under
   the asset id in its own pulse body. Tokens are compared constant-time (SHA-256
   digests through `crypto.subtle.timingSafeEqual`). A body with no asset id, an
-  unknown asset, or a mismatched token → `401`. This is the **only** per-asset
+  unknown asset, or a mismatched token → `401`. An archived asset's pulse →
+  `409 asset_archived`, and nothing is stored until it is restored. This is the **only** per-asset
   token map: the same entry is presented outbound when the OS pulls that asset's
   self-report endpoint ([Auth — `env.ASSET_TOKENS`](#auth--envasset_tokens)).
   The naming scheme and why one token serves both directions is
@@ -77,7 +78,8 @@ only by the Control Tower.
 ### Status codes
 
 `401` unauthorized · `400` unparseable body · `413` a codebase report body over 256 KiB, refused before it is parsed · `409` a concurrent revenue upload
-lost the race to the ledger's unique index · `422` authenticated-but-invalid
+lost the race to the ledger's unique index, or `asset_archived`: a pulse or a
+panel-source read for an archived asset, which stores and returns nothing · `422` authenticated-but-invalid
 envelope (pulse, codebase report), no revenue row accepted at all, or a rejected field / unknown
 asset (annotations, watch windows, asset state), or a rejected field (task
 snapshot), with per-issue / per-row detail ·
@@ -803,7 +805,10 @@ nobody owns yet) has no asset — but a value that is not a real asset id is a
 `GET /api/panel-source?asset=<id>&windowDays=<n>` and
 `GET /api/panel-object?key=<objectKey>` exist so the standing panel refresh
 (`scripts/signal-panels-refresh.mjs`, [doc 20](../../docs/20-signal-panels.md))
-never has to open the central store itself.
+never has to open the central store itself. An archived asset's panel source
+answers `409 asset_archived`: the refresh prints that the asset is archived,
+writes and publishes nothing for it, and does not count it as a failure.
+`/api/signal-archives` still lists an archived asset's archives.
 
 ```jsonc
 { "asset": "example.com", "from": "2026-06-29", "windowDays": 35,

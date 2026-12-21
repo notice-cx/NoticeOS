@@ -5,7 +5,7 @@
 // envelope (a 422 with issues is only returned to an authenticated caller).
 
 import { authenticateAsset } from '../auth.js';
-import { ingestPulseEnvelope } from '../db.js';
+import { AssetArchivedError, ingestPulseEnvelope } from '../db.js';
 import { json, zodIssues } from '../responses.js';
 
 export async function handlePulse(request: Request, env: IngestEnv): Promise<Response> {
@@ -26,7 +26,15 @@ export async function handlePulse(request: Request, env: IngestEnv): Promise<Res
     return json({ error: 'unauthorized' }, 401);
   }
 
-  const outcome = await ingestPulseEnvelope(env, body);
+  let outcome: Awaited<ReturnType<typeof ingestPulseEnvelope>>;
+  try {
+    outcome = await ingestPulseEnvelope(env, body);
+  } catch (error) {
+    // An archived site's report stores nothing. Restoring the site accepts
+    // its reports again.
+    if (error instanceof AssetArchivedError) return json({ error: 'asset_archived' }, 409);
+    throw error;
+  }
   if (!outcome.ok) {
     return json({ error: 'unprocessable_entity', issues: zodIssues(outcome.error) }, 422);
   }

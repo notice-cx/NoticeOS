@@ -320,6 +320,18 @@ export async function asOwner(sql: string, { other = false }: { other?: boolean 
   if (!ran.ok) throw new Error(`the owner could not run ${sql}: ${ran.status} ${await ran.text()}`);
 }
 
+/** Archive a stored site for one test: its status is `retired` until the
+ * returned restore runs. `reset()` leaves the assets table alone, so the test
+ * must call it (`onTestFinished(await archiveAsset(...))`). */
+export async function archiveAsset(asset: string): Promise<() => Promise<void>> {
+  if (!/^[a-z0-9.-]+$/u.test(asset)) throw new TypeError(`not an asset id: ${asset}`);
+  const [row] = await pgRows<{ status: string }>('SELECT status FROM noticeos.assets WHERE asset_id = $1', [asset]);
+  if (!row) throw new Error(`the store holds no asset ${asset}`);
+  if (!/^[a-z-]+$/u.test(row.status)) throw new TypeError(`not a status: ${row.status}`);
+  await asOwner(`UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = '${asset}'`);
+  return () => asOwner(`UPDATE noticeos.assets SET status = '${row.status}' WHERE asset_id = '${asset}'`);
+}
+
 /** Empty these tables of the noticeos schema, as the owner: those holding a
  * row, with each of them whose foreign key references one, since Postgres
  * truncates a table only with every table that references it (a Mediavine run

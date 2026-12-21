@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { dataForSeoReportsFor } from '@noticeos/contract';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   SERP_PANEL_LANDING_WINDOW_DAYS,
   serpPanelLandingCutoff,
@@ -10,7 +10,7 @@ import { handleSerpPanelLandings } from '../src/routes/serp-panel-landings.js';
 // never the checkout's own config/.
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { OPERATOR_TOKEN } from './fixtures.js';
-import { call, reset, storeArchiveRun } from './helpers.js';
+import { archiveAsset, call, reset, storeArchiveRun } from './helpers.js';
 
 beforeEach(reset);
 
@@ -207,6 +207,15 @@ describe('GET /api/serp-panel-landings — what landed', () => {
       ['meadow.example', LAST_WEEK],
       ['northwind.example', THIS_WEEK],
     ]);
+  });
+
+  // No landing, so the panel review filer files no review task for it.
+  it('lands nothing for an archived site and still lands the active one beside it', async () => {
+    await seedCollection('northwind.example', THIS_WEEK);
+    await seedCollection('meadow.example', LAST_WEEK);
+    onTestFinished(await archiveAsset('northwind.example'));
+    const body = await get();
+    expect(body.landings.map((l) => [l.asset, l.panelDate])).toEqual([['meadow.example', LAST_WEEK]]);
   });
 
   // A same-day re-fetch whose bytes matched writes `unchanged`. The archive

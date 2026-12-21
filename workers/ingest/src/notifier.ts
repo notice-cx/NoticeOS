@@ -12,6 +12,7 @@ import { REVENUE_NOTIFICATIONS_ENABLED, revenueOn, type RevenueNotification } fr
 import { loadDiscordRevenueForecast, type DiscordRevenueForecast } from './discord-revenue-forecast.js';
 import { destinationFor, webhookRouting } from '@noticeos/contract';
 import { postWebhook, webhookAnswer, type WebhookMessage } from './notification-webhook.js';
+import { archivedAssetSql } from './asset-registry.js';
 
 const NOTIFICATION_PROVIDER = 'discord';
 const POST_TIMEOUT_MS = 10_000;
@@ -35,14 +36,17 @@ export interface NotifierOptions {
 
 // The same eligibility predicate cancels stale intent and chooses what to send.
 // A later successful call closes a connection episode even if it failed again.
+// An archived site raises no notice: its open alerts stay recorded, unsent.
 const ELIGIBLE = `(q.notification_type = 'open-error' AND EXISTS (
   SELECT 1 FROM noticeos.current_flags f WHERE f.flag_number::text = q.source_ref
     AND f.severity = 'error' AND f.disposition IS NULL AND f.resolved_at IS NULL
+    AND NOT ${archivedAssetSql('f.asset_id')}
 )) OR (q.notification_type = 'source-failing' AND EXISTS (
   SELECT 1 FROM noticeos.integration_connections c WHERE c.connection_id = q.connection_id
     AND c.provider = q.source_ref AND c.provider <> 'discord' AND c.last_error IS NOT NULL
     AND (c.last_ok_at IS NULL OR c.last_ok_at < q.occurred_at)
-)) OR (q.notification_type = '${DAILY_REVENUE}' AND ${REVENUE_NOTIFICATIONS_ENABLED})`;
+)) OR (q.notification_type = '${DAILY_REVENUE}' AND ${REVENUE_NOTIFICATIONS_ENABLED}
+  AND NOT ${archivedAssetSql('q.source_ref')})`;
 
 const NOTIFICATION_EVENTS = `channel = '${NOTIFICATION_CHANNEL}'
   AND notification_type IN ('open-error', 'source-failing', '${DAILY_REVENUE}')`;

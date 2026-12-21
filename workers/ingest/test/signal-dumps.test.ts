@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { archiveCollectedDump, runSignalDumps } from '../src/signal-dumps.js';
-import { ARCHIVE_RUNS, pgAll, pgCount, pgFirst, reset } from './helpers.js';
+import { ARCHIVE_RUNS, archiveAsset, pgAll, pgCount, pgFirst, reset } from './helpers.js';
 import {
   NOW,
   TOKEN_URL,
@@ -9,6 +9,7 @@ import {
   BING_WEEKLY_ATTEMPTS,
   GOOGLE_PROPERTIES,
   EXPECTED_ATTEMPTS,
+  onlySignalSource,
   providerDumpFetch,
 } from './signal-dumps-fixture';
 
@@ -161,6 +162,20 @@ describe('analysis-grade signal dumps', () => {
    * dates would cost the panel dir its dates, because a shared object's envelope
    * names the first date and the flattener reads every row's `report_date` out
    * of that envelope. */
+  it('archives no report of an archived site and still archives the active one beside it', async () => {
+    onTestFinished(await archiveAsset('northwind.example'));
+    const { fetchImpl, calls } = providerDumpFetch();
+    const result = await runSignalDumps(env, {
+      nowMs: NOW, fetchImpl, revisionDays: 1, laneRegister: onlySignalSource('ga4'),
+    });
+
+    expect(result.failed).toBe(0);
+    expect(new Set(result.outcomes.map((outcome) => outcome.asset))).toEqual(new Set(['meadow.example']));
+    expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS} WHERE asset = 'northwind.example'`)).toBe(0);
+    expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS} WHERE asset = 'meadow.example'`)).toBeGreaterThan(0);
+    expect(calls.some((call) => call.url.includes('654321'))).toBe(false);
+  });
+
   it('gives each report date its own object even when the provider bytes repeat', async () => {
     const { fetchImpl } = providerDumpFetch();
     await runSignalDumps(env, { nowMs: NOW, fetchImpl, revisionDays: 1 });

@@ -167,10 +167,16 @@ test('approved sites, revenue notices and alerts run once in their own workspace
         WHERE workspace_id=:'ws'::uuid AND document_key='constants';
       UPDATE noticeos.assets SET status='retired' WHERE workspace_id=:'ws'::uuid AND NOT is_os;
       INSERT INTO noticeos.notification_events(workspace_id,notification_type,source_kind,source_ref,occurrence,payload,occurred_at,next_attempt_at)
-      SELECT workspace_id,notification_type,source_kind,source_ref,'2026-11-18',payload,now(),now() FROM noticeos.notification_events
-        WHERE state='sent' AND workspace_id=:'ws'::uuid AND notification_type='daily-mediavine-revenue';`, { vars: { ws: east.workspaceId } });
+      SELECT workspace_id,notification_type,source_kind,refs.ref,'2026-11-18',payload,now(),now() FROM noticeos.notification_events
+        CROSS JOIN (VALUES (:'asset'), ('fixture-system')) AS refs(ref)
+        WHERE state='sent' AND workspace_id=:'ws'::uuid AND notification_type='daily-mediavine-revenue';`,
+      { vars: { ws: east.workspaceId, asset } });
     clock += 60000; await launch();
-    assert.equal(messages.length, 2, 'the pending workspace notification is delivered after its last site retires');
+    // The archived site's notice is cancelled; the workspace still sends the System's notice.
+    assert.equal(messages.length, 2, 'the workspace notification is delivered after its last site is archived');
+    assert.deepEqual(db.cluster.sql(`SELECT source_ref,state FROM noticeos.notification_events
+      WHERE workspace_id='${east.workspaceId}'::uuid AND occurrence='2026-11-18' ORDER BY source_ref`),
+      [{ source_ref: asset, state: 'cancelled' }, { source_ref: 'fixture-system', state: 'sent' }]);
     assert.deepEqual(probes, first);
     await app.close(); app = undefined;
     db.cluster.run(`DELETE FROM noticeos.connection_secrets WHERE workspace_id=:'ws'::uuid AND connection_id IN

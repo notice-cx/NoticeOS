@@ -22,6 +22,7 @@ import {
 import type { Transaction, WorkspaceStore } from '@noticeos/postgres';
 import { readPanelManifest, readPanelObject } from './panel-source.js';
 import { appendReadings, markChecked, markClosed, readOpenWindows } from './watch-window-store.js';
+import { withoutArchived } from './asset-registry.js';
 import { asRecord, shiftUtcDay, utcDay, utcDayStartMs } from './shared.js';
 
 export const WATCH_REF_KINDS = ['annotation', 'decision', 'manual'] as const;
@@ -682,7 +683,8 @@ export async function runWatchWindows(
   const now = new Date(nowMs).toISOString();
   const today = utcDay(nowMs);
 
-  const open = await env.STORE.read((tx) => readOpenWindows(tx));
+  // An archived site's windows stay open and unread: no readings, no flag.
+  const open = await withoutArchived(env.STORE, await env.STORE.read((tx) => readOpenWindows(tx)), (window) => window.asset);
 
   const result: WatchWindowEvaluation = {
     scanned: open.length,

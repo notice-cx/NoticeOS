@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   PANEL_SOURCE_DEFAULT_WINDOW_DAYS,
   PANEL_SOURCE_MAX_WINDOW_DAYS,
@@ -7,7 +7,7 @@ import {
   panelSourceWindowDays,
 } from '../src/panel-source.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
-import { call, reset, storeArchiveRun, storeSignalRun } from './helpers.js';
+import { archiveAsset, call, reset, storeArchiveRun, storeSignalRun } from './helpers.js';
 
 beforeEach(reset);
 
@@ -166,6 +166,19 @@ describe('GET /api/panel-source — auth and arguments', () => {
     expect(panelSourceWindowDays('0')).toBe(PANEL_SOURCE_DEFAULT_WINDOW_DAYS);
     expect(panelSourceWindowDays('7')).toBe(7);
     expect(panelSourceWindowDays('99999')).toBe(PANEL_SOURCE_MAX_WINDOW_DAYS);
+  });
+
+  // The panel refresh reads this; an archived site's panel and recommendations
+  // are not republished. Its archives stay listed for a hand download.
+  it('refuses an archived site (409) and still answers for the active one beside it', async () => {
+    onTestFinished(await archiveAsset('meadow.example'));
+    const refused = await call(sourceRequest('?asset=meadow.example', OPERATOR_TOKEN));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'asset_archived', asset: 'meadow.example' });
+    expect((await source('?asset=northwind.example')).asset).toBe('northwind.example');
+    const archives = await call(new Request('https://ingest.local/api/signal-archives?asset=meadow.example',
+      { headers: { authorization: `Bearer ${OPERATOR_TOKEN}` } }));
+    expect(archives.status).toBe(200);
   });
 
   it('reports the window it actually used', async () => {

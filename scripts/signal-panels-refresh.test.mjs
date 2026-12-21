@@ -581,6 +581,38 @@ test('refreshPanels: keeps going past an asset that failed', async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+// An archived site's panel and recommendations are not republished, and the
+// pass does not count it as failed.
+test('refreshPanels: skips an archived site and refreshes the active one beside it', async () => {
+  const { dir, options } = await scratch();
+  const asked = [];
+  const get = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/api/panel-source') {
+      const asset = parsed.searchParams.get('asset');
+      asked.push(asset);
+      if (asset === 'northwind.example') {
+        return { ok: false, status: 409, json: async () => ({ error: 'asset_archived', asset }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ asset, from: '2026-06-29', manifest: [], trend: [] }) };
+    }
+    return { ok: false, status: 404 };
+  };
+  const analyzed = [];
+  const { results, failures, archived } = await refreshPanels(
+    { ...options, asset: null, all: false, windowDays: null },
+    { fetchImpl: savedRoster(JSON.parse(ROSTER)), token: 'op', get,
+      analyze: async ({ asset }) => { analyzed.push(asset); }, now: () => '2026-08-03T13:10:00.000Z' },
+  );
+  assert.deepEqual(asked.sort(), ['ferns.example', 'northwind.example']);
+  assert.deepEqual(archived, ['northwind.example']);
+  assert.deepEqual(failures, []);
+  assert.deepEqual(results.map((entry) => entry.asset), ['ferns.example']);
+  assert.deepEqual(analyzed, ['ferns.example']);
+  await assert.rejects(fs.access(path.join(options.downloadsRoot, 'northwind.example')));
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 function savedRoster(body) {
   return async (url, init) => {
     assert.equal(new URL(url).pathname, '/api/config-documents');
@@ -681,7 +713,7 @@ test('refreshPanels: an explicitly empty or disabled roster never revives file d
       token: 'op', fetchImpl: savedRoster({ assets }),
       get: () => assert.fail('disabled assets must not be refreshed'),
     });
-    assert.deepEqual(result, { results: [], failures: [] });
+    assert.deepEqual(result, { results: [], failures: [], archived: [] });
   }
 });
 

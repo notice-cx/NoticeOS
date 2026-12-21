@@ -6,6 +6,7 @@
 // Operator-authed and read-only: the Worker owns the store, the local runner's
 // scripts own the filesystem, and these three routes are the seam.
 
+import { assetArchived } from '../asset-registry.js';
 import { authenticateOperator } from '../auth.js';
 import { json } from '../responses.js';
 import {
@@ -31,6 +32,12 @@ export async function handlePanelSource(
   const asset = (url.searchParams.get('asset') ?? '').trim();
   if (asset === '' || !ASSET_ID_RE.test(asset)) {
     return json({ error: 'asset_required' }, 400);
+  }
+  // The refresh republishes an archived site's panel and recommendations
+  // from this answer, so an archived site has none. Its published panel and
+  // archives stay readable.
+  if (await assetArchived(env.STORE, asset)) {
+    return json({ error: 'asset_archived', asset }, 409);
   }
   const windowDays = panelSourceWindowDays(url.searchParams.get('windowDays'));
   return json(await readPanelSource(env, asset, windowDays, nowMs), 200);

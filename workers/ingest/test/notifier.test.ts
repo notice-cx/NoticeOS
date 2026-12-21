@@ -16,7 +16,7 @@
 
 import { env } from 'cloudflare:test';
 import { SYSTEM_NAME } from '@noticeos/contract';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { composeMessage, runNotifier } from '../src/notifier.js';
 import { recordManualRun, writeJobRuns } from '../src/job-runs.js';
 import { checkBackupAlert } from '../src/backup-alerts.js';
@@ -28,7 +28,7 @@ import { putCredential } from '../src/credentials.js';
 import { runScheduledCron } from '../src/dispatch.js';
 import { applyConfigOps, forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import constantsJson from './fixture-config/constants.json';
-import { asOwner, credentialVerdict, emptyTables, forgetCredentials, insertFlag as storeFlag, insertPulse, pgRows, refuseHealthStates, reset, setConnection, storeSignalRun } from './helpers.js';
+import { archiveAsset, asOwner, credentialVerdict, emptyTables, forgetCredentials, insertFlag as storeFlag, insertPulse, pgRows, refuseHealthStates, reset, setConnection, storeSignalRun } from './helpers.js';
 import { changeSites, storeSites } from './sites';
 import { operatorRevenueClock } from '../../../apps/tower/shared/daily-revenue.js';
 import { REVENUE_HISTORY_DAYS } from '../../../apps/tower/shared/revenue-projection.js';
@@ -473,6 +473,22 @@ describe('first daily revenue notifications', () => {
     }]);
   });
 
+  it('sends no daily figure for a site archived after it was queued, and still sends the active one beside it', async () => {
+    await connectDiscord();
+    await enable();
+    await revenue('meadow.example', '2026-09-08', [6]);
+    await revenue('northwind.example', '2026-09-08', [4]);
+    onTestFinished(await archiveAsset('northwind.example'));
+
+    const discord = discordFetch();
+    expect(await runNotifier(env, { nowMs: collected, fetchImpl: discord.fetchImpl })).toMatchObject({ sent: 1 });
+    expect(discord.posts).toHaveLength(1);
+    expect(discord.posts[0]?.embeds?.map((embed) => embed.title)).toEqual(['Meadow Board']);
+    expect(await notified()).toEqual([{ subject: 'asset', ref: 'meadow.example', condition: 'daily-mediavine-revenue' }]);
+    expect(await pgRows(`SELECT state FROM noticeos.notification_events WHERE source_ref = 'northwind.example'`))
+      .toEqual([{ state: 'cancelled' }]);
+  });
+
   it('delivers all new dates from one Mediavine report in one Discord message', async () => {
     await connectDiscord();
     await enable();
@@ -512,6 +528,23 @@ describe('what the OS interrupts the operator about', () => {
     });
     expect(again).toMatchObject({ fresh: 0, sent: 0, skipped: 'nothing-to-say' });
     expect(discord.posts).toHaveLength(1);
+  });
+
+  // The Archive confirmation says alerts stop. The open alert stays recorded.
+  it('sends no alert for an archived site and still sends the active one beside it', async () => {
+    await connectDiscord();
+    onTestFinished(await archiveAsset('northwind.example'));
+    const archived = await insertFlag({ asset: 'northwind.example', message: 'archived site went quiet' });
+    const active = await insertFlag({ message: 'active site went quiet' });
+    const discord = discordFetch();
+
+    expect(await runNotifier(env, { nowMs: NOW, fetchImpl: discord.fetchImpl, recover: true })).toMatchObject({ sent: 1 });
+    expect(discord.posts).toHaveLength(1);
+    expect(discord.posts[0]!.content).toContain('active site went quiet');
+    expect(discord.posts[0]!.content).not.toContain('archived site went quiet');
+    expect(await notified()).toEqual([{ subject: 'alert', ref: String(active), condition: 'open-error' }]);
+    expect(await pgRows('SELECT resolved_at FROM noticeos.flags WHERE flag_number = $1', [archived]))
+      .toEqual([{ resolved_at: null }]);
   });
 
   // An alert a same-day report retry replaced stays in the store and is

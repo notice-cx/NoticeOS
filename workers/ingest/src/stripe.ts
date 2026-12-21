@@ -14,6 +14,7 @@ import { readStripeProductMapping, STRIPE_ACCOUNT_ID, STRIPE_REVENUE_LANE, strip
 import { credentialConnected, recordCredentialOutcome, resolveCredential } from './credentials.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 import { LANE_REGISTER, type LaneRegister } from './lane-mapping.js';
+import { withoutArchived } from './asset-registry.js';
 
 /** The credential field, and its legacy env binding name. */
 export const STRIPE_KEY_FIELD = 'STRIPE_API_KEY';
@@ -690,6 +691,12 @@ export async function runStripeRevenue(env: IngestEnv, options: StripeOptions = 
   }
   if (resolved.source === 'demo' || (!mapping && targets.length === 0)) {
     return { outcome: 'skipped', detail: 'No assets are assigned to Stripe.', connected: true, outcomes: [] };
+  }
+  // An archived site's account is not read. The shared-account check below
+  // still counts it, so its sales are never credited to another site; the
+  // product path leaves archived sites out in its own query.
+  if (!mapping && (await withoutArchived(env.STORE, targets, (target) => target.asset)).length === 0) {
+    return { outcome: 'skipped', detail: 'The site assigned to Stripe is archived.', connected: true, outcomes: [] };
   }
   const [clock] = await env.STORE.read((tx) => tx.query<SourceClock & { paymentTimes: boolean }>(
     `SELECT time_zone AS "timeZone", ready_after_minute AS "readyAfterMinute",
