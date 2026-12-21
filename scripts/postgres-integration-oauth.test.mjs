@@ -15,6 +15,7 @@ import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
+import { fixturePools } from './test/postgres-pool-retirement.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 
@@ -53,11 +54,11 @@ test('custody has only fixed actions and rejects malformed original proof before
 test('transaction custody uses maintained cookies, fresh authority and committed single use', { timeout: 60000 }, async t => {
   const tools = findPostgres();
   const fixture = mkdtempSync(path.join(os.tmpdir(), 'noticeos-google-custody-'));
-  const opened = new Set(); let owner, admin;
+  const opened = new Set(), pools = fixturePools(); let owner, admin;
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(fixture, 'pg'), tools)); if (!owner) return;
     applyMigrations(owner);
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 });
+    admin = pools.watch(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 }), 'fixture-admin');
     const password = randomBytes(32).toString('base64url');
     await admin.query('ALTER ROLE noticeos_identity LOGIN');
     await admin.query(`ALTER ROLE noticeos_identity PASSWORD '${password}'`);
@@ -312,8 +313,9 @@ test('transaction custody uses maintained cookies, fresh authority and committed
     });
   } finally {
     const cleanup = await Promise.allSettled([...opened].map(value => value.close()));
-    await admin?.end(); owner?.close();
+    cleanup.push(...await pools.retire()); owner?.close();
     assert.equal(existsSync(path.join(fixture, 'pg/data/postmaster.pid')), false);
+    assert.deepEqual(pools.errors, []);
     for (const result of cleanup) if (result.status === 'rejected') throw result.reason;
     rmSync(fixture, { recursive: true, force: true }); assert.equal(existsSync(fixture), false);
   }
