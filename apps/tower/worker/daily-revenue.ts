@@ -240,27 +240,27 @@ export async function loadDailyRevenue(store: WorkspaceStore, asset: string, opt
 }
 
 /** Each site's name and the stretches it was archived, on the operator's
- * clock. Revenue it recorded on any day still counts. */
+ * clock. Revenue it recorded on any day still counts. One statement reads
+ * the status and the moves, so both come from the same snapshot. */
 async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
   const into = `${LIFECYCLE_REF_PREFIX}%>retired`;
   const out = `${LIFECYCLE_REF_PREFIX}retired>%`;
-  const { sites, moves } = await store.read(async (tx) => ({
-    sites: await tx.query<{ asset: string; displayName: string; isOs: boolean; archived: boolean; changedOn: string }>(
-      `SELECT asset_id AS asset, display_name AS "displayName", is_os AS "isOs", status = 'retired' AS archived,
-              (updated_at AT TIME ZONE $1)::date::text AS "changedOn"
-         FROM noticeos.assets`, [operatorTimeZone]),
-    // Moves into or out of archived; one between two archived states is neither.
-    moves: await tx.query<{ asset: string; on: string; into: boolean }>(
-      `SELECT n.asset_id AS asset, (n.at AT TIME ZONE $1)::date::text AS "on", n.ref LIKE $3 AS "into"
-         FROM noticeos.annotations n
-         JOIN noticeos.assets a ON a.workspace_id = n.workspace_id AND a.asset_id = n.asset_id
-        WHERE n.kind = $2 AND (n.ref LIKE $3) <> (n.ref LIKE $4)
-        ORDER BY n.at, n.ref COLLATE "C"`,
-      [operatorTimeZone, LIFECYCLE_ANNOTATION_KIND, into, out]),
+  const sites = await store.read((tx) => tx.query<{ asset: string; displayName: string; isOs: boolean; archived: boolean; changedOn: string; moves: string | null }>(
+    // Moves into or out of archived; one between two archived states is
+    // neither. Moves at the same instant keep the order they were recorded.
+    `SELECT a.asset_id AS asset, a.display_name AS "displayName", a.is_os AS "isOs", a.status = 'retired' AS archived,
+            (a.updated_at AT TIME ZONE $1)::date::text AS "changedOn",
+            (SELECT json_agg(json_build_object('on', (n.at AT TIME ZONE $1)::date::text, 'into', n.ref LIKE $3)
+                             ORDER BY n.at, n.annotation_number)::text
+               FROM noticeos.annotations n
+              WHERE n.workspace_id = a.workspace_id AND n.asset_id = a.asset_id
+                AND n.kind = $2 AND (n.ref LIKE $3) <> (n.ref LIKE $4)) AS moves
+       FROM noticeos.assets a`,
+    [operatorTimeZone, LIFECYCLE_ANNOTATION_KIND, into, out]));
+  return sites.map(({ moves, ...site }) => ({
+    ...site,
+    stretches: archivedStretches(moves === null ? [] : JSON.parse(moves) as { on: string; into: boolean }[], site.archived ? site.changedOn : null),
   }));
-  const movesOf = new Map<string, { on: string; into: boolean }[]>();
-  for (const move of moves) movesOf.set(move.asset, [...(movesOf.get(move.asset) ?? []), move]);
-  return sites.map((site) => ({ ...site, stretches: archivedStretches(movesOf.get(site.asset) ?? [], site.archived ? site.changedOn : null) }));
 }
 
 /** The stretches between each move into archived and the restore after it.

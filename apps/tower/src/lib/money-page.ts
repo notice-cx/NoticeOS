@@ -5,7 +5,7 @@
 // recorded", never $0.
 import { minorToMajorUnits, moneyCurrency } from "@noticeos/contract/money";
 import type { BarStripContributor, BarStripPoint } from "@/components/viz/BarStrip";
-import { portfolioPartialDates, type PortfolioDailyRevenue } from "@shared/daily-revenue";
+import { portfolioPartialDates, sourceCoverage, type PortfolioDailyRevenue } from "@shared/daily-revenue";
 import type { FinancialMonth, FinancialProperty, FinancialsPayload } from "@shared/financials";
 import type { RevenueProjection } from "@shared/revenue-projection";
 import type { SeriesPointOrGap } from "@shared/surface";
@@ -80,11 +80,8 @@ export function monthDays(history: PortfolioDailyRevenue, currency = "USD"): Mon
     : [...amounts].map(([t, v]) => ({ t, v }));
   const complete = days.filter((day) => day.v !== null && !partial.includes(day.t)).map((day) => day.v!);
   const short = history.sources.flatMap((source) => {
-    const owed = history.coverage.filter((day) => day.date >= source.since && !day.pendingAssets?.includes(source.asset));
-    const reported = owed.filter((day) => !day.missingAssets.includes(source.asset)).length;
-    return owed.length > 0 && reported < owed.length
-      ? [{ asset: source.asset, name: source.displayName, reported, owed: owed.length }]
-      : [];
+    const { owed, reported } = sourceCoverage(history, source);
+    return owed > 0 && reported < owed ? [{ asset: source.asset, name: source.displayName, reported, owed }] : [];
   });
   return {
     days,

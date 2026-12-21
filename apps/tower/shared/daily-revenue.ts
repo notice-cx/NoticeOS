@@ -119,6 +119,15 @@ export interface PortfolioDailyRevenue extends DailyRevenueHistory {
   coverage: { date: string; reported: number; missingAssets: string[]; pendingAssets?: string[] }[];
 }
 
+/** The window's days a source owed, from its first report on, outside the
+ * stretches it was archived and the days it is still waiting on, with how
+ * many of them it reported. */
+export function sourceCoverage(history: PortfolioDailyRevenue, source: PortfolioDailyRevenue['sources'][number]): { owed: number; reported: number } {
+  const owed = history.coverage.filter((day) => day.date >= source.since
+    && !archivedOn(source.archived, day.date) && !day.pendingAssets?.includes(source.asset));
+  return { owed: owed.length, reported: owed.filter((day) => !day.missingAssets.includes(source.asset)).length };
+}
+
 /** A subtotal can be shown while some of the day's reports are outstanding. */
 export function portfolioPartialDates(history: PortfolioDailyRevenue): string[] {
   const observed = new Set(history.days.map(day => day.date));

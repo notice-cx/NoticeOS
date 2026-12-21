@@ -4,7 +4,7 @@ import { moneyCurrency } from "@noticeos/contract/money";
 import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { archivedOn, portfolioPartialDates, revenueWindowDays, type PortfolioDailyRevenue } from "@shared/daily-revenue";
+import { portfolioPartialDates, revenueWindowDays, sourceCoverage, type PortfolioDailyRevenue } from "@shared/daily-revenue";
 import {
   PERIOD_PATTERN,
   type DomainOrder,
@@ -457,14 +457,7 @@ function SourceCoverage({ history }: { history: PortfolioDailyRevenue }) {
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" data-source-coverage>
       {history.sources.map((source) => {
-        // Its days are the ones since it first reported, outside the
-        // stretches it was archived.
-        const owed = history.coverage.filter((day) => day.date >= source.since
-          && !archivedOn(source.archived, day.date) && !day.pendingAssets?.includes(source.asset));
-        const days = owed.length;
-        const reported = owed.filter(
-          (day) => !day.missingAssets.includes(source.asset),
-        ).length;
+        const { owed: days, reported } = sourceCoverage(history, source);
         const short = days > 0 && reported < days;
         return (
           <li key={source.asset} data-source-coverage-asset={source.asset}>

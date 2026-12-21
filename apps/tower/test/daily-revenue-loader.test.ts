@@ -218,6 +218,11 @@ describe('saved daily earnings', () => {
       expect(september.coverage.find(day => day.date === '2026-09-09')).toEqual({ date: '2026-09-09', reported: 2, missingAssets: [] });
       expect(september.coverage.find(day => day.date === '2026-09-14')).toEqual({ date: '2026-09-14', reported: 2, missingAssets: [] });
       expect(portfolioDailyRevenue(september)).toBe(true);
+      // Money counts Meadow's days without the four it was archived.
+      expect(monthDays(september).short).toEqual([
+        { asset: 'meadow.example', name: 'Meadow Board', reported: 16, owed: 17 },
+        { asset: 'northwind.example', name: 'Northwind', reported: 20, owed: 21 },
+      ]);
       // A month the stretch does not meet lists no stretch.
       const october = await loadPortfolioDailyRevenue(store, '2026-10', new Date('2026-10-05T12:00:00Z'), 'UTC');
       expect(october.sources.find(source => source.asset === 'meadow.example')?.archived).toBeUndefined();
