@@ -39,7 +39,7 @@ function realtimeFetch(status = 200, quota: QuotaFixture = {}, _unused = {}, min
 beforeEach(reset);
 
 describe('scheduled GA4 realtime collection', () => {
-  it('keeps existing minute history readable while hosted collection and manual refresh add no rows', async () => {
+  it('adds no rows from hosted collection or a manual refresh', async () => {
     await putCredential(env, { provider: 'google', fields: { GOOGLE_SIGNAL_ACCOUNTS: env.GOOGLE_SIGNAL_ACCOUNTS! } });
     const legacy = realtimeFetch();
     const options = { fetchImpl: legacy.fetchImpl, nowMs: NOW, tokenCache: null };
@@ -59,7 +59,6 @@ describe('scheduled GA4 realtime collection', () => {
     expect(await refreshGa4Comparisons(hosted, later)).toEqual([]);
     expect(customer.calls).toEqual([]);
     expect(await stored()).toEqual([2, 2]);
-    expect((await readGa4Realtime(hosted, NOW)).assets[0]).toMatchObject({ status: 'success', activeUsers5m: 7 });
   });
 
   it('keeps reading both live reports in successive clock minutes during Core quota backoff', async () => {
@@ -321,6 +320,131 @@ describe('scheduled GA4 realtime collection', () => {
     expect((await runGa4Realtime(target, { nowMs: NOW, fetchImpl: fixture.fetchImpl })).assets).toEqual([]);
     expect(fixture.calls).toHaveLength(0);
     await expect(runGa4Realtime(env, { nowMs: NOW, fetchImpl: fixture.fetchImpl, rawConfig: '{' })).rejects.toThrow();
+  });
+});
+
+// A customer server keeps no realtime history: the Wall's read asks Google,
+// and one cached reading per workspace and property answers every Wall for
+// two minutes.
+describe('live counts on a customer server', () => {
+  const hosted = (target: IngestEnv = env) => ({ ...target, NOTICEOS_WORKSPACE_PROFILE: 'hosted' });
+  const live = (calls: Array<{ url: string }>) => calls.filter(call => call.url.endsWith(':runRealtimeReport')).length;
+  const connectGoogle = async (target: IngestEnv) => expect((await putCredential(target, {
+    provider: 'google', fields: { GOOGLE_SIGNAL_ACCOUNTS: env.GOOGLE_SIGNAL_ACCOUNTS! } })).ok).toBe(true);
+  async function options(fetchImpl: typeof fetch) {
+    return { fetchImpl, tokenCache: new Map(), responseCache: await caches.open(crypto.randomUUID()) };
+  }
+
+  it('asks Google when the Wall reads, answers from the cache for two minutes and stores nothing', async () => {
+    // A history collected at home before the move is not what Cloud shows.
+    await runGa4Realtime(env, { nowMs: NOW - 3_600_000, fetchImpl: realtimeFetch().fetchImpl, tokenCache: null });
+    const stored = async () => [
+      await storedCount('SELECT count(*)::int AS n FROM noticeos.realtime_traffic_readings'),
+      await storedCount('SELECT count(*)::int AS n FROM noticeos.traffic_comparison_reports'),
+      (await storedHealthEvents()).length,
+    ];
+    const before = await stored();
+    expect(before[0]).toBe(2);
+    await connectGoogle(env);
+    const fixture = realtimeFetch();
+    const reads = await options(fixture.fetchImpl);
+
+    const first = await readGa4Realtime(hosted(), NOW, reads);
+    expect(first.assets.map(asset => asset.asset)).toEqual(['meadow.example', 'northwind.example']);
+    expect(first.assets[0]).toMatchObject({ status: 'success', activeUsers5m: 7, activeUsers30m: 26, hourlyActiveUsers: null,
+      observedAt: new Date(NOW).toISOString(), nextAttemptAt: new Date(NOW + 120_000).toISOString() });
+    expect(first.assets[0]).not.toHaveProperty('realtimeDay');
+    expect(live(fixture.calls)).toBe(4);
+
+    const later = await readGa4Realtime(hosted(), NOW + 90_000, reads);
+    expect(live(fixture.calls)).toBe(4);
+    const reading = later.assets[0];
+    if (reading?.status !== 'success') throw new Error('expected the cached reading');
+    expect(reading.observedAt).toBe(new Date(NOW).toISOString());
+    // The minute since the read is one Google did not report: unknown, never zero.
+    expect(reading.activeUsersByMinute?.at(-1)).toBeNull();
+    expect(reading.activeUsersByMinute?.slice(-6, -1)).toEqual([2, 0, 0, 5, 3]);
+
+    const refreshed = await readGa4Realtime(hosted(), NOW + 120_000, reads);
+    expect(live(fixture.calls)).toBe(8);
+    expect(refreshed.assets[0]).toMatchObject({ status: 'success', observedAt: new Date(NOW + 120_000).toISOString() });
+    expect(await stored()).toEqual(before);
+  });
+
+  it('waits longer while the property says its realtime quota is scarce', async () => {
+    await connectGoogle(env);
+    const fixture = realtimeFetch(200, { realtime: { tokensPerHour: { consumed: 8, remaining: 1_500 } } });
+    const reads = await options(fixture.fetchImpl);
+    const first = await readGa4Realtime(hosted(), NOW, reads);
+    expect(first.assets[0]).toMatchObject({ status: 'success', nextAttemptAt: new Date(NOW + 15 * 60_000).toISOString() });
+    await readGa4Realtime(hosted(), NOW + 5 * 60_000, reads);
+    expect(live(fixture.calls)).toBe(4);
+    await readGa4Realtime(hosted(), NOW + 15 * 60_000, reads);
+    expect(live(fixture.calls)).toBe(8);
+  });
+
+  it('holds a refusal for every Wall instead of asking Google again on each read', async () => {
+    await connectGoogle(env);
+    const fixture = realtimeFetch(403);
+    const reads = await options(fixture.fetchImpl);
+    const first = await readGa4Realtime(hosted(), NOW, reads);
+    expect(first.assets.every(asset => asset.status === 'error' && asset.errorCode === 'ga4_realtime_http_403')).toBe(true);
+    await readGa4Realtime(hosted(), NOW + 30_000, reads);
+    expect(live(fixture.calls)).toBe(4);
+  });
+
+  it('asks Google nothing on a server whose host has not approved Google reads', async () => {
+    await connectGoogle(env);
+    const fixture = realtimeFetch();
+    const host = { connect: ['google'], collect: [], webhooks: [], reports: [], models: [] };
+    const result = await readGa4Realtime({ ...hosted(), NOTICEOS_CUSTOMER_CONNECTIONS: JSON.stringify(host) }, NOW, await options(fixture.fetchImpl));
+    expect(result.assets).toEqual([]);
+    expect(fixture.calls).toEqual([]);
+  });
+
+  it('keeps each workspace to its own Google connection, sites and readings', async () => {
+    const workspaceId = crypto.randomUUID();
+    await asOwner(`INSERT INTO noticeos.workspaces (workspace_id, slug, display_name)
+      VALUES ('${workspaceId}', 'live-fixture', 'Live fixture');
+      INSERT INTO noticeos.assets (workspace_id, asset_id, domain, display_name, status, list_position)
+      VALUES ('${workspaceId}', 'meadow.example', 'meadow.example', 'Meadow', 'live', 1);`);
+    const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
+    const other = { ...env, STORE: store };
+    const shared = { tokenCache: new Map(), responseCache: await caches.open(crypto.randomUUID()) };
+    function fixture(name: string, users: string) {
+      const original = realtimeFetch(200, {}, {}, { rows: [['00', users]] });
+      const authorized: string[] = [];
+      const fetchImpl: typeof fetch = async (input, init) => {
+        if (String(input) === TOKEN_URL) return Response.json({ access_token: `fixture-${name}`, expires_in: 3600 });
+        authorized.push(new Headers(init?.headers).get('authorization') ?? '');
+        return original.fetchImpl(input, init);
+      };
+      return { fetchImpl, authorized };
+    }
+    const minute = (payload: Awaited<ReturnType<typeof readGa4Realtime>>) =>
+      payload.assets.map(asset => asset.status === 'success' ? asset.activeUsersByMinute?.at(-1) : asset.errorCode);
+    try {
+      const a = fixture('a', '3');
+      const b = fixture('b', '9');
+      // Workspace B has a site but no Google connection of its own yet.
+      expect((await readGa4Realtime(hosted(other), NOW, { ...shared, fetchImpl: b.fetchImpl })).assets).toEqual([]);
+      await connectGoogle(env);
+      await connectGoogle(other);
+      expect(minute(await readGa4Realtime(hosted(), NOW, { ...shared, fetchImpl: a.fetchImpl }))).toEqual([3, 3]);
+      // Same property, same grant, same cache: B still gets its own read, and
+      // only for the one site it has.
+      expect(minute(await readGa4Realtime(hosted(other), NOW, { ...shared, fetchImpl: b.fetchImpl }))).toEqual([9]);
+      expect(minute(await readGa4Realtime(hosted(), NOW + 30_000, { ...shared, fetchImpl: b.fetchImpl }))).toEqual([3, 3]);
+      expect(a.authorized.length).toBe(4);
+      expect(a.authorized.every(value => value === 'Bearer fixture-a')).toBe(true);
+      expect(b.authorized.length).toBe(2);
+      expect(b.authorized.every(value => value === 'Bearer fixture-b')).toBe(true);
+    } finally {
+      await store.close();
+      forgetConfigCache();
+      await asOwner(['integration_leases', 'connection_secrets', 'integration_connections', 'assets', 'workspace_counters', 'workspaces'].map(table =>
+        `DELETE FROM noticeos.${table} WHERE workspace_id = '${workspaceId}';`).join('\n'));
+    }
   });
 });
 

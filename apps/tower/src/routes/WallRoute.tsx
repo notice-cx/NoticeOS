@@ -16,7 +16,7 @@ import { useDocumentTitle } from "@/lib/document-title";
 import { useBootSplashRelease } from "@/lib/boot-splash";
 import { TV_ITEM } from "@/components/nav-items";
 import { calendarReadState } from "@/lib/meetings";
-import { useBrowserRuntime } from "@/lib/browser-context";
+import { useBrowserRuntime, useLiveTrafficRead } from "@/lib/browser-context";
 import { wallWithAttentionStrip } from "@/lib/wall-attention-layout";
 
 /** The saved Wall composition, with one independent fallback for every viewer. */
@@ -39,6 +39,7 @@ export function WallRoute() {
   const reportGa4Today = useBrowserRuntime().owner.mode === 'hosted';
   const { data, isError, error, isFetching, refetch } = useWall();
   const realtime = useGa4Realtime();
+  const liveTraffic = useLiveTrafficRead();
   const upcoming = useCalendarUpcoming();
   // The same two reads Integrations derives every status from, so a site's
   // issue mark and the strip's state cannot disagree with it.
@@ -89,6 +90,7 @@ export function WallRoute() {
         ga4Realtime={realtime.data}
         ga4RealtimeError={realtime.isError}
         reportGa4Today={reportGa4Today}
+        liveTraffic={liveTraffic}
         lastGood={isError || data.portfolioSummary?.retained}
         connections={{ credentials, items, events, snapshot }}
       />

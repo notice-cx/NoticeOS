@@ -907,7 +907,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const selected = panelProof(workspace, index, evidence);
       return client.fetch(selected.url, selected.init);
     };
-    await t.test('stored realtime and cached calendar panels retain colliding provider identifiers in the selected workspace', async () => {
+    await t.test('live realtime and cached calendar panels retain colliding provider identifiers in the selected workspace', async () => {
       const calendarConnection = randomUUID();
       const realtimeHealthBefore = (await admin.query("SELECT count(*)::int AS count FROM noticeos.capability_targets WHERE capability='ga4-realtime'")).rows[0].count;
       for (const [workspace, slug, expected] of [[a, 'tenant-a', 7], [b, 'tenant-b', 14]]) {
@@ -918,12 +918,12 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         calendarFeeds.set(feed, slug);
         await admin.query("INSERT INTO noticeos.integration_connections(workspace_id,connection_id,provider,scope,created_at,updated_at,account) VALUES($1,$2,'calendar','shared',now(),now(),$3)", [workspace, calendarConnection, `${slug} calendar`]);
         assert.equal((await credentialWrite(workspace, 'calendar', 'putCredential', { fields: { CALENDAR_FEEDS: JSON.stringify({ Shared: feed, Elsewhere: unapproved }) } })).status, 204);
-        await admin.query(`INSERT INTO noticeos.realtime_traffic_readings
-          (workspace_id,asset_id,property_ref,observed_at,active_users_five_minutes,active_users_thirty_minutes,minutes)
-          VALUES($1,'example.test','12345',now(),$2,$2,$3::jsonb)`, [workspace, expected, JSON.stringify(Array(30).fill(expected))]);
         const before = providerCalls.length;
         const realtime = await panel(workspace, 0);
-        assert.equal(providerCalls.length, before, 'display reads use retained readings without provider requests');
+        assert.deepEqual(providerCalls.slice(before).filter(call => call.family === 'ga4-realtime').map(call => call.slug), [slug, slug],
+          'the Wall asks Google with its own workspace connection');
+        assert.equal((await admin.query('SELECT count(*)::int AS count FROM noticeos.realtime_traffic_readings WHERE workspace_id=$1', [workspace])).rows[0].count, 0,
+          'a live read stores no visitor history');
         assert.equal(realtime.status, 200, await realtime.clone().text());
         const value = await realtime.json();
         assert.equal(value.assets.length, 1); assert.equal(value.assets[0].asset, 'example.test');

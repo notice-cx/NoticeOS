@@ -10,7 +10,7 @@ interface Ga4StoredFailure extends ProviderReadFailure { rateLimit?: Ga4RateLimi
 
 /** Keep the established Google keys, cooldowns and one early cold-cache read.
  * The shared core stores completed data rather than cross-request promises. */
-export async function cachedGa4Read<T>(context: Ga4ReadCache | null, capability: string, nowMs: number, ttlMs: number, read: () => Promise<T>, refreshAt?: (startedAt: number) => number): Promise<{ value: T; observedAt: string }> {
+export async function cachedGa4Read<T>(context: Ga4ReadCache | null, capability: string, nowMs: number, ttlMs: number, read: () => Promise<T>, refreshAt?: (startedAt: number, value: T) => number): Promise<{ value: T; observedAt: string }> {
   if (!context) {
     const observedAt = new Date(nowMs).toISOString();
     return { value: await read(), observedAt };
