@@ -11,7 +11,8 @@
 //   pnpm os:update -- --apply <plan>  Apply a plan prepared earlier.
 //
 // When main carries migrations the database has not applied, the update stops
-// and names `pnpm os:migrate`.
+// and names `pnpm os:migrate`. Once the new app is healthy, the update tells
+// the installation's Ntasks that the merges it installed went live.
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import os from 'node:os';
@@ -36,6 +37,9 @@ const GIB = 1024 ** 3;
 const SCHEMA_PATH = /^db\/postgres\/(?:migrations\/[^/]+\.sql|roles\.sql|tables\.json)$/u;
 const ROLES_PATH = 'db/postgres/roles.sql';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** Where the merges an update installs were merged: the repository Ntasks matches their tasks in. */
+export const SOURCE_REPOSITORY = 'notice-cx/NoticeOS';
+const DELIVERY_SCHEMA = 'noticeos-stack-delivery/1';
 const HELP = 'Usage: pnpm os:update [-- --prepare] [-- --build] [-- --config ABSOLUTE_SELECTOR] [-- --baseline-commit COMMIT] [-- --image sha256:ID]\n       pnpm os:update -- --apply ABSOLUTE_PLAN\n       pnpm os:rollback [-- --prepare]\n       stack-deploy.mjs --build-only --docker-host unix:///absolute/socket --platform linux/arm64|linux/amd64 [--source-url https://github.com/OWNER/REPO]';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = value => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
@@ -382,8 +386,74 @@ async function describeFailedApp(run, selector, env, file) {
   } catch { return said; }
 }
 
-/** Revalidates the reviewed target, and recreates only noticeos with pinned images. */
-export async function applyDeployment(file, { run = runCommand, env = process.env, out = process.stdout, persist = atomic, healthWaitMs } = {}) {
+/**
+ * Revalidates the reviewed target, recreates only noticeos with pinned images
+ * and, after an update (not a rollback) succeeded, tells Ntasks what it
+ * installed. The report runs after the stack lock is released and outside
+ * recovery, so nothing it does can fail or roll back the update.
+ */
+export async function applyDeployment(file, options = {}) {
+  const deployed = await applyPlan(file, options);
+  await reportInstalled(file, deployed.appContainer, options);
+  return deployed;
+}
+
+/** Ntasks's answer, in a sentence, when it was not told. */
+function untold(answer, timedOut) {
+  if (timedOut) return 'the report did not finish in time';
+  if (answer?.reason === 'not-connected') return 'no task service is connected (Settings → Task projects)';
+  if (answer?.reason === 'refused' && typeof answer.detail === 'string') {
+    return answer.detail.replace(/[\u0000-\u001f\u007f]/gu, ' ').replace(/^refused:\s*/u, '').replace(/\.$/u, '').slice(0, 300);
+  }
+  if (answer?.reason === 'refused') return 'Ntasks refused it';
+  if (answer?.reason === 'ingest') return 'the app\'s ingest did not answer';
+  return typeof answer?.reason === 'string' && /^[a-z-]{1,40}$/u.test(answer.reason) ? `Ntasks did not answer (${answer.reason})` : 'the app did not run the report';
+}
+
+/**
+ * Tells Ntasks that every commit on main the new image holds, since the last
+ * update it was told about, went live: at most one update's merges when every
+ * report reached it, and the earlier ones again when one did not. Never
+ * throws; says when Ntasks was not told.
+ */
+async function reportInstalled(file, appContainer, { run = runCommand, env = process.env, out = process.stdout, persist = atomic } = {}) {
+  const notTold = reason => out.write(`Ntasks was not told about this update: ${reason}. Its tasks stay at Merged until a later update reports them.\n`);
+  try {
+    const plan = readDeploymentPlan(file);
+    if (plan.rollback) return;
+    const record = path.join(directory(plan.selectorFile), 'delivery.json');
+    let since = plan.previous.revision;
+    try {
+      const told = readJson(regular(record).toString(), 'Delivery record');
+      if (told.schema === DELIVERY_SCHEMA && told.selectorFile === plan.selectorFile && REVISION.test(told.commit ?? '') &&
+          (await run('git', ['merge-base','--is-ancestor',told.commit,plan.commit], { cwd: plan.root, timeoutMs: 20_000 })).code === 0) since = told.commit;
+    } catch { /* No update has told Ntasks yet: the merges since the image this one replaced. */ }
+    if (!REVISION.test(since ?? '')) return notTold('the image it replaced records no source revision');
+    const listed = await run('git', ['rev-list',`${since}..${plan.commit}`], { cwd: plan.root, timeoutMs: 20_000 });
+    const commits = listed.code === 0 ? listed.stdout.split('\n').filter(Boolean) : [];
+    if (listed.code !== 0 || commits.some(commit => !REVISION.test(commit))) return notTold(`this checkout cannot list the merges since ${since.slice(0,12)}`);
+    // Ntasks has been told every merge up to `commit`; a later update starts there.
+    const remember = commit => {
+      try { persist(record, json({ schema: DELIVERY_SCHEMA, selectorFile: plan.selectorFile, commit, savedAt: new Date().toISOString() })); }
+      catch { /* Without the record the next update starts at the image it replaces. */ }
+    };
+    if (!commits.length) { remember(plan.commit); return; }
+    let result = null;
+    try {
+      result = await run('docker', ['--host', plan.selector.dockerHost, 'exec', '--interactive', appContainer, 'node', 'deploy/compose/entrypoint.mjs', 'report-delivery'],
+        { env: ownEnv(env), timeoutMs: 30_000 + 25_000 * Math.ceil(commits.length / 100),
+          stdin: JSON.stringify({ repository: SOURCE_REPOSITORY, stage: 'live', commits }) });
+    } catch { result = null; }
+    let answer = null;
+    try { answer = JSON.parse(String(result?.stdout ?? '').trim().split('\n').at(-1)); } catch { answer = null; }
+    if (answer?.told !== true || !Number.isSafeInteger(answer.moved)) { remember(since); return notTold(untold(answer, result?.timedOut === true)); }
+    remember(plan.commit);
+    const merges = commits.length === 1 ? '1 merge' : `${commits.length} merges`;
+    out.write(`Told Ntasks that ${merges} went live; it marked ${answer.moved} task${answer.moved === 1 ? '' : 's'} Live.\n`);
+  } catch { try { notTold('the report stopped before Ntasks answered'); } catch { /* The update is done whatever this terminal accepts. */ } }
+}
+
+async function applyPlan(file, { run = runCommand, env = process.env, out = process.stdout, persist = atomic, healthWaitMs } = {}) {
   const plan = readDeploymentPlan(file);
   const dir = directory(plan.selectorFile);
   const lock = path.join(dir, 'lock');

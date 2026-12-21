@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { buildApplicationImage, buildDevelopmentImage, prepareDeployment, applyDeployment, readDeploymentPlan, main } from './stack-deploy.mjs';
+import { buildApplicationImage, buildDevelopmentImage, prepareDeployment, applyDeployment, readDeploymentPlan, main, SOURCE_REPOSITORY } from './stack-deploy.mjs';
 import { runCommand } from './run-command.mjs';
 import { STACK_SOURCES } from './installation-layout.mjs';
 // The Docker CLI's and Compose's notices travel in the image beside the other tools'.
@@ -41,7 +41,9 @@ function fixture(t) {
   }]));
   const images=new Map([[OLD,{Id:OLD,Os:'linux',Architecture:'arm64',Config:{Labels:{}}}]]);
   const calls=[]; const contexts=[]; let output=''; let updates=0;
-  const control={database:{ok:true},databaseCalls:0,failUpdate:false,failRecovery:false,drift:false,extraConfig:false,builtImage:NEW,timedOut:false,foreignApp:false,buildThrows:false,buildTimeout:false,asked:0,answers:true,failedState:{Status:'running',Health:{Status:'unhealthy'}}};
+  // What the new app's report-delivery job answers: Ntasks took each commit.
+  const told=sent=>({code:0,stdout:JSON.stringify({told:true,commits:sent.commits.length,moved:sent.commits.length})+'\n'});
+  const control={reports:[],report:told,database:{ok:true},databaseCalls:0,failUpdate:false,failRecovery:false,drift:false,extraConfig:false,builtImage:NEW,timedOut:false,foreignApp:false,buildThrows:false,buildTimeout:false,asked:0,answers:true,failedState:{Status:'running',Health:{Status:'unhealthy'}}};
   const run=async(command,args,options)=>{
     if(command==='git') {assert.equal(options.cwd,root);return runCommand(command,args,{...options,env});}
     assert.equal(command,'docker'); assert.equal(args[0],'--host'); assert.equal(args[1],selector.dockerHost);
@@ -63,6 +65,10 @@ function fixture(t) {
       return {code:0,stdout:''};
     }
     if(step[0]==='image') {const row=images.get(step[2]);return {code:row?0:1,stdout:JSON.stringify(row?[row]:[])};}
+    if(step[0]==='exec'&&step.at(-1)==='report-delivery') {
+      assert.deepEqual(step,['exec','--interactive',containers.noticeos.Id,'node','deploy/compose/entrypoint.mjs','report-delivery']);
+      const sent=JSON.parse(options.stdin);control.reports.push(sent);return control.report(sent);
+    }
     if(step[0]==='exec') {assert.deepEqual(step.slice(2),['node','deploy/compose/health.mjs']);control.asked++;return {code:control.answers?0:1,stdout:''};}
     if(step[0]==='logs') return {code:0,stdout:'REFUSING to start: synthetic cause\n',stderr:''};
     if(step[0]==='inspect') return {code:0,stdout:JSON.stringify(Object.values(containers).filter(row=>row.Id===step[1]))};
@@ -151,6 +157,48 @@ test('a second deployment compares the existing active override before replacing
   f.write('apps/tower/src/App.tsx','next release');f.commit();f.control.builtImage='sha256:'+'c'.repeat(64);
   const next=await f.prepare();await applyDeployment(next.file,f.options);assert.equal(f.containers.noticeos.Image,f.control.builtImage);
   assert.equal(JSON.parse(fs.readFileSync(f.selectorFile,'utf8')).files.length,2);
+});
+test('a successful update tells Ntasks that each merge the new image holds and the old one did not went live',async t=>{
+  const f=fixture(t);await applyDeployment((await f.prepare()).file,f.options);
+  assert.deepEqual(f.control.reports,[],'an update to the running source installs no merge');
+  const next=()=>{f.write('apps/tower/src/App.tsx',`release ${f.control.reports.length}-${Math.random()}`);return f.commit();};
+  const installed=[next(),next()].reverse();f.control.builtImage='sha256:'+'c'.repeat(64);
+  await applyDeployment((await f.prepare()).file,f.options);
+  assert.deepEqual(f.control.reports,[{repository:SOURCE_REPOSITORY,stage:'live',commits:installed}]);
+  assert.match(f.output(),/Told Ntasks that 2 merges went live; it marked 2 tasks Live\./);
+  const record=JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/delivery.json'),'utf8'));assert.equal(record.commit,installed[0]);
+  const rollback=await prepareDeployment({...f.options,rollback:true});await applyDeployment(rollback.file,f.options);
+  assert.equal(f.control.reports.length,1,'a rollback installs no merge');
+});
+test('a failed update reports nothing',async t=>{
+  const f=fixture(t);f.write('apps/tower/src/App.tsx','next');f.commit();f.control.failUpdate=true;
+  await assert.rejects(applyDeployment((await f.prepare()).file,f.options),/previous image is healthy again/);
+  assert.deepEqual(f.control.reports,[]);assert.doesNotMatch(f.output(),/Ntasks/);
+  assert.equal(fs.existsSync(path.join(f.parent,'stack-deploy/delivery.json')),false);
+});
+test('an update Ntasks was not told about still completes, says so, and the next update tells it those merges too',async t=>{
+  const answers=[
+    ['not connected',()=>({code:1,stdout:JSON.stringify({told:false,reason:'not-connected'})}),/no task service is connected/],
+    ['refused',()=>({code:1,stdout:JSON.stringify({told:false,reason:'refused',detail:'refused: Ntasks refused this installation\'s service credential.'})}),/: Ntasks refused this installation's service credential\. Its tasks/],
+    ['timed out',()=>({code:124,timedOut:true,stdout:''}),/did not finish in time/],
+    ['refused job',()=>({code:2,stdout:'',stderr:'NoticeOS container refused'}),/the app did not run the report/],
+    ['thrown',()=>{throw new Error('PRIVATE-SENTINEL');},/the app did not run the report/],
+  ];
+  for(const [name,report,said] of answers) {
+    const f=fixture(t);f.write('apps/tower/src/App.tsx','missed');const missed=f.commit();f.control.report=report;
+    const deployed=await applyDeployment((await f.prepare()).file,f.options);
+    assert.equal(f.containers.noticeos.Image,NEW,name);assert.equal(deployed.image,NEW,name);
+    assert.match(f.output(),/Ntasks was not told about this update: /,name);assert.match(f.output(),said,name);assert.match(f.output(),/Its tasks stay at Merged until a later update reports them\./,name);
+    assert.ok(!f.output().includes('PRIVATE-SENTINEL'),name);assert.equal(fs.existsSync(path.join(f.parent,'stack-deploy/lock')),false,name);
+    f.write('apps/tower/src/App.tsx','next');const next=f.commit();f.control.builtImage='sha256:'+'c'.repeat(64);f.control.report=sent=>({code:0,stdout:JSON.stringify({told:true,commits:sent.commits.length,moved:1})});
+    await applyDeployment((await f.prepare()).file,f.options);
+    assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],name);assert.match(f.output(),/Told Ntasks that 2 merges went live; it marked 1 task Live\./,name);
+  }
+});
+test('the CLI update exits 0 when Ntasks was not told',async t=>{
+  const f=fixture(t);f.write('apps/tower/src/App.tsx','next');f.commit();f.control.report=()=>({code:1,stdout:JSON.stringify({told:false,reason:'network'})});
+  assert.equal(await main(['--config',f.selectorFile,'--baseline-commit',f.baselineCommit],{...f.options,interactive:true,question:async()=>'update'}),0);
+  assert.equal(f.containers.noticeos.Image,NEW);assert.match(f.output(),/Ntasks was not told about this update: Ntasks did not answer \(network\)/);
 });
 test('tampered plan, replaced containers and changed declarations refuse before update without overwriting operator input',async t=>{
   for(const defect of ['plan','container','input','main','image']) {

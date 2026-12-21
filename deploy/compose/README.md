@@ -537,6 +537,20 @@ When the drift is unknown or recovery is interrupted, the command stops, writes
 an operator recovery journal and keeps the stack lock. Establish that the
 recorded update and its Docker commands have stopped before removing that lock under an approved recovery plan.
 
+After an update succeeds and releases the lock, the command tells the
+installation's Ntasks that the merges it installed went live. It lists the
+commits on `main` since the last update Ntasks was told about (since the
+replaced image's revision when none was), and runs the new app's
+`report-delivery` job (`scripts/report-delivery.mjs`) with them. The job sends
+Ntasks's `report_delivery` tool one `live` signal for repository
+`notice-cx/NoticeOS` per 100 commits, through the app's `/api/task-service`
+route with the service credential saved under **Settings** > **Task
+projects**. `stack-deploy/delivery.json` records how far Ntasks was told. A
+rollback or a failed update reports nothing. When no task service is
+connected or Ntasks does not answer, the update still succeeds and prints
+`Ntasks was not told about this update`; the next update sends those commits
+again, and a repeated signal moves no task back.
+
 Go back to the recorded previous image with:
 
 ```sh
