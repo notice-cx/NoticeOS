@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   describeExportFile,
+  importBingAiExports,
   importExport,
+  importIncomplete,
   importLine,
   parseArgs,
   resolveImport,
@@ -159,6 +161,27 @@ test('the file crosses the door as base64, with its name and date', async () => 
   // Byte-identical: the BOM the export opens with survives the trip.
   assert.deepEqual(Buffer.from(sent.contentBase64, 'base64'), bytes);
   assert.equal(result.rows, 1);
+});
+
+test('an archived asset’s export is stored, and the run says its panel was not rebuilt', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const get = async () => ({
+    ok: true,
+    status: 201,
+    json: async () => ({ imported: true, asset: 'meadow.example', file: PAGES, report: 'ai-pages',
+      exportDate: '2026-08-04', status: 'success', rows: 1, objectKey: null }),
+  });
+  const asked = [];
+  const { imported, refreshed } = await importBingAiExports(
+    { ...parseArgs([`/tmp/${PAGES}`]), door: 'http://door.test' },
+    { get, token: 'operator-token', readFile: async () => Buffer.from('"Page"\n'),
+      refreshPanels: async (options) => { asked.push(options.asset); return { results: [], failures: [], archived: [options.asset] }; } },
+  );
+  assert.equal(imported.length, 1);
+  assert.deepEqual(asked, ['meadow.example']);
+  assert.deepEqual(refreshed, [{ asset: 'meadow.example', failures: [], archived: true }]);
+  assert.equal(importIncomplete(refreshed), true);
+  assert.equal(importIncomplete([{ asset: 'meadow.example', failures: [], archived: false }]), false);
 });
 
 test('a door refusal is raised, not swallowed', async () => {

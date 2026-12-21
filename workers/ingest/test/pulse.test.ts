@@ -1,4 +1,4 @@
-import { shiftDate } from '../src/db.js';
+import { AssetArchivedError, shiftDate, writePulse } from '../src/db.js';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ASSET_TOKENS } from './fixtures.js';
@@ -126,6 +126,21 @@ describe('POST /api/pulse — write + flag explosion + central rules', () => {
       expect(restored.status).toBe(201);
       expect(await restored.json()).toMatchObject({ envelopeFlags: 1, centralFlags: 1 });
       expect(await pgCount('SELECT count(*) AS n FROM noticeos.flags WHERE asset_id = $1', [MEADOW])).toBe(2);
+    } finally {
+      await changeSites([MEADOW], { status: original });
+    }
+  });
+
+  // The route and the nightly fetch share this write, so the refusal holds
+  // for a report that reaches it after Archive, whoever sent it.
+  it('refuses to write an archived site’s report at the write itself', async () => {
+    const original = (await siteInStore(MEADOW))!.status;
+    const reports = () => pgCount('SELECT count(*) AS n FROM noticeos.pulses WHERE asset_id = $1', [MEADOW]);
+    const held = await reports();
+    try {
+      await changeSites([MEADOW], { status: 'retired' });
+      await expect(writePulse(env, { ...validEnvelope(), flags: [] })).rejects.toBeInstanceOf(AssetArchivedError);
+      expect(await reports()).toBe(held);
     } finally {
       await changeSites([MEADOW], { status: original });
     }

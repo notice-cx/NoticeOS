@@ -12,7 +12,7 @@ import { MEDIAVINE_LEASE, mediavineClient, mediavineMessage, withMediavineLease,
 import { WATCHED_REQUEST_TIMEOUT_MS } from './shared.js';
 import { hostAllows } from './host-approvals.js';
 import { enqueueRevenueNotifications } from './revenue-notifications.js';
-import { withoutArchived } from './asset-registry.js';
+import { assetArchived, withoutArchived } from './asset-registry.js';
 
 interface Lane { mediavineSiteId?: string; mediavineEnabled?: boolean; status?: string; revenueHolidayCalendar?: MediavineSettings['holidayCalendar'] }
 interface Register { assets?: Record<string, Record<string, Lane>> }
@@ -347,6 +347,10 @@ export async function syncMediavine(env: IngestEnv, input: MediavineSync, option
   // A refused request would stop the scheduled reads until someone signs in again.
   if (!hostAllows(env, 'collect', 'mediavine')) {
     return { ok: false, message: 'Mediavine is off on this server. Its administrator can turn it on.', outcome: 'skipped' };
+  }
+  // Every caller: the Sync button on either profile, Run now and the schedule.
+  if (await assetArchived(env.STORE, input.asset)) {
+    return { ok: false, message: 'This product is archived. Restore it to sync its Mediavine revenue.', outcome: 'skipped' };
   }
   const now = options.nowMs ?? Date.now(); const clock = pacificDay(now);
   // Set inside the lease's callback, so declared wide rather than narrowed.

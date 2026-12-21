@@ -299,6 +299,18 @@ describe('daily accounting', () => {
       'SELECT DISTINCT asset_id AS asset FROM noticeos.revenue_observations ORDER BY 1'));
     expect(collected).toEqual([{ asset: 'northwind.example' }]);
   });
+  it('refuses a manual sync for an archived site before any provider request', async () => {
+    await connect();
+    const restore = await archiveAsset(ASSET);
+    onTestFinished(restore);
+    const fetchImpl = transport();
+    const refused = await syncMediavine(env, { asset: ASSET }, { fetchImpl, nowMs: NOW });
+    expect(refused).toMatchObject({ ok: false, message: 'This product is archived. Restore it to sync its Mediavine revenue.' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(await count('revenue_observations')).toBe(0);
+    await restore();
+    expect((await syncMediavine(env, { asset: ASSET }, { fetchImpl, nowMs: NOW })).ok).toBe(true);
+  });
   it('recognizes a payment under another source through its original estimate', async () => {
     await connect();
     const estimate = await bookEntry({ kind: 'revenue', asset: ASSET, period: '2026-09', family: 'ads', amountMinor: 1000, source: 'mediavine-journey', bookingState: 'estimated' });

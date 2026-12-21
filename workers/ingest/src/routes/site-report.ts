@@ -6,7 +6,7 @@ import { workspaceEntryOrigin, workspaceProfile } from '../../../../scripts/work
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, type siteReportGrantRequest } from '../../../../scripts/workspace-operations.mjs';
 import { bearer } from '../auth.js';
 import { hasSiteReportVerifier, saveSiteReportVerifier, siteReportVerifier } from '../credentials.js';
-import { ingestAuthorizedPulse } from '../db.js';
+import { AssetArchivedError, ingestAuthorizedPulse } from '../db.js';
 import { zodIssues } from '../responses.js';
 
 const TOKEN = /^noticeos_site_v1\.([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.[A-Za-z0-9_-]{43}$/u;
@@ -84,6 +84,11 @@ export async function handleHostedSiteReport(request: Request, env: IngestEnv, c
     if (received === null) return denied();
     if (!received.ok) return json({ error: 'unprocessable_entity', issues: zodIssues(received.error) }, 422);
     return json({ ok: true, ...received.result }, 201);
-  } catch { return json({ error: 'site_report_unavailable' }, 503); }
+  } catch (error) {
+    // Archived between the grant check and the write: the same answer as an
+    // archived site's grant.
+    if (error instanceof AssetArchivedError) return denied();
+    return json({ error: 'site_report_unavailable' }, 503);
+  }
   finally { ctx.waitUntil(store.close()); }
 }

@@ -83,6 +83,14 @@ export async function isRetiredForAlert(tx: Transaction, asset: string): Promise
   return site?.status === 'retired';
 }
 
+/** A report for an archived asset: refused, and nothing is stored. */
+export class AssetArchivedError extends Error {
+  constructor(readonly asset: string) {
+    super(`${asset} is archived, so its report was not stored.`);
+    this.name = 'AssetArchivedError';
+  }
+}
+
 export interface WritePulseResult {
   pulseId: number;
   date: string;
@@ -158,7 +166,9 @@ function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx
   return async tx => {
     await holdCountAlerts(tx, envelope.asset);
     await holdCondition(tx, envelope.asset, `report:${date}`);
-    const retired = await isRetiredForAlert(tx, envelope.asset);
+    // Archive stops collection. Refused under the lock that holds the asset's
+    // lifecycle, so no report lands after an Archive completes.
+    if (await isRetiredForAlert(tx, envelope.asset)) throw new AssetArchivedError(envelope.asset);
     const [report] = await tx.query<{ pulse_id: bigint; day_number: number }>(
       `WITH revision AS (
          SELECT coalesce(max(revision), 0) + 1 AS next FROM noticeos.pulses
@@ -185,9 +195,6 @@ function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx
       ],
     );
     if (!report) throw new Error('pulse insert returned no id');
-    if (retired) {
-      return { pulseId: report.day_number, date, envelopeFlags: 0, centralFlags: 0, resolvedAnomalies: 0, resolvedFreshness: 0 };
-    }
     const pulseId = report.pulse_id;
 
     const config = await ruleConfigFor(tx, ruleConfig);
