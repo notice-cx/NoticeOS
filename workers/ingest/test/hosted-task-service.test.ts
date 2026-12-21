@@ -249,6 +249,79 @@ it('uses separate project grants for the same Tower and saves only complete obse
   }
 });
 
+it('says why tasks stop when the key reaches a project no site links to, and retires a summary a move brought', async () => {
+  const fixture = async (workspaceId: string, slug: string) => {
+    await asOwner(`INSERT INTO noticeos.workspaces(workspace_id, slug, display_name, status)
+      VALUES ('${workspaceId}', '${slug}', 'Unlinked task fixture', 'active')`);
+    const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
+    const workspace = { ...env, STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_NTASKS_ORIGIN: NTASKS };
+    expect(await seedConfigDocuments(workspace, {
+      documents: { 'config/beads.json': { spokes: [{ asset: 'north.example', prefix: 'north', database: 'north' }] } }, actor: 'fixture',
+    })).toMatchObject({ ok: true });
+    expect(await putCredential(workspace, { provider: 'ntasks', fields: {
+      NTASKS_URL: NTASKS, NTASKS_TOKEN: 'ntasks_service.synthetic-unlinked', NTASKS_WORKSPACE_ID: ACCOUNT_A,
+    } })).toMatchObject({ ok: true });
+    return { store, workspace };
+  };
+  let extra = true;
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = new URL(String(input));
+    const projects = [{ projectId: 'north-id', prefix: 'north', logicalKey: 'north', displayName: 'North' },
+      ...extra ? [{ projectId: 'personal-id', prefix: 'per', logicalKey: 'per', displayName: 'Personal' }] : []];
+    if (url.pathname === '/api/access/me') return Response.json({ kind: 'service',
+      projects: projects.map(({ projectId }) => ({ workspaceId: ACCOUNT_A, projectId, access: 'write' })) });
+    if (url.pathname === '/api/tasks/projects') return Response.json({ projects });
+    if (url.pathname === '/api/changes') return Response.json({ events: [], lastSeq: 0 });
+    expect(url.searchParams.get('project')).toBe('north-id');
+    return Response.json({ tasks: [], epics: [] });
+  };
+  const moved = await fixture('77777777-7777-4777-8777-777777777777', 'unlinked-moved');
+  const fresh = await fixture('88888888-8888-4888-8888-888888888888', 'unlinked-fresh');
+  let clock = Date.now();
+  const refresh = (workspace: typeof moved.workspace) => refreshHostedTaskSummary(workspace, { fetchImpl, now: () => clock });
+  const rows = (store: typeof moved.store) => store.read(async tx => (await tx.query<{ payload: string }>(
+    'SELECT payload::text FROM noticeos.task_snapshots ORDER BY captured_at DESC, snapshot_id DESC')).map(row =>
+    JSON.parse(row.payload) as { ntasks?: HostedTaskSnapshotSource; projects: { asset: string }[] }));
+  const status = async (role: 'owner' | 'viewer') => {
+    const workspaceId = await moved.store.workspaceId();
+    const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('unlinked task test'), trustedOrigin: TOWER,
+      membership: async (_headers, selected) => ({ workspaceId: selected, principalId: PERSON, sessionId: SESSION,
+        role, workspaceStatus: 'active', expiresAt: new Date(clock + 3600_000).toISOString() }) });
+    const original = new Request(`${TOWER}/api/tasks/service`, { headers: { origin: TOWER,
+      [WORKSPACE_SELECTION_HEADER]: workspaceId, [WORKSPACE_SESSION_HEADER]: SESSION } });
+    const selected = hostedTaskRequest(original)!;
+    const reply = await admission.withAdmission(selected.action, { requestedWorkspaceId: workspaceId, correlationId: 'fixture' },
+      hostedTaskProof(original, selected), context => handleHostedTaskService(original, moved.workspace, context, fetchImpl, () => clock));
+    return await reply.json() as { connected: boolean | null; reason?: string };
+  };
+  try {
+    // The summary a standalone installation filed carries no hosted source.
+    await moved.store.write(tx => tx.execute(`INSERT INTO noticeos.task_snapshots (workspace_id, captured_at, payload)
+      VALUES ($1::uuid, $2::timestamptz, $3::jsonb)`, [tx.workspaceId, new Date(clock - 3600_000).toISOString(),
+      JSON.stringify({ projects: [{ asset: 'north.example', prefix: 'north', ok: true }] })]));
+    expect(await refresh(moved.workspace)).toBe(false);
+    expect(await rows(moved.store)).toMatchObject([{ projects: [], ntasks: { mapping: 'unavailable' } }, { projects: [{ asset: 'north.example' }] }]);
+    expect(await refresh(fresh.workspace)).toBe(false);
+    expect(await rows(fresh.store)).toMatchObject([{ projects: [], ntasks: { mapping: 'unavailable' } }]);
+
+    const owner = await status('owner');
+    expect(owner.connected).toBeNull();
+    expect(owner.reason).toContain('Personal (per)');
+    const viewer = await status('viewer');
+    expect(viewer.reason).toMatch(/projects that no site here links to/u);
+    expect(viewer.reason).not.toContain('Personal');
+
+    clock += 61_000;
+    await refresh(moved.workspace);
+    expect(await rows(moved.store)).toHaveLength(2);
+    extra = false;
+    clock += 61_000;
+    expect(await refresh(moved.workspace)).toBe(true);
+    expect((await rows(moved.store))[0]!.projects.map(project => project.asset)).toEqual(['north.example']);
+    expect(await status('owner')).toMatchObject({ connected: true });
+  } finally { await Promise.all([moved.store.close(), fresh.store.close()]); }
+});
+
 it('captures the full supported project set with bounded parallel reads and keeps it on a later timeout', async () => {
   const workspaceId = '99999999-9999-4999-8999-999999999999';
   await asOwner(`INSERT INTO noticeos.workspaces(workspace_id, slug, display_name, status)

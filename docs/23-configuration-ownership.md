@@ -386,6 +386,8 @@ In the shared customer runtime, the host sets `NOTICEOS_NTASKS_ORIGIN`. Under
 Ntasks workspace ID and a service credential restricted to the projects mapped
 by task prefix in the Tower. Each request checks the current grant. An unmapped
 project grant stops the connection, including workspace-wide task searches.
+The Tasks page and **Settings** > **Task projects** then say why. They name the
+unmapped projects only to people who can change the connection.
 Standalone installations continue to use their existing Ntasks connection.
 
 The hosted Wall and Work pages return the saved task summary. Each read also
@@ -397,7 +399,8 @@ boards again after a relevant change, when the mapping changes, or after 15
 minutes to account for date-based changes such as the end of a deferral. It
 stores the dated summary and cursor together and preserves the last complete
 read and its date during an outage. A confirmed loss of access removes the
-current summary and preserves its dated history. A workspace with no Wall or
+current summary, including one copied from a standalone installation, and
+preserves its dated history. The Task database row then shows **Unavailable**. A workspace with no Wall or
 Work reads performs no scheduled summary refresh.
 
 ## Public demo and simulator

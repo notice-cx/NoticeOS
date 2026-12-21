@@ -50,9 +50,9 @@ Have these ready. Nobody needs to paste a credential into a chat or a task.
 - The service and backup credentials saved in **Integrations > Ntasks** on the
   original. The service credential there must reach exactly the projects linked
   to sites in **Settings > Task projects**. With one project more, the server
-  reads no tasks: its Tasks page and Wall keep the original's last task list,
-  marked **Stale**. Compare the credential's projects in Ntasks with that list
-  before step 5.
+  reads no tasks: its Tasks page names the extra projects, and the Task database
+  row shows **Unavailable**. Compare the credential's projects in Ntasks with
+  that list before step 5.
 - `inventory.sh` and `restore.sh` from this folder.
 
 ### An original that runs from a checkout

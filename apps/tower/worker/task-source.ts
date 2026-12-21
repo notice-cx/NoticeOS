@@ -77,6 +77,7 @@ export function snapshotStatus(snapshot: TaskSnapshot | null, savedProjects?: nu
     projects: savedProjects ?? read.length,
     readAt: connected ? snapshot!.capturedAt : null,
     failing: read.filter((project) => !project.ok).length,
+    ...(snapshot?.unavailable ? { unavailable: true as const } : {}),
   };
 }
 

@@ -81,6 +81,9 @@ export interface TaskSnapshot {
   /** When the poller looked, NOT when the Tower rendered. */
   capturedAt: string;
   projects: SnapshotProject[];
+  /** The hosted reader lost access to Ntasks and retired the summary before
+   * this one; absent from a snapshot the standalone runner filed. */
+  unavailable?: true;
 }
 
 /** Keep archive identities for live catalogs; exclude their work from active reads. */
@@ -432,5 +435,6 @@ export async function loadLatestTaskSnapshot(store: WorkspaceStore, refresh?: Ta
     if (project) projects.push(project);
   }
 
-  return { capturedAt: javascriptInstant(row.captured_at), projects };
+  const unavailable = isRecord(parsed) && isRecord(parsed.ntasks) && parsed.ntasks.mapping === "unavailable";
+  return { capturedAt: javascriptInstant(row.captured_at), projects, ...(unavailable ? { unavailable: true as const } : {}) };
 }
