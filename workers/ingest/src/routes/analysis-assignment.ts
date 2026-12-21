@@ -7,7 +7,7 @@ import { workspaceEntryOrigin } from '../../../../scripts/workspace-entry.mjs';
 import { callNtasks } from '../ntasks.js';
 import { json as response } from '../responses.js';
 import { isRecord } from '../shared.js';
-import { readHostedTaskConnection } from './hosted-task-service.js';
+import { hostedTaskView, readHostedTaskConnection } from './hosted-task-service.js';
 
 const json = (body: unknown, status = 200) => response(body, status, { 'cache-control': 'no-store' });
 const assignmentReply = (assignment: AnalysisAssignment, status = assignment.taskId ? 200 : 202) => json({ assignment }, status);
@@ -54,8 +54,8 @@ export async function handleAnalysisAssignment(request: Request, env: IngestEnv,
     || context.action !== 'analysis.assign' || !context.allowedActions.includes('tasks.write')) return json({ error: 'person_required' }, 403);
   try {
     const connection = await readHostedTaskConnection(env, fetchImpl);
-    const projects = connection?.catalog.filter(project => connection.selectedIds.has(project.projectId)
-      && connection.writableProjectIds.has(project.projectId)) ?? [];
+    const projects = connection ? hostedTaskView(connection, context).catalog
+      .filter(project => connection.writableProjectIds.has(project.projectId)) : [];
     if (route.kind === 'projects') return json({ projects: projects.map(({ projectId, displayName }) => ({ projectId, displayName })) });
     let body: unknown;
     try { body = JSON.parse(await readBoundedJsonText(request, 1024)); }

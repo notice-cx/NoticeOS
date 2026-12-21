@@ -48,11 +48,9 @@ Have these ready. Nobody needs to paste a credential into a chat or a task.
   reaches more than one project, so the saved one fits only an original with a
   single task project. Notice checks this credential once and does not save it.
 - The service and backup credentials saved in **Integrations > Ntasks** on the
-  original. The service credential there must reach exactly the projects linked
-  to sites in **Settings > Task projects**. With one project more, the server
-  reads no tasks: its Tasks page names the extra projects, and the Task database
-  row shows **Unavailable**. Compare the credential's projects in Ntasks with
-  that list before step 5.
+  original. Owners and operators on the server see every project the service
+  credential reaches. Viewers see only the projects linked to sites in
+  **Settings > Task projects**, and the Wall and Home count only those.
 - `inventory.sh` and `restore.sh` from this folder.
 
 ### An original that runs from a checkout
@@ -94,8 +92,7 @@ sh inventory.sh server
 - `Workspaces by status` is `active 1`, and both `People who can already sign in`
   and the sign-in setups are `0`.
 - `Newest complete backup` is recent and includes the saved keys.
-- `Ntasks connected, with a backup credential` is `yes yes`, and
-  `Task projects linked to a site` is the number the credential reaches.
+- `Ntasks connected, with a backup credential` is `yes yes`.
 - `Files stored under an unknown name` is `0`.
 - The server has the disk and memory from [What the server needs](#what-the-server-needs).
 - Port 15173 is free on the server.

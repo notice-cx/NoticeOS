@@ -383,14 +383,18 @@ are derived there. NoticeOS does not repeat them.
 
 In the shared customer runtime, the host sets `NOTICEOS_NTASKS_ORIGIN`. Under
 **Settings** > **Task projects**, a workspace operator saves that address, the
-Ntasks workspace ID and a service credential restricted to the projects mapped
-by task prefix in the Tower. Each request checks the current grant. An unmapped
-project grant stops the connection, including workspace-wide task searches.
-The Tasks page and **Settings** > **Task projects** then say why. They name the
-unmapped projects only to people who can change the connection.
-Standalone installations continue to use their existing Ntasks connection.
+Ntasks workspace ID and a service credential. Each request checks the current
+grant. Owners and operators read every project the credential reaches,
+including projects no site maps by task prefix. Viewers read only the mapped
+projects: a request that names an unmapped project or one of its tasks is
+refused. While the credential reaches an unmapped project, a viewer's
+workspace-wide reads are refused unless they name a mapped project: Home,
+search, wins, the burndown and model statistics. The Area list and the change
+list leave the unmapped projects out. Standalone installations continue to use
+their existing Ntasks connection.
 
-The hosted Wall and Work pages return the saved task summary. Each read also
+The hosted Wall and Work pages return the saved task summary, which counts only
+the mapped projects. Each read also
 requests a background refresh for its selected workspace. A visible hosted
 Wall or Home checks for completed reports every five minutes and when the
 viewer returns to the tab. Hidden tabs skip that check. Ingest limits Ntasks

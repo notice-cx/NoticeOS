@@ -3,7 +3,7 @@ import { isolateState } from './isolate-state.js';
 import { assertHostedTaskReadAccess, hostedTaskChanges, readHostedTaskBoards } from '../../../scripts/hosted-task-summary.mjs';
 import { TaskServiceUnavailable } from '../../../scripts/task-records.mjs';
 import { callNtasks, TaskServiceError } from './ntasks.js';
-import { readHostedTaskConnection } from './hosted-task-connection.js';
+import { readHostedTaskConnection, type HostedTaskConnection } from './hosted-task-connection.js';
 import { isRecord } from './shared.js';
 import { writeTaskSnapshot, type HostedTaskSnapshotSource } from './task-snapshots.js';
 
@@ -27,7 +27,7 @@ function sourceOf(raw: string | null | undefined): HostedTaskSnapshotSource | nu
 type RefreshOptions = {
   fetchImpl?: typeof fetch;
   now?: () => number;
-  afterAnswer?: NonNullable<Awaited<ReturnType<typeof readHostedTaskConnection>>>;
+  afterAnswer?: HostedTaskConnection;
 };
 
 /** Passive reads share one polling interval. An accepted answer can arrive
@@ -84,7 +84,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
     const checkedAt = new Date(now()).toISOString();
     if (!await connection.stillCurrent() || now() >= deadline) return false;
     if (!afterAnswer && latest && previous && feed.complete && !feed.reset && started - Date.parse(previous.boardReadAt) < BOARD_MAX_AGE_MS
-      && ![...feed.changed].some(project => connection.selectedIds.has(project))) {
+      && ![...feed.changed].some(project => connection.linkedIds.has(project))) {
       // An interrupted or concurrent capture cannot move a newer row's cursor.
       await env.STORE.write(async tx => {
         await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended('noticeos.task_snapshots:' || $1, 0))`, [tx.workspaceId]);
