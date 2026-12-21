@@ -40,13 +40,17 @@ Have these ready. Nobody needs to paste a credential into a chat or a task.
 - The server's public address and the owner's email address.
 - An SMTP relay that can send the sign-in code
   ([Deliver sign-in codes to an inbox](../compose/README.md#deliver-sign-in-codes-to-an-inbox)).
-- In Ntasks: the workspace ID, the project ID, a project-scoped service
-  credential that can write, and a separate credential with only backup access
+- In Ntasks: the workspace ID, a project-scoped service credential that can
+  write, and a separate credential with only backup access
   ([Keep tasks in Ntasks](../../docs/guides/keep-tasks-in-ntasks.md)).
-- Both credentials saved in **Integrations > Ntasks** on the original. The
-  service credential there must reach exactly the projects linked to sites in
-  **Settings > Task projects**. With one project more, the server's Tasks page
-  says Ntasks is unavailable, although the original shows it.
+- For step 7, one more service credential with exactly one project, set to read
+  and change, and that project's ID. `activate` refuses a credential that
+  reaches more than one project, so the saved one fits only an original with a
+  single task project. Notice checks this credential once and does not save it.
+- The service and backup credentials saved in **Integrations > Ntasks** on the
+  original. The service credential there must reach exactly the projects linked
+  to sites in **Settings > Task projects**. With one project more, the server's
+  Tasks page says Ntasks is unavailable, although the original shows it.
 - `inventory.sh` and `restore.sh` from this folder.
 
 ### An original that runs from a checkout
@@ -163,7 +167,9 @@ this step; it copies only what was added since.
 ## 5. Take the last backup and stop the original
 
 Choose a minute when no job is running. The backup needs the app, so stop the
-app straight after it and record what the database holds.
+app straight after it and record what the database holds. The backup copies the
+database first. When it takes longer than a minute, the jobs that run every
+minute write a few rows after that copy; step 6 lists the tables they change.
 
 ```sh
 ~/noticeos/noticeos customer-archive --plan
@@ -194,8 +200,22 @@ diff original.tables server.tables && echo same
 `restore.sh` checks the backup first and refuses an installation that already
 has sites, connections or an owner. It leaves the app stopped.
 
-**Check** that the comparison prints `same`. If a few tables differ, a job ran
-between the backup and the stop: undo, start the original and repeat step 5.
+**Check** that the comparison prints `same`, or that it lists only tables the
+jobs that run every minute write:
+
+| Table | Holds |
+| --- | --- |
+| `integration_capability_state` | The latest result of each provider check |
+| `integration_leases` | Short-lived collection locks |
+| `job_runs` | One record per job run |
+| `realtime_traffic_readings` | Minute-by-minute visitor readings; customer mode keeps none |
+| `task_snapshots`, `task_daily_counts` | Copies of the Ntasks task list and the day's task counts |
+| `workspace_counters` | The last number handed out for numbered rows |
+
+None of them holds sites, reports, report files, connections or settings, so
+the move can go on. A repeat of step 5 differs the same way whenever the backup
+takes longer than a minute. If any other table differs, a job ran between the
+backup and the stop: undo, start the original and repeat step 5.
 
 **Undo** with `sh restore.sh undo ~/noticeos`.
 
@@ -226,8 +246,14 @@ SMTP relay file. `move.json` holds the choices:
 }
 ```
 
-Then write the owner plan and enroll the owner. The owner reads the code from
-their inbox; `activate` reads the Ntasks service credential, then press Ctrl-D.
+`projectId` is the one project of the step 7 credential from
+[Before you begin](#before-you-begin).
+
+Then write the owner plan and enroll the owner. `verify-code` reads the code
+from standard input, and `activate` reads the one-project credential; end each
+with Ctrl-D. A code works for 5 minutes and allows 3 tries, so run `send-code`
+and `verify-code` in one sitting, in a terminal the owner types into. Running
+`send-code` again sends another email.
 
 ```sh
 WORKSPACE=$(docker exec -u postgres noticeos-postgres-1 psql -XAtq -d noticeos -c 'SELECT workspace_id FROM noticeos.workspaces')
