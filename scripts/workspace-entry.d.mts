@@ -65,6 +65,10 @@ export declare function credentialWriteArguments(input: unknown, request: Reques
     asset: string;
     token: string;
 }>;
+export declare function credentialWriteArguments(input: unknown, request: Request, method: 'deleteSiteToken'): Promise<{
+    provider: string;
+    asset: string;
+}>;
 export declare function providerCollectionArguments(input: unknown, request: Request, method: 'collectNow'): Promise<{
     provider: string;
     assets: string[];

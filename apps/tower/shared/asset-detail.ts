@@ -1612,6 +1612,9 @@ export interface AssetDetailPayload {
    * none, the asset list in force is the built-in copy, or no saved document
    * holds the entry the settings list the asset by. */
   removal?: import("./asset-removal").AssetSettingsChange;
+  /** What still names the asset after its Remove, outside its settings, for
+   * the confirmation to name. Present with `removal`. */
+  removalLeftovers?: import("./asset-removal").RemovalLeftover[];
   /** What Restore sends first for a removed asset: the entries a new asset
    * starts with. Absent for any other asset. */
   settingsRestore?: import("./asset-removal").AssetSettingsChange;

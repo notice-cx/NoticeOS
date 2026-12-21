@@ -14,6 +14,8 @@ import { PANEL_VERSION_KEEP_DAYS, panelVersionId, panelVersionTime, retainPanelV
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { ARCHIVE_MONITORS, familyCollection, freshnessReport, refreshAsset } from './signal-panels-refresh.mjs';
 import { openStandaloneMcp } from './standalone-mcp.mjs';
+import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
 
 // Site panels for agents: versions kept and gzipped (panel-versions.mts), each
 // report family's collection recorded at publication (signal-panels-refresh),
@@ -561,4 +563,42 @@ test('a page whose address holds a comma, a quote or a line break reads back who
   const read = await call('query_panel', { asset: ASSET,
     sql: 'SELECT page, clicks, position, row_grain, "search,""appearance""" AS appearance FROM gsc_page WHERE clicks >= 100 ORDER BY clicks' });
   assert.deepEqual([read.error, read.rows], [undefined, awkward.map((page, index) => [page, 100 + index, 2, 'page', 'a,"b"'])]);
+});
+
+test('the panel list leaves out a removed asset, whose panel still answers by name', { timeout: 60_000 }, async (t) => {
+  let cluster, seed, mcp;
+  try {
+    try { cluster = await startTestCluster(); }
+    catch (error) {
+      const reason = unavailableReason(error);
+      if (reason === null || process.env.NOTICEOS_REQUIRE_POSTGRES === '1') throw error;
+      t.skip(reason); return;
+    }
+    const url = cluster.url(await cluster.createDatabase('noticeos_panel_removed_dev'));
+    seed = openWorkspaceStore(url);
+    const workspace = await seed.workspaceId();
+    await seed.write(tx => tx.execute(`INSERT INTO noticeos.assets (workspace_id,asset_id,display_name,status)
+      VALUES ($1::uuid,$2,'Example','retired')`, [workspace, ASSET]));
+    const saveList = (body) => seed.write(tx => tx.execute(`INSERT INTO noticeos.config_documents
+      (workspace_id,document_key,version,body,updated_at,updated_by) VALUES ($1::uuid,'integrations',1,$2::jsonb,now(),'fixture')
+      ON CONFLICT (workspace_id,document_key) DO UPDATE SET body = EXCLUDED.body`, [workspace, JSON.stringify(body)]));
+    mcp = await openStandaloneMcp({ databaseUrl: url, panelRoot: await panelRoot(t), fetch: async () => Response.json({}) });
+    const call = async (name, args = {}) => {
+      const reply = await (await mcp.handle(new Request('http://localhost/api/mcp', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { workspace, ...args } } }) }))).json();
+      return reply.result.structuredContent;
+    };
+    const listed = async () => (await call('list_panels')).panels.map(({ asset }) => asset);
+
+    // Archived with its settings entry: still listed.
+    await saveList({ catalog: [], assets: { [ASSET]: {} } });
+    assert.deepEqual(await listed(), [ASSET]);
+    // A list saved without its catalog is not the list in force.
+    await saveList({ assets: {} });
+    assert.deepEqual(await listed(), [ASSET]);
+    // Removed: archived and no entry in the saved list.
+    await saveList({ catalog: [], assets: {} });
+    assert.deepEqual(await listed(), []);
+    assert.equal((await call('get_panel', { asset: ASSET })).version, LATEST);
+  } finally { await mcp?.close(); await seed?.close(); cluster?.close(); }
 });

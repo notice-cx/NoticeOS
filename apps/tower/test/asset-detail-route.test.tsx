@@ -5401,12 +5401,17 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
 
   /** The detail read, the save-availability read, and every write answered as
    * the Worker answers it. `refuseSettings` makes the settings save a 409. */
-  function stubRemoval(detail: AssetDetailPayload, { writable = true, refuseSettings = false } = {}) {
+  function stubRemoval(detail: AssetDetailPayload, { writable = true, refuseSettings = false, providers = null as unknown, reportIssued = false } = {}) {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (url === "/api/integrations/providers") return providers === null ? json({ error: "unavailable" }, 503) : json(providers);
+      if (url === "/api/assets/meadow.example/report-token") {
+        return method === "DELETE" ? new Response(null, { status: 204 }) : json({ issued: reportIssued, mayIssue: true, mayRevoke: true });
+      }
+      if (url.endsWith("/site-token") && method === "DELETE") return json({ removed: true, disconnected: false });
       if (url === "/api/config" && method === "GET") {
         return json({ writable, reason: writable ? null : "Your workspace role is view-only." });
       }
@@ -5429,6 +5434,7 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
       const body = () => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>;
       if (method === "PATCH") return [{ write: "status", url: String(input), ...body() }];
       if (method === "PUT" && String(input) === "/api/config") return [{ write: "settings", ...body() }];
+      if (method === "DELETE") return [{ write: "delete", url: String(input), ...((init as RequestInit).body ? body() : {}) }];
       return [];
     });
   }
@@ -5460,6 +5466,75 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.02/);
     expect(confirm.querySelector("[data-remove-keeps]")).not.toBeNull();
     expect(writes(fetchMock)).toEqual([]);
+  });
+
+  it("names what keeps booking or stays linked, each with the page that ends it", async () => {
+    const data = withRemoval();
+    data.removalLeftovers = [
+      { kind: "recurring-cost", label: "Hosting", amountUsdPerMonth: 12 },
+      { kind: "domain-order", domain: "meadow.example", lastPeriod: "2027-03" },
+      { kind: "stripe-product", product: "prod_meadow" },
+      { kind: "tempo-realm", realm: "meadow" },
+      { kind: "task-project", prefix: "mdw" },
+    ];
+    stubRemoval(data);
+    const { container, findByRole } = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
+
+    const rows = [...container.querySelectorAll("[data-remove-leftover]")];
+    expect(rows.map((row) => [row.getAttribute("data-remove-leftover"), row.querySelector("a")?.getAttribute("href")])).toEqual([
+      ["recurring-cost", "/financials"],
+      ["domain-order", "/financials"],
+      ["stripe-product", "/integrations"],
+      ["tempo-realm", "/integrations"],
+      ["task-project", "/settings/task-projects"],
+    ]);
+    expect(rows[0]!.textContent).toMatch(/Hosting.*\$12\.00 a month/);
+    expect(rows[1]!.textContent).toContain("March 2027");
+    expect(rows[4]!.textContent).toContain("mdw");
+  });
+
+  it("deletes the saved keys only when ticked, and only after the asset is removed", async () => {
+    const clarity = {
+      provider: integrationProvider("clarity"),
+      credential: { provider: "clarity", source: "store", fields: ["CLARITY_TOKENS"], assetsHeld: ["meadow.example", "northwind.example"],
+        missingFields: [], auth: null, metadata: null, keyVersion: 1, createdAt: null, updatedAt: null, lastUsedAt: null, lastOkAt: null, lastError: null },
+      assets: [],
+    };
+    const providers = { generatedAt: "2026-07-05T12:00:00.000Z", keyPresent: true, keyReason: null, blockers: [], providers: [clarity] };
+
+    const kept = stubRemoval(withRemoval({ status: "retired", storedStatus: "retired" }), { providers, reportIssued: true });
+    const first = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await first.findByRole("button", { name: "Remove product…" }));
+    const tick = await first.findByRole("checkbox", { name: /Also delete its saved keys: Microsoft Clarity key, Nightly report token/ });
+    expect((tick as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(first.getByRole("button", { name: "Remove product" }));
+    await waitFor(() => expect(first.container.querySelector("[data-assets-index]")).not.toBeNull());
+    expect(writes(kept).map((sent) => sent.write)).toEqual(["settings"]);
+    first.unmount();
+
+    const forgot = stubRemoval(withRemoval({ status: "retired", storedStatus: "retired" }), { providers, reportIssued: true });
+    const second = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await second.findByRole("button", { name: "Remove product…" }));
+    fireEvent.click(await second.findByRole("checkbox", { name: /Also delete its saved keys/ }));
+    fireEvent.click(second.getByRole("button", { name: "Remove product" }));
+    await waitFor(() => expect(second.container.querySelector("[data-assets-index]")).not.toBeNull());
+    expect(writes(forgot)).toEqual([
+      { write: "settings", ops: REMOVAL.ops, slug: REMOVAL.slug },
+      { write: "delete", url: "/api/integrations/clarity/site-token", asset: "meadow.example" },
+      { write: "delete", url: "/api/assets/meadow.example/report-token" },
+    ]);
+  });
+
+  it("deletes no saved key when the removal is refused", async () => {
+    const providers = { generatedAt: "2026-07-05T12:00:00.000Z", keyPresent: true, keyReason: null, blockers: [], providers: [] };
+    const fetchMock = stubRemoval(withRemoval(), { refuseSettings: true, providers, reportIssued: true });
+    const { findByRole, getByRole } = renderRoute("meadow.example", "", "settings");
+    fireEvent.click(await findByRole("button", { name: "Remove product…" }));
+    fireEvent.click(await findByRole("checkbox", { name: /Also delete its saved keys: Nightly report token/ }));
+    fireEvent.click(getByRole("button", { name: "Remove product" }));
+    await waitFor(() => expect(toasts.error).toHaveBeenCalled());
+    expect(writes(fetchMock).map((sent) => sent.write)).toEqual(["status", "settings"]);
   });
 
   it("names no tracked terms for an asset that buys none, or that is already archived", async () => {

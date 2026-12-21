@@ -125,6 +125,7 @@ export function AssetSettingsPanel({
       asset={asset}
       timeline={data.annotations}
       removal={data.removal}
+      removalLeftovers={data.removalLeftovers}
       settingsRestore={data.settingsRestore}
       trackedTerms={data.panelConfig.trackedQueries?.length ?? 0}
     />

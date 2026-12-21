@@ -8,9 +8,9 @@
 
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveCredential } from '../src/credentials.js';
+import { putCredential, resolveCredential } from '../src/credentials.js';
 import { runCollectNow } from '../src/dispatch.js';
-import { putSiteToken } from '../src/site-tokens.js';
+import { deleteSiteToken, putSiteToken } from '../src/site-tokens.js';
 import { ARCHIVE_RUNS, forgetCredentials, pgCount, reset, storedCredential } from './helpers.js';
 
 const FIRST = 'SEKRIT-clarity-first-9d2c-do-not-echo';
@@ -79,5 +79,52 @@ describe('one asset’s token, saved on its row', () => {
     const result = await runCollectNow(env, { provider: 'clarity', assets: ['meadow.example'] }, { fetchImpl: clarity([]).fetchImpl, nowMs: NOW });
     expect(result.ok && result.sites[0]).toMatchObject({ asset: 'meadow.example', outcome: 'failed' });
     expect(result.ok && result.sites[0]!.code).not.toBeNull();
+  });
+});
+
+describe('a removed asset’s key, forgotten', () => {
+  const ACCOUNT_KEY = 'phx_SEKRIT-account-5b1e-do-not-echo';
+  const posthog = async () => (await resolveCredential(env, 'posthog')).fields;
+
+  beforeEach(async () => {
+    await reset();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await forgetCredentials();
+  });
+
+  it('drops that asset’s token only, and disconnects once no asset has one', async () => {
+    await putSiteToken(env, { provider: 'clarity', asset: 'meadow.example', token: FIRST });
+    await putSiteToken(env, { provider: 'clarity', asset: 'northwind.example', token: SECOND });
+
+    expect(await deleteSiteToken(env, { provider: 'clarity', asset: 'meadow.example' })).toEqual({ ok: true, removed: true, disconnected: false });
+    expect(await tokens()).toEqual({ 'northwind.example': SECOND });
+
+    expect(await deleteSiteToken(env, { provider: 'clarity', asset: 'northwind.example' })).toEqual({ ok: true, removed: true, disconnected: true });
+    expect(await storedCredential('clarity')).toBeNull();
+  });
+
+  it('keeps PostHog’s account key and the other assets’ keys', async () => {
+    await putCredential(env, {
+      provider: 'posthog',
+      fields: { POSTHOG_API_KEY: ACCOUNT_KEY, POSTHOG_KEYS: JSON.stringify({ 'meadow.example': 'phx_meadow', 'northwind.example': 'phx_northwind' }) },
+    });
+    expect(await deleteSiteToken(env, { provider: 'posthog', asset: 'meadow.example' })).toEqual({ ok: true, removed: true, disconnected: false });
+    expect(await posthog()).toEqual({ POSTHOG_API_KEY: ACCOUNT_KEY, POSTHOG_KEYS: JSON.stringify({ 'northwind.example': 'phx_northwind' }) });
+
+    // The last site key goes with its map; the account key still connects PostHog.
+    expect(await deleteSiteToken(env, { provider: 'posthog', asset: 'northwind.example' })).toEqual({ ok: true, removed: true, disconnected: false });
+    expect(await posthog()).toEqual({ POSTHOG_API_KEY: ACCOUNT_KEY });
+  });
+
+  it('changes nothing for an asset with no key, nothing stored, or a provider with one key', async () => {
+    expect(await deleteSiteToken(env, { provider: 'clarity', asset: 'meadow.example' })).toEqual({ ok: true, removed: false, disconnected: false });
+    await putSiteToken(env, { provider: 'clarity', asset: 'northwind.example', token: SECOND });
+    const before = await storedCredential('clarity');
+    expect(await deleteSiteToken(env, { provider: 'clarity', asset: 'meadow.example' })).toEqual({ ok: true, removed: false, disconnected: false });
+    expect((await storedCredential('clarity'))?.secret_version).toBe(before?.secret_version);
+    expect(await deleteSiteToken(env, { provider: 'bing-webmaster', asset: 'meadow.example' })).toEqual({ ok: false, error: 'not_supported', provider: 'bing-webmaster' });
   });
 });
