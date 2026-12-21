@@ -14,12 +14,16 @@ import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { useAssetRemoval } from "@/hooks/useAssetRemoval";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
 import { formatUsd } from "@/lib/format";
+import { RemovalLeftoverList, SavedKeysTick, useForgetSavedKeys, useSavedKeys } from "@/routes/asset-detail/RemoveLeftovers";
+import type { RemovalLeftover } from "@shared/asset-removal";
 
 // --- how an asset leaves the portfolio --------------------------------------
 // The end of the Settings tab. Archive stops an asset and keeps its settings,
 // so Restore resumes it as it was. Remove archives it and clears its settings,
 // which takes it off every list; what it recorded stays in the store, and
-// adding its domain again opens it at Restore. No row is ever deleted.
+// adding its domain again opens it at Restore. No row is ever deleted. What
+// Remove leaves as it is, and the saved keys it can delete, are named on its
+// confirmation (`RemoveLeftovers`).
 
 /** What stops when an asset is archived, one glyph row each, so the operator
  * reads the consequences before the button rather than a sentence after it.
@@ -80,23 +84,31 @@ function ArchiveConfirm({
   );
 }
 
-/** What Remove does, one glyph row each, read before the button. */
+/** What Remove does, one glyph row each, read before the button; then what
+ * it leaves as it is and the tick that deletes the asset's saved keys. */
 function RemoveConfirm({
+  asset,
   name,
   subject,
   trackedTerms,
+  leftovers,
   saving,
   onRemove,
   onCancel,
 }: {
+  asset: string;
   name: string;
   subject: StatusSubject;
   /** Tracked search terms still being bought; 0 shows no row. */
   trackedTerms: number;
+  leftovers: readonly RemovalLeftover[];
   saving: boolean;
-  onRemove: () => void;
+  /** The saved keys to delete once the asset is removed; empty keeps them. */
+  onRemove: (forget: ReturnType<typeof useSavedKeys>) => void;
   onCancel: () => void;
 }) {
+  const keys = useSavedKeys(asset);
+  const [forget, setForget] = useState(false);
   const rows: { key: string; icon: typeof Bell; what: string }[] = [
     { key: "collection", icon: Database, what: "Stops data collection and alerts" },
     ...(trackedTerms > 0
@@ -133,8 +145,10 @@ function RemoveConfirm({
           subject={subject}
         />
       </span>
+      <RemovalLeftoverList leftovers={leftovers} />
+      <SavedKeysTick keys={keys} checked={forget} disabled={saving} onChange={setForget} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onRemove}>
+        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => onRemove(forget ? keys : [])}>
           <Trash2 className="size-3.5" aria-hidden />
           {saving ? "Removing…" : "Remove product"}
         </Button>
@@ -152,26 +166,32 @@ function RemoveConfirm({
 function RemovePanel({
   asset,
   removal,
+  leftovers,
   trackedTerms,
 }: {
   asset: AssetInfo;
   removal: AssetSettingsChange;
+  leftovers: readonly RemovalLeftover[];
   trackedTerms: number;
 }) {
   const { writable } = useConfigWritable();
   const { remove } = useAssetRemoval(asset.id);
+  const forgetKeys = useForgetSavedKeys(asset.id);
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   // An archived asset's terms are no longer bought, so there is no bill to name.
   const bought = asset.status === "retired" ? 0 : trackedTerms;
 
-  function confirm() {
+  function confirm(forget: Parameters<typeof forgetKeys>[0]) {
     if (!writable) return;
     setSaving(true);
+    // Keys go only once the asset is removed: a refused removal keeps them.
     void remove({ from: asset.storedStatus ?? asset.status, settings: removal, label: `Remove ${asset.displayName}` })
-      .then((removed) => {
-        if (removed) navigate("/assets");
+      .then(async (removed) => {
+        if (!removed) return;
+        await forgetKeys(forget);
+        navigate("/assets");
       })
       .finally(() => setSaving(false));
   }
@@ -181,9 +201,11 @@ function RemovePanel({
       {confirming && writable ? (
         <div data-remove-confirm className="flex flex-col gap-3 border-s-2 border-warn ps-3">
           <RemoveConfirm
+            asset={asset.id}
             subject={`history:${asset.id}`}
             name={asset.displayName}
             trackedTerms={bought}
+            leftovers={leftovers}
             saving={saving}
             onRemove={confirm}
             onCancel={() => setConfirming(false)}
@@ -207,6 +229,7 @@ export function ArchiveCard({
   asset,
   timeline,
   removal,
+  removalLeftovers = [],
   settingsRestore,
   trackedTerms = 0,
 }: {
@@ -214,6 +237,7 @@ export function ArchiveCard({
   timeline: AnnotationTimeline;
   /** The asset's settings entries and the way back; absent offers no Remove. */
   removal?: AssetSettingsChange;
+  removalLeftovers?: readonly RemovalLeftover[];
   settingsRestore?: AssetSettingsChange;
   trackedTerms?: number;
 }) {
@@ -247,7 +271,7 @@ export function ArchiveCard({
 
   const removePanel = removal === undefined
     ? null
-    : <RemovePanel asset={asset} removal={removal} trackedTerms={trackedTerms} />;
+    : <RemovePanel asset={asset} removal={removal} leftovers={removalLeftovers} trackedTerms={trackedTerms} />;
 
   if (retired) {
     return (

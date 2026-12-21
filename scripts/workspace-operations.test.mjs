@@ -179,6 +179,7 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
     ['/api/integrations/google/expiry', 'PUT', 'setCredentialExpiry', 'integrations.write'],
     ['/api/integrations/google/connect', 'POST', 'connectCredential', 'integrations.write'],
     ['/api/integrations/clarity/site-token', 'PUT', 'putSiteToken', 'integrations.write'],
+    ['/api/integrations/clarity/site-token', 'DELETE', 'deleteSiteToken', 'integrations.write'],
     ['/api/integrations/mediavine/settings', 'PUT', 'saveMediavineSettings', 'integrations.write'],
     ['/api/integrations/google/collect', 'POST', 'collectNow', 'workflows.run'],
     ['/api/integrations/mediavine/sync', 'POST', 'syncMediavine', 'workflows.run'],
@@ -187,6 +188,7 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
     const body = ['putCredential', 'connectCredential'].includes(receiver) ? { fields: { apiKey: randomUUID() } }
       : receiver === 'setCredentialExpiry' ? { expiresAt: null }
       : receiver === 'putSiteToken' ? { asset: 'example.test', token: randomUUID() }
+      : receiver === 'deleteSiteToken' ? { asset: 'example.test' }
       : receiver === 'readSiteIcons' ? {}
       : receiver === 'collectNow' ? { assets: ['example.test'] }
       : receiver === 'syncMediavine' ? { asset: 'example.test' }
@@ -223,6 +225,7 @@ test('credential lifecycle grammar preserves the fixed body and rejects extra au
     ['connect', 'POST', 'connectCredential', { fields }],
     ['expiry', 'PUT', 'setCredentialExpiry', { expiresAt: null }],
     ['site-token', 'PUT', 'putSiteToken', { asset: 'example.test', token: randomUUID() }],
+    ['site-token', 'DELETE', 'deleteSiteToken', { asset: 'example.test' }],
   ]) {
     const proof = request(`/api/integrations/clarity/${suffix}`, method, body);
     const selected = await ingestOperation(rpc, proof);
@@ -243,6 +246,8 @@ test('credential lifecycle grammar preserves the fixed body and rejects extra au
   for (const body of [undefined, { asset: 'example.test' }, { asset: 1, token: randomUUID() },
     { asset: 'example.test', token: randomUUID(), provider: 'google' }])
     await assert.rejects(towerOperation(request('/api/integrations/clarity/site-token', 'PUT', body)), OperationRefused);
+  for (const body of [undefined, {}, { asset: 1 }, { asset: 'example.test', token: randomUUID() }, { asset: 'example.test', actor: 'owner' }])
+    await assert.rejects(towerOperation(request('/api/integrations/clarity/site-token', 'DELETE', body)), OperationRefused);
   await assert.rejects(towerOperation(request('/api/integrations/google/credential', 'DELETE', {})), OperationRefused);
 });
 

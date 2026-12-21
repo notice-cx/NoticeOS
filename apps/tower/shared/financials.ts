@@ -151,6 +151,17 @@ export type DomainOrder = {
   paidOn: string;
 };
 
+/** The twelve months a domain order books into, `YYYY-MM`, starting the month
+ * it was bought. */
+export function domainOrderTerm(order: Pick<DomainOrder, "paidOn">): { first: string; last: string } {
+  const parts = order.paidOn.slice(0, 7).split("-").map(Number);
+  const year = parts[0] ?? 0;
+  const month = parts[1] ?? 1;
+  const period = (m: number) =>
+    `${year + Math.floor((m - 1) / 12)}-${String(((m - 1) % 12) + 1).padStart(2, "0")}`;
+  return { first: period(month), last: period(month + 11) };
+}
+
 /** One domain order and the term it is being spread across. */
 export interface DomainSchedule {
   domain: string;

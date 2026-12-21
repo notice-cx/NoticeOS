@@ -1,4 +1,4 @@
-import type { MoneySourceLine } from '../shared/financials';
+import type { DomainOrder, MoneySourceLine, RecurringCost } from '../shared/financials';
 import { loadStripeReport } from './stripe-report';
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { assetDisplayName } from "@noticeos/contract/asset-name";
@@ -8,7 +8,7 @@ import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue } from "./daily-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
-import { operatorRevenueClock } from "../shared/daily-revenue";
+import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
 // AssetDetail payload assembly — the one read behind GET /api/assets/:id.
 // Every fact is paired with the file or store table that owns it. Config the
 // builder needs is passed in, never read from disk.
@@ -106,7 +106,7 @@ import type {
 import { OWNER, SITE_TOKEN } from "../shared/asset-detail";
 import { assetTypeOf } from "@noticeos/contract/configuration";
 import type { JsonValue } from "../shared/changeset";
-import { assetRemovalChange, assetRemoved, assetRestoreChange, assetSettingsDocuments } from "../shared/asset-removal";
+import { assetRemovalChange, assetRemoved, assetRestoreChange, assetSettingsDocuments, removalLeftovers } from "../shared/asset-removal";
 import type { WatchSeriesHistory } from "../shared/watch-windows";
 import { WATCH_CALIBRATION_DAYS } from "../shared/watch-windows";
 import { WATCH_SERIES, releasedFreshnessFlag } from "@noticeos/contract";
@@ -175,6 +175,11 @@ export interface AssetDetailDeps {
   /** False when `integrations` is the built-in copy, not the saved asset
    * list. Absent counts as saved. */
   assetListSaved?: boolean;
+  /** The cost rows and task project links in force: what a Remove leaves
+   * still naming the asset (`removalLeftovers`). Absent reads as none. */
+  recurringCosts?: readonly RecurringCost[];
+  domainOrders?: readonly DomainOrder[];
+  taskProjects?: readonly { asset: string; prefix: string }[];
 }
 
 const HISTORY_LIMIT = 20;
@@ -1725,6 +1730,9 @@ async function assembleAssetDetail(
     schedules,
     savedDocuments,
     assetListSaved = true,
+    recurringCosts,
+    domainOrders,
+    taskProjects,
   }: AssetDetailDeps,
   view: AssetDetailView | null,
 ): Promise<AssetDetailResponse | null> {
@@ -2108,7 +2116,16 @@ async function assembleAssetDetail(
               now,
             ),
           }
-        : removal === null ? {} : { removal }),
+        : removal === null ? {} : {
+          removal,
+          removalLeftovers: removalLeftovers(id, {
+            recurringCosts: recurringCosts ?? [],
+            domainOrders: domainOrders ?? [],
+            integrationsDocument: savedDocuments?.get("config/integrations.json") ?? null,
+            taskProjects: taskProjects ?? [],
+            currentPeriod: revenueCalendarDate(now, osTimeZone).slice(0, 7),
+          }),
+        }),
     rules,
     portfolio,
     ...(performance ? { performance } : {}),

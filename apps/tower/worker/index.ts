@@ -659,13 +659,17 @@ const towerHandler = {
                 try { return await snapshotRpcData(env.INGEST.putSiteToken(input, proof.clone())); }
                 catch (error) { receiverFailed = true; throw error; }
               },
+              async deleteSiteToken(input: Parameters<IntegrationCredentialWriter['deleteSiteToken']>[0]) {
+                try { return await snapshotRpcData(env.INGEST.deleteSiteToken(input, proof.clone())); }
+                catch (error) { receiverFailed = true; throw error; }
+              },
             };
             const url = new URL(request.url);
             const response = credentialWrite.method === 'setCredentialExpiry'
               ? await handleIntegrationExpiryRequest(request, url, ingest, credentialWrite.provider)
               : credentialWrite.method === 'connectCredential'
                 ? await handleIntegrationConnectRequest(request, url, ingest, credentialWrite.provider)
-                : credentialWrite.method === 'putSiteToken'
+                : credentialWrite.method === 'putSiteToken' || credentialWrite.method === 'deleteSiteToken'
                   ? await handleIntegrationSiteTokenRequest(request, url, ingest, credentialWrite.provider)
                   : await handleIntegrationCredentialRequest(request, url, ingest, credentialWrite.provider);
             if (receiverFailed) throw new Error('Workspace receiver rejected the request.');

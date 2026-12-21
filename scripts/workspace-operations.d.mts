@@ -92,7 +92,7 @@ export declare function connectionReadinessRequest(request: Request): {
     readonly provider: string;
     readonly method: 'discoverSites' | 'probeCredential';
 } | null;
-export type CredentialWriteMethod = 'putCredential' | 'deleteCredential' | 'setCredentialExpiry' | 'connectCredential' | 'putSiteToken';
+export type CredentialWriteMethod = 'putCredential' | 'deleteCredential' | 'setCredentialExpiry' | 'connectCredential' | 'putSiteToken' | 'deleteSiteToken';
 export declare const SITE_REPORT_INTAKE_PATH = "/api/pulse";
 export declare function siteReportGrantRequest(request: Request): {
     readonly asset: string;
@@ -175,6 +175,12 @@ type CredentialWriteInput = {
         provider: string;
         asset: string;
         token: string;
+    };
+} | {
+    readonly method: 'deleteSiteToken';
+    readonly input: {
+        provider: string;
+        asset: string;
     };
 };
 /** A bounded snapshot of the original body, shared with the fixed receiver's

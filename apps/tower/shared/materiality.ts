@@ -220,6 +220,7 @@ export const ASSET_PAYLOAD_INVENTORY = {
   countersConfig: { class: "configuration", placement: "primary-content", destination: "Settings tab CardTotalsCard" },
   panelConfig: { class: "configuration", placement: "primary-content", destination: "Growth tab TrackedPanelSection" },
   removal: { class: "configuration", placement: "progressive-disclosure", destination: "SettingsTab / ArchiveCard Remove confirmation" },
+  removalLeftovers: { class: "configuration", placement: "progressive-disclosure", destination: "SettingsTab / ArchiveCard Remove confirmation" },
   settingsRestore: { class: "configuration", placement: "derived-only", destination: "SettingsTab / ArchiveCard Restore of a removed asset" },
   rules: { class: "configuration", placement: "primary-content", destination: "SettingsTab / AlertRulesCard" },
   portfolio: { class: "configuration", placement: "primary-content", destination: "SettingsTab / PanelSettings" },

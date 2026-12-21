@@ -19,7 +19,7 @@ import type {
   RecurringCost,
 } from "../shared/financials";
 import type { WorkspaceStore } from "@noticeos/postgres";
-import { costProvenance } from "../shared/financials";
+import { costProvenance, domainOrderTerm } from "../shared/financials";
 import { cents, loadAssetMonths, monthDate } from "./ledger-history";
 import { loadBanking } from './banking';
 
@@ -65,16 +65,6 @@ export class PeriodNotFound extends Error {
     this.name = "PeriodNotFound";
     this.periods = periods;
   }
-}
-
-/** The twelve months a domain order covers, starting the month it was bought. */
-function termOf(order: DomainOrder): { first: string; last: string } {
-  const parts = order.paidOn.slice(0, 7).split("-").map(Number);
-  const year = parts[0] ?? 0;
-  const month = parts[1] ?? 1;
-  const period = (m: number) =>
-    `${year + Math.floor((m - 1) / 12)}-${String(((m - 1) % 12) + 1).padStart(2, "0")}`;
-  return { first: period(month), last: period(month + 11) };
 }
 
 export async function buildFinancialsPayload(
@@ -222,7 +212,7 @@ export async function buildFinancialsPayload(
   // receipt actually needs.
   const domains: DomainSchedule[] = domainOrders
     .map((order) => {
-      const term = termOf(order);
+      const term = domainOrderTerm(order);
       return {
         domain: order.domain,
         asset: order.asset,
