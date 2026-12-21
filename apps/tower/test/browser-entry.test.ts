@@ -280,6 +280,34 @@ describe('verified tab entry', () => {
       expect(old.guard(() => true)()).toBeUndefined();
     });
   });
+  describe('a sign-in screen that becomes visible again', () => {
+    const signedOut = { mode: 'hosted', session: null, workspaces: [], selectedWorkspace: null, nextCursor: null };
+    async function returningSignIn(next: unknown) {
+      let reads = 0;
+      let body: unknown = signedOut;
+      const value = entry(async () => { reads++; return Response.json(body); });
+      await value.refresh();
+      expect(value.snapshot().phase).toBe('signed-out');
+      const kept = value.snapshot();
+      const phases: string[] = [];
+      value.subscribe(() => phases.push(value.snapshot().phase));
+      body = next; reads = 0;
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      return { value, kept, phases, reads: () => reads };
+    }
+    it('keeps the form and its code step when nobody signed in meanwhile', async () => {
+      const { value, kept, phases, reads } = await returningSignIn(signedOut);
+      await vi.waitFor(() => expect(reads()).toBeGreaterThan(0));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(phases).toEqual([]);
+      expect(value.snapshot()).toBe(kept);
+    });
+    it('moves on when the person signed in from another tab', async () => {
+      const { value } = await returningSignIn(snapshot());
+      await vi.waitFor(() => expect(value.snapshot().phase).toBe('choose'));
+    });
+  });
 });
 
 describe('identity protocol entry', () => {

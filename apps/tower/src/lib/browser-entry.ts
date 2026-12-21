@@ -321,6 +321,7 @@ export function createBrowserEntry(options: {
   async function revalidate() {
     if (disposed || appRelease.snapshot() !== 'current') return;
     const kept = state;
+    if (kept.phase === 'signed-out') { await recheckSignedOut(kept); return; }
     if (kept.phase !== 'ready' || kept.runtime === null || kept.session === null) { void refresh(); return; }
     const probe = new AbortController();
     releaseProbe?.abort(); releaseProbe = probe;
@@ -355,6 +356,24 @@ export function createBrowserEntry(options: {
       expiry = setTimeout(() => void refresh(), Math.min(remaining, 2_147_483_647));
     }
   }
+  /** A sign-in screen keeps the form and its step, such as a code already sent,
+   * while the person reads their email in another tab. Only a session that
+   * signed in or ended meanwhile replaces it; a failed read changes nothing. */
+  async function recheckSignedOut(kept: BrowserEntryState) {
+    const probe = new AbortController();
+    releaseProbe?.abort(); releaseProbe = probe;
+    const ticket = revision;
+    const live = () => current(ticket) && releaseProbe === probe && !probe.signal.aborted && state === kept;
+    let session: BrowserSession;
+    try {
+      if (appRelease.enabled) await appRelease.check(AbortSignal.any([probe.signal, AbortSignal.timeout(10_000)]));
+      if (!live()) return;
+      session = await readSession({ base: options.base, signal: probe.signal });
+    } catch { return; }
+    if (!live()) return;
+    releaseProbe = null;
+    if (liveSessionId(session) !== liveSessionId(kept.session)) void refresh();
+  }
   // A page's first `pageshow` follows its own load, often after the entry has
   // already read the session; only a page that was hidden reads it again.
   let wasHidden = false;
@@ -385,6 +404,11 @@ export function createBrowserEntry(options: {
   });
 }
 
+/** The browser session that is signed in and unexpired, or null. */
+function liveSessionId(session: BrowserSession | null) {
+  return session?.mode === 'hosted' && session.session !== null && Date.parse(session.session.expiresAt) > Date.now()
+    ? session.session.sessionId : null;
+}
 function samePerson(a: BrowserSession, b: BrowserSession) {
   return a.mode === 'hosted' && b.mode === 'hosted' && a.session !== null && b.session !== null
     && a.session.principalId === b.session.principalId && a.session.sessionId === b.session.sessionId;
