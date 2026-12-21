@@ -45,6 +45,9 @@ const MIN_BAR_PX = 6;
 /** Marks whose centres are closer than this share one bubble. */
 const CLUSTER_PX = 20;
 const ROW_GAP_PX = 8;
+/** Beside a label inside its bar: the padding and the severity glyph; a closed bar adds its check. */
+const BAR_CHROME_PX = 34;
+const CHECK_PX = 18;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 export type TimelineSeverity = "error" | "warn";
@@ -93,6 +96,9 @@ export interface EventTimelineProps {
   marker?: { at: string; label: string };
   /** One row, no name column: every item on a single track (a site page's header). */
   compact?: boolean;
+  /** Gives a bar whose label fits neither inside nor beside it a line above it
+   * for the name. Adds height, so a fixed-height timeline leaves it off. */
+  nameAll?: boolean;
   /** The clock the axis is read on (the saved OS time zone); the runtime's own when absent. */
   timeZone?: string;
   /** For a screen nobody touches (the TV): no links, nothing to press or
@@ -305,7 +311,7 @@ export function timelineScale({ from, to, timeZone, width = FALLBACK_WIDTH }: Ti
 
 export type TimelineSpanState = "open" | "long-standing" | "unknown-start" | "closed";
 export type TimelineLaneState = "error" | "warn" | "quiet";
-type Placement = "inside" | "before" | "hidden";
+type Placement = "inside" | "before" | "after" | "above" | "hidden";
 
 export interface PlacedSpan {
   span: TimelineSpan;
@@ -320,6 +326,8 @@ export interface PlacedSpan {
   detail: string;
   labelAt: Placement;
   ageAt: Placement;
+  /** Where a label above its bar starts, as a share of the window; kept inside the plot. */
+  labelX: number;
   /** The sub-row inside its lane: overlapping spans stack. */
   row: number;
   /** The newest open error on the timeline: the one thing it leads with. */
@@ -376,20 +384,32 @@ function spanPriority(a: PlacedSpan, b: PlacedSpan): number {
 }
 
 /** Where a bar's label and age go: inside when they fit, else to the bar's
- * left when there is room (a fresh stub at the NOW line), else only on hover
- * or press. A label is printed whole or not at all: a name cut to "Nightly r…"
- * says less than the list beside the timeline that names it in full. */
-function place(p: PlacedSpan, width: number): void {
+ * left when there is room (a fresh stub at the NOW line), else to the right of
+ * a bar that closed before then, else on a line of its own above the bar where
+ * the caller asks for every bar's name, else only on hover or press. A label
+ * is printed whole or not at all: a name cut to "Nightly r…" says less than
+ * the list beside the timeline that names it in full. */
+function place(p: PlacedSpan, width: number, nowX: number, nameAll: boolean): void {
+  placeBeside(p, width, nowX);
+  const label = textPx(p.span.label) + 8;
+  const room = nowX * width;
+  if (!nameAll || p.labelAt !== "hidden" || label > room) return;
+  p.labelAt = "above";
+  p.labelX = Math.min(p.x1 * width, room - label) / width;
+}
+
+function placeBeside(p: PlacedSpan, width: number, nowX: number): void {
   const bar = (p.x2 - p.x1) * width;
   const label = textPx(p.span.label) + 24;
+  const inside = textPx(p.span.label) + BAR_CHROME_PX + (p.state === "closed" ? CHECK_PX : 0);
   const age = p.age ? textPx(p.age) + 12 : 0;
   if (p.state === "long-standing" || p.state === "unknown-start") {
     p.ageAt = bar >= age + 24 ? "inside" : "hidden";
-    p.labelAt = bar >= label + age ? "inside" : "hidden";
+    p.labelAt = bar >= inside + age ? "inside" : "hidden";
     return;
   }
   const room = p.x1 * width - ROW_GAP_PX;
-  if (bar >= label + age) {
+  if (bar >= inside + age) {
     p.labelAt = "inside";
     p.ageAt = age ? "inside" : "hidden";
   } else if (age && bar >= age + 8) {
@@ -399,20 +419,22 @@ function place(p: PlacedSpan, width: number): void {
     p.labelAt = "before";
     p.ageAt = age ? "before" : "hidden";
   } else {
-    p.labelAt = "hidden";
+    p.labelAt = !age && (nowX - p.x2) * width - ROW_GAP_PX >= label ? "after" : "hidden";
     p.ageAt = age && room >= age ? "before" : "hidden";
   }
 }
 
-/** Overlapping spans take their own sub-row; a label printed before its bar
+/** Overlapping spans take their own sub-row; a label printed beside its bar
  * counts as part of what it occupies. Returns the number of sub-rows. */
 function packRows(spans: PlacedSpan[], width: number): number {
   const rows: [number, number][][] = [];
   for (const p of spans) {
     const label = p.labelAt === "before" ? textPx(p.span.label) + 24 : 0;
     const age = p.ageAt === "before" ? textPx(p.age) + 12 : 0;
-    const left = p.x1 * width - label - age;
-    const right = Math.max(p.x2 * width, p.x1 * width + 24);
+    const above = p.labelAt === "above" ? p.labelX * width : null;
+    const left = Math.min(p.x1 * width - label - age, above ?? Number.POSITIVE_INFINITY);
+    const bar = Math.max(p.x2 * width, p.x1 * width + 24) + (p.labelAt === "after" ? textPx(p.span.label) + 24 : 0);
+    const right = Math.max(bar, above === null ? 0 : above + textPx(p.span.label) + 8);
     let row = rows.findIndex((taken) => taken.every(([a, b]) => right + ROW_GAP_PX <= a || left >= b + ROW_GAP_PX));
     if (row === -1) row = rows.push([]) - 1;
     rows[row]!.push([left, right]);
@@ -454,7 +476,7 @@ function groupMarks(marks: PlacedEvent[], width: number, laneLabel: (id: string)
  * the order given.
  */
 export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number): EventTimelineLayout {
-  const { lanes, spans = [], events = [], window: range, nowMs, marker, compact = false, timeZone } = props;
+  const { lanes, spans = [], events = [], window: range, nowMs, marker, compact = false, nameAll = false, timeZone } = props;
   const width = plotWidth > 0 ? plotWidth : FALLBACK_WIDTH;
   const scale = timelineScale({ from: range.from, to: range.to, timeZone, width });
   const { fromMs, toMs } = scale;
@@ -500,7 +522,7 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
     track(bySpan, span.lane).push({
       span, x1, x2, state, age, detail,
       name: `${laneLabel(span.lane)} · ${span.label} · ${tail}`,
-      labelAt: "hidden", ageAt: "hidden", row: 0, lead: false,
+      labelAt: "hidden", ageAt: "hidden", labelX: 0, row: 0, lead: false,
     });
   }
 
@@ -525,7 +547,7 @@ export function layoutEventTimeline(props: EventTimelineProps, plotWidth: number
     const laneSpans = (bySpan.get(key) ?? []).sort(spanPriority);
     const marks = byMark.get(key) ?? [];
     if (laneSpans.length === 0 && marks.length === 0) continue;
-    for (const p of laneSpans) place(p, width);
+    for (const p of laneSpans) place(p, width, nowX, nameAll);
     const open = laneSpans.filter((p) => p.state !== "closed");
     const state: TimelineLaneState = open.some((p) => p.span.severity === "error") ? "error" : open.length > 0 ? "warn" : "quiet";
     const firstId = laneSpans[0]?.span.lane ?? marks[0]?.event.lane ?? "";
@@ -693,11 +715,12 @@ function barTone(p: PlacedSpan): { fill: string; ink: string; quiet: boolean } {
 /** A mark's handlers, or none on a read-only timeline. */
 type MarkBind = Partial<ReturnType<ReturnType<typeof useOpenMark>["handlers"]>>;
 
-function SpanMark({ p, index, below, open, panelId, bind, onPress, still }: {
+function SpanMark({ p, index, below, open, plotWidth, panelId, bind, onPress, still }: {
   p: PlacedSpan;
   index: number;
   below: boolean;
   open: boolean;
+  plotWidth: number;
   panelId: string;
   bind: MarkBind;
   onPress: () => void;
@@ -708,12 +731,16 @@ function SpanMark({ p, index, below, open, panelId, bind, onPress, still }: {
   const Shape = SEVERITY_SHAPE[p.span.severity];
   const rounding = clsx(clipped ? "rounded-l-sm" : "rounded-l-full", p.state === "closed" ? "rounded-r-full" : "rounded-r-sm");
   const before = p.labelAt === "before" || p.ageAt === "before";
+  // The page's own ground behind every word, so no grid line runs through one.
+  const besideTone = p.state === "closed" ? "text-muted-foreground" : p.span.severity === "error" ? "font-medium text-error" : "text-warn";
+  const beside = clsx("viz-arrive absolute top-1/2 -translate-y-1/2 whitespace-nowrap bg-background px-1 text-xs", besideTone);
   return (
     <div data-span={p.span.id} data-state={p.state} data-severity={p.span.severity} data-mark-key={p.span.id}
       data-material-condition={p.span.conditions?.join(" ") || undefined} {...bind}
       className="absolute inset-y-0.5" style={{ left: pct(p.x1), width: pct(p.x2 - p.x1) }}>
       <Trigger href={p.span.href} name={p.name} describedBy={open ? panelId : undefined} onPress={onPress} still={still}
         className={clsx("group/span absolute inset-y-0 right-0 flex w-full min-w-6 items-center", rounding, tone.quiet && "opacity-80", FOCUS)}>
+        {p.labelAt === "inside" ? <span aria-hidden className={clsx("absolute inset-0 bg-background", rounding)} /> : null}
         <span aria-hidden className={clsx("viz-grow-x absolute inset-0", rounding, tone.fill)}
           style={{ "--viz-i": index } as CSSProperties} />
         {clipped ? (
@@ -736,14 +763,20 @@ function SpanMark({ p, index, below, open, panelId, bind, onPress, still }: {
           {p.state === "closed" && (p.x2 - p.x1) > 0 ? <CircleCheck className="size-3.5 shrink-0 text-healthy" strokeWidth={2.5} /> : null}
         </span>
         {before ? (
-          <span aria-hidden data-span-label-before
-            className={clsx("viz-arrive absolute right-full top-1/2 mr-2 -translate-y-1/2 whitespace-nowrap text-xs",
-              p.state === "open" ? (p.span.severity === "error" ? "font-medium text-error" : "text-warn") : "text-muted-foreground")}
+          <span aria-hidden data-span-label-before className={clsx(beside, "right-full mr-1")}
             style={{ "--viz-i": index } as CSSProperties}>
             {p.labelAt === "before" ? p.span.label : null}
             {p.labelAt === "before" && p.ageAt === "before" ? " · " : null}
             {p.ageAt === "before" ? <span className="tabular-nums font-semibold" data-span-age>{p.age}</span> : null}
           </span>
+        ) : null}
+        {p.labelAt === "after" ? (
+          <span aria-hidden data-span-label-after className={clsx(beside, "left-full ml-1")}
+            style={{ "--viz-i": index } as CSSProperties}>{p.span.label}</span>
+        ) : null}
+        {p.labelAt === "above" ? (
+          <span aria-hidden data-span-label-above className={clsx(besideTone, "viz-arrive absolute bottom-full whitespace-nowrap bg-background pr-1 text-xs leading-4")}
+            style={{ "--viz-i": index, right: (p.x2 - p.labelX) * plotWidth, translate: "100%" } as CSSProperties}>{p.span.label}</span>
         ) : null}
       </Trigger>
       {open ? (
@@ -893,7 +926,7 @@ function LaneName({ lane, state, still }: { lane: TimelineLane; state: TimelineL
  * hears every item once, in the order the eye takes them.
  */
 export function EventTimeline(props: EventTimelineProps) {
-  const { lanes, spans, events, window: range, nowMs, marker, compact = false, timeZone, readOnly = false, ariaLabel, className } = props;
+  const { lanes, spans, events, window: range, nowMs, marker, compact = false, nameAll = false, timeZone, readOnly = false, ariaLabel, className } = props;
   const plot = useRef<HTMLDivElement>(null);
   const nowLabel = useRef<HTMLSpanElement>(null);
   const width = useWidth(plot);
@@ -904,9 +937,9 @@ export function EventTimeline(props: EventTimelineProps) {
     if (measured !== nowPx) setNowPx(measured);
   });
   const layout = useMemo(
-    () => layoutEventTimeline({ lanes, spans, events, window: range, nowMs, marker, compact, timeZone, ariaLabel }, width),
+    () => layoutEventTimeline({ lanes, spans, events, window: range, nowMs, marker, compact, nameAll, timeZone, ariaLabel }, width),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a window or marker is read by value, not identity
-    [lanes, spans, events, range.from, range.to, nowMs, marker?.at, compact, timeZone, width],
+    [lanes, spans, events, range.from, range.to, nowMs, marker?.at, compact, nameAll, timeZone, width],
   );
   const { open, handlers, toggle } = useOpenMark();
   const bind = (key: string): MarkBind => (readOnly ? {} : handlers(key));
@@ -970,15 +1003,17 @@ export function EventTimeline(props: EventTimelineProps) {
               <div className="relative min-w-0 flex-1">
                 <Furniture layout={layout} />
                 {subRows.map((row, rowIndex) => (
-                  <div key={rowIndex} className="relative h-7">
-                    {row.map((p) => {
-                      const key = p.span.id;
-                      const panelId = `${uid}-p${panel++}`;
-                      return (
-                        <SpanMark key={key} p={p} index={spanIndex++} below={below} open={open?.key === key}
-                          panelId={panelId} bind={bind(key)} onPress={() => toggle(key)} still={readOnly} />
-                      );
-                    })}
+                  <div key={rowIndex} className={clsx(row.some((p) => p.labelAt === "above") && "pt-4")}>
+                    <div className="relative h-7">
+                      {row.map((p) => {
+                        const key = p.span.id;
+                        const panelId = `${uid}-p${panel++}`;
+                        return (
+                          <SpanMark key={key} p={p} index={spanIndex++} below={below} open={open?.key === key} plotWidth={plotWidth}
+                            panelId={panelId} bind={bind(key)} onPress={() => toggle(key)} still={readOnly} />
+                        );
+                      })}
+                    </div>
                   </div>
                 ))}
                 {placed.groups.length > 0 ? (

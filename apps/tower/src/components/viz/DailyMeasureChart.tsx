@@ -13,8 +13,8 @@ import type { DailyMeasureSeries, DailyMeasureDay, DailyMeasureGap, DailyMeasure
 // alert rule's normal as a band), with what happened on the same axis: shipped
 // changes marked above the plot, and the alert, the windows being watched and
 // the days nobody reported shaded in it and named in lanes under the axis. The
-// newest complete day wears the measure's ink and the best and lowest days are
-// named at their bars, so the picture reads before any number does.
+// newest complete day wears the measure's ink, the best day is named at its bar
+// and the lowest under it, so the picture reads before any number does.
 
 export interface DailyMeasureChartProps {
   measure: DailyMeasureSeries;
@@ -77,6 +77,8 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
     const at = placed(days, span.start, span.end);
     return at ? [{ span, at }] : [];
   });
+  const lowest = worst && worst !== newest ? days.indexOf(worst) : -1;
+  const middle = Math.floor((n - 1) / 2);
   const gapAt = gaps.flatMap((gap) => {
     const at = placed(days, gap.start, gap.end);
     return at ? [{ gap, at }] : [];
@@ -135,14 +137,22 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
 
   return (
     <figure data-overview-chart={measure.key} className={cn("@container m-0 flex min-w-0 flex-col gap-3", className)}>
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <figcaption className="flex items-baseline justify-between gap-x-4">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className={labelledByTile ? "sr-only" : "text-sm font-semibold text-foreground"}>{measure.name}</span>
           <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{formatCalendarRange(days[0]!.t, days.at(-1)!.t)}</span>
           {measure.sources.length > 0 && measure.sources.join(" + ") !== measure.name ? (
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
               <span aria-hidden className={cn("h-2.5 w-1.5 rounded-[1px] bg-current", tone)} />
               {measure.sources.join(" + ")}
+            </span>
+          ) : null}
+          {/* Named here, not on the line: there its words would cover the bars that pass it. */}
+          {usual ? (
+            <span aria-hidden data-overview-usual-name="" className="min-w-0 text-xs tabular-nums text-muted-foreground">
+              <span className="me-1.5 inline-block w-4 border-t border-dashed border-muted-foreground/80 align-middle" />
+              {baseline}
+              {normal ? ` · range ${format(normal.low)}–${format(normal.high)}` : ""}
             </span>
           ) : null}
         </span>
@@ -245,13 +255,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
           </div>
 
           {usual ? (
-            <>
-              <span aria-hidden data-overview-usual="" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/80" style={{ bottom: y(usual.value) }} />
-              <span aria-hidden className="pointer-events-none absolute left-1 rounded-xs bg-card/85 max-w-[63%] px-1 text-micro whitespace-nowrap text-muted-foreground" style={{ bottom: `calc(${y(usual.value)} + 2px)` }}>
-                {baseline}
-                {normal ? ` · range ${format(normal.low)}–${format(normal.high)}` : ""}
-              </span>
-            </>
+            <span aria-hidden data-overview-usual="" className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/80" style={{ bottom: y(usual.value) }} />
           ) : null}
 
           {marks.map(({ change, index }) => (
@@ -260,7 +264,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
               style={{ left: `${x(index)}%` }} />
           ))}
 
-          <Landmarks days={days} best={best} worst={worst} newest={newest} x={x} y={y} format={format} nowInk={nowInk} />
+          <Landmarks days={days} best={best} newest={newest} newestIsLowest={newest === worst} x={x} y={y} format={format} nowInk={nowInk} />
 
           {active !== null && days[active] ? (
             <Readout
@@ -287,10 +291,16 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
 
         <div aria-hidden className="relative mt-1 flex h-4 justify-between text-micro tabular-nums text-muted-foreground">
           <span className="whitespace-nowrap">{formatSeriesDate(days[0]!.t)}</span>
-          {n > 6 ? <span className="whitespace-nowrap">{formatSeriesDate(days[Math.floor((n - 1) / 2)]!.t)}</span> : null}
+          {n > 6 ? <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${x(middle)}%` }}>{formatSeriesDate(days[middle]!.t)}</span> : null}
           <span className="whitespace-nowrap">{formatSeriesDate(days.at(-1)!.t)}</span>
         </div>
 
+        {lowest >= 0 ? (
+          // Under the axis: above its own short bar the name would cover taller neighbours.
+          <Lane at={[{ from: lowest, to: lowest }]} n={n} ink="text-muted-foreground" kind="lowest">
+            Lowest · {formatSeriesDate(worst!.t)} · {format(worst!.v!)}
+          </Lane>
+        ) : null}
         {alert && alertAt ? (
           <Lane at={[alertAt]} n={n} ink={ALERT_INK[alert.severity]} kind="alert">
             {alertTo ? (
@@ -318,12 +328,12 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
   );
 }
 
-/** The best, the lowest and the newest complete day, named at their bars. */
-function Landmarks({ days, best, worst, newest, x, y, format, nowInk }: {
+/** The best and the newest complete day, named at their bars. */
+function Landmarks({ days, best, newest, newestIsLowest, x, y, format, nowInk }: {
   days: readonly DailyMeasureDay[];
   best: DailyMeasureDay | null;
-  worst: DailyMeasureDay | null;
   newest: DailyMeasureDay | null;
+  newestIsLowest: boolean;
   x: (index: number) => number;
   y: (value: number) => string;
   format: (value: number) => string;
@@ -331,9 +341,8 @@ function Landmarks({ days, best, worst, newest, x, y, format, nowInk }: {
 }) {
   const labels: { day: DailyMeasureDay; text: string; ink: string; strong: boolean }[] = [];
   if (best) labels.push({ day: best, text: `Best · ${formatSeriesDate(best.t)} · ${format(best.v!)}`, ink: "text-foreground", strong: false });
-  if (worst && worst !== newest) labels.push({ day: worst, text: `Lowest · ${formatSeriesDate(worst.t)} · ${format(worst.v!)}`, ink: "text-muted-foreground", strong: false });
   if (newest && newest !== best) {
-    labels.push({ day: newest, text: newest === worst ? `Lowest · ${format(newest.v!)}` : format(newest.v!), ink: nowInk, strong: true });
+    labels.push({ day: newest, text: newestIsLowest ? `Lowest · ${format(newest.v!)}` : format(newest.v!), ink: nowInk, strong: true });
   }
   return (
     <>
@@ -365,7 +374,7 @@ function Lane({ at, n, ink, kind, children }: {
   at: readonly { from: number; to: number }[];
   n: number;
   ink: string;
-  kind: "alert" | "watch" | "gap";
+  kind: "alert" | "watch" | "gap" | "lowest";
   children: ReactNode;
 }) {
   const first = at[0]!;

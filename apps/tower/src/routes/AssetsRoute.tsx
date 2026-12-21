@@ -63,7 +63,7 @@ const ORDERS: { value: SitesOrder; label: string }[] = [
  * and listed nowhere here. Every control is shareable URL state. */
 export function AssetsRoute() {
   const { data, isError, error, isFetching, refetch } = useWall();
-  const now = useNow();
+  const now = useNow(undefined, data?.generatedAt);
   const connections = useConnections();
   // Each site's one health word, from the same open problems Home and the
   // site's own header read.

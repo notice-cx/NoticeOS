@@ -204,7 +204,7 @@ function Board({ data, feed, connections, work, nowMs, watch }: {
     // the twelve columns need room to be twelve.
     <div className="@container flex flex-col gap-6 md:gap-8" data-home-brief={issues.length} data-material-condition={[...conditions].join(" ")}>
       <Today rows={waitingRows(work.data)} work={work.data} failed={work.isError} issues={issues}
-        destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} />
+        destination={issue => issueDestination(issue, data.assets)} nowMs={nowMs} systemId={data.system?.assetId} />
       <ReadingColumn className="empty:hidden">
         <HomeWeeklyReview assets={listed.filter(asset => asset.id !== data.system?.assetId)}
           work={work.isError ? undefined : work.data} nowMs={nowMs} />

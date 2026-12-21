@@ -67,10 +67,14 @@
 .wall-metric-today:not(.wall-metric-number) .wall-metric-value { flex: none; }
 .wall-metric-today:not(.wall-metric-number) .wall-metric-primary > .wall-metric-note { max-width: 5em; }
 .wall-portfolio .wall-metric-today .wall-site-chart { min-height: calc(21px / var(--wall-scale, 1)); }
+/* With nothing to draw it gives way, so a wrapped "Comparison unavailable" keeps the row's height. */
+.wall-portfolio .wall-metric-today .wall-site-chart:empty { min-height: 0; }
 
 .wall-root[data-wall-compact] .wall-metric-today:not(.wall-metric-number) { padding: .25rem; gap: .0625rem; }
 @container wall (width >= 80rem) {
   .wall-metric-today:not(.wall-metric-number) .wall-metric-value { font-size: 2rem; }
+  /* At full size its heading and figure stand where the row's other tiles have theirs. */
+  .wall-root:not([data-wall-compact]) .wall-portfolio .wall-metric-today:not(.wall-metric-number) { padding: var(--metric-padding); gap: .125rem; }
 }
 
 .wall-metric-today:not(.wall-metric-number) .wall-metric-title > span:first-of-type { flex: none; overflow: visible; }

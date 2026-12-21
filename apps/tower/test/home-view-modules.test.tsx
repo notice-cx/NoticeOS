@@ -207,6 +207,9 @@ describe("the asset-health module", () => {
     const row = container.querySelector<HTMLElement>('[data-site-health-row="brief.example.com"]')!;
     expect(row).toHaveAttribute("data-tech-health", "watch");
     expect(row.querySelector("[data-site-health-note]")!.textContent).toBe("No report for 2 days");
+    // No column of the five holds a late report, so its own mark says which it is.
+    expect(row.querySelector("[data-report-mark]")).not.toBeNull();
+    expect(container.querySelector('[data-site-health-row="second.example.com"] [data-report-mark]')).toBeNull();
   });
 
   it("keeps problems above a large portfolio and opens every remaining asset in place", () => {

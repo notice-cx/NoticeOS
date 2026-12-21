@@ -134,7 +134,14 @@ export async function runWatchReadbackFiler(deps = {}) {
         taskId = await fileNtasksOutcomeReview(reviewer, spoke, entry);
         await attachReview(request, url, auth, entry, taskId, null);
       }
-      await updates.comment(spoke, taskId, entry.comment, verdictKey(entry, taskId));
+      try {
+        await updates.comment(spoke, taskId, entry.comment, verdictKey(entry, taskId));
+      } catch (err) {
+        // The key is this window's verdict on this task. Ntasks saves a key
+        // only with the comment it wrote, so a key refused for other words
+        // means the verdict is there, as an earlier release worded it.
+        if (err.code !== 'idempotency_conflict') throw err;
+      }
       expectedTasks[entry.windowId] = taskId;
     } catch (err) {
       failed.push(`${entry.taskId}: result delivery failed: ${err.message}`);

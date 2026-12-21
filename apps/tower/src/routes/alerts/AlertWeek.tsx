@@ -55,8 +55,9 @@ export function AlertWeek({
         spans={timeline.spans}
         window={{ from: new Date(nowMs - ALERT_WEEK_MS).toISOString(), to: new Date(nowMs).toISOString() }}
         nowMs={nowMs}
+        nameAll
         ariaLabel="Open and settled alerts over the last 7 days"
-        className="[--timeline-name:10rem]"
+        className="[--timeline-name:12rem]"
       />
     </section>
   );

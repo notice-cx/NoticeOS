@@ -44,6 +44,7 @@ export function SiteMoneyRows({
   period,
   openPeriod,
   sites,
+  estimates = false,
   className,
 }: {
   rows: readonly SiteMoneyRow[];
@@ -54,6 +55,8 @@ export function SiteMoneyRows({
   openPeriod: string;
   /** The installation's site count, or null before it is known. */
   sites: number | null;
+  /** The month holds estimated money, which these rows count with the booked. */
+  estimates?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -69,7 +72,7 @@ export function SiteMoneyRows({
 
   return (
     <section aria-labelledby={id} data-money-sites="" className={cn("@container flex min-w-0 flex-col", className)}>
-      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first`} className="pb-4 [&_h2]:text-base" />
+      <SectionLabel id={id} title="By product" caption={`${formatPeriodMonthYear(period)} · Revenue, largest first${estimates ? " · Includes estimates" : ""}`} className="pb-4 [&_h2]:text-base" />
       <div role="table" aria-labelledby={id} className="flex flex-col pb-1">
         <div role="row" className={cn("grid gap-x-4 border-b border-border/60 pb-1.5 @max-lg:gap-x-2 text-micro font-medium text-muted-foreground", COLUMNS)}>
           <span role="columnheader">Product</span>

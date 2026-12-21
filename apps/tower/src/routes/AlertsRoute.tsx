@@ -1,5 +1,5 @@
 import { ArrowDown, Bell, BellRing } from "lucide-react";
-import { translateAlert } from "@shared/alert-language";
+import { reportAgedNow, translateAlert } from "@shared/alert-language";
 import { alertVerificationLabel } from "@/components/AlertVerification";
 import { isGrouped } from "@/lib/attention";
 import { cn } from "@/lib/utils";
@@ -154,8 +154,13 @@ function focusedAlert(hash: string): number | null {
 export function AlertsRoute() {
   const { tab: tabParam } = useParams();
   const tab = tabFromParam(tabParam);
-  const { data, isError, error, isFetching, refetch } = useWall();
-  const now = useNow();
+  const { data: wall, isError, error, isFetching, refetch } = useWall();
+  const now = useNow(undefined, wall?.generatedAt);
+  const data = wall && {
+    ...wall,
+    attention: wall.attention.map((item) => reportAgedNow(item, now)),
+    snoozed: wall.snoozed.map((item) => reportAgedNow(item, now)),
+  };
   const navigate = useNavigate();
   const { hash } = useLocation();
   const [params] = useSearchParams();
@@ -279,10 +284,9 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
 }) {
   const severity = worstSeverity(items.map((item) => item.severity));
   const board = review ? alertBoard(items, nowMs) : null;
-  const recent = board?.sites.flatMap(site => site.items);
-  // Within one severity, lead with a measured change when we have one.
-  const priority = recent?.filter(item => item.severity === severity);
-  const first = priority?.find(item => alertNormal(item)) ?? priority?.[0] ?? board?.longStanding[0];
+  // The board's own order, so the line above names the problem its list leads
+  // with; a folded one leads only when nothing fresher is as bad.
+  const first = board?.sites.flatMap(site => site.items).find(item => item.severity === severity) ?? board?.longStanding[0];
   const Icon = items.length ? BellRing : Bell;
   const ages = items.map((item) => ageMs(nowMs, item.firstFiredAt)).filter((age): age is number => age !== null);
   const week = settledFailed ? null : settledThisWeek(settled, nowMs);
@@ -305,13 +309,14 @@ function AlertsAnswer({ items, settled, settledFailed, nowMs, review }: {
       <div className="min-w-0 flex-1 text-foreground">
         <PageAnswer
           className="items-center [&_h2]:flex-nowrap [&_dt]:text-xs"
-          answer={alertsLine(items)}
+          // Breaks between its counts, never inside one ("2 / errors").
+          answer={alertsLine(items).split(/(?<=, )/).map((part) => <span key={part} className="inline-block whitespace-pre">{part}</span>)}
           mark={severity === null ? null : <SeverityDot severity={severity} size="lg" className="lg:sr-only" />}
           figures={figures}
           marks={{ "data-alerts-answer": severity ?? "clear" }}
         />
         {first && review && <div className="mt-4 flex flex-wrap items-center gap-4">
-          {items.length > 1 && <p className="min-w-0 text-sm wrap-anywhere">
+          {items.length > 1 && <p className="min-w-0 text-sm text-pretty wrap-anywhere">
             <span className="font-semibold">{isGrouped(first) ? "Several products" : first.assetDisplayName}</span>
             {` · ${translateAlert(first).headline}`}
             <span className="ml-2 inline-block text-xs text-muted-foreground">{alertVerificationLabel(first.verification, nowMs)}</span>

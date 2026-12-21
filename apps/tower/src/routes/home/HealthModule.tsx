@@ -124,9 +124,11 @@ export function HealthModule({ cards, issues, nowMs = null }: { cards: readonly 
                   );
                 })}
                 <span
-                  className={cn("col-span-full text-xs @2xl:col-span-1", problem ? "font-medium text-foreground" : "text-muted-foreground")}
+                  className={cn("col-span-full text-xs text-balance @2xl:col-span-1", problem ? "font-medium text-foreground" : "text-muted-foreground")}
                   data-site-health-note=""
                 >
+                  {/* A late report has no column: its own mark says it is the problem. */}
+                  {health.report ? <span aria-hidden data-report-mark="" className="me-1.5 inline-block size-2 rounded-full bg-warn" /> : null}
                   {note}
                 </span>
               </li>

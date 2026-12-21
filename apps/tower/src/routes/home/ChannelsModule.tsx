@@ -148,11 +148,12 @@ export function ChannelsModule({ cards, missing }: { cards: readonly AssetCard[]
             {shares === null ? "No visitor sources reported yet." : "No visits were recorded in this period."}
           </p>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          // The funnel's columns, so the two sets of bars share their ends.
+          <ul className="@container m-0 flex list-none flex-col gap-2 p-0">
             {shares.map((row, index) => (
               <li
                 key={`${row.channel}:${index}`}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-xs @min-[14rem]:grid-cols-[minmax(6rem,9rem)_minmax(0,1fr)_3rem]"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-xs @min-[14rem]:grid-cols-[minmax(6rem,9rem)_minmax(0,1fr)_3rem] @md:grid-cols-[minmax(6rem,10rem)_minmax(0,1fr)_5.5rem]"
                 data-channel={row.channel}
                 data-channel-share={row.share.toFixed(4)}
               >

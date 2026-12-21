@@ -1911,6 +1911,28 @@ describe("/financials — one asset states its money once", () => {
     expect(container.querySelector("[data-source-coverage]")).not.toBeNull();
   });
 
+  it("says By product includes estimates when the month's estimates are in two currencies", () => {
+    wall.sites = 2;
+    const unavailable = { currency: null, revenue: null, cost: null, net: null };
+    const { container } = renderPage(payload({
+      months: [{ period: "2026-08", booked: none, estimated: unavailable, total: unavailable }],
+      properties: [site("journey.example", "Journey Example", 60), site("second.example", "Second Example", 22)],
+      overhead: none,
+    }));
+    expect(screen.getByRole("heading", { name: "By product" })).toBeInTheDocument();
+    expect(container).toHaveTextContent("Includes estimates");
+  });
+
+  it("says By product includes estimates when the month's estimates cancel to nothing", () => {
+    wall.sites = 2;
+    const { container } = renderPage(payload({
+      months: [{ ...month(82)[0]!, estimated: none, total: { currency: 'USD', revenue: 82, cost: 0, net: 82 }, estimates: true }],
+      properties: [site("journey.example", "Journey Example", 60), site("second.example", "Second Example", 22)],
+      overhead: none,
+    }));
+    expect(container).toHaveTextContent("Includes estimates");
+  });
+
   it("keeps both asset rows without repeating the hero's net total", () => {
     wall.sites = 2;
     const { container } = renderPage(payload({

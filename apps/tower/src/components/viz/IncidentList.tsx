@@ -63,10 +63,12 @@ export interface IncidentListProps {
   empty?: ReactNode;
   /** Home overview: at most three issues, with full details on Alerts. */
   compact?: boolean;
+  /** Said under the rows: how many there are when the list holds only some. */
+  note?: string;
   className?: string;
 }
 
-export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title = "Problems", action, empty = "Nothing is broken.", compact = false, className }: IncidentListProps) {
+export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title = "Problems", action, empty = "Nothing is broken.", compact = false, note, className }: IncidentListProps) {
   const [showOld, setShowOld] = useState(false);
   const ranked = rankIncidents(items);
   const groups = (["new", "open", "long-standing"] as const).map((group) => ({
@@ -75,10 +77,12 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
   }));
   const errors = items.filter((item) => item.severity === "error").length;
   const warnings = items.length - errors;
+  const rest = note ?? (compact && items.length > 3 ? `Showing 3 of ${formatInt(items.length)} problems` : null);
 
   return (
     <section id={id} tabIndex={tabIndex} aria-label={title} data-incident-list="" className={cn("flex min-w-0 flex-col py-2", className)}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-3">
+      {/* Compact, it sits beside Decisions, whose header may hold a button. */}
+      <header className={cn("flex flex-wrap justify-between gap-x-3 gap-y-1 pb-3", compact ? "min-h-13 items-center" : "items-baseline")}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className={cn("m-0 whitespace-nowrap", eyebrowClass)}>{title}</h2>
           {items.length > 0 ? (
@@ -97,14 +101,11 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
       {items.length === 0 ? (
         <p className="m-0 border-t border-border/60 py-4 text-sm text-muted-foreground">{empty}</p>
       ) : compact ? (
-        <>
-          <ul className="m-0 list-none border-t border-border/60 p-0">
-            {ranked.slice(0, 3).map((row, index) => (
-              <IncidentRow key={row.key} incident={row} nowMs={nowMs} quiet={false} fresh={incidentGroup(row, nowMs, marker) === "new"} index={index} compact />
-            ))}
-          </ul>
-          {items.length > 3 ? <p className="m-0 border-t border-border/60 py-2.5 text-xs text-muted-foreground">Showing 3 of {formatInt(items.length)} problems</p> : null}
-        </>
+        <ul className="m-0 list-none border-t border-border/60 p-0">
+          {ranked.slice(0, 3).map((row, index) => (
+            <IncidentRow key={row.key} incident={row} nowMs={nowMs} quiet={false} fresh={incidentGroup(row, nowMs, marker) === "new"} index={index} compact />
+          ))}
+        </ul>
       ) : (
         groups.map(({ group, rows }) => {
           if (rows.length === 0) return null;
@@ -138,6 +139,7 @@ export function IncidentList({ id, tabIndex, items, nowMs, marker = null, title 
           );
         })
       )}
+      {rest ? <p className="m-0 border-t border-border/60 py-2.5 text-xs text-muted-foreground">{rest}</p> : null}
     </section>
   );
 }
@@ -151,7 +153,7 @@ function IncidentRow({ incident, nowMs, quiet, fresh, index, compact = false }: 
     <>
       <span aria-hidden className={cn("absolute inset-y-2 start-0 w-0.5 rounded-full bg-current", ink, quiet && "opacity-40")} />
       <Glyph aria-hidden className={cn("size-4 shrink-0", ink, quiet && "opacity-60")} />
-      <span className="flex min-w-0 flex-col gap-0.5">
+      <span className={cn("flex min-w-0 flex-col", compact ? "gap-1" : "gap-0.5")}>
         <span className={cn("text-sm font-medium", compact && "[overflow-wrap:anywhere]", quiet ? "text-muted-foreground" : "text-foreground")} title={incident.title}>
           {incident.title}
         </span>
@@ -160,12 +162,14 @@ function IncidentRow({ incident, nowMs, quiet, fresh, index, compact = false }: 
       {incident.evidence && !compact ? <span className="hidden w-40 shrink-0 @md:block">{incident.evidence}</span> : null}
       <span className={cn("flex w-12 shrink-0 flex-col items-end tabular-nums", quiet && "opacity-70")}>
         <span className={cn("text-sm font-semibold", fresh ? ink : "text-foreground")}>{age ?? "?"}</span>
+        {/* Says which clock: a title can carry an age of its own ("No report in 68h"). */}
+        {age ? <span className="text-micro text-muted-foreground">open</span> : null}
       </span>
     </>
   );
   const row = "relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 ps-3 py-2.5";
   return (
-    <li data-incident={incident.key} data-state={incident.severity} className="viz-arrive @container" style={{ ["--viz-i" as string]: index }}>
+    <li data-incident={incident.key} data-state={incident.severity} className={cn("viz-arrive @container", compact && "border-b border-border/40 last:border-b-0")} style={{ ["--viz-i" as string]: index }}>
       {incident.to ? (
         <Link to={incident.to} aria-label={label} className={cn(row, "outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}>
           {content}

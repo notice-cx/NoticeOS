@@ -56,7 +56,7 @@ The screenshots below show the larger five-product simulator.
 <table>
 <tr>
 <td width="50%"><img src="docs/images/tasks-flow.webp" alt="An epic on the Tasks page drawn as a graph: tasks in their states, with a moving dashed arrow from a task in progress to the task it blocks."><br><b>Tasks</b>: one board for people and agents. An epic is drawn as a graph of what blocks what.</td>
-<td width="50%"><img src="docs/images/health-flow.webp" alt="How the System runs on the System health page: providers feed the collectors, the collectors fill the store, the store serves the Tower and Wall; failing parts are outlined in red with their age."><br><b>System health</b>: how the System runs, with each part's state and the broken part outlined.</td>
+<td width="50%"><img src="docs/images/health-flow.webp" alt="How the System runs on the System health page: providers feed the collectors, the collectors fill the store, the store serves the Tower and Wall; the two parts at risk are outlined in amber."><br><b>System health</b>: how the System runs, with each part's state and any part with a problem outlined.</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/tower-money.webp" alt="The Money page: October's revenue minus cost as the net, the month's days as bars, where the cost goes and each asset's revenue, share and net."><br><b>Money</b>: revenue − cost = net for the month, by day and by asset.</td>

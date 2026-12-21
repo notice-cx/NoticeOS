@@ -55,39 +55,48 @@ export function AlertBoard({
   // folded line would keep every open alert out of sight.
   const foldable = board.sites.length > 0;
   const unfolded = !foldable || showOld || oldFocused;
-  const shown = [...board.sites.flatMap((site) => site.items), ...(unfolded ? board.longStanding : [])];
-  const hasReadings = shown.some((item) => alertNormal(item) !== null);
+  // Each column is named once, beside the heading of the first site whose rows
+  // fill it, so a name never stands over empty cells.
+  const firstReading = board.sites.find((site) => site.items.some((item) => alertNormal(item) !== null));
+  // Shown below every site, the old rows name a column only no site named.
+  const oldHeads = {
+    reading: unfolded && !firstReading && board.longStanding.some((item) => alertNormal(item) !== null),
+    age: !foldable,
+  };
 
   return (
     <section aria-label="Open alerts" data-alert-board="" className="@container flex flex-col">
       {/* No title: the tab above already says Open. The answer owns the
           total, so a count appears only when a filter has made the board
           show fewer. */}
-      <ColumnHeads reading={hasReadings} rows={shown.length > 0} count={filtering ? `${formatInt(items.length)} of ${formatInt(total)} open` : null} />
+      {filtering ? <p className="m-0 pt-1 text-xs tabular-nums text-muted-foreground">{formatInt(items.length)} of {formatInt(total)} open</p> : null}
 
       <ul className="m-0 list-none p-0">
-        {board.sites.map((site) => (
-          <SiteSection key={site.key} site={site} nowMs={nowMs} focusId={focusId} showCounts={total > 1 || filtering} />
+        {board.sites.map((site, index) => (
+          <SiteSection key={site.key} site={site} nowMs={nowMs} focusId={focusId} showCounts={total > 1 || filtering}
+            heads={{ reading: site === firstReading, age: index === 0 }} />
         ))}
       </ul>
 
       {board.longStanding.length > 0 ? (
         <div className={cn(foldable && "border-t border-border/60")} data-alert-long-standing={board.longStanding.length}>
-          {foldable ? (
-            <button
-              type="button"
-              aria-expanded={unfolded}
-              onClick={() => setShowOld((value) => !value)}
-              className="flex w-full items-center gap-2 pb-1 pt-3 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 motion-safe:transition-transform", unfolded && "rotate-90")} />
-              <LongStandingTitle count={board.longStanding.length} />
-            </button>
-          ) : (
-            <h3 className="m-0 pb-1 pt-3 text-xs font-medium text-muted-foreground">
-              <LongStandingTitle count={board.longStanding.length} />
-            </h3>
-          )}
+          <ColumnHeads {...oldHeads} className="">
+            {foldable ? (
+              <button
+                type="button"
+                aria-expanded={unfolded}
+                onClick={() => setShowOld((value) => !value)}
+                className="flex w-full items-center gap-2 pb-1 pt-3 text-start text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 motion-safe:transition-transform", unfolded && "rotate-90")} />
+                <LongStandingTitle count={board.longStanding.length} />
+              </button>
+            ) : (
+              <h3 className="m-0 pb-1 pt-3 text-xs font-medium text-muted-foreground">
+                <LongStandingTitle count={board.longStanding.length} />
+              </h3>
+            )}
+          </ColumnHeads>
           {unfolded ? (
             <ul className="-mx-3 list-none pb-2 pt-1">
               {board.longStanding.map((item) => (
@@ -119,21 +128,24 @@ function siteName(item: AttentionItem): string {
   return isGrouped(item) ? (memberNames(item) ?? item.assetDisplayName) : item.assetDisplayName;
 }
 
-/** The column heads, said once for the board rather than under every row,
- * with the filtered count where the titles' column starts. */
-function ColumnHeads({ reading, rows, count }: { reading: boolean; rows: boolean; count: string | null }) {
-  if (!rows && count === null) return null;
+/** A site's heading on the rows' own columns, naming the columns its rows are
+ * the first to fill. The empty last cell is the rows' chevron. `className`
+ * replaces the spacing, for a heading that carries its own. */
+function ColumnHeads({ reading, age, className = "pt-4 pb-1", children }: { reading: boolean; age: boolean; className?: string; children: ReactNode }) {
+  const head = "hidden self-end whitespace-nowrap pb-1 text-micro text-muted-foreground @2xl:row-start-1 @2xl:block";
   return (
-    <div className={cn(ROW_GRID, "pt-1 text-micro text-muted-foreground", count === null && "hidden @2xl:grid")}>
-      <span aria-hidden className="col-start-1 row-start-1 size-5" />
-      <span className="col-start-2 row-start-1 whitespace-nowrap text-xs tabular-nums">{count}</span>
-      <span aria-hidden className="hidden whitespace-nowrap @2xl:col-start-3 @2xl:row-start-1 @2xl:block">{reading ? "Reading against usual" : ""}</span>
-      {rows ? <span aria-hidden className="hidden whitespace-nowrap text-end @2xl:col-start-4 @2xl:row-start-1 @2xl:block">First detected</span> : null}
+    <div className={cn(ROW_GRID, className)}>
+      <div className="col-span-4 row-start-1 min-w-0 @2xl:col-span-2">{children}</div>
+      {reading ? <span aria-hidden className={cn(head, "@2xl:col-start-3")}>Reading against usual</span> : null}
+      {age ? <span aria-hidden className={cn(head, "text-end @2xl:col-start-4")}>First detected</span> : null}
+      <span aria-hidden className="hidden w-5 @2xl:col-start-5 @2xl:row-start-1 @2xl:block" />
     </div>
   );
 }
 
-function SiteSection({ site, nowMs, focusId, showCounts }: { site: BoardSite; nowMs: number; focusId: number | null; showCounts: boolean }) {
+function SiteSection({ site, nowMs, focusId, showCounts, heads }: {
+  site: BoardSite; nowMs: number; focusId: number | null; showCounts: boolean; heads: { reading: boolean; age: boolean };
+}) {
   const sitePath = useSitePath();
   const iconsOf = useSiteIcons();
   const errors = site.items.filter((item) => item.severity === "error").length;
@@ -143,25 +155,27 @@ function SiteSection({ site, nowMs, focusId, showCounts }: { site: BoardSite; no
     .join(" · ");
   return (
     <li className="m-0 border-t border-border/60 first:border-t-0" data-alert-site={site.key}>
-      <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2.5 pt-4 pb-1 text-base">
-        {site.asset ? (
-          <>
-            <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-8 rounded-control" />
-            <Link to={sitePath(site.asset)} className="inline-flex min-w-0 items-center font-semibold wrap-anywhere text-foreground underline-offset-4 max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={site.name}>
-              {site.name}
-            </Link>
-          </>
-        ) : (
-          <>
-            <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="font-semibold text-foreground">{site.name}</span>
-          </>
-        )}
-        {/* Read as "Plume Studio 2 warnings"; a flex gap is not a space. */}
-        {showCounts && <>{" "}
-          <span className={cn("rounded-tag px-2 py-1 text-xs font-medium tabular-nums", errors ? "bg-error-soft text-error" : "bg-warn-soft text-warn")}>{counts}</span>
-        </>}
-      </h3>
+      <ColumnHeads {...heads}>
+        <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-2.5 text-base">
+          {site.asset ? (
+            <>
+              <PropertyFavicon domain={site.asset} icons={iconsOf(site.asset)} displayName={site.name} className="size-8 rounded-control" />
+              <Link to={sitePath(site.asset)} className="inline-flex min-w-0 items-center font-semibold wrap-anywhere text-foreground underline-offset-4 max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={site.name}>
+                {site.name}
+              </Link>
+            </>
+          ) : (
+            <>
+              <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="font-semibold text-foreground">{site.name}</span>
+            </>
+          )}
+          {/* Read as "Plume Studio 2 warnings"; a flex gap is not a space. */}
+          {showCounts && <>{" "}
+            <span className={cn("rounded-tag px-2 py-1 text-xs font-medium tabular-nums", errors ? "bg-error-soft text-error" : "bg-warn-soft text-warn")}>{counts}</span>
+          </>}
+        </h3>
+      </ColumnHeads>
       <ul className="-mx-3 list-none pb-2">
         {site.items.map((item) => (
           <AlertBoardRow key={item.id} item={item} nowMs={nowMs} focused={item.id === focusId} />

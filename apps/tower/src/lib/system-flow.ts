@@ -1,7 +1,8 @@
 // The System as a graph of its parts, for System health: each connected data
 // provider feeding the collectors, the collectors filling the store, the store
 // serving the Tower and copied by the backups, the scheduled runner driving the
-// collectors. Every state is re-read from the credentials, the monitoring
+// collectors. A failed backup belongs to the Backups part alone: it breaks no
+// collector, so the runner leaves it out. Every state is re-read from the credentials, the monitoring
 // items and the Wall payload's system band; a part nothing measures is idle,
 // never healthy by default.
 import { Archive, Database, Download, MonitorSmartphone, Plug, Timer } from "lucide-react";
@@ -89,8 +90,9 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
   const failingSources = sourceNodes.filter((node) => node.state === "error").length;
   const lateSources = sourceNodes.filter((node) => node.state === "warn").length;
   const reading = sourceNodes.filter((node) => node.state === "ok" || node.state === "active").length;
-  const lanes = (system?.scheduledLanes ?? []).filter((lane) => system?.backupSchedule?.enabled !== false || !isBackupLane(lane));
+  const lanes = (system?.scheduledLanes ?? []).filter((lane) => !isBackupLane(lane));
   const posture = system ? scheduledLanePosture(lanes, nowMs) : "unknown";
+  const skipped = lanes.filter((lane) => lane.outcome === "skipped").length;
   const latestRun = lanes.reduce<string | null>((at, lane) => (at === null || lane.startedAt > at ? lane.startedAt : at), null);
   const backups = backupStatus(system?.scheduledLanes ?? [], nowMs, system?.backupSchedule, system?.backupLastGoodAt);
 
@@ -103,7 +105,9 @@ export function systemFlow({ credentials, items, system, nowMs }: SystemFlowInpu
       icon: Timer,
       state: posture === "failed" ? "error" : posture === "silent" ? "error" : posture === "healthy" ? "active" : posture === "skipped" ? "warn" : "idle",
       value: lanes.length > 0 ? String(lanes.length) : undefined,
-      caption: latestRun ? `last run ${formatAge(nowMs - Date.parse(latestRun))} ago` : "nothing has run yet",
+      caption: !latestRun ? "nothing has run yet"
+        : posture === "skipped" ? `${skipped} skipped`
+          : `last run ${formatAge(nowMs - Date.parse(latestRun))} ago`,
       since: posture === "failed" ? lanes.filter((lane) => lane.outcome === "failed").map((lane) => lane.startedAt).sort().at(-1) ?? null : null,
       href: "/workflows",
     },

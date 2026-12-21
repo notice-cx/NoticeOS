@@ -496,6 +496,19 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(money.querySelector("[data-bar-strip]")).toBeNull();
   });
 
+  // Under one dollar it keeps its cents, so a real estimate never reads as $0.
+  it.each([[1054, "$1,054"], [0.25, "$0.25"]])("says what a booked net leaves out, since Money counts it (%s)", async (amount, shown) => {
+    const body = payload();
+    body.ledger.periods[0]!.booked = { figure: { currency: "USD", revenue: 0, cost: 70, net: -70 }, revenueByFamily: [], costByFamily: [{ currency: "USD", family: "infra", amount: 70 }] };
+    body.ledger.periods[0]!.forecast = { figure: { currency: "USD", revenue: amount, cost: 0, net: amount }, revenueByFamily: [{ currency: "USD", family: "ads", amount }], costByFamily: [] };
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    const money = measure(container, "money");
+    expect(money).toHaveTextContent("costs $70.00");
+    expect(money).toHaveTextContent(`Leaves out ${shown} of estimated revenue`);
+  });
+
   it("opens the chart on the first measure with days and moves it when another figure is pressed", async () => {
     const { container } = renderOverview();
     await screen.findByRole("tablist");
@@ -515,19 +528,21 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(chartOf(container)).toHaveAttribute("data-overview-chart", "search");
   });
 
-  it("names the best and lowest complete days at their bars, and shows the unfinished day as still counting", async () => {
+  it("names the best complete day at its bar and the lowest under the axis, and shows the unfinished day as still counting", async () => {
     const { container } = renderOverview();
     await screen.findByRole("tablist");
     const chart = chartOf(container);
     // Jul 5 is still being counted, so Jul 4 is both the newest and the best.
     expect([...chart.querySelectorAll("[data-overview-landmark]")].map((label) => label.textContent)).toEqual([
-      "Best · Jul 4 · 118", "Lowest · Jun 8 · 66",
+      "Best · Jul 4 · 118",
     ]);
+    expect(chart).toHaveTextContent("Lowest · Jun 8 · 66");
     expect(chart.querySelector('[data-overview-day="2026-07-05"]')).toHaveAttribute("data-state", "counting");
     expect(chart.querySelector('[data-overview-day="2026-07-04"]')).toHaveAttribute("data-state", "now");
     // The yardstick: the 28 days before, a day at a time, as a dashed level.
     expect(chart.querySelector("[data-overview-usual]")).not.toBeNull();
-    expect(chart).toHaveTextContent("Prior average · 35 a day");
+    // Its name stands above the plot, where it covers no bar.
+    expect(chart.querySelector("figcaption")).toHaveTextContent("Prior average · 35 a day");
     expect(screen.getByRole("region", { name: "Traffic period" })).toHaveTextContent("vs prior 28 days");
   });
 

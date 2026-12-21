@@ -18,7 +18,7 @@ export function GapsModule({ cards, readOnly = false, onFileTask }: {
   if (gaps.length === 0) return null;
   return (
     <div data-home-gaps={gaps.length}>
-      <ListPanel title="Worth a look" count={formatInt(gaps.length)}>
+      <ListPanel title="Worth a look" count={formatInt(gaps.length)} className="py-0">
         {gaps.map((gap) => (
           <ListRow
             key={gap.key}

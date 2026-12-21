@@ -143,12 +143,12 @@ describe("the Assets rows", () => {
     expect(siteHealth(reporting, [issue(reporting.id, "warn")]).key).toBe("at-risk");
   });
 
-  it("names each source beside its state, from the same cells Home's grid draws", () => {
+  it("names each source in short beside its state, from the same cells Home's grid draws", () => {
     const [line] = siteLines([card({ id: "a.example", dataSources: [
-      { id: "ga4", label: "Google Analytics", state: "live" },
+      { id: "ga4", label: "Google Analytics 4 (measurement)", state: "live" },
       { id: "clarity", label: "Clarity", state: "skipped" },
     ] })], PORTFOLIO, [], NO_READS, NOW);
-    expect(line!.row.sources.map((source) => source.label)).toEqual(["Google Analytics", "Clarity"]);
+    expect(line!.row.sources.map((source) => source.label)).toEqual(["GA4", "Clarity"]);
     expect(line!.row.sources[1]!.state).toBe("not-using");
   });
 });

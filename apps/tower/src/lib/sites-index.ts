@@ -14,6 +14,7 @@ import { formatPercent } from "@/lib/format";
 import { peopleYesterday, visitorsFigure } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney } from "@/lib/home-money";
 import { SITE_HEALTH, siteHealth, type SiteHealth, type SiteHealthKey } from "@/lib/site-health";
+import { shortSourceName } from "@/lib/source-name";
 import { siteHealthRow } from "@/lib/viz-adapters";
 import { completeDays } from "@/lib/wall-sites";
 import { hasRevenueSource } from "@/lib/wall-revenue";
@@ -56,7 +57,7 @@ function rowTone(key: SiteHealthKey): PortfolioRow["health"]["tone"] {
 /** A site's sources as the row's pips, from the same cells Home's grid draws. */
 function siteSources(card: AssetCard, connections: ConnectionReads, nowMs: number): PortfolioSource[] {
   return siteHealthRow(card, connections, nowMs).cells.map((cell) => ({
-    label: card.dataSources.find((source) => source.id === cell.column)?.label ?? cell.column,
+    label: shortSourceName(cell.column, card.dataSources.find((source) => source.id === cell.column)?.label ?? cell.column),
     state: cell.state,
   }));
 }

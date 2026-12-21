@@ -1,6 +1,6 @@
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import type { AssetDetailPayload, FlagRecord } from "@shared/asset-detail";
-import { translateAlert } from "@shared/alert-language";
+import { reportAgedNow, translateAlert } from "@shared/alert-language";
 // The alert row is the registry's `ListRow`, so this tab composes it rather
 // than drawing a second one.
 import { AlertRow } from "@/components/AlertRow";
@@ -32,7 +32,7 @@ export function AlertsTab({
   data: AssetDetailFor<"alerts">;
   nowMs: number;
 }) {
-  const { flags } = data;
+  const flags = { ...data.flags, open: data.flags.open.map((flag) => reportAgedNow(flag, nowMs)), snoozed: data.flags.snoozed.map((flag) => reportAgedNow(flag, nowMs)) };
   const open = [...flags.open].sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"));
   const assetId = data.asset.id;
   const timeline = siteAlertTimeline(flags, nowMs);

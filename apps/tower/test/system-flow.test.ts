@@ -48,14 +48,21 @@ describe("the system map", () => {
     const signals = { job: "signals", outcome: "ran" as const, startedAt: at(0.1), lastRanAt: at(0.1), failedRuns: 0, failingSince: null };
     const backups = (lane: ScheduledLane) => {
       const { nodes, edges } = systemFlow({ credentials: new Map(), items: [], system: system([lane, signals]), nowMs: NOW });
-      return { node: nodes.find((node) => node.id === "backups"), edge: edges.find((edge) => edge.to === "backups")?.state, runner: nodes.find((node) => node.id === "runner")?.state };
+      return { node: nodes.find((node) => node.id === "backups"), edge: edges.find((edge) => edge.to === "backups")?.state, runner: nodes.find((node) => node.id === "runner") };
     };
 
     it("dates twelve failed nights from the first, captioned with the last good copy's age, and breaks the store's edge", () => {
       const { node, edge, runner } = backups(backupLane(NOW, 12, backupNight(NOW, 12)));
       expect(node).toMatchObject({ state: "error", since: backupNight(NOW, 11), caption: "last good copy 12d ago" });
       expect(edge).toBe("broken");
-      expect(runner).toBe("error");
+      // One failure, one mark: the runner's other jobs ran.
+      expect(runner).toMatchObject({ state: "active", value: "1" });
+    });
+
+    it("says how many jobs skipped when that is what puts the runner at risk", () => {
+      const skipped = { ...signals, job: "counters", outcome: "skipped" as const };
+      const { nodes } = systemFlow({ credentials: new Map(), items: [], system: system([skipped, signals]), nowMs: NOW });
+      expect(nodes.find((node) => node.id === "runner")).toMatchObject({ state: "warn", value: "2", caption: "1 skipped" });
     });
 
     it("is amber after one failed night and red after two", () => {

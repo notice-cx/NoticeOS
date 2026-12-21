@@ -21,11 +21,11 @@ With two or more products listed, the summary shows how many need attention. The
 | Column | What it holds |
 |---|---|
 | **Product** | Its name and current health. Select the name to open its page. |
-| **Daily visitors** | The latest finished day's count and up to four weeks of history. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
+| **Daily visitors** | The latest finished day's count and up to four weeks of history, ending on the last finished day. With only one or two readings, the row shows each date and count. **still counting** marks an unfinished day. |
 | **Revenue yesterday** | Yesterday's revenue and its change from the same day a week before. |
 | **Share of month** | The product’s share of this month’s revenue to date. |
-| **Sources** | A mark for each data source and the count of live sources. **None** means no sources are listed for use. |
-| **Delivery** | Work in progress, any blocked tasks and recent completions, when a task report is available. |
+| **Sources** | A mark for each data source the product uses, how many are live, and the names of the others with **late**, **failing** or **not connected**. **None** means no sources are listed for use. |
+| **Delivery** | Work in progress, any blocked tasks and the tasks finished since Monday (**done this week**), when a task report is available. Without a weekly count it shows the last seven days (**done in 7 days**). |
 
 **Daily visitors** counts visitors whether or not they signed in. **Signed-in users** counts distinct accounts active while signed in during the product’s 24-hour report. These counts can overlap. When a product reports both, the row pairs the latest finished visitor day with the matching report date. A missing count stays blank and a measured zero appears as **0**.
 
@@ -37,7 +37,7 @@ The summary and filters cover products with **Home and Portfolio** turned on. **
 
 Choose **All sections** (**All** on a phone) to see all 12 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 
-**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. **Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered.
+**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both. **Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
 
 **Outcome checks** lists open checks first. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 

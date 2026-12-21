@@ -63,8 +63,8 @@ export interface PortfolioRowsProps {
 /** The ruled columns, with and without the sources column; literal so the
  * stylesheet generator sees every one. */
 const COLUMNS = {
-  work: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @4xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.4fr)_7rem_6rem_5rem_9rem]",
-  sources: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @3xl:grid-cols-[minmax(9rem,1.2fr)_minmax(11rem,1.4fr)_7rem_6rem_5rem]",
+  work: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @4xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.4fr)_7rem_6rem_8rem_7rem]",
+  sources: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @3xl:grid-cols-[minmax(9rem,1.2fr)_minmax(10rem,1.4fr)_7rem_6rem_8rem]",
   plain: "grid-cols-[minmax(0,1fr)_auto] @lg:grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.2fr)_7rem] @3xl:grid-cols-[minmax(9rem,1.2fr)_minmax(11rem,1.4fr)_7rem_7rem]",
 } as const;
 
@@ -94,9 +94,18 @@ const SOURCE_WORD: Record<PortfolioSource["state"], string> = {
 export function sourcesSentence(sources: readonly PortfolioSource[]): string {
   const { live, owed } = sourcesLive(sources);
   if (owed === 0) return "No data sources listed for use";
-  const trouble = sources.filter((source) => source.state === "failing" || source.state === "overdue");
-  const named = trouble.map((source) => `${source.label} ${SOURCE_WORD[source.state]}`).join(", ");
+  const named = sourcesMissing(sources).map((group) => group.words).join(", ");
   return `${live} of ${owed} data sources live${named ? `; ${named}` : ""}`;
+}
+
+/** What every mark that is not live stands for, a group per state, the worst
+ * first. Sources not read yet are counted, not named: while the reads are
+ * still out that is all of them. */
+function sourcesMissing(sources: readonly PortfolioSource[]): { state: PortfolioSource["state"]; words: string }[] {
+  return (["failing", "overdue", "not-connected", "unknown"] as const).flatMap((state) => {
+    const names = sources.filter((source) => source.state === state).map((source) => source.label);
+    return names.length === 0 ? [] : [{ state, words: `${state === "unknown" ? formatInt(names.length) : names.join(", ")} ${SOURCE_WORD[state]}` }];
+  });
 }
 
 /** Live of the sources a site owes (anything it does not use is left out). */
@@ -163,6 +172,7 @@ function WeeklyDelta({ value }: { value: number }) {
 function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWork }: { row: PortfolioRow; formatMoney: (value: number) => string; index: number; columns: readonly PortfolioColumn[]; layout: string; showSources: boolean; showWork: boolean }) {
   const { live, owed, failing } = sourcesLive(row.sources);
   const sentence = sourcesSentence(row.sources);
+  const missing = sourcesMissing(row.sources);
   const name = (
     <span className="flex min-w-0 items-center gap-2.5">
       {row.icon ? <span className="shrink-0">{row.icon}</span> : null}
@@ -180,26 +190,29 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
               health word so a failing source still shows on a narrow screen. */}
           {showSources && owed > 0 ? (
             <span aria-hidden className={cn("tabular-nums", showWork ? "@4xl:hidden" : "@3xl:hidden", failing ? "font-semibold text-error" : "text-muted-foreground")}>
-              · {live}/{owed} sources
+              · {live} of {owed} sources live
             </span>
           ) : null}
         </span>
       </span>
     </span>
   );
-  const first = row.people[0]?.t;
-  const last = row.people.at(-1)?.t;
+  // The line ends on the last finished day: a day still being counted would
+  // draw every product as falling.
+  const open = row.peopleProvisionalFrom;
+  const finished = open ? row.people.filter(({ t }) => t < open) : row.people;
+  const first = finished[0]?.t;
+  const last = finished.at(-1)?.t;
   // Every line carries its own dates: a new site's line is shorter than its
   // neighbours', and a line nobody can place in time answers nothing.
-  const visitors = row.people.length >= 3 && first && last ? (
+  const visitors = finished.length >= 3 && first && last ? (
     <>
       <span className="flex min-w-0 flex-1 flex-col">
         <Sparkline
-          data={row.people}
+          data={finished}
           tone="traffic"
           area
           average={false}
-          provisionalFrom={row.peopleProvisionalFrom ?? null}
           ariaLabel={`${row.name}: daily visitors, ${formatSeriesDate(first)} to ${formatSeriesDate(last)}`}
           size="wide"
           className="min-w-0"
@@ -243,13 +256,13 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
       </span>}
     </span>
   );
+  // The calendar week the TV and the Tasks page count; seven days only where no week was read.
+  const doneWeek = row.work?.weeks?.done.now;
   const work = row.work
     ? <>
-        <span>{formatInt(row.work.inProgress)} in progress</span>
-        <span className="text-micro text-muted-foreground">
-          {row.work.blocked > 0 && <span className="font-medium text-warn">{formatInt(row.work.blocked)} blocked · </span>}
-          {formatInt(row.work.closedRecent)} done this week
-        </span>
+        <span className="whitespace-nowrap">{formatInt(row.work.inProgress)} in progress</span>
+        {row.work.blocked > 0 && <span className="whitespace-nowrap text-micro font-medium text-warn">{formatInt(row.work.blocked)} blocked</span>}
+        <span className="whitespace-nowrap text-micro text-muted-foreground">{formatInt(doneWeek ?? row.work.closedRecent)} done {doneWeek == null ? "in 7 days" : "this week"}</span>
       </>
     : <span className="text-muted-foreground">not measured</span>;
   const cells: Record<PortfolioColumn, ReactNode> = {
@@ -284,15 +297,21 @@ function SiteRow({ row, formatMoney, index, columns, layout, showSources, showWo
           {work}
         </span>),
         sources: (<span role="cell" key="sources" data-portfolio-column="sources" className={columnVisibility("sources", showWork)} title={sentence}>
+        {/* A mark for each source the product uses, then the same count in
+            words and what each one that is not live is waiting on. */}
         {owed === 0 ? <span aria-hidden className="text-xs text-muted-foreground">None</span> : <>
-          <span aria-hidden className="flex flex-wrap gap-0.5">
-            {row.sources.map((source) => (
+          <span aria-hidden className="flex gap-0.5">
+            {row.sources.filter((source) => source.state !== "not-using").map((source) => (
               <span key={source.label} title={`${source.label}: ${SOURCE_WORD[source.state]}`} className={cn("h-3 w-1.5 rounded-xs", SOURCE_FILL[source.state])} />
             ))}
           </span>
-          <span aria-hidden className={cn("w-8 text-end text-micro tabular-nums", failing ? "font-semibold text-error" : "text-muted-foreground")}>
-            {live}/{owed}
-          </span>
+          <span aria-hidden className="whitespace-nowrap text-micro tabular-nums text-muted-foreground">{live} of {owed} live</span>
+          {missing.map(({ state, words }) => (
+            <span key={state} aria-hidden className={cn("text-balance text-micro",
+              state === "failing" ? "font-medium text-error" : state === "overdue" ? "font-medium text-warn" : "text-muted-foreground")}>
+              {words}
+            </span>
+          ))}
         </>}
       </span>)
   };
@@ -327,7 +346,7 @@ function columnVisibility(key: PortfolioColumn, showWork: boolean, header = fals
     case "people": return header ? "hidden justify-between gap-2 whitespace-nowrap @lg:flex" : "hidden min-w-0 items-center gap-2 @lg:flex";
     case "revenue": return header ? "text-end @lg:whitespace-nowrap" : "flex flex-col items-end tabular-nums";
     case "share": return cn("hidden items-center gap-2 whitespace-nowrap", wide);
-    case "sources": return cn("hidden items-center justify-end gap-1.5 whitespace-nowrap text-end", wide);
+    case "sources": return cn("hidden flex-col items-end gap-0.5 text-end", wide);
     case "work": return cn("hidden items-end text-end", wide);
   }
 }

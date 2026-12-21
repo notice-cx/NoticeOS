@@ -571,6 +571,16 @@ describe("/alerts — the portfolio's open exceptions", () => {
       expect(screen.getByRole("link", { name: "Review alert" })).toHaveAttribute("href", "/alerts#alert-1");
     });
 
+    it("leads with the same problem the board under it starts with", () => {
+      const { container } = renderAlerts([
+        alert({ id: 1, severity: "error", firstFiredAt: "2026-07-31T12:00:00.000Z", message: "Older error" }),
+        alert({ id: 2, severity: "error", asset: "acorn.example", assetDisplayName: "Areas", message: "Newer error" }),
+      ]);
+      expect(board().querySelector("[data-alert-row]")).toHaveAttribute("data-alert-row", "2");
+      expect(screen.getByRole("link", { name: "Review alert" })).toHaveAttribute("href", "/alerts#alert-2");
+      expect(container.querySelector("[data-surface-hero]")).toHaveTextContent("Areas · Newer error");
+    });
+
     it("names the oldest open alert's age beside the answer", () => {
       const { container } = renderAlerts([
         alert({ id: 1, firstFiredAt: "2026-07-31T12:00:00.000Z" }),
@@ -718,6 +728,25 @@ describe("/alerts — the portfolio's open exceptions", () => {
       expect(within(fold).getByRole("heading", { name: "Open for over a week · 1" })).toBeInTheDocument();
       expect(within(fold).queryByRole("button", { name: /Open for over a week/ })).toBeNull();
       expect(fold.querySelector('[data-alert-row="2"]')).not.toBeNull();
+      // No site group above names the age column, so this one does.
+      expect(within(fold).getByText("First detected")).toBeInTheDocument();
+    });
+
+    it("names the reading column over opened old alerts when no fresher site has a reading", () => {
+      renderAlerts([
+        alert({ id: 1, message: "Clicks fell off a cliff" }),
+        alert({
+          id: 2, firstFiredAt: "2026-06-01T09:00:00.000Z", ruleId: "flow-poisson-low", metric: "plansSaved",
+          ruleInputs: { metric: "plansSaved", observed: 19, baselinePerDay: 58.2, alpha: 0.01, pLowerTail: 4.1e-6 },
+        }),
+      ]);
+      const fold = board().querySelector<HTMLElement>("[data-alert-long-standing]")!;
+      expect(within(board()).getAllByText("First detected")).toHaveLength(1);
+      expect(within(board()).queryByText("Reading against usual")).toBeNull();
+      unfoldLongStanding();
+      expect(within(fold).getByText("Reading against usual")).toBeInTheDocument();
+      // The age column is already named at the top.
+      expect(within(fold).queryByText("First detected")).toBeNull();
     });
 
     it("draws a reading against the normal its rule computed, and nothing for a rule that kept none", () => {

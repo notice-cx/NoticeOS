@@ -38,8 +38,12 @@ function ntasks(tasks = []) {
       }
       const comment = /^\/api\/tasks\/([^/]+)\/comments$/u.exec(url.pathname);
       if (method === 'POST' && comment) {
+        // As Ntasks does: a key already used for other words is refused.
+        if (state.keys.has(idempotencyKey) && state.keys.get(idempotencyKey) !== body.text) {
+          return { status: 409, body: { error: 'idempotency_conflict', detail: 'The key was first used for a different write.' } };
+        }
         if (!state.keys.has(idempotencyKey)) state.comments.push({ task: decodeURIComponent(comment[1]), text: body.text });
-        state.keys.set(idempotencyKey, true);
+        state.keys.set(idempotencyKey, body.text);
         return { status: 201, body: {} };
       }
       if (method === 'POST' && url.pathname === '/api/tasks') {
@@ -80,6 +84,42 @@ test('no bearer, no reads', async () => {
   assert.deepEqual(result, { posted: [], failed: [] });
   assert.deepEqual(requests, []);
   assert.match(lines[0], /no operator token/u);
+});
+
+test('a verdict posted in an earlier release\'s words, then not stamped, is stamped on the next tick', async () => {
+  const f = lane();
+  let comment = 'Outcome check: an earlier wording', stamp = 503;
+  const stamped = [];
+  f.deps.fetchImpl = async (url, init = {}) => {
+    if (init.method !== 'POST') return Response.json({ pending: [{ ...PENDING[0], comment }] });
+    const body = JSON.parse(init.body);
+    if (stamp !== 200) return new Response(null, { status: stamp });
+    stamped.push(...body.posted);
+    return Response.json({ posted: body.posted, skipped: [] });
+  };
+  await runWatchReadbackFiler(f.deps);
+  assert.match(f.lines.join('\n'), /NOT stamped/u);
+  comment = 'Outcome check: improvement confirmed on shop.example';
+  stamp = 200;
+  assert.deepEqual(await runWatchReadbackFiler(f.deps), { posted: ['w1'], failed: [] });
+  assert.deepEqual(stamped, ['w1']);
+  assert.deepEqual(f.ntasks.comments.map(row => row.text), ['Outcome check: an earlier wording']);
+});
+
+test('a comment Ntasks refuses for another reason is not stamped', async () => {
+  const f = lane();
+  const call = f.deps.taskService.call;
+  f.deps.taskService.call = async (request) => request.method === 'POST'
+    ? { status: 409, body: { error: 'task_refused', detail: 'The task is held.' } } : call(request);
+  const requests = [];
+  f.deps.fetchImpl = async (url, init = {}) => {
+    requests.push(init.method ?? 'GET');
+    return Response.json({ pending: [PENDING[0]] });
+  };
+  const result = await runWatchReadbackFiler(f.deps);
+  assert.deepEqual(result.posted, []);
+  assert.match(result.failed[0], /HTTP 409/u);
+  assert.deepEqual(requests, ['GET']);
 });
 
 const REVIEW = { flagNumber: 12, windowId: 'w3', asset: 'shop.example', taskId: 'shop-2', postedAt: '2026-08-21T04:00:00.000Z' };
