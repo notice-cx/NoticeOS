@@ -3,11 +3,13 @@
 //
 //   node measure.mjs --asset <id> [--repo /repo] [--paths a,b] [--ref <name>] [--out <file>] [--post <ingest url>]
 //                    [--measure build_passed=success] [--measure tests_passed=failure] [--measure vulnerable_dependencies=3]
+//                    [--check "unit tests"]... | [--no-checks]
 //
 // The run is static: it reads files and git history and never installs,
 // builds or runs the measured project's code. Whether the build and the tests
 // passed and how many packages are vulnerable therefore come only from the
-// caller's own CI steps, through --measure. Git runs with the repository's
+// caller's own CI steps, through --measure, and so do the names of the test
+// checks that CI runs, through --check. Git runs with the repository's
 // own hooks, filesystem monitor, external diff and textconv drivers turned
 // off, since each of those would run a program the repository names.
 // The token for --post is read from NOTICEOS_ASSET_TOKEN only, so it never
@@ -31,6 +33,8 @@ export const LIMITS = Object.freeze({
   complexFunctions: 20,
   unused: 50,
   largestFiles: 10,
+  checks: 30,
+  checkChars: 120,
   pathChars: 512,
   nameChars: 200,
   reasonChars: 200,
@@ -128,7 +132,7 @@ const ASSET = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/u;
 const REF = /^[A-Za-z0-9._/@+-]{1,255}$/u;
 const IMAGE_DIGEST = /^[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[a-f0-9]{64}$/u;
 const HELP = 'Usage: measure.mjs --asset <id> [--repo /repo] [--paths a,b] [--ref <name>] [--out <file>] [--post <ingest url>]'
-  + ' [--measure build_passed|tests_passed|vulnerable_dependencies=<value>]...';
+  + ' [--measure build_passed|tests_passed|vulnerable_dependencies=<value>]... [--check <name> | --check=<name>]... [--no-checks]';
 
 /** A repository-relative path, normalized to forward slashes, or null when it could leave the repository. */
 export function safeRelativePath(value) {
@@ -160,13 +164,42 @@ export function parseSentMeasure(text) {
   return { key, value: Number(raw) };
 }
 
+/**
+ * One `--check <name>`: a test check the caller's CI runs, by the name the CI
+ * gives it. The report says only what the caller lists, so a check the
+ * caller leaves out is not reported.
+ */
+export function parseSentCheck(text, listed) {
+  const name = text.trim();
+  if (name.length === 0 || name.length > LIMITS.checkChars || /[\u0000-\u001f\u007f]/u.test(name)) {
+    throw new Error(`--check takes the name of one test check, 1 to ${LIMITS.checkChars} characters on one line; ${JSON.stringify(text)} is not one.`);
+  }
+  if (listed.some((one) => one.toLowerCase() === name.toLowerCase())) throw new Error(`--check ${JSON.stringify(name)} is given twice.`);
+  if (listed.length >= LIMITS.checks) throw new Error(`--check is given more than ${LIMITS.checks} times.`);
+  return name;
+}
+
 export function parseArgs(argv) {
-  const known = new Set(['--asset', '--repo', '--paths', '--ref', '--out', '--post', '--measure', '--as-of', '--settings']);
+  const known = new Set(['--asset', '--repo', '--paths', '--ref', '--out', '--post', '--measure', '--as-of', '--settings', '--check']);
   const values = {};
-  const sent = { measures: {}, unmeasured: {} };
+  // checks: null when the caller lists none (unknown), [] after --no-checks.
+  const sent = { measures: {}, unmeasured: {}, checks: null };
+  let noChecks = false;
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === '--') continue;
+    if (flag === '--no-checks') {
+      if (noChecks) throw new Error(HELP);
+      noChecks = true;
+      continue;
+    }
+    // `--check=<name>` carries any name, one starting with `--` included; the
+    // spaced form refuses a following flag as a missing value.
+    if (flag.startsWith('--check=')) {
+      sent.checks ??= [];
+      sent.checks.push(parseSentCheck(flag.slice('--check='.length), sent.checks));
+      continue;
+    }
     if (!known.has(flag) || flag in values) throw new Error(HELP);
     const value = argv[i + 1];
     if (value === undefined || value.startsWith('--')) throw new Error(`${flag} needs a value.\n${HELP}`);
@@ -178,8 +211,15 @@ export function parseArgs(argv) {
       else sent.measures[one.key] = one.value;
       continue;
     }
+    if (flag === '--check') {
+      sent.checks ??= [];
+      sent.checks.push(parseSentCheck(value, sent.checks));
+      continue;
+    }
     values[flag] = value;
   }
+  if (noChecks && sent.checks !== null) throw new Error('Choose --check or --no-checks, not both.');
+  if (noChecks) sent.checks = [];
   if (!values['--asset'] || !ASSET.test(values['--asset'])) throw new Error(`--asset needs the asset's id, such as example.com.\n${HELP}`);
   let paths = null;
   if (values['--paths'] !== undefined) {
@@ -720,6 +760,7 @@ export function boundEnvelope(envelope, { bodyBytes = LIMITS.bodyBytes } = {}) {
   if (given.unused) findings.unused = given.unused.filter((row) => row.kind === 'dependency' || keep(row.path)).slice(0, LIMITS.unused);
   if (given.largestFiles) findings.largestFiles = given.largestFiles.filter((row) => keep(row.path)).slice(0, LIMITS.largestFiles);
   out.findings = findings;
+  if (out.checks) out.checks = out.checks.slice(0, LIMITS.checks);
   const size = () => Buffer.byteLength(JSON.stringify(out));
   for (const key of ['unused', 'duplicates', 'complexFunctions', 'largestFiles']) {
     while (size() > bodyBytes && findings[key]?.length > 0) findings[key] = findings[key].slice(0, Math.floor(findings[key].length / 2));
@@ -729,7 +770,7 @@ export function boundEnvelope(envelope, { bodyBytes = LIMITS.bodyBytes } = {}) {
 }
 
 /** The envelope from everything measured, keys in the contract's order. */
-export function buildEnvelope({ asset, generatedAt, repository, paths, tools, measures, unmeasured, byLanguage, findings }) {
+export function buildEnvelope({ asset, generatedAt, repository, paths, tools, measures, unmeasured, byLanguage, findings, checks = null }) {
   const orderedMeasures = {};
   for (const key of MEASURE_ORDER) if (Number.isFinite(measures[key])) orderedMeasures[key] = measures[key];
   const orderedUnmeasured = {};
@@ -746,6 +787,8 @@ export function buildEnvelope({ asset, generatedAt, repository, paths, tools, me
     ...(Object.keys(orderedUnmeasured).length ? { unmeasured: orderedUnmeasured } : {}),
     ...(byLanguage ? { byLanguage } : {}),
     findings: Object.fromEntries(Object.entries(findings ?? {}).filter(([, list]) => Array.isArray(list))),
+    // Left out when the caller listed none: unknown, not "no checks".
+    ...(Array.isArray(checks) ? { checks: checks.map((name) => ({ name })) } : {}),
   });
 }
 
@@ -998,6 +1041,7 @@ export async function measure({ asset, repo, paths = null, ref = null, sent = nu
         unused: unused.unused,
         largestFiles: size.largestFiles,
       },
+      checks: sent?.checks ?? null,
     });
     if (asOf) envelope.history = { effectiveAt: isoSeconds(asOf), selectionRef: repository.ref };
     return boundEnvelope(envelope);

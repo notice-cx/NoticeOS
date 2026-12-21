@@ -126,6 +126,24 @@ describe('CodebaseReport', () => {
     if (unmeasured.success) expect(unmeasured.data.unmeasured).toEqual(reasons);
   });
 
+  it('keeps the sending CI\'s test checks apart: absent is unknown, an empty list is a stated none', () => {
+    const absent = CodebaseReport.parse(validReport());
+    expect('checks' in absent).toBe(false);
+    expect(CodebaseReport.parse({ ...validReport(), checks: [] }).checks).toEqual([]);
+    const listed = CodebaseReport.parse({ ...validReport(), checks: [{ name: ' unit tests ' }, { name: 'browser journeys' }] });
+    expect(listed.checks).toEqual([{ name: 'unit tests' }, { name: 'browser journeys' }]);
+    for (const checks of [
+      [{ name: '' }],
+      [{ name: 'unit\ntests' }],
+      [{ name: 'x'.repeat(121) }],
+      [{ name: 'Lint' }, { name: 'lint' }],
+      [{ name: 'lint', required: true }],
+      Array.from({ length: 31 }, (_, i) => ({ name: `check ${i}` })),
+    ]) {
+      expect(CodebaseReport.safeParse({ ...validReport(), checks }).success, JSON.stringify(checks).slice(0, 60)).toBe(false);
+    }
+  });
+
   it('reads a pass or fail as 1 or 0 only, and a vulnerable package count as a whole count', () => {
     for (const [key, value] of [
       ['build_passed', 2],

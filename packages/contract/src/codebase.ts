@@ -19,7 +19,9 @@ export const CODEBASE_REPORT_LIMITS = Object.freeze({
   complexFunctions: 20,
   unused: 50,
   largestFiles: 10,
+  checks: 30,
   pathLength: 512,
+  checkName: 120,
 });
 
 /** UTF-8 length of a string; the contract runs where no `TextEncoder` is typed. */
@@ -124,6 +126,19 @@ export const CodebaseUnusedItem = z.discriminatedUnion('kind', [
 
 export const CodebaseLargestFile = z.strictObject({ path: CodebasePath, code_lines: count });
 
+/**
+ * One automated check the site's own CI runs on a change, such as its unit
+ * tests or browser journeys, by the name that CI gives it.
+ */
+export const CodebaseCheck = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(CODEBASE_REPORT_LIMITS.checkName)
+    .refine((value) => !/[\u0000-\u001f\u007f]/u.test(value), { message: 'check name must not contain control characters' }),
+});
+
 /** Each list optional: a tool that did not run leaves its list out. */
 export const CodebaseFindings = z.strictObject({
   duplicates: z.array(CodebaseDuplicate).max(CODEBASE_REPORT_LIMITS.duplicates).optional(),
@@ -159,6 +174,15 @@ export const CodebaseReport = z
     unmeasured: z.partialRecord(z.enum(CODEBASE_MEASURE_KEYS), z.string().min(1).max(200)).optional(),
     byLanguage: z.array(CodebaseLanguage).max(CODEBASE_REPORT_LIMITS.byLanguage).optional(),
     findings: CodebaseFindings.optional(),
+    /** The test checks the sending CI runs. Absent means it did not say,
+     * which is unknown; an empty list means it said it runs none. */
+    checks: z
+      .array(CodebaseCheck)
+      .max(CODEBASE_REPORT_LIMITS.checks)
+      .refine((checks) => new Set(checks.map((check) => check.name.toLowerCase())).size === checks.length, {
+        message: 'each check is named once',
+      })
+      .optional(),
   })
   .superRefine((report, ctx) => {
     if (report.history && Date.parse(report.history.effectiveAt) > Date.parse(report.generatedAt)) {

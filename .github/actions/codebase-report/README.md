@@ -82,6 +82,7 @@ measured".
 | `build-passed` | no | The outcome of the job's own build step, such as `${{ steps.build.outcome }}`: `success` or `failure`. Empty: the build is not measured. |
 | `tests-passed` | no | The outcome of the job's own test step, such as `${{ steps.test.outcome }}`. Empty: the tests are not measured. |
 | `vulnerable-dependencies` | no | The number of packages with a known vulnerability from the job's own audit step, such as `npm audit --json`. Empty: not measured. |
+| `checks` | no | The test checks the repository's CI runs on a change, one name per line, such as `unit tests` and `browser journeys`; the asset's **Codebase** tab lists them under **Test checks**. The single line `none` states that it runs none. Empty: the tab shows "Not reported". An installation from before this input refuses a report that lists checks, so update it first. |
 | `image-tag` | no | The tag of the published measurement image, `ghcr.io/notice-cx/noticeos-codebase-report`. Default `main`. |
 | `image` | no | A whole image reference used instead of the published image, such as one built earlier in the same job. |
 

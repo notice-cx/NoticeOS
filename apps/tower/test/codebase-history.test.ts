@@ -84,6 +84,16 @@ describe("a stored envelope, read", () => {
     }
   });
 
+  it("reads the sending CI's test checks, keeping an absent list absent", () => {
+    const report = codebaseReport(ASSET, "2026-07-05");
+    expect("checks" in parseCodebaseReport(JSON.stringify(report))!).toBe(false);
+    expect(parseCodebaseReport(JSON.stringify({ ...report, checks: [] }))!.checks).toEqual([]);
+    expect(parseCodebaseReport(JSON.stringify({ ...report, checks: [{ name: "unit tests" }] }))!.checks).toEqual([{ name: "unit tests" }]);
+    // A stored report the contract no longer accepts whole keeps the checks it can read.
+    const older = { ...report, measures: { ...report.measures, retired_measure: 1 }, checks: [{ name: "unit tests" }, { name: "" }] };
+    expect(parseCodebaseReport(JSON.stringify(older))!.checks).toEqual([{ name: "unit tests" }]);
+  });
+
   it("keeps only known measures' reasons", () => {
     expect(parseUnmeasured({ unused_files: "Not for Ruby.", nonsense: "x", functions: 3, files: " " })).toEqual({ unused_files: "Not for Ruby." });
   });

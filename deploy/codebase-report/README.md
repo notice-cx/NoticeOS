@@ -24,7 +24,9 @@ docker run --rm --read-only --tmpfs /tmp \
 product), `--ref <name>` (the branch name, for a checkout with no branch
 checked out), `--out <file>`, `--post <ingest address>` and `--measure
 key=value` (repeatable; see
-[Build, test and package-audit results](#build-test-and-package-audit-results)).
+[Build, test and package-audit results](#build-test-and-package-audit-results)),
+and `--check <name>` (repeatable) or `--no-checks` (see
+[Test checks](#test-checks)).
 Without `--out` or `--post` it writes the report to standard output. `--post` reads the asset's
 token from the environment variable `NOTICEOS_ASSET_TOKEN` and from nowhere
 else, and accepts only an `https` address, or plain `http` on `localhost`.
@@ -85,6 +87,21 @@ docker run --rm --read-only --tmpfs /tmp \
   ghcr.io/notice-cx/noticeos-codebase-report:main --asset example.com \
   --measure build_passed=success --measure tests_passed=failure --measure vulnerable_dependencies=3 > report.json
 ```
+
+## Test checks
+
+The report can name the automated test checks the caller's CI runs on a
+change. Each `--check <name>` or `--check=<name>` adds one name, trimmed, 1 to
+120 characters on one line, up to 30, each named once (ignoring case). Only the
+`--check=<name>` form takes a name that starts with `--`. The report carries them as
+`checks: [{ "name": "unit tests" }, ...]` in the order given. `--no-checks`
+writes `checks: []`, the caller's statement that it runs none, and cannot be
+combined with `--check`. Without either, the report has no `checks` key and
+the Tower shows the checks as not reported. The image does not read the
+repository's workflow files to find them. The GitHub Action passes its
+`checks` input as `--check=<name>`. An installation from before this field
+refuses a report that carries `checks` with a 422, so update the installation
+before a site starts listing its checks.
 
 ## Which files are measured
 

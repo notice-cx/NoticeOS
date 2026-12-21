@@ -6,6 +6,10 @@
   "type": "module",
   "description": "Shared NoticeOS signal contracts: pulse envelopes, provider read models, and volume-aware flag rules (docs/02).",
   "exports": {
+    "./serp-panel-alerts": {
+      "types": "./src/serp-panel-alerts.d.mts",
+      "default": "./src/serp-panel-alerts.mjs"
+    },
     "./report-return": {
       "types": "./src/report-return.d.mts",
       "default": "./src/report-return.mjs"

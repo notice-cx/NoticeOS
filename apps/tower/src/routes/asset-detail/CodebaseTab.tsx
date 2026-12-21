@@ -60,8 +60,8 @@ import { timelineAnnotations } from "@/routes/asset-detail/shared";
  * carrying unused parts or gathering hard-to-change functions, beside its
  * visitors. One sentence, five figures with their 30-day change and 90-day
  * line, the build, test and vulnerable-package checks the site's own workflow
- * sends, the code's size over time with deploys marked, its languages, and
- * the findings each as a task. A site that has never sent a report gets the
+ * sends, the code's size over time with deploys marked, its languages, the
+ * test checks that workflow says it runs, and the findings each as a task. A site that has never sent a report gets the
  * ways to send one.
  */
 export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">; nowMs: number }) {
@@ -114,6 +114,8 @@ export function CodebaseTab({ data, nowMs }: { data: AssetDetailFor<"codebase">;
       </PeriodSection>
 
       <Languages report={report} />
+
+      <TestChecks report={report} />
 
       <Findings slice={slice} report={report} assetId={data.asset.id} site={data.asset.displayName} />
     </div>
@@ -298,6 +300,33 @@ function Languages({ report }: { report: CodebaseReport }) {
             </li>
           ))}
         </ul>
+      </Card>
+    </section>
+  );
+}
+
+// --- test checks ------------------------------------------------------------------
+
+/** The test checks the site's own workflow says it runs on a change. A report
+ * that lists none is unknown and says so; an empty list is the workflow's own
+ * statement that it runs none. */
+function TestChecks({ report }: { report: CodebaseReport }) {
+  const { checks } = report;
+  return (
+    <section className="flex flex-col gap-2" data-codebase-test-checks={checks === undefined ? "unknown" : checks.length === 0 ? "none" : "listed"}>
+      <SectionLabel title="Test checks" caption={checks === undefined ? undefined : "From the latest report"} />
+      <Card className="flex flex-col gap-2 text-sm">
+        {checks === undefined ? (
+          <p className="m-0 text-muted-foreground">
+            Not reported. The workflow that sends this report does not list its test checks; the codebase report action&apos;s <code>checks</code> input lists them.
+          </p>
+        ) : checks.length === 0 ? (
+          <p className="m-0">None. The workflow that sends this report says it runs no test checks.</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1.5 p-0">
+            {checks.map((check) => <li key={check.name} className="font-medium text-foreground">{check.name}</li>)}
+          </ul>
+        )}
       </Card>
     </section>
   );

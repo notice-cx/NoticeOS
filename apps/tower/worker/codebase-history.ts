@@ -5,6 +5,7 @@
 
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import {
+  CodebaseCheck as CheckRow,
   CodebaseComplexFunction as ComplexFunctionRow,
   CodebaseDuplicate as DuplicateRow,
   CodebaseLanguage as LanguageRow,
@@ -222,5 +223,7 @@ export function parseCodebaseReport(json: string): CodebaseReport | null {
       unused: list(findings.unused, UnusedRow),
       largestFiles: list(findings.largestFiles, LargestFileRow),
     },
+    // Absent stays absent: a report that named no checks is unknown, not none.
+    ...(Array.isArray(root.checks) ? { checks: list(root.checks, CheckRow) } : {}),
   };
 }

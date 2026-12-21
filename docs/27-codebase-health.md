@@ -75,6 +75,21 @@ pass has no size to compare with a month before, so the tab shows the latest
 result as **Passed** or **Failed**, with how many of the last 30 days' reports
 passed, such as "4 of 5 reports passed in 30 days".
 
+### The test checks the sender names
+
+The report can also carry `checks`: the names of the automated test checks the
+sender's workflow runs on a change, such as `unit tests` or `browser journeys`,
+up to 30. The sender lists them, as the action's `checks` input or as
+`--check <name>` on `measure.mjs`; the image does not read them from the
+repository's workflow files. The tab's **Test checks** section shows one of
+three states:
+
+- **The names**, when the report lists them.
+- **None**, when the sender stated it runs no test checks (`checks: []`, the
+  action's `checks: none` or `--no-checks`).
+- **Not reported**, when the report has no `checks`. That is unknown, not
+  none. `pnpm os:codebase-report` sends no checks.
+
 ## Beside the visitors
 
 The sentence at the top of the tab sets the code's change over 30 days next to

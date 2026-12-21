@@ -92,11 +92,10 @@ The rules that differ from "one family, one call":
   `people_also_ask`/`related_searches`, and paid blocks —
   [scripts/README §dataforseo-serp-panel.csv](../scripts/README.md) gives the
   reason for each.
-- **The alert rules below are not wired**: the panel is an input to the query
-  **decisions** and the `search-striking-distance` gate, not to the Needs
-  Attention section. Promoting `bestPos` drift and lost citations to lifecycle
-  flags requires repeated snapshots, the same requirement the broad S1
-  comparison has.
+- **The alert rules below are built but not switched on**: no scheduled job
+  evaluates them, so the panel is still an input to the query **decisions**
+  and the `search-striking-distance` gate, not to the Needs Attention section.
+  The alert rules section below gives what each rule reads.
 
 **Effect on query decisions.** The query decisions
 ([doc 10](10-control-tower.md)) apply two rules:
@@ -413,14 +412,36 @@ signal family, not kept in a spreadsheet that someone has to remember to check:
 - S1b: `bestPos` worsens ≥3 vs 4-week median → **warn/anomaly** · AIO citation
   lost → **warn/anomaly** · new domain takes #1 on a panel query →
   **info/anomaly** · sitelinks appear/disappear on brand query → **info/anomaly**.
-  *None of these are wired.* The collector and the flattened family exist;
-  the panel is an input to query **decisions**, and every rule here compares
-  against retained history. As with the S1 line below, these rules need
-  repeated snapshots first. The columns all four rules read exist
-  (`second_rank`, `serp_features`, `sitelinks_us`); what is missing is
-  history, not fields — and the sitelink rule depends on `sitelinks_us`'s
-  empty state: it must compare only weeks that have an observation and skip
-  the weeks the asset had no result inside the tracked depth.
+  The four rules are `serp-rank-drop`, `serp-aio-citation-lost`,
+  `serp-new-top-domain` and `serp-sitelinks-changed` in
+  [`packages/contract/src/serp-panel-alerts.mts`](../packages/contract/src/serp-panel-alerts.mts).
+  **They are not switched on**: no scheduled job evaluates them yet, so none
+  of them raises an alert. Each judges the newest weekly reading of one
+  (query, device) against the readings before it:
+  - **Baseline.** The newest readable reading from each of the four newest
+    calendar weeks (Monday to Sunday, UTC) before the judged reading's week,
+    within 31 days of it. A run collected on demand between weekly runs adds no
+    week. With fewer than four weeks, every rule stays quiet. A reading is
+    unreadable when the provider returned no result page or the run's organic
+    results collapsed to Google's own pages (`assessSerpOrganicQuality`); it is
+    skipped, never scored. An unreadable judged reading is not judged.
+  - **`serp-rank-drop`** fires when the position is at least 3 places below
+    the median of the four baseline positions. A judged reading with no result
+    inside the tracked depth counts as one place past that depth. A baseline
+    week with no result inside the depth leaves the median unknown, and the
+    rule stays quiet.
+  - **`serp-aio-citation-lost`** fires when the overview is present and does
+    not cite the asset, where the newest baseline reading and at least 3 of the
+    4 cited it. An overview that is gone is not a lost citation; one that did
+    not load is unknown.
+  - **`serp-new-top-domain`** fires when the first organic domain held
+    position 1 in none of the four baseline weeks. The asset taking position 1
+    is not this rule's finding.
+  - **`serp-sitelinks-changed`** judges brand queries only and fires when the
+    asset's sitelinks differ from the state at least 3 baseline weeks agreed
+    on. A week where the asset had no result inside the tracked depth has no
+    sitelink state and is skipped. The panel config does not mark brand terms
+    yet, so the caller has to supply them.
 - The broad S1 weekly comparison emits executive warnings/discoveries, not
   lifecycle flags; repeated provider snapshots and real GSC impact are
   required before promoting those rules into Needs Attention.
@@ -570,8 +591,9 @@ change the reserve, not only a new number.
 ## Not built
 
 - S5: an alert rule on the CrUX readings; TLS certificate expiry.
-- S1b: the alert rules above (they need history, not new fields); the Tower's
-  device-aware panel board and the executive snapshot's panel block.
+- S1b: a scheduled job that evaluates the alert rules above and raises their
+  alerts; the Tower's device-aware panel board and the executive snapshot's
+  panel block.
 - S4: bounded backlink-detail reclamation candidates and a second link
   data source; the operator-exported Bing AI Performance collection, when its real
   schema is available.

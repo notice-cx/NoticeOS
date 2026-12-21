@@ -28,6 +28,10 @@ inputs:
     description: How many packages have a known vulnerability, as this job's own audit step counted them, such as from npm audit --json. Empty leaves it not measured.
     required: false
     default: ''
+  checks:
+    description: The test checks this repository's CI runs on a change, one name per line, such as unit tests or browser journeys. The single line none reports that it runs none. Empty leaves the checks not reported.
+    required: false
+    default: ''
   image-tag:
     description: The tag of the published measurement image.
     required: false
@@ -56,6 +60,7 @@ runs:
         BUILD_PASSED: ${{ inputs.build-passed }}
         TESTS_PASSED: ${{ inputs.tests-passed }}
         VULNERABLE_DEPENDENCIES: ${{ inputs.vulnerable-dependencies }}
+        CHECKS: ${{ inputs.checks }}
       # Inputs reach the script as environment variables, never pasted into
       # it, so no input can change the command. The token is passed to the
       # container by name with `--env`, so it never appears in a command line.
@@ -72,6 +77,19 @@ runs:
         if [ -n "$BUILD_PASSED" ]; then args+=(--measure "build_passed=$BUILD_PASSED"); fi
         if [ -n "$TESTS_PASSED" ]; then args+=(--measure "tests_passed=$TESTS_PASSED"); fi
         if [ -n "$VULNERABLE_DEPENDENCIES" ]; then args+=(--measure "vulnerable_dependencies=$VULNERABLE_DEPENDENCIES"); fi
+        # One check per line: each line is trimmed, blank lines are skipped and
+        # spaces inside a name are kept. Only a lone line `none` means none.
+        checks=()
+        while IFS= read -r check; do
+          check="${check#"${check%%[![:space:]]*}"}"
+          check="${check%"${check##*[![:space:]]}"}"
+          if [ -n "$check" ]; then checks+=("$check"); fi
+        done <<< "$CHECKS"
+        if [ "${#checks[@]}" -eq 1 ] && [ "${checks[0]}" = "none" ]; then
+          args+=(--no-checks)
+        else
+          for check in "${checks[@]}"; do args+=("--check=$check"); done
+        fi
         if [ -n "$INGEST_URL" ] && [ -n "$NOTICEOS_ASSET_TOKEN" ]; then
           args+=(--post "$INGEST_URL")
           echo "posted=true" >> "$GITHUB_OUTPUT"
