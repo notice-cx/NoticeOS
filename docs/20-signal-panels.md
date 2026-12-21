@@ -8,8 +8,9 @@ never calls a provider about the asset.***
 
 This doc is written for the agent working in an asset's repo, not for
 NoticeOS. If you are here to change how panels are produced, the code is
-`scripts/signal-panels-refresh.mjs`, the roster is
-[`config/signal-panels.json`](../config/signal-panels.json), and the
+`scripts/signal-panels-refresh.mjs`, the roster is the stored
+`signal-panels` config document (seeded from
+[`config/signal-panels.json`](../config/signal-panels.json)), and the
 per-integration catalog is
 [`config/integrations.json`](../config/integrations.json). The tools are
 `scripts/panel-mcp.mts`, over `scripts/panel-store.mts` and
@@ -242,9 +243,9 @@ was built:
   was read and whether the read succeeded. `get_panel` derives each family's
   `status` from these.
 - **`freshness.json` missing means the refresh has never run for this asset.**
-  Check [`config/signal-panels.json`](../config/signal-panels.json): the asset
+  Check the asset's row in the stored `signal-panels` roster: the asset
   may be deliberately off the roster, and the entry records why. The operator can
-  read the same row — and turn it on — from the Tower, on that asset's
+  read that row — and turn it on — from the Tower, on that asset's
   **Growth** tab (`/assets/<id>/growth`, section *Tracked panels*); see
   [Who edits the roster](#who-edits-the-roster-the-tower-s-growth-tab) below.
 
@@ -548,7 +549,7 @@ wrong conclusions that look certain.
   rank".
 - **`query_label` is what the COLLECTION recorded, not what the config contains
   today.** The cluster is archived with each observation, so renaming a cluster
-  in `config/serp-panel.json` changes the collections that follow and never the
+  in the stored `serp-panel` document changes the collections that follow and never the
   ones already stored — and an empty cell means that row was collected before its
   panel defined clusters (or that query has none), never "unclustered". History is
   not backfilled, and an asset that has never labelled a panel has no such
@@ -654,8 +655,8 @@ add a collector here.
   because guessing which column is which could corrupt data without any error.
 - **The refresh** — the part this doc is about — runs at 13:10 UTC daily
   (`scripts/os-up.mjs` `CONFIG.panelRefreshCron`), after both archive collections
-  have finished. It goes through each asset in the roster in
-  [`config/signal-panels.json`](../config/signal-panels.json), fetches only
+  have finished. It goes through each asset in the stored `signal-panels`
+  roster, fetches only
   archives this machine does not already hold, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,
   `signal-trend-daily.csv` and `freshness.json` become visible together at
@@ -683,15 +684,15 @@ add a collector here.
 
 ## Who edits the roster: the Tower's Growth tab
 
-Both files this doc points at are edited from
+Both stored documents this doc points at, `signal-panels` and `serp-panel`, are edited from
 one place in the Tower — the asset's own **Growth** tab
 (`/assets/<id>/growth`), in a *Tracked panels* section under the board that
 displays the panel:
 
-| What | File | What the surface may do |
+| What | Stored document | What the surface may do |
 |---|---|---|
-| **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | [`config/serp-panel.json`](../config/serp-panel.json) `/assets/<id>/queries` | add, relabel, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
-| **Panel refresh** — this roster's own row | [`config/signal-panels.json`](../config/signal-panels.json) `/assets/<id>` | change `enabled`, `reason`, `note`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
+| **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
+| **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `note`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
 
 Neither file can be written whole: both stay out of the config write path's
 `ALLOWED_FILES`, and the section's edits are permitted by the register

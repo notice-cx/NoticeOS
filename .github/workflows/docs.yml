@@ -1,7 +1,9 @@
 # Build the documentation site (docs/, VitePress) on every pull request that
 # touches it, and publish it to GitHub Pages on every push to main. Pages must
 # use GitHub Actions as its source (Settings → Pages); a branch source would
-# only serve raw files from the root or docs/.
+# only serve raw files from the root or docs/. A pull request that changes
+# `.node-version` also builds the site, so a new Node is tried on the docs before
+# it merges; main does not republish for a pin change alone, whose pages are the same.
 name: docs
 
 on:
@@ -9,7 +11,7 @@ on:
     branches: [main]
     paths: ['docs/**', 'scripts/scripts-index.mjs', 'scripts/config-docs.mjs', 'pnpm-lock.yaml', '.github/workflows/docs.yml']
   pull_request:
-    paths: ['docs/**', 'scripts/scripts-index.mjs', 'scripts/config-docs.mjs', 'pnpm-lock.yaml', '.github/workflows/docs.yml']
+    paths: ['docs/**', 'scripts/scripts-index.mjs', 'scripts/config-docs.mjs', 'pnpm-lock.yaml', '.github/workflows/docs.yml', '.node-version']
   workflow_dispatch:
 
 permissions:
@@ -31,7 +33,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.21.0
+          node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @noticeos/docs run build
