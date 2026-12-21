@@ -34,6 +34,8 @@ export interface SiteRowsProps {
   ga4Realtime?: Ga4RealtimePayload;
   ga4RealtimeError?: boolean;
   reportGa4Today?: boolean;
+  /** Whether live counts are read for this Wall; without them Momentum is left out. */
+  liveTraffic?: boolean;
   nowMs: number;
   connections?: ConnectionReads;
   /** Work visibility is separate from an asset's TV visibility. */
@@ -41,9 +43,9 @@ export interface SiteRowsProps {
   widget?: WallWidget;
 }
 
-export function SiteRows({ assets, pulseMetrics, ga4Realtime, ga4RealtimeError = false, reportGa4Today = false, nowMs, connections, workAssets, widget }: SiteRowsProps) {
+export function SiteRows({ assets, pulseMetrics, ga4Realtime, ga4RealtimeError = false, reportGa4Today = false, liveTraffic = true, nowMs, connections, workAssets, widget }: SiteRowsProps) {
   const tiles = wallMetricTiles(widget ?? { id: "sites", type: "sites", width: 1 })
-    .filter(tile => !reportGa4Today || tile.source !== "momentum");
+    .filter(tile => liveTraffic || tile.source !== "momentum");
   const configured = widget?.settings?.metrics !== undefined;
   const ordered = [...tiles.filter(tile => tile.source !== "product-counts"), ...tiles.filter(tile => tile.source === "product-counts")];
   if (assets.length === 0) return <section aria-label="Portfolio" className="flex items-center gap-3 text-wall-body text-muted-foreground" data-wall-sites="none"><Globe aria-hidden />No products yet</section>;

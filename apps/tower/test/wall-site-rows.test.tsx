@@ -84,7 +84,7 @@ describe("the asset rows", () => {
     const timeZone = "Pacific/Auckland";
     const checkedAt = new Date(NOW - 3_600_000).toISOString();
     asset.reportedGa4Day = { date, timeZone, checkedAt, activeUsers: null, checkFailed: false };
-    const view = () => <SiteRows assets={[asset]} ga4Realtime={wallFixtureRealtime()} nowMs={NOW} reportGa4Today />;
+    const view = (liveTraffic = false) => <SiteRows assets={[asset]} ga4Realtime={wallFixtureRealtime()} nowMs={NOW} reportGa4Today liveTraffic={liveTraffic} />;
     const { container, rerender } = render(view());
     const today = container.querySelector('[aria-label="Today"]')!;
     expect(today.querySelector("[data-site-today-total]")).toBeNull();
@@ -98,6 +98,11 @@ describe("the asset rows", () => {
     expect(today.querySelector(`[datetime="${checkedAt}"]`)).not.toBeNull();
     expect(today.querySelector("[data-site-today-reference], [data-site-today-chart], [data-tone]")).toBeNull();
     expect(container.querySelector("[data-live]")).toBeNull();
+    // An owner's or operator's Wall reads the live count there too, beside the daily report.
+    rerender(view(true));
+    expect(container.querySelector("[data-live] [data-live-count]")).not.toBeNull();
+    expect(container.querySelector('[aria-label="Today"] [data-site-today-total]')).toHaveTextContent("102");
+    rerender(view());
 
     asset.reportedGa4Day = { ...asset.reportedGa4Day, checkFailed: true };
     rerender(view());

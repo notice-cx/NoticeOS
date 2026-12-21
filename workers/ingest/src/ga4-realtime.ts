@@ -3,10 +3,12 @@ import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { updateComparison, type SharedComparisons } from './ga4-comparison.js';
 import { timeZoneChangesFor } from './time-zone-change.js';
 import { getConfigDocuments } from './config-store.js';
-import { readGa4Reading, saveGa4Reading, realtimeReadDue, realtimeNextReadAt, nextRealtimeMinute } from './ga4-realtime-store.js';
+import { readGa4Reading, saveGa4Reading, realtimeReadDue, realtimeNextReadAt, nextRealtimeMinute, realtimeQuotaDelay } from './ga4-realtime-store.js';
+import { hostAllows } from './host-approvals.js';
 import { type LaneRegister, laneDeclined } from './lane-mapping.js';
-// Scheduled realtime collection owns Google credentials. Display reads use
-// retained observations, so refreshing a dashboard spends no provider quota.
+// Scheduled realtime collection owns Google credentials. At home, display
+// reads use retained observations, so refreshing a dashboard spends no
+// provider quota; a customer server keeps none and reads live, behind a cache.
 
 import type {
   Ga4MinuteRow,
@@ -44,6 +46,7 @@ import { withoutArchived } from './asset-registry.js';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const TOKEN_REUSE_MS = 50 * 60 * 1_000;
+const TOKEN_CACHE_LIMIT = 64;
 const LAST_5_MINUTES = 'last_5_minutes';
 const LAST_30_MINUTES = 'last_30_minutes';
 
@@ -72,8 +75,9 @@ export interface Ga4RealtimeOptions {
   rawConfig?: string;
   /** Tests can inject an isolated cache; `null` disables reuse. */
   tokenCache?: Map<string, TokenEntry> | null;
-  /** Production uses the platform cache plus a DB lease. Injected fetches
-   * bypass it by default. */
+  /** Production uses the platform cache plus a DB lease. Scheduled collection
+   * with an injected fetch bypasses it by default; a customer server's live
+   * read always uses it unless given `null`. */
   responseCache?: Cache | null;
   clock?: () => number;
 }
@@ -300,14 +304,105 @@ async function realtimeTargets(env: IngestEnv, rawConfig?: string) {
   return { resolved, osTimeZone, targets };
 }
 
-/** Browser reads never contact GA4. Scheduled collection owns provider quota. */
-export async function readGa4Realtime(env: IngestEnv, nowMs = Date.now()): Promise<Ga4RealtimePayload> {
+/** At home, browser reads never contact GA4: scheduled collection owns the
+ * provider quota. A customer server collects no realtime history, so there
+ * the Wall's own read asks Google (`readLiveGa4Realtime`). */
+export async function readGa4Realtime(env: IngestEnv, nowMs?: number, options: Ga4RealtimeOptions = {}): Promise<Ga4RealtimePayload> {
+  if (workspaceProfile(env) === 'hosted') return readLiveGa4Realtime(env, nowMs === undefined ? options : { ...options, nowMs });
+  const at = nowMs ?? Date.now();
   const { osTimeZone, targets } = await realtimeTargets(env);
   const assets = await Promise.all(targets.map(async target => {
-    const reading = await readGa4Reading(env.STORE, target.asset, target.propertyRef, { nowMs, timeZone: osTimeZone });
-    return reading ?? errorResult(target.asset, new Date(nowMs).toISOString(), new SignalError('ga4_realtime_waiting', 'Waiting for traffic collection.'));
+    const reading = await readGa4Reading(env.STORE, target.asset, target.propertyRef, { nowMs: at, timeZone: osTimeZone });
+    return reading ?? errorResult(target.asset, new Date(at).toISOString(), new SignalError('ga4_realtime_waiting', 'Waiting for traffic collection.'));
   }));
-  return { generatedAt: new Date(nowMs).toISOString(), assets };
+  return { generatedAt: new Date(at).toISOString(), assets };
+}
+
+/**
+ * How long one live reading stands on a customer server. The Wall asks every
+ * 30 seconds, so the figure it draws is at most two and a half minutes old,
+ * inside the three minutes after which it calls a reading out of date.
+ */
+const HOSTED_LIVE_READING_TTL_MS = 2 * 60_000;
+/** Names the cached live reading's shape on a customer server. */
+const HOSTED_LIVE_READING_VERSION = 'wall-live-v1';
+
+type LiveWindows = Awaited<ReturnType<typeof collectGa4RealtimeWindows>>;
+
+/** Two minutes, or the longer wait the property's realtime quota asks for,
+ * as on the scheduled collector (`realtimeQuotaDelay`). */
+function hostedNextReadAt(startedAt: number, windows: Pick<LiveWindows, 'quota'>): number {
+  return startedAt + Math.max(HOSTED_LIVE_READING_TTL_MS, realtimeQuotaDelay(windows.quota, startedAt, startedAt));
+}
+
+/**
+ * The live counts on a customer server, read from GA4 when the Wall asks and
+ * never stored. Each workspace reads only its own Google connection and its
+ * own sites, through its own store; the cache key and the lease both belong
+ * to that workspace, so one workspace's readings never answer another's. One
+ * reading per property stands for `HOSTED_LIVE_READING_TTL_MS`, however many
+ * Walls ask, and nobody watching costs no quota at all.
+ */
+async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions): Promise<Ga4RealtimePayload> {
+  const clock = options.clock ?? (options.nowMs === undefined ? Date.now : () => options.nowMs!);
+  const generatedAt = new Date(clock()).toISOString();
+  // A server whose host has not approved Google reads asks Google nothing.
+  if (!hostAllows(env, 'collect', 'google')) return { generatedAt, assets: [] };
+  const { osTimeZone, targets: mapped } = await realtimeTargets(env);
+  // Only this workspace's own sites; a mapping for any other name reads nothing.
+  const sites = mapped.length === 0 ? new Set<string>() : new Set((await env.STORE.read(tx =>
+    tx.query<{ asset_id: string }>('SELECT asset_id FROM noticeos.assets'))).map(row => row.asset_id));
+  const targets = mapped.filter(target => sites.has(target.asset));
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const responseCache = options.responseCache === undefined ? caches.default : options.responseCache;
+  const tokenCache = options.tokenCache === undefined ? sharedTokenCache : options.tokenCache;
+  const reads = [...groupGoogleTargetsByAccount(targets).values()].flatMap(accountTargets => {
+    // A token is fetched only when some property's reading is due.
+    let token: Promise<string> | undefined;
+    const accessToken = () => token ??= accessTokenFor(accountTargets[0]!.auth, env.STORE, clock(), fetchImpl, tokenCache);
+    const shared = new Map<string, Promise<{ value: LiveWindows; observedAt: string }>>();
+    return accountTargets.map(async (target): Promise<Ga4RealtimeAsset> => {
+      let read = shared.get(target.propertyRef);
+      if (!read) {
+        read = (async () => {
+          const cache = responseCache && { store: env.STORE, cache: responseCache, clock, version: HOSTED_LIVE_READING_VERSION,
+            scope: await ga4CacheScope({ auth: target.auth, property: target.propertyRef }) };
+          return cachedGa4Read(cache, 'realtime-wall', clock(), HOSTED_LIVE_READING_TTL_MS,
+            async () => collectGa4RealtimeWindows(target.propertyRef, await accessToken(), fetchImpl, clock(), clock), hostedNextReadAt);
+        })();
+        shared.set(target.propertyRef, read);
+      }
+      try {
+        const { value, observedAt } = await read;
+        return hostedReading(target.asset, value, observedAt, osTimeZone, clock());
+      } catch (error) {
+        return errorResult(target.asset, generatedAt, normalizeSignalError(error, 'GA4 realtime request failed.'));
+      }
+    });
+  });
+  return { generatedAt, assets: await Promise.all(reads) };
+}
+
+function hostedReading(asset: string, windows: LiveWindows, observedAt: string, timeZone: string, nowMs: number): Ga4RealtimeAsset {
+  return {
+    asset,
+    status: 'success',
+    activeUsers5m: windows.activeUsers5m,
+    activeUsers30m: windows.activeUsers30m,
+    // GA4's own last 30 minutes, placed on the clock as of this answer: a
+    // minute after the read is one it did not cover, never a zero.
+    activeUsersByMinute: windows.minutes === null ? null
+      : ga4MinuteBuckets(windows.minutes, windows.minuteAt, Math.max(windows.minuteAt, nowMs)),
+    // No history is kept here, so there is no day to chart.
+    hourlyActiveUsers: null,
+    hourlyErrorCode: 'ga4_realtime_history',
+    hourlyObservedAt: observedAt,
+    quota: windows.quota === null ? null : { realtime: windows.quota, core: null },
+    observedAt,
+    nextAttemptAt: new Date(hostedNextReadAt(Date.parse(observedAt), windows)).toISOString(),
+    timeZone,
+    errorCode: null,
+  };
 }
 
 async function accessTokenFor(
@@ -324,8 +419,12 @@ async function accessTokenFor(
   ]);
   const cached = tokenCache?.get(cacheKey);
   if (cached && cached.validUntil > nowMs) return cached.accessToken;
+  tokenCache?.delete(cacheKey);
 
   const accessToken = await googleAccessToken(auth, GOOGLE_SCOPES.ga4, nowMs, fetchImpl);
+  // A customer server holds a token for each workspace whose Wall is open,
+  // and a replaced sign-in leaves its old one behind: the oldest goes first.
+  if (tokenCache && tokenCache.size >= TOKEN_CACHE_LIMIT) tokenCache.delete(tokenCache.keys().next().value!);
   tokenCache?.set(cacheKey, {
     accessToken,
     // Google issues a one-hour token; fifty minutes keeps clock skew from

@@ -146,6 +146,32 @@ describe('browser reads on an idle portfolio', () => {
     } finally { tab.unmount(); runtime.retire(); }
   });
 
+  it.each([
+    { workspaceRole: 'owner' as const, visible: 5, hidden: 5 },
+    { workspaceRole: 'viewer' as const, visible: 0, hidden: 0 },
+  ])('reads hosted live counts every 30 seconds for an $workspaceRole only while the tab is visible', async ({ workspaceRole, visible, hidden }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(now));
+    focusManager.setFocused(true);
+    const request = vi.fn<typeof fetch>(async () => {
+      const at = new Date().toISOString();
+      return Response.json({ generatedAt: at, assets: [{ asset: 'example.com', status: 'success', activeUsers5m: 2, activeUsers30m: 5,
+        activeUsersByMinute: null, hourlyActiveUsers: null, hourlyErrorCode: 'ga4_realtime_history', observedAt: at, timeZone: 'UTC', errorCode: null }] });
+    });
+    const runtime = createBrowserRuntime(hosted, { origin: 'https://desk.example', fetch: request, sendAnswer: async () => {} });
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(BrowserRuntimeProvider,
+      { value: { runtime, workspaceLabel: null, workspaceRole }, children: createElement(QueryClientProvider, { client: runtime.queries }, children) });
+    const tab = renderHook(useGa4Realtime, { wrapper });
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(121_000));
+      expect(request).toHaveBeenCalledTimes(visible);
+      if (visible) expect(tab.result.current.data?.assets[0]).toMatchObject({ status: 'success', activeUsers30m: 5 });
+      focusManager.setFocused(false);
+      await act(() => vi.advanceTimersByTimeAsync(121_000));
+      expect(request).toHaveBeenCalledTimes(hidden);
+    } finally { tab.unmount(); runtime.retire(); window.sessionStorage.clear(); }
+  });
+
   it('reads the hosted calendar with the report, pauses it while hidden and drops it when access ends', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse(now));

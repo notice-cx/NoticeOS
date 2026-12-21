@@ -14,6 +14,8 @@ export interface WallMetricPanelProps {
   disabled?: boolean;
   focused: boolean;
   reportGa4Today?: boolean;
+  /** Whether this Wall reads live counts; without them Momentum cannot be added. */
+  liveTraffic?: boolean;
   layout?: "bottom" | "side";
   onFocus: () => void;
   onSelectTile: (id: string) => void;
@@ -31,14 +33,14 @@ export function WallRowAppearance({ settings, disabled, onSettings }: { settings
   </Button>;
 }
 
-export function WallMetricPanel({ widget, selectedTileId, assets, disabled = false, focused, reportGa4Today = false, layout = "side", onFocus, onSelectTile, onSettings, onSectionSettings }: WallMetricPanelProps) {
+export function WallMetricPanel({ widget, selectedTileId, assets, disabled = false, focused, reportGa4Today = false, liveTraffic = true, layout = "side", onFocus, onSelectTile, onSettings, onSectionSettings }: WallMetricPanelProps) {
   const prefix = useId();
   const [adding, setAdding] = useState(false);
   const savedTiles = wallMetricTiles(widget);
-  const tiles = savedTiles.filter(item => !reportGa4Today || item.source !== "momentum");
+  const tiles = savedTiles.filter(item => liveTraffic || item.source !== "momentum");
   const tile = tiles.find(item => item.id === selectedTileId);
   const spec = tile ? wallMetricSpec(tile.source) : null;
-  const sources = wallMetricSources(widget.type).filter(source => !reportGa4Today || source !== "momentum");
+  const sources = wallMetricSources(widget.type).filter(source => liveTraffic || source !== "momentum");
   const dailyNumber = reportGa4Today && tile?.source === "today";
   const counters = [...new Map(assets.flatMap(asset => asset.counters?.cards ?? []).map(card => [card.metric, card])).values()];
   const options = savedTiles.length >= 8 ? [] : sources.flatMap<{ source: WallMetricSource; metricKey: string | undefined; label: string }>(source => source === "product-count"

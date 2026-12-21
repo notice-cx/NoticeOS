@@ -63,6 +63,14 @@ export function useCanEditWorkspace() {
   return !demoReadonly && !backupPreview && (runtime.owner.mode === 'standalone'
     || (runtime.owner.mode === 'hosted' && (workspaceRole === 'owner' || workspaceRole === 'operator')));
 }
+/** Whether this person's Wall reads live visitor counts. A customer server
+ * reads them only for a person who may read providers, as it does the
+ * calendar; a viewer's Wall leaves the Momentum tile out. */
+export function useLiveTrafficRead() {
+  const { runtime } = useBrowserContext();
+  const canEdit = useCanEditWorkspace();
+  return runtime.owner.mode !== 'hosted' || canEdit;
+}
 export function useTowerApi(): TowerApi { return useBrowserRuntime().api; }
 /** Whether the change stream is delivering this page's pushed reads now
  * (`shared/change-topics.ts`); their polling stops while it is. */

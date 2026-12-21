@@ -17,7 +17,7 @@ export interface ProviderReadFailure { ok: false; code: string; observedAt: stri
 export type StoredProviderRead<T, Failure extends ProviderReadFailure> =
   | { ok: true; value: T; observedAt: string; refreshAt: string }
   | Failure;
-export interface ProviderReadPolicy {
+export interface ProviderReadPolicy<T = unknown> {
   cacheNamespace: string;
   leaseNamespace: string;
   capability: string;
@@ -26,7 +26,8 @@ export interface ProviderReadPolicy {
   leaseMs: number;
   allowEarlyRead: boolean;
   failureRetryMs: number;
-  refreshAt?: (startedAt: number) => number;
+  /** When a completed read may be repeated, given what it returned. */
+  refreshAt?: (startedAt: number, value: T) => number;
 }
 export class ProviderReadCacheError extends Error {
   constructor(readonly code: 'cache_unavailable' | 'coordination_unavailable' | 'in_progress', readonly observedAt: string, readonly nextAttemptAt: string) {
@@ -42,7 +43,7 @@ export async function providerCacheScope(value: unknown): Promise<string> {
  * coordinate cold reads, and each adapter retains its existing retry policy. */
 export async function cachedProviderRead<T, Failure extends ProviderReadFailure>(
   context: ProviderReadCache,
-  policy: ProviderReadPolicy,
+  policy: ProviderReadPolicy<T>,
   read: () => Promise<T>,
   failedRead: (error: unknown, observedAt: string, retryAt: string) => Failure,
 ): Promise<StoredProviderRead<T, Failure>> {
@@ -102,7 +103,8 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
     try {
       nowMs = clock();
       at = new Date(nowMs).toISOString();
-      entry = { ok: true, value: await read(), observedAt: at, refreshAt: new Date(policy.refreshAt?.(nowMs) ?? nowMs + ttlMs).toISOString() };
+      const value = await read();
+      entry = { ok: true, value, observedAt: at, refreshAt: new Date(policy.refreshAt?.(nowMs, value) ?? nowMs + ttlMs).toISOString() };
     } catch (error) {
       entry = failedRead(error, at, new Date(nowMs + policy.failureRetryMs).toISOString());
     }

@@ -1,4 +1,4 @@
-import { GA4_PULSE_MINUTES, type Ga4RealtimeAsset, type Ga4RealtimeDay, type Ga4RealtimeQuota } from '@noticeos/contract';
+import { GA4_PULSE_MINUTES, type Ga4PropertyQuota, type Ga4RealtimeAsset, type Ga4RealtimeDay, type Ga4RealtimeQuota } from '@noticeos/contract';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { alignComparisonMinutes, backfillComparison } from './ga4-comparison.js';
 import { dateInTimeZone, shiftCalendarDate, zonedHourStartMs } from './time-zone.js';
@@ -29,17 +29,23 @@ export function nextRealtimeMinute(ms: number): number {
   return (Math.floor(ms / MINUTE_MS) + 1) * MINUTE_MS;
 }
 
-/** Scarce quota slows the one collector, never each browser independently.
- * Daily buckets reset at midnight PST; hourly buckets refill within an hour. */
-export function realtimeNextReadAt(reading: Reading, nowMs: number): number {
-  const observed = Date.parse(reading.observedAt);
-  const quota = reading.quota?.realtime;
+/** How long after a read observed at `observed` the property's realtime
+ * quota lets the next one wait: a minute while it is plentiful, up to an hour
+ * when it is nearly spent. Daily buckets reset at midnight PST; hourly buckets
+ * refill within an hour. */
+export function realtimeQuotaDelay(quota: Ga4PropertyQuota | null | undefined, observed: number, nowMs: number): number {
   const dayChanged = Math.floor((nowMs - 8 * 3_600_000) / DAY_MS) !== Math.floor((observed - 8 * 3_600_000) / DAY_MS);
   const daily = dayChanged ? null : quota?.tokensPerDay?.remaining;
   const hourly = nowMs - observed >= 3_600_000 ? null : quota?.tokensPerHour?.remaining;
-  const delay = daily != null && daily <= 1_000 || hourly != null && hourly <= 400 ? 3_600_000
+  return daily != null && daily <= 1_000 || hourly != null && hourly <= 400 ? 3_600_000
     : daily != null && daily <= 10_000 || hourly != null && hourly <= 2_000 ? 15 * MINUTE_MS
       : daily != null && daily <= 40_000 || hourly != null && hourly <= 8_000 ? 5 * MINUTE_MS : MINUTE_MS;
+}
+
+/** Scarce quota slows the one collector, never each browser independently. */
+export function realtimeNextReadAt(reading: Reading, nowMs: number): number {
+  const observed = Date.parse(reading.observedAt);
+  const delay = realtimeQuotaDelay(reading.quota?.realtime, observed, nowMs);
   return delay === MINUTE_MS ? nextRealtimeMinute(observed) : observed + delay;
 }
 

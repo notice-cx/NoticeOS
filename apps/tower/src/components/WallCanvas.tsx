@@ -82,6 +82,8 @@ export interface WallCanvasProps {
   ga4Realtime?: Ga4RealtimePayload;
   ga4RealtimeError?: boolean;
   reportGa4Today?: boolean;
+  /** Whether this Wall reads live counts; without them the Momentum tile is left out. */
+  liveTraffic?: boolean;
   /** Showing a held payload after a failed poll: the strip says so, with its age. */
   lastGood?: boolean;
   /** The reads every source mark is read from, the surface's own polls. */
@@ -156,6 +158,7 @@ export function WallCanvas({
   ga4Realtime,
   ga4RealtimeError = false,
   reportGa4Today,
+  liveTraffic = true,
   lastGood = false,
   connections,
   editing,
@@ -238,6 +241,7 @@ export function WallCanvas({
             ga4Realtime={ga4Realtime}
             ga4RealtimeError={ga4RealtimeError}
             reportGa4Today={reportGa4Today}
+            liveTraffic={liveTraffic}
             connections={connections}
             nowMs={nowMs}
           />

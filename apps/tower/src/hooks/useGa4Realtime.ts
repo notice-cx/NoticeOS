@@ -1,5 +1,4 @@
-import { useDemoReadonly } from '@/lib/browser-context';
-import { useBrowserRuntime } from '@/lib/browser-context';
+import { useBrowserRuntime, useDemoReadonly, useLiveTrafficRead } from '@/lib/browser-context';
 import { keepPreviousData, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Ga4RealtimeAsset, Ga4RealtimePayload } from "@noticeos/contract";
 import { revenueCalendarDate } from "@shared/daily-revenue";
@@ -11,11 +10,13 @@ import { calendarDayStart } from '@shared/reporting-calendar';
 
 /** Realtime is isolated from the Wall read model: a slow provider must never
  * delay or blank the asset cards. Failed polls retain the last-good values,
- * and a read merely in progress keeps what the Wall drew (`keepReadingsInProgress`). */
+ * and a read merely in progress keeps what the Wall drew (`keepReadingsInProgress`).
+ * A customer server asks Google when its Wall reads and keeps each reading
+ * for two minutes, so the same 30-second poll keeps the figure fresh there. */
 export function useGa4Realtime() {
   const demoReadonly = useDemoReadonly();
   const runtime = useBrowserRuntime();
-  const enabled = runtime.owner.mode !== 'hosted';
+  const enabled = useLiveTrafficRead();
   const client = useQueryClient();
   const display = useMemo(() => {
     if (!enabled) return null;
