@@ -45,19 +45,31 @@ describe('the Mediavine lease', () => {
   it('goes to exactly one of two takers at the same instant, round after round', async () => {
     for (let round = 0; round < ROUNDS; round += 1) {
       const held = gate();
+      const entered = gate();
       let inside = 0;
       const work = async () => {
         inside += 1;
+        entered.open();
         await held.wait;
       };
       const takers = [withMediavineLease(env, work, { nowMs: NOW }), withMediavineLease(env, work, { nowMs: NOW })];
-      // The holder waits inside its work, so the first to settle is the one refused.
-      const first = await Promise.race(takers.map((taker) => taker.then(() => 'ran', (error: unknown) => error)));
-      expect(first).toBeInstanceOf(MediavineError);
-      expect((first as MediavineError).kind).toBe('busy');
-      expect(inside).toBe(1);
-      held.open();
-      const settled = await Promise.allSettled(takers);
+      let settled: PromiseSettledResult<void>[];
+      try {
+        // The holder waits inside its work, so the first to settle is the one refused.
+        const first = await Promise.race(takers.map((taker) => taker.then(() => 'ran', (error: unknown) => error)));
+        expect(first).toBeInstanceOf(MediavineError);
+        expect((first as MediavineError).kind).toBe('busy');
+        // The refusal can arrive before the holder's work starts: wait for it to
+        // start, or for both takers to settle if neither got the lease.
+        const holder = await Promise.race([entered.wait.then(() => 'entered'), Promise.allSettled(takers).then(() => 'none entered')]);
+        expect(holder).toBe('entered');
+        expect(inside).toBe(1);
+      } finally {
+        // Release the holder even when an assertion failed, so its lease is let go
+        // before the next round or test.
+        held.open();
+        settled = await Promise.allSettled(takers);
+      }
       expect(settled.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     }
   });

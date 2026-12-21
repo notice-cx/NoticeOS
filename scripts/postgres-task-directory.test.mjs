@@ -13,6 +13,7 @@ import {stopLocalSecretReads} from './worker-config-folder.mjs';
 import {findPostgres,LOOPBACK_HBA} from './postgres-dev.mjs';
 import {openOnLoopbackPort} from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
+import { poolRetirement } from './test/postgres-pool-retirement.mjs';
 import {applyMigrations} from './postgres-migrate.mjs';
 import {REPO_ROOT} from './test-config-isolation.mjs';
 import {openTaskDirectory} from '../packages/postgres/src/task-directory.mjs';
@@ -21,14 +22,6 @@ import {v4Miniflare} from './miniflare-v4.mjs';
 
 const require=createRequire(path.join(REPO_ROOT,'packages/postgres/package.json'));
 const {Pool}=require('pg');
-
-// Pool.end can resolve before its clients emit end; the cluster must outlive
-// those transports so shutdown cannot turn retirement into a connection error.
-function poolRetirement(pool){
-  const ended=[];
-  pool.on('connect',client=>ended.push(new Promise(resolve=>client.once('end',resolve))));
-  return async()=>{await pool.end();await Promise.all(ended);};
-}
 
 test('fixture pool retirement joins delayed client end after pool end resolves',async()=>{
   const pool=new EventEmitter(),client=new EventEmitter(),second=new EventEmitter();

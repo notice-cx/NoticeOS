@@ -10,6 +10,7 @@ import net from 'node:net';
 import { findPostgres, LOOPBACK_HBA } from './postgres-dev.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
+import { fixturePools } from './test/postgres-pool-retirement.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { stopLocalSecretReads } from './worker-config-folder.mjs';
@@ -92,10 +93,10 @@ test('platform preparation is inactive and activation checks locked current evid
   const tools = findPostgres();
   const root = mkdtempSync(path.join(os.tmpdir(), 'n-provision-'));
   let owner, admin;
-  const clients = [], modules = [];
+  const pools = fixturePools(), modules = [];
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 3 });
+    admin = pools.watch(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 3 }), 'fixture-admin');
     applyMigrations(owner);
     const baseConnection = owner.applicationLogin().url();
     async function runtime(role) {
@@ -105,7 +106,7 @@ test('platform preparation is inactive and activation checks locked current evid
       appendFileSync(path.join(owner.root, LOOPBACK_HBA), `host all ${role} 127.0.0.1/32 scram-sha-256\n`);
       execFileSync(tools.pgCtl, ['reload', '-D', path.join(owner.root, 'data')], { stdio: 'pipe' });
       const url = new URL(baseConnection); url.username = role; url.password = password;
-      const pool = new Pool({ connectionString: url.href, max: 2 }); clients.push(pool);
+      const pool = pools.watch(new Pool({ connectionString: url.href, max: 2 }), `fixture-${role}`);
       return { pool, url: url.href };
     }
     const platform = await runtime('noticeos_platform'), identity = await runtime('noticeos_identity'), app = await runtime('noticeos_app');
@@ -348,10 +349,12 @@ test('platform preparation is inactive and activation checks locked current evid
       assert.equal((await admin.query('SELECT count(*)::int n FROM noticeos_identity.auth_member WHERE user_id=$1', [principalId])).rows[0].n, 0);
     });
   } finally {
-    const closed = await Promise.allSettled([...modules.map(module => module.close()), ...clients.map(pool => pool.end()), admin?.end()]);
+    const closed = await Promise.allSettled(modules.map(module => module.close()));
+    closed.push(...await pools.retire());
     await owner?.close();
     assert.equal(existsSync(path.join(root, 'pg/data/postmaster.pid')), false);
     rmSync(root, { recursive: true, force: true });
+    assert.deepEqual(pools.errors, []);
     for (const result of closed) if (result.status === 'rejected') throw result.reason;
   }
 });
