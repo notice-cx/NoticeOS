@@ -14,7 +14,8 @@ import { PANEL_VERSION_KEEP_DAYS, panelVersionId, panelVersionTime, retainPanelV
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { ARCHIVE_MONITORS, familyCollection, freshnessReport, refreshAsset } from './signal-panels-refresh.mjs';
 import { openStandaloneMcp } from './standalone-mcp.mjs';
-import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { openStore, openWorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { customerAgentHandle } from './local-customer-agents.mjs';
 import { startTestCluster, unavailableReason } from './postgres-test-cluster.mjs';
 
 // Site panels for agents: versions kept and gzipped (panel-versions.mts), each
@@ -601,4 +602,55 @@ test('the panel list leaves out a removed asset, whose panel still answers by na
     assert.deepEqual(await listed(), []);
     assert.equal((await call('get_panel', { asset: ASSET })).version, LATEST);
   } finally { await mcp?.close(); await seed?.close(); cluster?.close(); }
+});
+
+test('a hosted workspace\'s panel list leaves out its removed asset, whose panel still answers by name', { timeout: 60_000 }, async (t) => {
+  let cluster, seed, store;
+  try {
+    try { cluster = await startTestCluster(); }
+    catch (error) {
+      const reason = unavailableReason(error);
+      if (reason === null || process.env.NOTICEOS_REQUIRE_POSTGRES === '1') throw error;
+      t.skip(reason); return;
+    }
+    const url = cluster.url(await cluster.createDatabase('noticeos_panel_hosted_removed_dev'));
+    seed = openWorkspaceStore(url);
+    const workspace = await seed.workspaceId();
+    await seed.write(tx => tx.execute(`INSERT INTO noticeos.assets (workspace_id,asset_id,display_name,status)
+      VALUES ($1::uuid,$2,'Example','retired')`, [workspace, ASSET]));
+    const saveList = (body) => seed.write(tx => tx.execute(`INSERT INTO noticeos.config_documents
+      (workspace_id,document_key,version,body,updated_at,updated_by) VALUES ($1::uuid,'integrations',1,$2::jsonb,now(),'fixture')
+      ON CONFLICT (workspace_id,document_key) DO UPDATE SET body = EXCLUDED.body`, [workspace, JSON.stringify(body)]));
+    // The customer server's layout: each workspace's panels under its own folder.
+    const reportRoot = await tempRoot(t, 'noticeos-customer-reports-');
+    await fs.mkdir(path.join(reportRoot, workspace));
+    await fs.rename(await panelRoot(t), path.join(reportRoot, workspace, 'reports'));
+    // A signed-in agent with evidence reads in the workspace.
+    const scopes = ['evidence:read'];
+    const identity = {
+      agentToken: async () => ({ scopes }),
+      agentWorkspaces: async () => [{ workspaceId: workspace, displayName: 'Example', role: 'viewer', status: 'active' }],
+      agentAuthority: async (_request, workspaceId) => ({ principalId: '7a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d', clientId: 'example-agent',
+        workspaceId, role: 'viewer', workspaceStatus: 'active', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), scopes }),
+    };
+    store = openStore(url, { maxConnections: 1 });
+    const origin = 'https://noticeos.example';
+    const handle = customerAgentHandle({ identity, store, publicOrigin: origin, reportRoot, readModels: async () => Response.json({}) });
+    const call = async (name, args = {}) => {
+      const reply = await (await handle(new Request(`${origin}/api/mcp`, { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${'a'.repeat(32)}`, 'mcp-protocol-version': '2025-06-18' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { workspace, ...args } } }) }))).json();
+      assert.equal(reply.result.isError, undefined, reply.result.content?.[0]?.text);
+      return reply.result.structuredContent;
+    };
+    const listed = async () => (await call('list_panels')).panels.map(({ asset }) => asset);
+
+    // Archived with its settings entry: still listed.
+    await saveList({ catalog: [], assets: { [ASSET]: {} } });
+    assert.deepEqual(await listed(), [ASSET]);
+    // Removed: archived and no entry in the saved list.
+    await saveList({ catalog: [], assets: {} });
+    assert.deepEqual(await listed(), []);
+    assert.equal((await call('get_panel', { asset: ASSET })).version, LATEST);
+  } finally { await store?.close(); await seed?.close(); cluster?.close(); }
 });

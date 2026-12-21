@@ -3,8 +3,8 @@ import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import {
-  commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
-  type PortfolioDailyRevenue, type RevenueClock, type RevenueSource, type RevenueSourceHistory, type SiteRevenueHistory,
+  archivedOn, commonRevenueClock, operatorRevenueClock, revenueCalendarDate,
+  type ArchivedStretch, type PortfolioDailyRevenue, type RevenueClock, type RevenueSource, type RevenueSourceHistory, type SiteRevenueHistory,
 } from '../shared/daily-revenue';
 import { revenueExpectedThrough, shiftRevenueDate } from '../shared/revenue-projection';
 import type { RevenueDay } from '../shared/revenue-projection';
@@ -239,27 +239,56 @@ export async function loadDailyRevenue(store: WorkspaceStore, asset: string, opt
     ?? emptyRevenueHistory(options.now, options.days, options.fallback);
 }
 
-/** Each site's name, and for an archived site the last day it owes a report:
- * the day before its newest move into archived, on the operator's clock. A
- * move the timeline never recorded falls back to the row's last change, which
- * is never earlier than the archive. Revenue it recorded on any day still
- * counts. */
+/** Each site's name and the stretches it was archived, on the operator's
+ * clock. Revenue it recorded on any day still counts. */
 async function readSiteNames(store: WorkspaceStore, operatorTimeZone: string) {
-  return store.read((tx) => tx.query<{ asset: string; displayName: string; isOs: boolean; archivedOn: string | null }>(
-    `SELECT a.asset_id AS asset, a.display_name AS "displayName", a.is_os AS "isOs",
-            CASE WHEN a.status = 'retired' THEN (COALESCE(
-              (SELECT max(n.at) FROM noticeos.annotations n
-                WHERE n.workspace_id = a.workspace_id AND n.asset_id = a.asset_id AND n.kind = $2
-                  AND n.ref LIKE $3 AND n.ref NOT LIKE $4),
-              a.updated_at) AT TIME ZONE $1)::date::text END AS "archivedOn"
-       FROM noticeos.assets a`,
-    [operatorTimeZone, LIFECYCLE_ANNOTATION_KIND, `${LIFECYCLE_REF_PREFIX}%>retired`, `${LIFECYCLE_REF_PREFIX}retired>%`]));
+  const into = `${LIFECYCLE_REF_PREFIX}%>retired`;
+  const out = `${LIFECYCLE_REF_PREFIX}retired>%`;
+  const { sites, moves } = await store.read(async (tx) => ({
+    sites: await tx.query<{ asset: string; displayName: string; isOs: boolean; archived: boolean; changedOn: string }>(
+      `SELECT asset_id AS asset, display_name AS "displayName", is_os AS "isOs", status = 'retired' AS archived,
+              (updated_at AT TIME ZONE $1)::date::text AS "changedOn"
+         FROM noticeos.assets`, [operatorTimeZone]),
+    // Moves into or out of archived; one between two archived states is neither.
+    moves: await tx.query<{ asset: string; on: string; into: boolean }>(
+      `SELECT n.asset_id AS asset, (n.at AT TIME ZONE $1)::date::text AS "on", n.ref LIKE $3 AS "into"
+         FROM noticeos.annotations n
+         JOIN noticeos.assets a ON a.workspace_id = n.workspace_id AND a.asset_id = n.asset_id
+        WHERE n.kind = $2 AND (n.ref LIKE $3) <> (n.ref LIKE $4)
+        ORDER BY n.at, n.ref COLLATE "C"`,
+      [operatorTimeZone, LIFECYCLE_ANNOTATION_KIND, into, out]),
+  }));
+  const movesOf = new Map<string, { on: string; into: boolean }[]>();
+  for (const move of moves) movesOf.set(move.asset, [...(movesOf.get(move.asset) ?? []), move]);
+  return sites.map((site) => ({ ...site, stretches: archivedStretches(movesOf.get(site.asset) ?? [], site.archived ? site.changedOn : null) }));
+}
+
+/** The stretches between each move into archived and the restore after it.
+ * The archive day owes no report; the restore day owes one again, so an
+ * Archive undone the same day leaves no stretch. A repeated archive with no
+ * restore between keeps the newer one, so a stretch never starts before the
+ * archive. `changedOn`, given while the site is still archived, is the row's
+ * last change: the start when the timeline never recorded the archive. A
+ * restore the timeline never recorded leaves the earlier stretch out: those
+ * days stay owed. */
+function archivedStretches(moves: readonly { on: string; into: boolean }[], changedOn: string | null): ArchivedStretch[] {
+  const stretches: ArchivedStretch[] = [];
+  let start: string | null = null;
+  for (const move of moves) {
+    if (move.into) { start = move.on; continue; }
+    if (start === null) continue;
+    const to = shiftRevenueDate(move.on, -1);
+    if (to >= start) stretches.push({ from: start, to });
+    start = null;
+  }
+  if (changedOn !== null) stretches.push({ from: start ?? changedOn });
+  return stretches;
 }
 
 /** A reported subtotal, with explicit coverage of every site that reports.
  * Stripe keeps local yesterday visible while other sources finish reporting.
- * A site owes a day from each of its sources' first report onward, and an
- * archived or removed site owes none from the day it was archived. Sources in
+ * A site owes a day from each of its sources' first report onward, and owes
+ * none from the day it was archived until the day it was restored. Sources in
  * different currencies are not added. */
 export async function loadPortfolioDailyRevenue(store: WorkspaceStore, period: string, now: Date, operatorTimeZone: string): Promise<PortfolioDailyRevenue> {
   const from = `${period}-01`;
@@ -289,23 +318,24 @@ export async function loadPortfolioDailyRevenue(store: WorkspaceStore, period: s
     readSiteNames(store, operatorTimeZone),
   ]);
   const named = new Map(names.map((row) => [row.asset, assetDisplayName(row.isOs, row.displayName)]));
-  // The last day an archived site owes.
-  const until = new Map(names.flatMap((row) => row.archivedOn === null ? [] : [[row.asset, shiftRevenueDate(row.archivedOn, -1)] as const]));
-  const owes = (pair: SourcePair, date: string) => {
-    const last = until.get(pair.asset);
-    return pair.since <= date && (last === undefined || date <= last);
-  };
+  // The stretches that meet this window.
+  const archived = new Map(names.flatMap((row) => {
+    const meeting = row.stretches.filter((stretch) => stretch.from <= to && (stretch.to === undefined || stretch.to >= from));
+    return meeting.length ? [[row.asset, meeting] as const] : [];
+  }));
+  const owes = (pair: SourcePair, date: string) => pair.since <= date && !archivedOn(archived.get(pair.asset), date);
   const owedBy = new Map<string, SourcePair[]>();
   for (const pair of pairs) {
-    const last = until.get(pair.asset);
-    if (pair.since > to) continue;
-    // Archived before this window opened, or before it ever reported.
-    if (last !== undefined && (last < from || last < pair.since)) continue;
+    // Owes no day of this window: it first reported after it, or was archived
+    // for all of it from its first report on.
+    let owed = false;
+    for (let date = pair.since > from ? pair.since : from; date <= to && !owed; date = shiftRevenueDate(date, 1)) owed = owes(pair, date);
+    if (!owed) continue;
     owedBy.set(pair.asset, [...(owedBy.get(pair.asset) ?? []), pair]);
   }
   const sources = [...owedBy].map(([asset, sitePairs]) => ({
     asset, displayName: named.get(asset) ?? asset, since: sitePairs.map((pair) => pair.since).sort()[0]!,
-    ...(until.has(asset) ? { until: until.get(asset)! } : {}),
+    ...(archived.has(asset) ? { archived: archived.get(asset)! } : {}),
   })).sort((a, b) => (a.displayName < b.displayName ? -1 : a.displayName > b.displayName ? 1 : a.asset < b.asset ? -1 : a.asset > b.asset ? 1 : 0));
   const byDate = new Map<string, Map<string, Set<string>>>();
   const totals = new Map<string, number>();

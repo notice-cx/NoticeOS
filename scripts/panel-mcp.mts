@@ -10,6 +10,7 @@
  */
 import { McpToolError } from './mcp-protocol.mjs';
 import type { WorkspaceAdmission } from './workspace-admission.mjs';
+import type { PostgresStore } from '../packages/postgres/src/store.mjs';
 import { createPanelStore, PANEL_DOCUMENTS, PANEL_RULES, PanelReadError, type PanelDocument, type PanelRef } from './panel-store.mjs';
 import { PANEL_QUERY_LIMITS, PanelQueryError, queryPanel } from './panel-query.mjs';
 import { readSearchReview } from './panel-search-review.mjs';
@@ -97,6 +98,23 @@ export interface PanelOperationsOptions {
   readonly removedAssets?: (workspaceId: string) => Promise<ReadonlySet<string>>;
   readonly now?: () => Date;
 }
+
+/** The workspace's removed assets: archived, and no entry in the saved asset
+ * list (`isRemovedAsset`, packages/contract/src/asset-lifecycle.ts). A list
+ * never saved, or saved without its catalog, is the built-in copy, which
+ * removes nothing. */
+const REMOVED_ASSETS_SQL = `SELECT a.asset_id FROM noticeos.assets a
+  JOIN noticeos.config_documents i ON i.workspace_id = a.workspace_id AND i.document_key = 'integrations'
+ WHERE NOT a.is_os AND a.status = 'retired'
+   AND jsonb_typeof(i.body::jsonb -> 'assets') = 'object' AND jsonb_typeof(i.body::jsonb -> 'catalog') = 'array'
+   AND NOT (i.body::jsonb -> 'assets') ? a.asset_id`;
+
+/** `removedAssets` read from the workspace's store, on the standalone and hosted profiles alike. */
+export async function removedAssetIds(store: Pick<PostgresStore, 'inWorkspace'>, workspaceId: string): Promise<ReadonlySet<string>> {
+  const rows = await store.inWorkspace(workspaceId, tx => tx.query<{ asset_id: string }>(REMOVED_ASSETS_SQL), { readOnly: true });
+  return new Set(rows.map(row => row.asset_id));
+}
+
 export function createPanelOperations(options: PanelOperationsOptions): PanelOperations {
   const admission: WorkspaceAdmission = options.admission;
   const root = options.root;

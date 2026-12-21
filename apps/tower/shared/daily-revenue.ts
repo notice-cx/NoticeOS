@@ -99,11 +99,21 @@ export interface DailyRevenueHistory {
  * always present, and its clock whenever a source reports. */
 export type SiteRevenueHistory = DailyRevenueHistory & Required<Pick<DailyRevenueHistory, 'bySource' | 'partialDates'>>;
 
+/** Days an asset owes no report: from its archive day through `to`, the day
+ * before its restore. `to` is absent while it is still archived. */
+export interface ArchivedStretch { from: string; to?: string }
+
+/** Whether `date` falls in one of the asset's archived stretches. */
+export function archivedOn(stretches: readonly ArchivedStretch[] | undefined, date: string): boolean {
+  return stretches?.some((stretch) => stretch.from <= date && (stretch.to === undefined || date <= stretch.to)) ?? false;
+}
+
 export interface PortfolioDailyRevenue extends DailyRevenueHistory {
   /** Each source owed at least one day of the window. `since` is its first
-   * reported day: it owes no day before it. `until`, on an archived or
-   * removed asset, is the last day it owes: the day before its archive. */
-  sources: { asset: string; displayName: string; since: string; until?: string }[];
+   * reported day: it owes no day before it. `archived` lists the stretches
+   * that meet the window in which an archived, removed or restored asset owes
+   * none. */
+  sources: { asset: string; displayName: string; since: string; archived?: ArchivedStretch[] }[];
   /** Per day: the number of complete assets and which assets have an overdue
    * report or are still waiting. Resolve names through `sources`. */
   coverage: { date: string; reported: number; missingAssets: string[]; pendingAssets?: string[] }[];
