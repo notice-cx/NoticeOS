@@ -542,7 +542,8 @@ tells the installation's Ntasks that the merges it installed went live. It
 lists the commits on `main` since the checkpoint in
 `stack-deploy/delivery.json`, the last commit Ntasks was told every merge up
 to. The first update that reports saves the replaced image's revision there
-before it changes the app. The command runs the new app's `report-delivery`
+before it changes the app, and stops with nothing changed when it cannot save
+it. The command runs the new app's `report-delivery`
 job (`scripts/report-delivery.mjs`) with those commits. The job sends Ntasks's
 `report_delivery` tool one `live` signal for repository `notice-cx/NoticeOS`
 per 100 commits, through the app's `/api/task-service` route with the service
@@ -550,8 +551,8 @@ credential saved under **Settings** > **Task projects**. The checkpoint moves
 to the new commit only once Ntasks took every signal. A rollback or a failed
 update reports nothing. When no task service is connected, Ntasks does not
 answer or Git cannot list the commits, the update still succeeds and prints
-`Ntasks was not told about this update` (or how many commits it was told
-about); the next update sends those commits again, and a repeated signal
+`Ntasks was not told about this update` (or how many commits Ntasks
+confirmed); the next update sends those commits again, and a repeated signal
 moves no task back.
 
 Go back to the recorded previous image with:

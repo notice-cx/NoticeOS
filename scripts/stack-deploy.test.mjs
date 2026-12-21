@@ -182,7 +182,7 @@ test('an update Ntasks was not told about still completes, says so, and the next
     ['not connected',()=>({code:1,stdout:JSON.stringify({told:false,reason:'not-connected'})}),notTold,/no task service is connected/],
     ['refused',()=>({code:1,stdout:JSON.stringify({told:false,reason:'refused',detail:'refused: Ntasks refused this installation\'s service credential.'})}),notTold,/: Ntasks refused this installation's service credential\. Its tasks/],
     ['timed out',()=>({code:124,timedOut:true,stdout:''}),/Ntasks may not have been told about this update: the report did not finish in time\. Any task it did not mark Live stays at Merged/,/./],
-    ['partly told',()=>({code:1,stdout:JSON.stringify({told:false,reason:'network',commitsTold:1,moved:1})}),/Ntasks was told about only 1 of the merges this update installed: Ntasks did not answer \(network\)\. It marked 1 task Live; the others stay at Merged/,/./],
+    ['partly told',()=>({code:1,stdout:JSON.stringify({told:false,reason:'network',commitsTold:1,moved:1})}),/Ntasks confirmed 1 of the merges this update installed before it stopped: Ntasks did not answer \(network\)\. It marked 1 task Live; whether it took the rest is unknown\. Any task it did not mark Live stays at Merged/,/./],
     ['refused job',()=>({code:2,stdout:'',stderr:'NoticeOS container refused'}),notTold,/the app did not run the report/],
     ['thrown',()=>{throw new Error('PRIVATE-SENTINEL');},notTold,/the app did not run the report/],
   ];
@@ -217,6 +217,13 @@ test('the delivery checkpoint is saved before the app changes, and kept when Git
     await applyDeployment((await f.prepare()).file,f.options);
     assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],step);assert.equal(record(f),next,step);
   }
+});
+test('an update that cannot save the delivery checkpoint stops before it changes the app',async t=>{
+  const f=fixture(t);f.write('apps/tower/src/App.tsx','next');f.commit();const plan=await f.prepare();
+  const persist=(file,bytes)=>{if(file.endsWith('/delivery.json')) throw new Error('synthetic full disk');fs.writeFileSync(file,bytes);};
+  await assert.rejects(applyDeployment(plan.file,{...f.options,persist}),/^Error: The delivery checkpoint could not be saved beside the stack; nothing was changed\.$/);
+  assert.equal(f.writes().length,0);assert.equal(f.containers.noticeos.Image,OLD);assert.deepEqual(f.control.reports,[]);
+  assert.equal(fs.existsSync(path.join(f.parent,'stack-deploy/lock')),false);
 });
 test('the CLI update exits 0 when Ntasks was not told',async t=>{
   const f=fixture(t);f.write('apps/tower/src/App.tsx','next');f.commit();f.control.report=()=>({code:1,stdout:JSON.stringify({told:false,reason:'network'})});

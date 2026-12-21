@@ -404,10 +404,11 @@ function deliveryCheckpoint(record, plan) {
     return saved.schema === DELIVERY_SCHEMA && saved.selectorFile === plan.selectorFile && REVISION.test(saved.commit ?? '') ? saved.commit : null;
   } catch { return null; }
 }
+const checkpointBytes = (plan, commit) => json({ schema: DELIVERY_SCHEMA, selectorFile: plan.selectorFile, commit, savedAt: new Date().toISOString() });
 /** Records that Ntasks was told every merge up to `commit`; a later update starts there. Never throws. */
 function saveCheckpoint(record, plan, commit, persist) {
-  try { persist(record, json({ schema: DELIVERY_SCHEMA, selectorFile: plan.selectorFile, commit, savedAt: new Date().toISOString() })); }
-  catch { /* Without the record the next update starts at the image it replaces. */ }
+  try { persist(record, checkpointBytes(plan, commit)); }
+  catch { /* The checkpoint stays where it was, so the next update sends these again. */ }
 }
 
 /**
@@ -419,7 +420,7 @@ function saveCheckpoint(record, plan, commit, persist) {
 async function reportInstalled(plan, appContainer, record, { run, env, out, persist }) {
   const notTold = (reason, answer = null) => {
     const sent = Number.isSafeInteger(answer?.commitsTold) && answer.commitsTold > 0 && Number.isSafeInteger(answer.moved) ? answer : null;
-    out.write(sent ? `Ntasks was told about only ${sent.commitsTold} of the merges this update installed: ${reason}. It marked ${sent.moved} task${sent.moved === 1 ? '' : 's'} Live; the others stay at Merged until a later update reports them.\n`
+    out.write(sent ? `Ntasks confirmed ${sent.commitsTold} of the merges this update installed before it stopped: ${reason}. It marked ${sent.moved} task${sent.moved === 1 ? '' : 's'} Live; whether it took the rest is unknown. Any task it did not mark Live stays at Merged until a later update reports it.\n`
       : `Ntasks was not told about this update: ${reason}. Its tasks stay at Merged until a later update reports them.\n`);
   };
   try {
@@ -525,8 +526,11 @@ export async function applyDeployment(file, { run = runCommand, env = process.en
     if (!sameInputs(plan.inputHashes) || !unchanged(before,await snapshot(run,plan.selector,env,{ healthWaitMs }))) fail('Stack inputs or containers changed during preflight.');
     // The first update that reports saves the replaced image's revision as the
     // checkpoint before anything changes, so no later failure or stop loses the
-    // merges after it.
-    if (!plan.rollback && deliveryCheckpoint(deliveryRecord, plan) === null && REVISION.test(plan.previous.revision ?? '')) saveCheckpoint(deliveryRecord, plan, plan.previous.revision, persist);
+    // merges after it. Like the journal, an update that cannot save it stops here.
+    if (!plan.rollback && deliveryCheckpoint(deliveryRecord, plan) === null && REVISION.test(plan.previous.revision ?? '')) {
+      try { persist(deliveryRecord, checkpointBytes(plan, plan.previous.revision)); }
+      catch { fail('The delivery checkpoint could not be saved beside the stack; nothing was changed.'); }
+    }
     journal({ phase:'applying',plan:file,previousImage:plan.previous.image,targetImage:plan.image });
     started = true;
     out.write(`Updating ${selected.project}/noticeos to ${plan.commit.slice(0,12)}.\n`);
