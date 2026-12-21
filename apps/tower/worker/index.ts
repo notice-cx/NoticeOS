@@ -29,6 +29,7 @@ import { crossOrigin } from './http';
 import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
+import { handleAssetEraseRequest } from "./asset-erase-route";
 import { type AssetOrderWriter, handleAssetOrderRequest } from './asset-order-route';
 import { type AssetLifecycleWriter, handleCreateAssetRequest } from "./asset-lifecycle-route";
 import { type CalendarReader, handleCalendarUpcomingRequest } from "./calendar-upcoming-route";
@@ -214,12 +215,16 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
 
   // One asset, two verbs on one URL: PATCH writes the store-owned settings
   // over the ingest Service Binding; GET is answered by the shared stored-read
-  // dispatcher. No DELETE: a site is only ever archived, and any other verb is
-  // refused, never read as the GET. Matching before the sub-path routes is
+  // dispatcher. No DELETE: a site is only ever archived (Erase history above
+  // deletes what it recorded, never the row), and any other verb is refused,
+  // never read as the GET. Matching before the sub-path routes is
   // safe because this pattern rejects a slash in the id.
   const assetMatch = url.pathname.match(/^\/api\/assets\/([^/]+)$/);
   const orderMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/order$/);
   if (orderMatch) return handleAssetOrderRequest(request, url, env.INGEST, orderMatch[1]!);
+  // Erase history: the one delete of what an asset recorded, only once it is removed.
+  const eraseMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/erase$/);
+  if (eraseMatch) return handleAssetEraseRequest(request, url, env.STORE, decodeURIComponent(eraseMatch[1]!));
   // Read again on a site's Settings tab: the ingest's own icon read, now.
   const iconsMatch = url.pathname.match(SITE_ICONS_PATH);
   if (iconsMatch) return handleSiteIconsReadRequest(request, url, env.INGEST, iconsMatch[1]!);

@@ -1225,7 +1225,7 @@ END`; `((lease_id IS NULL) = (lease_until IS NULL))`; `((state = 'pending') = (f
 | `actor_kind` | text | yes | `(actor_kind IN ('person', 'unknown'))` |
 | `actor_person_id` | uuid | no |  |
 | `actor_session_id` | uuid | no |  |
-| `event` | text | yes | `(event IN ('asset.create', 'asset.column', 'asset.move', 'decision.set', 'decision.clear', 'annotation.create', 'watch.create', 'flag.acknowledge', 'flag.resolve', 'flag.snooze', 'flag.unsnooze', 'flag.tune'))` |
+| `event` | text | yes | `(event IN ('asset.create', 'asset.column', 'asset.move', 'asset.erase', 'decision.set', 'decision.clear', 'annotation.create', 'watch.create', 'flag.acknowledge', 'flag.resolve', 'flag.snooze', 'flag.unsnooze', 'flag.tune'))` |
 | `asset_id` | text | yes |  |
 | `subject` | jsonb | yes | `((jsonb_typeof(subject) = 'object') AND (octet_length((subject)) <= 8192))` |
 

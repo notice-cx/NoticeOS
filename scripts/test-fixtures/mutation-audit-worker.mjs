@@ -9,8 +9,9 @@ import { writeAnnotation } from '../../workers/ingest/src/annotations.ts';
 import { writeWatchWindow } from '../../workers/ingest/src/routes/watch-windows.ts';
 import { recordDecision, clearDecision } from '../../apps/tower/worker/decision-actions.ts';
 import { applyFlagAction } from '../../apps/tower/worker/flag-actions.ts';
+import { handleAssetEraseRequest } from '../../apps/tower/worker/asset-erase-route.ts';
 
-const actions = Object.freeze({ create: 'assets.write', column: 'assets.write', move: 'assets.write',
+const actions = Object.freeze({ create: 'assets.write', column: 'assets.write', move: 'assets.write', erase: 'assets.write',
   decision: 'findings.write', clear: 'findings.write', flag: 'findings.write', annotation: 'annotations.write', watch: 'measurement.write', tune: 'measurement.write' });
 export default {
   async fetch(original, env) {
@@ -42,6 +43,13 @@ export default {
             case 'create': result = await createAsset(runtime, value, now, actor); break;
             case 'column': result = await writeAssetColumn(runtime, value, now, actor); break;
             case 'move': result = await moveAsset(runtime, value, now, actor); break;
+            case 'erase': {
+              const url = new URL(`/api/assets/${encodeURIComponent(value.asset)}/erase`, env.ORIGIN);
+              const response = await handleAssetEraseRequest(new Request(url, { method: 'POST',
+                headers: { origin: env.ORIGIN, 'content-type': 'application/json' }, body: JSON.stringify({ confirm: value.asset }) }),
+              url, store, value.asset, actor);
+              return Response.json(await response.json(), { status: response.status });
+            }
             case 'annotation': result = await writeAnnotation(runtime, value, now, actor); break;
             case 'watch': result = await writeWatchWindow(runtime, value, now, actor); break;
             case 'tune': result = await applyFlagAction(store, value.id, 'tune', new Date(now).toISOString(), null, value.tuned, actor); break;

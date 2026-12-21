@@ -117,6 +117,51 @@ migration; migration tooling refuses partial role bootstrap. The operational
 constraint matrix excludes this schema; its native/Worker grants and lookup
 contract are checked by `scripts/postgres-task-directory.test.mjs`.
 
+## Erase history
+
+[`0042_erase_removed_asset.sql`](migrations/0042_erase_removed_asset.sql) adds
+the one delete of recorded history the application may ask for: **Erase
+history**, on a removed asset's Settings tab. The application calls
+`noticeos.erase_removed_asset(asset_id)` in its own transaction and workspace.
+The function runs with its owner's rights and deletes every row that asset
+recorded: reports, alerts and their notices, revenue and cost records, ledger
+entries, readings, raw archive runs, insight snapshots, outcome checks,
+changes and notes. Past portfolio totals drop by the asset's amounts.
+
+It is allowed because the operator asked for a way to drop a product they no
+longer own, for good, and the product is already out of every list:
+
+- **Removed assets only.** It runs only for a removed asset: archived, and the
+  saved asset list (`integrations`) in force without an entry for it. A
+  monitored or archived asset, the System row and an unknown id each get an
+  outcome and lose nothing.
+- **One transaction.** The asset row stays locked for the whole erase, so a
+  Restore saved at the same time waits until the erase ends.
+- **The history guards allow that asset's rows only.** While the function
+  runs, the retention, insight-snapshot and ledger triggers let rows of that
+  one asset be deleted. Every other row is still checked, and a ledger entry
+  still never changes.
+- **No new direct delete.** The application and maintenance roles get no
+  `DELETE` on these tables. Setting `noticeos.erasing_asset` themselves
+  changes nothing: `noticeos.erasing_asset()` returns it only to the schema
+  owner.
+
+It keeps:
+
+- the `assets` row (so adding the domain again finds it at Restore) and its icon;
+- `workspace_mutation_audit`, which records the erase as `asset.erase`;
+- the settings history (`config_changes`), analysis workflows that named the
+  asset, and stored secrets;
+- raw archive objects, which other runs may share; they leave under their own
+  retention.
+
+Files outside the database (panel reports, raw archive files) are not touched.
+`scripts/postgres-erase.test.mjs` proves on a throwaway database that only
+the erased asset's rows go and that the other totals stay the same.
+
+Erase history fails on a database that has not applied 0042. Apply it before
+updating the app.
+
 ## The decided model
 
 1. **Two roles.** `noticeos_owner` owns every object and runs migrations;
@@ -138,7 +183,9 @@ contract are checked by `scripts/postgres-task-directory.test.mjs`.
 5. **The application cannot rewrite history.** A same-day report retry is a
    new revision (`current_pulses` shows the newest); a still-open alert that
    fires again appends to `flag_evidence`; a booked ledger entry never
-   changes, for the owner too, and a correction is a new entry.
+   changes, for the owner too, and a correction is a new entry. The one
+   delete is Erase history, which removes everything a removed asset
+   recorded ([Erase history](#erase-history)).
 6. **An unknown provider price stays unknown**, never free.
 7. **Revenue coverage is data**, held in `coverage_start`, `coverage_end` and
    `coverage_complete`; missing coverage is never guessed.
@@ -203,7 +250,8 @@ currency, and a change entry freezes the prediction it shipped with; see
    `assets`; `retired` is the only exit, matching the immutable history that
    references an asset. The Tower follows it: Archive and Remove both set
    `retired`, Remove also deletes the asset's entries in the settings
-   documents, and neither deletes a row.
+   documents, and neither deletes a row. Erase history, offered only once an
+   asset is removed, deletes the rows it recorded and keeps the asset row.
 6. **The table is `assets`.** *Asset* is the word a person reads; *asset*
    stays in code, URLs, tables and APIs so that nothing stored or linked
    changes. The APIs (`/api/assets`), task labels (`asset:`), config documents
@@ -250,9 +298,10 @@ currency, and a change entry freezes the prediction it shipped with; see
   private installation imports into one workspace the operator creates first.
   The store names it: `noticeos.only_workspace()` returns its id while
   exactly one workspace exists, and NULL while there are none or several. It
-  runs with its owner's rights, the only function that does, and the owner
-  reads the list through one read-only policy, `owner_lists_workspaces`: the
-  application cannot, since a transaction that names no workspace sees none.
+  runs with its owner's rights, as only `noticeos.erase_removed_asset` (Erase
+  history) also does, and the owner reads the list through one read-only
+  policy, `owner_lists_workspaces`: the application cannot, since a
+  transaction that names no workspace sees none.
 - **Types say what a value is:** instants are `timestamptz`, provider and
   reporting days are `date`, an accounting month is its first day, money is
   `bigint` minor units with a currency, provider prices are exact six-decimal
@@ -273,7 +322,8 @@ currency, and a change entry freezes the prediction it shipped with; see
   `mediavine_runs (workspace_id, run_seq, asset_id, site_id)` are what let a
   flag or a daily fact name its parent *and* that parent's asset, so the two
   cannot disagree. Do not drop them as duplicates.
-- **An asset is never deleted by the application**; it is retired.
+- **An asset is never deleted by the application**; it is retired. Erase
+  history deletes what a removed asset recorded, never its row.
 - **Each asset stores its place in the list** (`assets.list_position`), and
   every list of assets is ordered by it
   ([below](#numbers-a-workspace-hands-out)).
@@ -510,7 +560,9 @@ operational deletion.
 
 The complete table and view list comes from [`model.json`](model.json).
 Its revision rules are compared with the application's actual grants, column
-by column; retention and maintenance privileges are checked separately.
+by column; retention and maintenance privileges are checked separately. Erase
+history is the one exception to the rules below: it deletes a removed asset's
+rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 
 <!-- matrix:start (generated by node scripts/postgres-docs.mjs --write) -->
 | Postgres table or view | What the application may do | Rule |

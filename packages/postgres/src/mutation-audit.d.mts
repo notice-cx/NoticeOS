@@ -25,6 +25,12 @@ export type MutationEvent = {
         readonly changedCount: number;
     };
 } | {
+    readonly event: 'asset.erase';
+    readonly assetId: string;
+    readonly subject: {
+        readonly deletedCount: number;
+    };
+} | {
     readonly event: 'decision.set';
     readonly assetId: string;
     readonly subject: {

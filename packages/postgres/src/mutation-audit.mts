@@ -11,6 +11,7 @@ export type MutationEvent =
   | { readonly event: 'asset.create'; readonly assetId: string; readonly subject: Record<string, never> }
   | { readonly event: 'asset.column'; readonly assetId: string; readonly subject: { readonly column: 'status' | 'sense_only' | 'display_name' } }
   | { readonly event: 'asset.move'; readonly assetId: string; readonly subject: { readonly to: string; readonly changedCount: number } }
+  | { readonly event: 'asset.erase'; readonly assetId: string; readonly subject: { readonly deletedCount: number } }
   | { readonly event: 'decision.set'; readonly assetId: string; readonly subject: { readonly kind: 'query' | 'finding'; readonly key: string; readonly status: 'marked' | 'dismissed' } }
   | { readonly event: 'decision.clear'; readonly assetId: string; readonly subject: { readonly kind: 'query' | 'finding'; readonly key: string } }
   | { readonly event: 'annotation.create'; readonly assetId: string; readonly subject: { readonly annotationNumber: string; readonly kind: string } }
@@ -53,6 +54,12 @@ function subject(event: string, input: unknown): Record<string, unknown> {
     case 'asset.move': {
       const row = fields(input, ['to', 'changedCount']);
       return { to: text(row.to, 128), changedCount: count(row.changedCount) };
+    }
+    case 'asset.erase': {
+      // A second erase finds nothing left, and records that it deleted none.
+      const row = fields(input, ['deletedCount']);
+      if (typeof row.deletedCount !== 'number' || !Number.isSafeInteger(row.deletedCount) || row.deletedCount < 0) refused();
+      return { deletedCount: row.deletedCount };
     }
     case 'decision.set':
     case 'decision.clear': {
