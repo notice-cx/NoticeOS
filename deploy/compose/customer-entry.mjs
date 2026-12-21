@@ -152,12 +152,12 @@ export async function verifyComposeCustomerFollowups(operating) {
   if (notices.length) {
     try {
       const { readCustomerConnection, customerCredentialFields } = await import('../../scripts/customer-stored-connection.mjs');
-      const { messageWebhookId } = await import('../../scripts/customer-collection-policy.mjs');
+      const { approvedNotice } = await import('../../scripts/customer-collection-policy.mjs');
       const row = await readCustomerConnection({ address: operating.address, workspaceId }, 'discord');
       const fields = await customerCredentialFields(row, operating.credentialsKey);
       const { webhookRouting } = await import('../../packages/contract/src/webhook-routing.mjs');
-      const saved = webhookRouting(fields)?.destinations.map(({ url }) => messageWebhookId(new URL(url))) ?? [];
-      if (!notices.every(notice => saved.includes(notice.webhookId))) throw new Error();
+      const saved = webhookRouting(fields)?.destinations.map(({ url }) => new URL(url)) ?? [];
+      if (!notices.every(notice => saved.some(url => approvedNotice([notice], url)))) throw new Error();
     } catch { throw new ContainerRefusal('Save each webhook listed in revenueNotices under Integrations before enabling messages.'); }
   }
   if (filing) {

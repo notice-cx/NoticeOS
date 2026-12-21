@@ -8,6 +8,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from './browser-request-policy.mjs';
 import { ACCEPT_INVITATION_PATH, EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, MEMBERSHIP_PATH } from './identity-protocol.mjs';
+import { approvedWebhook, customerCollectionPolicy } from './customer-collection-policy.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { readCustomerOperating, openCustomerOperating } from './local-customer-operating.mjs';
 import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mjs';
@@ -60,6 +61,23 @@ test('the operator chooses the one loopback database and only explicit providers
   assert.deepEqual(read({ calendars }).calendars, calendars);
   const models = [{ workspaceId: config.workspaces[0].workspaceId, baseUrl: 'https://models.example.test/v1/' }];
   assert.deepEqual(read({ models }).models, models);
+  // A Discord-style webhook at its own domain needs that exact HTTPS origin and a Discord webhook ID.
+  const hookId = '123456789012345678', hookPath = `/api/webhooks/${hookId}/${'t'.repeat(32)}`;
+  for (const notice of [{ origin: 'http://chat.example.test' }, { origin: 'https://chat.example.test/api' },
+    { origin: 'https://127.0.0.1' }, { origin: 'https://chat.example.test:8443' }, { origin: '' },
+    { origin: 'https://chat.example.test', webhookId: 'T0FIXTURE/B0FIXTURE' }, { origin: 'https://chat.example.test', label: 'chat' }]) {
+    assert.throws(() => read({ revenueNotices: [{ workspaceId: config.workspaces[0].workspaceId, webhookId: hookId, ...notice }] }),
+      /private customer config/u, JSON.stringify(notice));
+  }
+  const revenueNotices = [{ workspaceId: config.workspaces[0].workspaceId, webhookId: hookId, origin: 'https://chat.example.test' }];
+  assert.deepEqual(read({ revenueNotices }).revenueNotices, revenueNotices);
+  const approves = approvedWebhook(customerCollectionPolicy({ revenueNotices }), config.workspaces[0].workspaceId);
+  assert.equal(approves('https://chat.example.test' + hookPath), true);
+  for (const address of ['https://discord.com' + hookPath, 'https://other.example.test' + hookPath, 'https://chat.example.test:8443' + hookPath,
+    'https://chat.example.test' + hookPath.replace(hookId, '223456789012345678'), 'https://chat.example.test' + hookPath + '?wait=true',
+    'https://chat.example.test/api/webhooks/' + hookId]) assert.equal(approves(address), false, address);
+  assert.equal(approvedWebhook(customerCollectionPolicy({ revenueNotices: [{ workspaceId: config.workspaces[0].workspaceId, webhookId: hookId }] }),
+    config.workspaces[0].workspaceId)('https://chat.example.test' + hookPath), false, 'without an origin only discord.com is accepted');
   const targets = [];
   const transport = async (url, init) => {
     targets.push({ url, method: init.method, redirect: init.redirect });
@@ -90,6 +108,13 @@ test('the operator chooses the one loopback database and only explicit providers
   }
   assert.equal((await model(new Request('https://models.example.test/v1/models'))).status, 502);
   assert.equal((await model(new Request('https://models.example.test/v1/chat/completions', { method: 'POST', body: '{}' }))).status, 502);
+  // The server posts only to the named webhook at the named origin.
+  const hooks = localCustomerOutbound({ revenueNotices, transport });
+  for (const [url, method] of [['https://chat.example.test' + hookPath, 'GET'], ['https://discord.com' + hookPath, 'POST'],
+    ['https://other.example.test' + hookPath, 'POST'], ['https://chat.example.test' + hookPath.replace(hookId, '223456789012345678'), 'POST']]) {
+    assert.equal((await hooks(new Request(url, { method, body: method === 'POST' ? '{}' : undefined }))).status, 403, `${method} ${url}`);
+  }
+  assert.equal((await hooks(new Request('https://chat.example.test' + hookPath, { method: 'POST', body: '{}' }))).status, 502);
   assert.deepEqual(targets, [
     { url: reporting.url, method: 'POST', redirect: 'manual' },
     { url: 'https://oauth2.googleapis.com/token', method: 'POST', redirect: 'manual' },
@@ -97,6 +122,7 @@ test('the operator chooses the one loopback database and only explicit providers
     { url: feed, method: 'GET', redirect: 'manual' },
     { url: 'https://models.example.test/v1/models', method: 'GET', redirect: 'manual' },
     { url: 'https://models.example.test/v1/chat/completions', method: 'POST', redirect: 'manual' },
+    { url: 'https://chat.example.test' + hookPath, method: 'POST', redirect: 'manual' },
   ]);
 });
 

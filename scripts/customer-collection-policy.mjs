@@ -63,8 +63,12 @@ function model(value) {
         && approvedUrl(value.baseUrl) && value.baseUrl.endsWith('/') && !new URL(value.baseUrl).search;
 }
 function revenueNotice(value) {
-    return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
-        && typeof value.webhookId === 'string' && /^(?:[0-9]{17,20}|T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})$/u.test(value.webhookId);
+    if (!isRecord(value) || typeof value.workspaceId !== 'string' || !UUID.test(value.workspaceId) || typeof value.webhookId !== 'string')
+        return false;
+    if (value.origin === undefined) {
+        return Object.keys(value).length === 2 && /^(?:[0-9]{17,20}|T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})$/u.test(value.webhookId);
+    }
+    return Object.keys(value).length === 3 && /^[0-9]{17,20}$/u.test(value.webhookId) && approvedOrigins([value.origin]);
 }
 /** The stored site's domain must still match an origin approved for this workspace and asset. */
 export function selectedCustomerSite(policy, workspace, asset, domain) {
@@ -77,24 +81,27 @@ export const HEALTH_BEACONS = ['https://www.cloudflare.com/cdn-cgi/trace', 'http
 export function siteCheckAddress(url, origins) {
     return !url.username && !url.password && !url.hash && (origins.includes(url.origin) || HEALTH_BEACONS.some(target => target === url.href));
 }
-/** The public part of a Discord or Slack webhook address, which host settings can name without its secret. */
-export function messageWebhookId(url) {
+/** The public part of a Discord or Slack webhook address, which host settings
+ * can name without its secret. With `origin`, it reads only a Discord-style
+ * address at exactly that origin. */
+export function messageWebhookId(url, origin) {
     if (url.username || url.password || url.hash || url.search)
         return null;
-    if (url.origin === 'https://hooks.slack.com') {
+    if (origin === undefined && url.origin === 'https://hooks.slack.com') {
         return /^\/services\/(T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})\/[A-Za-z0-9]{16,256}$/u.exec(url.pathname)?.[1] ?? null;
     }
-    if (url.origin !== 'https://discord.com')
+    if (url.origin !== (origin ?? 'https://discord.com'))
         return null;
     return /^\/api\/webhooks\/([0-9]{17,20})\/[A-Za-z0-9_-]{16,256}$/u.exec(url.pathname)?.[1] ?? null;
 }
+/** Whether `url` is one of these webhooks, at the address its entry names. */
+export function approvedNotice(notices, url) {
+    return notices.some(notice => messageWebhookId(url, notice.origin) === notice.webhookId);
+}
 /** The webhooks this workspace's saved notification routes may use. */
 export function approvedWebhook(policy, workspaceId) {
-    const approved = new Set(policy?.revenueNotices?.filter(notice => notice.workspaceId === workspaceId).map(notice => notice.webhookId));
-    return approved.size === 0 ? null : (address) => {
-        const webhook = messageWebhookId(new URL(address));
-        return webhook !== null && approved.has(webhook);
-    };
+    const approved = policy?.revenueNotices?.filter(notice => notice.workspaceId === workspaceId) ?? [];
+    return approved.length === 0 ? null : (address) => approvedNotice(approved, new URL(address));
 }
 /** The model address this workspace's briefing may call, or null. */
 export function approvedModel(models, workspaceId) {

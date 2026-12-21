@@ -23,7 +23,9 @@ test('approved sites, revenue notices and alerts run once in their own workspace
   const asset = 'fixture-shop', domain = 'shop.example.test', origin = 'https://' + domain;
   const webhookId = '123456789012345678', webhook = 'https://discord.com/api/webhooks/' + webhookId + '/' + randomUUID();
   const alertsId = 'T0FIXTURE/B0FIXTURE', alerts = 'https://hooks.slack.com/services/' + alertsId + '/' + 'x'.repeat(24);
-  const westId = '223456789012345678', westWebhook = 'https://discord.com/api/webhooks/' + westId + '/' + randomUUID();
+  // West posts to a service with Discord-style webhook addresses at its own domain.
+  const westHost = 'https://chat.example.test';
+  const westId = '223456789012345678', westWebhook = westHost + '/api/webhooks/' + westId + '/' + randomUUID();
   let app, db;
   try {
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));
@@ -70,11 +72,19 @@ test('approved sites, revenue notices and alerts run once in their own workspace
       identitySecret, credentialsKey, workspaces: [east, west].map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })),
       mailRecipients: [east.email, west.email], siteChecks: [{ workspaceId: east.workspaceId, asset, origins: [origin] }],
       revenueNotices: [{ workspaceId: east.workspaceId, webhookId }, { workspaceId: east.workspaceId, webhookId: alertsId },
-        { workspaceId: west.workspaceId, webhookId: westId }] };
+        { workspaceId: west.workspaceId, webhookId: westId, origin: westHost }] };
     const foreign = 'https://west.example.test';
     config.siteChecks.push({ workspaceId: west.workspaceId, asset, origins: [foreign] });
     const preflight = () => verifyComposeCustomerFollowups({ ...config, address: db.address, workspaces: [east] });
     await preflight();
+    const westPreflight = () => verifyComposeCustomerFollowups({ ...config, address: db.address, workspaces: [west] });
+    await westPreflight();
+    for (const elsewhere of [{ origin: 'https://other.example.test' }, {}]) {
+      const approved = config.revenueNotices[2];
+      config.revenueNotices[2] = { workspaceId: west.workspaceId, webhookId: westId, ...elsewhere };
+      await assert.rejects(westPreflight(), /webhook/u, JSON.stringify(elsewhere));
+      config.revenueNotices[2] = approved;
+    }
     const probes = [], destinations = [], messages = [], channel = [];
     let refuseAlerts = true;
     const launch = async () => {
