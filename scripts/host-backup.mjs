@@ -743,6 +743,7 @@ function restoreInstructions(startedAt, stages, retentionDays, retention, contai
   Keep the identity secret and workspace mapping. If the file declares \`mailDelivery\`, restore its relay
   file from \`recovery/identity-mail/\` beside it. Keep both files owned by the app user with
   mode \`0600\`. Run customer preflight before enabling the profile.
+  Without a checkout, \`deploy/cloud/server.md\` in the repository runs these steps from the app's image.
 ` : '';
   return `# NoticeOS backup — ${startedAt.slice(0, 10)}
 

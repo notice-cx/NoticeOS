@@ -462,7 +462,9 @@ from Compose, so a port moved this way needs no other edit.
 ## Update the app from main
 
 This section is for a checkout. An installation without one updates with
-`noticeos update` ([above](#install-with-docker-alone)).
+`noticeos update` ([above](#install-with-docker-alone)). For a public server
+with sign-in on, [Run the Cloud server](../cloud/server.md) gives the update,
+rollback, backup and restore steps.
 
 A production app runs a fixed image. Committing to `main` changes source;
 `pnpm os:restart` restarts the existing image. Neither activates new code.
