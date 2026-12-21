@@ -4,6 +4,7 @@
 // so we parse JSON, identify the asset, authenticate, then fully validate the
 // envelope (a 422 with issues is only returned to an authenticated caller).
 
+import { assetArchived } from '../asset-registry.js';
 import { authenticateAsset } from '../auth.js';
 import { ingestPulseEnvelope } from '../db.js';
 import { json, zodIssues } from '../responses.js';
@@ -24,6 +25,11 @@ export async function handlePulse(request: Request, env: IngestEnv): Promise<Res
 
   if (!(await authenticateAsset(request, env.ASSET_TOKENS, assetId))) {
     return json({ error: 'unauthorized' }, 401);
+  }
+  // An archived site's report is refused and nothing is stored, as on the
+  // hosted report route. Restoring the site accepts its reports again.
+  if (await assetArchived(env.STORE, assetId)) {
+    return json({ error: 'asset_archived' }, 409);
   }
 
   const outcome = await ingestPulseEnvelope(env, body);

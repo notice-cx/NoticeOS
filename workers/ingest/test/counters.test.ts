@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test';
 import { javascriptInstant } from '@noticeos/postgres';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { runCountersScrape, type CountersConfig } from '../src/counters.js';
-import { pgCount, promBody, reset, stubFetch } from './helpers.js';
+import { archiveAsset, pgCount, promBody, reset, stubFetch } from './helpers.js';
 
 beforeEach(reset);
 
@@ -259,5 +259,31 @@ describe('counters lane — what it skips', () => {
 
     expect(result).toMatchObject({ attempted: 0, succeeded: 0, failed: 0, outcomes: [] });
     expect(await readingCount()).toBe(0);
+  });
+
+  it('never fetches an archived site and still reads the active one beside it', async () => {
+    onTestFinished(await archiveAsset('meadow.example'));
+    const result = await runCountersScrape(env, {
+      config: {
+        assets: {
+          'meadow.example': CONFIG.assets['meadow.example']!,
+          'northwind.example': {
+            source: { kind: 'prometheus', url: NOM_URL, enabled: true },
+            cards: [{ metric: 'receiptsHosted', counter: 'receipts', label: 'Receipts' }],
+          },
+        },
+      },
+      nowMs: NOW,
+      // No route for meadow.example: a fetch of it would throw.
+      fetchImpl: stubFetch({
+        [NOM_URL]: () => new Response(promBody({ receipts: { total: 13084, h24: 41, d7: 300 } }), { status: 200 }),
+      }),
+    });
+
+    expect(result).toMatchObject({ attempted: 1, succeeded: 1, failed: 0 });
+    expect(await readings('meadow.example')).toEqual([]);
+    expect(await readings('northwind.example')).toEqual([
+      { metric: 'receiptsHosted', value: 13084, observed_at: iso(NOW) },
+    ]);
   });
 });

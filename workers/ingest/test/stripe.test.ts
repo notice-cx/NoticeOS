@@ -1,13 +1,13 @@
 // Stripe is stubbed. The collector writes receipts and coverage to disposable Postgres.
 
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { putCredential } from '../src/credentials.js';
 import { probeCredential } from '../src/credential-probes.js';
 import type { LaneRegister } from '../src/lane-mapping.js';
 import { STRIPE_WINDOW_DAYS, discoverStripeProducts, lastCompleteDay, persistStripeDays, runStripeRevenue, stripeWindow } from '../src/stripe.js';
-import { credentialVerdict, pgCount, pgRows, reset, storedHealthStates } from './helpers.js';
+import { archiveAsset, credentialVerdict, pgCount, pgRows, reset, storedHealthStates } from './helpers.js';
 
 const NOW = Date.parse('2026-09-09T13:10:00Z');
 const DAY_MS = 86_400_000;
@@ -217,6 +217,31 @@ describe('runStripeRevenue', () => {
       [ASSET, 'stripe_mapping_shared'], ['northwind.example', 'stripe_mapping_shared'],
     ]);
     expect(await stored()).toEqual([]);
+  });
+
+  it('asks Stripe nothing for an archived site, and still counts it against a shared account', async () => {
+    await connect();
+    const restore = await archiveAsset(ASSET);
+    onTestFinished(restore);
+    const archived = stripe();
+    const skipped = await runStripeRevenue(env, { fetchImpl: archived.fetchImpl, nowMs: NOW, laneRegister: register() });
+    expect(skipped).toMatchObject({ outcome: 'skipped', detail: 'The site assigned to Stripe is archived.' });
+    expect(archived.calls).toHaveLength(0);
+    expect(await stored()).toEqual([]);
+
+    // An archived site still holding the account keeps another site from being
+    // credited with its sales.
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const shared = stripe();
+    const result = await runStripeRevenue(env, { fetchImpl: shared.fetchImpl, nowMs: NOW,
+      laneRegister: register({ [ASSET]: { stripeAccountId: ACCOUNT }, [OTHER]: { stripeAccountId: ACCOUNT } }) });
+    expect(shared.calls).toHaveLength(0);
+    expect(result.outcomes.map((outcome) => outcome.errorCode)).toEqual(['stripe_mapping_shared', 'stripe_mapping_shared']);
+
+    await restore();
+    const active = stripe();
+    expect((await runStripeRevenue(env, { fetchImpl: active.fetchImpl, nowMs: NOW, laneRegister: register() })).outcome).toBe('ran');
+    expect(active.calls.length).toBeGreaterThan(0);
   });
 
   it('skips an asset whose Subscriptions entry is declined, and records one currency only', async () => {

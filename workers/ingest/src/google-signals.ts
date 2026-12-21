@@ -86,6 +86,7 @@ import {
   type SignalTarget,
 } from './signal-store.js';
 import { arrayField, asRecord, stringField, utcDay } from './shared.js';
+import { withoutArchived } from './asset-registry.js';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const GOOGLE_REFRESH_INTERVAL_MS = INTEGRATION_CADENCE_HOURS.googleSignals * 3_600_000;
@@ -235,15 +236,16 @@ export async function runGoogleSignals(
     options.rawConfig === undefined ? resolved.source : 'env';
   const accounts = options.rawConfig ?? resolved.accounts;
 
-  // A property its Data sources row declines (Not using) is not asked for.
-  const targets = googleTargets(
+  // A property its Data sources row declines (Not using), or an archived
+  // site's, is not asked for.
+  const targets = await withoutArchived(env.STORE, googleTargets(
     { accounts, oauth: resolved.oauth, connected: resolved.connected },
     source,
     googleCredentialResolver(env),
     options.laneRegister,
     options.osTimeZone,
   ).filter((target) => !laneDeclined(target.asset, target.integration, options.laneRegister)
-    && (options.assets === undefined || options.assets.includes(target.asset)));
+    && (options.assets === undefined || options.assets.includes(target.asset))), (target) => target.asset);
 
   // Signed in with nothing mapped anywhere, or not connected at all, is a state
   // to report, not a config error: throwing `config_missing` would put a red

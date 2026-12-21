@@ -40,6 +40,7 @@ import {
 } from './signal-store.js';
 import { isolateState } from './isolate-state.js';
 import { arrayField, asRecord, stringField } from './shared.js';
+import { withoutArchived } from './asset-registry.js';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const TOKEN_REUSE_MS = 50 * 60 * 1_000;
@@ -284,7 +285,7 @@ async function realtimeTargets(env: IngestEnv, rawConfig?: string) {
   ]);
   const register = registerRead?.body as LaneRegister;
   const osTimeZone = savedOsTimeZone(constantsRead?.body, OS_TIME_ZONE);
-  const targets = googleTargets(
+  const targets = await withoutArchived(env.STORE, googleTargets(
     { accounts, oauth: resolved.oauth },
     resolved.source,
     googleCredentialResolver(env),
@@ -295,7 +296,7 @@ async function realtimeTargets(env: IngestEnv, rawConfig?: string) {
       target.integration === 'ga4' &&
       // Declined on its Data sources row (Not using): not read.
       !laneDeclined(target.asset, 'ga4', rawConfig === undefined ? register : undefined),
-  );
+  ), (target) => target.asset);
   return { resolved, osTimeZone, targets };
 }
 

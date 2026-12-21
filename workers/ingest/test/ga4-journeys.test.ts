@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { JourneyDefinition } from '@noticeos/contract/journeys';
 import type { Ga4PropertyQuota } from '@noticeos/contract';
 import { ga4JourneyRequest, ga4JourneyResult, ga4VisitorRequest, ga4VisitorResult, journeyWindows, runGa4Journeys } from '../src/ga4-journeys.js';
@@ -7,7 +7,7 @@ import { archiveCollectedDump, archivePart, runGa4JourneyDumps, runSignalDumps, 
 import { EGRESS_DOWN_RULE_ID, EgressGate } from '../src/egress.js';
 import type { GooglePropertyTarget } from '../src/google-signals.js';
 import { SignalError } from '../src/signal-store.js';
-import { flagRows, pgAll, pgExecute, reset } from './helpers';
+import { archiveAsset, flagRows, pgAll, pgExecute, reset } from './helpers';
 import { providerDumpFetch } from './signal-dumps-fixture';
 
 const DEFINITION: JourneyDefinition = {
@@ -379,6 +379,31 @@ describe('GA4 ordered journey collection', () => {
       parts: { [TARGET.asset]: [guardedPart, unrelatedPart], 'northwind.example': [cachedPart] },
     });
     expect(inputs.lanes['signal-dumps']!.parts['ferns.example']).toBeUndefined();
+  });
+  it('asks for no journey of an archived site and still collects the active one beside it', async () => {
+    onTestFinished(await archiveAsset('northwind.example'));
+    const accounts = JSON.parse(env.GOOGLE_SIGNAL_ACCOUNTS!) as Record<string, { properties: Record<string, Record<string, unknown>> }>;
+    for (const account of Object.values(accounts)) for (const property of Object.values(account.properties)) property.time_zone = 'UTC';
+    const ordinary = providerDumpFetch();
+    const funnelProperties: string[] = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      if (String(url).endsWith(':runFunnelReport')) {
+        funnelProperties.push(String(url).match(/properties\/(\d+):/)?.[1] ?? String(url));
+        return Response.json(response());
+      }
+      if (String(url).endsWith(':runReport')) return Response.json(visitorResponse());
+      return ordinary.fetchImpl(url, init);
+    };
+    const result = await runGa4JourneyDumps(env, {
+      assets: ['meadow.example', 'northwind.example'], nowMs: NOW, fetchImpl, rawConfig: JSON.stringify(accounts),
+      journeyConfig: { assets: {
+        'meadow.example': { journeys: [DEFINITION] }, 'northwind.example': { journeys: [DEFINITION] },
+      } },
+    });
+    expect(result.outcomes.length).toBeGreaterThan(0);
+    expect(new Set(result.outcomes.map((entry) => entry.asset))).toEqual(new Set(['meadow.example']));
+    expect(new Set(funnelProperties)).toEqual(new Set(['123456']));
+    expect(result.skipped).toBe(1);
   });
   it('uses the exact property timezone already reported by GA4 for an OAuth mapping', async () => {
     await pgExecute(`INSERT INTO noticeos.signal_runs

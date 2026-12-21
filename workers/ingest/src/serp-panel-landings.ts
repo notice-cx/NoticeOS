@@ -11,6 +11,7 @@
 import { dataForSeoReportsFor } from '@noticeos/contract';
 import { javascriptInstant } from '@noticeos/postgres';
 import { readCollectorConfigs } from './config-store.js';
+import { archivedAssetSql } from './asset-registry.js';
 import serpPanelConfig from '../../../config/serp-panel.json';
 
 /**
@@ -87,7 +88,8 @@ type LandingRow = {
  * four families, yesterday's complete collection remains the review identity.
  * `MIN(status)` reports `success` whenever any family that day changed.
  * Completeness requires every family `dataForSeoReportsFor` says this property
- * owned on that day; that same answer supplies the `panel` flag.
+ * owned on that day; that same answer supplies the `panel` flag. An archived
+ * site has no landing, so it gets no review task.
  */
 export async function readSerpPanelLandings(
   env: IngestEnv,
@@ -106,6 +108,7 @@ export async function readSerpPanelLandings(
         WHERE integration = 'dataforseo'
           AND status IN ('success','unchanged')
           AND report_date >= $1::date
+          AND NOT ${archivedAssetSql('noticeos.archive_runs.asset_id')}
         GROUP BY asset_id, report_date
         ORDER BY asset_id COLLATE "C", report_date DESC`,
       [serpPanelLandingCutoff(nowMs)],

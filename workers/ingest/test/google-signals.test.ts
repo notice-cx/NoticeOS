@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { GA4_REPORTED_DAY_PATTERN, OS_TIME_ZONE } from '@noticeos/contract';
 import {
   assumedTimeZoneEvent,
@@ -14,7 +14,7 @@ import { putCredential } from '../src/credentials.js';
 import { EGRESS_DOWN_CODE, openEgressLaneRecord } from '../src/egress.js';
 import { readGa4CoreReport } from '../src/ga4-core.js';
 import { readPanelTrend } from '../src/panel-source.js';
-import { WORKERD_TRANSPORT_ERROR, credentialVerdict, cutUplink, openEgressFlags, pgRows, reset, storeSignalRun, storedCount, storedEgressChecks, storedHealthStates } from './helpers.js';
+import { WORKERD_TRANSPORT_ERROR, archiveAsset, credentialVerdict, cutUplink, openEgressFlags, pgRows, reset, storeSignalRun, storedCount, storedEgressChecks, storedHealthStates } from './helpers.js';
 
 const NOW = Date.parse('2026-07-29T12:00:00.000Z');
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -437,6 +437,22 @@ describe('Google signal collector', () => {
     expect(await storedCount(`SELECT count(*)::int AS n FROM noticeos.signal_observations`)).toBe(
       GOOGLE_PROPERTIES.length * (GA4_OBSERVATIONS + GSC_OBSERVATIONS),
     );
+  });
+
+  it('reads no property of an archived site and still collects the active one beside it', async () => {
+    onTestFinished(await archiveAsset('northwind.example'));
+    const { fetchImpl, calls } = googleFetch();
+    const result = await runGoogleSignals(env, { nowMs: NOW, fetchImpl });
+
+    expect(result).toMatchObject({ attempted: 2, succeeded: 2, failed: 0 });
+    const collected = await pgRows<{ asset: string; integration: string }>(
+      `SELECT asset_id AS asset, integration FROM noticeos.signal_runs ORDER BY integration COLLATE "C"`,
+    );
+    expect(collected).toEqual([
+      { asset: 'meadow.example', integration: 'ga4' },
+      { asset: 'meadow.example', integration: 'gsc' },
+    ]);
+    expect(calls.some((call) => call.url.includes('654321') || call.url.includes('northwind.example'))).toBe(false);
   });
 
   it('keeps a GA4 day provisional until it has been collected two days after it', async () => {

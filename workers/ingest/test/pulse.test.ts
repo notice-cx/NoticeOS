@@ -104,21 +104,22 @@ describe('POST /api/pulse — session exploration', () => {
 describe('POST /api/pulse — write + flag explosion + central rules', () => {
   const legacy = { severity: 'warn', kind: 'anomaly', metric: 'plansSaved', msg: 'last24h 0 vs avg7d 6.2 (rule poisson-24h, P<=0.002)' };
 
-  it('stores reports during retirement and resumes alerting after restoration', async () => {
+  it('refuses an archived site’s report, stores nothing, and accepts and alerts again after restoration', async () => {
     const original = (await siteInStore(MEADOW))!.status;
     await seedSeasonalHistory();
     const envelope = validEnvelope();
+    const reports = () => pgCount('SELECT count(*) AS n FROM noticeos.pulses WHERE asset_id = $1', [MEADOW]);
+    const held = await reports();
     try {
       await changeSites([MEADOW], { status: 'retired' });
       const retired = await call(pulseRequest(envelope, ASSET_TOKENS[MEADOW]));
-      expect(retired.status).toBe(201);
-      expect(await retired.json()).toMatchObject({ envelopeFlags: 0, centralFlags: 0 });
-      const [stored] = await pgRows<{ envelope: string }>(
-        'SELECT envelope::text AS envelope FROM noticeos.current_pulses WHERE asset_id = $1 AND pulse_date = $2::date',
-        [MEADOW, envelope.generatedAt.slice(0, 10)],
-      );
-      expect(JSON.parse(stored!.envelope)).toMatchObject(envelope);
+      expect(retired.status).toBe(409);
+      expect(await retired.json()).toEqual({ error: 'asset_archived' });
+      expect(await reports()).toBe(held);
       expect(await pgCount('SELECT count(*) AS n FROM noticeos.flags WHERE asset_id = $1', [MEADOW])).toBe(0);
+      // Another site's report is still accepted.
+      const other = { ...validEnvelope(), asset: 'northwind.example', flags: [] };
+      expect((await call(pulseRequest(other, ASSET_TOKENS['northwind.example']))).status).toBe(201);
 
       await changeSites([MEADOW], { status: 'live' });
       const restored = await call(pulseRequest(envelope, ASSET_TOKENS[MEADOW]));

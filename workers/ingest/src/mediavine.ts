@@ -12,6 +12,7 @@ import { MEDIAVINE_LEASE, mediavineClient, mediavineMessage, withMediavineLease,
 import { WATCHED_REQUEST_TIMEOUT_MS } from './shared.js';
 import { hostAllows } from './host-approvals.js';
 import { enqueueRevenueNotifications } from './revenue-notifications.js';
+import { withoutArchived } from './asset-registry.js';
 
 interface Lane { mediavineSiteId?: string; mediavineEnabled?: boolean; status?: string; revenueHolidayCalendar?: MediavineSettings['holidayCalendar'] }
 interface Register { assets?: Record<string, Record<string, Lane>> }
@@ -536,8 +537,8 @@ export async function runMediavine(env: IngestEnv, options: MediavineOptions & {
   const clock = pacificDay(now);
   if (!clock.ready) return skipped;
   const config = await register(env);
-  const targets = Object.entries(config.assets ?? {}).filter(([asset, lanes]) =>
-    (!options.assets || options.assets.includes(asset)) && enabled(lanes['ad-network'] ?? {}));
+  const targets = await withoutArchived(env.STORE, Object.entries(config.assets ?? {}).filter(([asset, lanes]) =>
+    (!options.assets || options.assets.includes(asset)) && enabled(lanes['ad-network'] ?? {})), ([asset]) => asset);
   if (targets.length === 0 || (await credentialSummary(env, 'mediavine'))?.source !== 'store') return skipped;
   const [connection] = await env.STORE.read((tx) => tx.query<{ auth_blocked: boolean }>(
     'SELECT auth_blocked FROM noticeos.integration_leases WHERE lease_key = $1', [MEDIAVINE_LEASE]));

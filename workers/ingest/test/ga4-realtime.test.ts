@@ -1,11 +1,11 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { javascriptInstant, openWorkspaceStore } from '@noticeos/postgres';
 import { forgetConfigCache } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { readGa4CoreReport } from '../src/ga4-core.js';
 import { parseGa4MinuteRows, runGa4Realtime, readGa4Realtime, refreshGa4Comparisons } from '../src/ga4-realtime.js';
-import { asOwner, reset, storedCount, storedHealthEvents } from './helpers.js';
+import { archiveAsset, asOwner, reset, storedCount, storedHealthEvents } from './helpers.js';
 import { REALTIME_ATTEMPT_EVIDENCE } from '@noticeos/contract';
 
 const NOW = Date.parse('2026-07-29T12:00:00.000Z');
@@ -243,6 +243,18 @@ describe('scheduled GA4 realtime collection', () => {
     expect(fixture.calls.filter(call => call.url.endsWith(':runRealtimeReport'))).toHaveLength(8);
     // One backfill per property, read as two single-range reports.
     expect(fixture.calls.filter(call => call.url.endsWith(':runReport'))).toHaveLength(4);
+  });
+
+  it('reads no archived site and still reads the active one beside it', async () => {
+    onTestFinished(await archiveAsset('northwind.example'));
+    const { fetchImpl, calls } = realtimeFetch();
+    const result = await runGa4Realtime(env, { nowMs: NOW, fetchImpl, tokenCache: null });
+    expect(result.assets.map((asset) => asset.asset)).toEqual(['meadow.example']);
+    expect(calls.some((call) => call.url.includes('654321'))).toBe(false);
+    expect(calls.some((call) => call.url.includes('123456'))).toBe(true);
+    expect((await refreshGa4Comparisons(env, { nowMs: NOW, fetchImpl, tokenCache: null })).map((entry) => entry.asset))
+      .not.toContain('northwind.example');
+    expect((await readGa4Realtime(env, NOW)).assets.map((asset) => asset.asset)).toEqual(['meadow.example']);
   });
 
   it('serves retained counters and a full-day chart without any provider calls', async () => {

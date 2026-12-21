@@ -560,6 +560,16 @@ async function writeHostedManifest(file, json) {
  * so a caller can tell a pass that refreshed nothing from a pass that never
  * ran.
  */
+/** The door refused the site because it is archived: nothing was downloaded,
+ * written or published for it. */
+export class AssetArchived extends Error {
+  constructor(asset) {
+    super(`${asset} is archived, so its panel is not refreshed. Restore it on its Settings tab to refresh it.`);
+    this.name = 'AssetArchived';
+    this.asset = asset;
+  }
+}
+
 export async function refreshAsset(asset, options, deps = {}) {
   panelReportPath(asset, options.analysisRoot);
   const historyDir = path.join(options.historyRoot ?? path.join(path.dirname(options.analysisRoot), 'history'), asset);
@@ -601,6 +611,11 @@ async function refreshAssetLocked(asset, options, deps, historyDir) {
     doorUrl(options.door, 'api/panel-source', { asset, windowDays }),
     { headers: { authorization: `Bearer ${token}` } },
   );
+  if (sourceResponse.status === 409) {
+    let refusal = null;
+    try { refusal = await sourceResponse.json(); } catch { refusal = null; }
+    if (refusal?.error === 'asset_archived') throw new AssetArchived(asset);
+  }
   if (!sourceResponse.ok) {
     throw new Error(
       `panel source for ${asset} answered HTTP ${sourceResponse.status}`,
@@ -757,6 +772,7 @@ export async function refreshPanels(options, deps = {}) {
   if (!collection.available) console.log('Collection health: not read; panels record it as unavailable.');
   const results = [];
   const failures = [];
+  const archived = [];
   for (const target of targets) {
     try {
       const result = await refreshAsset(target.asset, options, {
@@ -780,6 +796,11 @@ export async function refreshPanels(options, deps = {}) {
         ? `${result.publication.created ? 'published' : 'already published'} (${result.publication.id}); analysis ${result.publication.generatedAt}`
         : `not published — ${result.publication.reason}`}`);
     } catch (error) {
+      if (error instanceof AssetArchived) {
+        archived.push(target.asset);
+        console.log(`${target.asset}: ${error.message}`);
+        continue;
+      }
       // One property's broken lane must not cost every other property its
       // refresh — the pass reports what failed and keeps going.
       const message = error instanceof Error ? error.message : String(error);
@@ -787,7 +808,7 @@ export async function refreshPanels(options, deps = {}) {
       console.error(`${target.asset}: refresh failed — ${message}`);
     }
   }
-  return { results, failures };
+  return { results, failures, archived };
 }
 
 const isEntrypoint =
