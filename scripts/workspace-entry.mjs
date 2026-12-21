@@ -12,6 +12,7 @@ import { AGENT_RESOURCE_PATH, bearerToken } from './agent-access.mjs';
 import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProviderReadRequest, connectionReadinessRequest, credentialWriteRequest, credentialWriteInput, providerCollectionRequest, providerCollectionInput, storedResearchReadRequest, assetMutationRequest, assetMutationInput, personPreferenceRequest, watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
 import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
 import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest } from './workspace-operations.mjs';
+import { isModelSettingsRequest, isPortfolioBriefRead, modelSettingsInput } from './workspace-operations.mjs';
 import { googleOAuthRequest, googleOAuthProvider, ADSENSE_INTEGRATION_START, GOOGLE_INTEGRATION_START } from './workspace-operations.mjs';
 import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
@@ -144,6 +145,16 @@ export async function credentialWriteArguments(input, request, method) {
         refuse();
     await ingestOperation(method, request);
     return parsed.input;
+}
+/** The model settings call must carry this exact original message's values. */
+export async function modelSettingsArguments(input, request, method) {
+    if (!(request instanceof Request))
+        refuse();
+    const parsed = await modelSettingsInput(request);
+    if (parsed.method !== method || !deepEqual(input, parsed.input))
+        refuse();
+    await ingestOperation(method, request);
+    return parsed.method === 'discoverModelProvider' ? { fields: { ...parsed.input.fields } } : { ...parsed.input };
 }
 /** Method and every selector must match the original message. Fresh receiver
  * admission and actual asset ownership still precede collector effects. */
@@ -288,13 +299,15 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
     const reportGrant = siteReportGrantRequest(proof);
     const analysisWorkflow = analysisWorkflowRequest(proof);
     const analysisAssignment = analysisAssignmentRequest(proof);
-    if ((analysisWorkflow || analysisAssignment) && kind !== 'hosted')
+    const modelSettings = isModelSettingsRequest(proof), briefingRead = isPortfolioBriefRead(proof);
+    if ((analysisWorkflow || analysisAssignment || modelSettings || briefingRead) && kind !== 'hosted')
         refuse();
     if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
         && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
         && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
         && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
-        && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment)
+        && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment
+        && !modelSettings && !briefingRead)
         || selected.kind !== 'workspace' || selected.action === null)
         refuse();
     const origin = binding(env, 'workspaceOrigin');
@@ -307,7 +320,7 @@ export async function withWorkspaceEntry(env, request, work, adapters = dependen
     const agent = bearer !== null;
     if (agent && (bearer === false || kind !== 'hosted' || pathname !== AGENT_RESOURCE_PATH))
         refuse();
-    if (!agent && (proof.method === 'PUT' || googleStart || isScheduledJobRunRequest(proof) || storedResearch || assetMutationRequest(proof)
+    if (!agent && (proof.method === 'PUT' || googleStart || isScheduledJobRunRequest(proof) || storedResearch || assetMutationRequest(proof) || modelSettings
         || (reportGrant && reportGrant.method !== 'GET')
         || ((isCloudflareD1Request(proof) || isBingAiExportRequest(proof)) && proof.method === 'POST')))
         browser.assertEffect(proof);

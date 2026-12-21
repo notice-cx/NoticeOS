@@ -186,6 +186,27 @@ type CredentialWriteInput = {
 /** A bounded snapshot of the original body, shared with the fixed receiver's
  * duplicate-argument check. Secrets are neither logged nor returned to HTTP. */
 export declare function credentialWriteInput(request: Request): Promise<CredentialWriteInput>;
+/** The model connection's two settings routes beside its saved credential:
+ * listing the models a typed address offers, and the briefing's output limit. */
+export declare const MODEL_DISCOVERY_PATH = "/api/integrations/local-model/models";
+export declare const MODEL_BUDGET_PATH = "/api/integrations/local-model/budget";
+export type ModelSettingsMethod = 'discoverModelProvider' | 'setModelOutputTokens';
+export type ModelSettingsInput = {
+    readonly method: 'discoverModelProvider';
+    readonly input: {
+        readonly fields: Readonly<Record<string, string>>;
+    };
+} | {
+    readonly method: 'setModelOutputTokens';
+    readonly input: {
+        readonly modelOutputTokens: number;
+    };
+};
+export declare function isModelSettingsRequest(request: Request): boolean;
+/** Grammar only; the route still judges each value. */
+export declare function modelSettingsInput(request: Request): Promise<ModelSettingsInput>;
+export declare const PORTFOLIO_BRIEF_PATH = "/api/portfolio-brief";
+export declare function isPortfolioBriefRead(request: Request): boolean;
 export interface GoogleCallbackInput {
     readonly state: string;
     readonly code: string | null;

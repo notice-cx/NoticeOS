@@ -14,7 +14,7 @@ const ROLES = { app: 'noticeos_app', identity: 'noticeos_identity', grant: 'noti
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/iu;
 const options = new Set(['format', 'database', 'identitySecret', 'credentialsKey', 'workspaces', 'mailRecipients', 'mailDelivery', 'ntasksOrigin',
-  'googleDaily', 'extendedArchives', 'collectorProviders', 'sitePulls', 'siteReports', 'siteChecks', 'calendars', 'revenueNotices', 'taskFollowups', 'paidDataForSeo', 'demoWorkspaceId']);
+  'googleDaily', 'extendedArchives', 'collectorProviders', 'sitePulls', 'siteReports', 'siteChecks', 'calendars', 'models', 'revenueNotices', 'taskFollowups', 'paidDataForSeo', 'demoWorkspaceId']);
 
 export class CustomerOperatingRefused extends Error {}
 function refused() { return new CustomerOperatingRefused('Use a private customer config for one separately provisioned loopback Postgres database.'); }
@@ -150,7 +150,7 @@ function customerOperating(config, plan, compose = false) {
       || workspaces.some(entry => entry.workspaceId === demoWorkspaceId))) throw refused();
     const collection = customerCollectionPolicy(config);
     const approvedWorkspaces = new Set(workspaces.map(workspace => workspace.workspaceId));
-    if ([...collection.sitePulls, ...collection.siteChecks, ...collection.calendars, ...collection.revenueNotices, ...collection.paidDataForSeo]
+    if ([...collection.sitePulls, ...collection.siteChecks, ...collection.calendars, ...collection.models, ...collection.revenueNotices, ...collection.paidDataForSeo]
       .some(entry => !approvedWorkspaces.has(entry.workspaceId))
       || collection.taskFollowups.some(entry => !approvedWorkspaces.has(entry.workspaceId) || !config.ntasksOrigin
         || workspaces.some(binding => binding.serviceId === entry.serviceId))) throw refused();

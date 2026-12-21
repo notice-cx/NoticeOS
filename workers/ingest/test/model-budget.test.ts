@@ -37,7 +37,7 @@ it.each([0, 1023, 32_769, 4096.5, NaN, '8192'])('refuses invalid budget %j witho
   expect((await resolveCredential(target, 'local-model')).fields).toEqual(fields);
 });
 
-it.each(['hosted', 'demo'])('refuses %s updates before touching a store', async profile => {
+it.each(['demo'])('refuses %s updates before touching a store', async profile => {
   const unavailable = new Proxy({}, { get() { throw new Error('Store must not be touched'); } });
   expect(await setModelOutputTokens({ NOTICEOS_WORKSPACE_PROFILE: profile, STORE: unavailable } as never, { modelOutputTokens: 8192 }))
     .toEqual({ ok: false, error: 'not_supported' });

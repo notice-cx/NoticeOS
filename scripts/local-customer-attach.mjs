@@ -44,7 +44,7 @@ export async function startPreparedCustomer(plan, db, {
       startSchedules, resumeSince: db.resumeSince, backupResumeSince: db.backupResumeSince, deployment, build,
       operating: { googleDaily: operating.googleDaily, extendedArchives: operating.extendedArchives, collectorTransport, googleSetupTransport, calendarTransport,
         collectorProviders: operating.collectorProviders, sitePulls: operating.sitePulls,
-        siteChecks: operating.siteChecks, calendars: operating.calendars, revenueNotices: operating.revenueNotices, taskFollowups: operating.taskFollowups,
+        siteChecks: operating.siteChecks, calendars: operating.calendars, models: operating.models, revenueNotices: operating.revenueNotices, taskFollowups: operating.taskFollowups,
         paidDataForSeo: operating.paidDataForSeo, dataForSeoTransport,
         siteReports: operating.siteReports, demoWorkspaceId: operating.demoWorkspaceId, signal } });
     db.ready();

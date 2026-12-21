@@ -47,7 +47,7 @@ import { useTasksLive } from "@/hooks/useTasks";
 import { useWork } from "@/hooks/useWork";
 import { formatInt, formatSeriesDate, formatUsd } from "@/lib/format";
 import { AGENTS_ROUTE, INTEGRATIONS_ROUTE } from "@/components/nav-items";
-import { useBrowserRuntime, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
+import { useBrowserRuntime, useCanEditWorkspace, useWorkspaceReadOnlyReason } from "@/lib/browser-context";
 import deskArt from "../pinwell.webp";
 import { peopleInLast28Days } from "@/lib/home-brief";
 import { homeMoney, siteDays, yesterdayMoney, type HomeMoney } from "@/lib/home-money";
@@ -130,9 +130,11 @@ export function HomeRoute() {
 
 function LatestBrief({ assets }: { assets: readonly AssetCard[] }) {
   const brief = usePortfolioBrief();
+  // A viewer reads the briefing; only those who may run jobs start a new one.
+  const canRefresh = useCanEditWorkspace();
   return <ReadingColumn>
     <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={assets}
-      refresh={{ run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice }} />
+      refresh={canRefresh ? { run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice } : undefined} />
   </ReadingColumn>;
 }
 

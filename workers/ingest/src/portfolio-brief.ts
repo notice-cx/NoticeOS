@@ -55,7 +55,7 @@ async function stored(env: IngestEnv, scope: string): Promise<StoredBrief | unde
 
 /** This read never asks the model to generate, including after a process restart. */
 export async function readPortfolioBrief(env: IngestEnv, options: PortfolioBriefOptions = {}): Promise<PortfolioBriefRead> {
-  if (workspaceProfile(env) !== 'standalone') return emptyPortfolioBrief('unsupported');
+  if (!['standalone', 'hosted'].includes(workspaceProfile(env))) return emptyPortfolioBrief('unsupported');
   try {
     const credential = await resolveCredential(env, 'local-model');
     if (credential.source === 'none') return emptyPortfolioBrief('disconnected');
@@ -71,7 +71,7 @@ export async function readPortfolioBrief(env: IngestEnv, options: PortfolioBrief
 /** Explicit refreshes share a lease, so overlapping requests never duplicate model work. */
 export async function refreshPortfolioBrief(env: IngestEnv, input: PortfolioBriefEvidence, freshnessMs: number,
   options: PortfolioBriefOptions = {}): Promise<PortfolioBriefRefreshRead> {
-  if (workspaceProfile(env) !== 'standalone') return emptyPortfolioBrief('unsupported');
+  if (!['standalone', 'hosted'].includes(workspaceProfile(env))) return emptyPortfolioBrief('unsupported');
   if (new TextEncoder().encode(JSON.stringify(input)).byteLength > PORTFOLIO_BRIEF_MAX_BYTES) throw new Error('Briefing evidence exceeds its limit.');
   const evidence = portfolioBriefEvidenceSchema.parse(input);
   if (!Number.isFinite(freshnessMs) || freshnessMs < MIN_FRESHNESS_MS || freshnessMs > 32 * 86_400_000) throw new Error('Invalid briefing freshness period.');

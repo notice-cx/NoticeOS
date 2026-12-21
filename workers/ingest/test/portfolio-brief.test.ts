@@ -398,7 +398,7 @@ it('isolates saved briefings and leases between workspaces with identical model 
   }
 });
 
-it.each(['hosted', 'demo'])('blocks %s reads and refresh before inference', async profile => {
+it.each(['demo'])('blocks %s reads and refresh before inference', async profile => {
   const target = { ...env, NOTICEOS_WORKSPACE_PROFILE: profile };
 
   const fetchImpl = vi.fn<typeof fetch>();

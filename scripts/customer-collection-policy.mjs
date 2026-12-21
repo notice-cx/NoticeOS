@@ -58,6 +58,10 @@ function calendar(value) {
     return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
         && approvedOrigins(value.origins);
 }
+function model(value) {
+    return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
+        && approvedUrl(value.baseUrl) && value.baseUrl.endsWith('/') && !new URL(value.baseUrl).search;
+}
 function revenueNotice(value) {
     return isRecord(value) && Object.keys(value).length === 2 && typeof value.workspaceId === 'string' && UUID.test(value.workspaceId)
         && typeof value.webhookId === 'string' && /^(?:[0-9]{17,20}|T[A-Z0-9]{1,20}\/B[A-Z0-9]{1,20})$/u.test(value.webhookId);
@@ -92,6 +96,10 @@ export function approvedWebhook(policy, workspaceId) {
         return webhook !== null && approved.has(webhook);
     };
 }
+/** The model address this workspace's briefing may call, or null. */
+export function approvedModel(models, workspaceId) {
+    return models.find(entry => entry.workspaceId === workspaceId)?.baseUrl ?? null;
+}
 /** Whether this workspace's saved calendar feed may be read from its address. */
 export function approvedCalendar(calendars, workspaceId) {
     const origins = calendars.find(entry => entry.workspaceId === workspaceId)?.origins ?? [];
@@ -102,11 +110,13 @@ export function approvedCalendar(calendars, workspaceId) {
 export function customerCollectionPolicy(value) {
     if (!isRecord(value))
         throw new Error('Invalid local customer collection settings.');
-    const { googleDaily = false, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], calendars = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
+    const { googleDaily = false, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], calendars = [], models = [], revenueNotices = [], taskFollowups = [], paidDataForSeo = [] } = value;
     if (!Array.isArray(siteChecks) || siteChecks.length > 256 || !siteChecks.every(siteCheck)
         || new Set(siteChecks.map(site => JSON.stringify([site.workspaceId, site.asset]))).size !== siteChecks.length
         || !Array.isArray(calendars) || calendars.length > 64 || !calendars.every(calendar)
         || new Set(calendars.map(entry => entry.workspaceId)).size !== calendars.length
+        || !Array.isArray(models) || models.length > 64 || !models.every(model)
+        || new Set(models.map(entry => entry.workspaceId)).size !== models.length
         || !Array.isArray(revenueNotices) || revenueNotices.length > 64 || !revenueNotices.every(revenueNotice)
         || new Set(revenueNotices.map(notice => JSON.stringify([notice.workspaceId, notice.webhookId]))).size !== revenueNotices.length
         || !Array.isArray(taskFollowups) || taskFollowups.length > 64 || !taskFollowups.every(entry => isRecord(entry)
@@ -121,12 +131,12 @@ export function customerCollectionPolicy(value) {
         || new Set(paidDataForSeo.map(paid => paid.workspaceId)).size !== paidDataForSeo.length) {
         throw new Error('Invalid local customer collection settings.');
     }
-    return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, revenueNotices, taskFollowups, paidDataForSeo };
+    return { googleDaily, extendedArchives, collectorProviders, sitePulls, siteChecks, calendars, models, revenueNotices, taskFollowups, paidDataForSeo };
 }
 export function customerConnections(policy, host) {
     const collect = [...policy.collectorProviders, ...(policy.googleDaily ? ['google'] : []),
         ...(policy.googleDaily && policy.extendedArchives ? ['ga4'] : [])];
-    return { collect, webhooks: policy.revenueNotices,
+    return { collect, webhooks: policy.revenueNotices, models: policy.models,
         // The site's bearer token stays with the scheduled reader.
         reports: policy.sitePulls.map(({ workspaceId, asset, urls }) => ({ workspaceId, asset, urls })), connect: [...new Set([...collect,
                 ...(host.googleSignIn ? ['google', 'adsense'] : []), ...(policy.paidDataForSeo.length ? ['dataforseo'] : []),

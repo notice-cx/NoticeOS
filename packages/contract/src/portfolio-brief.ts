@@ -5,6 +5,8 @@ import type { WorkflowStepDiagnostics } from './workflows.js';
 
 export const PORTFOLIO_BRIEF_MAX_BYTES = 96_000;
 export const PORTFOLIO_BRIEF_CONTEXT_BYTES = 24_000;
+/** How long a saved briefing reads as current. */
+export const PORTFOLIO_BRIEF_FRESHNESS_MS = 24 * 60 * 60_000;
 export const PORTFOLIO_BRIEF_DOMAINS = ['finance', 'acquisition', 'product', 'delivery', 'outcomes', 'operations'] as const;
 export type PortfolioBriefDomain = typeof PORTFOLIO_BRIEF_DOMAINS[number];
 export function portfolioBriefUtf8Bytes(value: string): number {
@@ -167,3 +169,15 @@ export type PortfolioBriefFailure = ConnectionFailure | { kind: 'briefing-format
 
 /** Execution diagnostics return only to the workflow recorder, never the Home cache. */
 export interface PortfolioBriefRefreshRead extends PortfolioBriefRead { diagnostics?: WorkflowStepDiagnostics }
+
+/** The answer a briefing run records: a failure the model connection gave, the
+ * reason nothing was generated, or null when a briefing was saved. `before` is
+ * the read taken before the run, so another run's attempt is told apart. */
+export function portfolioBriefRunOutcome(before: PortfolioBriefRead, result: PortfolioBriefRead, evidence: PortfolioBriefEvidence,
+  manual: boolean): { operation: 'portfolio-brief'; ok: false; failure: PortfolioBriefFailure | undefined } | string | null {
+  if (result.error) return { operation: 'portfolio-brief', ok: false, failure: result.failure };
+  if (result.state === 'disconnected' || result.state === 'unsupported') return 'Briefing generation is unavailable';
+  if (result.lastAttemptAt === before.lastAttemptAt) return 'Another briefing run prevented generation';
+  if (manual && evidence.insightEvidenceIds.length === 0) return 'No recent observations are available for briefing insights';
+  return null;
+}

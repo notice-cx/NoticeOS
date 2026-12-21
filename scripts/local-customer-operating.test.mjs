@@ -51,9 +51,15 @@ test('the operator chooses the one loopback database and only explicit providers
     { calendars: [{ workspaceId: randomUUID(), origins: ['https://calendar.example.test'] }] },
     ...[['http://calendar.example.test'], ['https://calendar.example.test/ical'], ['https://127.0.0.1'], []]
       .map(origins => ({ calendars: [{ workspaceId: config.workspaces[0].workspaceId, origins }] })),
+    { models: [{ workspaceId: randomUUID(), baseUrl: 'https://models.example.test/v1/' }] },
+    ...['http://models.example.test/v1/', 'https://models.example.test/v1', 'https://models.example.test/v1/?key=1',
+      'https://127.0.0.1/v1/', 'https://models.example.test:8443/v1/']
+      .map(baseUrl => ({ models: [{ workspaceId: config.workspaces[0].workspaceId, baseUrl }] })),
   ]) assert.throws(() => read(override), /private customer config/u);
   const calendars = [{ workspaceId: config.workspaces[0].workspaceId, origins: ['https://calendar.example.test'] }];
   assert.deepEqual(read({ calendars }).calendars, calendars);
+  const models = [{ workspaceId: config.workspaces[0].workspaceId, baseUrl: 'https://models.example.test/v1/' }];
+  assert.deepEqual(read({ models }).models, models);
   const targets = [];
   const transport = async (url, init) => {
     targets.push({ url, method: init.method, redirect: init.redirect });
@@ -75,11 +81,22 @@ test('the operator chooses the one loopback database and only explicit providers
   for (const request of [new Request(feed.replace('calendar.', 'other.')), new Request(feed, { method: 'POST' }),
     new Request(feed, { headers: { authorization: 'Bearer fixture' } })]) assert.equal((await feeds(request)).status, 403);
   assert.equal((await feeds(new Request(feed))).status, 502, 'a redirect is not followed to an unapproved address');
+  // The approved model address answers its model list and one generation, nothing else.
+  const model = localCustomerOutbound({ models, transport });
+  for (const [url, method] of [['https://models.example.test/v1/files', 'GET'], ['https://models.example.test/v1/models', 'POST'],
+    ['https://models.example.test/v1/chat/completions', 'GET'], ['https://models.example.test/v1/models?limit=1', 'GET'],
+    ['https://models.example.test/models', 'GET'], ['https://other.example.test/v1/models', 'GET']]) {
+    assert.equal((await model(new Request(url, { method }))).status, 403, `${method} ${url}`);
+  }
+  assert.equal((await model(new Request('https://models.example.test/v1/models'))).status, 502);
+  assert.equal((await model(new Request('https://models.example.test/v1/chat/completions', { method: 'POST', body: '{}' }))).status, 502);
   assert.deepEqual(targets, [
     { url: reporting.url, method: 'POST', redirect: 'manual' },
     { url: 'https://oauth2.googleapis.com/token', method: 'POST', redirect: 'manual' },
     { url: 'https://tasks.example.test/api/tasks', method: 'GET', redirect: 'manual' },
     { url: feed, method: 'GET', redirect: 'manual' },
+    { url: 'https://models.example.test/v1/models', method: 'GET', redirect: 'manual' },
+    { url: 'https://models.example.test/v1/chat/completions', method: 'POST', redirect: 'manual' },
   ]);
 });
 

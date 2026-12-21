@@ -181,7 +181,32 @@ it.each([[[{ type: 'function', function: { name: 'act', arguments: '{}' } }]], [
   await expect(generateLocalModel(standalone, fields, { ...options, fetchImpl })).rejects.toMatchObject({ code: 'invalid-output' });
 });
 
-it.each(['hosted', 'demo'])('blocks %s credential mutation, discovery, probe and inference before fetch', async profile => {
+it('lets a customer server call only the model address its host approved for this workspace', async () => {
+  const approved = 'https://models.example.test/v1/';
+  const workspaceId = await env.STORE.workspaceId();
+  const hosted = (models: unknown[]) => ({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted',
+    NOTICEOS_CUSTOMER_CONNECTIONS: JSON.stringify({ connect: [], collect: [], webhooks: [], reports: [], models }) });
+  const remote = { ...fields, LOCAL_MODEL_BASE_URL: approved };
+  const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ data: [{ id: fields.LOCAL_MODEL_ID }] }));
+  for (const target of [hosted([]), hosted([{ workspaceId: crypto.randomUUID(), baseUrl: approved }]),
+    hosted([{ workspaceId, baseUrl: 'https://other.example.test/v1/' }])]) {
+    expect(await discoverLocalModels(target, { fields: { LOCAL_MODEL_BASE_URL: approved } }, fetchImpl))
+      .toEqual({ ok: false, failure: { kind: 'address-not-approved' } });
+    expect(await putCredential(target, { provider: 'local-model', fields: remote }))
+      .toMatchObject({ ok: false, error: 'validation', issues: [{ path: 'LOCAL_MODEL_BASE_URL', code: 'not_approved' }] });
+    await expect(generateLocalModel(target, remote, { ...options, fetchImpl })).rejects.toMatchObject({ code: 'not-approved' });
+  }
+  expect(fetchImpl).not.toHaveBeenCalled();
+  expect(await discoverLocalModels(hosted([{ workspaceId, baseUrl: approved }]), { fields: { LOCAL_MODEL_BASE_URL: 'https://models.example.test/v1' } }, fetchImpl))
+    .toEqual({ ok: true, models: [fields.LOCAL_MODEL_ID] });
+  // The Worker that runs the schedule reads the same approval from its collection settings.
+  const scheduled = { ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify({ models: [{ workspaceId, baseUrl: approved }] }) };
+  await expect(checkLocalModel(scheduled, remote, fetchImpl)).resolves.toBeUndefined();
+  await expect(checkLocalModel({ ...scheduled, NOTICEOS_CUSTOMER_COLLECTION: '{}' }, remote, fetchImpl)).rejects.toMatchObject({ code: 'not-approved' });
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+it.each(['demo'])('blocks %s credential mutation, discovery, probe and inference before fetch', async profile => {
   const selected = { ...env, NOTICEOS_WORKSPACE_PROFILE: profile };
   const fetchImpl = vi.fn<typeof fetch>();
   expect(await putCredential(selected, { provider: 'local-model', fields })).toMatchObject({ ok: false, error: 'validation' });

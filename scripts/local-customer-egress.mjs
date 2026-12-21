@@ -1,6 +1,7 @@
 import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
 import { messageWebhookId, siteCheckAddress } from './customer-collection-policy.mjs';
+import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 
 function googleDailyQuery(url, method, extendedArchives) {
   if (method !== 'POST' || url.search || url.hash || url.username || url.password) return false;
@@ -58,6 +59,13 @@ function clarityReport(url, method) {
     && url.searchParams.size === 2 && url.searchParams.get('numOfDays') === '3' && url.searchParams.get('dimension1') === 'URL';
 }
 
+/** An approved OpenAI-compatible model address: listing its models, or one
+ * generation. The connection names the address; the host settings approve it. */
+function modelRequest(url, method, bases) {
+  if (url.search || url.hash || url.username || url.password) return false;
+  return bases.some(base => method === 'GET' && url.href === base + 'models' || method === 'POST' && url.href === base + 'chat/completions');
+}
+
 /** The reads that check a connection or list what it can see, beyond what its
  * collector already asks. Each needs the person's own stored or typed key. */
 function connectionRead(url, method, connections) {
@@ -77,8 +85,9 @@ function connectionRead(url, method, connections) {
 
 /** Workers have no fallback to public fetch. The controller belongs to the
  * scheduler lease and also cancels an accepted request if that lease ends. */
-export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googleSetup = false, googleSetupTransport, calendarTransport, collectorTransport, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], calendars = [], revenueNotices = [], connections = [], signal, transport = fetch } = {}) {
+export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googleSetup = false, googleSetupTransport, calendarTransport, collectorTransport, extendedArchives = false, collectorProviders = [], sitePulls = [], siteChecks = [], calendars = [], models = [], revenueNotices = [], connections = [], signal, transport = fetch } = {}) {
   const allowed = new Set(collectorProviders), connected = new Set(connections);
+  const modelBases = models.map(entry => entry.baseUrl);
   const pullUrls = new Set(sitePulls.flatMap(site => site.urls));
   const siteOrigins = siteChecks.flatMap(site => site.origins);
   const calendarOrigins = new Set(calendars.flatMap(entry => entry.origins));
@@ -96,13 +105,14 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
     const clarityAllowed = allowed.has('clarity') && clarityReport(url, request.method);
     const mediavineAllowed = allowed.has('mediavine') && request.method === 'POST' && url.href === 'https://api-publishers.mediavine.com/graphql';
     const pullAllowed = request.method === 'GET' && pullUrls.has(url.href);
+    const modelAllowed = modelRequest(url, request.method, modelBases);
     const website = siteOrigins.length > 0 && request.method === 'GET' && siteCheckAddress(url, siteOrigins)
       && !request.headers.has('authorization') && !request.headers.has('cookie');
     const calendar = request.method === 'GET' && calendarOrigins.has(url.origin)
       && !request.headers.has('authorization') && !request.headers.has('cookie');
     const discord = request.method === 'POST' && webhooks.has(messageWebhookId(url));
-    if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || connectionAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed)) return new Response(null, { status: 403 });
-    const timeout = AbortSignal.timeout(10000);
+    if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || connectionAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed || modelAllowed)) return new Response(null, { status: 403 });
+    const timeout = AbortSignal.timeout(modelAllowed && request.method === 'POST' ? MODEL_GENERATION_TIMEOUT_MS : 10000);
     const bounded = AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(request.signal ? [request.signal] : [])]);
     bounded.throwIfAborted();
     const headers = website || calendar ? new Headers() : new Headers(request.headers);

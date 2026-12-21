@@ -9,6 +9,7 @@ import { createHostedJobRunner } from './hosted-job-runner.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mjs';
 import { analysisId } from './analysis-workflow-request.mjs';
+import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 
 // This module imports nothing that only Node provides beyond node:crypto, so a
 // Node timer and a Worker scheduled handler can call the same tick.
@@ -19,6 +20,10 @@ const POSTHOG_LIMIT_MS = 4 * MINUTE;
 const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 const ANALYSIS_ATTEMPT_LIMIT = 3;
+// The model's own limit, and time to check the connection and save the answer.
+const BRIEFING_LIMIT_MS = MODEL_GENERATION_TIMEOUT_MS + 2 * MINUTE;
+// Ingest refuses briefing evidence more than five minutes from its own clock.
+const BRIEFING_EVIDENCE_AGE_MS = 4 * MINUTE;
 
 /** Jobs one scheduler runs at once: in total, in one workspace, and against one
  * provider across all workspaces. Each scheduler counts only its own jobs. */
@@ -53,6 +58,7 @@ export function customerJobProvider({ job, asset, archive }) {
   if (['mediavine', 'stripe', 'posthog', 'clarity'].includes(job)) return job;
   if (isCustomerDataForSeoJob(job)) return 'dataforseo';
   if (job === 'notifications') return 'discord';
+  if (job === 'portfolio-brief') return 'local-model';
   return isCustomerTaskFiler(job) ? 'ntasks' : null;
 }
 
@@ -251,7 +257,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
             || lost && Date.parse(call.scheduledAt) < at - 24 * HOUR) entry.queued.delete(key);
         }
         entry.jobs = selected.map(item => {
-          if (!item.schedule.enabled) return { ...item, due: Infinity };
+          if (!item.schedule.enabled || item.manualOnly) return { ...item, due: Infinity };
           const old = lost ? undefined : previous.find(j => j.job === item.job);
           const matching = old?.schedule.enabled && old.schedule.cron === item.schedule.cron
             && scheduleTimezone(old.schedule) === scheduleTimezone(item.schedule);
@@ -311,18 +317,21 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     /** Runs one scheduled job now for one workspace, on the same targets and
      * within the same limits as its schedule. The caller has already admitted
      * the person asking. Answers once the run has begun, or says that it waits
-     * behind work already running. */
-    async start(workspaceId, job, waitMs = START_WAIT_MS) {
+     * behind work already running. A briefing also carries what the Tower
+     * gathered for it when the person pressed Run now: `{ evidence }`, or
+     * `{ skipped }` with the reason there is nothing to brief on. */
+    async start(workspaceId, job, waitMs = START_WAIT_MS, briefing) {
       const entry = entries.find(item => item.binding.workspaceId === workspaceId);
       if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
       const item = entry.jobs.find(item => item.job === job && runsOnRequest(job));
       const targets = item?.archives ?? item?.assets.map(asset => ({ asset }));
-      if (!targets?.length) return { error: 'local_job_not_allowed' };
+      if (!targets?.length || (job === 'portfolio-brief') !== isBriefing(briefing)) return { error: 'local_job_not_allowed' };
       if (!item.schedule.enabled) return { error: 'job_paused' };
       if ([...entry.load.calls, ...entry.queued.values()].some(call => call.job === job)) return { error: 'job_busy' };
       const scheduledAt = new Date(now()).toISOString(), first = Promise.withResolvers();
       targets.forEach((target, index) => entry.queued.set(JSON.stringify(['manual', job, index]),
-        { binding: entry.binding, job, ...target, scheduledAt, manual: true, ...(index === 0 ? { begun: first.resolve } : {}) }));
+        { binding: entry.binding, job, ...target, scheduledAt, manual: true, ...(briefing ? { briefing } : {}),
+          ...(index === 0 ? { begun: first.resolve } : {}) }));
       const runId = `${job}@${occurrenceOf({ ...targets[0], scheduledAt, manual: true })}/1`;
       launch();
       const timer = setTimeout(() => first.resolve('waiting'), waitMs);
@@ -338,6 +347,14 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     whenIdle,
     async close() { stopped = true; await whenIdle(); },
   };
+}
+
+/** What the Tower hands a briefing run: evidence to brief on, or why there is none. */
+function isBriefing(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1) return false;
+  if ('skipped' in value) return typeof value.skipped === 'string' && value.skipped.length > 0 && value.skipped.length <= 200;
+  const { evidence } = value;
+  return Boolean(evidence) && typeof evidence === 'object' && !Array.isArray(evidence) && typeof evidence.asOf === 'string';
 }
 
 async function readBackupSchedule(store) {
@@ -411,7 +428,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     },
     run,
   });
-  async function run({ binding, job, asset, archive, scheduledAt, manual, begun }) {
+  async function run({ binding, job, asset, archive, scheduledAt, manual, begun, briefing }) {
     const workflowId = scheduledAnalysisId(job);
     if (workflowId !== null) {
       const { store, grant } = resources(binding);
@@ -454,15 +471,23 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         if (reporting) return await reports.run({ store: scoped.store, workspaceId: context.workspaceId, asset, scheduledAt, signal,
           health: () => readCustomerCollectionHealth(worker, binding) })
           ?? { state: 'skipped', summary: 'No eligible reports were archived.' };
+        if (job === 'portfolio-brief') {
+          if (!manual || !isBriefing(briefing)) return { operation: job, skipped: 'A briefing runs only when a person presses Run now.' };
+          if (briefing.skipped) return { operation: job, skipped: briefing.skipped };
+          if (!(now() - Date.parse(briefing.evidence.asOf) <= BRIEFING_EVIDENCE_AGE_MS)) {
+            return { operation: job, skipped: 'The briefing waited behind other jobs for more than four minutes. Press Run now again.' };
+          }
+        }
         const response = await (paid ? paidWorker : worker).fetch(new Request(privateUrl, { method: 'POST', signal,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ workspaceId: binding.workspaceId, serviceId: binding.serviceId, job, asset, archive, occurrence }) }));
+          body: JSON.stringify({ workspaceId: binding.workspaceId, serviceId: binding.serviceId, job, asset, archive, occurrence,
+            ...(job === 'portfolio-brief' ? { evidence: briefing.evidence } : {}) }) }));
         if (!response.ok) throw new Error('Customer collection was refused.');
         return response.json();
       } }] }];
     const runner = createHostedJobRunner({ ...effectBinding, ...scoped, definitions,
       effectTimeoutMs: snapshot ? effectLimits.backup : reporting ? effectLimits.report
-        : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS
+        : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
         : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
         : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : 90_000 });
     // `retry` marks a failure the journal holds no final outcome for.
