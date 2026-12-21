@@ -7,7 +7,7 @@ export REPOSITORY=127.0.0.1:5000/fixture
 export COMMIT="$GITHUB_SHA"
 registry=$(docker run --detach --rm --publish 127.0.0.1:5000:5000 registry:2.8.3)
 trap 'docker stop "$registry"' EXIT
-curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:5000/v2/
+curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-all-errors http://127.0.0.1:5000/v2/
 for arch in amd64 arm64; do
   image="fixture:$arch"
   # The app's image has a health check; the codebase report's has none.

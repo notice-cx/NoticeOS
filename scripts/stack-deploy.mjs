@@ -386,21 +386,8 @@ async function describeFailedApp(run, selector, env, file) {
   } catch { return said; }
 }
 
-/**
- * Revalidates the reviewed target, recreates only noticeos with pinned images
- * and, after an update (not a rollback) succeeded, tells Ntasks what it
- * installed. The report runs after the stack lock is released and outside
- * recovery, so nothing it does can fail or roll back the update.
- */
-export async function applyDeployment(file, options = {}) {
-  const deployed = await applyPlan(file, options);
-  await reportInstalled(file, deployed.appContainer, options);
-  return deployed;
-}
-
 /** Ntasks's answer, in a sentence, when it was not told. */
-function untold(answer, timedOut) {
-  if (timedOut) return 'the report did not finish in time';
+function untold(answer) {
   if (answer?.reason === 'not-connected') return 'no task service is connected (Settings → Task projects)';
   if (answer?.reason === 'refused' && typeof answer.detail === 'string') {
     return answer.detail.replace(/[\u0000-\u001f\u007f]/gu, ' ').replace(/^refused:\s*/u, '').replace(/\.$/u, '').slice(0, 300);
@@ -410,50 +397,72 @@ function untold(answer, timedOut) {
   return typeof answer?.reason === 'string' && /^[a-z-]{1,40}$/u.test(answer.reason) ? `Ntasks did not answer (${answer.reason})` : 'the app did not run the report';
 }
 
-/**
- * Tells Ntasks that every commit on main the new image holds, since the last
- * update it was told about, went live: at most one update's merges when every
- * report reached it, and the earlier ones again when one did not. Never
- * throws; says when Ntasks was not told.
- */
-async function reportInstalled(file, appContainer, { run = runCommand, env = process.env, out = process.stdout, persist = atomic } = {}) {
-  const notTold = reason => out.write(`Ntasks was not told about this update: ${reason}. Its tasks stay at Merged until a later update reports them.\n`);
+/** The commit `delivery.json` says Ntasks was told every merge up to, or null. */
+function deliveryCheckpoint(record, plan) {
   try {
-    const plan = readDeploymentPlan(file);
-    if (plan.rollback) return;
-    const record = path.join(directory(plan.selectorFile), 'delivery.json');
+    const saved = readJson(regular(record).toString(), 'Delivery record');
+    return saved.schema === DELIVERY_SCHEMA && saved.selectorFile === plan.selectorFile && REVISION.test(saved.commit ?? '') ? saved.commit : null;
+  } catch { return null; }
+}
+/** Records that Ntasks was told every merge up to `commit`; a later update starts there. Never throws. */
+function saveCheckpoint(record, plan, commit, persist) {
+  try { persist(record, json({ schema: DELIVERY_SCHEMA, selectorFile: plan.selectorFile, commit, savedAt: new Date().toISOString() })); }
+  catch { /* Without the record the next update starts at the image it replaces. */ }
+}
+
+/**
+ * Tells Ntasks that every commit on main the new image holds, since the
+ * checkpoint, went live: one update's merges when every report reached it,
+ * and the earlier ones again when one did not. The checkpoint moves only
+ * once Ntasks took every batch. Never throws; says when Ntasks was not told.
+ */
+async function reportInstalled(plan, appContainer, record, { run, env, out, persist }) {
+  const notTold = (reason, answer = null) => {
+    const sent = Number.isSafeInteger(answer?.commitsTold) && answer.commitsTold > 0 && Number.isSafeInteger(answer.moved) ? answer : null;
+    out.write(sent ? `Ntasks was told about only ${sent.commitsTold} of the merges this update installed: ${reason}. It marked ${sent.moved} task${sent.moved === 1 ? '' : 's'} Live; the others stay at Merged until a later update reports them.\n`
+      : `Ntasks was not told about this update: ${reason}. Its tasks stay at Merged until a later update reports them.\n`);
+  };
+  try {
     let since = plan.previous.revision;
-    try {
-      const told = readJson(regular(record).toString(), 'Delivery record');
-      if (told.schema === DELIVERY_SCHEMA && told.selectorFile === plan.selectorFile && REVISION.test(told.commit ?? '') &&
-          (await run('git', ['merge-base','--is-ancestor',told.commit,plan.commit], { cwd: plan.root, timeoutMs: 20_000 })).code === 0) since = told.commit;
-    } catch { /* No update has told Ntasks yet: the merges since the image this one replaced. */ }
+    const saved = deliveryCheckpoint(record, plan);
+    if (saved) {
+      const ancestry = await run('git', ['merge-base','--is-ancestor',saved,plan.commit], { cwd: plan.root, timeoutMs: 20_000 });
+      // 1 means main's history no longer holds the checkpoint; any other failure leaves it to retry.
+      if (ancestry.code === 0) since = saved;
+      else if (ancestry.code !== 1) return notTold(`this checkout cannot read main's history back to ${saved.slice(0,12)}`);
+    }
     if (!REVISION.test(since ?? '')) return notTold('the image it replaced records no source revision');
     const listed = await run('git', ['rev-list',`${since}..${plan.commit}`], { cwd: plan.root, timeoutMs: 20_000 });
     const commits = listed.code === 0 ? listed.stdout.split('\n').filter(Boolean) : [];
     if (listed.code !== 0 || commits.some(commit => !REVISION.test(commit))) return notTold(`this checkout cannot list the merges since ${since.slice(0,12)}`);
-    // Ntasks has been told every merge up to `commit`; a later update starts there.
-    const remember = commit => {
-      try { persist(record, json({ schema: DELIVERY_SCHEMA, selectorFile: plan.selectorFile, commit, savedAt: new Date().toISOString() })); }
-      catch { /* Without the record the next update starts at the image it replaces. */ }
-    };
-    if (!commits.length) { remember(plan.commit); return; }
+    if (!commits.length) { saveCheckpoint(record, plan, plan.commit, persist); return; }
     let result = null;
     try {
       result = await run('docker', ['--host', plan.selector.dockerHost, 'exec', '--interactive', appContainer, 'node', 'deploy/compose/entrypoint.mjs', 'report-delivery'],
         { env: ownEnv(env), timeoutMs: 30_000 + 25_000 * Math.ceil(commits.length / 100),
           stdin: JSON.stringify({ repository: SOURCE_REPOSITORY, stage: 'live', commits }) });
     } catch { result = null; }
+    if (result?.timedOut === true) {
+      saveCheckpoint(record, plan, since, persist);
+      return out.write('Ntasks may not have been told about this update: the report did not finish in time. Any task it did not mark Live stays at Merged until a later update reports it.\n');
+    }
     let answer = null;
     try { answer = JSON.parse(String(result?.stdout ?? '').trim().split('\n').at(-1)); } catch { answer = null; }
-    if (answer?.told !== true || !Number.isSafeInteger(answer.moved)) { remember(since); return notTold(untold(answer, result?.timedOut === true)); }
-    remember(plan.commit);
+    if (answer?.told !== true || !Number.isSafeInteger(answer.moved)) { saveCheckpoint(record, plan, since, persist); return notTold(untold(answer), answer); }
+    saveCheckpoint(record, plan, plan.commit, persist);
     const merges = commits.length === 1 ? '1 merge' : `${commits.length} merges`;
     out.write(`Told Ntasks that ${merges} went live; it marked ${answer.moved} task${answer.moved === 1 ? '' : 's'} Live.\n`);
   } catch { try { notTold('the report stopped before Ntasks answered'); } catch { /* The update is done whatever this terminal accepts. */ } }
 }
 
-async function applyPlan(file, { run = runCommand, env = process.env, out = process.stdout, persist = atomic, healthWaitMs } = {}) {
+/**
+ * Revalidates the reviewed target, recreates only noticeos with pinned images
+ * and, after an update (not a rollback) succeeded, tells Ntasks what it
+ * installed. The report runs outside recovery, so nothing it does can fail or
+ * roll back the update, and before the stack lock is released, so two
+ * updates' reports never interleave.
+ */
+export async function applyDeployment(file, { run = runCommand, env = process.env, out = process.stdout, persist = atomic, healthWaitMs } = {}) {
   const plan = readDeploymentPlan(file);
   const dir = directory(plan.selectorFile);
   const lock = path.join(dir, 'lock');
@@ -461,7 +470,8 @@ async function applyPlan(file, { run = runCommand, env = process.env, out = proc
   try { handle = fs.openSync(lock, 'wx', 0o600); } catch { fail('Another deployment holds the stack lock. Inspect its journal before recovery.'); }
   const active = path.join(dir, 'current.json');
   const previousFile = path.join(dir,'previous.json');
-  let selectorWritten = false; let activeWritten = false; let previousWritten = false; let started = false; let retainLock = false;
+  const deliveryRecord = path.join(dir, 'delivery.json');
+  let selectorWritten = false; let activeWritten = false; let previousWritten = false; let started = false; let retainLock = false; let deployed = null;
   let oldSelectorBytes; let oldActive; let oldPrevious; let selected; let activeBytes; let selectorBytes; let previousBytes;
   const journal = value => persist(path.join(dir,'journal.json'),json(value));
   const recoveryJournal = value => { try { journal(value); } catch { /* Recovery still runs when evidence storage fails. */ } };
@@ -513,6 +523,10 @@ async function applyPlan(file, { run = runCommand, env = process.env, out = proc
     beforeConfig.value.services.noticeos.pull_policy = 'never';
     if (json(beforeConfig.value) !== json(afterConfig)) fail('The image override changed more than the application image.');
     if (!sameInputs(plan.inputHashes) || !unchanged(before,await snapshot(run,plan.selector,env,{ healthWaitMs }))) fail('Stack inputs or containers changed during preflight.');
+    // The first update that reports saves the replaced image's revision as the
+    // checkpoint before anything changes, so no later failure or stop loses the
+    // merges after it.
+    if (!plan.rollback && deliveryCheckpoint(deliveryRecord, plan) === null && REVISION.test(plan.previous.revision ?? '')) saveCheckpoint(deliveryRecord, plan, plan.previous.revision, persist);
     journal({ phase:'applying',plan:file,previousImage:plan.previous.image,targetImage:plan.image });
     started = true;
     out.write(`Updating ${selected.project}/noticeos to ${plan.commit.slice(0,12)}.\n`);
@@ -530,7 +544,8 @@ async function applyPlan(file, { run = runCommand, env = process.env, out = proc
     persist(previousFile,previousBytes); previousWritten = true;
     journal({ phase:'healthy',plan:file,commit:plan.commit,image:plan.image,appContainer:after.noticeos.id });
     out.write(`Deployed ${plan.commit.slice(0,12)}; databases and backup containers stayed in place.\n`);
-    return { commit:plan.commit,image:plan.image,appContainer:after.noticeos.id };
+    deployed = { commit:plan.commit,image:plan.image,appContainer:after.noticeos.id };
+    return deployed;
   } catch (error) {
     if (!started) throw error;
     if (error.uncertain) {
@@ -556,7 +571,13 @@ async function applyPlan(file, { run = runCommand, env = process.env, out = proc
       fail(`Application update failed: ${reason}. Recovery did not complete either. Keep the journal and previous image for operator recovery.`);
     }
     fail(`Application update failed: ${reason}. The previous image is healthy again.`);
-  } finally { fs.closeSync(handle); if (!retainLock) fs.unlinkSync(lock); }
+  } finally {
+    if (deployed && !plan.rollback) {
+      try { await reportInstalled(plan, deployed.appContainer, deliveryRecord, { run, env, out, persist }); }
+      catch { /* The update is done; telling Ntasks never changes that. */ }
+    }
+    fs.closeSync(handle); if (!retainLock) fs.unlinkSync(lock);
+  }
 }
 async function snapshotForRecovery(run,selector,env) {
   // A failed app may be unhealthy; identity/mount checks still protect siblings.

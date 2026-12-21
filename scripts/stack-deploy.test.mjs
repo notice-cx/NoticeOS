@@ -45,7 +45,7 @@ function fixture(t) {
   const told=sent=>({code:0,stdout:JSON.stringify({told:true,commits:sent.commits.length,moved:sent.commits.length})+'\n'});
   const control={reports:[],report:told,database:{ok:true},databaseCalls:0,failUpdate:false,failRecovery:false,drift:false,extraConfig:false,builtImage:NEW,timedOut:false,foreignApp:false,buildThrows:false,buildTimeout:false,asked:0,answers:true,failedState:{Status:'running',Health:{Status:'unhealthy'}}};
   const run=async(command,args,options)=>{
-    if(command==='git') {assert.equal(options.cwd,root);return runCommand(command,args,{...options,env});}
+    if(command==='git') {assert.equal(options.cwd,root);if(control.gitFails?.(args)) return {code:128,stdout:'',stderr:'fatal: synthetic'};return runCommand(command,args,{...options,env});}
     assert.equal(command,'docker'); assert.equal(args[0],'--host'); assert.equal(args[1],selector.dockerHost);
     assert.equal(options.env.DO_NOT_FORWARD,undefined); assert.ok(options.timeoutMs<=600000);
     const step=args.slice(2); calls.push(step);
@@ -174,25 +174,48 @@ test('a failed update reports nothing',async t=>{
   const f=fixture(t);f.write('apps/tower/src/App.tsx','next');f.commit();f.control.failUpdate=true;
   await assert.rejects(applyDeployment((await f.prepare()).file,f.options),/previous image is healthy again/);
   assert.deepEqual(f.control.reports,[]);assert.doesNotMatch(f.output(),/Ntasks/);
-  assert.equal(fs.existsSync(path.join(f.parent,'stack-deploy/delivery.json')),false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/delivery.json'),'utf8')).commit,f.baselineCommit,'the checkpoint stays at the running image');
 });
 test('an update Ntasks was not told about still completes, says so, and the next update tells it those merges too',async t=>{
+  const notTold=/Ntasks was not told about this update: (.+)\. Its tasks stay at Merged until a later update reports them\./;
   const answers=[
-    ['not connected',()=>({code:1,stdout:JSON.stringify({told:false,reason:'not-connected'})}),/no task service is connected/],
-    ['refused',()=>({code:1,stdout:JSON.stringify({told:false,reason:'refused',detail:'refused: Ntasks refused this installation\'s service credential.'})}),/: Ntasks refused this installation's service credential\. Its tasks/],
-    ['timed out',()=>({code:124,timedOut:true,stdout:''}),/did not finish in time/],
-    ['refused job',()=>({code:2,stdout:'',stderr:'NoticeOS container refused'}),/the app did not run the report/],
-    ['thrown',()=>{throw new Error('PRIVATE-SENTINEL');},/the app did not run the report/],
+    ['not connected',()=>({code:1,stdout:JSON.stringify({told:false,reason:'not-connected'})}),notTold,/no task service is connected/],
+    ['refused',()=>({code:1,stdout:JSON.stringify({told:false,reason:'refused',detail:'refused: Ntasks refused this installation\'s service credential.'})}),notTold,/: Ntasks refused this installation's service credential\. Its tasks/],
+    ['timed out',()=>({code:124,timedOut:true,stdout:''}),/Ntasks may not have been told about this update: the report did not finish in time\. Any task it did not mark Live stays at Merged/,/./],
+    ['partly told',()=>({code:1,stdout:JSON.stringify({told:false,reason:'network',commitsTold:1,moved:1})}),/Ntasks was told about only 1 of the merges this update installed: Ntasks did not answer \(network\)\. It marked 1 task Live; the others stay at Merged/,/./],
+    ['refused job',()=>({code:2,stdout:'',stderr:'NoticeOS container refused'}),notTold,/the app did not run the report/],
+    ['thrown',()=>{throw new Error('PRIVATE-SENTINEL');},notTold,/the app did not run the report/],
   ];
-  for(const [name,report,said] of answers) {
+  for(const [name,report,said,why] of answers) {
     const f=fixture(t);f.write('apps/tower/src/App.tsx','missed');const missed=f.commit();f.control.report=report;
     const deployed=await applyDeployment((await f.prepare()).file,f.options);
     assert.equal(f.containers.noticeos.Image,NEW,name);assert.equal(deployed.image,NEW,name);
-    assert.match(f.output(),/Ntasks was not told about this update: /,name);assert.match(f.output(),said,name);assert.match(f.output(),/Its tasks stay at Merged until a later update reports them\./,name);
+    assert.match(f.output(),said,name);assert.match(f.output(),why,name);
     assert.ok(!f.output().includes('PRIVATE-SENTINEL'),name);assert.equal(fs.existsSync(path.join(f.parent,'stack-deploy/lock')),false,name);
     f.write('apps/tower/src/App.tsx','next');const next=f.commit();f.control.builtImage='sha256:'+'c'.repeat(64);f.control.report=sent=>({code:0,stdout:JSON.stringify({told:true,commits:sent.commits.length,moved:1})});
     await applyDeployment((await f.prepare()).file,f.options);
     assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],name);assert.match(f.output(),/Told Ntasks that 2 merges went live; it marked 1 task Live\./,name);
+  }
+});
+test('the delivery checkpoint is saved before the app changes, and kept when Git cannot read the merges',async t=>{
+  const record=f=>JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/delivery.json'),'utf8')).commit;
+  for(const step of ['rev-list','merge-base']) {
+    const f=fixture(t);
+    if(step==='merge-base') {await applyDeployment((await f.prepare()).file,f.options);assert.equal(record(f),f.baselineCommit);}
+    f.write('apps/tower/src/App.tsx','missed');const missed=f.commit();
+    f.control.report=()=>{
+      assert.equal(record(f),f.baselineCommit,'saved before the report runs');
+      assert.ok(fs.existsSync(path.join(f.parent,'stack-deploy/lock')),'the report runs under the stack lock');
+      return {code:0,stdout:JSON.stringify({told:true,commits:1,moved:1})};
+    };
+    f.control.gitFails=args=>args[0]===step;
+    if(step==='merge-base') f.control.builtImage='sha256:'+'c'.repeat(64);
+    await applyDeployment((await f.prepare()).file,f.options);
+    assert.match(f.output(),step==='rev-list'?/Ntasks was not told about this update: this checkout cannot list the merges since /:/Ntasks was not told about this update: this checkout cannot read main's history back to /,step);
+    assert.equal(record(f),f.baselineCommit,step);assert.equal(f.control.reports.length,0,step);
+    f.control.gitFails=null;f.write('apps/tower/src/App.tsx','next');const next=f.commit();f.control.builtImage='sha256:'+'d'.repeat(64);
+    await applyDeployment((await f.prepare()).file,f.options);
+    assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],step);assert.equal(record(f),next,step);
   }
 });
 test('the CLI update exits 0 when Ntasks was not told',async t=>{

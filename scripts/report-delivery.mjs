@@ -7,7 +7,8 @@
 //
 // It reads `{ repository, stage, commits }` as JSON on stdin and writes one
 // JSON line: `{ told: true, commits, moved }`, or `{ told: false, reason }`
-// with Ntasks's own sentence as `detail` when it refused.
+// with Ntasks's own sentence as `detail` when it refused, and, when Ntasks
+// took some batches before that, `commitsTold` and the `moved` they made.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTaskService, TaskServiceToolRefused, TaskServiceUnavailable } from './task-service.mjs';
@@ -29,20 +30,23 @@ export function deliveryInput(value) {
   return { repository, stage, commits: [...new Set(commits)] };
 }
 
-/** Sends the signal in batches Ntasks takes; never throws. `moved` counts the tasks now at `stage`. */
+/** Sends the signal in batches Ntasks takes, stopping at the first it did not; never throws. `moved` counts the tasks now at `stage`. */
 export async function reportDelivery({ repository, stage, commits }, { service = createTaskService() } = {}) {
+  let moved = 0; let told = 0;
+  const stopped = (reason, more = {}) => ({ told: false, reason, ...more, ...(told ? { commitsTold: told, moved } : {}) });
   try {
-    if (!(await service.connected({ fresh: true }))) return { told: false, reason: 'not-connected' };
-    let moved = 0;
+    if (!(await service.connected({ fresh: true }))) return stopped('not-connected');
     for (let start = 0; start < commits.length; start += SIGNAL_COMMITS) {
-      const answer = await service.tool('report_delivery', { repository, stage, commits: commits.slice(start, start + SIGNAL_COMMITS) }, REPORTER);
-      if (!Array.isArray(answer?.moved)) return { told: false, reason: 'invalid-response' };
+      const batch = commits.slice(start, start + SIGNAL_COMMITS);
+      const answer = await service.tool('report_delivery', { repository, stage, commits: batch }, REPORTER);
+      if (!Array.isArray(answer?.moved)) return stopped('invalid-response');
       moved += answer.moved.filter(row => row?.stage === stage).length;
+      told += batch.length;
     }
     return { told: true, commits: commits.length, moved };
   } catch (error) {
-    if (error instanceof TaskServiceToolRefused) return { told: false, reason: 'refused', detail: error.message.slice(0, 300) };
-    return { told: false, reason: error instanceof TaskServiceUnavailable ? error.reason : 'network' };
+    if (error instanceof TaskServiceToolRefused) return stopped('refused', { detail: error.message.slice(0, 300) });
+    return stopped(error instanceof TaskServiceUnavailable ? error.reason : 'network');
   }
 }
 

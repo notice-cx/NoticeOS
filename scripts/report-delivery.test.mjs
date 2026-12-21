@@ -48,6 +48,13 @@ test('a refusal, an unanswered call or an unknown answer is not told, and stops 
   }
 });
 
+test('a batch Ntasks did not take after earlier ones did says how far it got', async () => {
+  let calls = 0;
+  const tasks = service({ answer: () => { if (++calls === 2) throw new TaskServiceUnavailable('network'); return { moved: [{ id: 'a', stage: 'live' }] }; } });
+  assert.deepEqual(await reportDelivery(signal(250), { service: tasks }), { told: false, reason: 'network', commitsTold: 100, moved: 1 });
+  assert.equal(tasks.calls.length, 2);
+});
+
 test('only a well-formed signal is read', () => {
   assert.deepEqual(deliveryInput({ repository: 'example/repo', stage: 'live', commits: ['abc1234', 'abc1234'] }),
     { repository: 'example/repo', stage: 'live', commits: ['abc1234'] });
