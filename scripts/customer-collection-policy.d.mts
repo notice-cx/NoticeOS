@@ -13,10 +13,12 @@ export interface CustomerSiteCheck {
     asset: string;
     origins: string[];
 }
-/** One webhook a workspace's revenue notices and alerts may be sent to. */
+/** One webhook a workspace's revenue notices and alerts may be sent to.
+ * `origin` names a service with Discord's webhook addresses in place of discord.com. */
 export interface CustomerRevenueNotices {
     workspaceId: string;
     webhookId: string;
+    origin?: string;
 }
 /** The web addresses a workspace's calendar feeds may be read from. */
 export interface CustomerCalendars {
@@ -66,8 +68,12 @@ export declare function selectedCustomerSite(policy: CustomerCollectionPolicy | 
 /** The reference reads distinguish a site's outage from a collector without internet access. */
 export declare const HEALTH_BEACONS: readonly ["https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204"];
 export declare function siteCheckAddress(url: URL, origins: readonly string[]): boolean;
-/** The public part of a Discord or Slack webhook address, which host settings can name without its secret. */
-export declare function messageWebhookId(url: URL): string | null;
+/** The public part of a Discord or Slack webhook address, which host settings
+ * can name without its secret. With `origin`, it reads only a Discord-style
+ * address at exactly that origin. */
+export declare function messageWebhookId(url: URL, origin?: string): string | null;
+/** Whether `url` is one of these webhooks, at the address its entry names. */
+export declare function approvedNotice(notices: readonly CustomerRevenueNotices[], url: URL): boolean;
 /** The webhooks this workspace's saved notification routes may use. */
 export declare function approvedWebhook(policy: CustomerCollectionPolicy | undefined, workspaceId: string): ((address: string) => boolean) | null;
 /** The model address this workspace's briefing may call, or null. */

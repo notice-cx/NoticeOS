@@ -1,6 +1,6 @@
 import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
-import { messageWebhookId, siteCheckAddress } from './customer-collection-policy.mjs';
+import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 
 function googleDailyQuery(url, method, extendedArchives) {
@@ -91,7 +91,6 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
   const pullUrls = new Set(sitePulls.flatMap(site => site.urls));
   const siteOrigins = siteChecks.flatMap(site => site.origins);
   const calendarOrigins = new Set(calendars.flatMap(entry => entry.origins));
-  const webhooks = new Set(revenueNotices.map(notice => notice.webhookId));
   return async request => {
     const url = new URL(request.url);
     if (url.username || url.password || url.hash) return new Response(null, { status: 403 });
@@ -110,7 +109,7 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
       && !request.headers.has('authorization') && !request.headers.has('cookie');
     const calendar = request.method === 'GET' && calendarOrigins.has(url.origin)
       && !request.headers.has('authorization') && !request.headers.has('cookie');
-    const discord = request.method === 'POST' && webhooks.has(messageWebhookId(url));
+    const discord = request.method === 'POST' && approvedNotice(revenueNotices, url);
     if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || connectionAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed || modelAllowed)) return new Response(null, { status: 403 });
     const timeout = AbortSignal.timeout(modelAllowed && request.method === 'POST' ? MODEL_GENERATION_TIMEOUT_MS : 10000);
     const bounded = AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(request.signal ? [request.signal] : [])]);
