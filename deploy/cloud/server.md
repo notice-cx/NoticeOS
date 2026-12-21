@@ -1,0 +1,184 @@
+# Run the Cloud server
+
+This page covers one Linux server that runs the full app with sign-in on, behind
+a Cloudflare Tunnel: what it runs, where its backups go, how to restore it onto
+another machine, and how to update and roll it back.
+[Move an installation to the Cloud server](owner-move.md) sets it up from an
+existing installation.
+
+**On a real server, every step needs the owner's approval first, including the
+read-only ones.**
+
+## What runs on it
+
+- One packaged installation in `~/noticeos`, made by `setup`
+  ([step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server)):
+  Postgres, the backup worker and the app. The app listens on
+  `127.0.0.1:15173` only.
+- Sign-in, from `state/installation/customer-runtime.json` and the
+  `customer-runtime.enabled` file beside it
+  ([Customer mode](../compose/README.md#customer-mode-on-the-existing-app-service)).
+- The demo, as a second workspace in the same database, at `/demo`
+  ([step 9 of the move](owner-move.md#9-add-the-demo)). It has no scheduled jobs.
+- The Cloudflare Tunnel connector, on the same machine. Its route for the
+  public hostname is `http://127.0.0.1:15173` and keeps the original Host
+  header. The owner of the Cloudflare account sets the route.
+- The daily image cleanup from [Remove old images every day](README.md#remove-old-images-every-day).
+
+The server needs Linux on amd64 or arm64, Docker Engine with Compose, and one
+account that can use Docker. Size its disk and memory with
+[What the server needs](owner-move.md#what-the-server-needs).
+
+## Backups
+
+The backup worker takes a complete set every night at 04:00 UTC into
+`~/noticeos/state/.local/backups/<date>/`. With the `host-backup.json` from
+step 3 of the move it keeps two daily sets and one weekly. A set taken with
+sign-in on holds:
+
+- `noticeos-database.dump`: both workspaces, the sign-in accounts and the job
+  history.
+- `report-files.tar.gz`: the stored provider reports.
+- `ntasks-tasks.json`: the rows of the connected Ntasks.
+- `recovery/`: the key that opens the saved connections (`bootstrap.json`), the
+  sign-in settings (`customer-runtime.json`) and the SMTP relay file
+  (`identity-mail/`).
+
+To keep a copy off the server, give `setup` an `--offsite <folder>` that a sync
+client or a mounted network share carries off the machine, and set
+`offsiteBackupDir` in `host-backup.json` to it
+([Offsite copy](../../config/host-backup.README.md#offsite-copy)). The offsite
+copy leaves out `recovery/`. Keep the newest `recovery/` folder in a password
+manager or another private place, and copy it again after a change to the
+sign-in settings, the relay or the saved connections. Without its key the
+saved connections cannot be opened.
+
+**Check** each day that `~/noticeos/noticeos status` shows every service healthy
+and that the newest set's `backup.json` has `"complete": true`.
+
+## Restore onto another machine
+
+These steps load a set taken with sign-in on into a new, empty installation and
+turn sign-in on again. People keep their accounts, and the demo stays at
+`/demo`.
+
+1. On the new machine, install the empty app with the same version and the same
+   public address, as in [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server).
+2. Copy the dated folder with its `recovery` folder to `~/incoming/<date>` over
+   a private connection, then load it:
+
+   ```sh
+   chmod -R go= ~/incoming
+   sh restore.sh load ~/noticeos ~/incoming/<date>
+   ```
+
+   When the old machine still runs, stop its app straight after the backup and
+   compare the tables as in steps 5 and 6 of the move. Four tables differ:
+   `job_runs`, `hosted_job_attempts`, `hosted_job_occurrences` and
+   `workspace_counters`. The backup records its own finish after it copied the
+   database, so on the copy that backup stays listed as running.
+3. Define `MOVE`, `notice_tool` and `roles` as in
+   [step 7 of the move](owner-move.md#7-set-up-the-owner), then make new
+   database logins for sign-in. Logins belong to the Postgres server, so a
+   backup does not carry them.
+
+   ```sh
+   roles prepare && roles apply && roles status
+   ```
+
+4. Write the sign-in settings from the backup with the new logins, and the
+   relay file beside them:
+
+   ```sh
+   rm -rf "$MOVE/recovery" && cp -R ~/incoming/<date>/recovery "$MOVE/recovery"
+   notice_tool - "$MOVE/recovery" "$MOVE/roles/credentials.json" "$HOME/noticeos/state/installation" <<'JS'
+   const fs = require('node:fs'); const [, , recovery, credentials, target] = process.argv;
+   const saved = JSON.parse(fs.readFileSync(`${recovery}/customer-runtime.json`, 'utf8'));
+   const logins = JSON.parse(fs.readFileSync(credentials, 'utf8'));
+   fs.writeFileSync(`${target}/customer-runtime.json`, JSON.stringify({ ...saved,
+     database: { identity: logins.noticeos_identity.internal, grant: logins.noticeos_service_grant.internal } }, null, 2), { mode: 0o600, flag: 'wx' });
+   if (saved.mailDelivery) {
+     fs.copyFileSync(`${recovery}/identity-mail/${saved.mailDelivery}`, `${target}/${saved.mailDelivery}`);
+     fs.chmodSync(`${target}/${saved.mailDelivery}`, 0o600);
+   }
+   fs.writeFileSync(`${target}/customer-runtime.enabled`, 'noticeos-compose-customer/1\n', { mode: 0o600, flag: 'wx' });
+   JS
+   ```
+
+   The settings keep their sign-in secret, workspaces, demo and approved
+   collection. When the public address changes, edit `towerOrigin` in
+   `customer-runtime.json` and `TOWER_ALLOWED_HOSTS` in `installation.env`
+   before the next step.
+
+5. Start it and check it:
+
+   ```sh
+   HOST=cloud.example.com
+   ~/noticeos/noticeos start
+   ~/noticeos/noticeos customer-check
+   ~/noticeos/noticeos backup
+   for page in / /sign-in /demo; do
+     curl -sS -o /dev/null -w "$page %{http_code}\n" -H "Host: $HOST" -H 'X-Forwarded-Proto: https' "http://127.0.0.1:15173$page"
+   done
+   ```
+
+   **Check** that the app is healthy, the check passes, the backup is complete
+   and all three pages print `200`.
+
+6. The owner points the tunnel's route at the new machine. Then sign in at the
+   public address, and check that a private window sees the demo and is sent to
+   **Sign in** at a workspace link.
+
+**Undo** with [Try again](owner-move.md#try-again). Keep the old machine stopped
+while the new one runs: two copies of one database would both collect and send
+messages.
+
+## Update
+
+1. Check that every service is healthy and see whether a new version is
+   published:
+
+   ```sh
+   ~/noticeos/noticeos status
+   ```
+
+2. Take a backup, and keep it until the update is checked:
+
+   ```sh
+   ~/noticeos/noticeos backup
+   ```
+
+3. Read the plan, then type `update` to apply it:
+
+   ```sh
+   ~/noticeos/noticeos update
+   ```
+
+   If it stops at database changes, apply them, then run `update` again
+   ([Apply database changes first](../../docs/start/install-with-docker.md#apply-database-changes-first)):
+
+   ```sh
+   ~/noticeos/noticeos migrate             # lists what is pending, read-only
+   ~/noticeos/noticeos migrate --apply
+   ~/noticeos/noticeos update
+   ```
+
+4. **Check** that `status` shows every service healthy and
+   `database: has every migration this code carries`, that
+   `~/noticeos/noticeos customer-check` passes, and that the three pages in step
+   5 of the restore print `200`. Then sign in at the public address.
+
+The app is unavailable while it restarts. Update keeps the Postgres rule that
+lets the sign-in logins connect.
+
+## Roll back
+
+```sh
+~/noticeos/noticeos rollback
+```
+
+It returns to the version before the last update, after you type `rollback`,
+and is checked like an update. It refuses when the database changed since that
+version. Going back then means loading the backup from step 2 of the update into
+a new, empty installation of the older version, as in
+[Restore onto another machine](#restore-onto-another-machine).

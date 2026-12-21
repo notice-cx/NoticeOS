@@ -70,6 +70,11 @@ each step's check, where to stop and how to go back. `inventory.sh` measures
 both machines without changing them, and `restore.sh` loads a backup into a new
 installation.
 
+## Run the full app here
+
+[Run the Cloud server](server.md) covers the full app once sign-in is on: its
+backups, restoring it onto another machine, and updating and rolling it back.
+
 ## Add the demo to an existing owner installation
 
 Use only after the owner has approved the target and the change. The database

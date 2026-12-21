@@ -78,15 +78,22 @@ code change before the move.
 
 ## 2. Put both machines on one version
 
-The backup loads only into an app with the same database version. Use a version
-that includes `restore.sh`. Update the original in the usual way
-([Update and roll back](../../docs/start/install-with-docker.md#update-and-roll-back)),
-then read its commit from `App version` in the inventory.
+The backup loads only into an app with the same database version, and the
+server's new installation gets the newest database version of its image. So
+update the original, including its database changes, to the commit the server
+will run. Use a version that includes `restore.sh`. Update in the usual way
+([Update and roll back](../../docs/start/install-with-docker.md#update-and-roll-back)).
+When `update` stops at database changes, take a backup, run `migrate --apply`,
+then `update` again. Read the commit from `App version` in the inventory.
 
-**Check** that `~/noticeos/noticeos status` shows every service healthy, then
-take a backup with `~/noticeos/noticeos backup`.
+**Check** that `~/noticeos/noticeos status` shows every service healthy and
+`database: has every migration this code carries`, then take a backup with
+`~/noticeos/noticeos backup`.
 
-**Undo** with `~/noticeos/noticeos rollback`.
+**Undo** with `~/noticeos/noticeos rollback`. After `migrate --apply`, rollback
+refuses, because the older code would run on the newer database. Stay on the
+new version, or load the backup taken before the migration into a new
+installation of the older version.
 
 ## 3. Install the empty app on the server
 
@@ -355,7 +362,7 @@ preview is not touched. Define `MOVE`, `notice_tool` and `roles` as in step 7.
 
 ```sh
 ~/noticeos/noticeos stop
-rm -f ~/noticeos/state/installation/customer-runtime.enabled ~/noticeos/state/installation/customer-runtime.json
+rm -f ~/noticeos/state/installation/customer-runtime.enabled ~/noticeos/state/installation/customer-runtime.json ~/noticeos/state/installation/customer-mail.json
 rm -rf ~/noticeos/state/.local/compose-customer
 docker start noticeos-postgres-1
 roles rollback
