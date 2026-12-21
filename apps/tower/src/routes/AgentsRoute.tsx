@@ -1,4 +1,4 @@
-import { agentOutcome, agentReport } from "./agents/agent-report";
+import { agentOutcome, agentReport, sameDayNote, sameDayOf } from "./agents/agent-report";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -60,6 +60,13 @@ function AgentsBoard({ work, broken, complete, failed }: {
   const sample = useVerifiedDemoMode();
   const change = !sample && complete && outcome.before !== null ? outcome.count - outcome.before : null;
   const weekly = !sample && work.velocity.weeks.some(week => week.total > 0);
+  // Most tasks created and closed the same day are work an agent filed as it
+  // started it, so the weeks say how many of their closes these are.
+  const sameDay = sameDayNote(work.velocity.weeks);
+  const weeks = work.velocity.weeks.map(week => {
+    const count = sameDayOf(week);
+    return count === null ? week : { ...week, note: `${formatInt(count)} created and closed the same day` };
+  });
   return (
     <>
       <StatusBanner open={broken.length > 0} severity="warn" subject="agents:projects"
@@ -88,8 +95,9 @@ function AgentsBoard({ work, broken, complete, failed }: {
           <header className="flex flex-wrap items-baseline gap-3">
             <h2 className={cn("m-0", eyebrowClass)}>Tasks closed each week</h2>
             <span className="text-xs text-muted-foreground">{broken.length > 0 ? "last 8 weeks · some projects are missing" : "last 8 weeks"}</span>
+            {sameDay && <span data-agents-same-day="" className="text-xs text-muted-foreground">{sameDay}</span>}
           </header>
-          <StackedWeeks weeks={work.velocity.weeks} keys={work.velocity.keys} names={work.velocity.names} unit="tasks"
+          <StackedWeeks weeks={weeks} keys={work.velocity.keys} names={work.velocity.names} unit="tasks"
             ariaLabel="Tasks closed a week, by model" className="min-h-44" />
         </section>
       )}

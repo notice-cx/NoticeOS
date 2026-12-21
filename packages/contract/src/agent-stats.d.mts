@@ -36,6 +36,9 @@ export interface VelocityWeek {
     current: boolean;
     counts: Record<string, number>;
     total: number;
+    /** Of `counts`, by the same keys, the closes of tasks created the same day
+     * in UTC. Absent where the task source does not count them. */
+    sameDay?: Record<string, number>;
 }
 export interface AgentStats {
     /** In name order, Other last. */

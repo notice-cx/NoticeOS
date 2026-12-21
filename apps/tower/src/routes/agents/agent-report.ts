@@ -1,4 +1,4 @@
-import { formatHours, type AgentStats } from '@noticeos/contract/agent-stats';
+import { formatHours, type AgentStats, type VelocityWeek } from '@noticeos/contract/agent-stats';
 import type { AnswerFigure } from '@/components/surface/PageAnswer';
 import { formatInt } from '@/lib/format';
 
@@ -15,6 +15,22 @@ export function agentOutcome(work: AgentStats): { count: number; before: number 
   return shipped === null
     ? { count: work.week, before: work.lastWeek, noun: ['task closed', 'tasks closed'] }
     : { count: shipped, before: work.shippedLastWeek ?? null, noun: ['change shipped', 'changes shipped'] };
+}
+
+/** A week's closes of tasks created the same day, or null where the task
+ * source does not count them. An Ntasks older than this count sends none. */
+export function sameDayOf(week: VelocityWeek): number | null {
+  return week.sameDay ? Object.values(week.sameDay).reduce((sum, count) => sum + count, 0) : null;
+}
+
+/** The weeks' closes of tasks created and closed the same day, in words, or
+ * null where none was counted. */
+export function sameDayNote(weeks: readonly VelocityWeek[]): string | null {
+  const counted = weeks.filter((week) => sameDayOf(week) !== null);
+  const total = counted.reduce((sum, week) => sum + week.total, 0);
+  if (total === 0) return null;
+  const sameDay = counted.reduce((sum, week) => sum + sameDayOf(week)!, 0);
+  return `${formatInt(sameDay)} of ${formatInt(total)} created and closed the same day`;
 }
 
 export function agentReport(work: AgentStats): { answer: string; figures: AnswerFigure[] } {
