@@ -166,6 +166,16 @@ test('JSON tolerates bounded empty chunks and refuses streams that make no progr
   }
 });
 
+test('Erase history is an asset write that names its own asset and reaches no ingest receiver', async () => {
+  const path = '/api/assets/example.com/erase';
+  assert.equal((await towerOperation(request(path, 'POST', { confirm: 'example.com' }))).action, 'assets.write');
+  await assert.rejects(ingestOperation('writeAssetColumn', request(path, 'POST', { confirm: 'example.com' })), OperationRefused);
+  for (const original of [request(path, 'POST', {}), request(path, 'POST', { confirm: 'other.example' }),
+    request(path, 'POST', { confirm: 'example.com', asset: 'other.example' }), request(path, 'DELETE', { confirm: 'example.com' }),
+    request(path + '?confirm=example.com', 'POST', { confirm: 'example.com' }),
+  ]) await assert.rejects(towerOperation(original), OperationRefused);
+});
+
 test('mutations and execution use fixed receiver-specific catalog edges', async () => {
   for (const [path, method, receiver, action] of [
     ['/api/assets', 'POST', 'createAsset', 'assets.write'],

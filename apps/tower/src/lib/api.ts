@@ -1009,6 +1009,23 @@ async function patchAssetColumnRequest(fetch: ApiTransport,
   }
 }
 
+/**
+ * Erase history: delete everything a removed asset recorded. The body names
+ * the asset again, so a request that does not repeat it erases nothing.
+ * Returns how many stored rows went.
+ */
+async function eraseAssetHistoryRequest(fetch: ApiTransport, id: string): Promise<{ deleted: number }> {
+  const path = `/api/assets/${encodeURIComponent(id)}/erase`;
+  const res = await fetch(path, { method: "POST", headers: JSON_WRITE_HEADERS, body: JSON.stringify({ confirm: id }) });
+  if (!res.ok) throw await refusal(res, "Couldn’t erase the product’s history.");
+  const body = await responseJson(res, "Erase history");
+  const deleted = isRecord(body) && body.ok === true ? body.deleted : undefined;
+  if (typeof deleted !== "number" || !Number.isSafeInteger(deleted) || deleted < 0) {
+    throw new ApiError("Couldn’t confirm the erase. Refresh the page before trying again.", res.status);
+  }
+  return { deleted };
+}
+
 async function moveAssetRequest(fetch: ApiTransport, asset: string, to: string, expectRevision?: string) {
   const { decodeAssetOrder } = await import('./critical-response');
   const path = `/api/assets/${encodeURIComponent(asset)}/order`;
@@ -1829,6 +1846,7 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     saveConfig: bind(saveConfigRequest),
     createAssetConfig: bind(createAssetConfigRequest),
     patchAssetColumn: bind(patchAssetColumnRequest),
+    eraseAssetHistory: bind(eraseAssetHistoryRequest),
     moveAsset: bind(moveAssetRequest),
     renameAsset: bind(renameAssetRequest),
     createAsset: bind(createAssetRequest),
@@ -1926,6 +1944,7 @@ export const {
   saveConfig,
   createAssetConfig,
   patchAssetColumn,
+  eraseAssetHistory,
   moveAsset,
   renameAsset,
   createAsset,

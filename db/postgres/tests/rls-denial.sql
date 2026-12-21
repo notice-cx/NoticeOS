@@ -40,15 +40,22 @@ BEGIN
      AND NOT (p.tablename = 'workspaces' AND p.policyname = 'owner_lists_workspaces' AND p.cmd = 'SELECT'
               AND p.permissive = 'PERMISSIVE' AND p.roles = ARRAY['noticeos_owner']::name[]);
   ASSERT n = 0, 'the only other policy is the owner''s read-only list of workspaces';
-  -- One function runs with its owner's rights: only_workspace, with its search
-  -- path pinned, which the application may call and PUBLIC may not.
+  -- Two functions run with their owner's rights, each with its search path
+  -- pinned, which the application may call and PUBLIC may not: only_workspace
+  -- and erase_removed_asset (Erase history). The check that lets the history
+  -- guards delete an erased asset's rows does not run with them.
   SELECT count(*) INTO n FROM pg_proc f JOIN pg_namespace ns ON ns.oid = f.pronamespace
    WHERE ns.nspname IN ('noticeos', 'noticeos_ref') AND f.prosecdef
-     AND NOT (f.proname = 'only_workspace' AND f.proconfig = ARRAY['search_path=pg_catalog, pg_temp']);
-  ASSERT n = 0, 'only noticeos.only_workspace() runs with its owner''s rights, and its search path is pinned';
+     AND NOT (f.proname IN ('only_workspace', 'erase_removed_asset')
+              AND f.proconfig = ARRAY['search_path=pg_catalog, pg_temp']);
+  ASSERT n = 0, 'only noticeos.only_workspace() and noticeos.erase_removed_asset() run with their owner''s rights, with their search paths pinned';
   ASSERT has_function_privilege('noticeos_app', 'noticeos.only_workspace()', 'EXECUTE')
      AND NOT has_function_privilege('noticeos_maint', 'noticeos.only_workspace()', 'EXECUTE'),
     'the application may ask for the only workspace, and no one else is granted it';
+  ASSERT has_function_privilege('noticeos_app', 'noticeos.erase_removed_asset(text)', 'EXECUTE')
+     AND NOT has_function_privilege('noticeos_maint', 'noticeos.erase_removed_asset(text)', 'EXECUTE')
+     AND NOT has_function_privilege('public', 'noticeos.erase_removed_asset(text)', 'EXECUTE'),
+    'the application may erase a removed asset, and no one else is granted it';
   SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
    WHERE ns.nspname = 'noticeos' AND c.relkind = 'v'
      AND NOT coalesce('security_invoker=true' = ANY (c.reloptions), false);

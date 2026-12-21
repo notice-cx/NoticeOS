@@ -42,6 +42,13 @@ function subject(event, input) {
             const row = fields(input, ['to', 'changedCount']);
             return { to: text(row.to, 128), changedCount: count(row.changedCount) };
         }
+        case 'asset.erase': {
+            // A second erase finds nothing left, and records that it deleted none.
+            const row = fields(input, ['deletedCount']);
+            if (typeof row.deletedCount !== 'number' || !Number.isSafeInteger(row.deletedCount) || row.deletedCount < 0)
+                refused();
+            return { deletedCount: row.deletedCount };
+        }
         case 'decision.set':
         case 'decision.clear': {
             const row = fields(input, event === 'decision.set' ? ['kind', 'key', 'status'] : ['kind', 'key']);

@@ -4,6 +4,7 @@ import { assetMutationRequest } from '../../../scripts/workspace-operations.mjs'
 import { withWorkspaceEntry } from '../../../scripts/workspace-entry.mjs';
 import { handleCreateAssetRequest, type AssetLifecycleWriter } from './asset-lifecycle-route';
 import { handleAssetColumnRequest, type AssetColumnWriter } from './asset-column-route';
+import { handleAssetEraseRequest } from './asset-erase-route';
 import { handleAssetOrderRequest, type AssetOrderWriter } from './asset-order-route';
 import { handleAnnotationRequest, type AnnotationWriter } from './annotation-route';
 import { handleDecisionsRequest } from './decision-route';
@@ -63,6 +64,8 @@ export async function handleHostedAssetMutation(request: Request,
           principalId: context.principalId, sessionId: context.sessionId });
         response = await call.withStore(ctx, store => selected.kind === 'goal'
           ? writeWorkspaceGoal(message, store, selected.asset, context.principalId)
+          : selected.kind === 'erase'
+          ? handleAssetEraseRequest(message, url, store, selected.asset, actor)
           : selected.kind === 'decision'
           ? handleDecisionsRequest(message, url, store, selected.asset, new Date().toISOString(), actor)
           : handleFlagRequest(message, url, store, selected.number, new Date().toISOString(), actor));

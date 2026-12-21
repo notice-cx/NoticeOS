@@ -36,7 +36,7 @@ test('safe-looking GETs, runner events, unknown APIs and malformed targets refus
 });
 test('every mutation method refuses even when a GET at that path is allowed', () => {
   const paths = ['/api/config', '/api/assets', '/api/assets/example.com', '/api/assets/example.com/decisions',
-    '/api/assets/example.com/annotations', '/api/assets/example.com/watch-windows', '/api/flags/1', '/api/tasks',
+    '/api/assets/example.com/annotations', '/api/assets/example.com/watch-windows', '/api/assets/example.com/erase', '/api/flags/1', '/api/tasks',
     '/api/tasks/projects', '/api/tasks/ex-example', '/api/tasks/ex-example/close', '/api/gates/ex-gate/resolve',
     '/api/integrations/clarity/credential', '/api/integrations/clarity/expiry', '/api/integrations/clarity/connect',
     '/api/integrations/clarity/site-token', '/api/integrations/clarity/collect', '/api/integrations/mediavine/sync',

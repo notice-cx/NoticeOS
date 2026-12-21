@@ -61,6 +61,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   read("GET /api/assets/:asset?cover", { query: `?cover=${DIGEST}` }),
   served("operator", "PATCH /api/assets/:asset", { body: { column: "status", value: "live", expect: "baselining" } }),
   served("operator", "PATCH /api/assets/:asset/order", { body: { to: 1 } }),
+  served("operator", "POST /api/assets/:asset/erase", { body: { confirm: "example.com" } }),
   served("operator", "POST /api/assets/:asset/icons", { body: {} }),
   served("operator", "POST /api/assets/:asset/decisions", { body: { kind: "query", key: "example", status: "ignored" } }),
   served("operator", "DELETE /api/assets/:asset/decisions", { body: { kind: "query", key: "example" } }),

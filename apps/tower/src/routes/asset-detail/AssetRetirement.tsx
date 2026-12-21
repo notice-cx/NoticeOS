@@ -13,6 +13,7 @@ import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { useAssetRemoval } from "@/hooks/useAssetRemoval";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
 import { formatUsd } from "@/lib/format";
+import { ErasePanel } from "@/routes/asset-detail/EraseHistory";
 import { RemovalLeftoverList, SavedKeysTick, useForgetSavedKeys, useSavedKeys } from "@/routes/asset-detail/RemoveLeftovers";
 import type { RemovalLeftover } from "@shared/asset-removal";
 
@@ -20,9 +21,10 @@ import type { RemovalLeftover } from "@shared/asset-removal";
 // The end of the Settings tab. Archive stops an asset and keeps its settings,
 // so Restore resumes it as it was. Remove archives it and clears its settings,
 // which takes it off every list; what it recorded stays in the store, and
-// adding its domain again opens it at Restore. No row is ever deleted. What
-// Remove leaves as it is, and the saved keys it can delete, are named on its
-// confirmation (`RemoveLeftovers`).
+// adding its domain again opens it at Restore. What Remove leaves as it is,
+// and the saved keys it can delete, are named on its confirmation
+// (`RemoveLeftovers`). Only a removed asset offers Erase history, which
+// deletes what it recorded and keeps its row, so Restore still finds it.
 
 /** What stops when an asset is archived, one glyph row each, so the operator
  * reads the consequences before the button rather than a sentence after it.
@@ -304,6 +306,7 @@ export function ArchiveCard({
         </div>
       </Panel>
       {removePanel}
+      {removed ? <ErasePanel asset={asset} /> : null}
       </>
     );
   }

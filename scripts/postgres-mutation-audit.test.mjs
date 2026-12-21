@@ -240,6 +240,21 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
       assert.deepEqual(JSON.parse(after.at(-1).subject), { flagNumber: 2, changedCount: 1 });
       assert.equal((await nativeStore.inWorkspace(a, tx => tx.query('SELECT resolved_at IS NOT NULL AS resolved FROM noticeos.flags WHERE flag_number=2')))[0].resolved, true);
     });
+    await t.test('Erase history deletes a removed asset\'s rows for an operator and records the person', async () => {
+      const person = people[0];
+      await admin.query("INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status) VALUES($1,'gone.test','Gone','retired')", [a]);
+      await admin.query("INSERT INTO noticeos.annotations(workspace_id,asset_id,at,kind,note) VALUES($1,'gone.test',now(),'deploy','Generated private note')", [a]);
+      await admin.query(`INSERT INTO noticeos.config_documents(workspace_id,document_key,body,version,updated_at,updated_by)
+        VALUES($1,'integrations','{"assets":{},"catalog":[]}',1,now(),'fixture')`, [a]);
+      assert.deepEqual(await send(person, 'erase', { asset: 'target.test' }), { status: 409,
+        value: { error: 'asset_not_removed', detail: 'Remove the product before erasing its history.' } });
+      assert.deepEqual(await send(person, 'erase', { asset: 'gone.test' }), { status: 200, value: { ok: true, asset: 'gone.test', deleted: 1 } });
+      const erased = (await auditRows(a)).filter(row => row.event === 'asset.erase');
+      assert.deepEqual(erased.map(row => [row.actor_person_id, row.asset_id, JSON.parse(row.subject)]),
+        [[person.person, 'gone.test', { deletedCount: 1 }]]);
+      assert.equal((await admin.query("SELECT count(*)::int AS n FROM noticeos.annotations WHERE asset_id='gone.test'")).rows[0].n, 0);
+      assert.equal((await admin.query("SELECT count(*)::int AS n FROM noticeos.assets WHERE asset_id='gone.test'")).rows[0].n, 1);
+    });
     await t.test('foreign/current-role/late-revocation refusal prevents both audit and effect', async () => {
       const person = people[0], before = await auditRows(a);
       const input = { asset: 'example.test', column: 'display_name', value: 'Must not land' };
@@ -251,6 +266,7 @@ test('asset and finding audit is atomic, immutable and current-person scoped in 
       await enginePool.query("UPDATE noticeos_identity.auth_member SET role='viewer' WHERE user_id=$1", [person.person]);
       assert.equal((await send(person, 'column', input)).status, 403);
       assert.equal((await send(person, 'watch', late)).status, 403);
+      assert.equal((await send(person, 'erase', { asset: 'gone.test' })).status, 403, 'a view-only member cannot erase');
       await enginePool.query("UPDATE noticeos_identity.auth_member SET role='operator' WHERE user_id=$1", [person.person]);
       beforeEffect = () => enginePool.query('DELETE FROM noticeos_identity.auth_member WHERE user_id=$1', [person.person]);
       assert.equal((await send(person, 'column', input)).status, 403); beforeEffect = undefined;

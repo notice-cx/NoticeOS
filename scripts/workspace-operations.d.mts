@@ -45,6 +45,9 @@ export type AssetMutationRoute = {
     readonly kind: 'order';
     readonly asset: string;
 } | {
+    readonly kind: 'erase';
+    readonly asset: string;
+} | {
     readonly kind: 'decision';
     readonly asset: string;
 } | {
