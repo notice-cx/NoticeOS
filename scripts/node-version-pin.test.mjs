@@ -68,6 +68,7 @@ function pinProblems(keys) {
     ...(inputs.get('node-version-file')?.value === '.node-version' ? [] : ['no with: node-version-file: .node-version']),
     ...(inputs.has('node-version') ? ['names its own node-version'] : []),
     ...unparsed.map(line => `unreadable input: ${line}`),
+    ...[...inputs].filter(([, input]) => input.lines.length).map(([key]) => `unreadable input: ${key} continues on another line`),
   ];
 }
 
@@ -91,17 +92,22 @@ test('setup-node inputs are read from the step\'s with block, however its keys a
     '        with:',
     '          node-version-file: .node-version',
     '          "node\\u002dversion": 24.21.0',
+    '      - uses: actions/setup-node@v7',
+    '        with:',
+    '          node-version-file: .node-version',
+    '            other',
     '      - run: node --version',
     '        env:',
     '          node-version: 1.0.0',
   ].join('\n'));
-  assert.equal(named, 5);
+  assert.equal(named, 6);
   assert.deepEqual(steps.map(pinProblems), [
     [],
     ['no with: node-version-file: .node-version', 'names its own node-version'],
     [],
     ['no with: node-version-file: .node-version'],
     ['unreadable input: "node\\u002dversion": 24.21.0'],
+    ['unreadable input: node-version-file continues on another line'],
   ]);
 });
 
