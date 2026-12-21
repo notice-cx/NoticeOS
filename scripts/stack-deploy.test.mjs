@@ -218,24 +218,56 @@ test('a checkout with part of main\'s history reports nothing and keeps the chec
 });
 test('the delivery checkpoint is saved before the app changes, and kept when Git cannot read the merges',async t=>{
   const record=f=>JSON.parse(fs.readFileSync(path.join(f.parent,'stack-deploy/delivery.json'),'utf8')).commit;
-  for(const step of ['rev-list','merge-base']) {
+  for(const start of ['first report','saved checkpoint']) {
     const f=fixture(t);
-    if(step==='merge-base') {await applyDeployment((await f.prepare()).file,f.options);assert.equal(record(f),f.baselineCommit);}
+    if(start==='saved checkpoint') {await applyDeployment((await f.prepare()).file,f.options);assert.equal(record(f),f.baselineCommit);}
     f.write('apps/tower/src/App.tsx','missed');const missed=f.commit();
     f.control.report=()=>{
       assert.equal(record(f),f.baselineCommit,'saved before the report runs');
       assert.ok(fs.existsSync(path.join(f.parent,'stack-deploy/lock')),'the report runs under the stack lock');
       return {code:0,stdout:JSON.stringify({told:true,commits:1,moved:1})};
     };
-    f.control.gitFails=args=>args[0]===step;
-    if(step==='merge-base') f.control.builtImage='sha256:'+'c'.repeat(64);
+    f.control.gitFails=args=>args[0]==='rev-list';
+    if(start==='saved checkpoint') f.control.builtImage='sha256:'+'c'.repeat(64);
     await applyDeployment((await f.prepare()).file,f.options);
-    assert.match(f.output(),step==='rev-list'?/Ntasks was not told about this update: this checkout cannot list the merges since /:/Ntasks was not told about this update: this checkout cannot read main's history back to /,step);
-    assert.equal(record(f),f.baselineCommit,step);assert.equal(f.control.reports.length,0,step);
+    assert.match(f.output(),new RegExp(`Ntasks was not told about this update: this checkout cannot list the merges since ${f.baselineCommit.slice(0,12)}\\.`),start);
+    assert.equal(record(f),f.baselineCommit,start);assert.equal(f.control.reports.length,0,start);
     f.control.gitFails=null;f.write('apps/tower/src/App.tsx','next');const next=f.commit();f.control.builtImage='sha256:'+'d'.repeat(64);
     await applyDeployment((await f.prepare()).file,f.options);
-    assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],step);assert.equal(record(f),next,step);
+    assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],start);assert.equal(record(f),next,start);
   }
+});
+test('a checkpoint main\'s history no longer contains still bounds the merges reported',async t=>{
+  const file=f=>path.join(f.parent,'stack-deploy/delivery.json');
+  const f=fixture(t);await applyDeployment((await f.prepare()).file,f.options);
+  f.git('checkout','-q','-b','rewritten');f.write('apps/tower/src/App.tsx','rewritten');const rewritten=f.commit();f.git('checkout','-q','main');
+  fs.writeFileSync(file(f),JSON.stringify({...JSON.parse(fs.readFileSync(file(f),'utf8')),commit:rewritten}));
+  f.write('apps/tower/src/App.tsx','missed');const missed=f.commit();f.control.builtImage='sha256:'+'c'.repeat(64);
+  f.control.report=()=>({code:1,stdout:JSON.stringify({told:false,reason:'network'})});
+  await applyDeployment((await f.prepare()).file,f.options);
+  assert.deepEqual(f.control.reports.at(-1).commits,[missed]);assert.equal(JSON.parse(fs.readFileSync(file(f),'utf8')).commit,rewritten);
+  f.write('apps/tower/src/App.tsx','next');const next=f.commit();f.control.builtImage='sha256:'+'d'.repeat(64);
+  f.control.report=sent=>({code:0,stdout:JSON.stringify({told:true,commits:sent.commits.length,moved:sent.commits.length})});
+  await applyDeployment((await f.prepare()).file,f.options);
+  assert.deepEqual(f.control.reports.at(-1).commits,[next,missed],'the merges of the update whose report failed are sent again');
+  assert.equal(JSON.parse(fs.readFileSync(file(f),'utf8')).commit,next);
+});
+test('a delivery checkpoint that is there but cannot be read is never replaced',async t=>{
+  const file=f=>path.join(f.parent,'stack-deploy/delivery.json');
+  const before=fixture(t);before.write('apps/tower/src/App.tsx','next');before.commit();const plan=await before.prepare();
+  fs.mkdirSync(file(before));
+  await assert.rejects(applyDeployment(plan.file,before.options),/^Error: The delivery checkpoint \(stack-deploy\/delivery\.json\) cannot be read; nothing was changed\.$/);
+  assert.equal(before.writes().length,0);assert.equal(before.containers.noticeos.Image,OLD);assert.ok(fs.statSync(file(before)).isDirectory());
+  assert.equal(fs.existsSync(path.join(before.parent,'stack-deploy/lock')),false);
+  const after=fixture(t);after.write('apps/tower/src/App.tsx','next');after.commit();
+  const run=after.options.run;
+  const unreadable=(command,args,options)=>{
+    if(command==='git'&&args[1]==='--is-shallow-repository') {fs.rmSync(file(after));fs.mkdirSync(file(after));}
+    return run(command,args,options);
+  };
+  await applyDeployment((await after.prepare()).file,{...after.options,run:unreadable});
+  assert.equal(after.containers.noticeos.Image,NEW);assert.deepEqual(after.control.reports,[]);assert.ok(fs.statSync(file(after)).isDirectory());
+  assert.match(after.output(),/Ntasks was not told about this update: its delivery checkpoint \(stack-deploy\/delivery\.json\) cannot be read\./);
 });
 test('an update that cannot save the delivery checkpoint stops before it changes the app',async t=>{
   const f=fixture(t);f.write('apps/tower/src/App.tsx','next');f.commit();const plan=await f.prepare();

@@ -399,12 +399,17 @@ function untold(answer) {
   return typeof answer?.reason === 'string' && /^[a-z-]{1,40}$/u.test(answer.reason) ? `Ntasks did not answer (${answer.reason})` : 'the report job gave no answer';
 }
 
-/** The commit `delivery.json` says Ntasks was told every merge up to, or null. */
+/**
+ * The commit `delivery.json` says Ntasks was told every merge up to; null when
+ * there is no record or it is not one this stack wrote. Throws when the file is
+ * there but cannot be read, so an unread checkpoint is never replaced.
+ */
 function deliveryCheckpoint(record, plan) {
-  try {
-    const saved = readJson(regular(record).toString(), 'Delivery record');
-    return saved.schema === DELIVERY_SCHEMA && saved.selectorFile === plan.selectorFile && REVISION.test(saved.commit ?? '') ? saved.commit : null;
-  } catch { return null; }
+  let raw;
+  try { raw = regular(record).toString(); } catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
+  let saved = null;
+  try { saved = JSON.parse(raw); } catch { return null; }
+  return saved?.schema === DELIVERY_SCHEMA && saved.selectorFile === plan.selectorFile && REVISION.test(saved.commit ?? '') ? saved.commit : null;
 }
 const checkpointBytes = (plan, commit) => json({ schema: DELIVERY_SCHEMA, selectorFile: plan.selectorFile, commit, savedAt: new Date().toISOString() });
 /** Records that Ntasks was told every merge up to `commit`; a later update starts there. Never throws. */
@@ -436,14 +441,11 @@ async function reportInstalled(plan, appContainer, record, { run, env, out, pers
     // the checkpoint's ancestry, so its range is never taken as complete.
     const shallow = await run('git', ['rev-parse','--is-shallow-repository'], { cwd: plan.root, timeoutMs: 20_000 });
     if (shallow.code !== 0 || shallow.stdout.trim() !== 'false') return notTold('this checkout holds only part of main\'s history; `git fetch --unshallow` lets the next update report these merges');
-    let since = plan.previous.revision;
-    const saved = deliveryCheckpoint(record, plan);
-    if (saved) {
-      const ancestry = await run('git', ['merge-base','--is-ancestor',saved,plan.commit], { cwd: plan.root, timeoutMs: 20_000 });
-      // 1, in a full history, means main no longer holds the checkpoint; any other failure keeps it to retry.
-      if (ancestry.code === 0) since = saved;
-      else if (ancestry.code !== 1) return notTold(`this checkout cannot read main's history back to ${saved.slice(0,12)}`);
-    }
+    let saved;
+    try { saved = deliveryCheckpoint(record, plan); } catch { return notTold('its delivery checkpoint (stack-deploy/delivery.json) cannot be read'); }
+    // `saved..commit` lists what the new image holds and the checkpoint does
+    // not, even when main's history no longer contains the checkpoint.
+    const since = saved ?? plan.previous.revision;
     if (!REVISION.test(since ?? '')) return notTold('the image it replaced records no source revision');
     const listed = await run('git', ['rev-list',`${since}..${plan.commit}`], { cwd: plan.root, timeoutMs: 20_000 });
     const commits = listed.code === 0 ? listed.stdout.split('\n').filter(Boolean) : [];
@@ -539,9 +541,14 @@ export async function applyDeployment(file, { run = runCommand, env = process.en
     // The first update that reports saves the replaced image's revision as the
     // checkpoint before anything changes, so no later failure or stop loses the
     // merges after it. Like the journal, an update that cannot save it stops here.
-    if (!plan.rollback && deliveryCheckpoint(deliveryRecord, plan) === null && REVISION.test(plan.previous.revision ?? '')) {
-      try { persist(deliveryRecord, checkpointBytes(plan, plan.previous.revision)); }
-      catch { fail('The delivery checkpoint could not be saved beside the stack; nothing was changed.'); }
+    if (!plan.rollback) {
+      let saved;
+      try { saved = deliveryCheckpoint(deliveryRecord, plan); }
+      catch { fail('The delivery checkpoint (stack-deploy/delivery.json) cannot be read; nothing was changed.'); }
+      if (saved === null && REVISION.test(plan.previous.revision ?? '')) {
+        try { persist(deliveryRecord, checkpointBytes(plan, plan.previous.revision)); }
+        catch { fail('The delivery checkpoint could not be saved beside the stack; nothing was changed.'); }
+      }
     }
     journal({ phase:'applying',plan:file,previousImage:plan.previous.image,targetImage:plan.image });
     started = true;
