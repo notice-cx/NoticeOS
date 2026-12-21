@@ -1,12 +1,14 @@
 import { env } from 'cloudflare:test';
 import { openWorkspaceStore } from '@noticeos/postgres';
 import { expect, it } from 'vitest';
+import { ANALYSIS_WORKFLOWS_PATH } from '../../../scripts/analysis-workflow-request.mjs';
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../scripts/browser-request-policy.mjs';
 import { hostedTaskAuthorization, hostedTaskProof, hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
-import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
+import { createWorkspaceAdmission, type WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
 import { seedConfigDocuments } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { refreshHostedTaskSummary } from '../src/hosted-task-summary.js';
+import { handleAnalysisAssignment } from '../src/routes/analysis-assignment.js';
 import { handleHostedTaskService } from '../src/routes/hosted-task-service.js';
 import { asOwner } from './helpers.js';
 import type { HostedTaskSnapshotSource } from '../src/task-snapshots.js';
@@ -314,13 +316,24 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     // Owners and operators reach every project, as the standalone Tower did.
     expect((await request('owner', '/api/tasks/projects')).body.projects).toMatchObject([{ prefix: 'north' }, { prefix: 'per' }]);
     for (const path of ['/api/tasks?project=personal-id', '/api/tasks/per-one?project=personal-id', '/api/areas/personal-id/overview',
-      '/api/home', '/api/tasks/search?q=plan', '/api/tasks/agent-stats']) {
+      '/api/areas/personal-id/projects/per-one', '/api/home', '/api/tasks/search?q=plan', '/api/tasks/agent-stats']) {
       const before = sends.length;
       expect((await request('owner', path)).status, path).toBe(200);
       expect(sends.slice(before).at(-1), path).toBe(path);
     }
     expect((await request('owner', '/api/changes?after=0')).body.events).toHaveLength(3);
     expect((await request('owner', '/api/areas')).body.areas).toHaveLength(2);
+    // A bounded project named under another Area's address reaches Ntasks for nobody.
+    const beforeMismatch = sends.length;
+    for (const role of ['owner', 'viewer'] as const) {
+      expect((await request(role, '/api/areas/north-id/projects/per-one')).status, role).toBe(404);
+    }
+    expect(sends.slice(beforeMismatch).filter(path => path.startsWith('/api/areas/'))).toEqual([]);
+    // Assign analysis copies a run into the project, so even an owner is offered only the linked one.
+    const assigning = { principalKind: 'person', sessionId: SESSION, principalId: PERSON, workspaceId, role: 'owner',
+      action: 'analysis.assign', allowedActions: ['tasks.read', 'tasks.write', 'integrations.write'] } as unknown as WorkspaceContext;
+    const offered = await handleAnalysisAssignment(new Request(TOWER + ANALYSIS_WORKFLOWS_PATH + '/assignments'), workspace, assigning, fetchImpl);
+    expect(await offered.json()).toEqual({ projects: [{ projectId: 'north-id', displayName: 'North' }] });
 
     // A viewer reaches only the linked project. Nothing for another project,
     // and no read across every project, reaches Ntasks for them.
@@ -332,7 +345,8 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
       expect((await request('viewer', path)).status, path).toBe(404);
     }
     expect(sends.slice(beforeRefused).filter(path => !['/api/access/me', '/api/tasks/projects'].includes(path))).toEqual([]);
-    for (const path of ['/api/tasks?project=north-id', '/api/tasks/north-one?project=north-id', '/api/tasks/search?q=plan&area=north-id']) {
+    for (const path of ['/api/tasks?project=north-id', '/api/tasks/north-one?project=north-id', '/api/tasks/search?q=plan&area=north-id',
+      '/api/areas/north-id/projects/north-one']) {
       expect((await request('viewer', path)).status, path).toBe(200);
     }
     expect((await request('viewer', '/api/changes?after=0')).body.events).toEqual([{ seq: 1, projectId: 'north-id', taskId: 'north-one' }]);

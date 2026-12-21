@@ -115,6 +115,12 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     if (taskPrefix && !view.prefixes.has(taskPrefix)) return json({ error: 'not_found' }, 404);
     const area = areaReadOf(pathname);
     if (area !== null && !view.ids.has(area)) return json({ error: 'not_found' }, 404);
+    // A bounded project's id starts with its Area's prefix, so one named under
+    // another Area's address is refused here rather than left to Ntasks.
+    const bounded = area === null ? undefined : /\/projects\/([a-z0-9]+)-[a-z0-9.]+$/u.exec(pathname)?.[1];
+    if (bounded !== undefined && view.catalog.find(project => project.projectId === area)?.prefix !== bounded) {
+      return json({ error: 'not_found' }, 404);
+    }
     if (isAreaIcon(pathname)) {
       const { status: code, image } = await readNtasksIcon(credential.fields, { path: pathname + search, workspaceId }, fetchImpl);
       if (image) return new Response(image.bytes, { headers: { 'content-type': image.contentType, 'cache-control': 'private, no-cache',
