@@ -1,18 +1,10 @@
 import { TOWER_CONFIG_FILES } from '@noticeos/contract/configuration';
+import type { WorkspaceContext } from '../../../scripts/workspace-admission.mjs';
 import { mapTaskProjects } from '../../../scripts/task-projects.mjs';
 import { getConfigDocument } from './config-store.js';
 import { resolveCredential } from './credentials.js';
 import { readHostedNtasksProjects, TaskServiceError } from './ntasks.js';
 import { isRecord } from './shared.js';
-
-/** The saved key reaches projects that no site links to, so hosted reads stop
- * (doc 23). It carries those projects for the people who can change the key. */
-export class UnlinkedTaskProjects extends TaskServiceError {
-  constructor(readonly projects: readonly { readonly prefix: string; readonly displayName: string }[]) {
-    super({ kind: 'configuration' });
-    this.name = 'UnlinkedTaskProjects';
-  }
-}
 
 export async function readHostedTaskMapping(env: IngestEnv) {
   const document = await getConfigDocument(env, TOWER_CONFIG_FILES.beads, { fresh: true });
@@ -22,6 +14,8 @@ export async function readHostedTaskMapping(env: IngestEnv) {
   return { document, spokes };
 }
 
+/** The saved key's projects, and which of them a site links to. `catalog` is
+ * every project the key reaches, `linkedIds` those a site links to. */
 export async function readHostedTaskConnection(env: IngestEnv, fetchImpl: typeof fetch) {
   const credential = await resolveCredential(env, 'ntasks', 'store-only');
   if (credential.source !== 'store') {
@@ -30,14 +24,10 @@ export async function readHostedTaskConnection(env: IngestEnv, fetchImpl: typeof
   }
   const { document, spokes } = await readHostedTaskMapping(env);
   const connection = await readHostedNtasksProjects(env, credential.fields, fetchImpl);
-  // Workspace-wide reads such as search and the change feed use the provider's
-  // grant boundary. Refuse a credential whose grant includes an unmapped project.
   const projects = mapTaskProjects(spokes, connection.projects);
-  const selectedIds = new Set(projects.flatMap(entry => entry.project ? [entry.project.projectId] : []));
-  if (projects.filter(entry => entry.project).length !== selectedIds.size) throw new TaskServiceError({ kind: 'configuration' });
-  const unlinked = connection.projects.filter(project => !selectedIds.has(project.projectId));
-  if (unlinked.length) throw new UnlinkedTaskProjects(unlinked.map(({ prefix, displayName }) => ({ prefix, displayName })));
-  return { ...connection, credential, projects, catalog: connection.projects, selectedIds,
+  const linkedIds = new Set(projects.flatMap(entry => entry.project ? [entry.project.projectId] : []));
+  if (projects.filter(entry => entry.project).length !== linkedIds.size) throw new TaskServiceError({ kind: 'configuration' });
+  return { ...connection, credential, projects, catalog: connection.projects, linkedIds,
     async stillCurrent() {
       const [current, currentMap] = await Promise.all([resolveCredential(env, 'ntasks', 'store-only'),
         getConfigDocument(env, TOWER_CONFIG_FILES.beads, { fresh: true })]);
@@ -45,4 +35,18 @@ export async function readHostedTaskConnection(env: IngestEnv, fetchImpl: typeof
         && current.secretVersion === credential.secretVersion && currentMap.version === document.version;
     },
   };
+}
+
+export type HostedTaskConnection = NonNullable<Awaited<ReturnType<typeof readHostedTaskConnection>>>;
+
+/** The projects one person reads through the saved key (doc 23). People who
+ * can change the connection, owners and operators, reach every project the key
+ * reaches. Anyone else reaches only the projects a site links to. Ntasks answers
+ * a read across every project within the key's grant, so `everyProject` allows
+ * one only while this person's projects are the whole grant. */
+export function hostedTaskView(connection: HostedTaskConnection, context: WorkspaceContext) {
+  const catalog = context.allowedActions.includes('integrations.write') ? connection.catalog
+    : connection.catalog.filter(project => connection.linkedIds.has(project.projectId));
+  return { catalog, ids: new Set(catalog.map(project => project.projectId)),
+    prefixes: new Set(catalog.map(project => project.prefix)), everyProject: catalog.length === connection.catalog.length };
 }

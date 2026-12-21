@@ -1,7 +1,7 @@
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
 import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/hosted-task-request.mjs';
-import { readHostedTaskConnection, UnlinkedTaskProjects } from '../hosted-task-connection.js';
+import { hostedTaskView, readHostedTaskConnection, type HostedTaskConnection } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';
 import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp } from '../ntasks.js';
@@ -18,25 +18,32 @@ const json = (body: unknown, status = 200) => jsonResponse(body, status, { 'cach
 // own runs no script and loads nothing.
 const ICON_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
-export { readHostedTaskConnection, readHostedTaskMapping } from '../hosted-task-connection.js';
+export { hostedTaskView, readHostedTaskConnection, readHostedTaskMapping } from '../hosted-task-connection.js';
 
-/** Why the Tasks page is empty when the saved key reaches projects no site
- * links to. Only people who can change the key see those projects' names. */
-function unlinkedReason(error: UnlinkedTaskProjects, context: WorkspaceContext) {
-  if (!context.allowedActions.includes('integrations.write')) {
-    return 'The saved Ntasks key reaches projects that no site here links to, so Notice reads no tasks. A workspace owner or operator can limit the key in Ntasks.';
-  }
-  const names = new Intl.ListFormat('en', { type: 'conjunction' })
-    .format(error.projects.map(project => `${project.displayName} (${project.prefix})`));
-  return `The saved Ntasks key also reaches ${names}, which no site here links to, so Notice reads no tasks. In Ntasks, limit the key to the projects linked to sites.`;
+/** Reads Ntasks answers across every project the key reaches. A person who
+ * reaches fewer projects gets the Area list and the change list kept to theirs,
+ * and the rest only for one of their projects. */
+const KEPT_TO_PERSON = { '/api/areas': ['areas', 'areaId'], '/api/changes': ['events', 'projectId'] } as const;
+const NEEDS_ONE_PROJECT = new Set(['/api/home', '/api/fields', '/api/tasks', '/api/tasks/search', '/api/tasks/wins',
+  '/api/tasks/burndown', '/api/tasks/agent-stats']);
+
+/** The one project a write or decision names, under either name Ntasks gives it. */
+function bodyProject(body: unknown): string | null {
+  if (!isRecord(body)) return null;
+  const named = [body.projectId, body.areaId].filter(value => value !== undefined);
+  return named.length > 0 && named.every(value => typeof value === 'string' && value === named[0]) ? named[0] as string : null;
+}
+
+function keptToPerson(reply: unknown, [list, key]: readonly [string, string], ids: ReadonlySet<string>) {
+  if (!isRecord(reply) || !Array.isArray(reply[list])) return null;
+  return { ...reply, [list]: (reply[list] as unknown[]).filter(row => isRecord(row) && typeof row[key] === 'string' && ids.has(row[key])) };
 }
 
 function status(connected: boolean | null, reason?: string) {
   return json({ connected, origin: null, projects: null, required: true, ...(reason ? { reason } : {}) });
 }
 
-async function personFor(connection: NonNullable<Awaited<ReturnType<typeof readHostedTaskConnection>>>,
-  token: string | null, fetchImpl: typeof fetch) {
+async function personFor(connection: HostedTaskConnection, token: string | null, fetchImpl: typeof fetch) {
   if (token === null) return null;
   const clientId = ntasksAppClientId(connection.credential.fields);
   if (!clientId) return null;
@@ -94,13 +101,20 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       const person = await personFor(connection, selected.token, fetchImpl);
       return json({ name: person?.name ?? 'Tower member', deploymentAdmin: false });
     }
-    if (pathname === '/api/tasks/projects') return json({ projects: connection.catalog });
-    const projects = searchParams.getAll('project');
-    if (projects.length > 1 || projects.some(project => !connection.selectedIds.has(project))) return json({ error: 'not_found' }, 404);
-    const taskPrefix = /^\/api\/(?:tasks|gates)\/([a-z0-9]+)-[a-z0-9]+(?:\.|\/|$)/u.exec(pathname)?.[1];
-    if (taskPrefix && !connection.catalog.some(project => project.prefix === taskPrefix)) return json({ error: 'not_found' }, 404);
+    const view = hostedTaskView(connection, context);
+    if (pathname === '/api/tasks/projects') return json({ projects: view.catalog });
+    const scopes = [...searchParams.getAll('project'), ...searchParams.getAll('area')];
+    if (scopes.length > 1 || scopes.some(project => !view.ids.has(project))) return json({ error: 'not_found' }, 404);
+    const kept = request.method === 'GET' && !view.everyProject && Object.hasOwn(KEPT_TO_PERSON, pathname)
+      ? KEPT_TO_PERSON[pathname as keyof typeof KEPT_TO_PERSON] : null;
+    if (request.method === 'GET' && !view.everyProject && NEEDS_ONE_PROJECT.has(pathname) && scopes.length === 0) {
+      return json({ error: 'not_found' }, 404);
+    }
+    // `agent-stats` has a task id's shape but names the model statistics.
+    const taskPrefix = /^\/api\/(?:tasks|gates)\/(?!agent-stats$)([a-z0-9]+)-[a-z0-9]+(?:\.|\/|$)/u.exec(pathname)?.[1];
+    if (taskPrefix && !view.prefixes.has(taskPrefix)) return json({ error: 'not_found' }, 404);
     const area = areaReadOf(pathname);
-    if (area !== null && !connection.selectedIds.has(area)) return json({ error: 'not_found' }, 404);
+    if (area !== null && !view.ids.has(area)) return json({ error: 'not_found' }, 404);
     if (isAreaIcon(pathname)) {
       const { status: code, image } = await readNtasksIcon(credential.fields, { path: pathname + search, workspaceId }, fetchImpl);
       if (image) return new Response(image.bytes, { headers: { 'content-type': image.contentType, 'cache-control': 'private, no-cache',
@@ -109,18 +123,17 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       return json({ error: 'task_service_unavailable', detail: unavailable }, 503);
     }
     if (selected.kind === 'write' && !canWrite) return json({ error: 'forbidden' }, 403);
-    if (request.method !== 'GET' && (!isRecord(body) || typeof body.projectId !== 'string' || !connection.selectedIds.has(body.projectId))) {
-      return json({ error: 'not_found' }, 404);
-    }
+    const writesTo = bodyProject(body);
+    if (request.method !== 'GET' && (writesTo === null || !view.ids.has(writesTo))) return json({ error: 'not_found' }, 404);
     const needsPerson = selected.kind === 'decide' || pathname === '/api/tasks/capabilities';
     const person = needsPerson && context.allowedActions.includes('tasks.decide') ? await personFor(connection, selected.token, fetchImpl) : null;
     if (selected.kind === 'decide') {
       if (!person) return json({ error: 'sign_in_required', detail: 'Sign in to Ntasks to record a decision.' }, 401);
       // Ntasks may include the name of another project in an error to a
       // person who can reach it directly. Forward only decisions on this map.
-      const present = connection.catalog.find(project => isRecord(body) && body.projectId === project.projectId);
+      const present = view.catalog.find(project => project.projectId === writesTo);
       if (present?.prefix !== taskPrefix || isRecord(body) && body.duplicateOf !== undefined
-        && (typeof body.duplicateOf !== 'string' || !connection.catalog.some(project => (body.duplicateOf as string).startsWith(`${project.prefix}-`)))) {
+        && (typeof body.duplicateOf !== 'string' || !view.catalog.some(project => (body.duplicateOf as string).startsWith(`${project.prefix}-`)))) {
         return json({ error: 'not_found' }, 404);
       }
     }
@@ -146,10 +159,13 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
         editableFields: canWrite ? reply.editableFields : [] });
     }
     if (code === 401 || code === 403) return selected.kind === 'decide' ? json(reply, code) : json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+    if (kept && code === 200) {
+      const filtered = keptToPerson(reply, kept, view.ids);
+      return filtered ? json(filtered) : json({ error: 'task_service_unavailable', detail: unavailable }, 503);
+    }
     return code === 204 ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json(reply, code);
-  } catch (error) {
-    const reason = error instanceof UnlinkedTaskProjects ? unlinkedReason(error, context) : unavailable;
-    if (selected.kind === 'status') return status(null, reason);
-    return json({ error: 'task_service_unavailable', detail: reason }, 503);
+  } catch {
+    if (selected.kind === 'status') return status(null, unavailable);
+    return json({ error: 'task_service_unavailable', detail: unavailable }, 503);
   }
 }

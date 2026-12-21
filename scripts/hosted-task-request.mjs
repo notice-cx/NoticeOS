@@ -8,8 +8,8 @@ const TASK_EDIT = new RegExp(`^/api/tasks/${TASK}$`, 'u');
 const TASK_WRITE = new RegExp(`^/api/tasks/${TASK}/(?:close|comments)$`, 'u');
 const TASK_DECIDE = new RegExp(`^/api/(?:tasks/${TASK}/(?:respond|choose|dismiss|dispute|accept|release)|gates/${TASK}/(?:resolve|decline|performed|steps))$`, 'u');
 // Home and the Area list are workspace-wide reads: Ntasks answers them within
-// the credential's grant, which the ingest refuses unless it is exactly the
-// workspace's mapped projects.
+// the credential's grant. The ingest forwards them unchanged only to a person
+// who reaches that whole grant.
 const BOARD_READS = new Set(['/api/workspaces', '/api/access/me', '/api/home', '/api/areas', '/api/fields', '/api/changes', '/api/tasks',
     '/api/tasks/projects', '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
 // One Area's reads: its overview, one of its goals, its project list, one

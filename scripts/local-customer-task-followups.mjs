@@ -11,7 +11,7 @@ import { runWatchReadbackFiler } from './runner/watch-readbacks.mjs';
 function scopedTaskService(connection, callNtasks, fetchImpl, authorize) {
   const projectFor = id => {
     const project = connection.catalog.find(entry => entry.projectId === id);
-    if (!project || !connection.selectedIds.has(id)) throw new Error('Task project unavailable.');
+    if (!project || !connection.linkedIds.has(id)) throw new Error('Task project unavailable.');
     return project;
   };
   async function call({ method, path, body, idempotencyKey, onBehalfOf }) {
