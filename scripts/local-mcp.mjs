@@ -33,11 +33,11 @@ export async function main(argv = process.argv.slice(2), { input = process.stdin
     const { bindings } = await readDevSecretBindings(secretFiles);
     mcp = await openStandaloneMcp({ databaseUrl: bindings[DATABASE_URL], taskService: createTaskService() });
   } catch (error) {
-    err.write(`NoticeOS MCP could not reach the installation's database: ${error.message}\n`);
+    err.write(`Notice MCP could not reach the installation's database: ${error.message}\n`);
     return 1;
   }
   try {
-    err.write(`NoticeOS MCP: serving this installation's reports as ${options.actor}.\n`);
+    err.write(`Notice MCP: serving this installation's reports as ${options.actor}.\n`);
     await serveMcpStdio(mcp.handle, { input, output, url: STANDALONE_MCP_ORIGIN + MCP_PATH, headers: { [ACTOR_HEADER]: options.actor } });
     return 0;
   } finally {

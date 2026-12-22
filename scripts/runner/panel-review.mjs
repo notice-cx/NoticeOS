@@ -141,7 +141,7 @@ export function panelPublicationGap(freshness, landing) {
 function panelSource(landing, osCheckout) {
   const version = landing.version ? ` version=${landing.version}` : '';
   if (osCheckout === null) return `In NoticeOS, open the published search report for ${landing.asset}, version ${landing.version}. Review the figures for the collection date.`;
-  return `In NoticeOS MCP, open get_panel asset=${landing.asset}${version} and read its attention list first. ` +
+  return `On the Notice MCP server (\`notice\`), open get_panel asset=${landing.asset}${version} and read its attention list first. ` +
     `Use get_search_review if available and query_panel for detail on the same version. On the OS's own machine the files are in ${osCheckout} ` +
     `(${panelReportRelativePath(landing.asset)}/), and docs/20-signal-panels.md there is the read contract.`;
 }

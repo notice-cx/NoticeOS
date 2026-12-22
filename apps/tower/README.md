@@ -192,9 +192,9 @@ directly. The operator-facing list is
 [Connect an agent](../../docs/guides/connect-an-agent.md).
 
 ```jsonc
-// .mcp.json, or `claude mcp add --transport http noticeos http://127.0.0.1:5173/api/mcp`
-{ "mcpServers": { "noticeos": { "type": "http",
-                                "url": "http://127.0.0.1:5173/api/mcp" } } }
+// .mcp.json, or `claude mcp add --transport http notice http://127.0.0.1:5173/api/mcp`
+{ "mcpServers": { "notice": { "type": "http",
+                              "url": "http://127.0.0.1:5173/api/mcp" } } }
 ```
 
 The transport (`scripts/mcp-protocol.mts`) is shared with the task endpoint

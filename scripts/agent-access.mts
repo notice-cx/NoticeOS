@@ -51,7 +51,10 @@ export function parseAgentAccessLanding(input: string): AgentAccessLanding {
 
 /** The one MCP endpoint, and so the one protected resource. */
 export const AGENT_RESOURCE_PATH = '/api/mcp';
-export const AGENT_RESOURCE_NAME = 'NoticeOS';
+/** The product's name, as sign-in metadata and each client show it. The name a
+ * person gives the connection in their own client is theirs, and nothing here reads it. */
+export const AGENT_RESOURCE_NAME = 'Notice';
+export const AGENT_SERVER_INFO = Object.freeze({ name: 'notice', title: AGENT_RESOURCE_NAME, version: '1.0.0' });
 export const ANALYSIS_REVIEW_SCOPE = 'analysis:review';
 /** The workspace actions each scope grants. Write implies read: a token that
  * may change tasks may also see them. */

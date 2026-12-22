@@ -54,10 +54,10 @@ With `--dir`, run the `noticeos` launcher in that folder instead; setup prints i
 Register Notice's MCP endpoint, `/api/mcp` at Notice's address, with the port setup printed. For Claude Code:
 
 ```sh
-claude mcp add --scope user --transport http noticeos http://127.0.0.1:5173/api/mcp --header 'X-NoticeOS-Actor: claude'
+claude mcp add --scope user --transport http notice http://127.0.0.1:5173/api/mcp --header 'X-NoticeOS-Actor: claude'
 ```
 
-For a second installation, use another server name, such as `noticeos-2`, so the first installation's entry stays. Another client registers the same address, with the header `X-NoticeOS-Actor` set to the agent's name ([Connect an agent](/guides/connect-an-agent)). Run the registration yourself: `~/noticeos/noticeos mcp` starts the server over standard input when no terminal is attached, and waits there.
+For a second installation, use another server name, such as `notice-2`, so the first installation's entry stays. Another client registers the same address, with the header `X-NoticeOS-Actor` set to the agent's name ([Connect an agent](/guides/connect-an-agent)). Run the registration yourself: `~/noticeos/noticeos mcp` starts the server over standard input when no terminal is attached, and waits there.
 
 A new session loads the server: its `list_workspaces` tool returns the installation's one workspace.
 

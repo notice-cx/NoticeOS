@@ -33,7 +33,7 @@ export interface McpTool {
   readonly annotations?: Readonly<Record<string, unknown>>;
 }
 export interface McpServer {
-  readonly info: Readonly<{ name: string; version: string }>;
+  readonly info: Readonly<{ name: string; title?: string; version: string }>;
   readonly instructions?: string;
   readonly tools: readonly McpTool[];
   /** What tools/list names, where that is fewer than `tools`; a call may still name any of `tools`. */

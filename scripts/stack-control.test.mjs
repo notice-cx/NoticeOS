@@ -411,7 +411,7 @@ test('at a terminal the MCP server does not wait for messages: it says how to co
   assert.equal(await main(['mcp', '--config', '/fixture/stack.json'], { out, err: out, io, run: own.run, interactive: true }), 0, output);
   assert.equal(output, 'pnpm os:mcp is the MCP server an agent starts itself, so at a terminal it does not run.\n'
     + 'Where the Tower listens is unknown (the settings are in /fixture/compose.env, not an installation.env; pnpm os:convert-legacy moves them), so connect this command instead:\n'
-    + `  claude mcp add --scope user noticeos -- node ${script} mcp --actor claude --config /fixture/stack.json\n`);
+    + `  claude mcp add --scope user notice -- node ${script} mcp --actor claude --config /fixture/stack.json\n`);
   assert.deepEqual(own.writes(), []);
   assert.match(mcpConnectHelp(['--actor', 'agent 1'], '/my folder/stack.json'), / mcp --actor 'agent 1' --config '\/my folder\/stack\.json'\n$/u);
   const piped = fixture();
@@ -435,11 +435,11 @@ test('at a terminal, the Tower is named by an MCP address this machine reaches, 
   };
   // A Tower on every interface answers on loopback too; one bound to an address answers only there.
   for (const [bind, host] of [[null, '127\\.0\\.0\\.1'], ['127.0.0.1', '127\\.0\\.0\\.1'], ['0.0.0.0', '127\\.0\\.0\\.1'], ['192.168.1.20', '192\\.168\\.1\\.20']]) {
-    assert.match(await help(bind), new RegExp(`The Tower serves the same tools; connect it for every repository:\\n  claude mcp add --scope user --transport http noticeos http://${host}:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'\\n$`, 'u'), String(bind));
+    assert.match(await help(bind), new RegExp(`The Tower serves the same tools; connect it for every repository:\\n  claude mcp add --scope user --transport http notice http://${host}:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'\\n  codex mcp add notice --url http://${host}:5180/api/mcp\\n$`, 'u'), String(bind));
   }
   // An installation.env the reader refuses still answers, and says what the reader said.
   assert.match(await help(null, lines.filter(line => !line.startsWith('NOTICEOS_NETWORK')).join('\n')),
-    /Where the Tower listens is unknown \(\/srv\/noticeos\/installation\.env does not set NOTICEOS_NETWORK\), so connect this command instead:\n  claude mcp add --scope user noticeos -- node /u);
+    /Where the Tower listens is unknown \(\/srv\/noticeos\/installation\.env does not set NOTICEOS_NETWORK\), so connect this command instead:\n  claude mcp add --scope user notice -- node /u);
 });
 test('the command line takes the action\'s arguments and --config in any order', async () => {
   let output = ''; const out = { write: value => { output += value; } };

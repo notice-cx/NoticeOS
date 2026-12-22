@@ -67,7 +67,7 @@ test('one endpoint in both protocol eras: a 401 to sign in, then discovery, one 
   assert.equal(unknown.status, 401); assert.match(unknown.headers.get('www-authenticate'), /error="invalid_token"/u);
   const init = await (await f.mcp(post({ jsonrpc: '2.0', id: 1, method: 'initialize',
     params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }))).json();
-  assert.deepEqual([init.result.protocolVersion, init.result.serverInfo.name], ['2025-06-18', 'noticeos']);
+  assert.deepEqual([init.result.protocolVersion, init.result.serverInfo], ['2025-06-18', { name: 'notice', title: 'Notice', version: '1.0.0' }]);
   const discovered = (await (await f.mcp(modern('server/discover'))).json()).result;
   assert.deepEqual([discovered.resultType, discovered.supportedVersions], ['complete', [MODERN]]);
   assert.equal(init.result.instructions, discovered.instructions);

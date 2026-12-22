@@ -23,7 +23,7 @@
  */
 import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { McpToolError, serveMcp, type McpMessage, type McpServer, type McpTool } from './mcp-protocol.mjs';
-import { AGENT_RESOURCE_PATH, AGENT_SCOPES, bearerChallenge, bearerToken, scopesSatisfy } from './agent-access.mjs';
+import { AGENT_RESOURCE_PATH, AGENT_SCOPES, AGENT_SERVER_INFO, bearerChallenge, bearerToken, scopesSatisfy } from './agent-access.mjs';
 import { noTasksGuide, noTasksInstructions, NO_TASK_SERVICE, ntasksGuide, ntasksInstructions, ntasksTaskHome, TASK_GUIDE_TOOL, TASK_HOME_UNKNOWN, TASK_MCP_TOOLS,
   taskGuide, taskInstructions } from './hosted-task-mcp.mjs';
 import { READ_MODEL_TOOLS } from './read-model-tools.mjs';
@@ -36,7 +36,6 @@ export const MCP_PATH = AGENT_RESOURCE_PATH;
  * so a front door passes it through rather than answering it again. Routing
  * only: the Worker admits the forwarded call like any other. */
 export const READ_MODELS_HEADER = 'x-noticeos-mcp-part';
-const SERVER_INFO = Object.freeze({ name: 'noticeos', version: '1.0.0' });
 const BODY_BYTES = 256 * 1024;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 
@@ -218,7 +217,7 @@ export function createHostedMcp(options: HostedMcpOptions): (original: Request) 
     const instructions = home === null ? demoInstructions : home.kind === 'ntasks' ? ntasksInstructions(home.origin, Boolean(panels))
       : noTasksInstructions(Boolean(panels), noTasks);
     const guide = home === null ? demoGuide : home.kind === 'ntasks' ? ntasksGuide(home.origin, Boolean(panels)) : noTasksGuide(Boolean(panels), noTasks);
-    const server: McpServer = { info: SERVER_INFO, instructions, tools, ...(home === null ? {} : { listed: withoutTasks }), async call(name, args) {
+    const server: McpServer = { info: AGENT_SERVER_INFO, instructions, tools, ...(home === null ? {} : { listed: withoutTasks }), async call(name, args) {
       if (name === TASK_GUIDE_TOOL) {
         if (Object.keys(args).length) throw new McpToolError(`invalid arguments: ${TASK_GUIDE_TOOL} takes none`);
         return guide;

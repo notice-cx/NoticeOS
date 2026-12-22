@@ -23,7 +23,7 @@ test('a refused option stops before anything is read, and a missing database is 
   assert.match(said, /^Usage/u);
   said = '';
   assert.equal(await main([], { err, secretFiles: { secretsFile: '/nonexistent/.dev.secrets.json', varsFile: '/nonexistent/.dev.vars' } }), 1);
-  assert.match(said, /^NoticeOS MCP could not reach the installation's database: could not read \/nonexistent\/\.dev\.vars/u);
+  assert.match(said, /^Notice MCP could not reach the installation's database: could not read \/nonexistent\/\.dev\.vars/u);
 });
 
 test('a request acts as the agent its header names, or as agent', () => {

@@ -27,15 +27,27 @@ You need:
 The Tower serves MCP at `/api/mcp` on its own address, the one you open the Tower at. Register that address with the agent. `X-NoticeOS-Actor` names the agent: its journey edits are recorded under that name, and without it as `agent`.
 
 ```sh
-claude mcp add --scope user --transport http noticeos http://127.0.0.1:5173/api/mcp --header 'X-NoticeOS-Actor: claude'
+claude mcp add --scope user --transport http notice http://127.0.0.1:5173/api/mcp --header 'X-NoticeOS-Actor: claude'
 ```
 
-You do not need to look up the port: at a terminal, `pnpm os:mcp` (or `~/noticeos/noticeos mcp` without a checkout) prints this line with your installation's port. When it prints a different command, it also prints the reason. `--scope user` registers it once for every repository on this machine, so an agent in an asset's own checkout reaches it too.
+For Codex:
+
+```sh
+codex mcp add notice --url http://127.0.0.1:5173/api/mcp
+```
+
+`codex mcp add` takes no header. To name Codex on its journey edits, add this line under `[mcp_servers.notice]` in `~/.codex/config.toml`:
+
+```toml
+http_headers = { "X-NoticeOS-Actor" = "codex" }
+```
+
+You do not need to look up the port: at a terminal, `pnpm os:mcp` (or `~/noticeos/noticeos mcp` without a checkout) prints both commands with your installation's port. When it prints a different command, it also prints the reason. In the Claude command, `--scope user` registers the server once for every repository on this machine, so an agent in an asset's own checkout reaches it too.
 
 Any other MCP client that supports HTTP uses the same address and header, for example in a project's `.mcp.json`:
 
 ```json
-{ "mcpServers": { "noticeos": { "type": "http", "url": "http://127.0.0.1:5173/api/mcp", "headers": { "X-NoticeOS-Actor": "claude" } } } }
+{ "mcpServers": { "notice": { "type": "http", "url": "http://127.0.0.1:5173/api/mcp", "headers": { "X-NoticeOS-Actor": "claude" } } } }
 ```
 
 ### Without the Tower's address
@@ -43,9 +55,13 @@ Any other MCP client that supports HTTP uses the same address and header, for ex
 An agent that cannot reach the Tower's address can run the same server itself, over its standard input and output:
 
 ```sh
-claude mcp add --scope user noticeos -- node /absolute/noticeos-checkout/scripts/stack-control.mjs mcp --actor claude
-claude mcp add --scope user noticeos -- ~/noticeos/noticeos mcp --actor claude    # installed with Docker alone
+claude mcp add --scope user notice -- node /absolute/noticeos-checkout/scripts/stack-control.mjs mcp --actor claude
+claude mcp add --scope user notice -- ~/noticeos/noticeos mcp --actor claude    # installed with Docker alone
 ```
+
+### An agent connected as `noticeos`
+
+Earlier versions of this guide named the server `noticeos`. That name is only a label in your agent's settings: the connection keeps working, and you do not need to sign in again. Where these pages say `notice`, use the name you gave it.
 
 ### Name the model
 
@@ -94,7 +110,7 @@ Ntasks serves the task tools and the rules for task work at its own MCP endpoint
 A repository's own instructions do not repeat the rules; they point at the tools:
 
 ```md
-- Asset data comes from the `noticeos` MCP server. Before task work, call its `get_task_guide`: it returns which MCP server serves the task tools. When it directs you to Ntasks's MCP endpoint, also call `get_task_guide` on the `ntasks` MCP server and use its task tools.
+- Asset data comes from the `notice` MCP server. Before task work, call its `get_task_guide`: it returns which MCP server serves the task tools. When it directs you to Ntasks's MCP endpoint, also call `get_task_guide` on the `ntasks` MCP server and use its task tools.
 - Never run `bd`, `bv` or `br`: the MCP task tools are the task interface.
 ```
 
@@ -110,11 +126,22 @@ You run the agent in your own tool. Your repository and deployment service contr
 
 ## A hosted workspace
 
-Add the address you open the hosted Tower at, followed by `/api/mcp`. The agent opens a sign-in page on first use. Review the access it asks for before granting it.
+Add the address you open the hosted Tower at, followed by `/api/mcp`, then sign in. Each agent opens a page in your browser that shows the access it asks for, with **Allow** and **Don't allow**.
+
+For Claude Code:
 
 ```sh
-claude mcp add --scope user --transport http noticeos https://notice.example.com/api/mcp
+claude mcp add --scope user --transport http notice https://notice.example.com/api/mcp
+claude mcp login notice
 ```
+
+For Codex, adding the server also opens the sign-in page:
+
+```sh
+codex mcp add notice --url https://notice.example.com/api/mcp
+```
+
+To sign Codex in again later, run `codex mcp login notice`.
 
 The agent gets the same tools as on a standalone installation, except `save_journey`. One sign-in covers every workspace you belong to: `list_workspaces` lists them, every other tool names one, and your current role there is checked on each call. `get_task_guide` names the Ntasks address the server uses. [Tasks and agents](/concepts/tasks-and-agents#what-ai-agents-do-in-noticeos-today) explains how release permission works.
 
@@ -128,7 +155,7 @@ The agent gets the same tools as on a standalone installation, except `save_jour
 
 - **The app is not running**: start it with `pnpm os:start` or `~/noticeos/noticeos start`.
 - **The guide shows that no task service is connected**: connect Ntasks; see [Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks).
-- **The agent lists no task tools**. Check `get_task_guide` on the `noticeos` server. If it names an Ntasks service, reconnect the agent to that service and sign in there. If the service is unknown, wait for the installation to confirm it before filing.
+- **The agent lists no task tools**. Check `get_task_guide` on the `notice` server. If it names an Ntasks service, reconnect the agent to that service and sign in there. If the service is unknown, wait for the installation to confirm it before filing.
 - **The agent lists only the asset report tools, with no panel tools**: the Tower is running a version older than the one that serves every tool. Update it, or restart a development stack with `pnpm os:restart`.
 - **The agent lists no tools**: send one message yourself. `curl -s http://127.0.0.1:5173/api/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'` returns `{"jsonrpc":"2.0","id":1,"result":{}}`; any other response contains the error.
 

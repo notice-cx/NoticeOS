@@ -468,14 +468,15 @@ export function mcpConnectHelp(args, selectorFile = null, tower = null) {
     // A Tower on every interface answers on this machine's loopback too.
     const host = tower.address === '0.0.0.0' || /^127\./u.test(tower.address) ? '127.0.0.1' : tower.address;
     return said + `The Tower serves the same tools; connect it for every repository:\n`
-      + `  claude mcp add --scope user --transport http noticeos http://${host}:${tower.port}/api/mcp`
-      + ` --header ${shellWord(`X-NoticeOS-Actor: ${actor}`)}\n`;
+      + `  claude mcp add --scope user --transport http notice http://${host}:${tower.port}/api/mcp`
+      + ` --header ${shellWord(`X-NoticeOS-Actor: ${actor}`)}\n`
+      + `  codex mcp add notice --url http://${host}:${tower.port}/api/mcp\n`;
   }
   const why = tower?.reason ? `Where the Tower listens is unknown (${tower.reason}), so connect this command instead`
     : 'Connect it for every repository';
   const command = ['node', fileURLToPath(import.meta.url), 'mcp', '--actor', actor,
     ...(selectorFile ? ['--config', selectorFile] : [])].map(shellWord).join(' ');
-  return said + `${why}:\n  claude mcp add --scope user noticeos -- ${command}\n`;
+  return said + `${why}:\n  claude mcp add --scope user notice -- ${command}\n`;
 }
 export async function main(argv = process.argv.slice(2), { out = process.stdout, err = process.stderr, interactive = process.stdin.isTTY === true,
   ...options } = {}) {

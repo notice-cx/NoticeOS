@@ -36,6 +36,7 @@ import type { CountersConfig } from "./counters";
 import type { DashboardConfig } from "../shared/dashboard";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { DEMO_READ_ONLY, demoMcpRequestAllowed, type DemoViewerDescriptor } from '../shared/demo-viewer';
+import { AGENT_SERVER_INFO } from "../../../scripts/agent-access.mjs";
 import { McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mjs";
 import { READ_MODEL_TOOLS } from "../../../scripts/read-model-tools.mjs";
 import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.mjs";
@@ -45,10 +46,8 @@ import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs"
 import { AnalysisWorkflowRefused, completeAnalysisWorkflowRun, readAnalysisWorkflowRun } from "./analysis-workflow-store";
 
 /** The transport, both MCP protocol eras, is shared with the hosted task
- * endpoint (scripts/mcp-protocol.mts). The server is the Tower, so it answers
- * with the Tower Worker's own name (`apps/tower/wrangler.jsonc`) — the
- * product's name, never an asset's id. */
-const SERVER_INFO = { name: "noticeos-tower", version: "1.0.0" };
+ * endpoint (scripts/mcp-protocol.mts), and so is the name it answers with: the
+ * product's, never an asset's id. */
 const INSTRUCTIONS =
   "Read models for the assets under management. Start with list_properties.";
 /** The stored-read classifier's own bound (scripts/workspace-operations.mts). */
@@ -362,7 +361,7 @@ export async function handleMcpRequest(
     ...(analysis && allowed?.includes('analysis.complete') ? [ANALYSIS_COMPLETE] : []),
   ];
   return serveMcp(request, {
-    info: SERVER_INFO,
+    info: AGENT_SERVER_INFO,
     instructions: INSTRUCTIONS,
     // Only tools. Declaring resources or prompts we do not serve would make a
     // client probe for capabilities that answer nothing.

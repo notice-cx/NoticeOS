@@ -19,6 +19,7 @@ export interface McpTool {
 export interface McpServer {
     readonly info: Readonly<{
         name: string;
+        title?: string;
         version: string;
     }>;
     readonly instructions?: string;

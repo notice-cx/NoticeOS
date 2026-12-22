@@ -169,16 +169,18 @@ test('mcp at a terminal says how to connect it and runs nothing', (t) => {
     return result;
   };
   const connectionCommands = result => result.stdout.replaceAll('\r', '').split('\n')
-    .map(line => line.trim()).filter(line => line.startsWith('claude mcp add '));
+    .map(line => line.trim()).filter(line => /^(?:claude|codex) mcp add /u.test(line));
   const result = terminal();
-  assert.deepEqual(connectionCommands(result), [`claude mcp add --scope user noticeos -- ${dir}/noticeos mcp --actor claude`],
+  assert.deepEqual(connectionCommands(result), [`claude mcp add --scope user notice -- ${dir}/noticeos mcp --actor claude`],
     'an installation.env naming no Tower port has only the command');
   writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="nos-test"\nNOTICEOS_TOWER_PORT="5180"\n`);
   const loopback = terminal('--actor', 'dev-1');
-  assert.deepEqual(connectionCommands(loopback), ["claude mcp add --scope user --transport http noticeos http://127.0.0.1:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'"]);
+  assert.deepEqual(connectionCommands(loopback), ["claude mcp add --scope user --transport http notice http://127.0.0.1:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'",
+    'codex mcp add notice --url http://127.0.0.1:5180/api/mcp']);
   writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="nos-test"\nNOTICEOS_TOWER_BIND="0.0.0.0"\nNOTICEOS_TOWER_PORT="5180"\n`);
   const network = terminal();
-  assert.deepEqual(connectionCommands(network), ["claude mcp add --scope user --transport http noticeos http://127.0.0.1:5180/api/mcp --header 'X-NoticeOS-Actor: claude'"],
+  assert.deepEqual(connectionCommands(network), ["claude mcp add --scope user --transport http notice http://127.0.0.1:5180/api/mcp --header 'X-NoticeOS-Actor: claude'",
+    'codex mcp add notice --url http://127.0.0.1:5180/api/mcp'],
     'a Tower on every interface answers on loopback too');
   assert.equal(existsSync(path.join(own.base, 'docker.log')), false, 'no backend command runs at a terminal');
 });

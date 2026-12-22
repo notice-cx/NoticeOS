@@ -98,7 +98,7 @@ describe("the MCP surface — handshake", () => {
     });
     expect(body.result).toMatchObject({
       protocolVersion: "2025-06-18",
-      serverInfo: { name: "noticeos-tower" },
+      serverInfo: { name: "notice", title: "Notice" },
     });
     // Advertising resources or prompts we do not serve would make a client
     // probe for capabilities that answer nothing.
@@ -152,7 +152,7 @@ describe("the MCP surface — handshake", () => {
       }), ctx.call, deps());
     const discovered = (await (await modern("server/discover")).json()) as { result: Record<string, unknown> };
     expect(discovered.result).toMatchObject({ resultType: "complete", supportedVersions: ["2026-07-28"],
-      capabilities: { tools: {} }, _meta: { "io.modelcontextprotocol/serverInfo": { name: "noticeos-tower" } } });
+      capabilities: { tools: {} }, _meta: { "io.modelcontextprotocol/serverInfo": { name: "notice", title: "Notice" } } });
     const listed = (await (await modern("tools/list")).json()) as { result: { tools: { name: string }[] } };
     expect(listed.result.tools.map((tool) => tool.name)).toEqual(MCP_TOOL_NAMES);
     const called = (await (await modern("tools/call", { name: "list_properties", arguments: {} })).json()) as {
