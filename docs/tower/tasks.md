@@ -31,6 +31,8 @@ An asset's **Tasks** tab shows how many open tasks its project has and how many 
 
 The first time the page is opened in a browser it shows **Sign in to see your tasks**. **Sign in** opens Ntasks's approval page, which names the Tower and the person it acts as; **Allow** returns to the page you started from, signed in. The sign-in is kept in this browser until you sign out or revoke it in Ntasks. The Tower's server keeps the installation's own credential, which reads counts for Home, the Wall and each asset's Tasks tab and which Ntasks never lets decide ([Keep tasks in Ntasks](/guides/keep-tasks-in-ntasks)).
 
+In a Notice Cloud workspace, the pages read and edit tasks with the workspace's saved Ntasks connection, so they open without this sign-in. Approving or answering a request needs it. A task that waits for you, and the list of waiting requests, show **Sign in to Ntasks** above the page until you sign in. After you sign out of Notice, or your Notice session ends, sign in to Ntasks again.
+
 While no Tower client ID is saved, **Sign in** opens **Settings** > **Task projects**, where it is set.
 
 ## States
