@@ -543,11 +543,12 @@ jobs.
 | `task_daily_counts`, `connection_daily_counts`, `connection_status_daily_counts`, `alert_daily_counts` | 400 days | Dropped, as today |
 | Everything else (reports, alerts, money, settings, assets, notifications, research, watches) | Every row | — |
 
-A customer workspace's scheduled job runs leave the same way, one workspace
-at a time, from the runner after each run. The triggers on the two job tables
-refuse any other removal, and removing a run adds it to its day line. A new
-run named for a time a day line already covers is refused, so a run that left
-cannot run again.
+A customer workspace's scheduled job runs leave differently: only the
+application removes them, one workspace at a time, from the runner after each
+run, and maintenance holds no `DELETE` on them. The triggers on the two job
+tables refuse any other removal, keep a finished run's outcome fixed, and add
+each removed run to its day line. A new run named for a time a day line
+already covers is refused, so a run that left cannot run again.
 
 Moved history is never simply deleted. The export job records, per workspace
 and table, the last day its dataset covers (`analytical_exports`), and the
@@ -605,9 +606,9 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `flag_evidence` | append-only | Append-only. |
 | `flag_tunes` | append-only | Append-only. |
 | `flags` | insert; update only disposition, disposition_at, disposition_note, snooze_until, ack_expiry, hypothesis_ref, incident_ref, resolved_at, replaced_by_pulse_id | The occurrence is fixed; only its disposition and resolution move, or, untouched, a same-day report retry replaces it. |
-| `hosted_job_attempts` | insert; update only state, finished_at; delete | Attempt identity and start are fixed; terminal result is recorded after execution. An attempt leaves only with its run. |
+| `hosted_job_attempts` | insert; update only state, finished_at; delete | Attempt identity and start are fixed; terminal result is recorded once, after execution. An attempt leaves only with its run. |
 | `hosted_job_days` | read-only | Read-only for the application: the trigger that removes a run writes its job and day's line. A new run named for a time a line covers is refused. |
-| `hosted_job_occurrences` | insert; update only state, attempt, lease_id, lease_expires_at, effect_step, steps, updated_at; delete | Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. A successful run may leave after 30 days, and its removal adds it to its day line (hosted_job_days); a trigger refuses any other removal. |
+| `hosted_job_occurrences` | insert; update only state, attempt, lease_id, lease_expires_at, effect_step, steps, updated_at; delete | Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. A finished run's outcome never changes. A successful run may leave after 30 days, and its removal adds it to its day line (hosted_job_days); a trigger refuses any other removal. |
 | `hosted_scheduler_status` | insert; update only service_id, session_id, observed_at, running, payload | Workspace-owned current scheduler observation and timer lease; execution ownership remains in the fenced job journal. |
 | `hygiene_checks` | insert; update only observed_at, status, value_num, detail | A same-day re-run replaces that day's reading; earlier days never change. |
 | `integration_capability_state` | insert, update | Current state per target, rewritten in place. |

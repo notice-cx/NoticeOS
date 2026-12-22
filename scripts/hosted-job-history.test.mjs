@@ -52,13 +52,14 @@ test('a customer workspace keeps 30 days of job runs in full, failures for good,
     let effects = 0;
     const definition = (lane, fails) => ({ key: lane, version: 'customer-v1', parseInput: value => value, diagnostics: false,
       steps: [{ key: 'collect', kind: 'effect', action: 'workflows.run', async run() {
-        effects++; if (fails) throw new Error('Synthetic failure.'); return { state: 'succeeded', summary: 'Collected.' };
+        effects++; if (fails === 'skips') return { outcome: 'skipped' };
+        if (fails) throw new Error('Synthetic failure.'); return { state: 'succeeded', summary: 'Collected.' };
       } }] });
-    const runner = (index, lane, trimHistory = true, fails = false) => {
+    const runner = (index, lane, trimHistory = true, fails = false, onTrimFailure = cause => assert.fail(`clean-up failed: ${cause}`)) => {
       const store = openWorkspaceStore(appUrl, { workspaceId: workspaces[index] }); stores.push(store);
       const r = createHostedJobRunner({ workspaceId: workspaces[index], serviceId: services[index],
         grant: openWorkspaceServiceGrant({ connectionString: serviceUrl.href, principalId: services[index], workspaceId: workspaces[index] }),
-        store, definitions: [definition(lane, fails)], trimHistory }); runners.push(r); return r;
+        store, definitions: [definition(lane, fails)], trimHistory, onTrimFailure }); runners.push(r); return r;
     };
     // Runs written the way the runner writes them, dated `ago` back.
     const history = async (index, lane, rows) => {
@@ -175,11 +176,56 @@ test('a customer workspace keeps 30 days of job runs in full, failures for good,
       assert.equal(failedFeed, 2, 'failed feed rows stay');
     });
 
-    await t.test('before migration 0044 is applied, a run still succeeds and nothing is removed', async () => {
+    await t.test('a job with months of feed rows removes a batch on its first run, within its time limit', async () => {
+      // Row security hides these rows' statistics from the planner. With a few
+      // busy jobs stored oldest first, a plan that grows with the square of the
+      // old rows runs past the clean-up's time limit.
+      const job = feedName('posthog'), days = 90;
+      const client = await admin.connect();
+      try {
+        await client.query('BEGIN');
+        // Loaded without per-row triggers, numbered past the workspace's own count.
+        await client.query('SET LOCAL session_replication_role = replica');
+        await client.query(`INSERT INTO noticeos.job_runs(workspace_id,job_run_number,job,started_at,finished_at,outcome,detail,recorded_at)
+          SELECT $1::uuid,10000000+row_number() OVER (ORDER BY t),f.job,t,t,CASE WHEN n%100=0 THEN 'failed' ELSE 'ran' END,'hosted:succeeded',t
+          FROM (VALUES ($2,576),('cron */15 * * * *',144),('cron 0 * * * *',168),('cron */20 * * * *',72),('cron 10,30,50 * * * *',72)) f(job,per),
+            LATERAL (SELECT n,now()-n*(interval '1 day'/f.per) AS t FROM generate_series(f.per*$3::int,1,-1) n) s
+          ORDER BY t`, [workspaces[1], job, days]);
+        await client.query('COMMIT');
+      } finally { client.release(); }
+      await admin.query('ANALYZE noticeos.job_runs');
+      const old = async () => Number((await one(`SELECT count(*) FROM noticeos.job_runs
+        WHERE workspace_id=$1 AND job=$2 AND started_at<now()-interval '30 days'`, [workspaces[1], job])).count);
+      const before = await old();
+      assert.ok(before >= 20_000, `${before} old rows`);
+      const failures = [];
+      const r = runner(1, 'posthog', true, false, cause => failures.push(cause));
+      assert.equal((await r.run('posthog', named(now + 5_400_000), null)).state, 'succeeded');
+      await r.close();
+      assert.deepEqual(failures, []);
+      assert.equal(await old(), before - 200);
+    });
+
+    await t.test('a job that only skips keeps only its newest feed row past 30 days', async () => {
+      const job = feedName('panel-review');
+      await admin.query(`INSERT INTO noticeos.job_runs(workspace_id,job,started_at,finished_at,outcome,detail,recorded_at)
+        SELECT $1::uuid,$2,t,t,'skipped','hosted:succeeded',t
+        FROM (SELECT now()-interval '31 days'-n*interval '1 hour' AS t FROM generate_series(1,50) n) s`, [workspaces[0], job]);
+      const r = runner(0, 'panel-review', true, 'skips');
+      assert.equal((await r.run('panel-review', named(now + 6_000_000), null)).state, 'succeeded');
+      await r.close();
+      const rows = (await admin.query(`SELECT outcome, started_at>now()-interval '1 hour' AS fresh FROM noticeos.job_runs
+        WHERE workspace_id=$1 AND job=$2`, [workspaces[0], job])).rows;
+      assert.deepEqual(rows, [{ outcome: 'skipped', fresh: true }]);
+    });
+
+    await t.test('before migration 0044 is applied, a run still succeeds and its clean-up logs why it did nothing', async () => {
       await admin.query('DROP FUNCTION noticeos.hosted_job_run_may_leave(uuid,text,text)');
-      const r = runner(0, 'stripe');
+      const causes = [];
+      const r = runner(0, 'stripe', true, false, cause => { causes.push(cause); throw new Error('a log that fails'); });
       assert.equal((await r.run('stripe', named(now + 7_200_000), null)).state, 'succeeded');
       await r.close();
+      assert.deepEqual(causes, ['not-migrated']);
     });
   } finally {
     await Promise.all(runners.map(r => r.close()));

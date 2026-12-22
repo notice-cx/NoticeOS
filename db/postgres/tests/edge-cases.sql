@@ -1821,32 +1821,65 @@ END $$;
 
 SET LOCAL ROLE noticeos_maint;
 DO $$
-DECLARE n bigint; next_day text;
+BEGIN
+  -- REFUSED: maintenance removes no job run; only the application does.
+  BEGIN
+    DELETE FROM noticeos.hosted_job_attempts WHERE lane = 'counters';
+    RAISE EXCEPTION 'noticeos_maint removed a job attempt' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM noticeos.hosted_job_occurrences WHERE lane = 'counters';
+    RAISE EXCEPTION 'noticeos_maint removed a job run' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $$;
+
+-- REFUSED: a login that bypasses row security removing an old success of
+-- workspace A while it names workspace B.
+RESET ROLE;
+DO $$
+DECLARE next_day text;
 BEGIN
   SELECT occurrence INTO next_day FROM job_history_case WHERE at = (SELECT min(at) FROM job_history_case) + interval '24 hours';
-  -- REFUSED: maintenance removing a run inside the window.
-  BEGIN
-    DELETE FROM noticeos.hosted_job_attempts WHERE lane = 'counters' AND occurrence = (SELECT max(occurrence) FROM job_history_case);
-    RAISE EXCEPTION 'noticeos_maint removed a recent attempt' USING ERRCODE = 'ZT001';
-  EXCEPTION WHEN check_violation THEN NULL;
-  END;
-  -- REFUSED: removing an old success while naming another workspace.
   PERFORM set_config('noticeos.workspace_id', '0000000b-0000-4000-8000-00000000000b', true);
   BEGIN
     DELETE FROM noticeos.hosted_job_attempts WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
-    DELETE FROM noticeos.hosted_job_occurrences WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
-    RAISE EXCEPTION 'noticeos_maint removed a run of a workspace it did not name' USING ERRCODE = 'ZT001';
+    RAISE EXCEPTION 'an attempt of a workspace the caller did not name left' USING ERRCODE = 'ZT001';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
-  -- ACCEPTED: the same removal naming its workspace leaves its day line there.
+  BEGIN
+    DELETE FROM noticeos.hosted_job_occurrences WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
+    RAISE EXCEPTION 'a run of a workspace the caller did not name left' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   PERFORM set_config('noticeos.workspace_id', '0000000a-0000-4000-8000-00000000000a', true);
-  DELETE FROM noticeos.hosted_job_attempts WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
-  DELETE FROM noticeos.hosted_job_occurrences WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
+END $$;
+SET LOCAL ROLE noticeos_app;
+DO $$
+DECLARE n bigint; next_day text; failed_run text;
+BEGIN
+  SELECT occurrence INTO next_day FROM job_history_case WHERE at = (SELECT min(at) FROM job_history_case) + interval '24 hours';
+  -- ACCEPTED: the application removes it in its own workspace, onto its day line.
+  DELETE FROM noticeos.hosted_job_attempts WHERE occurrence = next_day;
+  DELETE FROM noticeos.hosted_job_occurrences WHERE occurrence = next_day;
   GET DIAGNOSTICS n = ROW_COUNT;
-  ASSERT n = 1, 'maintenance removes an old success of the workspace it names';
-  SELECT runs INTO n FROM noticeos.hosted_job_days
-   WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND lane = 'counters' AND due_through = split_part(next_day, '/', 1);
+  ASSERT n = 1, 'the application removes an old success of its own workspace';
+  SELECT runs INTO n FROM noticeos.hosted_job_days WHERE lane = 'counters' AND due_through = split_part(next_day, '/', 1);
   ASSERT n = 1, 'its day line counts it';
+
+  -- REFUSED: rewriting a failed run, or a finished attempt, as a success.
+  SELECT occurrence INTO failed_run FROM job_history_case WHERE state = 'exhausted';
+  BEGIN
+    UPDATE noticeos.hosted_job_occurrences SET state = 'succeeded' WHERE lane = 'counters' AND occurrence = failed_run;
+    RAISE EXCEPTION 'a failed run became a success' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE noticeos.hosted_job_attempts SET state = 'succeeded' WHERE lane = 'counters' AND occurrence = failed_run;
+    RAISE EXCEPTION 'a failed attempt became a success' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 END $$;
 SET LOCAL ROLE noticeos_app;
 

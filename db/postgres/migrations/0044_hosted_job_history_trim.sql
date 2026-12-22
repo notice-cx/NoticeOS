@@ -1,9 +1,11 @@
 -- Job history clean-up. A workspace's scheduled jobs keep their full record
 -- for 30 days, and a run that did not succeed keeps it for good. After 30
 -- days a successful run may leave, and the moment it does Postgres adds it to
--- one line for its job and UTC day in noticeos.hosted_job_days. The
--- application removes its own workspace's old runs in small batches; the
--- triggers below refuse any other removal, whoever asks.
+-- one line for its job and UTC day in noticeos.hosted_job_days. Only the
+-- application removes runs, its own workspace's, in small batches;
+-- maintenance holds no DELETE on them. The triggers below refuse any other
+-- removal, and a finished run's outcome never changes, so a run that did not
+-- succeed cannot be rewritten into one that may leave.
 --
 -- What a run may not lose by leaving is its guarantee to run once. The runner
 -- refuses to repeat a run whose row exists, so a removed run must stay refused
@@ -76,7 +78,8 @@ $$;
 CREATE FUNCTION noticeos.hosted_job_attempt_leaves_with_its_run() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF NOT noticeos.hosted_job_run_may_leave(OLD.workspace_id, OLD.lane, OLD.occurrence) THEN
+  IF OLD.workspace_id IS DISTINCT FROM noticeos.current_workspace_id()
+     OR NOT noticeos.hosted_job_run_may_leave(OLD.workspace_id, OLD.lane, OLD.occurrence) THEN
     RAISE EXCEPTION 'hosted_job_attempts: an attempt stays while its run must stay in full'
       USING ERRCODE = 'check_violation';
   END IF;
@@ -138,4 +141,24 @@ END $$;
 CREATE TRIGGER hosted_job_run_not_summarized BEFORE INSERT ON noticeos.hosted_job_occurrences
   FOR EACH ROW EXECUTE FUNCTION noticeos.hosted_job_run_not_summarized();
 
-GRANT DELETE ON noticeos.hosted_job_occurrences, noticeos.hosted_job_attempts TO noticeos_app, noticeos_maint;
+-- The runner moves a run only out of `running`, `retryable` and `blocked`,
+-- and changes only an attempt that has not finished.
+CREATE FUNCTION noticeos.hosted_job_outcome_is_fixed() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'hosted_job_occurrences' THEN
+    IF OLD.state IN ('succeeded','uncertain','exhausted') AND NEW.state IS DISTINCT FROM OLD.state THEN
+      RAISE EXCEPTION 'hosted_job_occurrences: a finished run keeps its outcome' USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF OLD.finished_at IS NOT NULL
+     AND (NEW.state IS DISTINCT FROM OLD.state OR NEW.finished_at IS DISTINCT FROM OLD.finished_at) THEN
+    RAISE EXCEPTION 'hosted_job_attempts: a finished attempt keeps its outcome' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER hosted_job_outcome_is_fixed BEFORE UPDATE ON noticeos.hosted_job_occurrences
+  FOR EACH ROW EXECUTE FUNCTION noticeos.hosted_job_outcome_is_fixed();
+CREATE TRIGGER hosted_job_outcome_is_fixed BEFORE UPDATE ON noticeos.hosted_job_attempts
+  FOR EACH ROW EXECUTE FUNCTION noticeos.hosted_job_outcome_is_fixed();
+
+GRANT DELETE ON noticeos.hosted_job_occurrences, noticeos.hosted_job_attempts TO noticeos_app;

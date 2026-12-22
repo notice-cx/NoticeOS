@@ -488,7 +488,7 @@ which rows leave for the analytical store, and when, is its `retention`.
 - **Keys:** primary (workspace_id, lane, occurrence, attempt)
 - **Links:** (workspace_id, lane, occurrence) → `hosted_job_occurrences`
 - **Row checks:** `((state = 'running') = (finished_at IS NULL))`; `((finished_at IS NULL) OR (finished_at >= started_at))`
-- **Triggers:** `hosted_job_attempt_leaves_with_its_run` (before delete)
+- **Triggers:** `hosted_job_attempt_leaves_with_its_run` (before delete); `hosted_job_outcome_is_fixed` (before update)
 
 ## `hosted_job_days`
 
@@ -530,7 +530,7 @@ which rows leave for the analytical store, and when, is its `retention`.
 
 - **Keys:** primary (workspace_id, lane, occurrence)
 - **Links:** (workspace_id) → `workspaces`
-- **Triggers:** `hosted_job_run_leaves_a_day_line` (before delete); `hosted_job_run_not_summarized` (before insert)
+- **Triggers:** `hosted_job_outcome_is_fixed` (before update); `hosted_job_run_leaves_a_day_line` (before delete); `hosted_job_run_not_summarized` (before insert)
 
 ## `hosted_scheduler_status`
 

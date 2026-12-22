@@ -236,6 +236,7 @@ test('retention names real tables and the columns that date them, and maintenanc
     assert.ok(rule.keep && rule.beyond, `retention.${table}: say what stays and where the rest goes`);
     if (rule.by) assert.ok(model.tables[table].includes(rule.by), `retention.${table}.by: ${rule.by} is not a column`);
     if (rule.by) assert.match(rule.keep, /^\d+ (days|months)$/u, `retention.${table}.keep is an interval`);
+    assert.ok([undefined, 'application'].includes(rule.remover), `retention.${table}.remover is application or absent`);
   }
   assert.ok(Object.keys(guarded).length > 0, 'some history moves to the analytical store');
   for (const table of definition.maintenance.insert) assert.ok(model.tables[table], `maintenance.insert: ${table} is not a table`);
@@ -457,7 +458,8 @@ test('on a disposable Postgres: the migrations apply, workspace isolation holds,
       for (const [name, has] of privilegesOf('noticeos_maint', 'noticeos')) {
         assert.equal(has.select, true, `noticeos_maint reads ${name}`);
         assert.equal(has.update, false, `noticeos_maint changes nothing in ${name}`);
-        assert.equal(has.remove, name in retention, `${name}: noticeos_maint DELETE follows model.json retention`);
+        assert.equal(has.remove, name in retention && retention[name].remover !== 'application',
+          `${name}: noticeos_maint DELETE follows model.json retention`);
         assert.equal(has.insert, definition.maintenance.insert.includes(name), `${name}: noticeos_maint INSERT follows model.json maintenance`);
       }
       const maintColumnUpdates = psql(

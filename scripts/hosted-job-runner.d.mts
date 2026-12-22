@@ -63,6 +63,8 @@ export interface HostedJobRunner {
     run(lane: string, occurrence: string, input: unknown): Promise<HostedJobReceipt>;
     close(): Promise<void>;
 }
+/** Why a clean-up failed, in a fixed word: its error may quote rows, so it is never passed on. */
+export type HostedJobTrimFailure = 'timeout' | 'locked' | 'refused' | 'not-migrated' | 'failed';
 export declare class HostedJobRefused extends Error {
     name: string;
     constructor();
@@ -82,5 +84,7 @@ export declare function createHostedJobRunner(options: {
      * 30 days the store keeps in full, and the feed rows that mirror them. The
      * store's triggers decide which runs may leave and summarize each one. */
     readonly trimHistory?: boolean;
+    /** Told why a clean-up failed. The run's own outcome never depends on it. */
+    readonly onTrimFailure?: (cause: HostedJobTrimFailure) => void;
 }): HostedJobRunner;
 export {};

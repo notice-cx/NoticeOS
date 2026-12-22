@@ -550,7 +550,7 @@
         ],
         "delete": true
       },
-      "rule": "Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. A successful run may leave after 30 days, and its removal adds it to its day line (hosted_job_days); a trigger refuses any other removal."
+      "rule": "Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. A finished run's outcome never changes. A successful run may leave after 30 days, and its removal adds it to its day line (hosted_job_days); a trigger refuses any other removal."
     },
     "hosted_job_days": {
       "revision": {
@@ -569,7 +569,7 @@
         ],
         "delete": true
       },
-      "rule": "Attempt identity and start are fixed; terminal result is recorded after execution. An attempt leaves only with its run."
+      "rule": "Attempt identity and start are fixed; terminal result is recorded once, after execution. An attempt leaves only with its run."
     },
     "hosted_scheduler_status": {
       "revision": {
@@ -657,7 +657,7 @@
     }
   },
   "retention": {
-    "_rule": "What the operational store keeps. A row older than its window leaves Postgres for the named analytical dataset (Parquet read with DuckDB), never simply deleted: the trigger history_leaves_only_when_exported refuses a removal inside the window or past the last day analytical_exports records, and its arguments are the `by` column and `keep` window below (scripts/postgres-model.test.mjs compares them). A `dropped` table is a cache or rebuildable, and is swept. Only noticeos_maint removes rows under these rules (the application still sweeps its own caches one workspace at a time); a table not listed keeps every row.",
+    "_rule": "What the operational store keeps. A row older than its window leaves Postgres for the named analytical dataset (Parquet read with DuckDB), never simply deleted: the trigger history_leaves_only_when_exported refuses a removal inside the window or past the last day analytical_exports records, and its arguments are the `by` column and `keep` window below (scripts/postgres-model.test.mjs compares them). A `dropped` table is a cache or rebuildable, and is swept. Only noticeos_maint removes rows under these rules (the application still sweeps its own caches one workspace at a time), except where `remover` is `application`: there only the application removes rows, one workspace at a time, and maintenance holds no DELETE. A table not listed keeps every row.",
     "signal_observations": {
       "keep": "13 months",
       "by": "observed_date",
@@ -700,11 +700,13 @@
     "hosted_job_occurrences": {
       "keep": "30 days",
       "by": "updated_at",
+      "remover": "application",
       "beyond": "summarized: each job and day's successful runs become one hosted_job_days line; a run that did not succeed, each job's newest success and a run whose name gives no due time stay"
     },
     "hosted_job_attempts": {
       "keep": "30 days",
       "by": "finished_at",
+      "remover": "application",
       "beyond": "dropped with their run"
     },
     "task_operation_receipts": {

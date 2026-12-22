@@ -64,6 +64,18 @@ export interface HostedJobRunner {
   run(lane: string, occurrence: string, input: unknown): Promise<HostedJobReceipt>;
   close(): Promise<void>;
 }
+/** Why a clean-up failed, in a fixed word: its error may quote rows, so it is never passed on. */
+export type HostedJobTrimFailure = 'timeout' | 'locked' | 'refused' | 'not-migrated' | 'failed';
+const TRIM_FAILURES: Readonly<Record<string, HostedJobTrimFailure>> = {
+  '57014': 'timeout', '55P03': 'locked', '23514': 'refused', '42883': 'not-migrated', '42P01': 'not-migrated',
+};
+function trimFailure(error: unknown): HostedJobTrimFailure {
+  for (let item = error, depth = 0; item && typeof item === 'object' && depth < 4; item = (item as { cause?: unknown }).cause, depth++) {
+    const code = (item as { code?: unknown }).code;
+    if (typeof code === 'string' && Object.hasOwn(TRIM_FAILURES, code)) return TRIM_FAILURES[code]!;
+  }
+  return 'failed';
+}
 export class HostedJobRefused extends Error {
   override name = 'HostedJobRefused';
   constructor() { super('Hosted job refused.'); }
@@ -178,6 +190,8 @@ export function createHostedJobRunner(options: {
    * 30 days the store keeps in full, and the feed rows that mirror them. The
    * store's triggers decide which runs may leave and summarize each one. */
   readonly trimHistory?: boolean;
+  /** Told why a clean-up failed. The run's own outcome never depends on it. */
+  readonly onTrimFailure?: (cause: HostedJobTrimFailure) => void;
 }): HostedJobRunner {
   const { workspaceId, serviceId, grant, store } = options;
   const effectTimeoutMs = options.effectTimeoutMs ?? EFFECT_MS;
@@ -185,7 +199,8 @@ export function createHostedJobRunner(options: {
   const leaseSeconds = Math.max(LEASE_SECONDS, Math.ceil(effectTimeoutMs / 1000) + 30);
   if (!uuid(workspaceId) || !uuid(serviceId) || !grant || !store
     || !Array.isArray(options.definitions) || options.definitions.length > 64
-    || ![undefined, true, false].includes(options.trimHistory)) refuse();
+    || ![undefined, true, false].includes(options.trimHistory)
+    || !(options.onTrimFailure === undefined || typeof options.onTrimFailure === 'function')) refuse();
   const definitions = new Map<string, HostedJobDefinition & { hash: string }>();
   for (const source of options.definitions) {
     if (!key(source.key) || !key(source.version) || definitions.has(source.key) || typeof source.parseInput !== 'function'
@@ -222,8 +237,10 @@ export function createHostedJobRunner(options: {
       admission.assertContext(context, action); return work(context);
     });
 
-  // Clean-up never holds up a job: it skips rows another transaction holds,
-  // gives up on a lock at once, and a failure only leaves rows for next time.
+  // Clean-up runs after a run's outcome is recorded, in its own transaction,
+  // and the run's result waits for it: it skips rows another transaction
+  // holds, waits at most 100 ms for a lock and 5 s in all, and a failure only
+  // leaves rows for next time.
   const trim = async (lane: string): Promise<void> => {
     if (closed) return;
     const scheduledJob = ALL_SCHEDULED_JOBS.find(job => job.id === lane);
@@ -242,22 +259,30 @@ export function createHostedJobRunner(options: {
           WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=ANY($3::text[])`, [workspaceId, lane, leaving]);
       }
       if (!scheduledJob) return;
-      // Only the feed rows this runner wrote. A failure stays, and so does a
-      // row with no later success: readers date "last ran" and "failing since"
-      // from them.
+      // Only the feed rows this runner wrote. A failure stays, and so do the
+      // job's newest row and newest row that ran: readers date "last ran" and
+      // "failing since" from them. Each newest time is read once, so the cost
+      // does not grow with the square of the old rows.
       await tx.execute(`DELETE FROM noticeos.job_runs WHERE workspace_id=$1::uuid AND job_run_id IN (
           SELECT j.job_run_id FROM noticeos.job_runs j
            WHERE j.workspace_id=$1::uuid AND j.job=$2 AND j.detail LIKE 'hosted:%' AND j.outcome IN ('ran','skipped')
              AND j.started_at<now()-interval '30 days'
-             AND EXISTS (SELECT 1 FROM noticeos.job_runs n WHERE n.workspace_id=j.workspace_id AND n.job=j.job
-               AND n.detail LIKE 'hosted:%' AND n.outcome='ran' AND n.started_at>j.started_at)
+             AND j.started_at<CASE j.outcome
+               WHEN 'ran' THEN (SELECT max(n.started_at) FROM noticeos.job_runs n
+                 WHERE n.workspace_id=$1::uuid AND n.job=$2 AND n.detail LIKE 'hosted:%' AND n.outcome='ran')
+               ELSE (SELECT max(n.started_at) FROM noticeos.job_runs n
+                 WHERE n.workspace_id=$1::uuid AND n.job=$2 AND n.detail LIKE 'hosted:%') END
            ORDER BY j.started_at LIMIT ${TRIM_FEED_ROWS})`, [workspaceId, jobRunName(scheduledJob)]);
     });
   };
 
   async function execute(lane: string, occurrence: string, raw: unknown): Promise<HostedJobReceipt> {
     const result = await runOnce(lane, occurrence, raw);
-    if (options.trimHistory === true && result.state !== 'busy') await trim(lane).catch(() => undefined);
+    if (options.trimHistory === true && result.state !== 'busy') {
+      await trim(lane).catch((error: unknown) => {
+        try { options.onTrimFailure?.(trimFailure(error)); } catch { /* reporting never fails the run */ }
+      });
+    }
     return result;
   }
 
