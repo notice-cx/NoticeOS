@@ -52,14 +52,17 @@ $$;
 
 -- A run may leave when it and every attempt at it succeeded, it finished more
 -- than 30 days ago, a later run of the same job succeeded, and its name gives
--- the time it was due.
+-- the time it was due, also more than 30 days ago. That time becomes its day
+-- line's due_through, which refuses every later run due no later than it, so a
+-- name dated in the future must never leave.
 CREATE FUNCTION noticeos.hosted_job_run_may_leave(workspace uuid, job text, run text) RETURNS boolean
   LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT EXISTS (
     SELECT 1 FROM noticeos.hosted_job_occurrences o
      WHERE o.workspace_id = workspace AND o.lane = job AND o.occurrence = run
        AND o.state = 'succeeded' AND o.updated_at < now() - interval '30 days'
-       AND noticeos.hosted_job_due(o.occurrence) IS NOT NULL
+       AND noticeos.hosted_job_due(o.occurrence)
+           <= to_char((now() - interval '30 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
        AND NOT EXISTS (
          SELECT 1 FROM noticeos.hosted_job_attempts a
           WHERE a.workspace_id = o.workspace_id AND a.lane = o.lane AND a.occurrence = o.occurrence

@@ -1772,6 +1772,18 @@ BEGIN
     RAISE EXCEPTION 'the application wrote a day line' USING ERRCODE = 'ZT001';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- REFUSED: an old success named for a time in the future, whose day line
+  -- would refuse every later run of its job.
+  BEGIN
+    INSERT INTO noticeos.hosted_job_occurrences (workspace_id, lane, occurrence, service_id, definition_hash, input_hash,
+      state, attempt, lease_id, lease_expires_at, created_at, updated_at)
+    VALUES (noticeos.current_workspace_id(), 'counters', '2999-12-31T23:59:59.999Z/workspace', noticeos.current_workspace_id(),
+      repeat('a', 64), repeat('b', 64), 'succeeded', 0, gen_random_uuid(), now() - interval '60 days',
+      now() - interval '60 days', now() - interval '60 days');
+    DELETE FROM noticeos.hosted_job_occurrences WHERE lane = 'counters' AND occurrence = '2999-12-31T23:59:59.999Z/workspace';
+    RAISE EXCEPTION 'a run named for a time in the future left' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 
   -- ACCEPTED: day D's two plain successes leave, attempts first, as one line.
   DELETE FROM noticeos.hosted_job_attempts a USING job_history_case c
