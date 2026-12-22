@@ -6,6 +6,17 @@ import { captureWorkflowOutput } from './workflow-output.mjs';
 import { stepResult } from './workflow-trace.mjs';
 import { ALL_SCHEDULED_JOBS, jobRunName } from './scheduled-jobs.mjs';
 import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
+const TRIM_FAILURES = {
+    '57014': 'timeout', '55P03': 'locked', '23514': 'refused', '42883': 'not-migrated', '42P01': 'not-migrated',
+};
+function trimFailure(error) {
+    for (let item = error, depth = 0; item && typeof item === 'object' && depth < 4; item = item.cause, depth++) {
+        const code = item.code;
+        if (typeof code === 'string' && Object.hasOwn(TRIM_FAILURES, code))
+            return TRIM_FAILURES[code];
+    }
+    return 'failed';
+}
 export class HostedJobRefused extends Error {
     name = 'HostedJobRefused';
     constructor() { super('Hosted job refused.'); }
@@ -18,6 +29,9 @@ const digest = (value) => createHash('sha256').update(value).digest('hex');
 const ATTEMPTS = 5;
 const EFFECT_MS = 30_000;
 const LEASE_SECONDS = 120;
+/** Runs and feed rows one clean-up removes; a backlog clears over later runs. */
+const TRIM_RUNS = 100;
+const TRIM_FEED_ROWS = 200;
 /** Canonical JSON without toJSON/getters/prototypes, depth or allocation bombs. */
 function inputCopy(value) {
     let entries = 0, bytes = 0;
@@ -126,7 +140,9 @@ export function createHostedJobRunner(options) {
         refuse();
     const leaseSeconds = Math.max(LEASE_SECONDS, Math.ceil(effectTimeoutMs / 1000) + 30);
     if (!uuid(workspaceId) || !uuid(serviceId) || !grant || !store
-        || !Array.isArray(options.definitions) || options.definitions.length > 64)
+        || !Array.isArray(options.definitions) || options.definitions.length > 64
+        || ![undefined, true, false].includes(options.trimHistory)
+        || !(options.onTrimFailure === undefined || typeof options.onTrimFailure === 'function'))
         refuse();
     const definitions = new Map();
     for (const source of options.definitions) {
@@ -169,7 +185,59 @@ export function createHostedJobRunner(options) {
         admission.assertContext(context, action);
         return work(context);
     });
+    // Clean-up runs after a run's outcome is recorded, in its own transaction,
+    // and the run's result waits for it: it skips rows another transaction
+    // holds, waits at most 100 ms for a lock and 5 s in all, and a failure only
+    // leaves rows for next time.
+    const trim = async (lane) => {
+        if (closed)
+            return;
+        const scheduledJob = ALL_SCHEDULED_JOBS.find(job => job.id === lane);
+        await store.write(async (tx) => {
+            await tx.query(`SELECT pg_catalog.set_config('lock_timeout','100',true),
+        pg_catalog.set_config('statement_timeout','5000',true),
+        pg_catalog.set_config('idle_in_transaction_session_timeout','10000',true)`);
+            const leaving = (await tx.query(`SELECT occurrence FROM noticeos.hosted_job_occurrences
+        WHERE workspace_id=$1::uuid AND lane=$2 AND state='succeeded' AND updated_at<now()-interval '30 days'
+          AND noticeos.hosted_job_run_may_leave(workspace_id,lane,occurrence)
+        ORDER BY created_at LIMIT ${TRIM_RUNS} FOR UPDATE SKIP LOCKED`, [workspaceId, lane])).map(row => String(row.occurrence));
+            if (leaving.length) {
+                await tx.execute(`DELETE FROM noticeos.hosted_job_attempts
+          WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=ANY($3::text[])`, [workspaceId, lane, leaving]);
+                await tx.execute(`DELETE FROM noticeos.hosted_job_occurrences
+          WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=ANY($3::text[])`, [workspaceId, lane, leaving]);
+            }
+            if (!scheduledJob)
+                return;
+            // Only the feed rows this runner wrote. A failure stays, and so do the
+            // job's newest row and newest row that ran: readers date "last ran" and
+            // "failing since" from them. Each newest time is read once, so the cost
+            // does not grow with the square of the old rows.
+            await tx.execute(`DELETE FROM noticeos.job_runs WHERE workspace_id=$1::uuid AND job_run_id IN (
+          SELECT j.job_run_id FROM noticeos.job_runs j
+           WHERE j.workspace_id=$1::uuid AND j.job=$2 AND j.detail LIKE 'hosted:%' AND j.outcome IN ('ran','skipped')
+             AND j.started_at<now()-interval '30 days'
+             AND j.started_at<CASE j.outcome
+               WHEN 'ran' THEN (SELECT max(n.started_at) FROM noticeos.job_runs n
+                 WHERE n.workspace_id=$1::uuid AND n.job=$2 AND n.detail LIKE 'hosted:%' AND n.outcome='ran')
+               ELSE (SELECT max(n.started_at) FROM noticeos.job_runs n
+                 WHERE n.workspace_id=$1::uuid AND n.job=$2 AND n.detail LIKE 'hosted:%') END
+           ORDER BY j.started_at LIMIT ${TRIM_FEED_ROWS})`, [workspaceId, jobRunName(scheduledJob)]);
+        });
+    };
     async function execute(lane, occurrence, raw) {
+        const result = await runOnce(lane, occurrence, raw);
+        if (options.trimHistory === true && result.state !== 'busy') {
+            await trim(lane).catch((error) => {
+                try {
+                    options.onTrimFailure?.(trimFailure(error));
+                }
+                catch { /* reporting never fails the run */ }
+            });
+        }
+        return result;
+    }
+    async function runOnce(lane, occurrence, raw) {
         if (closed || !key(lane) || !occurrenceKey(occurrence))
             refuse();
         const definition = definitions.get(lane);

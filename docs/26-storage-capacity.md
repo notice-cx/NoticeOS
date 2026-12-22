@@ -81,7 +81,12 @@ fails until the row is added.
 
 The catalog treats retained insight snapshots as `cache`: each asset's two
 newest stay and exported older rows may be removed from Postgres under the
-approved retention rule. Export acknowledgements, numbering counters, measurement-series keys,
+approved retention rule. A customer workspace's job runs
+(`hosted_job_occurrences`, `hosted_job_attempts`) are `cache` too: the runner
+removes successful runs after 30 days. What stays past that, the runs that did
+not succeed and each job's newest success, is small and is not projected. The
+line that replaces each older job and day (`hosted_job_days`) is `history`, so
+store growth counts it. Export acknowledgements, numbering counters, measurement-series keys,
 capability targets and item dispositions are `state`.
 History growth therefore excludes those bounded state tables and caches.
 

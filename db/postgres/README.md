@@ -536,11 +536,19 @@ jobs.
 |---|---|---|
 | `signal_observations`, `signal_runs`, `archive_runs`, `archive_objects`, `hygiene_checks`, `egress_checks` | 13 months | Its analytical dataset |
 | `asset_insight_snapshots` | Each asset's two newest | The insight dataset, one recorded move per snapshot |
-| `job_runs` | 90 days | Dropped; the runner's own log is the record |
+| `job_runs` | 30 days | Dropped; the runner's own log is the record. Customer mode keeps failed runs and each job's newest |
+| `hosted_job_occurrences`, `hosted_job_attempts` | 30 days, and for good a run that did not succeed, each job's newest success and a run whose name gives no due time | One `hosted_job_days` line per job and UTC day: its run count, skipped count and last outcome |
 | `task_snapshots` | 2 days | Dropped; the task hub is the authority |
 | `live_traffic_readings` | 2 days | Dropped; Google's processed minutes cover those hours |
 | `task_daily_counts`, `connection_daily_counts`, `connection_status_daily_counts`, `alert_daily_counts` | 400 days | Dropped, as today |
 | Everything else (reports, alerts, money, settings, assets, notifications, research, watches) | Every row | — |
+
+A customer workspace's scheduled job runs leave differently: only the
+application removes them, one workspace at a time, from the runner after each
+run, and maintenance holds no `DELETE` on them. The triggers on the two job
+tables refuse any other removal, keep a finished run's outcome fixed, and add
+each removed run to its day line. A new run named for a time a day line
+already covers is refused, so a run that left cannot run again.
 
 Moved history is never simply deleted. The export job records, per workspace
 and table, the last day its dataset covers (`analytical_exports`), and the
@@ -598,8 +606,9 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `flag_evidence` | append-only | Append-only. |
 | `flag_tunes` | append-only | Append-only. |
 | `flags` | insert; update only disposition, disposition_at, disposition_note, snooze_until, ack_expiry, hypothesis_ref, incident_ref, resolved_at, replaced_by_pulse_id | The occurrence is fixed; only its disposition and resolution move, or, untouched, a same-day report retry replaces it. |
-| `hosted_job_attempts` | insert; update only state, finished_at | Attempt identity and start are fixed; terminal result is recorded after execution. |
-| `hosted_job_occurrences` | insert; update only state, attempt, lease_id, lease_expires_at, effect_step, steps, updated_at | Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. |
+| `hosted_job_attempts` | insert; update only state, finished_at; delete | Attempt identity and start are fixed; terminal result is recorded once, after execution. An attempt leaves only with its run. |
+| `hosted_job_days` | read-only | Read-only for the application: the trigger that removes a run writes its job and day's line. A new run named for a time a line covers is refused. |
+| `hosted_job_occurrences` | insert; update only state, attempt, lease_id, lease_expires_at, effect_step, steps, updated_at; delete | Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. A finished run's outcome never changes. A successful run may leave after 30 days, and its removal adds it to its day line (hosted_job_days); a trigger refuses any other removal. |
 | `hosted_scheduler_status` | insert; update only service_id, session_id, observed_at, running, payload | Workspace-owned current scheduler observation and timer lease; execution ownership remains in the fenced job journal. |
 | `hygiene_checks` | insert; update only observed_at, status, value_num, detail | A same-day re-run replaces that day's reading; earlier days never change. |
 | `integration_capability_state` | insert, update | Current state per target, rewritten in place. |
@@ -607,7 +616,7 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `integration_health_events` | append-only | Append-only. |
 | `integration_leases` | insert, update, delete | Coordination state. |
 | `item_dispositions` | insert; update only status, updated_at, note; delete | Display state; an undo removes it. |
-| `job_runs` | insert, delete | Written once; swept after 90 days (retention). |
+| `job_runs` | insert, delete | Written once; swept after 30 days (retention). Customer mode removes only the runs that ran or skipped, never a job's newest run or newest run that ran. |
 | `ledger_entries` | append-only | Immutable; a correction is a new entry. Three kinds, each naming its currency: revenue and cost name money and its booking state; a change names a shipped change by its id and class and the prediction it shipped with (value per month, chance of success, full cost, days to signal), is booked once, books no money, and a correction of it repeats that prediction. |
 | `live_traffic_readings` | insert, delete | A customer server's live minutes: written once; swept after 2 days (retention). |
 | `measurement_series` | append-only | A series, once named, is permanent. |

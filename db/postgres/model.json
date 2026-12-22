@@ -451,7 +451,7 @@
         "update": [],
         "delete": true
       },
-      "rule": "Written once; swept after 90 days (retention)."
+      "rule": "Written once; swept after 30 days (retention). Customer mode removes only the runs that ran or skipped, never a job's newest run or newest run that ran."
     },
     "egress_checks": {
       "revision": {
@@ -548,9 +548,17 @@
           "steps",
           "updated_at"
         ],
+        "delete": true
+      },
+      "rule": "Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve. A finished run's outcome never changes. A successful run may leave after 30 days, and its removal adds it to its day line (hosted_job_days); a trigger refuses any other removal."
+    },
+    "hosted_job_days": {
+      "revision": {
+        "insert": false,
+        "update": [],
         "delete": false
       },
-      "rule": "Workspace job identity and input digests are fixed; fenced execution state and bounded checkpoints evolve."
+      "rule": "Read-only for the application: the trigger that removes a run writes its job and day's line. A new run named for a time a line covers is refused."
     },
     "hosted_job_attempts": {
       "revision": {
@@ -559,9 +567,9 @@
           "state",
           "finished_at"
         ],
-        "delete": false
+        "delete": true
       },
-      "rule": "Attempt identity and start are fixed; terminal result is recorded after execution."
+      "rule": "Attempt identity and start are fixed; terminal result is recorded once, after execution. An attempt leaves only with its run."
     },
     "hosted_scheduler_status": {
       "revision": {
@@ -649,7 +657,7 @@
     }
   },
   "retention": {
-    "_rule": "What the operational store keeps. A row older than its window leaves Postgres for the named analytical dataset (Parquet read with DuckDB), never simply deleted: the trigger history_leaves_only_when_exported refuses a removal inside the window or past the last day analytical_exports records, and its arguments are the `by` column and `keep` window below (scripts/postgres-model.test.mjs compares them). A `dropped` table is a cache or rebuildable, and is swept. Only noticeos_maint removes rows under these rules (the application still sweeps its own caches one workspace at a time); a table not listed keeps every row.",
+    "_rule": "What the operational store keeps. A row older than its window leaves Postgres for the named analytical dataset (Parquet read with DuckDB), never simply deleted: the trigger history_leaves_only_when_exported refuses a removal inside the window or past the last day analytical_exports records, and its arguments are the `by` column and `keep` window below (scripts/postgres-model.test.mjs compares them). A `dropped` table is a cache or rebuildable, and is swept. Only noticeos_maint removes rows under these rules (the application still sweeps its own caches one workspace at a time), except where `remover` is `application`: there only the application removes rows, one workspace at a time, and maintenance holds no DELETE. A table not listed keeps every row.",
     "signal_observations": {
       "keep": "13 months",
       "by": "observed_date",
@@ -685,9 +693,21 @@
       "beyond": "dataset insight_snapshots, one recorded move per snapshot (asset_insight_snapshot_moves)"
     },
     "job_runs": {
-      "keep": "90 days",
+      "keep": "30 days",
       "by": "started_at",
-      "beyond": "dropped: the runner's own log is the record"
+      "beyond": "dropped: the runner's own log is the record; customer mode keeps failed runs and each job's newest"
+    },
+    "hosted_job_occurrences": {
+      "keep": "30 days",
+      "by": "updated_at",
+      "remover": "application",
+      "beyond": "summarized: each job and day's successful runs become one hosted_job_days line; a run that did not succeed, each job's newest success and a run whose name gives no due time stay"
+    },
+    "hosted_job_attempts": {
+      "keep": "30 days",
+      "by": "finished_at",
+      "remover": "application",
+      "beyond": "dropped with their run"
     },
     "task_operation_receipts": {
       "keep": "7 days after its last attempt",

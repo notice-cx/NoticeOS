@@ -506,7 +506,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
       : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
       : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : job === 'pull' && asset === null ? BING_PULL_LIMIT_MS : 90_000;
-    const runner = createHostedJobRunner({ ...effectBinding, ...scoped, definitions, effectTimeoutMs });
+    // A paid job's runs stay in full for good, with the charges they recorded.
+    const trimHistory = !paid && job !== 'portfolio-brief';
+    const runner = createHostedJobRunner({ ...effectBinding, ...scoped, definitions, effectTimeoutMs, trimHistory,
+      onTrimFailure: cause => log({ event: 'job-history', job, workspace: binding.workspaceId, outcome: 'failed', cause }) });
     // `retry` marks a failure the journal holds no final outcome for.
     const failed = retry => Object.assign(new Error('Customer scheduled job did not complete.'), { retry });
     active.add(runner);

@@ -40,15 +40,24 @@ BEGIN
      AND NOT (p.tablename = 'workspaces' AND p.policyname = 'owner_lists_workspaces' AND p.cmd = 'SELECT'
               AND p.permissive = 'PERMISSIVE' AND p.roles = ARRAY['noticeos_owner']::name[]);
   ASSERT n = 0, 'the only other policy is the owner''s read-only list of workspaces';
-  -- Two functions run with their owner's rights, each with its search path
-  -- pinned, which the application may call and PUBLIC may not: only_workspace
-  -- and erase_removed_asset (Erase history). The check that lets the history
-  -- guards delete an erased asset's rows does not run with them.
+  -- Three functions run with their owner's rights, each with its search path
+  -- pinned: only_workspace and erase_removed_asset (Erase history), which the
+  -- application may call and PUBLIC may not, and the trigger that writes a
+  -- removed job run's day line, which runs only as that trigger. The check
+  -- that lets the history guards delete an erased asset's rows does not run
+  -- with them.
   SELECT count(*) INTO n FROM pg_proc f JOIN pg_namespace ns ON ns.oid = f.pronamespace
    WHERE ns.nspname IN ('noticeos', 'noticeos_ref') AND f.prosecdef
-     AND NOT (f.proname IN ('only_workspace', 'erase_removed_asset')
+     AND NOT (f.proname IN ('only_workspace', 'erase_removed_asset', 'hosted_job_run_leaves_a_day_line')
               AND f.proconfig = ARRAY['search_path=pg_catalog, pg_temp']);
-  ASSERT n = 0, 'only noticeos.only_workspace() and noticeos.erase_removed_asset() run with their owner''s rights, with their search paths pinned';
+  ASSERT n = 0, 'only noticeos.only_workspace(), noticeos.erase_removed_asset() and the day-line trigger run with their owner''s rights, with their search paths pinned';
+  SELECT count(*) INTO n FROM pg_proc f JOIN pg_namespace ns ON ns.oid = f.pronamespace
+   WHERE ns.nspname = 'noticeos' AND f.proname = 'hosted_job_run_leaves_a_day_line'
+     AND f.prorettype = 'trigger'::regtype
+     AND NOT has_function_privilege('public', f.oid, 'EXECUTE')
+     AND NOT has_function_privilege('noticeos_app', f.oid, 'EXECUTE')
+     AND NOT has_function_privilege('noticeos_maint', f.oid, 'EXECUTE');
+  ASSERT n = 1, 'the day-line function is a trigger function no role is granted';
   ASSERT has_function_privilege('noticeos_app', 'noticeos.only_workspace()', 'EXECUTE')
      AND NOT has_function_privilege('noticeos_maint', 'noticeos.only_workspace()', 'EXECUTE'),
     'the application may ask for the only workspace, and no one else is granted it';

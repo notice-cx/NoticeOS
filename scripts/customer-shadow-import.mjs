@@ -21,7 +21,7 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const HASH = /^[0-9a-f]{64}$/u;
 const INT = /^\d{1,10}$/u;
 const EXTRA_EMPTY = ['archive_runs', 'archive_objects', 'integration_connections', 'connection_secrets', 'task_snapshots',
-  'hosted_job_occurrences', 'job_runs', 'research_log', 'dataforseo_request_charges'];
+  'hosted_job_occurrences', 'hosted_job_days', 'job_runs', 'research_log', 'dataforseo_request_charges'];
 const MIN_DISK_BYTES = 8n * 1024n ** 3n;
 const TIMEOUT = 15 * 60_000;
 const env = { PATH: '/usr/bin:/bin', LC_ALL: 'C', TZ: 'UTC', PGCONNECT_TIMEOUT: '5' };
