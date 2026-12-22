@@ -338,6 +338,23 @@ describe('GA4 ordered journey collection', () => {
     expect(twice.calls.funnel).toBe(5);
     expect(twice.quotas[4]?.tokensPerHour).toEqual({ consumed: 2, remaining: 0 });
   });
+  it('compares a 0 with the run before it, but not across the quota reset', async () => {
+    // GA4's quota day starts at 08:00 UTC.
+    const reset = Date.parse('2026-09-15T08:00:00Z');
+    const run = async (nowMs: number, version: number, propertyRef: string) => {
+      const quotas: (Ga4PropertyQuota | null)[] = [];
+      await collect(async (url) => {
+        const body = String(url).endsWith(':runReport') ? visitorResponse() : response();
+        body.propertyQuota.tokensPerDay.remaining = 0;
+        return Response.json(body);
+      }, { quotas, nowMs, budget: 2, definition: { ...DEFINITION, version }, target: { ...TARGET, propertyRef } });
+      return quotas.map(quota => quota?.tokensPerDay?.unconfirmed ?? false);
+    };
+    expect(await run(reset, 1, '333333')).toEqual([true]);
+    expect(await run(reset + 60_000, 2, '333333')).toEqual([false]);
+    expect(await run(reset - 60_000, 1, '444444')).toEqual([true]);
+    expect(await run(reset + 60_000, 2, '444444')).toEqual([true]);
+  });
   it('bounds requests while using the configured timezone before provider metadata arrives', async () => {
     let calls = 0;
     const fetchImpl: typeof fetch = async () => { calls += 1; return Response.json(response()); };

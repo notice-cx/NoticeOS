@@ -195,7 +195,7 @@ export async function updateComparison(env: IngestEnv, input: { asset: string; p
     }
     const result = await read;
     observedAt = result.observedAt;
-    quota = await confirmCoreQuota(env, { asset, propertyRef: property, quota: result.value.quota, at: observedAt });
+    quota = await confirmCoreQuota(env, { asset, lane: 'ga4-comparison', propertyRef: property, quota: result.value.quota, at: observedAt });
     nextAttemptAt = new Date(Date.parse(observedAt) + (quotaPressure(quota).length ? 4 * HOUR : HOUR)).toISOString();
     payload = JSON.stringify({ ...result.value.day, comparisonBasis: result.value.basis });
   } catch (error) {

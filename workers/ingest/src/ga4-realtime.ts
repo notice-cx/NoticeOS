@@ -39,7 +39,7 @@ import { resolveGoogleCredential } from './google-oauth.js';
 import { Ga4ReadError, ga4ReadFailure } from './ga4-read-errors.js';
 import { cachedGa4Read, ga4CacheScope, type Ga4ReadCache } from './ga4-read-cache.js';
 import { observeIntegration, observeIntegrationAttempt, tryHealthConnection } from './integration-health-context.js';
-import { combineGa4Quota, confirmGa4Quota, parseGa4PropertyQuota, quotaPressure, recordGa4Quota, sameGa4QuotaDay } from './ga4-quota.js';
+import { combineGa4Quota, confirmGa4Quota, parseGa4PropertyQuota, quotaPressure, recordGa4Quota } from './ga4-quota.js';
 import {
   normalizeSignalError,
   SignalError,
@@ -162,8 +162,8 @@ export async function runGa4Realtime(
         // The shared cache can answer with the reading already stored, which
         // must not confirm itself.
         const quota = prior?.observedAt === values.observedAt ? prior.quota?.realtime ?? null
-          : confirmGa4Quota(values.quota?.realtime ?? null, prior && sameGa4QuotaDay(Date.parse(prior.observedAt), Date.parse(values.observedAt))
-            ? prior.quota?.realtime : null);
+          : confirmGa4Quota({ quota: values.quota?.realtime ?? null, at: Date.parse(values.observedAt) },
+            prior && { quota: prior.quota?.realtime ?? null, at: Date.parse(prior.observedAt) });
         const reading: Ga4RealtimeAsset = {
           asset: target.asset,
           status: 'success',
@@ -349,7 +349,7 @@ const HOSTED_DAY_PRESSED_TTL_MS = 60 * 60_000;
 const HOSTED_DAY_VERSION = 'wall-day-v1';
 
 type LiveWindows = Awaited<ReturnType<typeof collectGa4RealtimeWindows>>;
-type DayReport = Awaited<ReturnType<typeof collectComparison>>;
+type DayReport = Awaited<ReturnType<typeof collectComparison>> & { quotaAt?: number };
 
 /** Two minutes, or the longer wait the property's realtime quota asks for,
  * as on the scheduled collector (`realtimeQuotaDelay`). */
@@ -410,8 +410,8 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
             // Every site of this connection that reads the property keeps the same reading.
             await keepLiveMinutes(env.STORE, accountTargets.filter(other => other.propertyRef === target.propertyRef)
               .map(other => other.asset), target.propertyRef, windows);
-            return { ...windows, quota: confirmGa4Quota(windows.quota,
-              previous && sameGa4QuotaDay(previous.minuteAt, windows.minuteAt) ? previous.quota : null) };
+            return { ...windows, quota: confirmGa4Quota({ quota: windows.quota, at: windows.minuteAt },
+              previous && { quota: previous.quota, at: previous.minuteAt }) };
           }, hostedNextReadAt);
         })();
         shared.set(target.propertyRef, read);
@@ -438,7 +438,9 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
               store: env.STORE, clock,
               previous: previous?.day.sameDayLastWeek ? { basis: previous.basis, minutes: previous.day.sameDayLastWeek } : null,
             }, changes);
-            return { ...report, quota: confirmGa4Quota(report.quota, previous?.quota) };
+            const quotaAt = clock();
+            return { ...report, quotaAt, quota: confirmGa4Quota({ quota: report.quota, at: quotaAt },
+              previous?.quotaAt === undefined ? null : { quota: previous.quota, at: previous.quotaAt }) };
           }, hostedDayRefreshAt);
         })();
         sharedDays.set(dayKey, day);

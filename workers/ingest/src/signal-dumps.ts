@@ -1101,6 +1101,7 @@ async function collectAndArchive(
         propertyRef: target.propertyRef,
         quota: collected.quota ?? null,
         at: requestedAt,
+        observedAt: new Date(clock()).toISOString(),
       }).catch((error: unknown) => {
         throw localStoreError(error, 'google', report);
       });

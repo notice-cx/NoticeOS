@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { alignComparisonMinutes, backfillComparison, collectComparison, emptyComparison, updateComparison, type SharedComparisons } from '../src/ga4-comparison.js';
-import { reset } from './helpers.js';
+import { asOwner, reset } from './helpers.js';
 
 const NOW = Date.parse('2026-07-29T12:00:00Z');
 const reportRead = { get store() { return env.STORE; }, clock: () => NOW, previous: null };
@@ -176,6 +176,19 @@ describe('GA4 activity comparison backfill', () => {
     const hour = 3_600_000;
     expect((await update(NOW + hour, spent))?.nextAttemptAt).toBe(new Date(NOW + 2 * hour).toISOString());
     expect((await update(NOW + 2 * hour, spent))?.nextAttemptAt).toBe(new Date(NOW + 6 * hour).toISOString());
+  });
+
+  it('does not let a cached 0 confirm itself when its report could not be saved', async () => {
+    const spent = answer(); spent.propertyQuota.tokensPerDay.remaining = 0; spent.propertyQuota.tokensPerHour.remaining = 0;
+    const fetchImpl = sameAnswer(spent);
+    const cache = { store: env.STORE, cache: await caches.open(crypto.randomUUID()), scope: 'synthetic' };
+    const update = (nowMs: number) => updateComparison(env, { asset: 'meadow.example', property: '123456', token: 'synthetic', zone: 'UTC',
+      nowMs, clock: () => nowMs, fetchImpl, cache: { ...cache, clock: () => nowMs }, shared: new Map() });
+    await update(NOW);
+    const asked = fetchImpl.mock.calls.length;
+    await asOwner('DELETE FROM noticeos.traffic_comparison_reports');
+    expect(await update(NOW + 60_000)).toMatchObject({ observedAt: new Date(NOW).toISOString(), nextAttemptAt: new Date(NOW + 3_600_000).toISOString() });
+    expect(fetchImpl.mock.calls).toHaveLength(asked);
   });
 
   it('leaves both folds unknown when the provider hour resolves to the later fold', async () => {

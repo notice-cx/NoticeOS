@@ -478,6 +478,21 @@ describe('live counts on a customer server', () => {
     expect(await read(99, 0)).toMatchObject({ live: 0, day: 0 });
   });
 
+  it('does not let a 0 from before the quota reset confirm one after it', async () => {
+    await connectGoogle(env);
+    const resetAt = Date.parse('2026-07-29T08:00:00Z');
+    const responseCache = await caches.open(crypto.randomUUID());
+    const read = async (at: number) => {
+      const fixture = dayFetch([], [], { tokensPerDay: { consumed: 44, remaining: 0 } });
+      await readGa4Realtime(hosted(), at, { fetchImpl: fixture.fetchImpl, tokenCache: new Map(), responseCache });
+      return processed(fixture.calls);
+    };
+    expect(await read(resetAt - 10 * 60_000)).toBeGreaterThan(0);
+    expect(await read(resetAt)).toBeGreaterThan(0);
+    expect(await read(resetAt + 10 * 60_000)).toBeGreaterThan(0);
+    expect(await read(resetAt + 20 * 60_000)).toBe(0);
+  });
+
   it('draws Today from Google\'s minutes of today and last week, asking again only for today\'s', async () => {
     const stored = async () => [
       await storedCount('SELECT count(*)::int AS n FROM noticeos.realtime_traffic_readings'),

@@ -76,10 +76,18 @@ describe('GA4 quota reserves', () => {
       expect((await record(24 * 60 + 1, quota(190_000))).resolved).toBe(1);
     });
 
+    it('is not replaced as the last reading by an older one that arrives late', async () => {
+      await record(5, quota(0));
+      expect((await record(1, quota(190_000))).fired).toBe(0);
+      expect((await record(6, quota(0))).fired).toBe(1);
+    });
+
     it('is explained by a request that cost all that was left', () => {
       const spent = { tokensPerDay: bucket(0, 60_000), tokensPerHour: null };
-      expect(confirmGa4Quota(spent, { tokensPerDay: bucket(50_000), tokensPerHour: null })).toEqual(spent);
-      expect(confirmGa4Quota(spent, { tokensPerDay: bucket(70_000), tokensPerHour: null })?.tokensPerDay?.unconfirmed).toBe(true);
+      const reading = { quota: spent, at: Date.parse(at) };
+      const before = (remaining: number) => ({ quota: { tokensPerDay: bucket(remaining), tokensPerHour: null }, at: reading.at - 60_000 });
+      expect(confirmGa4Quota(reading, before(50_000))).toEqual(spent);
+      expect(confirmGa4Quota(reading, before(70_000))?.tokensPerDay?.unconfirmed).toBe(true);
     });
   });
 });

@@ -80,6 +80,9 @@ function quotaCount(value: unknown): number | null {
 
 const QUOTA_BUCKETS = ['tokensPerDay', 'tokensPerHour'] as const;
 
+/** A quota as one provider answer reported it, and when (epoch milliseconds). */
+export interface Ga4QuotaReading { quota: Ga4PropertyQuota | null; at: number }
+
 /** Whether two instants share one GA4 quota day, which starts at midnight PST. */
 export function sameGa4QuotaDay(a: number, b: number): boolean {
   const day = (ms: number) => Math.floor((ms - 8 * 3_600_000) / 86_400_000);
@@ -92,15 +95,16 @@ export function sameGa4QuotaDay(a: number, b: number): boolean {
  * about a hundred. A 0 stands when the previous reading of the same quota day
  * was already at or under the reserve (a 0 included), or when this request's
  * cost covers what was left. With no previous reading nothing explains it.
- * Pass null for a previous reading of another quota day.
+ * `previous` must be another provider answer, never a cached copy of this one.
  */
-export function confirmGa4Quota(quota: Ga4PropertyQuota | null, previous: Ga4PropertyQuota | null | undefined): Ga4PropertyQuota | null {
+export function confirmGa4Quota({ quota, at }: Ga4QuotaReading, previous: Ga4QuotaReading | null | undefined): Ga4PropertyQuota | null {
   if (!quota) return null;
+  const earlier = previous && sameGa4QuotaDay(previous.at, at) ? previous.quota : null;
   const confirmed = { ...quota };
   for (const bucket of QUOTA_BUCKETS) {
     const status = quota[bucket];
     if (status?.remaining !== 0) continue;
-    const before = previous?.[bucket]?.remaining;
+    const before = earlier?.[bucket]?.remaining;
     const explained = before != null && before <= Math.max(GA4_QUOTA_RESERVE[bucket], status.consumed ?? 0);
     confirmed[bucket] = { consumed: status.consumed, remaining: 0, ...(explained ? {} : { unconfirmed: true as const }) };
   }
@@ -159,6 +163,8 @@ export interface Ga4QuotaRecord {
   quota: Ga4PropertyQuota | null;
   /** ISO instant of the run this quota came back with. */
   at: string;
+  /** When Google answered, where `at` is the start of a longer run. */
+  observedAt?: string;
   /** The caller already compared this quota with the reading before it. */
   confirmed?: true;
 }
@@ -166,26 +172,34 @@ export interface Ga4QuotaRecord {
 /**
  * Compare a Core reading with the property's previous one (`confirmGa4Quota`)
  * and keep it for the next. Core readings are stored nowhere else, so the last
- * one lives beside the property's Core cooldown in `integration_leases`.
+ * one lives beside the property's Core cooldown in `integration_leases`. An
+ * activity comparison retried from its cache brings the same answer again, which
+ * keeps the decision already made on it. An answer older than the kept one does
+ * not replace it.
  */
 export async function confirmCoreQuota(
   env: Pick<IngestEnv, 'STORE'>,
-  input: Pick<Ga4QuotaRecord, 'asset' | 'propertyRef' | 'quota' | 'at'>,
+  input: Pick<Ga4QuotaRecord, 'asset' | 'lane' | 'propertyRef' | 'quota' | 'at' | 'observedAt'>,
 ): Promise<Ga4PropertyQuota | null> {
-  const { asset, propertyRef, quota, at } = input;
+  const { asset, lane, propertyRef, quota } = input;
+  const observedAt = input.observedAt ?? input.at;
+  const at = Date.parse(observedAt);
   if (quota === null) return null;
   const key = `ga4-core-quota-reading:${asset}:${propertyRef}`;
   return env.STORE.write(async (tx) => {
-    const [row] = await tx.query<{ reading: string | null; observed_at: string }>(
-      'SELECT last_error AS reading, expires_at AS observed_at FROM noticeos.integration_leases WHERE lease_key = $1 FOR UPDATE', [key]);
-    const previous = row?.reading && sameGa4QuotaDay(Date.parse(javascriptInstant(row.observed_at)), Date.parse(at))
-      ? JSON.parse(row.reading) as Ga4PropertyQuota : null;
+    const [row] = await tx.query<{ lane: string; reading: string | null; observed_at: string }>(
+      'SELECT owner AS lane, last_error AS reading, expires_at AS observed_at FROM noticeos.integration_leases WHERE lease_key = $1 FOR UPDATE', [key]);
+    const previous: Ga4QuotaReading | null = row?.reading
+      ? { quota: JSON.parse(row.reading) as Ga4PropertyQuota, at: Date.parse(javascriptInstant(row.observed_at)) } : null;
+    if (previous && previous.at === at && lane === 'ga4-comparison' && row!.lane === lane) return previous.quota;
+    if (previous && previous.at > at) return confirmGa4Quota({ quota, at }, null);
+    const confirmed = confirmGa4Quota({ quota, at }, previous);
     await tx.execute(
       `INSERT INTO noticeos.integration_leases (workspace_id, lease_key, owner, expires_at, last_error)
-        VALUES ($1::uuid, $2, 'ga4-quota', $3::timestamptz, $4)
-        ON CONFLICT (workspace_id, lease_key) DO UPDATE SET expires_at = excluded.expires_at, last_error = excluded.last_error`,
-      [tx.workspaceId, key, at, JSON.stringify(quota)]);
-    return confirmGa4Quota(quota, previous);
+        VALUES ($1::uuid, $2, $3, $4::timestamptz, $5)
+        ON CONFLICT (workspace_id, lease_key) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at, last_error = excluded.last_error`,
+      [tx.workspaceId, key, lane, observedAt, JSON.stringify(confirmed)]);
+    return confirmed;
   });
 }
 
