@@ -14,6 +14,8 @@ import { ruleConfigFromConstants, runAssetZeroPulse, runFreshnessCheck } from '.
 import { checkSearchTraffic } from './search-traffic-alerts.js';
 import { eligibleAssets, runUptimeChecks } from './hygiene.js';
 import { googleCredentialResolver, googleTargets, runGoogleSignals } from './google-signals.js';
+import { runHostedLiveTraffic } from './ga4-realtime.js';
+import { sweepLiveMinutes } from './live-traffic-store.js';
 import { resolveGoogleCredential } from './google-oauth.js';
 import { runGa4JourneyDumps, runSignalDumps, type Ga4CustomDimensionConfig } from './signal-dumps.js';
 import { googleAccessToken, googleAuthCacheKey, type GoogleAuth } from './google-auth.js';
@@ -239,6 +241,11 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         const result = await runUptimeChecks(env, { assets: entries, fetchImpl });
         return Response.json({ attempted: result.checked, failed: result.failed.length });
       }
+      if (job === 'ga4-realtime') {
+        if (asset !== null) return denied();
+        const { attempted, succeeded, failed } = await runHostedLiveTraffic(env, { fetchImpl });
+        return Response.json({ attempted, succeeded, failed });
+      }
       const { documents, sources } = await readCollectorConfigs(env, ['config/constants.json', 'config/integrations.json',
         ...(job === 'pull' && asset !== null ? ['config/pull.json'] as const : []),
         ...(job === 'site-counters' ? ['config/counters.json'] as const : []),
@@ -247,6 +254,9 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       const constants = documents['config/constants.json'];
       if (job === 'freshness') {
         await runFreshnessCheck(env);
+        // Live minutes older than two days go even once Google is disconnected
+        // and the 20-minute read no longer runs.
+        await sweepLiveMinutes(store, Date.now()).catch(() => console.warn('customer_live_minutes_unswept'));
         await store.write(tx => checkBackupAlert(tx, Date.now(), { onlyIfBackedUpBefore: true }));
         await checkSearchTraffic(env, ruleConfigFromConstants(constants));
         if (policy) return Response.json({ outcome: 'ran', history: await recordCustomerHealthHistory(env, Date.now()) });

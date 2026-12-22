@@ -6,7 +6,8 @@ import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 function googleDailyQuery(url, method, extendedArchives) {
   if (method !== 'POST' || url.search || url.hash || url.username || url.password) return false;
   if (url.origin === 'https://oauth2.googleapis.com') return url.pathname === '/token';
-  if (url.origin === 'https://analyticsdata.googleapis.com') return /^\/v1beta\/properties\/[0-9]+:runReport$/u.test(url.pathname)
+  // The realtime report is the 20-minute live read that keeps the Today chart's minutes.
+  if (url.origin === 'https://analyticsdata.googleapis.com') return /^\/v1beta\/properties\/[0-9]+:run(?:Realtime)?Report$/u.test(url.pathname)
     || extendedArchives && /^\/v1alpha\/properties\/[0-9]+:runFunnelReport$/u.test(url.pathname);
   return url.origin === 'https://www.googleapis.com' && /^\/webmasters\/v3\/sites\/[^/]+\/searchAnalytics\/query$/u.test(url.pathname);
 }

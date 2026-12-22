@@ -42,12 +42,16 @@ test('extended archive transport permits only the opted-in read operations', asy
   for (const [method, url] of requests) assert.equal((await core(new Request(url, { method }))).status, 403);
   const enabled = localCustomerOutbound({ googleDaily: true, extendedArchives: true, collectorProviders: ['bing-webmaster', 'posthog', 'clarity'], transport });
   for (const [method, url] of requests) assert.equal((await enabled(new Request(url, { method }))).status, 502);
+  // The 20-minute live read that keeps the Today chart's minutes is part of Google's daily collection.
+  const realtime = ['POST', ga4.replace('runReport', 'runRealtimeReport')];
+  for (const outbound of [core, enabled]) assert.equal((await outbound(new Request(realtime[1], { method: realtime[0] }))).status, 502);
+  assert.equal((await localCustomerOutbound({ transport })(new Request(realtime[1], { method: realtime[0] }))).status, 403);
   for (const [method, url] of [
-    ['POST', ga4.replace('runReport', 'runRealtimeReport')], ['GET', clarity + '&dimension2=Country'],
+    ['GET', clarity + '&dimension2=Country'],
     ['POST', posthog + '/api/projects/' + project + '/'], ['GET', bg + 'SubmitUrl?apikey=synthetic&siteUrl=' + encodeURIComponent(site)],
     ['POST', funnel.replace('analyticsdata.googleapis.com', 'elsewhere.example')],
   ]) assert.equal((await enabled(new Request(url, { method }))).status, 403);
-  assert.deepEqual(calls, requests);
+  assert.deepEqual(calls, [...requests, realtime, realtime]);
 });
 
 const schedules = {
@@ -59,6 +63,8 @@ const schedules = {
   'panel-refresh': { enabled: false, cron: '10 13 * * *' },
   posthog: { enabled: true, cron: '0 * * * *' },
   clarity: { enabled: true, cron: '0 * * * *' },
+  // Once, at the first start: a second live read would rest on the platform cache's timing.
+  'ga4-realtime': { enabled: true, cron: '0 12 * * *' },
 };
 const definition = {
   id: 'signup', label: 'Signup', kind: 'funnel', status: 'active', goal: 'Create an account', version: 1,
@@ -152,6 +158,14 @@ test('the native customer schedule continues scoped counters and free archive fa
       requests.push(first ? 'clarity' : 'clarity-later');
       if (first && clarityFailure) return new Response(null, { status: 503 });
       return Response.json([{ metricName: 'Traffic', information: [{ Url: site, totalSessionCount: '2' }] }]);
+    }
+    if (url.href === ga4.replace('runReport', 'runRealtimeReport')) {
+      assert.equal(bearer, 'Bearer ' + tokens.access);
+      requests.push('ga4-realtime');
+      const [dimension, rows] = JSON.parse(Buffer.from(init.body).toString()).dimensions
+        ? ['minutesAgo', [['01', '4']]] : ['dateRange', [['last_5_minutes', '1'], ['last_30_minutes', '4']]];
+      return Response.json({ dimensionHeaders: [{ name: dimension }], metricHeaders: [{ name: 'activeUsers' }],
+        rows: rows.map(([value, users]) => ({ dimensionValues: [{ value }], metricValues: [{ value: users }] })) });
     }
     unexpected++;
     throw new Error('Unexpected synthetic provider operation');
@@ -250,7 +264,12 @@ test('the native customer schedule continues scoped counters and free archive fa
       const object = await archiveBucket.head(published.object_key);
       assert.ok(object?.size > 0, integration);
     }
-    assert.equal(requests.filter(call => call === 'token').length, 2);
+    // The archives' two tokens, and the live read's own.
+    assert.equal(requests.filter(call => call === 'token').length, 3);
+    // The live read keeps its 30 minutes for the Today chart, for the one site it maps, in its own workspace.
+    assert.deepEqual(requests.filter(call => call === 'ga4-realtime'), ['ga4-realtime', 'ga4-realtime']);
+    assert.deepEqual(db.cluster.sql('SELECT workspace_id,asset_id FROM noticeos.live_traffic_readings'),
+      [{ workspace_id: east.workspaceId, asset_id: asset }]);
     assert.equal(requests.filter(call => call === 'posthog-project').length, 1);
     assert.equal(requests.filter(call => call.startsWith('noticeos:posthog-')).length, 2);
     assert.deepEqual(requests.filter(call => call.startsWith('clarity')), ['clarity', 'clarity-later']);

@@ -700,6 +700,19 @@ which rows leave for the analytical store, and when, is its `retention`.
 - **Row checks:** `(((kind = 'revenue') AND (family IN ('ads', 'affiliate', 'subs', 'licensing'))) OR ((kind = 'cost') AND (family IN ('inference', 'api', 'infra', 'operator', 'os-overhead'))) OR ((kind = 'change') AND (family IN ('content-data', 'copy', 'template', 'feature', 'infra'))))`; `((kind = 'change') OR ((amount_minor IS NOT NULL) AND (booking_state IS NOT NULL) AND (predicted_monthly_value_minor IS NULL) AND (predicted_success_chance IS NULL) AND (predicted_cost_minor IS NULL) AND (predicted_days_to_signal IS NULL)))`; `((kind <> 'change') OR ((ref IS NOT NULL) AND (predicted_monthly_value_minor IS NOT NULL) AND (predicted_success_chance IS NOT NULL) AND (predicted_cost_minor IS NOT NULL) AND (predicted_days_to_signal IS NOT NULL) AND (amount_minor IS NULL) AND (booking_state IS NULL) AND (coverage_start IS NULL) AND (coverage_end IS NULL) AND (coverage_complete IS NULL)))`; `((coverage_start IS NULL) OR (coverage_end IS NULL) OR (coverage_start <= coverage_end))`
 - **Triggers:** `ledger_correction_matches_target` (before insert); `ledger_entries_are_immutable` (before delete or update); `number_in_workspace` (before insert)
 
+## `live_traffic_readings`
+
+| Column | Type | Required | Checks |
+|---|---|---|---|
+| `workspace_id` | uuid | yes |  |
+| `asset_id` | text | yes |  |
+| `property_ref` | text | yes | `(property_ref <> '')` |
+| `observed_at` | timestamp with time zone | yes |  |
+| `minutes` | jsonb | yes | `((jsonb_typeof(minutes) = 'array') AND (jsonb_array_length(minutes) = 30))` |
+
+- **Keys:** primary (workspace_id, asset_id, property_ref, observed_at)
+- **Links:** (workspace_id, asset_id) → `assets`; (workspace_id) → `workspaces`
+
 ## `measurement_series`
 
 | Column | Type | Required | Checks |

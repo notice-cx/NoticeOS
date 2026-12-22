@@ -200,13 +200,14 @@ diff original.tables server.tables && echo same
 has sites, connections or an owner. It leaves the app stopped.
 
 **Check** that the comparison prints `same`, or that it lists only tables the
-jobs that run every minute write:
+jobs that run every few minutes write:
 
 | Table | Holds |
 | --- | --- |
 | `integration_capability_state` | The latest result of each provider check |
 | `integration_leases` | Short-lived collection locks |
 | `job_runs` | One record per job run |
+| `live_traffic_readings` | The live visitor minutes the server reads every 20 minutes, kept two days for the Wall's **Today** chart |
 | `realtime_traffic_readings` | Minute-by-minute visitor readings; customer mode keeps none |
 | `task_snapshots`, `task_daily_counts` | Copies of the Ntasks task list and the day's task counts |
 | `workspace_counters` | The last number handed out for numbered rows |

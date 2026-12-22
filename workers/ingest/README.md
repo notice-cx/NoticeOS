@@ -2174,6 +2174,15 @@ selects a different history, and a saved timezone change rebuckets UTC evidence.
 Comparison minutes align by the local clock across daylight-saving changes;
 ambiguous repeated minutes remain unknown.
 
+A customer server (the `hosted` profile) writes no `realtime_traffic_readings`.
+The Wall's own live read asks Google, and each read's 30 minutes go to
+`live_traffic_readings` (`saveLiveMinutes` in `live-traffic-store.ts`): kept
+two days, deleted with each save and by the hourly freshness job, and never
+mixed with the permanent table. There the `ga4-realtime` job runs
+`runHostedLiveTraffic`, the same live read every 20 minutes, so the Today chart
+keeps its recent minutes while no Wall is open. The chart lays the kept minutes
+under Google's processed ones (`liveDay`); a minute neither has stays empty.
+
 `traffic_comparison_reports` retains successful backfills and safe failure
 states, scoped to the workspace, asset, property, date and installation clock.
 The last successful comparison survives a failed refresh. Processed minutes

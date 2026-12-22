@@ -538,6 +538,7 @@ jobs.
 | `asset_insight_snapshots` | Each asset's two newest | The insight dataset, one recorded move per snapshot |
 | `job_runs` | 90 days | Dropped; the runner's own log is the record |
 | `task_snapshots` | 2 days | Dropped; the task hub is the authority |
+| `live_traffic_readings` | 2 days | Dropped; Google's processed minutes cover those hours |
 | `task_daily_counts`, `connection_daily_counts`, `connection_status_daily_counts`, `alert_daily_counts` | 400 days | Dropped, as today |
 | Everything else (reports, alerts, money, settings, assets, notifications, research, watches) | Every row | — |
 
@@ -608,6 +609,7 @@ rows through `noticeos.erase_removed_asset`, and grants no `DELETE`.
 | `item_dispositions` | insert; update only status, updated_at, note; delete | Display state; an undo removes it. |
 | `job_runs` | insert, delete | Written once; swept after 90 days (retention). |
 | `ledger_entries` | append-only | Immutable; a correction is a new entry. Three kinds, each naming its currency: revenue and cost name money and its booking state; a change names a shipped change by its id and class and the prediction it shipped with (value per month, chance of success, full cost, days to signal), is booked once, books no money, and a correction of it repeats that prediction. |
+| `live_traffic_readings` | insert, delete | A customer server's live minutes: written once; swept after 2 days (retention). |
 | `measurement_series` | append-only | A series, once named, is permanent. |
 | `mediavine_current_daily` (view) | read-only view | The newest daily fact per asset and day. |
 | `mediavine_daily` | append-only | Append-only. No current release writes it; a row an older release writes reaches revenue_observations too. |

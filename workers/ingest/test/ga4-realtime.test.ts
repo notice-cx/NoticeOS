@@ -4,8 +4,8 @@ import { javascriptInstant, openWorkspaceStore } from '@noticeos/postgres';
 import { forgetConfigCache } from '../src/config-store.js';
 import { putCredential } from '../src/credentials.js';
 import { readGa4CoreReport } from '../src/ga4-core.js';
-import { parseGa4MinuteRows, runGa4Realtime, readGa4Realtime, refreshGa4Comparisons } from '../src/ga4-realtime.js';
-import { archiveAsset, asOwner, reset, storedCount, storedHealthEvents } from './helpers.js';
+import { parseGa4MinuteRows, runGa4Realtime, runHostedLiveTraffic, readGa4Realtime, refreshGa4Comparisons } from '../src/ga4-realtime.js';
+import { archiveAsset, asOwner, pgRows, reset, storedCount, storedHealthEvents } from './helpers.js';
 import { REALTIME_ATTEMPT_EVIDENCE } from '@noticeos/contract';
 
 const NOW = Date.parse('2026-07-29T12:00:00.000Z');
@@ -323,9 +323,10 @@ describe('scheduled GA4 realtime collection', () => {
   });
 });
 
-// A customer server keeps no realtime history: the Wall's read asks Google,
-// and one cached reading per workspace and property answers every Wall for
-// two minutes.
+// A customer server reads live: the Wall's read asks Google, and one cached
+// reading per workspace and property answers every Wall for two minutes. It
+// keeps each read's minutes for two days in its own table, never in the home
+// history.
 describe('live counts on a customer server', () => {
   const hosted = (target: IngestEnv = env) => ({ ...target, NOTICEOS_WORKSPACE_PROFILE: 'hosted' });
   const live = (calls: Array<{ url: string }>) => calls.filter(call => call.url.endsWith(':runRealtimeReport')).length;
@@ -349,7 +350,7 @@ describe('live counts on a customer server', () => {
     return { fetchImpl, tokenCache: new Map(), responseCache: await caches.open(crypto.randomUUID()) };
   }
 
-  it('asks Google when the Wall reads, answers from the cache for two minutes and stores nothing', async () => {
+  it('asks Google when the Wall reads, answers from the cache for two minutes and adds nothing to the home history', async () => {
     // A history collected at home before the move is not what Cloud shows.
     await runGa4Realtime(env, { nowMs: NOW - 3_600_000, fetchImpl: realtimeFetch().fetchImpl, tokenCache: null });
     const stored = async () => [
@@ -382,6 +383,8 @@ describe('live counts on a customer server', () => {
     expect(live(fixture.calls)).toBe(8);
     expect(refreshed.assets[0]).toMatchObject({ status: 'success', observedAt: new Date(NOW + 120_000).toISOString() });
     expect(await stored()).toEqual(before);
+    // Each Google read, not each cached answer, keeps one reading per site.
+    expect(await storedCount('SELECT count(*)::int AS n FROM noticeos.live_traffic_readings')).toBe(4);
   });
 
   it('waits longer while the property says its realtime quota is scarce', async () => {
@@ -438,6 +441,79 @@ describe('live counts on a customer server', () => {
     // Last week's minutes were reused, not asked for again.
     expect(again.realtimeDay?.sameDayLastWeek?.[at('2026-07-29T08:00:00Z')]).toBe(9);
     expect(await stored()).toEqual([0, 0]);
+  });
+
+  it('fills today\'s line between Google\'s processed minutes and the live half hour from the readings it kept', async () => {
+    await connectGoogle(env);
+    // Google has processed today only through 09:40; its newest minute, 09:41, is provisional.
+    const fixture = dayFetch([['202607290800', 6], ['202607290940', 7], ['202607290941', 1]], [['202607220800', 9]]);
+    const reads = await options(fixture.fetchImpl);
+    // No Wall is open: the background read runs at 10:00, 10:20, 10:40 and
+    // 11:00. The server is off from 11:00 until the Wall's read at noon.
+    for (const minutes of [120, 100, 80, 60]) {
+      expect(await runHostedLiveTraffic(hosted(), { ...reads, nowMs: NOW - minutes * 60_000 }))
+        .toMatchObject({ attempted: 2, succeeded: 2, failed: 0 });
+    }
+    expect(processed(fixture.calls)).toBe(0);
+    const reading = (await readGa4Realtime(hosted(), NOW, reads)).assets[0];
+    if (reading?.status !== 'success' || !reading.realtimeDay) throw new Error('expected a reading with its day');
+    const day = reading.realtimeDay;
+    const at = (iso: string) => (Date.parse(iso) - Date.parse(day.startAt)) / 60_000;
+    const span = (from: string, to: string) => day.minutes.slice(at(from), at(to));
+    expect(day.minutes[at('2026-07-29T08:00:00Z')]).toBe(6);
+    // Each kept reading's minutes, as the live window lays them: 29 minutes
+    // ago, 12, 4 and 1, and zero for the minutes Google left out.
+    const read = [4, ...Array(16).fill(0), 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 5];
+    // Google's processed minutes stand over the 10:00 reading's.
+    expect(span('2026-07-29T09:31:00Z', '2026-07-29T09:41:00Z')).toEqual([...Array(9).fill(0), 7]);
+    expect(span('2026-07-29T09:41:00Z', '2026-07-29T09:51:00Z')).toEqual(read.slice(10, 20));
+    // The 20-minute reads overlap: the later one's minutes stand.
+    expect(span('2026-07-29T09:51:00Z', '2026-07-29T10:00:00Z')).toEqual(read.slice(0, 9));
+    expect(span('2026-07-29T10:31:00Z', '2026-07-29T11:00:00Z')).toEqual(read);
+    // The server was off: a gap, never zeros.
+    expect(span('2026-07-29T11:00:00Z', '2026-07-29T11:31:00Z').every(value => value === null)).toBe(true);
+    expect(span('2026-07-29T11:31:00Z', '2026-07-29T12:00:00Z')).toEqual(read);
+    expect(day.minutes[at('2026-07-29T12:00:00Z')]).toBeNull();
+    expect(day.sameDayLastWeek?.[at('2026-07-29T08:00:00Z')]).toBe(9);
+    expect(await storedCount('SELECT count(*)::int AS n FROM noticeos.live_traffic_readings')).toBe(10);
+    expect(await storedCount('SELECT count(*)::int AS n FROM noticeos.realtime_traffic_readings')).toBe(0);
+  });
+
+  it('deletes kept readings older than two days, and never a reading of the home history', async () => {
+    // A minute history from home, a month old, as a store moved to Cloud holds.
+    await runGa4Realtime(env, { nowMs: NOW - 30 * 86_400_000, fetchImpl: realtimeFetch().fetchImpl, tokenCache: null });
+    const home = () => pgRows('SELECT asset_id, property_ref, observed_at, minutes::text FROM noticeos.realtime_traffic_readings ORDER BY 1, 3');
+    const before = await home();
+    expect(before).toHaveLength(2);
+    await connectGoogle(env);
+    const fixture = realtimeFetch();
+    for (const ago of [3 * 86_400_000, 86_400_000]) await runHostedLiveTraffic(hosted(), { ...(await options(fixture.fetchImpl)), nowMs: NOW - ago });
+    const kept = async () => (await pgRows<{ observed_at: string }>('SELECT observed_at FROM noticeos.live_traffic_readings ORDER BY observed_at'))
+      .map(row => Date.parse(javascriptInstant(row.observed_at)));
+    expect(await kept()).toEqual([NOW - 3 * 86_400_000, NOW - 3 * 86_400_000, NOW - 86_400_000, NOW - 86_400_000]);
+    // Old readings go even when Google refuses every site and nothing new is kept.
+    expect(await runHostedLiveTraffic(hosted(), { ...(await options(realtimeFetch(403).fetchImpl)), nowMs: NOW }))
+      .toMatchObject({ succeeded: 0, failed: 2, swept: 2 });
+    expect(await kept()).toEqual([NOW - 86_400_000, NOW - 86_400_000]);
+    // A kept reading deletes the older ones as it is written.
+    await runHostedLiveTraffic(hosted(), { ...(await options(fixture.fetchImpl)), nowMs: NOW + 86_400_000 + 5 * 60_000 });
+    expect(await kept()).toEqual([NOW + 86_400_000 + 5 * 60_000, NOW + 86_400_000 + 5 * 60_000]);
+    expect(await home()).toEqual(before);
+    // The application may not delete from the home history at all.
+    await expect(env.STORE.write(tx => tx.execute('DELETE FROM noticeos.realtime_traffic_readings'))).rejects.toThrow(/permission denied/);
+    expect(await home()).toEqual(before);
+  });
+
+  it('counts the background read\'s refused sites as failed and reads nothing at home', async () => {
+    await connectGoogle(env);
+    const refused = realtimeFetch(403);
+    expect(await runHostedLiveTraffic(hosted(), { ...(await options(refused.fetchImpl)), nowMs: NOW }))
+      .toEqual({ operation: 'ga4-realtime', attempted: 2, succeeded: 0, failed: 2, swept: 0 });
+    const home = realtimeFetch();
+    expect(await runHostedLiveTraffic(env, { ...(await options(home.fetchImpl)), nowMs: NOW }))
+      .toEqual({ operation: 'ga4-realtime', attempted: 0, succeeded: 0, failed: 0, swept: 0 });
+    expect(home.calls).toEqual([]);
+    expect(await storedCount('SELECT count(*)::int AS n FROM noticeos.live_traffic_readings')).toBe(0);
   });
 
   it('asks for today\'s minutes once an hour while the property says its reporting quota is low', async () => {
@@ -519,10 +595,15 @@ describe('live counts on a customer server', () => {
       expect(a.authorized.every(value => value === 'Bearer fixture-a')).toBe(true);
       expect(b.authorized.length).toBe(4);
       expect(b.authorized.every(value => value === 'Bearer fixture-b')).toBe(true);
+      // Each workspace keeps and sees only its own readings.
+      const kept = (target: IngestEnv) => target.STORE.read(tx => tx.query<{ asset_id: string; minutes: string }>(
+        'SELECT asset_id, minutes::text FROM noticeos.live_traffic_readings ORDER BY asset_id'));
+      expect((await kept(env)).map(row => row.asset_id)).toEqual(['meadow.example', 'northwind.example']);
+      expect((await kept(other)).map(row => row.asset_id)).toEqual(['meadow.example']);
     } finally {
       await store.close();
       forgetConfigCache();
-      await asOwner(['integration_leases', 'connection_secrets', 'integration_connections', 'assets', 'workspace_counters', 'workspaces'].map(table =>
+      await asOwner(['integration_leases', 'live_traffic_readings', 'connection_secrets', 'integration_connections', 'assets', 'workspace_counters', 'workspaces'].map(table =>
         `DELETE FROM noticeos.${table} WHERE workspace_id = '${workspaceId}';`).join('\n'));
     }
   });
