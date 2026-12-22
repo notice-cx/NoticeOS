@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readablePath } from './installation.mjs';
+import { agentBlock, SECTION_VERSIONS, sectionVersion } from './project-context.mjs';
 
 // The spoke stanza: the pointer every project repo's CLAUDE.md (and its
 // AGENTS.md) carries, byte-identical, to the task rules the MCP servers return
@@ -75,6 +76,14 @@ test('an explicit checkout parent resolves moved relative checkouts and preserve
 
 test('the contract carries the canonical stanza between its markers', () => {
   assert.ok(canonicalStanza(), 'markers missing or empty in config/beads.README.md');
+});
+
+test('project:prepare has the section it writes today on record, so a later one can replace it', () => {
+  assert.equal(
+    sectionVersion(agentBlock().trimEnd()),
+    SECTION_VERSIONS.at(-1),
+    'the section changed: add its hash to the end of SECTION_VERSIONS in scripts/project-context.mjs and keep the earlier ones',
+  );
 });
 
 test('every checked-out spoke carries the stanza byte-identical', (t) => {

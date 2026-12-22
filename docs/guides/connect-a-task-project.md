@@ -38,7 +38,7 @@ A checkout may contain an instruction pointer to the installation's MCP task gui
 pnpm project:prepare -- --repo /absolute/project-checkout --check
 ```
 
-Review the proposed instructions, then use `--write` to apply them. The command writes a marked section in `AGENTS.md` and in `CLAUDE.md` when that file already exists. It preserves existing project instructions and stops on conflicting task rules or tracked task connection files.
+Review the proposed instructions, then use `--write` to apply them. The command writes a marked section in `AGENTS.md` and in `CLAUDE.md` when that file already exists. It preserves existing project instructions and stops on conflicting task rules or tracked task connection files. When a Notice update changes the section, run the command again: it replaces a section it wrote itself, and stops at one you have edited, naming the file and what to do.
 
 Preparation contacts no provider or task service. It creates no task files or task-related ignore entries. The pointer uses the MCP guide and contains no dependency on the Notice source checkout's location.
 

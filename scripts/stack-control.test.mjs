@@ -435,7 +435,7 @@ test('at a terminal, the Tower is named by an MCP address this machine reaches, 
   };
   // A Tower on every interface answers on loopback too; one bound to an address answers only there.
   for (const [bind, host] of [[null, '127\\.0\\.0\\.1'], ['127.0.0.1', '127\\.0\\.0\\.1'], ['0.0.0.0', '127\\.0\\.0\\.1'], ['192.168.1.20', '192\\.168\\.1\\.20']]) {
-    assert.match(await help(bind), new RegExp(`The Tower serves the same tools; connect it for every repository:\\n  claude mcp add --scope user --transport http notice http://${host}:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'\\n  codex mcp add notice --url http://${host}:5180/api/mcp\\n$`, 'u'), String(bind));
+    assert.match(await help(bind), new RegExp(`The Tower serves the same tools; connect it for every repository:\\n  claude mcp add --scope user --transport http notice http://${host}:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'\\n  codex mcp add notice --url http://${host}:5180/api/mcp\\nTo record Codex's journey edits under its own name, .*/guides/connect-an-agent\\n$`, 'u'), String(bind));
   }
   // An installation.env the reader refuses still answers, and says what the reader said.
   assert.match(await help(null, lines.filter(line => !line.startsWith('NOTICEOS_NETWORK')).join('\n')),

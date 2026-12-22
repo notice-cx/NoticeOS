@@ -110,6 +110,57 @@ test('aliases, symlink targets and hard links cannot redirect writes or alter an
   await assert.rejects(prepareProjectContext(alias, { ...f.options, write: true }));
 });
 
+// The task instructions of every earlier section, as this command wrote them.
+const TASK_RULES = subject => `- ${subject} come from the \`noticeos\` MCP server. Call \`get_task_guide\` before task work: it returns the workflow and the rules for filing, claiming and closing a task.
+- Never run \`bd\`, \`bv\` or \`br\` in this repository: the MCP tools are the task interface.
+- Work only a person can do carries the \`human\` label; a step that must wait for approval uses \`request_human_approval\`.`;
+const EARLIER_STANZAS = [TASK_RULES('Tasks and site data'), TASK_RULES('Tasks and asset data'),
+  `- Asset data comes from the \`noticeos\` MCP server. Before task work, call its \`get_task_guide\`: it returns this installation's task rules and which MCP server serves its task tools. When it directs you to Ntasks's MCP endpoint, also call \`get_task_guide\` on the \`ntasks\` MCP server and use its task tools. When it says no task service is connected, stop task work and ask the owner to connect one in the Tower. Otherwise use the \`noticeos\` task tools.
+- Never run \`bd\`, \`bv\` or \`br\`: the MCP task tools are the task interface. If the server the guide names is missing from your session, ask the owner to connect it.
+- Work only a person can do carries the \`human\` label; a step that must wait for approval uses \`request_human_approval\`.`];
+
+test('an earlier section is brought up to date and the rest of each file stays as it was', async t => {
+  for (const earlier of EARLIER_STANZAS) {
+    const f = await fixture(t);
+    const contract = path.join(f.sourceRoot, 'config/beads.README.md');
+    const current = fs.readFileSync(contract, 'utf8');
+    f.write('AGENTS.md', '# Owner rules\n\nKeep this product accessible.\n', { mode: 0o600 });
+    f.write('CLAUDE.md', '# Build commands\n');
+    fs.writeFileSync(contract, current.replace(STANZA, () => earlier));
+    await prepareProjectContext(f.repo, { ...f.options, write: true });
+    const names = ['AGENTS.md', 'CLAUDE.md'];
+    const read = name => fs.readFileSync(path.join(f.repo, name), 'utf8');
+    for (const name of names) fs.appendFileSync(path.join(f.repo, name), '\nOwner text after the section, with no final newline');
+    const before = names.map(read);
+    fs.writeFileSync(contract, current);
+    assert.deepEqual((await prepareProjectContext(f.repo, f.options)).files, names);
+    assert.deepEqual(names.map(read), before, 'a check writes nothing');
+    await prepareProjectContext(f.repo, { ...f.options, write: true });
+    assert.deepEqual(names.map(read), before.map(text => text.replace(earlier, () => STANZA)));
+    assert.equal(fs.statSync(path.join(f.repo, 'AGENTS.md')).mode & 0o777, 0o600);
+    assert.deepEqual((await prepareProjectContext(f.repo, { ...f.options, write: true })).files, []);
+  }
+});
+
+test('an earlier section with one edited word is refused with the file and the next step', async t => {
+  const f = await fixture(t);
+  const contract = path.join(f.sourceRoot, 'config/beads.README.md');
+  const current = fs.readFileSync(contract, 'utf8');
+  fs.writeFileSync(contract, current.replace(STANZA, () => EARLIER_STANZAS.at(-1)));
+  await prepareProjectContext(f.repo, { ...f.options, write: true });
+  fs.writeFileSync(contract, current);
+  const file = path.join(f.repo, 'AGENTS.md');
+  const edited = fs.readFileSync(file, 'utf8').replace('stop task work', 'pause task work');
+  fs.writeFileSync(file, edited);
+  f.write('CLAUDE.md', '# Build commands\n');
+  let output = ''; const sink = { write: text => { output += text; } };
+  assert.equal(await main(['--repo', f.repo, '--write'], { ...f.options, out: sink, err: sink }), 1);
+  assert.match(output, /^Project context refused\. AGENTS\.md holds a Notice section .*Move your own lines out of it, delete the rest/u);
+  assert.equal(output.includes('pause task work'), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), edited);
+  assert.equal(fs.readFileSync(path.join(f.repo, 'CLAUDE.md'), 'utf8'), '# Build commands\n');
+});
+
 test('a changed managed section is refused', async t => {
   const f = await fixture(t);
   await prepareProjectContext(f.repo, { ...f.options, write: true });
