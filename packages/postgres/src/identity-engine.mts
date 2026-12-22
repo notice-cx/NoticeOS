@@ -225,6 +225,9 @@ export function identityEngine(database: Kysely<IdentityDatabase> | Transaction<
     database: kyselyAdapter(database.withSchema(IDENTITY_SCHEMA), { type: 'postgres', transaction: options.transaction }),
     baseURL, trustedOrigins: [baseURL], secret: input.sessionSecret,
     appName: 'NoticeOS', telemetry: { enabled: false }, logger: { disabled: true },
+    // A sign-in request with no client or return address to trust ends on the
+    // agent page. The library's own error page is not a route here.
+    ...(options.agents ? { onAPIError: { errorURL: baseURL + AGENT_ACCESS_PAGE } } : {}),
     advanced: {
       database: { generateId: 'uuid', validateSchema: options.validateSchema },
       ...(options.peer ? { ipAddress: { ipAddressHeaders: ['x-noticeos-trusted-peer'] } } : {}),

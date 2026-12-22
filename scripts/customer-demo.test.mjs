@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { composeCustomerPlan, verifyComposeCustomerWorkspace } from '../deploy/compose/customer-entry.mjs';
+import { parseAgentAccessLanding } from './agent-access.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { startCloudPreview } from './cloud-preview.mjs';
 import { previewClient } from './customer-demo.mjs';
@@ -237,27 +238,38 @@ async function checkPreview(root, artifactRoot) {
   }
 }
 
-// A browser opens an agent's sign-in address as a page, so it has to be sent
-// on to the public address, or to its own error page, and never shown data.
-async function checkAgentSignIn(http, cookie) {
+// A browser opens an agent's sign-in address as a page, so it always lands on
+// one of the app's own pages at the public address, and is never shown data.
+async function checkAgentSignIn(http, cookie, cluster) {
   const callback = 'http://127.0.0.1:49195/callback';
   const registered = await http('/api/auth/oauth2/register', {}, { client_name: 'Example agent', redirect_uris: [callback],
     token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] });
   assert.equal(registered.status, 201);
   const { client_id } = await registered.json();
-  const visit = async (redirect_uri, headers) => {
-    const reply = await http('/api/auth/oauth2/authorize?' + new URLSearchParams({ client_id, redirect_uri, response_type: 'code',
-      scope: 'tasks:read', resource: origin + '/api/mcp', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' }), {
-      accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...headers });
+  const page = { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  // The page a person lands on, and what the app there makes of its address.
+  const visit = async (request, headers) => {
+    const reply = await http('/api/auth/oauth2/authorize?' + new URLSearchParams({ client_id, redirect_uri: callback, response_type: 'code',
+      scope: 'tasks:read', resource: origin + '/api/mcp', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256', ...request }),
+    { ...page, ...headers });
     assert.equal(reply.status, 302, await reply.clone().text());
     const next = new URL(reply.headers.get('location'), origin);
-    return next.origin + next.pathname;
+    assert.equal(next.origin, origin);
+    const landed = await http(next.pathname + next.search, { ...page, ...headers });
+    assert.equal(landed.status, 200, next.href);
+    assert.match(landed.headers.get('content-type'), /^text\/html/u);
+    assert.match(await landed.text(), /<div id="root">/u);
+    return parseAgentAccessLanding(next.href).kind;
   };
-  for (const headers of [{}, { cookie }]) {
-    assert.equal(await visit(callback, headers), origin + '/agent-access');
-    assert.equal(await visit('http://127.0.0.1:49195/unregistered', headers), origin + '/api/auth/error');
+  const visitors = [{}, { cookie }];
+  for (const headers of visitors) {
+    assert.equal(await visit({}, headers), 'agent');
+    assert.equal(await visit({ redirect_uri: 'http://127.0.0.1:49195/unregistered' }, headers), 'refused');
+    assert.equal(await visit({ client_id: 'unknown' }, headers), 'refused');
   }
+  cluster.run(`UPDATE noticeos_identity.auth_oauth_client SET disabled=true WHERE client_id=:'client'`, { vars: { client: client_id } });
+  for (const headers of visitors) assert.equal(await visit({}, headers), 'refused');
 }
 
 async function checkTunnel(app, port, workspaceId, cluster) {
@@ -282,7 +294,7 @@ async function checkTunnel(app, port, workspaceId, cluster) {
   await checkSavedLinks(http, headers);
   await checkPublicPages(http, productPages, headers);
   assert.equal((await (await http('/demo/data/public', headers)).json()).visitor, true);
-  await checkAgentSignIn(http, cookie);
+  await checkAgentSignIn(http, cookie, cluster);
   assert.deepEqual(cluster.sql('SELECT DISTINCT ip_address FROM noticeos_identity.auth_session'), [{ ip_address: '127.0.0.1' }]);
 }
 

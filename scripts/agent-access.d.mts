@@ -17,7 +17,7 @@
 /** The identity engine's base path; the issuer is the origin plus this. */
 export declare const AGENT_AUTH_BASE = "/api/auth";
 /** The one Tower page for every person-facing step: sign in, choose the
- * workspace, approve or deny. */
+ * workspace, approve or deny, or read that the request was refused. */
 export declare const AGENT_ACCESS_PAGE = "/agent-access";
 /** That page's two server calls. */
 export declare const AGENT_ACCESS_PATHS: Readonly<{
@@ -35,8 +35,12 @@ export type AgentAccessLanding = Readonly<{
 }> | Readonly<{
     kind: 'agent';
     query: string;
+}> | Readonly<{
+    kind: 'refused';
 }>;
-/** Capture at document entry: an agent page landing and its signed query. */
+/** Capture at document entry: an agent page landing and its signed query, or
+ * a sign-in request the provider refused. The refusal's own words stay in the
+ * address: anyone can write a link that carries others. */
 export declare function parseAgentAccessLanding(input: string): AgentAccessLanding;
 /** The one MCP endpoint, and so the one protected resource. */
 export declare const AGENT_RESOURCE_PATH = "/api/mcp";

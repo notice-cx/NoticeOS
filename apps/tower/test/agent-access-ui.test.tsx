@@ -23,6 +23,18 @@ it('parses only the agent page with a signed query', () => {
     `https://tower.example.test/agent-access?a=${'x'.repeat(9000)}`]) expect(parseAgentAccessLanding(href)).toEqual({ kind: 'none' });
 });
 
+it('explains a refused sign-in request without a session and without the words in its address', async () => {
+  window.history.replaceState(null, '', '/agent-access?error=invalid_client&error_description=Call+555-0100+to+continue');
+  const fetch = vi.fn<ApiTransport>();
+  const landing = captureBrowserLanding(window), agent = parseAgentAccessLanding(window.location.href);
+  expect(agent).toEqual({ kind: 'refused' });
+  render(<BrowserEntry createEntry={() => createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing, agent })} />);
+  expect(await screen.findByRole('heading', { name: 'Your agent couldn’t connect' })).toBeTruthy();
+  expect(screen.getByText(/remove the Notice connection, add it again/u)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/invalid_client|555-0100/u);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it('asks a signed-in person to allow the agent once, and sends the browser on', async () => {
   window.history.replaceState(null, '', `/agent-access?${query}`);
   const calls: { url: string; headers: Headers; body: unknown }[] = [];
