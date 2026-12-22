@@ -127,7 +127,8 @@ export async function bingRequest(
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
-  const body = await boundedResponseJson(response, 'Bing Webmaster', RESPONSE_BYTE_LIMIT);
+  // A refusal's text page is recorded by its status, not as an unreadable answer.
+  const body = await boundedResponseJson(response, 'Bing Webmaster', RESPONSE_BYTE_LIMIT, { refusalMayBeText: true });
   if (!response.ok || hasProviderError(body)) {
     throw bingProviderError(response.status, body);
   }

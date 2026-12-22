@@ -35,6 +35,7 @@ import { runPosthogDumps } from './posthog-dumps.js';
 import { runClarityDumps } from './clarity-dumps.js';
 import { runCustomerDataForSeo } from './customer-dataforseo.js';
 import { isolateState } from './isolate-state.js';
+import { raiseEgressFailure } from './customer-egress-failure.js';
 import { readPortfolioBrief, refreshPortfolioBrief } from './portfolio-brief.js';
 import { PORTFOLIO_BRIEF_FRESHNESS_MS, PORTFOLIO_BRIEF_MAX_BYTES, portfolioBriefRunOutcome, type PortfolioBriefEvidence } from '@noticeos/contract/portfolio-brief';
 
@@ -43,6 +44,7 @@ interface ScheduleEnv extends IngestEnv {
   NOTICEOS_SCHEDULE_GRANT_DB?: { connectionString: string };
   NOTICEOS_CUSTOMER_COLLECTION?: string;
   NOTICEOS_CUSTOMER_PAID_SCHEDULE?: boolean;
+  NOTICEOS_EGRESS_PROOF?: string;
 }
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const denied = () => new Response(null, { status: 403 });
@@ -174,7 +176,8 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       const authorization = archive && archive.provider !== 'bing-webmaster' && policy?.extendedArchives ? archiveAuthorization(workspaceId) : undefined;
       const fetchImpl: typeof fetch = async (input, init) => {
         const signals = [signal, init?.signal, input instanceof Request ? input.signal : undefined].filter((s): s is AbortSignal => Boolean(s));
-        const response = await fetch(input, { ...init, ...(signals.length ? { signal: AbortSignal.any(signals) } : {}) });
+        const response = raiseEgressFailure(await fetch(input, { ...init, ...(signals.length ? { signal: AbortSignal.any(signals) } : {}) }),
+          this.env.NOTICEOS_EGRESS_PROOF);
         if (response.status === 401) authorization?.reject();
         return response;
       };

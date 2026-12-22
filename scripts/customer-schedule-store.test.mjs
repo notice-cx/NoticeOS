@@ -84,9 +84,9 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
     await t.test('a workspace created while a Node timer runs the schedule is collected with no restart, and no session stays open', async t => {
       t.mock.timers.enable({ apis: ['setInterval'] });
       let now = HOUR - 30 * MINUTE;
-      const calls = [], first = workspace();
+      const calls = [], logged = [], first = workspace();
       grant(first);
-      const schedules = await startLocalCustomerSchedules({ ...options, now: () => now, worker: collector(calls) });
+      const schedules = await startLocalCustomerSchedules({ ...options, now: () => now, worker: collector(calls), log: line => logged.push(line) });
       try {
         await schedules.whenIdle();
         assert.deepEqual(await sessions(), []);
@@ -100,6 +100,11 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
         assert.deepEqual(calls.sort((left, right) => left.workspaceId.localeCompare(right.workspaceId)),
           [first, created].map(sent).sort((left, right) => left.workspaceId.localeCompare(right.workspaceId)));
         assert.deepEqual(occurrences(), ran([first, created]));
+        // Each run leaves one line for the container log.
+        assert.ok(logged.every(line => Number.isInteger(line.ms) && line.ms >= 0));
+        assert.deepEqual(logged.map(({ ms, ...line }) => line).sort((left, right) => left.workspace.localeCompare(right.workspace)),
+          [first, created].map(({ workspaceId }) => ({ event: 'job', job: 'freshness', workspace: workspaceId, occurrence: AT_HOUR,
+            state: 'succeeded', attempt: 1, limitMs: 90_000, outcome: 'ran' })).sort((left, right) => left.workspace.localeCompare(right.workspace)));
         assert.equal(schedules.status(created.workspaceId).error, null);
         assert.deepEqual(await sessions(), []);
       } finally { await schedules.close(); retire(); }
