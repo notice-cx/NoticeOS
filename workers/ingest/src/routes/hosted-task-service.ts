@@ -4,7 +4,7 @@ import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/h
 import { hostedTaskView, readHostedTaskConnection, type HostedTaskConnection } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';
-import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp } from '../ntasks.js';
+import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp, TaskServiceError } from '../ntasks.js';
 import { json as jsonResponse } from '../responses.js';
 import { isRecord } from '../shared.js';
 
@@ -87,10 +87,21 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
         app: clientId === null ? null : { clientId, workspaceId } });
     }
     if (selected.kind === 'app') {
-      if (clientId !== null) return json({ clientId, held: false });
-      const registration = await registerNtasksApp(credential.fields, `${url.origin}/tasks/signed-in`, fetchImpl);
-      if (!registration.registered) return json({ error: registration.error, detail: 'Ntasks could not register this Tower.' }, 502);
-      if (!await saveNtasksAppClientId(env, credential, registration.clientId)) return json({ error: 'task_service_changed' }, 409);
+      // Ntasks answers the app it already has for this address. A saved client id
+      // can belong to another address, such as the one a moved workspace was
+      // opened at before, where Ntasks would refuse to return the person here.
+      const registration = await registerNtasksApp(credential.fields, `${url.origin}/tasks/signed-in`, fetchImpl).catch(error => {
+        if (clientId !== null && error instanceof TaskServiceError) return null;
+        throw error;
+      });
+      if (!registration?.registered) {
+        // While Ntasks cannot register the Tower, the saved client id may still sign in.
+        if (clientId !== null && registration?.error !== 'invalid_redirect_uri') return json({ clientId, held: false });
+        return json({ error: registration?.error ?? 'refused', detail: 'Ntasks could not register this Tower.' }, 502);
+      }
+      if (registration.clientId !== clientId && !await saveNtasksAppClientId(env, credential, registration.clientId)) {
+        return json({ error: 'task_service_changed' }, 409);
+      }
       return json({ clientId: registration.clientId, held: registration.held });
     }
     const named = request.headers.get('x-ntasks-workspace');

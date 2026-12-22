@@ -1,4 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { isTaskId, type LiveTask, type LiveTaskDetail, type LiveTasksPayload } from "@shared/tasks";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogIn } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -46,7 +47,7 @@ export function useBeginNtasksSignIn(): () => Promise<boolean> {
 }
 
 /**
- * Settings' way to sign in to Ntasks while this browser is not: Ntasks takes
+ * The button that signs this browser in to Ntasks while it is not: Ntasks takes
  * decisions only from a person, never from the installation's credential.
  */
 export function SignInToNtasks({ size = "sm", className }: { size?: "sm" | "default"; className?: string }) {
@@ -74,6 +75,75 @@ export function SignInToNtasks({ size = "sm", className }: { size?: "sm" | "defa
       {button}
       <p className="m-0 text-sm text-muted-foreground" data-ntasks-address-held>{heldSentence(window.location.origin)}</p>
     </div>
+  );
+}
+
+/** Whether a task waits for a person's answer, by the rule the Ntasks pages offer one. */
+function waitsForPerson(task: Pick<LiveTask, "status" | "issueType" | "awaitType" | "labels" | "ready" | "choice">): boolean {
+  if (task.status === "closed" || task.status === "deferred") return false;
+  if (task.issueType === "gate" || task.awaitType != null) return (task.awaitType ?? "human") === "human";
+  return task.choice == null && task.issueType !== "epic" && task.labels.includes("human") && task.ready;
+}
+
+/** The page's request for a person: one task's address, or a list of what waits for them. Null on every other page. */
+function requestPage(pathname: string, search: string): { kind: "task"; id: string } | { kind: "list" } | null {
+  const page = pathname.replace(/^\/tasks\/?|\/+$/gu, "");
+  if (page === "focus" || page === "" && new URLSearchParams(search).get("view") === "waiting") return { kind: "list" };
+  return isTaskId(page) ? { kind: "task", id: page } : null;
+}
+
+/**
+ * A hosted workspace reads and edits tasks with its saved connection, so its
+ * pages work before this person signs in to Ntasks. Only an answer needs
+ * their own sign-in: this asks for it where one is waiting, and draws nothing
+ * on any other page. `token` authorizes the read as the Ntasks pages do.
+ */
+export function SignInToAnswer({ token }: { token: () => string | null | Promise<string | null> }) {
+  const signIn = useNtasksSignIn();
+  const { pathname, search } = useLocation();
+  const page = requestPage(pathname, search);
+  const path = page === null ? null : page.kind === "list" ? "/api/home" : `/api/tasks/${page.id}`;
+  const waiting = useQuery({
+    queryKey: ["ntasks-waits-for-person", path],
+    queryFn: async ({ signal }) => {
+      const read = async <T,>(address: string): Promise<T | null> => {
+        const answer = await fetch(address, { signal, headers: { accept: "application/json", authorization: `Bearer ${await token()}` } });
+        if (answer.status === 404) return null;
+        if (!answer.ok) throw new Error(`GET ${address} failed: ${answer.status}`);
+        return await answer.json() as T;
+      };
+      if (path !== "/api/home") {
+        const found = await read<LiveTaskDetail>(path!);
+        return found !== null && waitsForPerson(found.task);
+      }
+      const home = await read<{ asks: unknown[] }>(path);
+      if (home !== null) return home.asks.length > 0;
+      // A person who reaches only some projects has no workspace-wide Home, so each of their projects answers.
+      const catalog = await read<{ projects: { projectId: string }[] }>("/api/tasks/projects");
+      const boards = (catalog?.projects ?? []).map(async ({ projectId }) => {
+        const board = await read<LiveTasksPayload>(`/api/tasks?${new URLSearchParams({ project: projectId })}`);
+        return board !== null && board.tasks.some(waitsForPerson);
+      });
+      // The first waiting request is enough, whatever the other projects answer or however long they take.
+      const found = new Promise<true>((resolve) => {
+        for (const board of boards) board.then((waits) => { if (waits) resolve(true); }, () => {});
+      });
+      return await Promise.race([found, Promise.allSettled(boards).then(async () => (await Promise.all(boards)).some(Boolean))]);
+    },
+    enabled: path !== null && (signIn.kind === "signed-out" || signIn.kind === "unconfigured"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  if (page === null || waiting.data !== true || signIn.kind === "local" || signIn.kind === "signed-in") return null;
+  return (
+    <section aria-label="Sign in to answer" data-ntasks-sign-in-to-answer
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border px-[clamp(0.75rem,2.4vw,2rem)] py-3">
+      <p className="m-0 text-sm text-foreground">
+        {page.kind === "task" ? "This task is waiting for you. Sign in to Ntasks to approve or answer it."
+          : "Sign in to Ntasks to approve or answer these requests."}
+      </p>
+      <SignInToNtasks />
+    </section>
   );
 }
 

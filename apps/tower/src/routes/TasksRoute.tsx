@@ -11,7 +11,7 @@ import { needsNtasks, useTaskService } from "@/hooks/useTaskService";
 import { useAppliedTheme } from "@/hooks/useTheme";
 import { useBrowserContext, useBrowserRuntime, useDemoReadonly, useVerifiedDemoMode } from "@/lib/browser-context";
 import { documentTitle } from "@/lib/document-title";
-import { SignInToNtasks, useBeginNtasksSignIn } from "@/routes/tasks/ntasks-sign-in";
+import { SignInToAnswer, SignInToNtasks, useBeginNtasksSignIn } from "@/routes/tasks/ntasks-sign-in";
 import { demoViewer } from "@shared/demo-viewer";
 import { hostedTaskAuthorization } from "../../../../scripts/hosted-task-request.mjs";
 
@@ -111,9 +111,7 @@ function ConnectedTasks({ app }: { app: Pick<NtasksAppProps, "basePath" | "theme
   if (needsNtasks(status.data)) return <Notice><ConnectNtasks /></Notice>;
   if (hosted && status.data?.connected === true) return (
     <>
-      {status.data.writable && signIn.kind !== "signed-in" ? (
-        <div className="mx-auto w-full max-w-[1400px] px-4 pt-4 md:px-6"><SignInToNtasks /></div>
-      ) : null}
+      {status.data.writable ? <SignInToAnswer token={tokenSource.token} /> : null}
       <NtasksApp {...app} tokenSource={tokenSource} />
     </>
   );

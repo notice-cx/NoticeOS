@@ -40,7 +40,8 @@ it('uses separate project grants for the same Tower and saves only complete obse
   let seq = 1, interruptedBoard = false, removeGrant = false;
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
-  const cursors: number[] = [];
+  const cursors: number[] = [], registered: string[] = [];
+  let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
   const start = Date.now();
   let clock = start;
@@ -48,8 +49,10 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const url = new URL(String(input));
     expect(url.origin).toBe(NTASKS);
     const headers = new Headers(init?.headers);
-    const ntasks = headers.get('x-ntasks-workspace');
     const token = (headers.get('authorization') ?? '').slice('Bearer '.length);
+    // A registration names no workspace: Ntasks takes the credential's own.
+    const ntasks = headers.get('x-ntasks-workspace')
+      ?? (url.pathname === '/api/auth/oauth2/register' ? actors.find(row => row.service === token)?.ntasks : null);
     const actor = actors.find(row => row.ntasks === ntasks && [row.service, row.token].some(value => value === token));
     if (!actor || removeGrant && actor === north) return Response.json({ error: 'refused' }, { status: 403 });
     const method = init?.method ?? 'GET';
@@ -61,6 +64,11 @@ it('uses separate project grants for the same Tower and saves only complete obse
     if (url.pathname === '/api/access/me') return Response.json(token === actor.service
       ? { kind: 'service', projects: [{ workspaceId: ntasks, projectId: actor.projectId, access: 'write' }] }
       : { kind: 'person', name: 'Fixture person', app: { workspaceId: ntasks, clientId: `${actor.prefix}-client`, scopes: ['tasks:decide'] } });
+    if (url.pathname === '/api/auth/oauth2/register') {
+      const { redirect_uris } = JSON.parse(String(init?.body)) as { redirect_uris: string[] };
+      registered.push(...redirect_uris);
+      return registers ? Response.json({ client_id: `${actor.prefix}-client`, held_redirect_uris: [] }) : new Response('Refused', { status: registerFailure });
+    }
     if (url.pathname === '/api/tasks/projects') return Response.json({ projects: [{ projectId: actor.projectId, prefix: actor.prefix,
       logicalKey: actor.prefix, displayName: actor.prefix }] });
     if (url.pathname === '/api/changes') {
@@ -110,7 +118,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
         actor: 'fixture',
       })).toMatchObject({ ok: true });
       expect(await putCredential(workspace, { provider: 'ntasks', fields: {
-        NTASKS_URL: NTASKS, NTASKS_TOKEN: actor.service, NTASKS_WORKSPACE_ID: actor.ntasks, NTASKS_APP_CLIENT_ID: `${actor.prefix}-client`,
+        NTASKS_URL: NTASKS, NTASKS_TOKEN: actor.service, NTASKS_WORKSPACE_ID: actor.ntasks, NTASKS_APP_CLIENT_ID: `${actor.prefix}-client-of-another-address`,
       } })).toMatchObject({ ok: true });
       const listed = await request(i, '/api/tasks/projects');
       expect(await listed.json()).toMatchObject({ projects: [{ projectId: actor.projectId }] });
@@ -148,8 +156,17 @@ it('uses separate project grants for the same Tower and saves only complete obse
     expect((await request(1, '/api/tasks', { method: 'POST', body: { projectId: south.projectId }, contentType: 'text/plain' })).status).toBe(400);
     expect((await request(1, '/api/tasks', { method: 'POST', body: { projectId: south.projectId, title: 'x'.repeat(512 * 1024) } })).status).toBe(400);
     expect(sends).toHaveLength(requestsBeforeInvalid);
-    const app = await request(0, APP, { method: 'POST', body: {} });
-    expect(await app.json()).toEqual({ clientId: 'north-client', held: false });
+    // The saved client id was registered at another address. An Ntasks that
+    // cannot register the Tower leaves it as it is; one that can gives this
+    // address its own, saved for the decisions below.
+    const app = async () => await (await request(0, APP, { method: 'POST', body: {} })).json();
+    for (registerFailure of [404, 429, 503]) {
+      expect(await app()).toEqual({ clientId: 'north-client-of-another-address', held: false });
+    }
+    registers = true;
+    expect(await app()).toEqual({ clientId: 'north-client', held: false });
+    expect(await app()).toEqual({ clientId: 'north-client', held: false });
+    expect(new Set(registered)).toEqual(new Set([`${TOWER}/tasks/signed-in`]));
     const create = await request(1, '/api/tasks', { method: 'POST', body: { projectId: south.projectId, title: 'Work' } });
     expect(await create.json()).toEqual({ id: 'south-new' });
     expect(sends.at(-1)).toEqual({ ntasks: south.ntasks, token: south.service, method: 'POST', path: '/api/tasks', key: 'fixture-task-write' });

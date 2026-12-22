@@ -66,6 +66,7 @@ For an Ntasks that cannot register the Tower, **Register the Tower by hand** on 
 ### Sign in and decide
 
 - A browser not signed in sees **Sign in to see your tasks** on the **Tasks** page. **Sign in** there, or **Sign in to Ntasks** in **Settings** > **Task projects**, opens Ntasks's page that names the Tower and what it may do; after **Allow**, the browser returns to the page it started from. Sign-in needs Ntasks with HTTP API version 2 or later, including after the Tower registers itself.
+- In a Notice Cloud workspace the **Tasks** pages open without this sign-in. **Sign in to Ntasks** shows on a task that waits for a person and on the list of waiting requests. The first press at an address registers that address in Ntasks and replaces a client ID saved for another one, such as the address of an installation the workspace was moved from.
 - The sign-in lasts in that browser across reloads. The **Ntasks** row of **Settings** > **Task projects** shows the person's Ntasks name and **Sign out of Ntasks**, which removes the sign-in from that browser. Revoking the Tower's access for everyone stays on Ntasks's **Connected apps** page.
 - When Ntasks no longer accepts the sign-in, such as after **Revoke**, the **Tasks** page asks to sign in again.
 - Ntasks stops a decision sent through the Tower's own task routes with the installation's credential, and the Tower shows Ntasks's refusal.
