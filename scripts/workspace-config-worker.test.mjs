@@ -238,8 +238,14 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
           rows: ['last_5_minutes', 'last_30_minutes'].map(value => ({ dimensionValues: [{ value }], metricValues: [{ value: String(count) }] })) });
       }
       if (slug && url.origin === 'https://analyticsdata.googleapis.com' && url.pathname === '/v1beta/properties/12345:runReport') {
-        providerCalls.push({ slug, family: 'ga4-hourly' });
         assert.equal(request.method, 'POST');
+        const body = await request.clone().json();
+        if (body.dimensions?.[0]?.name === 'dateHourMinute') {
+          providerCalls.push({ slug, family: 'ga4-day' });
+          return Response.json({ metadata: { timeZone: 'UTC' }, dimensionHeaders: [{ name: 'dateHourMinute' }],
+            metricHeaders: [{ name: 'activeUsers' }], rows: [], rowCount: 0 });
+        }
+        providerCalls.push({ slug, family: 'ga4-hourly' });
         return Response.json({ metadata: { timeZone: 'UTC' }, dimensionHeaders: [{ name: 'dateRange' }, { name: 'dateHour' }],
           metricHeaders: [{ name: 'activeUsers' }], rows: [] });
       }
@@ -922,6 +928,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         const realtime = await panel(workspace, 0);
         assert.deepEqual(providerCalls.slice(before).filter(call => call.family === 'ga4-realtime').map(call => call.slug), [slug, slug],
           'the Wall asks Google with its own workspace connection');
+        assert.deepEqual(providerCalls.slice(before).filter(call => call.family === 'ga4-day').map(call => call.slug), [slug, slug],
+          "the Today chart reads today's and last week's minutes with the same connection");
         assert.equal((await admin.query('SELECT count(*)::int AS count FROM noticeos.realtime_traffic_readings WHERE workspace_id=$1', [workspace])).rows[0].count, 0,
           'a live read stores no visitor history');
         assert.equal(realtime.status, 200, await realtime.clone().text());
@@ -930,6 +938,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         assert.equal(value.assets[0].activeUsers5m, expected); assert.equal(value.assets[0].activeUsers30m, expected);
         for (const secretValue of [...googleGrants.keys(), ...googleAccess.keys(), ...Object.values(googleApp)]) assert.equal(JSON.stringify(value).includes(secretValue), false);
         assert.equal(value.assets[0].errorCode, null); assert.equal(value.assets[0].timeZone, 'UTC');
+        assert.equal(value.assets[0].realtimeDay?.timeZone, 'UTC', 'the live read carries the Today chart');
         const upcoming = await panel(workspace, 1);
         assert.equal(upcoming.status, 200, await upcoming.clone().text());
         const text = await upcoming.text(), calendar = JSON.parse(text);

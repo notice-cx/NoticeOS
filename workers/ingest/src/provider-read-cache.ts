@@ -40,11 +40,13 @@ export async function providerCacheScope(value: unknown): Promise<string> {
 }
 
 /** Completed values cross calls; request-owned I/O never does. Workspace rows
- * coordinate cold reads, and each adapter retains its existing retry policy. */
+ * coordinate cold reads, and each adapter retains its existing retry policy.
+ * A refresh is handed the last value it replaces, if that read succeeded, so
+ * it can reuse whatever part of it cannot have changed. */
 export async function cachedProviderRead<T, Failure extends ProviderReadFailure>(
   context: ProviderReadCache,
   policy: ProviderReadPolicy<T>,
-  read: () => Promise<T>,
+  read: (previous: T | undefined) => Promise<T>,
   failedRead: (error: unknown, observedAt: string, retryAt: string) => Failure,
 ): Promise<StoredProviderRead<T, Failure>> {
   let nowMs = policy.nowMs;
@@ -96,14 +98,16 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
   try {
     // A previous owner may have completed between our cache read and claim.
     const completed = await context.cache.match(key);
+    let latest = prior;
     if (completed) {
       const cached = await completed.json<StoredProviderRead<T, Failure>>();
       if (Date.parse(cached.refreshAt) > nowMs) return cached;
+      latest = cached;
     }
     try {
       nowMs = clock();
       at = new Date(nowMs).toISOString();
-      const value = await read();
+      const value = await read(latest?.ok ? latest.value : undefined);
       entry = { ok: true, value, observedAt: at, refreshAt: new Date(policy.refreshAt?.(nowMs, value) ?? nowMs + ttlMs).toISOString() };
     } catch (error) {
       entry = failedRead(error, at, new Date(nowMs + policy.failureRetryMs).toISOString());

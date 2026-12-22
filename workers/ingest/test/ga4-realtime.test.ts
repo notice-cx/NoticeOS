@@ -329,6 +329,20 @@ describe('scheduled GA4 realtime collection', () => {
 describe('live counts on a customer server', () => {
   const hosted = (target: IngestEnv = env) => ({ ...target, NOTICEOS_WORKSPACE_PROFILE: 'hosted' });
   const live = (calls: Array<{ url: string }>) => calls.filter(call => call.url.endsWith(':runRealtimeReport')).length;
+  const processed = (calls: Array<{ url: string }>) => calls.filter(call => call.url.endsWith(':runReport')).length;
+  /** Google's processed minutes: today's rows for a range ending today, last week's for the other. */
+  function dayFetch(today: Array<[string, number]>, lastWeek: Array<[string, number]>, quota: unknown = { tokensPerHour: { consumed: 10, remaining: 39_000 } }) {
+    const fixture = realtimeFetch();
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (!String(input).endsWith(':runReport')) return fixture.fetchImpl(input, init);
+      fixture.calls.push({ url: String(input), body: String(init?.body) });
+      const rows = JSON.parse(String(init?.body)).dateRanges[0].endDate === 'today' ? today : lastWeek;
+      return Response.json({ dimensionHeaders: [{ name: 'dateHourMinute' }], metricHeaders: [{ name: 'activeUsers' }], rowCount: rows.length,
+        rows: rows.map(([stamp, users]) => ({ dimensionValues: [{ value: stamp }], metricValues: [{ value: String(users) }] })),
+        metadata: { timeZone: 'UTC' }, propertyQuota: quota });
+    };
+    return { fetchImpl, calls: fixture.calls };
+  }
   const connectGoogle = async (target: IngestEnv) => expect((await putCredential(target, {
     provider: 'google', fields: { GOOGLE_SIGNAL_ACCOUNTS: env.GOOGLE_SIGNAL_ACCOUNTS! } })).ok).toBe(true);
   async function options(fetchImpl: typeof fetch) {
@@ -353,7 +367,6 @@ describe('live counts on a customer server', () => {
     expect(first.assets.map(asset => asset.asset)).toEqual(['meadow.example', 'northwind.example']);
     expect(first.assets[0]).toMatchObject({ status: 'success', activeUsers5m: 7, activeUsers30m: 26, hourlyActiveUsers: null,
       observedAt: new Date(NOW).toISOString(), nextAttemptAt: new Date(NOW + 120_000).toISOString() });
-    expect(first.assets[0]).not.toHaveProperty('realtimeDay');
     expect(live(fixture.calls)).toBe(4);
 
     const later = await readGa4Realtime(hosted(), NOW + 90_000, reads);
@@ -381,6 +394,72 @@ describe('live counts on a customer server', () => {
     expect(live(fixture.calls)).toBe(4);
     await readGa4Realtime(hosted(), NOW + 15 * 60_000, reads);
     expect(live(fixture.calls)).toBe(8);
+  });
+
+  it('draws Today from Google\'s minutes of today and last week, asking again only for today\'s', async () => {
+    const stored = async () => [
+      await storedCount('SELECT count(*)::int AS n FROM noticeos.realtime_traffic_readings'),
+      await storedCount('SELECT count(*)::int AS n FROM noticeos.traffic_comparison_reports'),
+    ];
+    await connectGoogle(env);
+    // Google has processed today through 11:00; the live window covers 11:31 to 11:59.
+    const fixture = dayFetch([['202607290800', 6], ['202607291100', 4]], [['202607220800', 9]]);
+    const reads = await options(fixture.fetchImpl);
+    const first = await readGa4Realtime(hosted(), NOW, reads);
+    const reading = first.assets[0];
+    if (reading?.status !== 'success' || !reading.realtimeDay) throw new Error('expected a reading with its day');
+    const day = reading.realtimeDay;
+    expect(day).toMatchObject({ date: '2026-07-29', timeZone: reading.timeZone,
+      comparisonObservedAt: new Date(NOW).toISOString(), comparisonError: null });
+    const at = (iso: string) => (Date.parse(iso) - Date.parse(day.startAt)) / 60_000;
+    expect(day.minutes[at('2026-07-29T08:00:00Z')]).toBe(6);
+    expect(day.minutes[at('2026-07-29T10:59:00Z')]).toBe(0);
+    // Google's newest minute is provisional, and the half hour before the
+    // live window is one neither read covers: unknown, never zero.
+    expect(day.minutes.slice(at('2026-07-29T11:00:00Z'), at('2026-07-29T11:31:00Z')).every(value => value === null)).toBe(true);
+    expect(day.minutes.slice(at('2026-07-29T11:31:00Z'), at('2026-07-29T12:00:00Z')))
+      .toEqual([4, ...Array(16).fill(0), 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 5]);
+    // The minute the live read was taken in was still running.
+    expect(day.minutes[at('2026-07-29T12:00:00Z')]).toBeNull();
+    // Last week's minutes sit on today's clock.
+    expect(day.sameDayLastWeek?.[at('2026-07-29T08:00:00Z')]).toBe(9);
+    expect(day.sameDayLastWeek?.[at('2026-07-29T08:01:00Z')]).toBe(0);
+    // Two properties, today's and last week's minutes for each.
+    expect(processed(fixture.calls)).toBe(4);
+
+    await readGa4Realtime(hosted(), NOW + 9 * 60_000, reads);
+    expect(processed(fixture.calls)).toBe(4);
+    const refreshed = await readGa4Realtime(hosted(), NOW + 10 * 60_000, reads);
+    expect(processed(fixture.calls)).toBe(6);
+    const asked = fixture.calls.filter(call => call.url.endsWith(':runReport')).at(-1)!;
+    expect(JSON.parse(asked.body).dateRanges).toEqual([{ startDate: '2026-07-28', endDate: 'today' }]);
+    const again = refreshed.assets[0];
+    if (again?.status !== 'success') throw new Error('expected the refreshed reading');
+    // Last week's minutes were reused, not asked for again.
+    expect(again.realtimeDay?.sameDayLastWeek?.[at('2026-07-29T08:00:00Z')]).toBe(9);
+    expect(await stored()).toEqual([0, 0]);
+  });
+
+  it('asks for today\'s minutes once an hour while the property says its reporting quota is low', async () => {
+    await connectGoogle(env);
+    const fixture = dayFetch([['202607290800', 6]], [['202607220800', 9]], { tokensPerHour: { consumed: 10, remaining: 7_000 } });
+    const reads = await options(fixture.fetchImpl);
+    await readGa4Realtime(hosted(), NOW, reads);
+    expect(processed(fixture.calls)).toBe(4);
+    await readGa4Realtime(hosted(), NOW + 59 * 60_000, reads);
+    expect(processed(fixture.calls)).toBe(4);
+    await readGa4Realtime(hosted(), NOW + 60 * 60_000, reads);
+    expect(processed(fixture.calls)).toBe(6);
+  });
+
+  it('keeps the live count and leaves the chart out when Google refuses the day', async () => {
+    await connectGoogle(env);
+    const original = realtimeFetch();
+    const refusing: typeof fetch = async (input, init) => String(input).endsWith(':runReport')
+      ? Response.json({ error: { message: 'GA4 access denied' } }, { status: 403 }) : original.fetchImpl(input, init);
+    const result = await readGa4Realtime(hosted(), NOW, await options(refusing));
+    expect(result.assets[0]).toMatchObject({ status: 'success', activeUsers5m: 7 });
+    expect(result.assets[0]).not.toHaveProperty('realtimeDay');
   });
 
   it('holds a refusal for every Wall instead of asking Google again on each read', async () => {
@@ -435,9 +514,10 @@ describe('live counts on a customer server', () => {
       // only for the one site it has.
       expect(minute(await readGa4Realtime(hosted(other), NOW, { ...shared, fetchImpl: b.fetchImpl }))).toEqual([9]);
       expect(minute(await readGa4Realtime(hosted(), NOW + 30_000, { ...shared, fetchImpl: b.fetchImpl }))).toEqual([3, 3]);
-      expect(a.authorized.length).toBe(4);
+      // Two realtime and two processed reads for each property a workspace has.
+      expect(a.authorized.length).toBe(8);
       expect(a.authorized.every(value => value === 'Bearer fixture-a')).toBe(true);
-      expect(b.authorized.length).toBe(2);
+      expect(b.authorized.length).toBe(4);
       expect(b.authorized.every(value => value === 'Bearer fixture-b')).toBe(true);
     } finally {
       await store.close();

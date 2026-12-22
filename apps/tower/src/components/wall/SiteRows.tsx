@@ -57,7 +57,10 @@ export function SiteRows({ assets, pulseMetrics, ga4Realtime, ga4RealtimeError =
         const renderTile = (tile: WallMetricTile) => {
           switch (tile.source) {
             case "momentum": return <LiveUsers asset={asset} snapshot={snapshot} reconnecting={ga4RealtimeError} nowMs={nowMs} connections={connections} metric />;
-            case "today": return reportGa4Today
+            // A customer server's live read carries Google's day for today, so
+            // the Wall draws the same chart as at home; without it, the
+            // reported daily figure stands in.
+            case "today": return reportGa4Today && !(liveTraffic && currentRealtimeDay(snapshot, nowMs))
               ? <ReportedTodayMetric reading={asset.reportedGa4Day} nowMs={nowMs} />
               : <TodayMetric asset={asset} snapshot={snapshot} nowMs={nowMs} />;
             case "four-weeks": return <TrendMetric asset={asset} />;
