@@ -177,6 +177,7 @@ test('mcp at a terminal says how to connect it and runs nothing', (t) => {
   const loopback = terminal('--actor', 'dev-1');
   assert.deepEqual(connectionCommands(loopback), ["claude mcp add --scope user --transport http notice http://127.0.0.1:5180/api/mcp --header 'X-NoticeOS-Actor: dev-1'",
     'codex mcp add notice --url http://127.0.0.1:5180/api/mcp']);
+  assert.match(loopback.stdout, /Codex's journey edits under its own name, .*\/guides\/connect-an-agent\r?\n/u);
   writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="nos-test"\nNOTICEOS_TOWER_BIND="0.0.0.0"\nNOTICEOS_TOWER_PORT="5180"\n`);
   const network = terminal();
   assert.deepEqual(connectionCommands(network), ["claude mcp add --scope user --transport http notice http://127.0.0.1:5180/api/mcp --header 'X-NoticeOS-Actor: claude'",

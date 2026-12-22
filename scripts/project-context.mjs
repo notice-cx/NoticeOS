@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Prepare repository context only. Task provisioning and provider access have
 // separate operator-owned boundaries; this command never contacts either.
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,20 @@ const SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BEGIN = '<!-- noticeos-project:begin -->';
 const END = '<!-- noticeos-project:end -->';
 const LIMIT = 1024 * 1024;
-const refuse = () => { throw new Error('Project context preparation refused; preserve existing files and review the setup guide.'); };
+/** SHA-256 of every section this command has written, markers included and the
+ * current one last. A section that matches one is the command's own text, so
+ * it can be replaced. When the section changes, add its hash and keep the rest. */
+export const SECTION_VERSIONS = Object.freeze([
+  '60aec96d7f41c1befa0f9da96d114900444fa9b3c13c53202dd3a42917566eb3',
+  'e8c8e3fba86c3d55587512df0c55d31c8b7ed5dbc8ce5a440eff8783078fee76',
+  'e30f0f232718241852733e8d30a8f005a4650c89cd75d3d97fa64a5490a7300b',
+  '10a76c8124943561b7c2c158e3e98ed7222080a63d2365939d80d5db513241c6',
+]);
+export const sectionVersion = section => createHash('sha256').update(section).digest('hex');
+/** `advice` is what the person can do about it, and never quotes their file. */
+const refuse = advice => {
+  throw Object.assign(new Error('Project context preparation refused; preserve existing files and review the setup guide.'), { advice });
+};
 
 function regularDirectory(directory) {
   for (let current = directory; ; current = path.dirname(current)) {
@@ -32,7 +46,7 @@ function contents(file) {
   } finally { fs.closeSync(fd); }
 }
 
-function agentBlock(sourceRoot) {
+export function agentBlock(sourceRoot = SOURCE) {
   const contract = fs.readFileSync(path.join(sourceRoot, 'config/beads.README.md'), 'utf8');
   const match = /<!-- spoke-stanza:begin -->\n([\s\S]+?)\n<!-- spoke-stanza:end -->/u.exec(contract);
   if (!match) refuse();
@@ -44,11 +58,21 @@ function agentBlock(sourceRoot) {
     `<!-- spoke-stanza:begin -->\n${match[1]}\n<!-- spoke-stanza:end -->\n${END}\n`;
 }
 
-function instructions(previous, block) {
+function instructions(name, previous, block) {
   if (previous === null) return `# Project instructions\n\n${block}`;
   if (previous.includes(BEGIN) || previous.includes(END)) {
-    if (previous.split(BEGIN).length !== 2 || previous.split(END).length !== 2 || !previous.includes(block.trimEnd())) refuse();
-    return previous;
+    const start = previous.indexOf(BEGIN);
+    const end = previous.indexOf(END) + END.length;
+    if (previous.split(BEGIN).length !== 2 || previous.split(END).length !== 2 || end < start) {
+      refuse(`${name} needs exactly one ${BEGIN} line with one ${END} line after it. Repair the markers, then run this again.`);
+    }
+    const section = previous.slice(start, end);
+    if (section === block.trimEnd()) return previous;
+    if (!SECTION_VERSIONS.includes(sectionVersion(section))) {
+      refuse(`${name} holds a Notice section with text this command did not write. Move your own lines out of it, ` +
+        `delete the rest from ${BEGIN} to ${END}, then run this again.`);
+    }
+    return previous.slice(0, start) + block.trimEnd() + previous.slice(end);
   }
   // Existing task instructions need human reconciliation, not a second block
   // whose rules silently disagree with the first.
@@ -73,7 +97,7 @@ export async function projectContextPlan(repo, { run = runCommand, env = process
   for (const name of ['AGENTS.md', 'CLAUDE.md']) {
     const before = contents(path.join(repo, name));
     if (name === 'CLAUDE.md' && before === null) continue;
-    add(name, before, instructions(before?.text ?? null, block));
+    add(name, before, instructions(name, before?.text ?? null, block));
   }
   return { repo, changes };
 }
@@ -123,8 +147,8 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
     if (!repo || !mode) refuse();
     out.write(JSON.stringify(await prepareProjectContext(path.resolve(repo), { ...options, write: mode === '--write' }), null, 2) + '\n');
     return 0;
-  } catch {
-    err.write('Project context refused. Use --repo <absolute checkout> and --check or --write; review docs/guides/connect-a-task-project.md.\n');
+  } catch (error) {
+    err.write(`Project context refused. ${error?.advice ?? 'Use --repo <absolute checkout> and --check or --write; review docs/guides/connect-a-task-project.md.'}\n`);
     return 1;
   }
 }

@@ -458,6 +458,8 @@ function towerAddress(envFile, io) {
     return { address: values.NOTICEOS_TOWER_BIND ?? '127.0.0.1', port: values.NOTICEOS_TOWER_PORT };
   } catch (error) { return { reason: error.message.replace(/\.$/u, '') }; }
 }
+/** `codex mcp add` takes no header, so naming Codex needs a line in its own settings. */
+const CONNECT_GUIDE = 'https://docs.notice.cx/guides/connect-an-agent';
 /** What a person who runs the MCP server at a terminal reads instead of a server waiting for an agent's
  * messages: the Tower's own MCP address, else this command and why. Registered for the user, so every
  * repository on this machine sees the tools. */
@@ -470,7 +472,8 @@ export function mcpConnectHelp(args, selectorFile = null, tower = null) {
     return said + `The Tower serves the same tools; connect it for every repository:\n`
       + `  claude mcp add --scope user --transport http notice http://${host}:${tower.port}/api/mcp`
       + ` --header ${shellWord(`X-NoticeOS-Actor: ${actor}`)}\n`
-      + `  codex mcp add notice --url http://${host}:${tower.port}/api/mcp\n`;
+      + `  codex mcp add notice --url http://${host}:${tower.port}/api/mcp\n`
+      + `To record Codex's journey edits under its own name, add the header line shown in ${CONNECT_GUIDE}\n`;
   }
   const why = tower?.reason ? `Where the Tower listens is unknown (${tower.reason}), so connect this command instead`
     : 'Connect it for every repository';

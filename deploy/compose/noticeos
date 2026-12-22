@@ -107,7 +107,8 @@ case $verb in
         case ${bind:-127.0.0.1} in 0.0.0.0|127.*) host=127.0.0.1 ;; *) host=$bind ;; esac
         printf '%s\n' 'The Tower serves the same tools; connect it for every repository:' \
           "  claude mcp add --scope user --transport http notice http://$host:$port/api/mcp --header 'X-NoticeOS-Actor: $actor'" \
-          "  codex mcp add notice --url http://$host:$port/api/mcp"
+          "  codex mcp add notice --url http://$host:$port/api/mcp" \
+          "To record Codex's journey edits under its own name, add the header line shown in https://docs.notice.cx/guides/connect-an-agent"
         exit 0
       fi
       command=$dir/noticeos
