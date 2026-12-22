@@ -195,7 +195,7 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
 export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "served" | "own check" }>>> = {
   "beads-hub": { is: "left out", why: "Checks the retired local task list; customer tasks live in Ntasks." },
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
-  "ga4-realtime": { is: "left out", why: "Minute-by-minute visitor history is kept only at home; an owner's or operator's Wall asks Google for the live count itself, at most once every two minutes per site, and nothing is stored." },
+  "ga4-realtime": { is: "left out", why: "Minute-by-minute visitor history is kept only at home; an owner's or operator's Wall asks Google itself for the live count, at most once every two minutes per site, and for the Today chart's minutes of today and the same weekday last week, at most once every ten minutes per site, and nothing is stored." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
   "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },
   "adsense": { is: "missing", why: "AdSense revenue is not collected in customer mode." },

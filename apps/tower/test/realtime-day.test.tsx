@@ -50,6 +50,21 @@ describe('the retained realtime day on the Wall', () => {
     expect(container.querySelector('[data-site-today]')?.textContent).toBe('Last week pending');
   });
 
+  it("draws the same tile on a customer server once its live read carries the day, and the daily figure for a viewer", () => {
+    const asset = fixtureAssets()[0]!;
+    const view = (liveTraffic: boolean, realtime = retained()) =>
+      <SiteRows assets={[asset]} ga4Realtime={realtime} nowMs={NOW} reportGa4Today liveTraffic={liveTraffic} />;
+    const { container, rerender } = render(view(true));
+    expect(container.querySelector('[data-site-today-reference]')).toHaveTextContent('1,788');
+    expect(container.querySelector('[data-site-today-chart] [data-realtime-today]')).not.toBeNull();
+    // A viewer reads no live counts, and a read without Google's day has no chart to draw.
+    rerender(view(false));
+    expect(container.querySelector('[data-site-today-chart]')).toBeNull();
+    rerender(view(true, wallFixtureRealtime()));
+    expect(container.querySelector('[data-site-today-chart]')).toBeNull();
+    expect(container.querySelector('[aria-label="Today"]')).toHaveTextContent('Waiting for Google Analytics');
+  });
+
   it('does not draw the current incomplete minute or label yesterday as today', () => {
     const history = day();
     history.minutes[MINUTE - 1] = 3;

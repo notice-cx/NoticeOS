@@ -41,7 +41,8 @@ export function WallMetricPanel({ widget, selectedTileId, assets, disabled = fal
   const tile = tiles.find(item => item.id === selectedTileId);
   const spec = tile ? wallMetricSpec(tile.source) : null;
   const sources = wallMetricSources(widget.type).filter(source => liveTraffic || source !== "momentum");
-  const dailyNumber = reportGa4Today && tile?.source === "today";
+  // With live counts, Today on a customer server is the chart it is at home.
+  const dailyNumber = reportGa4Today && !liveTraffic && tile?.source === "today";
   const counters = [...new Map(assets.flatMap(asset => asset.counters?.cards ?? []).map(card => [card.metric, card])).values()];
   const options = savedTiles.length >= 8 ? [] : sources.flatMap<{ source: WallMetricSource; metricKey: string | undefined; label: string }>(source => source === "product-count"
     ? counters.filter(card => !tiles.some(item => item.source === source && item.metricKey === card.metric)).map(card => ({ source, metricKey: card.metric, label: card.label }))
