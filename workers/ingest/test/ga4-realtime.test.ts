@@ -302,6 +302,63 @@ describe('scheduled GA4 realtime collection', () => {
     expect(fixture.calls.filter(call => call.url.endsWith(':runRealtimeReport'))).toHaveLength(8);
   });
 
+  describe('when Google reports 0 tokens left', () => {
+    const MINUTE = 60_000;
+    async function reader() {
+      const responseCache = await caches.open(crypto.randomUUID());
+      return async (minute: number, remaining: number | 'refused') => {
+        const fixture = remaining === 'refused' ? realtimeFetch(429)
+          : realtimeFetch(200, { realtime: { tokensPerDay: { consumed: 44, remaining }, tokensPerHour: { consumed: 44, remaining: Math.min(remaining, 39_000) } } });
+        const result = await runGa4Realtime(env, { nowMs: NOW + minute * MINUTE, fetchImpl: fixture.fetchImpl, responseCache });
+        return { result, asked: fixture.calls.some(call => call.url.endsWith(':runRealtimeReport')) };
+      };
+    }
+    const warnings = () => storedCount(`SELECT count(*)::int AS n FROM noticeos.flags
+      WHERE rule_id = 'ga4-realtime-quota-pressure' AND asset_id = 'meadow.example'`);
+
+    it('neither warns nor pauses live counts on one 0 between normal readings', async () => {
+      const read = await reader();
+      await read(0, 190_000);
+      expect((await read(1, 0)).result.assets[0]).toMatchObject({ status: 'success', nextAttemptAt: new Date(NOW + 2 * MINUTE).toISOString() });
+      expect((await read(2, 189_700)).asked).toBe(true);
+      expect((await read(3, 189_600)).asked).toBe(true);
+      expect(await warnings()).toBe(0);
+    });
+
+    it('warns and waits an hour once the next reading is 0 too', async () => {
+      const read = await reader();
+      await read(0, 190_000);
+      await read(1, 0);
+      expect(await warnings()).toBe(0);
+      expect((await read(2, 0)).asked).toBe(true);
+      expect(await warnings()).toBe(1);
+      expect((await read(3, 0)).asked).toBe(false);
+      expect((await read(61, 0)).asked).toBe(false);
+      expect((await read(62, 190_000)).asked).toBe(true);
+    });
+
+    it('warns and waits at once when the readings were already falling', async () => {
+      const read = await reader();
+      await read(0, 30_000);
+      expect(await warnings()).toBe(1);
+      expect((await read(5, 0)).result.assets[0]).toMatchObject({ nextAttemptAt: new Date(NOW + 65 * MINUTE).toISOString() });
+      expect((await read(6, 0)).asked).toBe(false);
+      expect(await warnings()).toBe(1);
+    });
+
+    it('still reports a refused request as failing and holds the next one back', async () => {
+      const read = await reader();
+      await read(0, 190_000);
+      await read(1, 0);
+      const refused = await read(2, 'refused');
+      expect(refused.asked).toBe(true);
+      expect(refused.result.assets[0]).toMatchObject({ status: 'error', errorCode: 'ga4_realtime_http_429' });
+      expect(await storedHealthEvents()).toContainEqual(expect.objectContaining({ capability: 'ga4-realtime', asset: 'meadow.example', kind: 'failed', failure_kind: 'rate-limit' }));
+      expect((await read(3, 190_000)).asked).toBe(false);
+      expect((await read(7, 190_000)).asked).toBe(true);
+    });
+  });
+
   it('refuses minute placement across a clock boundary while retaining the counters', async () => {
     let now = NOW + 59_000;
     const fixture = realtimeFetch();
@@ -397,6 +454,28 @@ describe('live counts on a customer server', () => {
     expect(live(fixture.calls)).toBe(4);
     await readGa4Realtime(hosted(), NOW + 15 * 60_000, reads);
     expect(live(fixture.calls)).toBe(8);
+  });
+
+  it('keeps its usual pace after one 0 Google cannot mean, and waits an hour after a second', async () => {
+    await connectGoogle(env);
+    const MINUTE = 60_000;
+    const responseCache = await caches.open(crypto.randomUUID());
+    const read = async (minute: number, remaining: number) => {
+      const quota = { tokensPerDay: { consumed: 44, remaining }, tokensPerHour: { consumed: 44, remaining: Math.min(remaining, 39_000) } };
+      const minutes = dayFetch([], [], quota);
+      const counts = realtimeFetch(200, { realtime: quota });
+      const fetchImpl: typeof fetch = (input, init) => (String(input).endsWith(':runReport') ? minutes : counts).fetchImpl(input, init);
+      const [asset] = (await readGa4Realtime(hosted(), NOW + minute * MINUTE, { fetchImpl, tokenCache: new Map(), responseCache })).assets;
+      return { next: asset?.status === 'success' ? asset.nextAttemptAt : null, live: live(counts.calls), day: processed(minutes.calls) };
+    };
+    const at = (minute: number) => new Date(NOW + minute * MINUTE).toISOString();
+    expect(await read(0, 190_000)).toMatchObject({ next: at(2) });
+    // One 0 for both budgets: the counts come back in two minutes, today's minutes in ten.
+    expect(await read(10, 0)).toMatchObject({ next: at(12), day: 2 });
+    expect(await read(20, 189_000)).toMatchObject({ next: at(22), live: 4, day: 2 });
+    expect(await read(30, 0)).toMatchObject({ next: at(32) });
+    expect(await read(40, 0)).toMatchObject({ next: at(100), live: 4, day: 2 });
+    expect(await read(99, 0)).toMatchObject({ live: 0, day: 0 });
   });
 
   it('draws Today from Google\'s minutes of today and last week, asking again only for today\'s', async () => {

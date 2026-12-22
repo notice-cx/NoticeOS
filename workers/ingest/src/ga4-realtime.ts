@@ -39,7 +39,7 @@ import { resolveGoogleCredential } from './google-oauth.js';
 import { Ga4ReadError, ga4ReadFailure } from './ga4-read-errors.js';
 import { cachedGa4Read, ga4CacheScope, type Ga4ReadCache } from './ga4-read-cache.js';
 import { observeIntegration, observeIntegrationAttempt, tryHealthConnection } from './integration-health-context.js';
-import { combineGa4Quota, parseGa4PropertyQuota, quotaPressure, recordGa4Quota } from './ga4-quota.js';
+import { combineGa4Quota, confirmGa4Quota, parseGa4PropertyQuota, quotaPressure, recordGa4Quota, sameGa4QuotaDay } from './ga4-quota.js';
 import {
   normalizeSignalError,
   SignalError,
@@ -159,6 +159,11 @@ export async function runGa4Realtime(
           sharedReadings.set(target.propertyRef, shared);
         }
         const values = await shared;
+        // The shared cache can answer with the reading already stored, which
+        // must not confirm itself.
+        const quota = prior?.observedAt === values.observedAt ? prior.quota?.realtime ?? null
+          : confirmGa4Quota(values.quota?.realtime ?? null, prior && sameGa4QuotaDay(Date.parse(prior.observedAt), Date.parse(values.observedAt))
+            ? prior.quota?.realtime : null);
         const reading: Ga4RealtimeAsset = {
           asset: target.asset,
           status: 'success',
@@ -169,7 +174,7 @@ export async function runGa4Realtime(
           hourlyErrorCode: values.hourlyErrorCode,
           hourlyObservedAt: values.hourlyObservedAt,
           ...(values.hourlyNextAttemptAt ? { hourlyNextAttemptAt: values.hourlyNextAttemptAt } : {}),
-          quota: values.quota,
+          quota: quota && { realtime: quota, core: null },
           observedAt: values.observedAt,
           timeZone: osTimeZone,
           errorCode: null,
@@ -179,7 +184,7 @@ export async function runGa4Realtime(
         const recorded = await observeIntegration(env, health, { capability: 'ga4-realtime', asset: target.asset, target: target.propertyRef,
           observedAt: reading.observedAt, ok: true, nextAttemptAt: reading.nextAttemptAt });
         monitoringAvailable = recorded && monitoringAvailable;
-        await recordGa4Quota(env, { asset: target.asset, lane: 'ga4-realtime', propertyRef: target.propertyRef, quota: values.quota?.realtime ?? null, at: values.observedAt });
+        await recordGa4Quota(env, { asset: target.asset, lane: 'ga4-realtime', propertyRef: target.propertyRef, quota, at: values.observedAt, confirmed: true });
         assets.push(reading);
       } catch (error) {
         const normalized = normalizeSignalError(
@@ -400,12 +405,13 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
         read = (async () => {
           const cache = responseCache && { store: env.STORE, cache: responseCache, clock, version: HOSTED_LIVE_READING_VERSION,
             scope: await propertyScope() };
-          return cachedGa4Read(cache, 'realtime-wall', clock(), HOSTED_LIVE_READING_TTL_MS, async () => {
+          return cachedGa4Read(cache, 'realtime-wall', clock(), HOSTED_LIVE_READING_TTL_MS, async (previous): Promise<LiveWindows> => {
             const windows = await collectGa4RealtimeWindows(target.propertyRef, await accessToken(), fetchImpl, clock(), clock);
             // Every site of this connection that reads the property keeps the same reading.
             await keepLiveMinutes(env.STORE, accountTargets.filter(other => other.propertyRef === target.propertyRef)
               .map(other => other.asset), target.propertyRef, windows);
-            return windows;
+            return { ...windows, quota: confirmGa4Quota(windows.quota,
+              previous && sameGa4QuotaDay(previous.minuteAt, windows.minuteAt) ? previous.quota : null) };
           }, hostedNextReadAt);
         })();
         shared.set(target.propertyRef, read);
@@ -427,11 +433,13 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
           const cache = responseCache && { store: env.STORE, cache: responseCache, clock,
             version: `${HOSTED_DAY_VERSION}:${dateInTimeZone(at, osTimeZone)}:${osTimeZone}`,
             scope: await ga4CacheScope([await propertyScope(), changes]) };
-          return cachedGa4Read<DayReport>(cache, 'comparison-wall', at, HOSTED_DAY_TTL_MS, async previous =>
-            collectComparison(target.propertyRef, await accessToken(), fetchImpl, clock(), osTimeZone, {
+          return cachedGa4Read<DayReport>(cache, 'comparison-wall', at, HOSTED_DAY_TTL_MS, async previous => {
+            const report = await collectComparison(target.propertyRef, await accessToken(), fetchImpl, clock(), osTimeZone, {
               store: env.STORE, clock,
               previous: previous?.day.sameDayLastWeek ? { basis: previous.basis, minutes: previous.day.sameDayLastWeek } : null,
-            }, changes), hostedDayRefreshAt);
+            }, changes);
+            return { ...report, quota: confirmGa4Quota(report.quota, previous?.quota) };
+          }, hostedDayRefreshAt);
         })();
         sharedDays.set(dayKey, day);
       }

@@ -168,6 +168,16 @@ describe('GA4 activity comparison backfill', () => {
     expect(result?.nextAttemptAt).toBe(new Date(NOW + 4 * 3_600_000).toISOString());
   });
 
+  it('waits its usual hour after one 0 the reading before cannot explain, and longer after a second', async () => {
+    const spent = answer(); spent.propertyQuota.tokensPerDay.remaining = 0; spent.propertyQuota.tokensPerHour.remaining = 0;
+    const update = (nowMs: number, body: unknown) => updateComparison(env, { asset: 'meadow.example', property: '123456', token: 'synthetic', zone: 'UTC',
+      nowMs, clock: () => nowMs, fetchImpl: sameAnswer(body), cache: null, shared: new Map() });
+    await update(NOW, answer());
+    const hour = 3_600_000;
+    expect((await update(NOW + hour, spent))?.nextAttemptAt).toBe(new Date(NOW + 2 * hour).toISOString());
+    expect((await update(NOW + 2 * hour, spent))?.nextAttemptAt).toBe(new Date(NOW + 6 * hour).toISOString());
+  });
+
   it('leaves both folds unknown when the provider hour resolves to the later fold', async () => {
     const fetchImpl = provider([['today', '202610250200', 8], ['today', '202610250400', 1], ['last_week', '202610180200', 4]], { timeZone: 'Europe/Berlin' });
     const result = await collectComparison('123456', 'synthetic', fetchImpl, Date.parse('2026-10-25T12:00:00Z'), 'UTC', reportRead);

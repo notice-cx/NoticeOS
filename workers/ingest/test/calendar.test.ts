@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { exports as workerExports } from 'cloudflare:workers';
 import { javascriptInstant, openWorkspaceStore } from '@noticeos/postgres';
-import { putCredential, resolveCredential } from '../src/credentials.js';
+import { connectionState } from '@noticeos/contract/integrations';
+import { credentialSummary, putCredential, resolveCredential } from '../src/credentials.js';
+import { probeCredential } from '../src/credential-probes.js';
 import {
   CALENDAR_CACHE_TTL_MS,
   calendarUpcoming as readCalendarUpcoming,
@@ -16,7 +18,7 @@ import {
   parseIcsEvents,
 } from '../src/calendar.js';
 import { CALENDAR_USER_AGENT } from '@noticeos/contract/provider-requests';
-import { pgCount, storedCount, reset, asOwner } from './helpers.js';
+import { pgCount, pgRows, storedCount, reset, asOwner, setConnection } from './helpers.js';
 
 /** The secret in these URLs is the point: no assertion may ever find it. */
 const WORK_SECRET = 'w0rk-pr1vate-supersecret';
@@ -1934,5 +1936,56 @@ describe('workspace-owned completed calendar rounds', () => {
     const next = await workerExports.default.calendarUpcoming();
     expect(next.meetings.map(meeting => meeting.title)).toEqual(['Native meeting']);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a connection whose test failed', () => {
+  const BODY = ics(...laEvent('a', '20260810', '0900', 'Meeting'));
+  const FEEDS = { CALENDAR_FEEDS: JSON.stringify({ work: WORK_URL, home: PERSONAL_URL }) };
+  const connect = async (owned: IngestEnv) => expect(await putCredential(owned, { provider: 'calendar', fields: FEEDS })).toMatchObject({ ok: true });
+  const state = async () => connectionState((await credentialSummary(feedEnv(), 'calendar'))!);
+  /** Changes whenever Postgres writes the row, even to the same values. */
+  const rowVersion = async () => (await pgRows<{ version: string }>(
+    "SELECT xmin::text || ctid::text AS version FROM noticeos.integration_connections WHERE provider = 'calendar'"))[0]!.version;
+  async function customerEnv(): Promise<IngestEnv> {
+    const calendars = [{ workspaceId: await env.STORE.workspaceId(), origins: [new URL(WORK_URL).origin] }];
+    return { ...feedEnv(), NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_CUSTOMER_CALENDARS: JSON.stringify(calendars) } as IngestEnv;
+  }
+
+  it('shows connected again once every feed reads fine', async () => {
+    const owned = feedEnv();
+    await connect(owned);
+    const refused = feedFetch({ [WORK_URL]: 403, [PERSONAL_URL]: 403 });
+    expect((await probeCredential(owned, 'calendar', { nowMs: NOW, fetchImpl: refused.fetchImpl })).ok).toBe(false);
+    expect(await state()).toBe('failing');
+    // The connection test stamps the real clock.
+    const after = Date.now() + 60_000;
+    await calendarUpcoming(owned, { nowMs: after, fetchImpl: feedFetch({ [WORK_URL]: BODY, [PERSONAL_URL]: 403 }).fetchImpl });
+    expect(await state()).toBe('failing');
+    await calendarUpcoming(owned, { nowMs: after + CALENDAR_CACHE_TTL_MS, fetchImpl: feedFetch({ [WORK_URL]: BODY, [PERSONAL_URL]: BODY }).fetchImpl });
+    expect(await state()).toBe('connected');
+  });
+
+  it.each(['standalone', 'customer'])('writes the recovery once, never on every poll (%s)', async (mode) => {
+    const owned = mode === 'customer' ? await customerEnv() : feedEnv();
+    await connect(owned);
+    const working = feedFetch({ [WORK_URL]: BODY, [PERSONAL_URL]: BODY });
+    const poll = (offset: number) => calendarUpcoming(owned, { nowMs: NOW + offset, fetchImpl: working.fetchImpl });
+    const untouched = await rowVersion();
+    await poll(0);
+    await poll(CALENDAR_CACHE_TTL_MS);
+    expect(await rowVersion()).toBe(untouched);
+
+    await setConnection('calendar', { last_used_at: new Date(NOW + CALENDAR_CACHE_TTL_MS + 1_000).toISOString(), last_error: 'Refused' });
+    const failed = await rowVersion();
+    // Still the round read before the failure: it proves nothing about it.
+    await poll(CALENDAR_CACHE_TTL_MS + 2_000);
+    expect(await rowVersion()).toBe(failed);
+    await poll(2 * CALENDAR_CACHE_TTL_MS);
+    expect(await state()).toBe('connected');
+    const recovered = await rowVersion();
+    expect(recovered).not.toBe(failed);
+    for (let minute = 1; minute <= 6; minute += 1) await poll(2 * CALENDAR_CACHE_TTL_MS + minute * 60_000);
+    expect(await rowVersion()).toBe(recovered);
   });
 });

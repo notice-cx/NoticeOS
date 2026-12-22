@@ -79,6 +79,9 @@ export function ga4MinuteBuckets(
 export interface Ga4QuotaStatus {
   consumed: number | null;
   remaining: number | null;
+  /** Set on a `remaining` of 0 that the reading before it cannot explain. The
+   * next reading decides; until then it neither warns nor holds reads back. */
+  unconfirmed?: true;
 }
 
 /** The token buckets returned for a property when a request asks for its

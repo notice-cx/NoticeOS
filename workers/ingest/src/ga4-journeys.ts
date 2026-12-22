@@ -7,7 +7,7 @@ import { boundedResponseJson, SignalError } from './signal-store.js';
 import { asRecord, sha256Hex } from './shared.js';
 import { dateInTimeZone, isValidTimeZone, shiftCalendarDate } from './time-zone.js';
 import { previousTimeZone } from './time-zone-change.js';
-import { GA4_QUOTA_RESERVE, isQuotaExhausted, parseGa4PropertyQuota } from './ga4-quota.js';
+import { confirmGa4Quota, GA4_QUOTA_RESERVE, isQuotaExhausted, parseGa4PropertyQuota } from './ga4-quota.js';
 import { ga4CoreCooldown, readGa4CoreReport } from './ga4-core.js';
 import { signalObjectScope } from './signal-objects.js';
 import { redactLogText } from '../../../scripts/os-log.mjs';
@@ -30,6 +30,15 @@ export function funnelQuotaLow(raw: unknown): boolean {
     const remaining = asRecord(quota?.[String(key)])?.remaining;
     return typeof remaining === 'number' && remaining <= Number(reserve);
   });
+}
+
+/** The provider's own quota block without a 0 its previous reading cannot
+ * explain, so one such reading does not stop the property's collection. */
+function confirmedQuotaBlock(raw: unknown, quota: Ga4PropertyQuota | null): Record<string, unknown> | null {
+  const block = asRecord(raw);
+  if (!block) return null;
+  return Object.fromEntries(Object.entries(block).filter(([key]) =>
+    !((key === 'tokensPerDay' || key === 'tokensPerHour') && quota?.[key]?.unconfirmed)));
 }
 
 async function savedFunnelQuotaLow(env: IngestEnv, target: GooglePropertyTarget, nowMs: number, category = 'funnel'): Promise<boolean> {
@@ -227,6 +236,8 @@ export async function runGa4Journeys(input: {
     await savedFunnelQuotaLow(env, target, nowMs, 'core');
   let haltCause: unknown = await savedFunnelQuotaLow(env, target, nowMs)
     ? new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted') : null;
+  let lastFunnelQuota: Ga4PropertyQuota | null = null;
+  let lastVisitorQuota: Ga4PropertyQuota | null = null;
   for (const definition of active) {
     const definitionId = journeyDefinitionId(definition);
     let definitionHaltCause: SignalError | null = null;
@@ -255,11 +266,13 @@ export async function runGa4Journeys(input: {
         if (!response.ok) {
           throw journeyRequestError(response.status, body, definition, accessToken);
         }
-        const quota = parseGa4PropertyQuota(body);
-        if (funnelQuotaLow(asRecord(body)?.propertyQuota)) haltCause = new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted');
+        const quota = confirmGa4Quota(parseGa4PropertyQuota(body), lastFunnelQuota);
+        lastFunnelQuota = quota ?? lastFunnelQuota;
+        const quotaBlock = confirmedQuotaBlock(asRecord(body)?.propertyQuota, quota);
+        if (funnelQuotaLow(quotaBlock)) haltCause = new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted');
         try {
           await env.RAW_SIGNALS.put(await funnelQuotaKey(env, target.propertyRef), JSON.stringify({
-            observedAt: new Date(nowMs).toISOString(), quota: asRecord(body)?.propertyQuota ?? null,
+            observedAt: new Date(nowMs).toISOString(), quota: quotaBlock,
           }), { httpMetadata: { contentType: 'application/json' } });
         } catch {
           throw new SignalError('local_store_failed', 'GA4 answered, but this machine could not save the Funnel quota reading');
@@ -286,9 +299,12 @@ export async function runGa4Journeys(input: {
                 visitors = unavailableVisitors(`GA4 visitor report failed (${visitorResponse.status})`);
               } else {
                 visitors = ga4VisitorResult(visitorBody, target.timeZone);
-                visitorQuotaLow = funnelQuotaLow(asRecord(visitorBody)?.propertyQuota);
+                const visitorQuota = confirmGa4Quota(parseGa4PropertyQuota(visitorBody), lastVisitorQuota);
+                lastVisitorQuota = visitorQuota ?? lastVisitorQuota;
+                const visitorBlock = confirmedQuotaBlock(asRecord(visitorBody)?.propertyQuota, visitorQuota);
+                visitorQuotaLow = funnelQuotaLow(visitorBlock);
                 await env.RAW_SIGNALS.put(await funnelQuotaKey(env, target.propertyRef, 'core'), JSON.stringify({
-                  observedAt: new Date(nowMs).toISOString(), quota: asRecord(visitorBody)?.propertyQuota ?? null,
+                  observedAt: new Date(nowMs).toISOString(), quota: visitorBlock,
                 }), { httpMetadata: { contentType: 'application/json' } });
               }
             } catch {

@@ -543,7 +543,7 @@ async function collectTargetJourneys(
         requestedAt, dataState: 'revision-window', error: normalized });
       return failedOutcome(target, report, reportDate, normalized);
     },
-    quota: (quota) => recordGa4Quota(env, { asset: target.asset, lane: 'ga4-journeys', propertyRef: target.propertyRef, quota, at: requestedAt })
+    quota: (quota) => recordGa4Quota(env, { asset: target.asset, lane: 'ga4-journeys', propertyRef: target.propertyRef, quota, at: requestedAt, confirmed: true })
       .then(() => undefined).catch((error: unknown) => { throw localStoreError(error, 'google', 'journeys'); }),
   });
 }
