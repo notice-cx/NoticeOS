@@ -18,6 +18,7 @@ import {
   FEED_HYGIENE_SQL,
   FEED_INSIGHTS_SQL,
   FEED_JOBS_SQL,
+  FEED_JOB_SUCCESSES_SQL,
   FEED_LEDGER_SQL,
   FEED_MEDIAVINE_RUNS_SQL,
   FEED_PULSES_SQL,
@@ -25,6 +26,7 @@ import {
   FEED_REVENUE_SQL,
   FEED_SIGNAL_FAILURES_SQL,
   FEED_SIGNAL_LATEST_SQL,
+  FEED_SOURCE_STATE_SQL,
   FEED_TASKS_SQL,
   FEED_WORK_SQL,
   buildWallFeed,
@@ -354,7 +356,7 @@ needsPostgres("pending realtime evidence", () => {
       const { items } = await buildWallFeed(pg.call, DEPS);
       expect(items).toMatchObject([
         { kind: "source-failed", text: "Realtime traffic: access denied", asset: "second.example", count: 1 },
-        { kind: "source-failed", text: "Activity comparison failed · 2 assets", asset: null, count: 2 },
+        { kind: "source-failed", text: "Activity comparison: access denied", asset: null, site: "First and Second", count: 2 },
       ]);
     } finally { await pg.close(); }
   });
@@ -373,7 +375,8 @@ needsPostgres("pending realtime evidence", () => {
                  ($1,'recovered',$2::bigint,'attempt-4',$5::timestamptz,$5::timestamptz,'recovered',NULL,NULL,'live','fourth')`,
           [tx.workspaceId, row!.seq, at("12:00"), at("12:02"), at("12:03")]);
       });
-      expect((await buildWallFeed(pg.call, DEPS)).items.filter(item => item.kind === "source-failed" || item.kind === "source-back").map(item => item.kind).sort()).toEqual(["source-back", "source-failed"]);
+      expect((await buildWallFeed(pg.call, DEPS)).items.filter(item => item.kind === "source-failed" || item.kind === "source-back").map(item => [item.kind, item.label, item.text]))
+        .toEqual([["source-failed", "Recovered", "Realtime traffic: network error, now working"]]);
     } finally { await pg.close(); }
   });
 });
@@ -519,7 +522,7 @@ needsPostgres("buildWallFeed", () => {
       "14:20 task-done System · Feed folds runs",
       "14:15 task-done Lantern · Score table loads",
       "14:10 task-closed System · Feed drops the old ticker",
-      "14:00 source-failed Money · PostHog report failed",
+      "14:00 source-failed Money · Product analytics reports: 1 report failed",
       "13:00 cost System · Booked $12.00 infra cost for September",
       "12:00 setting-saved - · Moved the feed to the right",
       "11:05 job-failed - · Backups failed",
@@ -796,7 +799,7 @@ needsPostgres("buildWallFeed with independent stores", () => {
       ]);
       expect(items.filter(item => item.kind === "source-failed")).toMatchObject([
         { count: 1, asset: site, text: expect.stringContaining("Search Console") },
-        { count: 2, asset: null, text: expect.stringMatching(/Search Console.*archive reports failed/u) },
+        { count: 2, asset: null, text: "Search Console report archive: 2 reports failed", site: "Example and Second" },
       ]);
     } finally { await store.close(); }
   });
@@ -866,7 +869,7 @@ describe("the feed's reads are bounded", () => {
     } finally {
       await pg.close();
     }
-    expect(stored).toHaveLength(19);
+    expect(stored).toHaveLength(21);
     // Per asset, at most one row per integration or two analyses: bounded by
     // the registry, not the history.
     const registryBound = new Set([FEED_SIGNAL_LATEST_SQL, FEED_INSIGHTS_SQL]);
@@ -874,7 +877,7 @@ describe("the feed's reads are bounded", () => {
       if (!registryBound.has(sql) && !/FROM noticeos\.assets\b[\s\S]*ORDER BY list_position/.test(sql)) expect(sql, sql).toMatch(/LIMIT \$\d+\s*$/);
     }
     for (const sql of [FEED_CONFIG_SQL, FEED_HEALTH_SQL, FEED_SIGNAL_FAILURES_SQL, FEED_SIGNAL_LATEST_SQL, FEED_MEDIAVINE_RUNS_SQL, FEED_REVENUE_SQL,
-      FEED_LEDGER_SQL, FEED_HYGIENE_SQL, FEED_FLAGS_FIRED_SQL, FEED_FLAGS_RESOLVED_SQL, FEED_PULSES_SQL, FEED_JOBS_SQL, FEED_TASKS_SQL,
+      FEED_LEDGER_SQL, FEED_HYGIENE_SQL, FEED_FLAGS_FIRED_SQL, FEED_FLAGS_RESOLVED_SQL, FEED_PULSES_SQL, FEED_JOBS_SQL, FEED_JOB_SUCCESSES_SQL, FEED_SOURCE_STATE_SQL, FEED_TASKS_SQL,
       FEED_ANNOTATIONS_SQL, FEED_DUMPS_SQL, FEED_RESEARCH_SQL, FEED_INSIGHTS_SQL, FEED_WORK_SQL]) {
       expect(stored).toContain(sql);
     }
@@ -941,9 +944,14 @@ describe("the feed's reads are bounded", () => {
     try {
       const plan = await pg.store.inWorkspace(pg.workspaceId, async (tx) => {
         await tx.query("SELECT set_config('enable_seqscan', 'off', true)");
-        return tx.query<{ "QUERY PLAN": string }>(`EXPLAIN ${FEED_JOBS_SQL}`, [SINCE, SINCE, 500]);
+        const names = [["cron 0 4 * * *"], ["hygiene"]];
+        return [
+          ...await tx.query<{ "QUERY PLAN": string }>(`EXPLAIN ${FEED_JOBS_SQL}`, [SINCE, SINCE, ...names, 500]),
+          ...await tx.query<{ "QUERY PLAN": string }>(`EXPLAIN ${FEED_JOB_SUCCESSES_SQL}`, [SINCE, SINCE, ...names, "manual", 500]),
+        ];
       }, { readOnly: true });
       const text = plan.map((row) => row["QUERY PLAN"]).join("\n");
+      expect(text).not.toMatch(/Seq Scan on hosted_job/);
       expect(text).toMatch(/Index Scan using job_runs_started on job_runs j|Bitmap Index Scan on job_runs_started/);
       expect(text).not.toMatch(/Seq Scan on job_runs/);
     } finally {

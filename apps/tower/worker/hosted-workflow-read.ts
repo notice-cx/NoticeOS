@@ -5,7 +5,9 @@ import { summarizeWorkflowHistory } from '../../../scripts/workflow-history-view
 import { isWorkflowStepDiagnostics } from '../../../scripts/workflow-diagnostics.mjs';
 import { isWorkflowStepOutput } from '../../../scripts/workflow-output.mjs';
 import { jobRunName, schedulesRefusal, type ScheduleStatus, type ScheduleOverrides } from '../../../scripts/scheduled-jobs.mjs';
+import { assetDisplayName } from '@noticeos/contract/asset-name';
 import { JSON_HEADERS } from './http';
+import { jobSubjects } from './job-subjects';
 
 const HOUR = 3_600_000;
 const id = (row: Row): string => `${String(row.lane)}@${String(row.occurrence)}/${String(row.attempt)}`;
@@ -49,10 +51,12 @@ const state = (row: Row, fresh: boolean): WorkflowRun['state'] => {
   if (row.state === 'succeeded') return 'succeeded';
   return 'failed';
 };
-function trace(row: Row, fresh: boolean): WorkflowRun {
+const subjectOf = (occurrence: unknown): string => /[0-9a-f]{64}$/.exec(String(occurrence))?.[0] ?? '';
+function trace(row: Row, fresh: boolean, sites: ReadonlyMap<string, string>): WorkflowRun {
+  const site = sites.get(subjectOf(row.occurrence));
   return { id: id(row), workflowId: String(row.lane), definitionVersion: null,
     startedAt: String(row.started_at), ...(row.finished_at ? { finishedAt: String(row.finished_at) } : {}),
-    state: state(row, fresh), trigger: String(row.occurrence).startsWith('manual/') ? { kind: 'manual' } : { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
+    state: state(row, fresh), ...(site ? { site } : {}), trigger: String(row.occurrence).startsWith('manual/') ? { kind: 'manual' } : { kind: 'schedule', reference: String(row.occurrence) }, steps: null };
 }
 function steps(value: unknown, attempt: number): WorkflowStepRun[] {
   const parsed: unknown = JSON.parse(String(value));
@@ -129,6 +133,33 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
       FROM ranked a JOIN noticeos.hosted_job_occurrences j USING(workspace_id,lane,occurrence)
       WHERE a.position<=30 OR ($5::text IS NOT NULL AND a.lane || '@' || a.occurrence || '/' || a.attempt::text=$5) ORDER BY a.started_at DESC,a.attempt DESC`,
     [tx.workspaceId, lanes, ...bounds, selected ?? null]);
+    // A job here runs once per site, so its newest run speaks for one site only.
+    // Each site's (and each archive report's) own newest run that did
+    // something, for the ones the job's last two scheduled rounds still cover.
+    const failing = await tx.query(`WITH runs AS (
+      SELECT a.lane AS job,a.occurrence,a.attempt,a.state,a.started_at,a.finished_at,
+        coalesce(substring(a.occurrence FROM '[0-9a-f]{64}$'),'') AS subject,
+        CASE WHEN a.occurrence LIKE 'manual/%' THEN NULL ELSE split_part(a.occurrence,'/',1) END AS round
+      FROM noticeos.hosted_job_attempts a
+      WHERE a.workspace_id=$1::uuid AND a.lane=ANY($2::text[]) AND a.started_at>=$3::timestamptz AND a.started_at<=$4::timestamptz),
+      rounds AS (SELECT job,subject,dense_rank() OVER(PARTITION BY job ORDER BY round DESC) AS age FROM runs WHERE round IS NOT NULL),
+      covered AS (SELECT DISTINCT job,subject FROM rounds WHERE age<=2),
+      shared AS (SELECT job FROM covered GROUP BY job HAVING count(*)>1),
+      newest AS (SELECT DISTINCT ON (r.job,r.subject) r.* FROM runs r
+        JOIN noticeos.hosted_job_occurrences j ON j.workspace_id=$1::uuid AND j.lane=r.job AND j.occurrence=r.occurrence
+        WHERE r.job IN (SELECT job FROM shared) AND r.state NOT IN ('running','blocked')
+          AND NOT (r.state='succeeded' AND j.steps<>'{}'::jsonb AND NOT EXISTS
+            (SELECT 1 FROM jsonb_each(j.steps) s WHERE s.value->>'state'<>'skipped'))
+        ORDER BY r.job,r.subject,r.started_at DESC,r.attempt DESC)
+      SELECT n.* FROM newest n JOIN covered USING(job,subject) WHERE n.state<>'succeeded' ORDER BY n.started_at DESC,n.job,n.subject`,
+    [tx.workspaceId, lanes, ...bounds]);
+    const sites = new Map<string, string>();
+    if ([...rows, ...failing].some(row => subjectOf(row.occurrence))) {
+      const assets = await tx.query<{ id: string; name: string }>(`SELECT asset_id AS id,display_name AS name FROM noticeos.assets
+        WHERE workspace_id=$1::uuid AND NOT is_os AND status<>'retired'`, [tx.workspaceId]);
+      const names = new Map(assets.map(asset => [asset.id, assetDisplayName(false, asset.name)]));
+      for (const [hash, subject] of jobSubjects([...names.keys()])) sites.set(hash, names.get(subject.asset)!);
+    }
     const definitions = WORKFLOW_DEFINITIONS.filter(definition => runtime?.registeredJobs?.includes(definition.id)
       || rows.some(row => row.lane === definition.id) || manual.some(row => row.job === jobRunName(definition)));
     const manualRuns: WorkflowRun[] = manual.map(row => {
@@ -138,10 +169,20 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
         state: row.outcome === 'ran' ? 'succeeded' : row.outcome === 'failed' ? 'failed' : 'skipped',
         trigger: { kind: 'manual' }, steps: null };
     });
-    const all = [...rows.map(row => trace(row, fresh)), ...manualRuns];
+    const all = [...rows.map(row => trace(row, fresh, sites)), ...manualRuns];
     const finished = all.filter(run => run.state !== 'running');
     const active = all.filter(run => run.state === 'running');
     const view = summarizeWorkflowHistory(finished, active, now, selected, definitions);
+    for (const workflow of view.workflows) {
+      // An archived site's last failure can never be followed by a success.
+      const own = failing.filter(row => row.job === workflow.id && (!subjectOf(row.occurrence) || sites.has(subjectOf(row.occurrence))))
+        .map(row => trace({ ...row, lane: row.job! }, fresh, sites));
+      const failed = own.filter(run => run.state === 'failed');
+      const worst = failed[0] ?? own[0];
+      if (worst && workflow.latest?.state !== 'failed') workflow.latest = worst;
+      const named = [...new Set([...failed, ...(workflow.latest?.state === 'failed' ? [workflow.latest] : [])].flatMap(run => run.site ?? []))].sort((a, b) => a.localeCompare(b));
+      if (named.length) workflow.failingSites = named;
+    }
     const row = selected ? rows.find(candidate => id(candidate) === selected) : undefined;
     if (row && view.selectedRun) {
       // Earlier attempts do not inherit checkpoints subsequently committed by

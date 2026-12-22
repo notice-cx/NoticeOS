@@ -68,13 +68,16 @@ export interface WallFeedItem {
   label: string;
   /** The asset the line is about, or null for a portfolio-wide line. */
   asset: string | null;
-  /** That asset's display name — named whenever there is one. */
+  /** That asset's display name — named whenever there is one. A failure of
+   * several sites names them here and has no single asset. */
   site: string | null;
   /** A bounded sentence; individual task entries retain more of their title. */
   text: string;
   /** How many stored events the line folds; 1 for a single event. */
   count: number;
   tone: WallFeedTone;
+  /** A failure that is over: the same source or job has succeeded since. */
+  recovered?: true;
   /** A task line's worker, when the snapshot named who filed, claimed or
    * closed it, or the person who picked one of its choices: the line reads
    * "claude closed …", with the model beside an agent's name. */

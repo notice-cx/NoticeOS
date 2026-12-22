@@ -27,7 +27,7 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 | Column | What it holds |
 |---|---|
 | **Workflow** | its name, which opens its page |
-| **State** | its latest state, such as **Succeeded**, **Failed** or **Paused** |
+| **State** | its latest state, such as **Succeeded**, **Failed** or **Paused**. On a customer server, where a job runs once per asset, it is **Failed** while any asset's own latest run failed, with those assets named under it, until each one's next successful run |
 | **Hourly activity** | on **Activity**: the last 24 hours as one bar an hour, green when its runs succeeded, red when one failed and grey when they were skipped; a low line is an hour with no runs. Under it, how long ago the latest run started |
 | **Now** to **+24h** | on **Schedule**: when it will run over the next 24 hours |
 | **Next run / trigger** | when it runs next, or **On new alerts** for event-triggered delivery; its schedule or recovery cadence appears below |

@@ -22,6 +22,8 @@ export interface WorkflowSummary {
     id: string;
     latest: WorkflowRun | null;
     active: WorkflowRun | null;
+    /** Sites whose own newest run failed, where a job runs once per site. */
+    failingSites?: string[];
     history: WorkflowBucket[];
     runs: WorkflowRun[];
     dailyHistory?: WorkflowDailyHistory;

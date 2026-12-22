@@ -266,13 +266,15 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         laneRegister: documents['config/integrations.json'] as LaneRegister | undefined,
         osTimeZone: savedOsTimeZone(constants, OS_TIME_ZONE), configSources: sources };
       if (job === 'mediavine') {
-        const { outcome } = await runMediavine(env, { fetchImpl, nowMs: time, assets: plan.portfolioAssets });
-        return Response.json({ outcome });
+        const { outcome, failed } = await runMediavine(env, { fetchImpl, nowMs: time, assets: plan.portfolioAssets });
+        return Response.json({ outcome, failed });
       }
       if (job === 'stripe') {
-        const { outcome, reason } = await runStripeRevenue(env, { fetchImpl, nowMs: time, assets: plan.portfolioAssets,
+        const { outcome, reason, outcomes } = await runStripeRevenue(env, { fetchImpl, nowMs: time, assets: plan.portfolioAssets,
           laneRegister: options.laneRegister, timeZone: options.osTimeZone });
-        return Response.json({ outcome, reason });
+        // How many failed, so the run's record accounts for each.
+        const failed = outcomes.filter(item => item.status === 'failed' || item.subscriptionStatus === 'failed').length;
+        return Response.json({ outcome, reason, ...(failed ? { failed } : {}) });
       }
       if (job === 'pull') {
         if (asset === null) {

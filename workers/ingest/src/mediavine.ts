@@ -535,7 +535,7 @@ async function collectDailyRevenue(
   return history;
 }
 
-export async function runMediavine(env: IngestEnv, options: MediavineOptions & { assets?: readonly string[] } = {}): Promise<ScheduledRunResult> {
+export async function runMediavine(env: IngestEnv, options: MediavineOptions & { assets?: readonly string[] } = {}): Promise<ScheduledRunResult & { failed?: number }> {
   const skipped: ScheduledRunResult = { outcome: 'skipped', detail: 'No Mediavine report is due.' };
   const now = options.nowMs ?? Date.now();
   const clock = pacificDay(now);
@@ -565,7 +565,7 @@ export async function runMediavine(env: IngestEnv, options: MediavineOptions & {
     const result = await syncMediavine(env, { asset }, { ...options, automatic: true });
     log(asset, !result.ok && result.unfinished ? 'waiting' : result.outcome, result.ok ? undefined : result.message);
   }
-  if (failed) return { outcome: 'failed', detail: `${failed} Mediavine syncs failed; ${ran} completed.` };
+  if (failed) return { outcome: 'failed', failed, detail: `${failed} Mediavine syncs failed; ${ran} completed.` };
   if (ran) return { outcome: 'ran', detail: `${ran} Mediavine syncs completed.` };
   return waiting ? { outcome: 'skipped', detail: `Mediavine has not published yesterday’s revenue for ${waiting} ${waiting === 1 ? 'site' : 'sites'} yet; checked again every hour.` } : skipped;
 }

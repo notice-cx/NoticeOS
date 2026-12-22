@@ -234,7 +234,7 @@ export async function runAdSenseRevenue(env: IngestEnv, options: Options): Promi
     for (const target of selected) await observeIntegration(env, health, {
       capability: ADSENSE_REVENUE_CAPABILITY, asset: target.asset, target: target.site, observedAt: at, ok: false, code,
     });
-    return { outcome: 'failed', detail: 'AdSense authorization failed.',
+    return { outcome: 'failed', detail: `${selected.length} AdSense reports failed: authorization failed.`,
       sites: selected.map(({ asset }) => ({ asset, outcome: 'failed', code })) };
   }
 

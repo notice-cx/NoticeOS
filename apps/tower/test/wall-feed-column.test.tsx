@@ -324,3 +324,16 @@ describe("a line's marks", () => {
     }
   });
 });
+
+describe("a failure's line", () => {
+  it("spells out its site, one or several, and turns to its recovery's word and tone once over", () => {
+    render(<WallFeed feed={payload([
+      item("a", 5, { kind: "source-failed", label: "Source failed", tone: "error", asset: "alpha.example.com", site: "Alpha" }),
+      item("b", 9, { kind: "source-failed", label: "Source failed", tone: "error", asset: null, site: "Alpha and Beta" }),
+      item("c", 12, { kind: "job-failed", label: "Recovered", tone: "healthy", recovered: true, asset: "beta.example.com", site: "Beta" }),
+    ])} nowMs={NOW} />);
+    const labels = screen.getAllByRole("listitem").map((row) => row.querySelector("[data-feed-label]")!);
+    expect(labels.map((label) => label.textContent)).toEqual(["Source failed · Alpha", "Source failed · Alpha and Beta", "Recovered · Beta"]);
+    expect(labels[2]!.firstElementChild).toHaveClass("text-healthy");
+  });
+});

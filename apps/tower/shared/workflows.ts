@@ -1,5 +1,6 @@
 import type { WorkflowRun } from '@noticeos/contract';
 import type { ScheduledJobsPayload } from './scheduled-jobs';
+import { nameList } from './site-noun';
 import type { BackupRunEvidence } from '../../../packages/contract/src/backup-evidence.mjs';
 import { WORKFLOW_DEFINITIONS, type WorkflowDefinition } from '../../../scripts/workflow-definitions.mjs';
 export * from '../../../scripts/workflow-definitions.mjs';
@@ -50,6 +51,13 @@ export function workflowState(summary: WorkflowSummary, data: Pick<WorkflowsPayl
   if (!activeSchedule) return 'unknown';
   if (!activeSchedule.enabled) return 'paused';
   return summary.latest?.state ?? 'never';
+}
+/** The sites a job's state is about: those it is failing for, "Alpha, Beta and
+ * 2 more", or the one whose run was cut off. Null where its runs name none, or
+ * the job is well. */
+export function failingSiteNames(summary: Pick<WorkflowSummary, 'failingSites' | 'latest'>): string | null {
+  if (summary.failingSites?.length) return nameList(summary.failingSites);
+  return summary.latest?.state === 'unknown' ? summary.latest.site ?? null : null;
 }
 export const WORKFLOW_STATE_LABEL: Record<WorkflowState, string> = {
   succeeded: 'Succeeded', failed: 'Failed', running: 'Running', skipped: 'Skipped',

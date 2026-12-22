@@ -181,7 +181,7 @@ export function timelineFromWall(
     })),
   );
   const events: TimelineEvent[] = feed.flatMap((item) => {
-    const kind = FEED_EVENT[item.kind];
+    const kind = item.recovered ? "resolved" : FEED_EVENT[item.kind];
     if (!kind) return [];
     return [{
       id: item.id,
