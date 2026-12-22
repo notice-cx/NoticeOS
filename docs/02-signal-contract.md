@@ -175,9 +175,9 @@ A second report an asset sends about itself: one measurement of its
 repository at one commit, sent to `POST /api/codebase-report` with the same
 `ASSET_TOKENS` bearer as the nightly report and stored in
 `noticeos.codebase_reports`. The schema is `CodebaseReport` in
-`packages/contract/src/codebase.ts`; the measures, their labels and the five
-rules are in `packages/contract/src/codebase-measures.ts`. Why these measures
-and these rules: [doc 27](27-codebase-health.md).
+`packages/contract/src/codebase.ts`; the measures and their labels are in
+`packages/contract/src/codebase-measures.ts`. Why these measures:
+[doc 27](27-codebase-health.md).
 
 ```jsonc
 {
@@ -222,12 +222,8 @@ and these rules: [doc 27](27-codebase-health.md).
   revision of each asset and day.
 - **Tool versions travel with the numbers.** `tools` names the versions that
   produced them, so a step on a version change reads as the tools, not the code.
-- **Five rules run on each report**, with the thresholds in
-  `config/constants.json` `codebase_rules`: `codebase-growth` (warn, anomaly),
-  `codebase-duplication` (warn, opportunity), `codebase-unused` (info,
-  opportunity), `codebase-complexity` (info, opportunity) and
-  `codebase-vulnerabilities` (info, opportunity). Each first
-  resolves its open alert for the asset, as the volume-aware rules do.
+- **A report raises no alert.** The nightly asset check closes the alerts that
+  earlier releases raised from codebase reports.
 
 ## Central signals
 

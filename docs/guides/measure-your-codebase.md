@@ -207,9 +207,9 @@ pnpm os:codebase-history -- --import /tmp/codebase-history/bundle.json \
 
 The first command previews against the selected store. The second applies the
 same bounded batches. Both require the updated installation. The import skips
-existing report days, preserves the newest report and its revisions, and never
-raises or resolves alerts. A retry skips completed records. A later normal report
-can evaluate its usual rules against a compatible imported baseline.
+existing report days, and preserves the newest report and its revisions. A retry
+skips completed records. A later normal report can show its change against a
+compatible imported baseline.
 
 Snapshot date, commit date, actual measurement time and import time remain
 separate. Reconstructed points include those times in chart details. Tool image,
@@ -243,26 +243,12 @@ Any other key, or a value that is not a list, stops the measurement with a messa
 
 ## "Not measured"
 
-A figure that the report did not measure shows **Not measured** with the reason, such as "Unused code is checked in JavaScript, TypeScript and Python only." It is never shown as 0, and no alert reads it as 0. The common reasons:
+A figure that the report did not measure shows **Not measured** with the reason, such as "Unused code is checked in JavaScript, TypeScript and Python only." It is never shown as 0. The common reasons:
 
 - **Unused code** is checked only in JavaScript, TypeScript and Python. Unused packages are not measured yet, so **Unused code** counts files and shared pieces of code.
 - The three counts of changes in the last 30 days need the whole history; a GitHub checkout without `fetch-depth: 0` has only the latest commit.
 - **Build** and **Tests** come from workflow inputs, the local command's `--measure`, or exact-revision recorded gate evidence during reconstruction. **Vulnerable packages** requires an actual audit result.
 - A figure's change shows "No report from a month before yet" until there is a report 28 to 45 days older than the latest.
-
-## Alerts
-
-Each normal report is checked against five rules. Historical imports leave alerts unchanged. An alert appears on **Alerts** and on the asset's **Alerts** tab, and the next normal report closes it when the rule no longer holds.
-
-| Alert | When | What to do |
-|---|---|---|
-| "The code grew 31% in 30 days (38,100 → 49,900 lines)." | Lines of code grew 25% or more and by 500 lines or more since the report nearest 30 days earlier. | Compare it with what shipped in those days. If the growth is larger than the features, open **Repeated blocks** first: copied code is the most common cause. |
-| "8.4% of the code is repeated." | 8% or more of the code is repeated. | Use **Make a task** on the longest blocks in **Repeated blocks**, asking for one shared version used in every place. |
-| "14 files are not used." | 10 or more unused files and packages. | Use **Make a task** on the rows in **Unused**; a file that only an old page used can usually go. Check first that nothing outside the repository loads it. |
-| "7 more functions became hard to change in 30 days." | 5 or more functions became hard to change since the report nearest 30 days earlier. | Use **Make a task** on the functions with the highest complexity, asking for them to be split into smaller ones, with tests first. |
-| "3 packages have a known vulnerability." | The workflow's audit counted 1 or more vulnerable packages. | Use **Make a task** under **Vulnerable packages**, asking for each to be updated to a release without the flaw (`npm audit fix` lists most of them). |
-
-The growth and hard-to-change alerts need a compatible report from 28 to 45 days earlier. A reconstructed baseline can supply that history before four weeks have elapsed. The thresholds are under `codebase_rules` in the installation's constants ([`config/constants.README.md`](https://github.com/notice-cx/NoticeOS/blob/main/config/constants.README.md)); the Tower does not edit them.
 
 ## Verify
 
@@ -276,7 +262,7 @@ The growth and hard-to-change alerts need a compatible report from 28 to 45 days
 - The workflow run succeeds but nothing arrives: one of the two secrets is missing, and the report was kept as the artifact `noticeos-codebase-report` on the run.
 - The local command stops with `The app is not running`: start the installation, then run the command again.
 
-Why Notice measures these figures, and the rules behind them: [doc 27, Codebase health](../27-codebase-health.md). The report's exact shape: [doc 02, Signal contract](../02-signal-contract.md#codebase-report).
+Why Notice measures these figures: [doc 27, Codebase health](../27-codebase-health.md). The report's exact shape: [doc 02, Signal contract](../02-signal-contract.md#codebase-report).
 
 ## Next steps
 

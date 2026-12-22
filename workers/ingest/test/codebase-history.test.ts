@@ -28,10 +28,8 @@ it('previews without writes, imports once, resumes without duplicates and preser
   expect(rows[0]!.generated).toContain('2026-11-02');
   expect(rows[0]!.received).not.toBe(rows[0]!.generated);
   expect(await pgCount(`SELECT count(*) AS n FROM noticeos.annotations`)).toBe(1);
-  // A later normal report can now use the imported comparison; importing did
-  // not replay the old conditions as current alerts.
+  // A later normal report is still accepted after the import.
   expect((await call(request(report('2026-11-01', 11000), '/api/codebase-report'))).status).toBe(201);
-  expect(await pgCount(`SELECT count(*) AS n FROM noticeos.flags WHERE rule_id = 'codebase-growth'`)).toBe(1);
 });
 
 it('rejects foreign assets, unpinned tools, history sent through the normal writer, and dates newer than the current report', async () => {

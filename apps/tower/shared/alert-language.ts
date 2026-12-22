@@ -1066,6 +1066,12 @@ function formatDailyUsdEstimate(amount: number): string {
     : `$${amount.toFixed(2)}/day`;
 }
 
+/** Why a missing or hidden page counts as a fault, by the check's `expected_by`. */
+const PAGE_EXPECTED_BY: Record<string, string> = {
+  sitemap: "The sitemap lists this page",
+  "earlier-check": "An earlier check found this page without the fault",
+};
+
 /** `hygiene-page-structure` — one alert per failing top page (HTTP non-200,
  * `noindex`, missing `<title>` or canonical, or missing ad script), with an
  * estimated daily dollar figure at risk when revenue and session share exist. */
@@ -1084,6 +1090,8 @@ function pageStructure(facts: AlertFacts): AlertLanguage {
     const evidence: AlertEvidence[] = [];
     if (url) evidence.push({ polarity: "supporting", source: "URL checked", detail: url, at });
     evidence.push({ polarity: "supporting", source: "Failures", detail: failures.join(", "), at });
+    const expectedBy = PAGE_EXPECTED_BY[str(i.expected_by) ?? ""];
+    if (expectedBy) evidence.push({ polarity: "supporting", source: "Why it should work", detail: expectedBy, at });
     if (sessions !== null && assetSessions !== null && assetSessions > 0) {
       evidence.push({
         polarity: "supporting",

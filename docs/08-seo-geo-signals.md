@@ -283,18 +283,18 @@ Store the raw data; derive the views that decisions are based on:
 The nightly half that only fetches pages — static-HTML depth, robots AI
 access, sitemap and page structure — runs at 04:00 UTC in
 `workers/ingest/src/hygiene.ts`, storing one row per (asset, check, day) in
-`hygiene_checks`. Six plain HTTPS requests per asset, no provider and no
+`hygiene_checks`. Plain HTTPS requests to the asset, no provider and no
 quota. Full behavior, reporting rules, and the parser's documented limits:
 [workers/ingest/README §Hygiene guards](../workers/ingest/README.md#hygiene-guards-s5--the-served-layer).
 
 - **Page-level directives**: `<meta name="robots">` and `X-Robots-Tag` are
-  read on **three sampled real pages** per asset per night, under rule
-  `hygiene-page-directives`. The sample is drawn from the sitemap the sweep
-  already fetched — a separate list of key routes would be a second list to
-  keep up to date, and the asset already publishes one. The sample is
-  stable (hash-ordered), so the same pages are checked night after night; it
-  is three pages, and the recorded reading states that rather than presenting
-  the asset as clean.
+  read on a sample of real pages per asset per night, under rule
+  `hygiene-page-directives`: the ten busiest pages in GA4, else in Search
+  Console, else three pages of the sitemap chosen by hash so that they stay the
+  same. The recorded reading states how many pages it covers rather than
+  presenting the asset as clean.
+- **A page with an open alert stays in the nightly run** after it leaves the
+  sample, until it passes, up to 20 such pages per asset per night.
 - **An unreachable home page** is its own rule, `hygiene-home-unreachable`,
   on the same fetch as the depth check.
 - **That fetch is also each asset's uptime check**: the home-page check alone
@@ -307,14 +307,14 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   check and the nightly sweep. Only two failures in a row file
   `hygiene-home-unreachable`; a page that responds to the retry is recorded as
   up, with the failed attempt noted on its reading.
-- **Page structure** is a fourth check, `page-structure`, making four more
-  checks on the pages the directive rule already fetched: is there a
-  `<title>`, a meta description, exactly one `<h1>`, and does the canonical
-  point at this page or **point away from it** to another. It costs **no
-  new requests** — a served page is one document, and fetching it twice would
-  double the nightly request count with no new information. Only changes raise
-  a flag, so a page that has always shipped without a description is treated
-  as a standing editorial decision rather than a new incident.
+- **Page structure** is a further check, `page-structure`, on the same pages
+  with **no new requests**. It raises one alert per page that returns an error,
+  carries `noindex`, has no `<title>` or canonical address, or shows no ad
+  script on an asset with ad revenue. A missing or `noindex` page raises an
+  alert only when the sitemap lists it or an earlier check found it working,
+  because sites hide and remove pages on purpose. The reading also records a
+  missing meta description, a wrong number of `<h1>` headings and a canonical
+  that points to another page.
 
   The taxonomy follows **badseo.dev** — an asset where every page breaks exactly
   one rule — and so does its test approach: `STRUCTURAL_FIXTURES` has one

@@ -21,6 +21,7 @@ import {
   structureFaults,
   parseRobotsGroups,
   resolveBotAccess,
+  RECHECK_PAGE_LIMIT,
   ROBOTS_AI_RULE_ID,
   runHygieneChecks,
   runUptimeChecks,
@@ -396,6 +397,69 @@ describe('hasAdScript', () => {
       expect(hasAdScript(`<script type="${type}">window.adsbygoogle = []</script>`)).toBe(true);
     }
     expect(hasAdScript('<script type="text/plain">window.adsbygoogle = []</script>')).toBe(false);
+  });
+
+  describe('inline scripts', () => {
+    const inline = (code: string, attrs = '') => hasAdScript(`<head><script${attrs}>${code}</script></head>`);
+    /** A page that waits for its layout, then adds the script at `address`. */
+    const loader = (address: string) =>
+      `(function(){if(!/(^|\\.)meadow\\.example$/.test(location.hostname))return;var ready=false;` +
+      `function load(){if(ready)return;ready=true;var s=document.createElement("script");s.async=true;` +
+      `s.src="${address}";document.head.appendChild(s)}window.addEventListener("load",load)})();`;
+    const mediavine = 'https://scripts.mediavine.com/tags/meadow.js';
+    const adsense = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-0';
+    const grow = 'https://faves.grow.me/main.js';
+
+    it('counts a script that adds an ad script to the page', () => {
+      for (const address of [src, `https:${src}`, mediavine, adsense]) {
+        expect(inline(loader(address)), address).toBe(true);
+      }
+      expect(inline(`(function(d,t,u){var s=d.createElement(t);s.src=u;d.body.append(s)})(document,"script","${src}")`)).toBe(true);
+      expect(inline('(window["adsbygoogle"]=window["adsbygoogle"]||[]).push({})')).toBe(true);
+    });
+
+    it('counts the ad scripts Next.js queues for the page to add', () => {
+      expect(inline(`(self.__next_s=self.__next_s||[]).push(["${adsense}",{}])`)).toBe(true);
+      const queued = JSON.stringify(`5:["$","$L6",null,{"src":"${adsense}","strategy":"afterInteractive"}]`);
+      expect(inline(`self.__next_f.push([1,${queued}])`)).toBe(true);
+      expect(inline(`self.__next_f.push([1,${queued.replace(adsense, grow)}])`)).toBe(false);
+    });
+
+    it('does not count an ad address named only in a comment', () => {
+      for (const comment of [`// Journey by Mediavine: ${src}\n`, `/* ${loader(src)} adsbygoogle */`, `<!-- ${mediavine}\n`]) {
+        expect(inline(comment + loader(grow)), comment).toBe(false);
+      }
+    });
+
+    it('does not count an ad address in text the page never runs as a loader', () => {
+      expect(inline(loader(src), ' type="text/plain"')).toBe(false);
+      expect(inline(loader(src), ' type="application/json"')).toBe(false);
+      expect(inline(loader(src), ' src="/app.js"')).toBe(false);
+      expect(inline(`${loader(grow)}console.log("Ads come from ${src} by Mediavine")`)).toBe(false);
+      expect(inline(`${loader(grow)}document.querySelector('script[src="${src}"]')`)).toBe(false);
+      expect(inline(`var hint=document.createElement("link");hint.href="${src}"`)).toBe(false);
+      // The browser refuses the whole script for the string it never closes.
+      expect(inline(`${loader(src)}var broken="`)).toBe(false);
+    });
+
+    it('does not count Grow alone or an address on a lookalike host', () => {
+      const lookalikes = [
+        'https://scripts.scriptwrapper.com.example.com/tags/test.js',
+        'https://scripts.mediavine.com.example.com/tags/meadow.js',
+        'https://scripts.mediavine.com@example.com/tags/meadow.js',
+        'https://pagead2-googlesyndication.com/pagead/js/adsbygoogle.js',
+      ];
+      for (const address of [grow, ...lookalikes]) {
+        expect(inline(loader(address)), address).toBe(false);
+        expect(hasAdScript(`<script src="${address}"></script>`), address).toBe(false);
+      }
+    });
+
+    it('reports a script too long to read as unknown, unless another loads ads', () => {
+      const long = `<script>/*mediavine*/${'a;'.repeat(60_000)}</script>`;
+      expect(hasAdScript(long)).toBeNull();
+      expect(hasAdScript(long + tag)).toBe(true);
+    });
   });
 
   it('uses the legacy language only when no explicit script type is present', () => {
@@ -1508,19 +1572,37 @@ describe('hygiene: page directives', () => {
     });
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(1);
 
-    // No sitemap tonight, so no roster: "we did not measure it" is never grounds
-    // for withdrawing an alert we already made.
+    // No sitemap tonight, so no roster, and the blocked page does not answer
+    // its recheck: "we did not measure it" is never grounds for withdrawing an
+    // alert we already made.
     const blind = await runHygieneChecks(env, {
       assets: ASSETS,
-      fetchImpl: pageOrigin({ [SITEMAP]: () => status(404) }).fetchImpl,
+      fetchImpl: pageOrigin({ [SITEMAP]: () => status(404), [PAGE_A]: () => status(503) }).fetchImpl,
       nowMs: NOW + DAY_MS,
     });
     expect(detailOf(await readingFor('robots-ai-access', TOMORROW))).toMatchObject({
-      pages_sampled: 0,
+      pages: [{ url: PAGE_A, read: false }],
       pages_source: 'none',
     });
     expect(blind.resolved).toBe(0);
     expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(1);
+  });
+
+  it('rereads a blocked page that left the sample, and closes the alert once it is clean', async () => {
+    await seedCleanPages(daysBefore(TODAY, 1));
+    const night = (n: number, page: () => Response) => runHygieneChecks(env, {
+      assets: ASSETS,
+      fetchImpl: pageOrigin({
+        [PAGE_A]: page,
+        ...(n > 0 ? { [SITEMAP]: () => xml(urlsetOf([PAGE_B, PAGE_C])) } : {}),
+      }).fetchImpl,
+      nowMs: NOW + n * DAY_MS,
+    });
+    await night(0, () => noindexPage(PAGE_A));
+    await night(1, () => noindexPage(PAGE_A));
+    expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(1);
+    await night(2, () => html(adCleanPage(PAGE_A)));
+    expect(await flagCount(PAGE_DIRECTIVES_RULE_ID, true)).toBe(0);
   });
 
   it('spends a bounded number of requests no matter how big the sitemap is', async () => {
@@ -2395,6 +2477,225 @@ describe('hygiene: page-structure', () => {
       failures: ['no-ad-script'],
       estimated_daily_usd_at_risk: null,
       estimated: false,
+    });
+  });
+
+  describe('missing and hidden pages', () => {
+    const LISTED = P(50);
+    const day = (n: number) => daysBefore(TODAY, -n);
+    const hidden = (url: string) => () =>
+      html(adCleanPage(url).replace('</head>', '<meta name="robots" content="noindex"></head>'));
+    const working = (url: string) => () => html(adCleanPage(url));
+    const openPaths = async () =>
+      (await flagRows('asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL', [DOMAIN, PAGE_STRUCTURE_RULE_ID]))
+        .map((row) => row.metric).sort();
+    const openInputs = async (path: string) =>
+      JSON.parse((await flagRows('asset_id = $1 AND rule_id = $2 AND metric = $3 AND resolved_at IS NULL', [
+        DOMAIN, PAGE_STRUCTURE_RULE_ID, path,
+      ]))[0]!.rule_inputs!) as Record<string, unknown>;
+
+    /** Night `n`: the busiest pages by visits, what each address answers and what the sitemap lists. */
+    async function night(
+      n: number,
+      routes: Record<string, () => Response>,
+      { busiest, listed = [LISTED], sitemap }: {
+        busiest?: string[];
+        listed?: string[];
+        sitemap?: () => Response;
+      } = {},
+    ) {
+      await emptyTables(['archive_runs', 'archive_objects']);
+      await seedGa4LandingPages(day(n - 1), (busiest ?? Object.keys(routes)).map((url, i) => ({
+        landingPage: url.slice(`https://${DOMAIN}`.length),
+        sessions: 100 - i,
+      })));
+      const { fetchImpl, calls } = stubOrigin({
+        [HOME]: () => html(page(800)),
+        [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+        [SITEMAP]: sitemap ?? (() => xml(`<urlset>${listed.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`)),
+        [LISTED]: working(LISTED),
+        ...routes,
+        ...BEACON_UP,
+      });
+      const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + n * DAY_MS });
+      return { result, read: calls.map((call) => call.url) };
+    }
+
+    it('raises nothing for a page hidden from search that no sitemap lists and no check saw open', async () => {
+      const bare = html(adCleanPage(P(1)).replace(/<link rel="canonical"[^>]*>/, '<meta name="robots" content="none">'));
+      await night(0, { [P(0)]: hidden(P(0)), [P(1)]: () => bare.clone() });
+      expect(await openPaths()).toEqual([]);
+      expect(detailOf(await readingFor('page-structure')).pages).toMatchObject([
+        { url: P(0), noindex: true, passed_over: 'hidden' },
+        { url: P(1), noindex: true, passed_over: 'hidden' },
+      ]);
+    });
+
+    it('still reports a hidden page that lost its title or its ads', async () => {
+      await night(0, {
+        [P(0)]: () => html(cleanPage(P(0)).replace('<title>Clean page</title>', '<meta name="robots" content="noindex">')),
+      });
+      expect((await openInputs('/p/0')).failures).toEqual(['no-title', 'no-ad-script']);
+    });
+
+    it('alerts when a page that was open to search becomes hidden', async () => {
+      await night(0, { [P(0)]: working(P(0)) });
+      await night(1, { [P(0)]: hidden(P(0)) });
+      expect(await openInputs('/p/0')).toMatchObject({ failures: ['noindex'], expected_by: 'earlier-check' });
+    });
+
+    it('does not take an earlier hidden reading as proof that the page was open to search', async () => {
+      await night(0, { [P(0)]: hidden(P(0)) });
+      await night(1, { [P(0)]: hidden(P(0)) });
+      expect(await openPaths()).toEqual([]);
+    });
+
+    it('alerts on a hidden or missing page that the sitemap still lists', async () => {
+      const slash = `${P(1)}/`;
+      await night(0, { [P(0)]: hidden(P(0)), [P(1)]: () => status(404) }, { listed: [P(0), slash] });
+      expect(await openInputs('/p/0')).toMatchObject({ failures: ['noindex'], expected_by: 'sitemap' });
+      expect(await openInputs('/p/1')).toMatchObject({ failures: ['http-404'], expected_by: 'sitemap' });
+    });
+
+    it('raises nothing for an address that no check saw working and no sitemap lists', async () => {
+      await night(0, { [`https://${DOMAIN}/=@`]: () => status(404), [P(1)]: () => status(410), [P(2)]: working(P(2)) });
+      expect(await openPaths()).toEqual([]);
+      expect(await readingFor('page-structure')).toMatchObject({ status: 'ok', value_num: 1 });
+    });
+
+    it('alerts when a page that worked is gone, and holds the alert until the page is back', async () => {
+      await night(0, { [P(0)]: working(P(0)), [P(1)]: working(P(1)) });
+      const gone = { [P(0)]: () => status(404), [P(1)]: () => status(410) };
+      await night(1, gone);
+      expect(await openInputs('/p/0')).toMatchObject({ failures: ['http-404'], expected_by: 'earlier-check' });
+      expect(await openPaths()).toEqual(['/p/0', '/p/1']);
+      // Running again the same day rewrites the day's reading, not the alert's proof.
+      await night(1, gone);
+      await night(2, { ...gone, [P(1)]: working(P(1)) });
+      expect(await openPaths()).toEqual(['/p/0']);
+    });
+
+    it('alerts on a server error whatever is known about the page', async () => {
+      await night(0, { [P(0)]: () => status(500) });
+      expect((await openInputs('/p/0')).failures).toEqual(['http-500']);
+    });
+
+    it('alerts on every page when a release hides them all and empties the sitemap', async () => {
+      const pages = Array.from({ length: TOP_PAGE_SAMPLE_SIZE }, (_, n) => P(n));
+      await night(0, Object.fromEntries(pages.map((url) => [url, working(url)])), { listed: pages });
+      await night(1, Object.fromEntries(pages.map((url) => [url, hidden(url)])), { listed: [] });
+      expect(await openPaths()).toEqual(pages.map((_, n) => `/p/${n}`).sort());
+    });
+
+    it('neither closes nor raises an alert while the sitemap that listed the page cannot be read', async () => {
+      const gone = { [P(0)]: () => status(404), [P(1)]: () => status(404) };
+      await night(0, { [P(0)]: gone[P(0)]! }, { listed: [P(0)] });
+      await night(1, gone, { sitemap: () => status(503) });
+      expect(await openPaths()).toEqual(['/p/0']);
+      await night(2, gone, { listed: [LISTED] });
+      expect(await openPaths()).toEqual([]);
+    });
+
+    it('closes alerts raised before the check asked for evidence, whether or not the page is still busy', async () => {
+      const missing = ['/=@', '/guides', '/guides/one', '/guides/two', '/guides/three'];
+      const noindexed = ['/code/000000000', '/item/first', '/item/second', '/item/third-s'];
+      const url = (path: string) => `https://${DOMAIN}${path}`;
+      for (const path of [...missing, ...noindexed]) {
+        const gone = missing.includes(path);
+        await insertFlag({
+          asset: DOMAIN,
+          kind: 'anomaly',
+          severity: 'error',
+          metric: path,
+          message: `page check failed on ${path}`,
+          firedAt: `${day(-7)}T04:00:00.000Z`,
+          ruleId: PAGE_STRUCTURE_RULE_ID,
+          ruleInputs: JSON.stringify({
+            url: url(path),
+            path,
+            http_status: gone ? 404 : 200,
+            failures: [gone ? 'http-404' : 'noindex'],
+            failure_labels: [gone ? 'HTTP 404' : 'noindex'],
+            pages_source: 'ga4',
+            pages_sampled: 10,
+            ad_source_connected: true,
+            sessions_28d: 3,
+          }),
+        });
+      }
+      const routes = Object.fromEntries([
+        ...missing.map((path) => [url(path), () => status(404)] as const),
+        ...noindexed.map((path) => [url(path), hidden(url(path))] as const),
+      ]);
+      const { result } = await night(0, routes, { busiest: [url('/=@'), url('/guides'), url('/item/first')] });
+      expect(result.resolved).toBe(missing.length + noindexed.length);
+      expect(await openPaths()).toEqual([]);
+    });
+
+    it('rereads a page with an open alert after it leaves the busiest pages, until it passes', async () => {
+      const broken = () => html(cleanPage(P(0)));
+      await night(0, { [P(0)]: broken });
+      const still = await night(1, { [P(0)]: broken, [P(1)]: working(P(1)) }, { busiest: [P(1)] });
+      expect(still.read.filter((url) => url === P(0))).toHaveLength(1);
+      expect(await openPaths()).toEqual(['/p/0']);
+      expect(detailOf(await readingFor('page-structure', day(1)))).toMatchObject({ pages_sampled: 2, pages_rechecked: 1 });
+
+      await night(2, { [P(0)]: working(P(0)), [P(1)]: working(P(1)) }, { busiest: [P(1)] });
+      expect(await openPaths()).toEqual([]);
+      const after = await night(3, { [P(0)]: working(P(0)), [P(1)]: working(P(1)) }, { busiest: [P(1)] });
+      expect(after.read).not.toContain(P(0));
+    });
+
+    it('reads several pages at once, in the order they were chosen', async () => {
+      const pages = Array.from({ length: TOP_PAGE_SAMPLE_SIZE }, (_, n) => P(n));
+      await seedGa4LandingPages(day(-1), pages.map((url, n) => ({ landingPage: url.slice(`https://${DOMAIN}`.length), sessions: 100 - n })));
+      const { fetchImpl } = stubOrigin({
+        [HOME]: () => html(page(800)),
+        [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
+        [SITEMAP]: () => xml(urlset(0)),
+        ...Object.fromEntries(pages.map((url) => [url, working(url)])),
+        ...BEACON_UP,
+      });
+      let reading = 0;
+      let most = 0;
+      const slow: typeof fetch = async (input, init) => {
+        if (!pages.includes(String(input))) return fetchImpl(input, init);
+        most = Math.max(most, ++reading);
+        // The first page answers last of its group.
+        await new Promise((resolve) => setTimeout(resolve, String(input) === P(0) ? 30 : 5));
+        reading -= 1;
+        return fetchImpl(input, init);
+      };
+      await runHygieneChecks(env, { assets: ASSETS, fetchImpl: slow, nowMs: NOW });
+      expect(most).toBe(4);
+      expect((detailOf(await readingFor('page-structure')).pages as { url: string }[]).map((read) => read.url)).toEqual(pages);
+    });
+
+    it('rereads a limited number of pages a night and reaches every one in turn', async () => {
+      const total = RECHECK_PAGE_LIMIT * 2 + 3;
+      const pages = Array.from({ length: total }, (_, n) => P(100 + n));
+      for (const url of pages) {
+        await insertFlag({
+          asset: DOMAIN,
+          kind: 'anomaly',
+          severity: 'error',
+          metric: url.slice(`https://${DOMAIN}`.length),
+          message: 'page check failed',
+          firedAt: `${day(-1)}T04:00:00.000Z`,
+          ruleId: PAGE_STRUCTURE_RULE_ID,
+          ruleInputs: JSON.stringify({ failures: ['http-500'] }),
+        });
+      }
+      const routes = Object.fromEntries(pages.map((url) => [url, () => status(500)]));
+      const reread = new Set<string>();
+      for (const n of [0, 1, 2]) {
+        const { read } = await night(n, routes, { busiest: [LISTED] });
+        const extra = read.filter((url) => pages.includes(url));
+        expect(extra).toHaveLength(RECHECK_PAGE_LIMIT);
+        extra.forEach((url) => reread.add(url));
+      }
+      expect(reread.size).toBe(total);
+      expect(await openPaths()).toHaveLength(total);
     });
   });
 

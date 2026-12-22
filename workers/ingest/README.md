@@ -9,7 +9,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | Route | Auth | Purpose |
 |---|---|---|
 | `POST /api/pulse` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one asset pulse: validate the envelope, write the `(asset,date)` row, explode envelope flags, evaluate the central volume-aware rules. |
-| `POST /api/codebase-report` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one codebase report: validate the `CodebaseReport` envelope, append it as the `(asset,date)` row's next revision in `noticeos.codebase_reports`, run the five codebase rules — see [Codebase reports](#codebase-reports). |
+| `POST /api/codebase-report` | Bearer, per-asset (`env.ASSET_TOKENS`) | Ingest one codebase report: validate the `CodebaseReport` envelope, append it as the `(asset,date)` row's next revision in `noticeos.codebase_reports`. See [Codebase reports](#codebase-reports). |
 | `POST /api/revenue` | Bearer, operator (`env.OPERATOR_TOKEN`) | Ledger lane: accept CSV or JSON ledger rows, validate against the CHECK constraints, append-only insert keyed on a stable `external_id`, per-row results. Re-uploading the same export books the money once — see [Revenue idempotency](#revenue-idempotency--the-same-export-books-once). |
 | `POST /api/annotations` | Bearer, operator | Timeline events: `{asset, kind, at?, ref?, note?}`. Backdating allowed, future `at` rejected; an identical `(asset, at, kind, ref)` re-post returns the existing row instead of duplicating it. |
 | `POST /api/watch-windows` | Bearer, operator | Register a pre-registered outcome check — see [Watch windows](#watch-windows-pre-registered-outcome-checks). |
@@ -114,7 +114,7 @@ and the operator-facing error body must not vary per route.
 | `30 2 * * *` (02:30 UTC) | pull adapter + Bing signals | Pull each enabled pull-mode asset's self-report endpoint (`config/pull.json`) through the pulse path, then collect daily Bing Webmaster clicks/impressions for every non-retired portfolio asset verified under the central key. This includes Sense-only pre-launch assets; observation does not authorize publication or action. The jobs are failure-isolated. |
 | `0 3 * * *` (03:00 UTC) | asset-#0 self-pulse | The OS writes its own pulse (`asset = <os-asset-id>`) with pulses received, ledger rows ingested, open flags, and `cronRunSuccess` — derived from the job-run record (`job_runs`). Three-valued: `1` while every lane's latest firing ran or stood down, `0` the moment one lane's latest firing failed *or* nothing has fired for a day (a dead runner stops writing, so stale evidence must not read as health), and absent — capability and metric both — while the record is empty, because nothing observed is not success. See [Job runs](#job-runs-proof-that-the-scheduled-lanes-fired). |
 | `30 3 * * *` (03:30 UTC) | watch-window evaluation | Read out every open watch window whose next check has come due: record an interim reading, or close the window on its final offset with an outcome and a flag. Runs after the 02:30 signal pulls so a check due today reads today's data. See [Watch windows](#watch-windows-pre-registered-outcome-checks). |
-| `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, and three sampled real pages, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Six plain HTTPS requests per asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). |
+| `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, a sample of real pages and each page with an open alert, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a busy page that fails its check, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Plain HTTPS requests to the asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). |
 | `15 4 * * *` (04:15 UTC) | Chrome UX Report page speed | For each asset the hygiene guards read, two `records:queryRecord` calls (phones, desktops) on its origin, and two more on its `www.` host when the bare domain has no data; one `crux-vitals` reading per asset per day in `hygiene_checks` with the LCP, INP and CLS 75th percentiles. No key connected: no request and no row. See [docs/11 § Chrome UX Report](../../docs/11-integrations.md#chrome-ux-report). |
 | `30 4 * * *` (04:30 UTC) | Microsoft Clarity export | One Data Export call per asset that has a project token, archived verbatim: a trailing 72-hour, URL-split read of the behavior metrics (dead/rage clicks, quickbacks, script errors, scroll, engagement). Once a day on purpose — the provider allows 10 calls per project per day total, so every later read comes from the archive. An asset with no token is skipped silently. See [Clarity](#clarity-behaviour-signals-10-calls-per-project-per-day). |
 | `15 12 * * *` (12:15 UTC) | provider signal dumps | Archive the newest date and the day-four revision for GA4 and Search Console, and the BWT report families an asset is due — four daily provider series every day, and the two weekly top-query/top-page snapshots once a week each. Raw provider responses go to private/local R2; append-only attempt manifests go to Postgres. Before its own window it re-collects up to 100 earlier dates affected by an outage or a GA4 quota refusal. The same tick runs the DataForSEO outage re-collection beside it: only the families an offline DataForSEO run skipped, as listed on the open `os-egress-down` flag — never one the provider refused or the cap stopped — under the same due check and monthly cap. It reads that one flag and does nothing else when no family is owed, and it honours a paused DataForSEO schedule. |
@@ -336,34 +336,18 @@ for auditability.
 `POST /api/codebase-report` takes one `CodebaseReport`
 (`packages/contract/src/codebase.ts`): the commit measured, the tool
 versions, the measures and bounded lists of findings (paths only, never
-source text). A measure the report leaves out was not measured, and no rule
-reads it as 0; `unmeasured` may give the reason, in the sentence the Tower
+source text). A measure the report leaves out was not measured and is never
+read as 0; `unmeasured` may give the reason, in the sentence the Tower
 shows beside "Not measured". A findings list a tool did not produce is left
 out, which is not the same as an empty list.
 
 A same-day resend appends the next revision; `noticeos.current_codebase_reports`
 shows the newest per asset and day, and `reportNumber` stays the day's first
-revision's number. In the same transaction the five rules
-(`packages/contract/src/codebase-measures.ts`) run with the thresholds in
-`config/constants.json` `codebase_rules`, store first:
+revision's number.
 
-| Rule | Severity, kind | Fires when |
-|---|---|---|
-| `codebase-growth` | warn, anomaly | `code_lines` rose by at least `growth_percent_30d` percent and `growth_min_lines` lines over the comparison report |
-| `codebase-duplication` | warn, opportunity | `duplication_percent` is at least `duplication_percent` |
-| `codebase-unused` | info, opportunity | `unused_files` plus `unused_dependencies` is at least `unused_items` |
-| `codebase-complexity` | info, opportunity | `complex_functions` rose by at least `complex_functions_added_30d` over the comparison report |
-| `codebase-vulnerabilities` | info, opportunity | `vulnerable_dependencies`, sent by the asset's own workflow, is at least `vulnerable_dependencies` (and at least 1) |
-
-The comparison report is the asset's current report nearest 30 days back, 28
-to 45 days back; with none, the growth and complexity rules do not run. A
-rule runs only when the report measured its inputs. When it runs, it first
-resolves the rule's open alert for the asset, then writes a new alert if it
-fires, with the numbers it used in `rule_inputs`. Resolution skips an alert
-the operator acknowledged, tuned, opened an incident or a hypothesis for; a
-snoozed alert is resolved only when the rule no longer fires, and while the
-snooze lasts the rule writes no new alert. Codebase alerts carry no
-`pulse_id`.
+A report raises no alert. Alerts that earlier releases raised from codebase
+reports (`CODEBASE_RULE_IDS`) are closed by the next nightly hygiene run
+(`closeCodebaseAlerts`).
 
 ## Annotations (the timeline writer)
 
@@ -1319,20 +1303,21 @@ pre-launch asset is exactly where a robots block sits unnoticed. Asset #0 is
 excluded because the OS cockpit has no crawl surface to guard, and including it
 would mean a permanent "no sitemap" warn on the OS row.
 
-**Cost:** six requests per asset on a healthy night — three asset-level
-(`robots.txt`, the home page, the sitemap) and **three sampled real pages**.
-`robots.txt` is fetched **once** and shared by the robots check and the sitemap's
-URL resolution; the sitemap's URL list is handed to the page sample rather than
-re-fetched. No check can disagree with another about what the asset served.
+**Cost:** three asset-level requests a night (`robots.txt`, the home page, the
+sitemap, plus up to ten child sitemaps), up to ten sampled pages, and up to 20
+more pages that an open alert names, four pages at a time. `robots.txt` is fetched **once** and shared
+by the robots check and the sitemap's URL resolution; the sitemap's URL list is
+handed to the page sample rather than re-fetched. No check can disagree with
+another about what the asset served.
 
-### The four checks
+### The five checks
 
 | Check | What it stores | Flags (`warn`/`anomaly`) when |
 |---|---|---|
 | `html-depth` | words of visible text on `https://<domain>/`, or on `https://www.<domain>/` when only that host responds | today ≤ **50%** of the median of the last **14 healthy readings**, and at least **7** exist |
-| `robots-ai-access` | resolved allow/deny per watched bot + a SHA-256 of the file, **plus the directives on three sampled pages** | a bot **allowed in the previous reading** becomes disallowed; `robots.txt` goes present → absent; or a sampled page that was clean in the previous reading now carries a closing directive |
+| `robots-ai-access` | resolved allow/deny per watched bot + a SHA-256 of the file, **plus the directives on the sampled pages** | a bot **allowed in the previous reading** becomes disallowed; `robots.txt` goes present → absent; or a sampled page that was clean in the previous reading now carries a closing directive |
 | `sitemap` | `<loc>` count | unreachable, unparseable, or count ≤ **50%** of the last healthy count **when that count was ≥ 50 URLs** |
-| `page-structure` | title / meta description / `<h1>` count / canonical on the **same three sampled pages**, and how many were read | a sampled page that was **structurally clean in the previous reading** now carries a fault |
+| `page-structure` | HTTP status, `noindex`, title, canonical and ad script on the **same sampled pages**, and how many were read | a page returns an error, or lacks a title, a canonical address or, on an asset with ad revenue, an ad script; a missing (404, 410) or `noindex` page only when [there is evidence that it should work](#page-structure-a-second-question-of-the-same-bytes) |
 | `security-headers` | which of `Strict-Transport-Security`, `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` the home page's 200 response carries, each value cut to 300 characters; read from the `html-depth` fetch | a header **present in the previous judged reading** is now missing (never absence alone); resolves when every header the open flag names is sent again |
 
 **Five rules, three fetches.** Two checks answer two questions from one fetch, so
@@ -1357,71 +1342,74 @@ Rule ids: `hygiene-html-depth`, `hygiene-home-unreachable`, `hygiene-robots-ai`,
 `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `anthropic-ai`, `PerplexityBot`,
 `Google-Extended`, `Bingbot`.
 
-### `page-structure` — a second question of the same bytes
+### `page-structure`: a second question of the same bytes
 
-Four structural facts per sampled page: is there a `<title>`, is there a meta
-description, is there exactly one `<h1>`, and does the canonical point at this
-page or **disclaim it** in favour of another.
+One alert per failing page, filed under the page's path. A page fails when:
 
-**It fetches nothing.** `robots-ai-access` already reads a stable three-page
-sample for its page-level directive rule; this check reads the same bytes a
-second way, handed over in-process. A served page is one document — fetching it
-twice would double every asset's nightly requests to learn nothing, and the
-two answers could then disagree about a page that changed between them. A test
-pins that each sampled URL is fetched exactly once across both checks.
+| Fault | Severity |
+|---|---|
+| it answers with a status other than 200 | `error` |
+| it carries `noindex` or `none` in `<meta name="robots">` or `X-Robots-Tag` | `error` |
+| it has no `<title>`, or no canonical address | `warn` |
+| the asset has an ad revenue source and the page loads no ad script | `error` |
 
-**Only transitions fire**, the same discipline the directive half is held to. A
-page that has always shipped without a meta description is a standing editorial
-decision to argue about at leisure; a page that had one last night and does not
-tonight is a regression somebody shipped today. The first reading of a URL
-establishes the baseline and can never flag — which is also what keeps this check
-from opening a flag on every page of every asset the night it landed.
-Retraction needs **proof**: a page that 500s tonight is "we did not measure it",
-never grounds for withdrawing an alert.
+**It fetches nothing.** `robots-ai-access` already reads the sampled pages for
+its page-level directive rule; this check reads the same bytes a second way,
+handed over in-process. A test pins that each sampled URL is fetched exactly once
+across both checks.
 
-**`value_num` is how many pages were read** — the denominator behind every claim
+**A missing or hidden page needs evidence.** A site hides weak pages from search
+and drops addresses on purpose, and visitors mistype addresses, so a small
+asset's busiest addresses can include pages that never existed. A 404, a 410 or a
+`noindex` page is therefore a fault only when one of these holds, and the alert
+records which one in `expected_by`:
+
+- `sitemap`: tonight's sitemap lists the page. A trailing slash names the same page.
+- `earlier-check`: an earlier `page-structure` reading found the page working and,
+  for `noindex`, open to search. All stored readings count, so a removed page keeps
+  its alert however long it stays away.
+
+Without evidence the page is recorded as `passed_over` and any open alert on it
+closes. When the sitemap that listed the page cannot be read tonight, its alert
+neither closes nor changes. Every other error status is a fault with no evidence
+needed. A page hidden on purpose is not asked for a canonical address.
+
+**An ad script is found without running the page.** `hasAdScript` parses the HTML
+and counts a `<script>` whose address is one of the ad networks' loaders, and an
+inline script whose code adds one of those loaders to the page or uses an ad
+network's own object. An address in a comment, in inert text or on another host
+does not count. A page or script too long to read is unknown: it neither raises
+nor closes an alert.
+
+**`value_num` is how many pages were read**, the denominator behind every claim
 the check makes. It is the one hygiene check that stores a real zero ("the roster
 was empty"), told apart from null by the `unreachable` status beside it: a check
 that measured nothing has not found nothing wrong.
 
-**Why four faults and not twenty-five.** An asset-audit tool ships a taxonomy; this
-register records incidents. Each fault has a decision attached and no room to
-be wrong: a missing title or description is a lost click with a written repair;
-a missing or duplicated `h1` is a page that states no subject or several; a
-canonical pointing elsewhere means the page cannot rank however good it is, and
-it is the one most often shipped by accident — a template, a CMS default, a
-copied `<head>`.
-
-Deliberately **not** checked: title and description **length** (Google truncates
-by pixel width and rewrites titles at will, so "your title is 61 characters" is
-taste with no decision behind it, and a check that fires on taste is one the
-operator learns to ignore), image alt text, heading-level skips, and thin content
-on inner pages.
-
-**What it does not claim.** A structural fault is not automatically an *act*: a
-missing title on a page with impressions is worth a morning, the same fault on a
-page nobody reaches is worth nothing. That triage needs traffic evidence, which
-lives in the Tower's page decisions and not in this lane — so the check reports
-the fault and stops short of ranking it.
-
-**The fixtures.** `STRUCTURAL_FIXTURES` in `test/hygiene.test.ts`: every page
-breaks **exactly one** rule, a test asserts each fixture produces exactly its
-own fault, and a coverage test fails if a fault is added to the parser without
-a page to prove it.
+The reading also records four structural faults per page (no title, no meta
+description, other than one `<h1>`, and a canonical that names another page) as
+evidence for the Tower's page decisions. Title and description **length** are not
+checked: Google truncates by pixel width and rewrites titles at will.
+`STRUCTURAL_FIXTURES` in `test/hygiene.test.ts` has a page that breaks exactly one
+of the four, for each of them.
 
 ### The page sample (`hygiene-page-directives`)
 
 An asset-level file cannot show a `noindex` shipped by a template, and that is the
 block a CMS, a staging flag, or a copy-paste actually produces. So the check also
-reads **three real pages** per asset per night.
+reads real pages each night, chosen in this order:
 
-**The roster is the sitemap** — no per-asset route list to add, and none to keep
-true as an asset's URLs move. **The sample is stable**: the three URLs whose
-FNV-1a hash sorts first, so it is independent of sitemap order and survives pages
-being added. "The first three `<loc>` entries" would be simpler and useless —
-sitemaps are commonly `lastmod`-ordered, so the sample would be three different
-URLs every night, every reading would be a first reading, and a first reading
-never flags.
+1. the ten pages with the most GA4 sessions over 28 days (`TOP_PAGE_SAMPLE_SIZE`);
+2. with no GA4 pages stored, the ten with the most Search Console clicks;
+3. with neither, three pages of the sitemap: the URLs whose FNV-1a hash sorts
+   first, so the same pages are read every night whatever the sitemap's order.
+
+**A page with an open alert is read every night** on top of the sample, because an
+alert closes on proof that its page is right again. This covers each open
+`hygiene-page-structure` alert and each page an open `hygiene-page-directives`
+alert names, up to 20 a night (`RECHECK_PAGE_LIMIT`). With more than 20, successive
+nights take turns so that each page is read. The `page-structure` reading counts
+them in `pages_rechecked`.
 
 **Closing directives** (the ones that remove a page from the surfaces this
 portfolio is graded on): `noindex`, `none`, `nosnippet`, `max-snippet:0`, `noai`,
@@ -1483,8 +1471,8 @@ stays floor-to-floor.
   failure — the same posture the sitemap guard takes on a gzipped file.
 - **A page we could not re-read is unknown, not clean.** `hygiene-page-directives`
   retracts only on proof: a URL the open flag names is cleared when it reads clean
-  again, never because it left the sample or answered 500. Same reason a night
-  that sampled nothing resolves nothing.
+  again, never because it answered 500. Same reason a night that read no page
+  resolves nothing.
 - **First reading never flags.** An asset that has always blocked ClaudeBot is
   a standing configuration to argue about, not tonight's incident.
 - **A gzipped sitemap records `error` and flags nothing.** We cannot read one, and

@@ -25,7 +25,7 @@ export function demoPulseVerdicts(scenario: DemoScenario, pulse: DemoPulse, eval
 }
 
 /** The released codebase rules over codebase reports in the order they
- * arrived, as the ingest route runs them after each report: a rule the report
+ * arrived, as earlier releases ran them after each report: a rule the report
  * can evaluate resolves that rule's open flag for the site, then fires again
  * while it holds. `numbers` are the stored report numbers, in the same order. */
 export function demoCodebaseVerdicts(reports: readonly DemoCodebaseReport[], rules: DemoCodebaseRules, numbers: readonly number[] = reports.map((_, i) => i + 1)): DemoCodebaseFlag[] {
