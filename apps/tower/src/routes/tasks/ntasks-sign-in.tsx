@@ -120,13 +120,15 @@ export function SignInToAnswer({ token }: { token: () => string | null | Promise
       if (home !== null) return home.asks.length > 0;
       // A person who reaches only some projects has no workspace-wide Home, so each of their projects answers.
       const catalog = await read<{ projects: { projectId: string }[] }>("/api/tasks/projects");
-      const boards = await Promise.allSettled((catalog?.projects ?? []).map(({ projectId }) =>
-        read<LiveTasksPayload>(`/api/tasks?${new URLSearchParams({ project: projectId })}`)));
-      // One waiting request is enough, whatever the other projects answered.
-      if (boards.some((board) => board.status === "fulfilled" && board.value?.tasks.some(waitsForPerson))) return true;
-      const failed = boards.find((board) => board.status === "rejected");
-      if (failed) throw failed.reason;
-      return false;
+      const boards = (catalog?.projects ?? []).map(async ({ projectId }) => {
+        const board = await read<LiveTasksPayload>(`/api/tasks?${new URLSearchParams({ project: projectId })}`);
+        return board !== null && board.tasks.some(waitsForPerson);
+      });
+      // The first waiting request is enough, whatever the other projects answer or however long they take.
+      const found = new Promise<true>((resolve) => {
+        for (const board of boards) board.then((waits) => { if (waits) resolve(true); }, () => {});
+      });
+      return await Promise.race([found, Promise.allSettled(boards).then(async () => (await Promise.all(boards)).some(Boolean))]);
     },
     enabled: path !== null && (signIn.kind === "signed-out" || signIn.kind === "unconfigured"),
     staleTime: 30_000,

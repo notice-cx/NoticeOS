@@ -96,8 +96,8 @@ it.each([
     read.push(pathname);
     if (pathname === "/api/tasks/tn-one") return Response.json({ task });
     if (pathname === "/api/tasks/projects") return Response.json({ projects: ["tn", "pw"].map((key) => ({ projectId: `${key}-id`, logicalKey: key, prefix: key, displayName: key })) });
-    // A second project that fails hides no request the first one has.
-    if (pathname === "/api/tasks" && task === HUMAN && new URL(String(input), location.origin).searchParams.get("project") === "pw-id") return Response.json({}, { status: 503 });
+    // A second project that never answers hides no request the first one has.
+    if (pathname === "/api/tasks" && task === HUMAN && new URL(String(input), location.origin).searchParams.get("project") === "pw-id") return await new Promise<Response>(() => {});
     if (pathname === "/api/tasks") return Response.json({ tasks: [task], epics: [] });
     if (pathname === "/api/home" && asks !== null) return Response.json({ asks: Array.from({ length: asks }, () => ({})) });
     return Response.json({ error: "not_found" }, { status: 404 });
