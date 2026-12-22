@@ -41,7 +41,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
   const cursors: number[] = [], registered: string[] = [];
-  let registers = false;
+  let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
   const start = Date.now();
   let clock = start;
@@ -67,7 +67,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     if (url.pathname === '/api/auth/oauth2/register') {
       const { redirect_uris } = JSON.parse(String(init?.body)) as { redirect_uris: string[] };
       registered.push(...redirect_uris);
-      return registers ? Response.json({ client_id: `${actor.prefix}-client`, held_redirect_uris: [] }) : new Response('Not found', { status: 404 });
+      return registers ? Response.json({ client_id: `${actor.prefix}-client`, held_redirect_uris: [] }) : new Response('Refused', { status: registerFailure });
     }
     if (url.pathname === '/api/tasks/projects') return Response.json({ projects: [{ projectId: actor.projectId, prefix: actor.prefix,
       logicalKey: actor.prefix, displayName: actor.prefix }] });
@@ -160,7 +160,9 @@ it('uses separate project grants for the same Tower and saves only complete obse
     // cannot register the Tower leaves it as it is; one that can gives this
     // address its own, saved for the decisions below.
     const app = async () => await (await request(0, APP, { method: 'POST', body: {} })).json();
-    expect(await app()).toEqual({ clientId: 'north-client-of-another-address', held: false });
+    for (registerFailure of [404, 429, 503]) {
+      expect(await app()).toEqual({ clientId: 'north-client-of-another-address', held: false });
+    }
     registers = true;
     expect(await app()).toEqual({ clientId: 'north-client', held: false });
     expect(await app()).toEqual({ clientId: 'north-client', held: false });

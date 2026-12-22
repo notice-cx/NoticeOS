@@ -91,12 +91,11 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       // can belong to another address, such as the one a moved workspace was
       // opened at before, where Ntasks would refuse to return the person here.
       const registration = await registerNtasksApp(credential.fields, `${url.origin}/tasks/signed-in`, fetchImpl).catch(error => {
-        const failure = error instanceof TaskServiceError ? error.failure : null;
-        if (clientId !== null && failure?.kind === 'invalid-response' && failure.status === 404) return null;
+        if (clientId !== null && error instanceof TaskServiceError) return null;
         throw error;
       });
       if (!registration?.registered) {
-        // An Ntasks that cannot register the Tower signs in with the client id saved by hand.
+        // While Ntasks cannot register the Tower, the saved client id may still sign in.
         if (clientId !== null && registration?.error !== 'invalid_redirect_uri') return json({ clientId, held: false });
         return json({ error: registration?.error ?? 'refused', detail: 'Ntasks could not register this Tower.' }, 502);
       }

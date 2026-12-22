@@ -79,6 +79,8 @@ it.each([
   { shows: "the sign-in on a task that waits for a person", page: "/tasks/tn-one", task: HUMAN, prompt: /This task is waiting for you/ },
   { shows: "the sign-in on an open approval", page: "/tasks/tn-one", task: { ...TASK, issueType: "gate", awaitType: "human" }, prompt: /This task is waiting for you/ },
   { shows: "the sign-in on a list with requests", page: "/tasks?view=waiting", asks: 2, prompt: /answer these requests/ },
+  { shows: "nothing on the empty list of someone who reaches only some projects", page: "/tasks/focus", asks: null, task: TASK, prompt: null },
+  { shows: "the sign-in on the list of someone who reaches only some projects", page: "/tasks/focus", asks: null, task: HUMAN, prompt: /answer these requests/ },
 ])("a hosted Tasks page shows $shows", async ({ page, task, asks = 0, signedIn = false, writable = true, prompt }) => {
   const id = "11111111-1111-4111-8111-111111111111";
   const origin = "https://ntasks.example.com";
@@ -93,7 +95,9 @@ it.each([
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer noticeos-tasks/${id}/${id}${signedIn ? "/person-token" : ""}`);
     read.push(pathname);
     if (pathname === "/api/tasks/tn-one") return Response.json({ task });
-    if (pathname === "/api/home") return Response.json({ asks: Array.from({ length: asks }, () => ({})) });
+    if (pathname === "/api/tasks/projects") return Response.json({ projects: [{ projectId: "tn-id", logicalKey: "tn", prefix: "tn", displayName: "Trail Notes" }] });
+    if (pathname === "/api/tasks") return Response.json({ tasks: [task], epics: [] });
+    if (pathname === "/api/home" && asks !== null) return Response.json({ asks: Array.from({ length: asks }, () => ({})) });
     return Response.json({ error: "not_found" }, { status: 404 });
   }));
   const runtime = createBrowserRuntime(owner, { origin: location.origin, sendAnswer: async () => {},

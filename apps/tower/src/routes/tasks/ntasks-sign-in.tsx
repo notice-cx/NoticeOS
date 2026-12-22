@@ -1,4 +1,4 @@
-import { isTaskId, type LiveTask, type LiveTaskDetail } from "@shared/tasks";
+import { isTaskId, type LiveTask, type LiveTaskDetail, type LiveTasksPayload } from "@shared/tasks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogIn } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -106,12 +106,23 @@ export function SignInToAnswer({ token }: { token: () => string | null | Promise
   const waiting = useQuery({
     queryKey: ["ntasks-waits-for-person", path],
     queryFn: async ({ signal }) => {
-      const answer = await fetch(path!, { signal, headers: { accept: "application/json", authorization: `Bearer ${await token()}` } });
-      // A person who reaches only some projects has no workspace-wide Home. Their list of requests still needs the sign-in.
-      if (path === "/api/home" && answer.status === 404) return true;
-      if (!answer.ok) throw new Error(`GET ${path} failed: ${answer.status}`);
-      const body = await answer.json() as Partial<LiveTaskDetail> & { asks?: unknown[] };
-      return path === "/api/home" ? (body.asks?.length ?? 0) > 0 : body.task !== undefined && waitsForPerson(body.task);
+      const read = async <T,>(address: string): Promise<T | null> => {
+        const answer = await fetch(address, { signal, headers: { accept: "application/json", authorization: `Bearer ${await token()}` } });
+        if (answer.status === 404) return null;
+        if (!answer.ok) throw new Error(`GET ${address} failed: ${answer.status}`);
+        return await answer.json() as T;
+      };
+      if (path !== "/api/home") {
+        const found = await read<LiveTaskDetail>(path!);
+        return found !== null && waitsForPerson(found.task);
+      }
+      const home = await read<{ asks: unknown[] }>(path);
+      if (home !== null) return home.asks.length > 0;
+      // A person who reaches only some projects has no workspace-wide Home, so each of their projects answers.
+      const catalog = await read<{ projects: { projectId: string }[] }>("/api/tasks/projects");
+      const boards = await Promise.all((catalog?.projects ?? []).map(({ projectId }) =>
+        read<LiveTasksPayload>(`/api/tasks?${new URLSearchParams({ project: projectId })}`)));
+      return boards.some((board) => board?.tasks.some(waitsForPerson));
     },
     enabled: path !== null && (signIn.kind === "signed-out" || signIn.kind === "unconfigured"),
     staleTime: 30_000,
