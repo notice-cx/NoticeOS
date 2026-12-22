@@ -6,7 +6,7 @@ import { CUSTOMER_DATAFORSEO_JOBS, approvedModel, customerDataForSeoFacts, isCus
 export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/google-archive-targets';
 export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collection-health';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
-  'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', ...CUSTOMER_DATAFORSEO_JOBS] as const;
+  'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', 'ga4-realtime', ...CUSTOMER_DATAFORSEO_JOBS] as const;
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
 export const isCustomerJob = (value: unknown): value is CustomerJob => CUSTOMER_JOBS.some(job => job === value);
 export const customerJobStep = (job: CustomerJob) => job === 'asset-zero' ? 'report' : job === 'site-counters' ? 'counters'
@@ -79,7 +79,10 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
   const planned: CustomerSchedule[] = [];
   const settings = (job: CustomerJob) => {
     const released = ALL_SCHEDULED_JOBS.find(entry => entry.id === job)!;
-    return scheduleFor(job === 'counters' ? { ...released, cron: '0 * * * *' } : released, overrides);
+    // A customer server reads live traffic every 20 minutes: each read covers
+    // GA4's last 30, so the Today chart's minutes overlap with one read to spare.
+    return scheduleFor(job === 'counters' ? { ...released, cron: '0 * * * *' }
+      : job === 'ga4-realtime' ? { ...released, cron: '*/20 * * * *' } : released, overrides);
   };
   const selfReport = settings('asset-zero');
   if (enrolled.some(row => row.isOs)) {
@@ -116,6 +119,10 @@ export async function customerSchedules(store: WorkspaceStore, asset: string | n
   const archives: NonNullable<CustomerSchedule['archives']> = [];
   if (connected.has('google') && policy?.googleDaily !== false) {
     planned.push({ job: 'counters', schedule: settings('counters'), assets: portfolioAssets });
+    // One run reads every site the Google connection maps to a GA4 property,
+    // through the Wall's own cache; it resolves them itself, so the run and
+    // this plan agree without the archive scope. Nothing mapped asks Google nothing.
+    if (asset === null) planned.push({ job: 'ga4-realtime', schedule: settings('ga4-realtime'), assets: [null] });
     archives.push(...rows.flatMap(({ asset, sources, journeys }) => {
       const source = JSON.parse(sources) as Partial<Record<GoogleProvider, { status?: unknown; propertyId?: unknown; siteUrl?: unknown }>>;
       return (['ga4', 'gsc'] as const).flatMap<{ asset: string; archive: CustomerArchive }>(provider => {

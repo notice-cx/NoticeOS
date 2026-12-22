@@ -54,6 +54,8 @@ const occurrenceOf = ({ asset, archive, scheduledAt, manual }) => (manual ? 'man
 export function customerJobProvider({ job, asset, archive }) {
   if (archive) return archive.provider === 'bing-webmaster' ? 'bing-webmaster' : 'google';
   if (job === 'counters') return 'google';
+  // GA4's realtime quota is its own, so a daily archive never holds it back.
+  if (job === 'ga4-realtime') return 'google-realtime';
   if (job === 'pull') return asset === null ? 'bing-webmaster' : null;
   if (['mediavine', 'stripe', 'posthog', 'clarity'].includes(job)) return job;
   if (isCustomerDataForSeoJob(job)) return 'dataforseo';

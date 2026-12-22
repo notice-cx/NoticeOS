@@ -86,8 +86,10 @@ test('the operator chooses the one loopback database and only explicit providers
   const token = new Request('https://oauth2.googleapis.com/token', { method: 'POST' });
   assert.equal((await localCustomerOutbound({ transport })(token)).status, 403);
   const scheduled = localCustomerOutbound({ googleDaily: true, transport });
-  assert.equal((await scheduled(new Request('https://analyticsdata.googleapis.com/v1beta/properties/1:runRealtimeReport',
-    { method: 'POST' }))).status, 403);
+  // The 20-minute live read keeps the Today chart's minutes; without Google's daily collection it is refused.
+  const realtime = new Request('https://analyticsdata.googleapis.com/v1beta/properties/1:runRealtimeReport', { method: 'POST' });
+  assert.equal((await localCustomerOutbound({ transport })(realtime)).status, 403);
+  assert.equal((await scheduled(realtime)).status, 502);
   const reporting = new Request('https://analyticsdata.googleapis.com/v1beta/properties/1234:runReport', { method: 'POST' });
   assert.equal((await scheduled(reporting)).status, 502);
   assert.equal((await scheduled(token)).status, 502);
@@ -116,6 +118,7 @@ test('the operator chooses the one loopback database and only explicit providers
   }
   assert.equal((await hooks(new Request('https://chat.example.test' + hookPath, { method: 'POST', body: '{}' }))).status, 502);
   assert.deepEqual(targets, [
+    { url: realtime.url, method: 'POST', redirect: 'manual' },
     { url: reporting.url, method: 'POST', redirect: 'manual' },
     { url: 'https://oauth2.googleapis.com/token', method: 'POST', redirect: 'manual' },
     { url: 'https://tasks.example.test/api/tasks', method: 'GET', redirect: 'manual' },

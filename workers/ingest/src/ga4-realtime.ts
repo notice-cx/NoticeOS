@@ -5,11 +5,13 @@ import { timeZoneChangesFor, type TimeZoneChange } from './time-zone-change.js';
 import { dateInTimeZone } from './time-zone.js';
 import { getConfigDocuments } from './config-store.js';
 import { readGa4Reading, saveGa4Reading, realtimeReadDue, realtimeNextReadAt, nextRealtimeMinute, realtimeQuotaDelay } from './ga4-realtime-store.js';
+import { layLiveMinutes, liveMinutes, readLiveMinutes, saveLiveMinutes, sweepLiveMinutes, type LiveMinutes } from './live-traffic-store.js';
 import { hostAllows } from './host-approvals.js';
 import { type LaneRegister, laneDeclined } from './lane-mapping.js';
 // Scheduled realtime collection owns Google credentials. At home, display
 // reads use retained observations, so refreshing a dashboard spends no
-// provider quota; a customer server keeps none and reads live, behind a cache.
+// provider quota; a customer server reads live, behind a cache, and keeps only
+// two days of live minutes for the Today chart (`live-traffic-store.ts`).
 
 import type {
   Ga4MinuteRow,
@@ -307,8 +309,8 @@ async function realtimeTargets(env: IngestEnv, rawConfig?: string) {
 }
 
 /** At home, browser reads never contact GA4: scheduled collection owns the
- * provider quota. A customer server collects no realtime history, so there
- * the Wall's own read asks Google (`readLiveGa4Realtime`). */
+ * provider quota. A customer server keeps only two days of live minutes, so
+ * there the Wall's own read asks Google (`readLiveGa4Realtime`). */
 export async function readGa4Realtime(env: IngestEnv, nowMs?: number, options: Ga4RealtimeOptions = {}): Promise<Ga4RealtimePayload> {
   if (workspaceProfile(env) === 'hosted') return readLiveGa4Realtime(env, nowMs === undefined ? options : { ...options, nowMs });
   const at = nowMs ?? Date.now();
@@ -365,9 +367,13 @@ function hostedDayRefreshAt(startedAt: number, report: Pick<DayReport, 'quota'>)
  * The Today chart's day comes the same way: Google's processed minutes for
  * today and for the same weekday last week (`collectComparison`, the report
  * the Mac saves hourly), cached for `HOSTED_DAY_TTL_MS`. Last week's minutes
- * cannot change, so a refresh during the day asks only for today's.
+ * cannot change, so a refresh during the day asks only for today's. Google
+ * processes minutes hours late, so each live read's 30 minutes are kept for
+ * two days (`saveLiveMinutes`) and fill today's newer minutes; the background
+ * read (`runHostedLiveTraffic`) keeps them coming while no Wall is open.
+ * `withDay: false` reads the live counts alone.
  */
-async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions): Promise<Ga4RealtimePayload> {
+async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, withDay = true): Promise<Ga4RealtimePayload> {
   const clock = options.clock ?? (options.nowMs === undefined ? Date.now : () => options.nowMs!);
   const generatedAt = new Date(clock()).toISOString();
   // A server whose host has not approved Google reads asks Google nothing.
@@ -380,7 +386,7 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions):
   const fetchImpl = options.fetchImpl ?? fetch;
   const responseCache = options.responseCache === undefined ? caches.default : options.responseCache;
   const tokenCache = options.tokenCache === undefined ? sharedTokenCache : options.tokenCache;
-  const zoneChanges = targets.length === 0 ? new Map<string, TimeZoneChange[]>() : await timeZoneChangesFor(env.STORE, 'ga4');
+  const zoneChanges = targets.length === 0 || !withDay ? new Map<string, TimeZoneChange[]>() : await timeZoneChangesFor(env.STORE, 'ga4');
   const reads = [...groupGoogleTargetsByAccount(targets).values()].flatMap(accountTargets => {
     // A token is fetched only when some property's reading is due.
     let token: Promise<string> | undefined;
@@ -394,10 +400,23 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions):
         read = (async () => {
           const cache = responseCache && { store: env.STORE, cache: responseCache, clock, version: HOSTED_LIVE_READING_VERSION,
             scope: await propertyScope() };
-          return cachedGa4Read(cache, 'realtime-wall', clock(), HOSTED_LIVE_READING_TTL_MS,
-            async () => collectGa4RealtimeWindows(target.propertyRef, await accessToken(), fetchImpl, clock(), clock), hostedNextReadAt);
+          return cachedGa4Read(cache, 'realtime-wall', clock(), HOSTED_LIVE_READING_TTL_MS, async () => {
+            const windows = await collectGa4RealtimeWindows(target.propertyRef, await accessToken(), fetchImpl, clock(), clock);
+            // Every site of this connection that reads the property keeps the same reading.
+            await keepLiveMinutes(env.STORE, accountTargets.filter(other => other.propertyRef === target.propertyRef)
+              .map(other => other.asset), target.propertyRef, windows);
+            return windows;
+          }, hostedNextReadAt);
         })();
         shared.set(target.propertyRef, read);
+      }
+      if (!withDay) {
+        try {
+          const live = await read;
+          return hostedReading(target.asset, live.value, live.observedAt, osTimeZone, clock());
+        } catch (error) {
+          return errorResult(target.asset, generatedAt, normalizeSignalError(error, 'GA4 realtime request failed.'));
+        }
       }
       const changes = zoneChanges.get(target.asset) ?? [];
       const dayKey = JSON.stringify([target.propertyRef, changes]);
@@ -420,7 +439,16 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions):
       if (live.status === 'rejected') return errorResult(target.asset, generatedAt, normalizeSignalError(live.reason, 'GA4 realtime request failed.'));
       // Without Google's day the reading still stands; the Wall shows the
       // reported daily figure in place of the chart.
-      const realtimeDay = today.status === 'fulfilled' ? liveDay(today.value.value.day, today.value.observedAt, live.value.value) : undefined;
+      let realtimeDay: Ga4RealtimeDay | undefined;
+      if (today.status === 'fulfilled') {
+        const report = today.value.value.day;
+        const kept = await readLiveMinutes(env.STORE, target.asset, target.propertyRef,
+          Date.parse(report.startAt), Date.parse(report.endAt), clock()).catch((error: unknown) => {
+          logLiveMinutes('ga4_live_minutes_unread', target.propertyRef, error);
+          return [];
+        });
+        realtimeDay = liveDay(report, today.value.observedAt, live.value.value, kept);
+      }
       return hostedReading(target.asset, live.value.value, live.value.observedAt, osTimeZone, clock(), realtimeDay);
     });
   });
@@ -428,22 +456,50 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions):
 }
 
 /**
- * Google's processed minutes for today and the same weekday last week, with
- * the live window's minutes laid under the newest ones Google has not
- * processed yet, as the Mac lays its stored readings under the same report.
- * The minute the live read was taken in was still running, so it is left out.
+ * A customer server's background read: every site's live 30 minutes, through
+ * the Wall's own cache and lease, so the readings the Today chart fills
+ * today's line with keep coming while no Wall is open. A server that was off
+ * read nothing for that time, and the chart leaves it out rather than drawing
+ * zeros. Readings older than two days are deleted whether or not any site was
+ * read. Another read of the same property already under way is not a failure:
+ * that read keeps its own minutes.
  */
-function liveDay(report: Ga4RealtimeDay, reportObservedAt: string, windows: LiveWindows): Ga4RealtimeDay {
-  const minutes = [...report.minutes];
-  if (windows.minutes !== null) {
-    const start = Date.parse(report.startAt);
-    const byMinute = new Map(windows.minutes.map(row => [row.minutesAgo, row.activeUsers]));
-    const readMinute = Math.floor(windows.minuteAt / 60_000);
-    for (let ago = 1; ago < GA4_PULSE_MINUTES; ago++) {
-      const index = ((readMinute - ago) * 60_000 - start) / 60_000;
-      if (Number.isInteger(index) && index >= 0 && index < minutes.length && minutes[index] === null) minutes[index] = byMinute.get(ago) ?? 0;
-    }
+export async function runHostedLiveTraffic(env: IngestEnv, options: Ga4RealtimeOptions = {}):
+  Promise<{ operation: 'ga4-realtime'; attempted: number; succeeded: number; failed: number; swept: number }> {
+  const clock = options.clock ?? (options.nowMs === undefined ? Date.now : () => options.nowMs!);
+  const { assets } = workspaceProfile(env) === 'hosted' ? await readLiveGa4Realtime(env, options, false) : { assets: [] };
+  const failed = assets.filter(asset => asset.status === 'error' && asset.errorCode !== 'ga4_read_in_progress').length;
+  const swept = await sweepLiveMinutes(env.STORE, clock());
+  return { operation: 'ga4-realtime', attempted: assets.length, succeeded: assets.filter(asset => asset.status === 'success').length, failed, swept };
+}
+
+/** Keeps a live read's minutes for the Today chart. A refused save leaves the
+ * live count standing: the next read covers the same minutes again. */
+async function keepLiveMinutes(store: IngestEnv['STORE'], assets: string[], property: string, windows: LiveWindows): Promise<void> {
+  if (windows.minutes === null) return;
+  try {
+    await saveLiveMinutes(store, assets, property, { observedAtMs: windows.minuteAt, minutes: liveMinutes(windows.minutes, windows.minuteAt) });
+  } catch (error) {
+    logLiveMinutes('ga4_live_minutes_unsaved', property, error);
   }
+}
+
+function logLiveMinutes(event: string, propertyRef: string, error: unknown): void {
+  console.warn(JSON.stringify({ event, propertyRef, code: normalizeSignalError(error, 'Live minutes unavailable.').code }));
+}
+
+/**
+ * Google's processed minutes for today and the same weekday last week, with
+ * live minutes laid under the newest ones Google has not processed yet, as
+ * the Mac lays its stored readings under the same report: first the readings
+ * this server kept, then the live window now. The minute a read was taken in
+ * was still running, so it is left out.
+ */
+function liveDay(report: Ga4RealtimeDay, reportObservedAt: string, windows: LiveWindows, kept: readonly LiveMinutes[]): Ga4RealtimeDay {
+  const readings = windows.minutes === null ? kept
+    : [...kept, { observedAtMs: windows.minuteAt, minutes: liveMinutes(windows.minutes, windows.minuteAt) }];
+  const live = layLiveMinutes(Array<number | null>(report.minutes.length).fill(null), Date.parse(report.startAt), readings);
+  const minutes = report.minutes.map((value, index) => value ?? live[index]!);
   return { ...report, minutes, comparisonObservedAt: reportObservedAt, comparisonError: null };
 }
 

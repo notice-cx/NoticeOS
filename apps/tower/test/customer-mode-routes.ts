@@ -50,6 +50,10 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   read("GET /api/alerts/rules"),
   read("POST /api/alerts/backtest", { body: { asset: "example.com", ruleId: "pulse_gap", config: { alpha: 0.05, maxWindowDays: 14 } } }),
   served("operator", "PATCH /api/flags/:number", { body: { action: "snooze", until: "2026-10-01" } }),
+  // The live count asks Google at most once every two minutes per site, and the Today chart's
+  // processed minutes at most once every ten. Customer mode keeps each site's live 30 minutes
+  // for two days, in their own table, to fill the hours Google has not processed yet; the
+  // scheduled `ga4-realtime` job reads them every 20 minutes while no Wall is open.
   served("operator", "GET /api/ga4/realtime"),
   served("operator", "GET /api/calendar/upcoming"),
   served("viewer", "GET /api/portfolio-brief"),
@@ -195,7 +199,6 @@ export const COMMAND_PATHS: Readonly<Record<string, { readonly coveredBy: string
 export const JOBS_NOT_RUN: Readonly<Record<string, Exclude<CustomerMode, { is: "served" | "own check" }>>> = {
   "beads-hub": { is: "left out", why: "Checks the retired local task list; customer tasks live in Ntasks." },
   "beads-snapshot": { is: "left out", why: "Copies the retired local task list; customer tasks live in Ntasks." },
-  "ga4-realtime": { is: "left out", why: "Minute-by-minute visitor history is kept only at home; an owner's or operator's Wall asks Google itself for the live count, at most once every two minutes per site, and for the Today chart's minutes of today and the same weekday last week, at most once every ten minutes per site, and nothing is stored." },
   "panel-refresh": { is: "left out", why: "The customer server publishes the same reports after each archive." },
   "mercury": { is: "missing", why: "Bank balances are not collected in customer mode." },
   "adsense": { is: "missing", why: "AdSense revenue is not collected in customer mode." },

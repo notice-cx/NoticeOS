@@ -615,6 +615,14 @@
       },
       "rule": "Append-only realtime readings; overlapping minutes use the newest provider observation."
     },
+    "live_traffic_readings": {
+      "revision": {
+        "insert": true,
+        "update": [],
+        "delete": true
+      },
+      "rule": "A customer server's live minutes: written once; swept after 2 days (retention)."
+    },
     "traffic_comparison_reports": {
       "revision": {
         "insert": true,
@@ -689,6 +697,11 @@
       "keep": "2 days",
       "by": "captured_at",
       "beyond": "dropped: the task hub is the authority"
+    },
+    "live_traffic_readings": {
+      "keep": "2 days",
+      "by": "observed_at",
+      "beyond": "dropped: Google's processed minutes cover those hours"
     },
     "task_daily_counts": {
       "keep": "400 days",

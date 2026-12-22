@@ -27,6 +27,7 @@
     "mercury_readings": { "shape": "history", "arrival": "observed_at" },
     "traffic_comparison_reports": { "shape": "history", "arrival": "observed_at" },
     "realtime_traffic_readings": { "shape": "history", "arrival": "observed_at" },
+    "live_traffic_readings": { "shape": "cache", "arrival": "observed_at" },
     "hygiene_checks": { "shape": "history", "arrival": "observed_at" },
     "integration_capability_state": { "shape": "state", "arrival": "finished_at" },
     "integration_connections": { "shape": "state", "arrival": "created_at" },
