@@ -1068,7 +1068,7 @@ function formatDailyUsdEstimate(amount: number): string {
 
 /** Why a missing or hidden page counts as a fault, by the check's `expected_by`. */
 const PAGE_EXPECTED_BY: Record<string, string> = {
-  sitemap: "The site's sitemap lists this page",
+  sitemap: "The sitemap lists this page",
   "earlier-check": "An earlier check found this page without the fault",
 };
 

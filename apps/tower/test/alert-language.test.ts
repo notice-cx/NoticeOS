@@ -62,7 +62,7 @@ describe("a page check on a missing or hidden page", () => {
     .evidence.find((row) => row.source === "Why it should work")?.detail;
 
   it("says why the page should work, when the check recorded a reason", () => {
-    expect(reason("sitemap")).toBe("The site's sitemap lists this page");
+    expect(reason("sitemap")).toBe("The sitemap lists this page");
     expect(reason("earlier-check")).toBe("An earlier check found this page without the fault");
     expect(reason()).toBeUndefined();
   });
