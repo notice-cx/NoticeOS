@@ -8,9 +8,18 @@
 import { mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
+import { tokenizer, tokTypes } from 'acorn';
 import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer, type TreeAdapter } from 'parse5';
 import { readOpenAlert } from './alert-store.js';
-import { type ConditionChange, observeCondition, priorCount, readCondition } from './ongoing-condition.js';
+import { closeCodebaseAlerts } from './codebase.js';
+import {
+  type ConditionChange,
+  type ConditionInputs,
+  observeCondition,
+  parseInputs,
+  priorCount,
+  readCondition,
+} from './ongoing-condition.js';
 import { getConfigDocument } from './config-store.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
 import type { LaneRegister } from './lane-mapping.js';
@@ -141,6 +150,12 @@ const PAGE_SAMPLE_SIZE = 3;
 
 /** Top pages checked per property per night when GA4 or GSC archives exist. */
 export const TOP_PAGE_SAMPLE_SIZE = 10;
+
+/** Pages read per property per night on top of the sample, because an alert on
+ * them is open. With more of them than this, successive nights take turns. */
+export const RECHECK_PAGE_LIMIT = 20;
+
+const PAGE_READS_AT_ONCE = 4;
 
 const PANEL_READ_BATCH_SIZE = 12;
 const TRAFFIC_LOOKBACK_DAYS = 28;
@@ -603,8 +618,22 @@ const H1_TAG = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/gi;
 const LINK_TAG = /<link\b[^>]*>/gi;
 // Classic script types include the legacy aliases in https://mimesniff.spec.whatwg.org/#javascript-mime-type
 const JAVASCRIPT_TYPE = /^(?:(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
-const AD_SCRIPT_TOKEN = /mediavine|adsbygoogle/i;
-const JOURNEY_SCRIPT_SRC = /^(?:https:)?\/\/scripts\.scriptwrapper\.com\/tags\/[\w-]+\.js(?:[?#]|$)/i;
+/** The scripts that show ads, by the address that serves them: Mediavine,
+ * Journey by Mediavine and AdSense. Grow, their reader widget, shows none. */
+const AD_SCRIPT_URL = new RegExp(
+  '^(?:https:)?//(?:' +
+    [
+      String.raw`scripts\.mediavine\.com/[^\s"']+`,
+      String.raw`scripts\.scriptwrapper\.com/tags/[\w-]+\.js(?:[?#][^\s"']*)?`,
+      String.raw`pagead2\.googlesyndication\.com/pagead/js/adsbygoogle\.js(?:[?#][^\s"']*)?`,
+    ].join('|') +
+    ')$',
+  'i',
+);
+/** The objects those scripts share with the page, named in its own code. */
+const AD_SCRIPT_GLOBAL = /mediavine|adsbygoogle/i;
+/** An inline script without one of these words is not read any further. */
+const AD_SCRIPT_HINT = /mediavine|scriptwrapper|adsbygoogle/i;
 
 // The byte ceiling alone permits millions of tiny elements. Stop before the
 // parsed tree can exhaust the Worker and leave the ad check unmeasured.
@@ -685,24 +714,60 @@ function isJavaScript(attrs: Token.Attribute[]): boolean {
     (trimAscii(target).toLowerCase() === 'window' && /^onload(?:\(\))?$/i.test(trimAscii(event)));
 }
 
+/**
+ * Whether an inline script loads ads, or null when it is too long to tell. Its
+ * tokens are read and nothing runs: a comment is no token, and an ad address
+ * counts only in a script that also adds a script to the page.
+ */
+function loadsAds(source: string): boolean | null {
+  if (!AD_SCRIPT_HINT.test(source)) return false;
+  const names = new Set<string>();
+  const texts: string[] = [];
+  let remaining = HTML_PARSE_LIMIT;
+  try {
+    for (const token of tokenizer(source, { ecmaVersion: 'latest' })) {
+      if (--remaining < 0) return null;
+      // acorn's types leave the value out.
+      const { type, value } = token as typeof token & { value: unknown };
+      if (typeof value !== 'string') continue;
+      if (type === tokTypes.name) names.add(value);
+      else if (type === tokTypes.string || type === tokTypes.template) texts.push(value);
+    }
+  } catch {
+    // A browser runs no part of a script it cannot read.
+    return false;
+  }
+  if ([...names].some((name) => AD_SCRIPT_GLOBAL.test(name)) || texts.includes('adsbygoogle')) return true;
+  // Next.js lists the scripts it will add in one of these two queues.
+  const addsScript = names.has('__next_s') ||
+    (names.has('createElement') && texts.some((text) => text.toLowerCase() === 'script'));
+  if (addsScript && texts.some((text) => AD_SCRIPT_URL.test(trimAscii(text)))) return true;
+  return names.has('__next_f') && texts.some((text) =>
+    [...text.matchAll(/"src":"([^"]*)"/g)].some(([, src]) => AD_SCRIPT_URL.test(src!)));
+}
+
 /** Only complete HTML scripts outside inert templates can provide a loader. */
 export function hasAdScript(html: string): boolean | null {
   if (!/<script[\s/>]/i.test(html)) return false;
   let found = false;
+  let unread = false;
   // The parser handles text modes and HTML, SVG and MathML namespace changes.
   // The script callback runs on the closing tag and never executes the script.
   const parser = new Parser<DefaultTreeAdapterMap>({ treeAdapter: scriptTreeAdapter }, undefined, null, (script) => {
     if (parser.tmplInsertionModeStack.length > 0 || !isJavaScript(script.attrs)) return;
-    found = script.attrs.some(({ name, value }) =>
-      (name === 'src' && JOURNEY_SCRIPT_SRC.test(trimAscii(value))) ||
-      AD_SCRIPT_TOKEN.test(name) || AD_SCRIPT_TOKEN.test(value)
-    ) || script.childNodes.some((node) => defaultTreeAdapter.isTextNode(node) && AD_SCRIPT_TOKEN.test(node.value));
+    // A script with a source runs that source and never its own text.
+    const src = script.attrs.find(({ name }) => name === 'src')?.value;
+    const loads = src !== undefined
+      ? AD_SCRIPT_URL.test(trimAscii(src))
+      : loadsAds(script.childNodes.map((node) => defaultTreeAdapter.isTextNode(node) ? node.value : '').join(''));
+    if (loads === null) unread = true;
+    found = loads === true;
     if (found) parser.tokenizer.pause();
   });
   const tokenizer = new AdScriptTokenizer(parser);
   parser.tokenizer = tokenizer;
   tokenizer.write(html, true);
-  return tokenizer.limited ? null : found;
+  return found ? true : tokenizer.limited || unread ? null : false;
 }
 
 /** What one page says about itself, structurally. */
@@ -1445,44 +1510,50 @@ function hasNoindexDirective(parsed: PageDirectives): boolean {
   return blocks(parsed.all) || Object.values(parsed.byAgent).some(blocks);
 }
 
-/** Fetch each sampled page and resolve its directives. Never throws. */
-async function samplePageDirectives(fetchImpl: typeof fetch, urls: string[]): Promise<PageReading[]> {
-  const readings: PageReading[] = [];
-  for (const url of urls) {
-    const response = await fetchDoc(fetchImpl, url, 'text/html');
-    if (!response.ok) {
-      const oursNotTheirs = response.status === 200;
-      readings.push({
-        url,
-        http_status: response.status,
-        directives: [],
-        blocking: [],
-        sources: [],
-        read: false,
-        ...(oursNotTheirs ? { oursNotTheirs: true } : {}),
-        ...(response.error !== undefined ? { error: response.error } : {}),
-      });
-      continue;
-    }
-    const parsed = parsePageDirectives(response.body, response.xRobotsTag);
-    const agentScoped = Object.entries(parsed.byAgent).flatMap(([agent, directives]) =>
-      directives.map((directive) => `${agent}:${directive}`),
-    );
-    // The structural parse and ad-script check ride the fetch the directive check already paid for.
-    const structure = parsePageStructure(response.body, url);
-    readings.push({
+/** Fetch one page and resolve its directives. Never throws. */
+async function readPage(fetchImpl: typeof fetch, url: string): Promise<PageReading> {
+  const response = await fetchDoc(fetchImpl, url, 'text/html');
+  if (!response.ok) {
+    const oursNotTheirs = response.status === 200;
+    return {
       url,
       http_status: response.status,
-      directives: [...parsed.all, ...agentScoped].sort(),
-      blocking: blockingDirectives(parsed),
-      sources: parsed.sources,
-      read: true,
-      noindex: hasNoindexDirective(parsed),
-      adScriptPresent: hasAdScript(response.body),
-      structure,
-      faults: structureFaults(structure),
-    });
+      directives: [],
+      blocking: [],
+      sources: [],
+      read: false,
+      ...(oursNotTheirs ? { oursNotTheirs: true } : {}),
+      ...(response.error !== undefined ? { error: response.error } : {}),
+    };
   }
+  const parsed = parsePageDirectives(response.body, response.xRobotsTag);
+  const agentScoped = Object.entries(parsed.byAgent).flatMap(([agent, directives]) =>
+    directives.map((directive) => `${agent}:${directive}`),
+  );
+  // The structural parse and ad-script check ride the fetch the directive check already paid for.
+  const structure = parsePageStructure(response.body, url);
+  return {
+    url,
+    http_status: response.status,
+    directives: [...parsed.all, ...agentScoped].sort(),
+    blocking: blockingDirectives(parsed),
+    sources: parsed.sources,
+    read: true,
+    noindex: hasNoindexDirective(parsed),
+    adScriptPresent: hasAdScript(response.body),
+    structure,
+    faults: structureFaults(structure),
+  };
+}
+
+/** Read the night's pages, a few at a time: a customer-mode run has 90 seconds
+ * for all of a site's checks. */
+async function readPages(fetchImpl: typeof fetch, urls: string[]): Promise<PageReading[]> {
+  const readings: PageReading[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: PAGE_READS_AT_ONCE }, async () => {
+    for (let i = next++; i < urls.length; i = next++) readings[i] = await readPage(fetchImpl, urls[i]!);
+  }));
   return readings;
 }
 
@@ -1531,7 +1602,7 @@ async function checkRobotsAiAccess(
   const bots = present ? resolveWatchedBots(parseRobotsGroups(robots.body)) : {};
   const hash = present ? await sha256Hex(robots.body) : null;
 
-  const pages = await samplePageDirectives(fetchImpl, selection.urls);
+  const pages = await readPages(fetchImpl, selection.urls);
   // Hand the fetched documents on: `page-structure` asks a second question of
   // these exact bytes.
   sample.pages = pages;
@@ -1824,6 +1895,7 @@ async function checkSitemap(
   const { pageUrls, ...counted } = await countSitemapUrls(fetchImpl, response.body, root);
   roster.urls = pageUrls;
   roster.source = 'sitemap';
+  roster.complete = counted.urls !== null && !counted.children_capped;
 
   if (counted.urls === null) {
     // Not egress-gated: the parent fetch succeeded moments ago, which is proof
@@ -1877,6 +1949,8 @@ async function checkSitemap(
 interface PageRoster {
   urls: string[];
   source: 'sitemap' | 'none';
+  /** Every sitemap file was read, so a page missing from `urls` is not listed. */
+  complete: boolean;
 }
 
 type PageSelectionSource = 'ga4' | 'gsc' | 'sitemap' | 'none';
@@ -1887,7 +1961,12 @@ interface PageSelection {
   availableCount: number;
   pageSessions28d: Map<string, number>;
   assetTotalSessions28d: number;
+  /** How many of `urls` were added only because an alert names them. */
+  recheckCount?: number;
 }
+
+/** The inputs of each open page-check alert, by the page's path. */
+type OpenPageAlerts = ReadonlyMap<string, ConditionInputs>;
 
 /**
  * The page sample, handed from the check that fetched it to the check that asks
@@ -2107,6 +2186,44 @@ async function selectPagesToCheck(
   };
 }
 
+async function openPageAlerts(env: IngestEnv, asset: string): Promise<OpenPageAlerts> {
+  const rows = await env.STORE.read((tx) =>
+    tx.query<{ path: string; inputs: string | null }>(
+      `SELECT metric AS path, rule_inputs::text AS inputs FROM noticeos.current_flags
+        WHERE asset_id = $1 AND rule_id = $2 AND resolved_at IS NULL AND metric LIKE '/%'
+        ORDER BY fired_at, flag_id`,
+      [asset, PAGE_STRUCTURE_RULE_ID],
+    ),
+  );
+  return new Map(rows.map(({ path, inputs }) => [path, parseInputs(inputs)]));
+}
+
+/**
+ * The pages to read tonight only because an alert names them: an alert closes
+ * on proof that its page is right again, and a page nobody reads gives none.
+ */
+async function pagesToRecheck(
+  env: IngestEnv,
+  entry: HygieneAsset,
+  host: string,
+  sampled: string[],
+  open: OpenPageAlerts,
+  today: string,
+): Promise<string[]> {
+  const directives = await readCondition(env, { asset: entry.asset, ruleId: PAGE_DIRECTIVES_RULE_ID });
+  const blocked = arrayField(directives ?? {}, 'blocked_urls').filter((url): url is string =>
+    typeof url === 'string' && normalizeAssetPageUrl(url, entry.domain, host) !== null);
+  const seen = new Set(sampled.map(pagePathKey));
+  const due = [...blocked, ...[...open.keys()].map((path) => `https://${host}${path}`)].filter((url) => {
+    const path = pagePathKey(url);
+    return !seen.has(path) && seen.add(path);
+  });
+  if (due.length <= RECHECK_PAGE_LIMIT) return due;
+  const day = Math.floor(Date.parse(`${today}T00:00:00.000Z`) / 86_400_000);
+  const start = (day * RECHECK_PAGE_LIMIT) % due.length;
+  return [...due.slice(start), ...due.slice(0, start)].slice(0, RECHECK_PAGE_LIMIT);
+}
+
 async function resolveLaneRegister(env: IngestEnv, provided?: LaneRegister): Promise<LaneRegister> {
   if (provided) return provided;
   const loaded = await getConfigDocument(env, 'config/integrations.json').catch(() => null);
@@ -2170,14 +2287,90 @@ async function readMeanDailyRevenueUsd(
   return totalMinor / 100 / rows.length;
 }
 
+/**
+ * Why a page ought to be there and open to search: the site's own sitemap lists
+ * it, or an earlier check found it so. A site also hides pages and drops
+ * addresses on purpose, and visitors mistype them, so a hidden or missing page
+ * is a fault only on this evidence.
+ */
+type PageEvidence = 'sitemap' | 'earlier-check';
+
+/** `unknown` when tonight cannot tell: nothing is raised and nothing is closed. */
+type PageExpectation = PageEvidence | 'unknown' | null;
+
+function isMissing(page: PageReading): boolean {
+  return page.http_status === 404 || page.http_status === 410;
+}
+
+/** Paths compared as a sitemap lists them: a trailing slash names the same page. */
+function listedPath(url: string): string {
+  return pagePathKey(url).replace(/(.)\/(?=\?|$)/, '$1');
+}
+
+/** Each missing or hidden page of the sample, with the evidence that it should be neither. */
+async function expectedPages(
+  env: IngestEnv,
+  asset: string,
+  pages: PageReading[],
+  roster: PageRoster,
+  open: OpenPageAlerts,
+  at: string,
+): Promise<Map<string, PageExpectation>> {
+  const doubted = pages.filter((page) => isMissing(page) || page.noindex === true);
+  if (doubted.length === 0) return new Map();
+  const wanted = new Set(doubted.map((page) => listedPath(page.url)));
+  const listed = new Set<string>();
+  for (const url of roster.urls) {
+    const path = listedPath(url);
+    if (wanted.has(path)) listed.add(path);
+  }
+  const earlier = await env.STORE.read((tx) =>
+    tx.query<{ url: string; indexable: boolean }>(
+      `SELECT page ->> 'url' AS url, bool_or((page ->> 'directives') !~ '"([^":]+:)?(noindex|none)"') AS indexable
+         FROM noticeos.hygiene_checks c
+        CROSS JOIN LATERAL json_array_elements(
+          CASE json_typeof(c.detail -> 'pages') WHEN 'array' THEN c.detail -> 'pages' ELSE '[]'::json END) AS page
+        WHERE c.asset_id = $1 AND c.check_id = 'page-structure' AND c.observed_at < $2::timestamptz
+          AND page ->> 'read' = 'true'
+        GROUP BY 1`,
+      [asset, at],
+    ),
+  );
+  const found = new Set<string>();
+  const indexable = new Set<string>();
+  for (const page of earlier) {
+    const path = pagePathKey(page.url);
+    found.add(path);
+    if (page.indexable) indexable.add(path);
+  }
+  return new Map(doubted.map((page): [string, PageExpectation] => {
+    const path = pagePathKey(page.url);
+    if (listed.has(listedPath(page.url))) return [path, 'sitemap'];
+    const alert = open.get(path);
+    // A later run on the same day replaces the reading that proved it; the
+    // alert keeps the proof.
+    if ((isMissing(page) ? found : indexable).has(path) || alert?.expected_by === 'earlier-check') {
+      return [path, 'earlier-check'];
+    }
+    if (alert?.expected_by === 'sitemap' && !roster.complete) return [path, 'unknown'];
+    return [path, alert !== undefined && roster.source === 'none' ? 'unknown' : null];
+  }));
+}
+
 interface PageCheckVerdict {
   failures: string[];
   labels: string[];
   severity: 'warn' | 'error';
 }
 
-function evaluatePageFailures(page: PageReading, adConnected: boolean): PageCheckVerdict | null {
+function evaluatePageFailures(
+  page: PageReading,
+  adConnected: boolean,
+  expected: PageExpectation,
+): PageCheckVerdict | null {
   if (page.oursNotTheirs || page.http_status === null) return null;
+  if ((isMissing(page) || page.noindex) && expected === 'unknown') return null;
+  if (isMissing(page) && expected === null) return { failures: [], labels: [], severity: 'warn' };
   if (page.http_status !== 200) {
     return {
       failures: [`http-${page.http_status}`],
@@ -2189,7 +2382,8 @@ function evaluatePageFailures(page: PageReading, adConnected: boolean): PageChec
 
   const failures: string[] = [];
   const labels: string[] = [];
-  if (page.noindex) {
+  const hiddenOnPurpose = page.noindex === true && expected === null;
+  if (page.noindex && !hiddenOnPurpose) {
     failures.push('noindex');
     labels.push('noindex');
   }
@@ -2197,7 +2391,8 @@ function evaluatePageFailures(page: PageReading, adConnected: boolean): PageChec
     failures.push('no-title');
     labels.push('missing <title>');
   }
-  if (page.structure?.canonical === null) {
+  // A canonical address only helps a page that search may show.
+  if (page.structure?.canonical === null && !hiddenOnPurpose) {
     failures.push('no-canonical');
     labels.push('missing canonical');
   }
@@ -2230,16 +2425,20 @@ function estimateDailyUsdAtRisk(
 }
 
 /**
- * page-structure: checks each selected top page (or sitemap fallback) for
- * HTTP 200, no `noindex`, `<title>` and canonical presence, and ad-script
- * presence when an ad revenue source is connected. Raises one alert per failing
- * page with estimated daily dollars at risk and auto-resolves per page when clean.
+ * page-structure: checks each selected top page (or sitemap fallback), and each
+ * page an open alert names, for HTTP 200, no `noindex`, `<title>` and canonical
+ * presence, and ad-script presence when an ad revenue source is connected. A
+ * missing or hidden page fails only when {@link expectedPages} finds evidence
+ * that it should not be. Raises one alert per failing page with estimated daily
+ * dollars at risk and auto-resolves per page when clean.
  */
 async function checkPageStructure(
   env: IngestEnv,
   entry: HygieneAsset,
   sample: PageSample,
   selection: PageSelection,
+  roster: PageRoster,
+  openAlerts: OpenPageAlerts,
   homeReachable: boolean,
   register: LaneRegister,
   at: string,
@@ -2264,17 +2463,22 @@ async function checkPageStructure(
     page: PageReading;
     path: string;
     verdict: PageCheckVerdict;
+    expected: PageExpectation;
     sessions28d: number | null;
     estimatedDailyUsdAtRisk: number | null;
   }[] = [];
+  const expectations = measurable
+    ? await expectedPages(env, entry.asset, pages, roster, openAlerts, at)
+    : new Map<string, PageExpectation>();
 
   if (measurable) {
     for (const page of pages) {
-      const verdict = evaluatePageFailures(page, adConnected);
-      if (verdict === null) continue;
       const path = pagePathKey(page.url);
+      const expected = expectations.get(path) ?? null;
+      const verdict = evaluatePageFailures(page, adConnected, expected);
+      if (verdict === null) continue;
       if (verdict.failures.length === 0) {
-        measurableCleanCount += 1;
+        if (page.read) measurableCleanCount += 1;
         resolved += await resolveHygieneFlag(env, entry.asset, PAGE_STRUCTURE_RULE_ID, at, path);
         continue;
       }
@@ -2287,7 +2491,7 @@ async function checkPageStructure(
         selection.assetTotalSessions28d,
         meanDailyRevenueUsd,
       );
-      failingPages.push({ page, path, verdict, sessions28d, estimatedDailyUsdAtRisk });
+      failingPages.push({ page, path, verdict, expected, sessions28d, estimatedDailyUsdAtRisk });
     }
   }
 
@@ -2309,6 +2513,7 @@ async function checkPageStructure(
         http_status: item.page.http_status,
         failures: item.verdict.failures,
         failure_labels: item.verdict.labels,
+        ...(item.expected !== null ? { expected_by: item.expected } : {}),
         pages_source: sample.source,
         pages_sampled: pages.length,
         ad_source_connected: adConnected,
@@ -2344,12 +2549,15 @@ async function checkPageStructure(
   await writeReading(env, entry.asset, 'page-structure', at, status, readable.length, {
     pages: pages.map((page) => ({
       ...page,
+      // Missing or hidden, and nothing says it should not be.
+      ...(expectations.get(pagePathKey(page.url)) === null ? { passed_over: isMissing(page) ? 'missing' : 'hidden' } : {}),
       ...(selection.pageSessions28d.has(page.url)
         ? { sessions_28d: selection.pageSessions28d.get(page.url) }
         : {}),
     })),
     pages_sampled: pages.length,
     pages_read: readable.length,
+    pages_rechecked: selection.recheckCount ?? 0,
     pages_source: sample.source,
     ad_source_connected: adConnected,
     ...(meanDailyRevenueUsd !== null
@@ -2406,13 +2614,15 @@ export async function runHygieneChecks(
   // Home pages whose first GET failed are asked again once, after every site.
   const retryOwed: UnconfirmedHome[] = [];
 
+  result.resolved += await closeCodebaseAlerts(env, at);
+
   for (const entry of entries) {
     // The home page first: robots.txt and the sitemap are read from the host
     // that answered it.
     const home = await fetchHome(fetchImpl, entry.domain);
     const robots = await fetchDoc(fetchImpl, `https://${home.host}/robots.txt`, 'text/plain');
 
-    const roster: PageRoster = { urls: [], source: 'none' };
+    const roster: PageRoster = { urls: [], source: 'none', complete: false };
     // Filled by the directive check and read by the structure check, so the
     // order below is load-bearing.
     const sample: PageSample = { pages: [], source: 'none', egressDown: false };
@@ -2423,6 +2633,8 @@ export async function runHygieneChecks(
       pageSessions28d: new Map(),
       assetTotalSessions28d: 0,
     };
+    let openAlerts: OpenPageAlerts = new Map();
+    const homeReachable = home.response.status !== null;
 
     const checks: [HygieneCheckId, () => Promise<HygieneCheckOutcome | null>][] = [
       ['sitemap', () => checkSitemap(env, entry, home.host, robots, roster, fetchImpl, gate, at, today)],
@@ -2432,6 +2644,13 @@ export async function runHygieneChecks(
         'robots-ai-access',
         async () => {
           selection = await selectPagesToCheck(env, entry, home.host, roster, today);
+          // With the home page out of reach no page is judged, so none is reread.
+          if (homeReachable) {
+            openAlerts = await openPageAlerts(env, entry.asset);
+            const rechecks = await pagesToRecheck(env, entry, home.host, selection.urls, openAlerts, today);
+            selection.urls.push(...rechecks);
+            selection.recheckCount = rechecks.length;
+          }
           return checkRobotsAiAccess(env, entry, robots, roster, selection, sample, fetchImpl, gate, at, today);
         },
       ],
@@ -2443,7 +2662,9 @@ export async function runHygieneChecks(
             entry,
             sample,
             selection,
-            home.response.status !== null,
+            roster,
+            openAlerts,
+            homeReachable,
             laneRegister,
             at,
             today,

@@ -1,7 +1,7 @@
 # 27 — Codebase health
 
 *This doc describes why NoticeOS measures each asset's code, which measures it
-keeps, how the alert rules read them and how a measurement reaches the store.
+keeps and how a measurement reaches the store.
 The operator's guide is [Measure your codebase](guides/measure-your-codebase.md);
 the envelope is in [doc 02](02-signal-contract.md#codebase-report).*
 
@@ -118,8 +118,6 @@ The rule holds at every step:
 
 - The contract accepts a report with any measure missing
   (`packages/contract/src/codebase.ts`).
-- A rule whose input is absent does not run, and so neither raises nor resolves
-  an alert.
 - The Tower reads a stored measure only when it is a number the contract accepts
   for that key (`apps/tower/worker/codebase-history.ts`); anything else is
   unmeasured.
@@ -160,7 +158,7 @@ Their 30-day change counts end at the cutoff.
 
 `POST /api/codebase-history` accepts bounded, asset-authenticated batches. It
 previews unless `apply=true`, skips existing report days, preserves the newest
-report, and never evaluates or resolves alerts. A later normal report can use an
+report, and changes no alert. A later normal report can use an
 imported compatible baseline. Reports sent through the normal endpoint cannot
 carry reconstruction metadata.
 
@@ -171,47 +169,17 @@ tab draws code, visitors and collected daily product reports with one selected
 range and UTC calendar. Growth and Overview use their existing reporting calendar.
 Marker details retain the exact source times, commit and available change counts.
 
-## The comparison and the rules
+## The comparison
 
 A change "in 30 days" compares the latest report with the asset's report
 nearest 30 days earlier, between 28 and 45 days earlier, the older of two at the
 same distance. Outside that span there is no comparison, and the tab shows "No
-report from a month before yet". `pickComparisonReport` makes that choice for
-both the alert rules and the Tower's figures, so an alert and the figure beside
-it compare the same two reports.
+report from a month before yet". `pickComparisonReport` makes that choice.
 
-Five rules run on every accepted report, in the same transaction that stores it
-(`workers/ingest/src/codebase.ts`), with the thresholds in
-`config/constants.json` under `codebase_rules`, store first:
-
-| Rule | Severity, kind | Fires when (default) | Alert |
-|---|---|---|---|
-| `codebase-growth` | warn, anomaly | lines of code grew at least 25% **and** at least 500 lines since the comparison report | "The code grew 31% in 30 days (38,100 → 49,900 lines)." |
-| `codebase-duplication` | warn, opportunity | at least 8% of the code is repeated | "8.4% of the code is repeated." |
-| `codebase-unused` | info, opportunity | unused files plus unused packages reach 10 | "14 files and 3 packages are not used." |
-| `codebase-complexity` | info, opportunity | at least 5 more hard-to-change functions than the comparison report | "7 more functions became hard to change in 30 days." |
-| `codebase-vulnerabilities` | info, opportunity | at least 1 package has a known vulnerability, as the sender's audit counted | "3 packages have a known vulnerability." |
-
-- Growth needs both conditions: on a small repository a few added lines are a
-  large percent, and on a large one a routine month is many lines.
-- Repetition, unused code and vulnerable packages are levels, read from the
-  latest report alone; growth and complexity are changes and need a comparison
-  report, so a newly measured asset raises neither for its first four weeks.
-- Unused shared pieces (`unused_exports`) are on the **Unused code** figure and
-  in its findings, and are not counted by the rule.
-- A vulnerable-packages threshold below 1 reads as 1, so a report with no
-  vulnerable package never raises the alert.
-- Growth is of kind anomaly: it records a change larger than its thresholds.
-  The other four are of kind opportunity: each names work that would lower
-  the cost of later changes or remove a known flaw.
-
-Each rule first resolves its own open alert for the asset, then raises a new one
-if it fires, so an asset holds at most one open alert per rule and the next report
-closes an alert that no longer holds. Each alert stores the numbers it used,
-both reports and the thresholds in `rule_inputs`, so a false alarm can be traced
-and a threshold changed on evidence. The thresholds are measurement rules: an
-operator changes them in the constants document, and nothing changes them
-automatically.
+A codebase report raises no alert. The nightly asset check closes the alerts
+that earlier releases raised from these reports. The rules that raised them and
+their thresholds (`evaluateCodebaseRules`) remain only for the demo's sample
+history.
 
 ## What is not stored
 
@@ -260,11 +228,10 @@ envelope, the route, the store and the tab stay as they are.
 | Part | Path |
 |---|---|
 | Envelope and limits | `packages/contract/src/codebase.ts` |
-| Measures, labels, comparison, rules | `packages/contract/src/codebase-measures.ts` |
+| Measures, labels, comparison | `packages/contract/src/codebase-measures.ts` |
 | Measurement image | `deploy/codebase-report/` |
 | GitHub Action | `.github/actions/codebase-report/` |
 | Local command | `scripts/codebase-report.mjs` (`--measure` passes the three checks to the image) |
-| Route, store write, rules | `workers/ingest/src/routes/codebase-report.ts`, `workers/ingest/src/codebase.ts` |
+| Route, store write | `workers/ingest/src/routes/codebase-report.ts`, `workers/ingest/src/codebase.ts` |
 | Table and current view | `db/postgres/migrations/0016_codebase_reports.sql` (`noticeos.codebase_reports`, `noticeos.current_codebase_reports`) |
 | Tower read and tab | `apps/tower/worker/codebase-history.ts`, `apps/tower/src/routes/asset-detail/CodebaseTab.tsx`, `apps/tower/src/routes/asset-detail/codebase-measures.ts` |
-| Thresholds | `config/constants.json` `codebase_rules` ([README](../config/constants.README.md)) |

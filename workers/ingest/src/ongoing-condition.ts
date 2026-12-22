@@ -79,7 +79,7 @@ export interface ConditionChange {
 const UNCHANGED: ConditionChange = { fired: 0, refreshed: 0, resolved: 0 };
 
 /** Stored inputs may be any JSON value; anything but an object reads as empty. */
-function parseInputs(ruleInputs: string | null): ConditionInputs {
+export function parseInputs(ruleInputs: string | null): ConditionInputs {
   if (ruleInputs === null) return {};
   const inputs: unknown = JSON.parse(ruleInputs);
   return isRecord(inputs) ? inputs : {};

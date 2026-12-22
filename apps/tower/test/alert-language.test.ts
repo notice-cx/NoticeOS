@@ -55,3 +55,15 @@ describe("a late report's age", () => {
     }
   });
 });
+
+describe("a page check on a missing or hidden page", () => {
+  const reason = (expected_by?: string) => translateAlert(facts({ ruleId: "hygiene-page-structure", metric: "/guide",
+    ruleInputs: { url: "https://meadow.example/guide", failures: ["http-404"], failure_labels: ["HTTP 404"], expected_by } }))
+    .evidence.find((row) => row.source === "Why it should work")?.detail;
+
+  it("says why the page should work, when the check recorded a reason", () => {
+    expect(reason("sitemap")).toBe("The site's sitemap lists this page");
+    expect(reason("earlier-check")).toBe("An earlier check found this page without the fault");
+    expect(reason()).toBeUndefined();
+  });
+});

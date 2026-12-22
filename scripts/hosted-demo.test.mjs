@@ -235,7 +235,7 @@ test("the demo's codebase reports and alerts seed into the store, and the simula
     assert.deepEqual(JSON.parse(newest.envelope), seeded.at(-1).envelope);
 
     // The simulator's next eight days, written as the hosted demo writes them:
-    // each weekly codebase report through the ingest's own writer and rules.
+    // each weekly codebase report through the ingest's own writer.
     const activity = createDemoActivity(scenario);
     const scoped = Object.freeze({ where: 'demo-codebase', workspaceId: async () => workspace, read: work => store.read(work), write: work => store.write(work) });
     let sent = 0;
@@ -250,11 +250,12 @@ test("the demo's codebase reports and alerts seed into the store, and the simula
     const [after] = await store.read(tx => tx.query(`SELECT count(*)::int AS reports, max(revision)::int AS revision,
       count(*) FILTER (WHERE envelope->>'asset' <> asset_id)::int AS mismatched FROM noticeos.codebase_reports`));
     assert.deepEqual(after, { reports: seeded.length + sent, revision: 1, mismatched: 0 });
-    const open = await store.read(tx => tx.query("SELECT asset_id, rule_id FROM noticeos.flags WHERE rule_id LIKE 'codebase-%' AND resolved_at IS NULL ORDER BY asset_id, rule_id"));
-    // A new report resolves its rule's earlier alert before raising another, so each site holds at most one per rule.
-    assert.equal(new Set(open.map(row => `${row.asset_id}/${row.rule_id}`)).size, open.length);
-    assert.ok(open.some(row => row.asset_id === 'weeknightpantry.example' && row.rule_id === 'codebase-duplication'));
-    assert.ok(open.some(row => row.asset_id === 'trailnotes.example' && row.rule_id === 'codebase-unused'));
+    const alerts = () => store.read(tx => tx.query(`SELECT count(*)::int AS raised, (count(*) FILTER (WHERE resolved_at IS NULL))::int AS open
+      FROM noticeos.flags WHERE rule_id LIKE 'codebase-%'`));
+    // The writer raises no alert, and the nightly check closes the seeded ones.
+    assert.deepEqual(await alerts(), [{ raised: stored.flags, open: stored.open }]);
+    await helpers.runHygieneChecks({ STORE: scoped }, { assets: [], nowMs: Date.parse(scenario.manifest.cutoff) + 86_400_000 });
+    assert.deepEqual(await alerts(), [{ raised: stored.flags, open: 0 }]);
   } finally {
     await store?.close(); await closeAdmin?.(); owner?.close();
     assert.equal(existsSync(path.join(root, 'pg/data/postmaster.pid')), false);

@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetConfigCache } from '../src/config-store.js';
+import { runHygieneChecks } from '../src/hygiene.js';
 import { ASSET_TOKENS } from './fixtures.js';
-import { call, forgetConfigDocuments, pgCount, pgExecute, pgRows, reset } from './helpers.js';
+import { call, insertFlag, pgCount, pgRows, reset } from './helpers.js';
 
 const MEADOW = 'meadow.example';
 const COMMIT = '0123456789abcdef0123456789abcdef01234567';
@@ -34,27 +34,6 @@ async function send(body: unknown): Promise<{ status: number; body: Record<strin
   const res = await call(codebaseRequest(body, ASSET_TOKENS[MEADOW]));
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
-
-interface StoredFlag extends Record<string, unknown> {
-  flag_id: string;
-  severity: string;
-  kind: string;
-  metric: string | null;
-  rule_inputs: string;
-  resolved_at: string | null;
-  disposition: string | null;
-  pulse_id: string | null;
-}
-
-async function flags(ruleId: string): Promise<StoredFlag[]> {
-  return pgRows<StoredFlag>(
-    `SELECT flag_id::text, severity, kind, metric, rule_inputs::text AS rule_inputs,
-            resolved_at::text, disposition, pulse_id::text
-       FROM noticeos.current_flags WHERE asset_id = $1 AND rule_id = $2 ORDER BY flag_id`,
-    [MEADOW, ruleId],
-  );
-}
-const open = async (ruleId: string) => (await flags(ruleId)).filter((f) => f.resolved_at === null);
 
 describe('POST /api/codebase-report: status codes', () => {
   it('401 with no token, a wrong token, another asset\'s token, or no asset id', async () => {
@@ -109,127 +88,37 @@ describe('POST /api/codebase-report: revisions', () => {
   });
 });
 
-describe('codebase rules', () => {
-  it('growth fires against the report nearest 30 days back, with the numbers it used', async () => {
-    await send(report('2026-09-01', { code_lines: 38100 }));
-    await send(report('2026-10-01', { code_lines: 49900 }));
-    const [flag] = await open('codebase-growth');
-    expect(flag).toMatchObject({ severity: 'warn', kind: 'anomaly', metric: 'code_lines', pulse_id: null });
-    const inputs = JSON.parse(flag!.rule_inputs) as Record<string, unknown>;
-    expect(inputs).toMatchObject({
-      code_lines: 49900,
-      comparison_code_lines: 38100,
-      added_lines: 11800,
-      growth_percent_30d: 25,
-      growth_min_lines: 500,
-      comparison: { reportDate: '2026-09-01', days: 30 },
-      report: { reportDate: '2026-10-01', revision: 1, commit: COMMIT },
+describe('codebase alerts', () => {
+  it('a report raises none, whatever it measures', async () => {
+    await send(report('2026-09-01', { code_lines: 1000, complex_functions: 1 }));
+    const { status } = await send(report('2026-10-01', {
+      code_lines: 90000,
+      duplication_percent: 61.4,
+      unused_files: 98,
+      complex_functions: 60,
+      vulnerable_dependencies: 4,
+    }));
+    expect(status).toBe(201);
+    expect(await pgCount(`SELECT count(*) AS n FROM noticeos.flags`)).toBe(0);
+  });
+
+  it('the next nightly check closes the ones left open, read or snoozed ones too, and no other alert', async () => {
+    const firedAt = '2026-11-02T03:00:00.000Z';
+    const alert = { asset: MEADOW, firedAt, severity: 'warn', kind: 'opportunity' };
+    await insertFlag({ ...alert, ruleId: 'codebase-duplication' });
+    await insertFlag({ ...alert, ruleId: 'codebase-unused', disposition: 'ack', dispositionAt: firedAt });
+    await insertFlag({
+      ...alert, ruleId: 'codebase-growth', disposition: 'snooze', dispositionAt: firedAt, snoozeUntil: '2027-01-01T00:00:00.000Z',
     });
-  });
+    await insertFlag({ ...alert, ruleId: 'asset-declared' });
 
-  it('growth stays quiet with no report 28 to 45 days back, and under its thresholds', async () => {
-    await send(report('2026-09-20', { code_lines: 1000 }));
-    await send(report('2026-10-01', { code_lines: 90000 }));
-    expect(await flags('codebase-growth')).toEqual([]);
-    await send(report('2026-11-01', { code_lines: 95000 }));
-    expect(await flags('codebase-growth')).toEqual([]);
-  });
-
-  it('duplication fires at its threshold and not below it', async () => {
-    await send(report('2026-10-01', { duplication_percent: 7.9 }));
-    expect(await flags('codebase-duplication')).toEqual([]);
-    await send(report('2026-10-02', { duplication_percent: 8.4 }));
-    const [flag] = await open('codebase-duplication');
-    expect(flag).toMatchObject({ severity: 'warn', kind: 'opportunity', metric: 'duplication_percent' });
-    expect(JSON.parse(flag!.rule_inputs)).toMatchObject({ duplication_percent: 8.4 });
-  });
-
-  it('unused fires on files plus packages, and not below the threshold', async () => {
-    await send(report('2026-10-01', { unused_files: 6, unused_dependencies: 3 }));
-    expect(await flags('codebase-unused')).toEqual([]);
-    await send(report('2026-10-02', { unused_files: 14, unused_dependencies: 3 }));
-    const [flag] = await open('codebase-unused');
-    expect(flag).toMatchObject({ severity: 'info', kind: 'opportunity', metric: null });
-    expect(JSON.parse(flag!.rule_inputs)).toMatchObject({ unused_files: 14, unused_dependencies: 3, unused_items: 17 });
-  });
-
-  it('complexity fires when enough functions became hard to change in 30 days', async () => {
-    await send(report('2026-09-01', { complex_functions: 23 }));
-    await send(report('2026-10-01', { complex_functions: 27 }));
-    expect(await flags('codebase-complexity')).toEqual([]);
-    await send(report('2026-10-02', { complex_functions: 30 }));
-    const [flag] = await open('codebase-complexity');
-    expect(flag).toMatchObject({ severity: 'info', kind: 'opportunity', metric: 'complex_functions' });
-    expect(JSON.parse(flag!.rule_inputs)).toMatchObject({ complex_functions: 30, comparison_complex_functions: 23, added_complex_functions: 7, comparison: { days: 31 } });
-  });
-
-  it('vulnerabilities fires on one vulnerable package and resolves when none is left', async () => {
-    await send(report('2026-10-01', { vulnerable_dependencies: 0, build_passed: 1, tests_passed: 1 }));
-    expect(await flags('codebase-vulnerabilities')).toEqual([]);
-    await send(report('2026-10-02', { vulnerable_dependencies: 3, build_passed: 0, tests_passed: 1 }));
-    const [flag] = await open('codebase-vulnerabilities');
-    expect(flag).toMatchObject({ severity: 'info', kind: 'opportunity', metric: 'vulnerable_dependencies' });
-    expect(JSON.parse(flag!.rule_inputs)).toMatchObject({ vulnerable_dependencies: 3, threshold_packages: 1 });
-    // A report the workflow sent no audit with leaves the alert open.
-    await send(report('2026-10-03', { code_lines: 100 }));
-    expect(await open('codebase-vulnerabilities')).toHaveLength(1);
-    await send(report('2026-10-04', { vulnerable_dependencies: 0 }));
-    expect(await open('codebase-vulnerabilities')).toEqual([]);
-  });
-
-  it('resolves the rule\'s open alert before raising the current one, and leaves an acknowledged one alone', async () => {
-    await send(report('2026-10-01', { duplication_percent: 9 }));
-    const [first] = await open('codebase-duplication');
-    await send(report('2026-10-02', { duplication_percent: 9.5 }));
-    const afterSecond = await flags('codebase-duplication');
-    expect(afterSecond).toHaveLength(2);
-    expect(afterSecond.find((f) => f.flag_id === first!.flag_id)!.resolved_at).not.toBeNull();
-    const [second] = await open('codebase-duplication');
-    expect(JSON.parse(second!.rule_inputs)).toMatchObject({ duplication_percent: 9.5 });
-
-    await pgExecute(`UPDATE noticeos.flags SET disposition = 'ack', disposition_at = now() WHERE flag_id = $1::bigint`, [second!.flag_id]);
-    await send(report('2026-10-03', { duplication_percent: 3 }));
-    const acknowledged = (await flags('codebase-duplication')).find((f) => f.flag_id === second!.flag_id)!;
-    expect(acknowledged).toMatchObject({ disposition: 'ack', resolved_at: null });
-    expect((await open('codebase-duplication')).map((f) => f.flag_id)).toEqual([second!.flag_id]);
-  });
-
-  it('a recovered rule resolves its open alert and raises none', async () => {
-    await send(report('2026-10-01', { duplication_percent: 9 }));
-    await send(report('2026-10-02', { duplication_percent: 2 }));
-    expect(await open('codebase-duplication')).toEqual([]);
-    expect(await flags('codebase-duplication')).toHaveLength(1);
-  });
-
-  it('a report that does not measure a rule\'s inputs neither raises nor resolves its alerts', async () => {
-    await send(report('2026-09-01', { code_lines: 100, complex_functions: 0 }));
-    await send(report('2026-10-01', { duplication_percent: 9, unused_files: 30 }));
-    expect(await open('codebase-duplication')).toHaveLength(1);
-    expect(await open('codebase-unused')).toHaveLength(1);
-    await send(report('2026-10-02', {}));
-    expect(await open('codebase-duplication')).toHaveLength(1);
-    expect(await open('codebase-unused')).toHaveLength(1);
-    expect(await flags('codebase-growth')).toEqual([]);
-    expect(await flags('codebase-complexity')).toEqual([]);
-  });
-
-  it('reads its thresholds from the stored constants document first', async () => {
-    await env.STORE.write((tx) =>
-      tx.execute(
-        `INSERT INTO noticeos.config_documents (workspace_id, document_key, body, version, updated_at, updated_by)
-         VALUES ($1::uuid, 'constants', $2::json, 1, now(), 'settings')`,
-        [tx.workspaceId, JSON.stringify({ os_time_zone: 'UTC', flag_defaults: {}, codebase_rules: { duplication_percent: 50 } })],
-      ),
-    );
-    forgetConfigCache();
-    try {
-      await send(report('2026-10-01', { duplication_percent: 9, unused_files: 10 }));
-      expect(await flags('codebase-duplication')).toEqual([]);
-      // A key the stored document lacks reads the compiled copy's.
-      expect(await open('codebase-unused')).toHaveLength(1);
-    } finally {
-      await forgetConfigDocuments(['config/constants.json']);
-      forgetConfigCache();
-    }
+    // No site to read: the check closes them whatever the sites answer.
+    const nowMs = Date.parse('2026-12-23T04:00:00.000Z');
+    const fetchImpl = (async () => new Response('', { status: 404 })) as typeof fetch;
+    expect(await runHygieneChecks(env, { assets: [], fetchImpl, nowMs })).toMatchObject({ fired: 0, resolved: 3 });
+    expect((await pgRows<{ rule_id: string }>(
+      `SELECT rule_id FROM noticeos.current_flags WHERE resolved_at IS NULL`,
+    )).map((row) => row.rule_id)).toEqual(['asset-declared']);
+    expect((await runHygieneChecks(env, { assets: [], fetchImpl, nowMs })).resolved).toBe(0);
   });
 });

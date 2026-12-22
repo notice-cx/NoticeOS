@@ -386,6 +386,9 @@ importers:
       '@noticeos/postgres':
         specifier: workspace:*
         version: link:../../packages/postgres
+      acorn:
+        specifier: 8.19.0
+        version: 8.19.0
       mppx:
         specifier: 0.22.13
         version: 0.22.13(typescript@6.0.3)(viem@2.57.19)
