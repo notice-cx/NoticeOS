@@ -24,7 +24,7 @@ import { isTaskResolution, TASK_RESOLUTION_LABELS } from "@noticeos/contract/tas
 import { INTEGRATION_MONITORS, REALTIME_ATTEMPT_EVIDENCE } from "@noticeos/contract/integration-health";
 import { settledAtSql } from "./flag-scope";
 import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
-import { MANUAL_RUN_DETAIL } from "@noticeos/contract";
+import { MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
 import { jobSubjects, type JobSubject } from "./job-subjects";
 import { jobFailureLines, lastSuccesses, runsOf, sourceFailureLines, sourceKey,
   type FailedRun, type FailingSpan, type FailureLine, type JobSuccess, type Source, type SourceFailure, type SourceSuccess } from "./wall-failures";
@@ -105,13 +105,13 @@ export const FEED_HEALTH_SQL = `SELECT e.event_id AS "eventId", t.provider, t.ca
 
 /** The latest attempt of each source, unless it is a success its own run row
  * already holds: a source failing the same way again records no transition,
- * only this. Realtime traffic states its checks here before they are confirmed,
- * so it is known by its transitions alone. */
+ * only this. Realtime traffic states its checks here before they are confirmed:
+ * its row says when it was last read, never how that went. */
 export const FEED_SOURCE_STATE_SQL = `SELECT t.provider, t.capability, t.asset_id AS asset, t.target_id AS target, t.family,
        s.target_seq::text AS "targetSeq", s.evidence_source AS "evidenceSource", s.outcome, s.failure_kind AS "failureKind", s.finished_at AS at, s.last_success_started_at AS "lastSuccessAt"
   FROM noticeos.integration_capability_state s
   JOIN noticeos.capability_targets t ON t.workspace_id = s.workspace_id AND t.target_seq = s.target_seq
- WHERE s.outcome IN ('success', 'failure') AND s.finished_at >= $1::timestamptz AND t.capability <> 'ga4-realtime'
+ WHERE s.outcome IN ('success', 'failure') AND s.finished_at >= $1::timestamptz
    AND (s.outcome = 'failure' OR s.evidence_source NOT IN ('signal_runs', 'archive_runs', 'mediavine_runs'))
    AND ${unarchivedAssetSql("t.asset_id", "t.workspace_id")}
  ORDER BY s.finished_at DESC LIMIT $2`;
@@ -153,11 +153,11 @@ export const FEED_SIGNAL_LATEST_SQL = `SELECT r.asset_id AS asset, r.integration
 /** Each lane's runs asked since the run-start slack, one seek per lane down
  * the runs' (lane, asked) index; two finished in one instant, the later
  * written first. An unknown price is no spend. */
-export const FEED_DUMPS_SQL = `SELECT d.run_id AS id, d.asset_id AS asset, d.integration, d.report, d.finished_at AS at, d.status,
+export const FEED_DUMPS_SQL = `SELECT d.run_id AS id, d.asset_id AS asset, d.integration, d.report, d.finished_at AS at, d.status, d.provider_truncated AS truncated,
        COALESCE(d.cost_usd, 0)::float8 AS "costUsd"
   FROM (VALUES ('ga4'), ('gsc'), ('bing-webmaster'), ('dataforseo'), ('clarity'), ('posthog')) AS lanes(integration)
  CROSS JOIN LATERAL (
-       SELECT r.run_id, r.asset_id, r.integration, r.report, r.finished_at, r.status, r.cost_usd, r.run_seq
+       SELECT r.run_id, r.asset_id, r.integration, r.report, r.finished_at, r.status, r.provider_truncated, r.cost_usd, r.run_seq
          FROM noticeos.archive_runs r
         WHERE r.integration = lanes.integration AND ${unarchivedAssetSql("r.asset_id", "r.workspace_id")}
           AND r.requested_at >= $1::timestamptz AND r.finished_at >= $2::timestamptz
@@ -552,6 +552,8 @@ interface RunRow {
 interface DumpRow extends RunRow {
   report: string;
   status: "success" | "unchanged" | "error";
+  /** The provider sent less than the whole report. */
+  truncated: boolean;
   costUsd: number;
 }
 interface MediavineRow {
@@ -1008,10 +1010,10 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     .map((row) => ({ key: sourceKey(targetSource(row)), id: `${EVIDENCE_LINE[row.evidenceSource]}:${row.evidenceId}`, atMs: ms(row.at), reason: row.failureKind }));
   const latestReason = new Map(active(sourceStates).filter((row) => row.outcome === "failure")
     .map((row) => [sourceKey(targetSource(row)), row.failureKind]));
-  const failure = (id: string, source: Source, at: string) => {
+  const failure = (id: string, source: Source, at: string, unreported = false) => {
     const key = sourceKey(source);
     const said = transitions.find((row) => row.id === id) ?? transitions.find((row) => row.key === key && row.atMs <= ms(at));
-    failures.push({ id, source, atMs: ms(at), reason: said ? said.reason : latestReason.get(key) ?? null });
+    failures.push({ id, source, atMs: ms(at), reason: said ? said.reason : latestReason.get(key) ?? null, ...(unreported ? { unreported } : {}) });
   };
   for (const row of active(signalFailures)) {
     failure(`signal_runs:${row.id}`, sourceOf(providerOf(row.integration), DAILY_CAPABILITY[row.integration]!, row.asset), row.at);
@@ -1022,11 +1024,13 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     attempts.push({ id: `signal_runs:${row.id}`, asset: row.asset, provider: collector(row.integration), atMs: ms(row.at), ok: true });
   }
   for (const row of active(dumps)) {
-    const ok = row.status !== "error";
+    // A report cut short is kept, and its source is still failing.
+    const cutShort = row.truncated && !depthBoundedReports(row.integration).includes(row.report);
+    const ok = row.status !== "error" && !cutShort;
     const provider = collector(row.integration);
     const source = sourceOf(providerOf(row.integration), ARCHIVE_CAPABILITY[row.integration]!, row.asset, row.report);
     if (ok) successes.push({ source, atMs: ms(row.at) });
-    else failure(`signal_dump_runs:${row.id}`, source, row.at);
+    else failure(`signal_dump_runs:${row.id}`, source, row.at, row.status !== "error");
     attempts.push({ id: `signal_dump_runs:${row.id}`, asset: row.asset, provider: provider === "Google" ? GOOGLE_ARCHIVES : provider, atMs: ms(row.at), ok });
   }
   const latestRevenueAttempts = new Set<string>();
@@ -1073,7 +1077,11 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     const id = table ? `${table}:${row.evidenceId}` : `health:${row.eventId}`;
     if (!recorded.has(id)) failures.push({ id, source, atMs: ms(row.at), reason: row.failureKind });
   }
+  const lastAttempt = new Map<string, number>();
   for (const row of active(sourceStates)) {
+    const attempted = sourceKey(targetSource({ ...row, asset: known(row.asset) }));
+    lastAttempt.set(attempted, Math.max(lastAttempt.get(attempted) ?? -Infinity, ms(row.at)));
+    if (row.capability === "ga4-realtime") continue;
     if (keepsRuns(row.capability)) continue;
     const source = targetSource({ ...row, asset: known(row.asset) });
     if (row.outcome === "success") {
@@ -1087,12 +1095,13 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       failures.push({ id: `source:${row.targetSeq}`, source, atMs: ms(row.at), reason: row.failureKind });
     }
   }
-  // No recovery recorded since: failing until a later success, or still.
+  // No recovery recorded since: failing until a later success, or as far as
+  // its last attempt. A source that is no longer read explains no later run.
   const lastSuccess = lastSuccesses(successes);
   for (const [key, fromMs] of failingSince) {
     const source = failures.find((held) => sourceKey(held.source) === key)!.source;
     const success = lastSuccess.get(key) ?? -Infinity;
-    if (!keepsRuns(source.capability)) spans.push({ source, fromMs, fromFailure: true, toMs: success > fromMs ? success : Infinity, toSuccess: success > fromMs });
+    if (!keepsRuns(source.capability)) spans.push({ source, fromMs, fromFailure: true, toMs: success > fromMs ? success : Math.max(fromMs, lastAttempt.get(key) ?? fromMs), toSuccess: success > fromMs });
   }
 
   const recent = failures.filter((row) => inWindow(row.atMs));

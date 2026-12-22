@@ -45,6 +45,8 @@ export interface SourceFailure {
   atMs: number;
   /** The recorded failure kind; one this build has no words for reads "failed". */
   reason: string | null;
+  /** The run that met it did not count it: a report kept though cut short. */
+  unreported?: boolean;
 }
 
 /** A stretch in which every attempt of a source failed, for a source that
@@ -211,8 +213,11 @@ function explained(run: FailedRun, id: string | undefined, subject: JobSubject |
   const found = new Set<string>();
   // Stripe reports sites; each has two sources.
   const unit = (source: Source) => (id === "stripe" ? String(source.asset) : sourceKey(source));
-  for (const { source, atMs } of failures) {
-    if (covers(source) && atMs >= run.startedMs - CLOCK_SLACK_MS && atMs <= run.atMs + CLOCK_SLACK_MS) found.add(unit(source));
+  for (const { id: attempt, source, atMs, unreported } of failures) {
+    if (!unreported && covers(source) && atMs >= run.startedMs - CLOCK_SLACK_MS && atMs <= run.atMs + CLOCK_SLACK_MS) {
+      // One archive run can fail several days of the same report.
+      found.add(source.archive ? attempt : unit(source));
+    }
   }
   for (const { source, fromMs, fromFailure, toMs, toSuccess } of spans) {
     const begun = fromFailure ? run.atMs >= fromMs - CLOCK_SLACK_MS : run.startedMs > fromMs;

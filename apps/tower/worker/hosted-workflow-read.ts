@@ -135,15 +135,19 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
     [tx.workspaceId, lanes, ...bounds, selected ?? null]);
     // A job here runs once per site, so its newest run speaks for one site only.
     // Each site's (and each archive report's) own newest run that did
-    // something, for the ones the job's last two scheduled rounds still cover.
+    // something, for the ones the job still covers: those in its last two
+    // scheduled rounds or run by hand since, or all before its first round.
     const failing = await tx.query(`WITH runs AS (
       SELECT a.lane AS job,a.occurrence,a.attempt,a.state,a.started_at,a.finished_at,
         coalesce(substring(a.occurrence FROM '[0-9a-f]{64}$'),'') AS subject,
         CASE WHEN a.occurrence LIKE 'manual/%' THEN NULL ELSE split_part(a.occurrence,'/',1) END AS round
       FROM noticeos.hosted_job_attempts a
       WHERE a.workspace_id=$1::uuid AND a.lane=ANY($2::text[]) AND a.started_at>=$3::timestamptz AND a.started_at<=$4::timestamptz),
-      rounds AS (SELECT job,subject,dense_rank() OVER(PARTITION BY job ORDER BY round DESC) AS age FROM runs WHERE round IS NOT NULL),
-      covered AS (SELECT DISTINCT job,subject FROM rounds WHERE age<=2),
+      rounds AS (SELECT job,subject,started_at,dense_rank() OVER(PARTITION BY job ORDER BY round DESC) AS age FROM runs WHERE round IS NOT NULL),
+      since AS (SELECT job,min(started_at) AS at FROM rounds WHERE age<=2 GROUP BY job),
+      covered AS (SELECT job,subject FROM rounds WHERE age<=2
+        UNION SELECT r.job,r.subject FROM runs r LEFT JOIN since s USING(job)
+          WHERE r.round IS NULL AND (s.at IS NULL OR r.started_at>=s.at)),
       shared AS (SELECT job FROM covered GROUP BY job HAVING count(*)>1),
       newest AS (SELECT DISTINCT ON (r.job,r.subject) r.* FROM runs r
         JOIN noticeos.hosted_job_occurrences j ON j.workspace_id=$1::uuid AND j.lane=r.job AND j.occurrence=r.occurrence
@@ -179,7 +183,7 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
         .map(row => trace({ ...row, lane: row.job! }, fresh, sites));
       const failed = own.filter(run => run.state === 'failed');
       const worst = failed[0] ?? own[0];
-      if (worst && workflow.latest?.state !== 'failed') workflow.latest = worst;
+      if (worst && workflow.latest?.state !== 'failed' && worst.id !== workflow.latest?.id) workflow.unresolved = worst;
       const named = [...new Set([...failed, ...(workflow.latest?.state === 'failed' ? [workflow.latest] : [])].flatMap(run => run.site ?? []))].sort((a, b) => a.localeCompare(b));
       if (named.length) workflow.failingSites = named;
     }

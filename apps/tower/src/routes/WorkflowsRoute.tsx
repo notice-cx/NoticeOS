@@ -4,7 +4,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BackupExecutionDetails, BackupRunDetails } from './workflows/BackupRunDetails';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Clock, GitBranch, Pencil, Search } from 'lucide-react';
-import { WORKFLOW_DEFINITIONS, WORKFLOW_STATE_LABEL, failingSiteNames, installedWorkflows, workflowBasePath, type WorkflowSurface, workflowState, workflowRunAge, type WorkflowsPayload, type WorkflowDefinition, type WorkflowState, type WorkflowRun } from '@shared/workflows';
+import { WORKFLOW_DEFINITIONS, WORKFLOW_STATE_LABEL, decidingRun, failingSiteNames, installedWorkflows, workflowBasePath, type WorkflowSurface, workflowState, workflowRunAge, type WorkflowsPayload, type WorkflowDefinition, type WorkflowState, type WorkflowRun } from '@shared/workflows';
 import { WORKFLOW_GROUPS, workflowGroupLabel, formatNextRun, utcRunReference, localTimezone, scheduleTimezone, scheduleFor, scheduleLabel, isCollectionJob, scheduleHref, type ScheduleOverrides } from '@shared/scheduled-jobs';
 import { FilterBar } from '@/components/surface/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
@@ -192,7 +192,7 @@ function WorkflowIndex({ schedule, surface, analysisAvailable }: { schedule: boo
                 </div>}
                 <div className="divide-y divide-border">{items.map(({ summary, workflow, state }) => <div key={workflow.id} className={cn('grid items-center gap-x-5 gap-y-3 px-4 py-4 transition-colors hover:bg-muted/20 lg:py-5', schedule ? 'lg:grid-cols-[minmax(14rem,1.4fr)_minmax(16rem,2fr)_11rem]' : 'lg:grid-cols-[minmax(14rem,1.6fr)_6rem_minmax(10rem,1fr)_11rem]')}>
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Link to={`${base}/${workflow.id}`} className="inline-flex min-h-7 items-center gap-2 text-sm font-semibold max-sm:min-h-11 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"><GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />{workflow.label}</Link>{workflow.source && <Badge variant="outline" className="font-normal">{workflow.source}</Badge>}</div>
-                {!schedule && <div className="min-w-0 space-y-1"><WorkflowStateLabel state={state} />{state === summary.latest?.state && failingSiteNames(summary) && <p className="text-xs text-muted-foreground wrap-anywhere">{failingSiteNames(summary)}</p>}</div>}
+                {!schedule && <div className="min-w-0 space-y-1"><WorkflowStateLabel state={state} />{state === decidingRun(summary)?.state && failingSiteNames(summary) && <p className="text-xs text-muted-foreground wrap-anywhere">{failingSiteNames(summary)}</p>}</div>}
                 {schedule && workflow.triggerKind === 'event' ? <div className="text-sm text-muted-foreground">Event-triggered delivery</div> : schedule ? <WorkflowScheduleTimeline timezone={data.runtime?.jobs.find((j) => j.id === workflow.id)?.timezone} cron={data.runtime?.jobs.find((j) => j.id === workflow.id)?.cron ?? workflow.cron} enabled={Boolean(data.runtimeFresh && data.runtime?.jobs.find((j) => j.id === workflow.id)?.enabled)} now={now} name={workflow.label} /> : <div className="min-w-0"><WorkflowActivity history={summary.history} name={workflow.label} /><p className="text-xs text-muted-foreground tabular-nums">{summary.latest ? <Link to={`${base}/${workflow.id}?run=${encodeURIComponent(summary.latest.id)}`} title={utcRunReference(summary.latest.startedAt)} className="underline-offset-4 hover:underline"><time dateTime={summary.latest.startedAt}>{workflowRunAge(summary.latest.startedAt, now)}</time></Link> : 'No recorded runs'}</p></div>}
                 <NextRun now={now} workflow={workflow} data={data} />
               </div>)}</div></section>)}
@@ -229,7 +229,7 @@ function WorkflowDetail({ id, surface }: { id: string; surface: WorkflowSurface 
   const { credentials } = useConnections();
   const data = query.data ? { ...query.data, runtimeFresh: query.data.runtimeFresh && !query.isError && now - Date.parse(query.data.generatedAt) < 45_000 } : undefined;
   const summary = data?.workflows.find((w) => w.id === id);
-  const defaultRun = summary?.active ?? summary?.latest;
+  const defaultRun = summary && (summary.active ?? decidingRun(summary));
   useEffect(() => {
     if (!runId && defaultRun) { const next = new URLSearchParams(search); next.set('run', defaultRun.id); setSearch(next, { replace: true }); }
   }, [runId, defaultRun?.id, search, setSearch]);

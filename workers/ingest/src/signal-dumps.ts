@@ -6,7 +6,7 @@ import { beginCollection, persistCollectionAttempt, collectionMonitoring, type C
 // manifests (`noticeos.archive_runs` naming `noticeos.archive_objects`).
 // Credentials and access tokens never enter either store.
 
-import { storedProviderCost, type Ga4PropertyQuota } from '@noticeos/contract';
+import { depthBoundedReports, storedProviderCost, type Ga4PropertyQuota } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { signalObjectScope } from './signal-objects.js';
 import {
@@ -54,7 +54,7 @@ import {
   openEgressLaneRecord,
   watchTransport,
 } from './egress.js';
-import { depthBoundedReports, healthFailure } from './integration-health-store.js';
+import { healthFailure } from './integration-health-store.js';
 import ga4CustomDimensionsJson from '../../../config/ga4-custom-dimensions.json';
 import valueEventsJson from '../../../config/value-events.json';
 import { arrayField, asRecord, sha256Hex, stringField, wholeUtcDaysBetween } from './shared.js';

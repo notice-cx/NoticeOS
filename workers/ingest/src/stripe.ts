@@ -620,7 +620,7 @@ async function runStripeProducts(
 
   return {
     outcome: failure ? 'failed' : 'ran',
-    detail: failure ? `${outcomes.length} Stripe collections failed. ${failure.message}` : (unattributedTransactions > 0
+    detail: failure ? (outcomes.length ? `${outcomes.length} Stripe collections failed. ${failure.message}` : failure.message) : (unattributedTransactions > 0
       ? `Stripe revenue collected. ${unattributedTransactions} transactions could not be assigned.`
       : 'Stripe revenue collected.'),
     connected: true,

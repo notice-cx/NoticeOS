@@ -483,6 +483,21 @@ describe('Stripe product mappings', () => {
     expect(legacy).toEqual([{ days: 1 }]);
   });
 
+  it('counts the sites a failed collection was for, and none when only refunds were due', async () => {
+    await connect();
+    const sales = productStripe([productSale('tip', 500)]);
+    expect((await runStripeRevenue(env, { fetchImpl: sales.fetchImpl, nowMs: NOW, laneRegister: productRegister() })).outcome).toBe('ran');
+    const collect = (products: Record<string, string>) => runStripeRevenue(env, {
+      fetchImpl: productStripe([], { account: 'acct_other' }).fetchImpl, nowMs: NOW + DAY_MS, laneRegister: productRegister(products),
+    });
+    const mapped = await collect({ prod_tip: ASSET, prod_support: OTHER });
+    expect(mapped.outcome).toBe('failed');
+    expect(mapped.detail).toMatch(/^2 Stripe collections failed\. /);
+    const refundsOnly = await collect({});
+    expect(refundsOnly).toMatchObject({ outcome: 'failed', outcomes: [] });
+    expect(refundsOnly.detail).toBe(mapped.detail.replace('2 Stripe collections failed. ', ''));
+  });
+
   it('collects an 11 p.m. local payment and refund by the next morning and resumes the same accounting day', async () => {
     await connect();
     const sale = { ...productSale('tip', 2_530, '2026-11-02'), created: at('2026-11-02T07:00:00Z') };

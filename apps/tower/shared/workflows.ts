@@ -43,6 +43,11 @@ export interface WorkflowsPayload extends ScheduledJobsPayload {
   backup?: { runId: string; evidence: BackupRunEvidence; source: 'execution' | 'report' } | null;
 }
 
+/** The run a job's state is about: a site's unresolved failure before a newer
+ * run of another site. */
+export const decidingRun = (summary: Pick<WorkflowSummary, 'latest' | 'unresolved'>): WorkflowRun | null =>
+  summary.unresolved ?? summary.latest;
+
 export type WorkflowState = WorkflowRun['state'] | 'paused' | 'unknown' | 'never';
 export function workflowState(summary: WorkflowSummary, data: Pick<WorkflowsPayload, 'historyAvailable' | 'observationsFresh' | 'runtimeFresh' | 'runtime'>): WorkflowState {
   if (!data.historyAvailable || !data.observationsFresh || !data.runtimeFresh) return 'unknown';
@@ -50,14 +55,15 @@ export function workflowState(summary: WorkflowSummary, data: Pick<WorkflowsPayl
   const activeSchedule = data.runtime?.jobs.find((j) => j.id === summary.id);
   if (!activeSchedule) return 'unknown';
   if (!activeSchedule.enabled) return 'paused';
-  return summary.latest?.state ?? 'never';
+  return decidingRun(summary)?.state ?? 'never';
 }
 /** The sites a job's state is about: those it is failing for, "Alpha, Beta and
  * 2 more", or the one whose run was cut off. Null where its runs name none, or
  * the job is well. */
-export function failingSiteNames(summary: Pick<WorkflowSummary, 'failingSites' | 'latest'>): string | null {
+export function failingSiteNames(summary: Pick<WorkflowSummary, 'failingSites' | 'latest' | 'unresolved'>): string | null {
   if (summary.failingSites?.length) return nameList(summary.failingSites);
-  return summary.latest?.state === 'unknown' ? summary.latest.site ?? null : null;
+  const run = decidingRun(summary);
+  return run?.state === 'unknown' ? run.site ?? null : null;
 }
 export const WORKFLOW_STATE_LABEL: Record<WorkflowState, string> = {
   succeeded: 'Succeeded', failed: 'Failed', running: 'Running', skipped: 'Skipped',

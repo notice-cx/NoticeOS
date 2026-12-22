@@ -178,6 +178,47 @@ describe.skipIf(postgresUnavailable() !== null)("failures on the Wall", () => {
     expect(await lines()).toEqual(["Recovered · Alpha · Bing report archive: 6 reports failed, now working"]);
   });
 
+  it("states a run whose one report failed for two days by its source alone", async () => {
+    await writeArchiveRuns(pg.call, [
+      archive("d-1", ALPHA, "ga4", "events", at("12:15:01"), false),
+      { ...archive("d-2", ALPHA, "ga4", "events", at("12:15:02"), false), report_date: "2026-09-20" },
+    ]);
+    await siteRun("signal-dumps", ALPHA, at("12:15"), "exhausted", "2 collections failed.", { provider: "ga4", report: "events" });
+    expect(await lines()).toEqual([expect.stringMatching(/^Source failed · Alpha · .*: 1 report failed$/)]);
+  });
+
+  it("does not take a report that arrived cut short as a recovery, nor as a failure its run counted", async () => {
+    await writeArchiveRuns(pg.call, [
+      archive("i-1", ALPHA, "ga4", "events", at("12:15:01"), false),
+      { ...archive("i-2", ALPHA, "ga4", "events", at("13:15:01"), true), provider_truncated: true },
+    ]);
+    expect(await lines()).toEqual([expect.stringMatching(/^Source failed · Alpha · .*: 1 report failed$/)]);
+    await siteRun("signal-dumps", ALPHA, at("13:15"), "exhausted", "1 collection failed.", { provider: "ga4", report: "events" });
+    expect((await lines()).filter((line) => line.startsWith("Job failed"))).toHaveLength(1);
+
+    await writeArchiveRuns(pg.call, [archive("i-3", ALPHA, "ga4", "events", at("14:15:01"), true)]);
+    expect((await lines()).filter((line) => line.startsWith("Source failed"))).toEqual([]);
+  });
+
+  it("takes a report that always stops at its own depth as a recovery", async () => {
+    await writeArchiveRuns(pg.call, [
+      archive("p-1", ALPHA, "posthog", "exceptions", at("12:15:01"), false),
+      { ...archive("p-2", ALPHA, "posthog", "exceptions", at("13:15:01"), true), provider_truncated: true },
+    ]);
+    expect(await lines()).toEqual([expect.stringMatching(/^Recovered · Alpha · .*, now working$/)]);
+  });
+
+  it("keeps a job whose failure only a source it no longer reads could explain", async () => {
+    for (const [provider, capability, job] of [["adsense", "adsense-revenue", "adsense"], ["google", "ga4-realtime", "ga4-realtime"]] as const) {
+      const seq = await event(`old-${job}`, provider, capability, ALPHA, at("16:00:05"), "failed", "access");
+      await state(seq, at("17:00:05"), "access", null);
+      await homeRun(job, at("17:00"), "failed", "1 collection failed.");
+      const before = (await lines()).filter((line) => line.startsWith("Job failed")).length;
+      await homeRun(job, at("18:00"), "failed", "1 collection failed.");
+      expect((await lines()).filter((line) => line.startsWith("Job failed")).length, job).toBe(before + 1);
+    }
+  });
+
   it("names every site when one source fails for several together", async () => {
     for (const [asset, id] of [[ALPHA, "a"], [BETA, "b"]] as const) {
       await signal(id, asset, at("18:00"), false);

@@ -47,8 +47,9 @@ describe.skipIf(postgresUnavailable() !== null)("a job that runs once per site",
   }
   async function shown(job = "counters") {
     const response = await handleHostedWorkflowRead(new Request("https://fixture.example.com/api/workflows"), pg.call, NOW);
-    const { latest, failingSites } = (await response!.json() as WorkflowsPayload).workflows.find((workflow) => workflow.id === job)!;
-    return [latest?.state, latest?.site, failingSites];
+    const { latest, unresolved, failingSites } = (await response!.json() as WorkflowsPayload).workflows.find((workflow) => workflow.id === job)!;
+    const decides = unresolved ?? latest;
+    return [decides?.state, decides?.site, failingSites];
   }
 
   it("is failed while its first site is, though the second then succeeded, until that site's own next success", async () => {
@@ -61,6 +62,30 @@ describe.skipIf(postgresUnavailable() !== null)("a job that runs once per site",
 
     await run(ALPHA, "19:00", 5, "succeeded");
     expect(await shown()).toEqual(["succeeded", "Alpha", undefined]);
+  });
+
+  it("still says which run is the newest while an older failure decides the state", async () => {
+    await run(ALPHA, "18:00", 0, "exhausted");
+    await run(BETA, "18:00", 5, "succeeded");
+    const response = await handleHostedWorkflowRead(new Request("https://fixture.example.com/api/workflows"), pg.call, NOW);
+    const summary = (await response!.json() as WorkflowsPayload).workflows.find((workflow) => workflow.id === "counters")!;
+    expect([summary.latest?.site, summary.latest?.state]).toEqual(["Beta", "succeeded"]);
+    expect([summary.unresolved?.site, summary.unresolved?.state]).toEqual(["Alpha", "failed"]);
+  });
+
+  it("counts a site that was only run by hand, before the first scheduled round and after one", async () => {
+    await run(ALPHA, "15:00", 0, "exhausted", { manual: true });
+    await run(BETA, "15:00", 5, "succeeded", { manual: true });
+    expect(await shown()).toEqual(["failed", "Alpha", ["Alpha"]]);
+
+    // Two rounds without it: the job no longer covers that site.
+    await run(BETA, "16:00", 0, "succeeded");
+    await run(BETA, "17:00", 0, "succeeded");
+    expect((await shown())[0]).toBe("succeeded");
+
+    await run(ALPHA, "17:30", 0, "exhausted", { manual: true });
+    await run(BETA, "17:30", 5, "succeeded", { manual: true });
+    expect(await shown()).toEqual(["failed", "Alpha", ["Alpha"]]);
   });
 
   it("names every site that is failing, and is not cleared by a run that did nothing", async () => {

@@ -1,5 +1,5 @@
 import { adSenseAssignments, readStripeProductMapping, stripeProductTargets } from '@noticeos/contract/configuration';
-import { webhookRouting } from '@noticeos/contract';
+import { depthBoundedReports, webhookRouting } from '@noticeos/contract';
 import { STRIPE_SUBSCRIPTION_MAX_AGE_HOURS } from '@noticeos/contract/reporting';
 import {
   INTEGRATION_MONITORS, INTEGRATION_MONITORING_GAPS, INTEGRATION_CADENCE_HOURS, REPORT_STALE_MULTIPLIER, REALTIME_ATTEMPT_EVIDENCE,
@@ -15,7 +15,7 @@ import { resolveCredential } from './credentials.js';
 import { resolveGoogleCredential } from './google-oauth.js';
 import { googleTargets, googleCredentialResolver } from './google-signals.js';
 import { healthConnection, healthScope, type HealthConnection } from './integration-health-context.js';
-import { HEALTH_STATE_SELECT, depthBoundedReports, healthFailure, healthId, observationFromRow, storedHealthRow, type StoredHealthRow } from './integration-health-store.js';
+import { HEALTH_STATE_SELECT, healthFailure, healthId, observationFromRow, storedHealthRow, type StoredHealthRow } from './integration-health-store.js';
 import { parseFeedTargets } from './calendar.js';
 import { integrationArchivePlan, BING_ARCHIVE_FAMILIES, type Ga4CustomDimensionConfig } from './signal-dumps.js';
 import { loadBingPortfolioCandidates, bingSiteMapping } from './bing-client.js';
