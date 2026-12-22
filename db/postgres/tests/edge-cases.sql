@@ -1701,5 +1701,142 @@ BEGIN
 END $$;
 SET LOCAL ROLE noticeos_app;
 
+-- ─── Job history: successful runs leave after 30 days as a day line ────────
+-- Runs written as the runner writes them, dated back. Day D is 40 days ago.
+CREATE TEMPORARY TABLE job_history_case (occurrence text, state text, attempts text[], steps jsonb, at timestamptz) ON COMMIT DROP;
+INSERT INTO job_history_case
+SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') || '/' || subject, state, attempts, steps, at
+  FROM (SELECT (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - interval '40 days' AS d) base,
+  LATERAL (VALUES
+    -- day D: two successes, one of them skipped; both leave
+    (d + interval '1 hour', 'workspace', 'succeeded', ARRAY['succeeded'], '{"count":{"state":"succeeded","summary":"Counted."}}'::jsonb),
+    (d + interval '2 hours', 'workspace', 'succeeded', ARRAY['succeeded'], '{"count":{"state":"skipped","summary":"Unchanged."}}'),
+    -- day D: a run that failed, and one that succeeded only on its second attempt; both stay
+    (d + interval '3 hours', 'workspace', 'exhausted', ARRAY['exhausted'], '{"count":{"state":"failed","summary":"Failed."}}'),
+    (d + interval '4 hours', 'workspace', 'succeeded', ARRAY['retryable', 'succeeded'], '{"count":{"state":"succeeded","summary":"Counted."}}'),
+    -- day D + 1: a success that maintenance removes below
+    (d + interval '25 hours', 'workspace', 'succeeded', ARRAY['succeeded'], '{"count":{"state":"succeeded","summary":"Counted."}}'),
+    -- two days ago: inside the window, and the job's newest success
+    (now() - interval '2 days', 'workspace', 'succeeded', ARRAY['succeeded'], '{"count":{"state":"succeeded","summary":"Counted."}}')
+  ) AS r(at, subject, state, attempts, steps);
+GRANT SELECT ON job_history_case TO noticeos_maint;
+INSERT INTO noticeos.hosted_job_occurrences (workspace_id, lane, occurrence, service_id, definition_hash, input_hash,
+  state, attempt, lease_id, lease_expires_at, steps, created_at, updated_at)
+SELECT noticeos.current_workspace_id(), 'counters', occurrence, noticeos.current_workspace_id(), repeat('a', 64), repeat('b', 64),
+  state, cardinality(attempts), gen_random_uuid(), at + interval '1 minute', steps, at, at + interval '1 minute'
+  FROM job_history_case;
+INSERT INTO noticeos.hosted_job_attempts (workspace_id, lane, occurrence, attempt, lease_id, state, started_at, finished_at)
+SELECT noticeos.current_workspace_id(), 'counters', c.occurrence, a.n, gen_random_uuid(), a.state, c.at, c.at + interval '30 seconds'
+  FROM job_history_case c, unnest(c.attempts) WITH ORDINALITY AS a(state, n);
+-- The only success of another job, also from day D, and a run whose name
+-- gives no time: neither leaves.
+INSERT INTO noticeos.hosted_job_occurrences (workspace_id, lane, occurrence, service_id, definition_hash, input_hash,
+  state, attempt, lease_id, lease_expires_at, steps, created_at, updated_at)
+SELECT noticeos.current_workspace_id(), lane, occurrence, noticeos.current_workspace_id(), repeat('a', 64), repeat('b', 64),
+  'succeeded', 0, gen_random_uuid(), at, '{}', at, at
+  FROM (SELECT min(at) AS at FROM job_history_case) c,
+  LATERAL (VALUES ('backup', to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') || '/workspace'),
+                  ('counters', 'manual/00000000-0000-4000-8000-000000000001')) AS r(lane, occurrence);
+DO $$
+DECLARE n bigint; day_line record; day_d date;
+BEGIN
+  SELECT (min(at) AT TIME ZONE 'UTC')::date INTO day_d FROM job_history_case;
+  -- REFUSED: a run inside the window, a failed run, a run with a failed
+  -- attempt, a job's only success and a run named with no time.
+  BEGIN
+    DELETE FROM noticeos.hosted_job_attempts WHERE lane = 'counters' AND occurrence = (SELECT max(occurrence) FROM job_history_case);
+    RAISE EXCEPTION 'a run inside the window lost its attempt' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM noticeos.hosted_job_attempts a USING job_history_case c
+     WHERE a.lane = 'counters' AND a.occurrence = c.occurrence AND (c.state <> 'succeeded' OR cardinality(c.attempts) > 1);
+    RAISE EXCEPTION 'a run that did not simply succeed lost an attempt' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM noticeos.hosted_job_occurrences WHERE lane = 'backup' OR occurrence LIKE 'manual/%';
+    RAISE EXCEPTION 'a job''s only success, or a run named with no time, left' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM noticeos.hosted_job_occurrences o USING job_history_case c
+     WHERE o.lane = 'counters' AND o.occurrence = c.occurrence AND c.at = (SELECT min(at) FROM job_history_case);
+    RAISE EXCEPTION 'a run left before its attempts' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+  -- REFUSED: writing a day line directly.
+  BEGIN
+    INSERT INTO noticeos.hosted_job_days (workspace_id, lane, day, runs, skipped, first_started_at, last_finished_at, last_outcome, due_through)
+    VALUES (noticeos.current_workspace_id(), 'counters', current_date, 1, 0, now(), now(), 'ran', '2999-01-01T00:00:00.000Z');
+    RAISE EXCEPTION 'the application wrote a day line' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- ACCEPTED: day D's two plain successes leave, attempts first, as one line.
+  DELETE FROM noticeos.hosted_job_attempts a USING job_history_case c
+   WHERE a.lane = 'counters' AND a.occurrence = c.occurrence AND (c.at AT TIME ZONE 'UTC')::date = day_d
+     AND c.state = 'succeeded' AND cardinality(c.attempts) = 1;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 2, format('two old successes give up their attempts, not %s', n);
+  DELETE FROM noticeos.hosted_job_occurrences o USING job_history_case c
+   WHERE o.lane = 'counters' AND o.occurrence = c.occurrence AND (c.at AT TIME ZONE 'UTC')::date = day_d
+     AND c.state = 'succeeded' AND cardinality(c.attempts) = 1;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 2, format('two old successes leave, not %s', n);
+  SELECT * INTO day_line FROM noticeos.hosted_job_days WHERE lane = 'counters' AND day = day_d;
+  ASSERT day_line.runs = 2 AND day_line.skipped = 1 AND day_line.last_outcome = 'skipped'
+     AND day_line.due_through = (SELECT split_part(occurrence, '/', 1) FROM job_history_case
+                                  WHERE steps -> 'count' ->> 'state' = 'skipped'),
+    format('day D is one line: two runs, one skipped, the later last; got %s', row_to_json(day_line));
+  SELECT count(*) INTO n FROM noticeos.hosted_job_occurrences WHERE lane = 'counters';
+  ASSERT n = 5, format('the failed, retried, recent, untimed and next day''s runs stay, %s rows', n);
+
+  -- REFUSED: asking again for a run that left. ACCEPTED: a new run.
+  BEGIN
+    INSERT INTO noticeos.hosted_job_occurrences (workspace_id, lane, occurrence, service_id, definition_hash, input_hash,
+      state, attempt, lease_id, lease_expires_at)
+    SELECT noticeos.current_workspace_id(), 'counters', min(occurrence), noticeos.current_workspace_id(), repeat('a', 64), repeat('b', 64),
+      'retryable', 0, gen_random_uuid(), now() FROM job_history_case;
+    RAISE EXCEPTION 'a summarized run was created again' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  INSERT INTO noticeos.hosted_job_occurrences (workspace_id, lane, occurrence, service_id, definition_hash, input_hash,
+    state, attempt, lease_id, lease_expires_at)
+  VALUES (noticeos.current_workspace_id(), 'counters', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') || '/workspace',
+    noticeos.current_workspace_id(), repeat('a', 64), repeat('b', 64), 'retryable', 0, gen_random_uuid(), now());
+END $$;
+
+SET LOCAL ROLE noticeos_maint;
+DO $$
+DECLARE n bigint; next_day text;
+BEGIN
+  SELECT occurrence INTO next_day FROM job_history_case WHERE at = (SELECT min(at) FROM job_history_case) + interval '24 hours';
+  -- REFUSED: maintenance removing a run inside the window.
+  BEGIN
+    DELETE FROM noticeos.hosted_job_attempts WHERE lane = 'counters' AND occurrence = (SELECT max(occurrence) FROM job_history_case);
+    RAISE EXCEPTION 'noticeos_maint removed a recent attempt' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  -- REFUSED: removing an old success while naming another workspace.
+  PERFORM set_config('noticeos.workspace_id', '0000000b-0000-4000-8000-00000000000b', true);
+  BEGIN
+    DELETE FROM noticeos.hosted_job_attempts WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
+    DELETE FROM noticeos.hosted_job_occurrences WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
+    RAISE EXCEPTION 'noticeos_maint removed a run of a workspace it did not name' USING ERRCODE = 'ZT001';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  -- ACCEPTED: the same removal naming its workspace leaves its day line there.
+  PERFORM set_config('noticeos.workspace_id', '0000000a-0000-4000-8000-00000000000a', true);
+  DELETE FROM noticeos.hosted_job_attempts WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
+  DELETE FROM noticeos.hosted_job_occurrences WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND occurrence = next_day;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  ASSERT n = 1, 'maintenance removes an old success of the workspace it names';
+  SELECT runs INTO n FROM noticeos.hosted_job_days
+   WHERE workspace_id = '0000000a-0000-4000-8000-00000000000a' AND lane = 'counters' AND due_through = split_part(next_day, '/', 1);
+  ASSERT n = 1, 'its day line counts it';
+END $$;
+SET LOCAL ROLE noticeos_app;
+
 ROLLBACK;
 RESET ROLE;

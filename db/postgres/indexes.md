@@ -82,6 +82,7 @@ query chooses that index or that its write cost has been measured.
 | `alert_daily_counts_day` | Daily workspace alert counts (`workers/ingest/src/alert-daily.ts`). |
 | `platform_enrollment_active_workspace_idx` | Enforces one non-revoked platform enrollment per workspace (migration `0004_email_code.sql`). |
 | `hosted_job_recent_attempts` | Recent workspace journal attempts (`apps/tower/worker/hosted-workflow-read.ts`). |
+| `hosted_job_succeeded_runs` | A job's oldest successful runs for the clean-up, and its newest success, which stays (`scripts/hosted-job-runner.mts`, migration `0044_hosted_job_history_trim.sql`). |
 | `person_preferences_newest` | A person's newest saved view (`apps/tower/worker/person-preference-route.ts`). |
 
 ## Plan evidence

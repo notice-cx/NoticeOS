@@ -488,6 +488,26 @@ which rows leave for the analytical store, and when, is its `retention`.
 - **Keys:** primary (workspace_id, lane, occurrence, attempt)
 - **Links:** (workspace_id, lane, occurrence) → `hosted_job_occurrences`
 - **Row checks:** `((state = 'running') = (finished_at IS NULL))`; `((finished_at IS NULL) OR (finished_at >= started_at))`
+- **Triggers:** `hosted_job_attempt_leaves_with_its_run` (before delete)
+
+## `hosted_job_days`
+
+| Column | Type | Required | Checks |
+|---|---|---|---|
+| `workspace_id` | uuid | yes |  |
+| `lane` | text | yes | `(lane ~ '^[a-z][a-z0-9._-]{0,63}$')` |
+| `day` | date | yes |  |
+| `runs` | integer | yes | `(runs >= 1)` |
+| `skipped` | integer | yes |  |
+| `first_started_at` | timestamp with time zone | yes |  |
+| `last_finished_at` | timestamp with time zone | yes |  |
+| `last_outcome` | text | yes | `(last_outcome IN ('ran', 'skipped'))` |
+| `due_through` | text | yes | `(due_through ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$')` |
+| `summarized_at` | timestamp with time zone | yes |  |
+
+- **Keys:** primary (workspace_id, lane, day)
+- **Links:** (workspace_id) → `workspaces`
+- **Row checks:** `((skipped >= 0) AND (skipped <= runs))`; `(last_finished_at >= first_started_at)`
 
 ## `hosted_job_occurrences`
 
@@ -510,6 +530,7 @@ which rows leave for the analytical store, and when, is its `retention`.
 
 - **Keys:** primary (workspace_id, lane, occurrence)
 - **Links:** (workspace_id) → `workspaces`
+- **Triggers:** `hosted_job_run_leaves_a_day_line` (before delete); `hosted_job_run_not_summarized` (before insert)
 
 ## `hosted_scheduler_status`
 

@@ -18,6 +18,9 @@ const digest = (value) => createHash('sha256').update(value).digest('hex');
 const ATTEMPTS = 5;
 const EFFECT_MS = 30_000;
 const LEASE_SECONDS = 120;
+/** Runs and feed rows one clean-up removes; a backlog clears over later runs. */
+const TRIM_RUNS = 100;
+const TRIM_FEED_ROWS = 200;
 /** Canonical JSON without toJSON/getters/prototypes, depth or allocation bombs. */
 function inputCopy(value) {
     let entries = 0, bytes = 0;
@@ -126,7 +129,8 @@ export function createHostedJobRunner(options) {
         refuse();
     const leaseSeconds = Math.max(LEASE_SECONDS, Math.ceil(effectTimeoutMs / 1000) + 30);
     if (!uuid(workspaceId) || !uuid(serviceId) || !grant || !store
-        || !Array.isArray(options.definitions) || options.definitions.length > 64)
+        || !Array.isArray(options.definitions) || options.definitions.length > 64
+        || ![undefined, true, false].includes(options.trimHistory))
         refuse();
     const definitions = new Map();
     for (const source of options.definitions) {
@@ -169,7 +173,47 @@ export function createHostedJobRunner(options) {
         admission.assertContext(context, action);
         return work(context);
     });
+    // Clean-up never holds up a job: it skips rows another transaction holds,
+    // gives up on a lock at once, and a failure only leaves rows for next time.
+    const trim = async (lane) => {
+        if (closed)
+            return;
+        const scheduledJob = ALL_SCHEDULED_JOBS.find(job => job.id === lane);
+        await store.write(async (tx) => {
+            await tx.query(`SELECT pg_catalog.set_config('lock_timeout','100',true),
+        pg_catalog.set_config('statement_timeout','5000',true),
+        pg_catalog.set_config('idle_in_transaction_session_timeout','10000',true)`);
+            const leaving = (await tx.query(`SELECT occurrence FROM noticeos.hosted_job_occurrences
+        WHERE workspace_id=$1::uuid AND lane=$2 AND state='succeeded' AND updated_at<now()-interval '30 days'
+          AND noticeos.hosted_job_run_may_leave(workspace_id,lane,occurrence)
+        ORDER BY created_at LIMIT ${TRIM_RUNS} FOR UPDATE SKIP LOCKED`, [workspaceId, lane])).map(row => String(row.occurrence));
+            if (leaving.length) {
+                await tx.execute(`DELETE FROM noticeos.hosted_job_attempts
+          WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=ANY($3::text[])`, [workspaceId, lane, leaving]);
+                await tx.execute(`DELETE FROM noticeos.hosted_job_occurrences
+          WHERE workspace_id=$1::uuid AND lane=$2 AND occurrence=ANY($3::text[])`, [workspaceId, lane, leaving]);
+            }
+            if (!scheduledJob)
+                return;
+            // Only the feed rows this runner wrote. A failure stays, and so does a
+            // row with no later success: readers date "last ran" and "failing since"
+            // from them.
+            await tx.execute(`DELETE FROM noticeos.job_runs WHERE workspace_id=$1::uuid AND job_run_id IN (
+          SELECT j.job_run_id FROM noticeos.job_runs j
+           WHERE j.workspace_id=$1::uuid AND j.job=$2 AND j.detail LIKE 'hosted:%' AND j.outcome IN ('ran','skipped')
+             AND j.started_at<now()-interval '30 days'
+             AND EXISTS (SELECT 1 FROM noticeos.job_runs n WHERE n.workspace_id=j.workspace_id AND n.job=j.job
+               AND n.detail LIKE 'hosted:%' AND n.outcome='ran' AND n.started_at>j.started_at)
+           ORDER BY j.started_at LIMIT ${TRIM_FEED_ROWS})`, [workspaceId, jobRunName(scheduledJob)]);
+        });
+    };
     async function execute(lane, occurrence, raw) {
+        const result = await runOnce(lane, occurrence, raw);
+        if (options.trimHistory === true && result.state !== 'busy')
+            await trim(lane).catch(() => undefined);
+        return result;
+    }
+    async function runOnce(lane, occurrence, raw) {
         if (closed || !key(lane) || !occurrenceKey(occurrence))
             refuse();
         const definition = definitions.get(lane);

@@ -78,5 +78,9 @@ export declare function createHostedJobRunner(options: {
     readonly grant: WorkspaceServiceGrant;
     readonly store: WorkspaceStore;
     readonly definitions: readonly HostedJobDefinition[];
+    /** After each run, remove a batch of this job's successful runs past the
+     * 30 days the store keeps in full, and the feed rows that mirror them. The
+     * store's triggers decide which runs may leave and summarize each one. */
+    readonly trimHistory?: boolean;
 }): HostedJobRunner;
 export {};

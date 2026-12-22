@@ -73,9 +73,9 @@ turn sign-in on again. People keep their accounts, and the demo stays at
    ```
 
    When the old machine still runs, stop its app straight after the backup and
-   compare the tables as in steps 5 and 6 of the move. Four tables differ:
-   `job_runs`, `hosted_job_attempts`, `hosted_job_occurrences` and
-   `workspace_counters`. The backup records its own finish after it copied the
+   compare the tables as in steps 5 and 6 of the move. Up to five tables differ:
+   `job_runs`, `hosted_job_attempts`, `hosted_job_occurrences`,
+   `hosted_job_days` and `workspace_counters`. The backup records its own finish after it copied the
    database, so on the copy that backup stays listed as running.
 3. Define `MOVE`, `notice_tool` and `roles` as in
    [step 7 of the move](owner-move.md#7-set-up-the-owner), then make new

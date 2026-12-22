@@ -232,6 +232,8 @@ VALUES (:'ws','synthetic','same-occurrence',:'ws',repeat('a',64),repeat('b',64),
 INSERT INTO noticeos.hosted_job_attempts (workspace_id,lane,occurrence,attempt,lease_id,state,started_at,finished_at)
 SELECT workspace_id,lane,occurrence,attempt,lease_id,'succeeded','2026-09-05T04:00:00Z','2026-09-05T04:01:00Z'
   FROM noticeos.hosted_job_occurrences WHERE workspace_id=:'ws'::uuid;
+INSERT INTO noticeos.hosted_job_days (workspace_id,lane,day,runs,skipped,first_started_at,last_finished_at,last_outcome,due_through)
+VALUES (:'ws','synthetic','2026-08-01',96,4,'2026-08-01T00:00:01Z','2026-08-01T23:46:00Z','ran','2026-08-01T23:45:00.000Z');
 
 INSERT INTO noticeos.hosted_scheduler_status(workspace_id,service_id,session_id,observed_at,running,payload)
 VALUES(:'ws',:'ws',gen_random_uuid(),'2026-09-05T04:00:00Z',false,'{"jobs":[]}');
