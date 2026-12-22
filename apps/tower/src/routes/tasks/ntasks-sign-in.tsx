@@ -120,9 +120,13 @@ export function SignInToAnswer({ token }: { token: () => string | null | Promise
       if (home !== null) return home.asks.length > 0;
       // A person who reaches only some projects has no workspace-wide Home, so each of their projects answers.
       const catalog = await read<{ projects: { projectId: string }[] }>("/api/tasks/projects");
-      const boards = await Promise.all((catalog?.projects ?? []).map(({ projectId }) =>
+      const boards = await Promise.allSettled((catalog?.projects ?? []).map(({ projectId }) =>
         read<LiveTasksPayload>(`/api/tasks?${new URLSearchParams({ project: projectId })}`)));
-      return boards.some((board) => board?.tasks.some(waitsForPerson));
+      // One waiting request is enough, whatever the other projects answered.
+      if (boards.some((board) => board.status === "fulfilled" && board.value?.tasks.some(waitsForPerson))) return true;
+      const failed = boards.find((board) => board.status === "rejected");
+      if (failed) throw failed.reason;
+      return false;
     },
     enabled: path !== null && (signIn.kind === "signed-out" || signIn.kind === "unconfigured"),
     staleTime: 30_000,
