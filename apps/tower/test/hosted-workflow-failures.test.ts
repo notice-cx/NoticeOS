@@ -111,6 +111,30 @@ describe.skipIf(postgresUnavailable() !== null)("a job that runs once per site",
     expect(await shown()).toEqual(["unknown", "Alpha", undefined]);
   });
 
+  it("keeps a confirmed failure through a run that was cut off", async () => {
+    await run(ALPHA, "17:00", 0, "exhausted");
+    await run(BETA, "17:00", 5, "succeeded");
+    await run(ALPHA, "18:00", 0, "uncertain");
+    expect(await shown()).toEqual(["failed", "Alpha", ["Alpha"]]);
+    await run(BETA, "18:00", 5, "succeeded");
+    expect(await shown()).toEqual(["failed", "Alpha", ["Alpha"]]);
+    await run(ALPHA, "19:00", 0, "succeeded");
+    expect((await shown())[0]).toBe("succeeded");
+  });
+
+  it("keeps an only site's failure through a run that did nothing", async () => {
+    await run(ALPHA, "17:00", 0, "exhausted");
+    await run(ALPHA, "18:00", 0, "skipped");
+    expect(await shown()).toEqual(["failed", "Alpha", ["Alpha"]]);
+  });
+
+  it("counts a run by hand after a round was due, though that round started late", async () => {
+    await run(ALPHA, "16:10", 0, "exhausted", { manual: true });
+    await run(BETA, "16:00", 1800, "succeeded");
+    await run(BETA, "17:00", 0, "succeeded");
+    expect(await shown()).toEqual(["failed", "Alpha", ["Alpha"]]);
+  });
+
   it("forgets a site the job no longer covers, and one that is archived", async () => {
     await run(ALPHA, "16:00", 0, "exhausted");
     await run(BETA, "16:00", 5, "succeeded");

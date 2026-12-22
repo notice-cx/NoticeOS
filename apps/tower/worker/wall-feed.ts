@@ -1075,7 +1075,10 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     if (!failingSince.has(key)) failingSince.set(key, ms(row.at));
     const table = EVIDENCE_LINE[row.evidenceSource];
     const id = table ? `${table}:${row.evidenceId}` : `health:${row.eventId}`;
-    if (!recorded.has(id)) failures.push({ id, source, atMs: ms(row.at), reason: row.failureKind });
+    // Without its run row, an archive's incomplete report may be one that was
+    // kept, which its run did not count: it explains no job failure.
+    const unreported = source.archive && row.failureKind === "incomplete-report";
+    if (!recorded.has(id)) failures.push({ id, source, atMs: ms(row.at), reason: row.failureKind, ...(unreported ? { unreported } : {}) });
   }
   const lastAttempt = new Map<string, number>();
   for (const row of active(sourceStates)) {

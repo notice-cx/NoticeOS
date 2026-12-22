@@ -200,6 +200,12 @@ describe.skipIf(postgresUnavailable() !== null)("failures on the Wall", () => {
     expect((await lines()).filter((line) => line.startsWith("Source failed"))).toEqual([]);
   });
 
+  it("does not let an incomplete report known only by its health record explain a job failure", async () => {
+    await event("lost", "bing-webmaster", "bing-archive", ALPHA, at("13:15:01"), "failed", "incomplete-report", ["archive_runs", "not-read"]);
+    await siteRun("signal-dumps", ALPHA, at("13:15"), "exhausted", "1 collection failed.", { provider: "bing-webmaster" });
+    expect((await lines()).filter((line) => line.startsWith("Job failed"))).toHaveLength(1);
+  });
+
   it("takes a report that always stops at its own depth as a recovery", async () => {
     await writeArchiveRuns(pg.call, [
       archive("p-1", ALPHA, "posthog", "exceptions", at("12:15:01"), false),

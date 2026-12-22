@@ -34,7 +34,7 @@ In a customer workspace, **Workflows** opens your saved analysis workflows. Sele
 
 A count under the list shows how many of the installed workflows are listed.
 
-**A workflow's page.** Its name and state, then **Schedule · Local time**, **Next execution** and **Category**. **Execution stages** draws the steps of one run, with its state, start time, how long it took and whether you started it by hand (**Manual**); **Run** selects which run is shown. **Recent runs** lists the latest 10, each opening its stages. The page opens on the run in progress, then on an asset's failure that is still open, then on the latest run.
+**A workflow's page.** Its name and state, then **Schedule · Local time**, **Next execution** and **Category**. **Execution stages** draws the steps of one run, with its state, start time, how long it took and whether you started it by hand (**Manual**); **Run** selects which run is shown. **Recent runs** lists the latest 10, each opening its stages. The page opens on the run in progress, then on an asset's failure that is still open or its run that was cut off, then on the latest run.
 
 ## What you can do
 

@@ -137,25 +137,29 @@ export async function handleHostedWorkflowRead(request: Request, store: Workspac
     // Each site's (and each archive report's) own newest run that did
     // something, for the ones the job still covers: those in its last two
     // scheduled rounds or run by hand since, or all before its first round.
+    // A run that was cut off settles nothing: a failure before it stays open.
     const failing = await tx.query(`WITH runs AS (
       SELECT a.lane AS job,a.occurrence,a.attempt,a.state,a.started_at,a.finished_at,
         coalesce(substring(a.occurrence FROM '[0-9a-f]{64}$'),'') AS subject,
         CASE WHEN a.occurrence LIKE 'manual/%' THEN NULL ELSE split_part(a.occurrence,'/',1) END AS round
       FROM noticeos.hosted_job_attempts a
       WHERE a.workspace_id=$1::uuid AND a.lane=ANY($2::text[]) AND a.started_at>=$3::timestamptz AND a.started_at<=$4::timestamptz),
-      rounds AS (SELECT job,subject,started_at,dense_rank() OVER(PARTITION BY job ORDER BY round DESC) AS age FROM runs WHERE round IS NOT NULL),
-      since AS (SELECT job,min(started_at) AS at FROM rounds WHERE age<=2 GROUP BY job),
+      rounds AS (SELECT job,subject,round,dense_rank() OVER(PARTITION BY job ORDER BY round DESC) AS age FROM runs WHERE round IS NOT NULL),
+      since AS (SELECT job,min(CASE WHEN round ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$' THEN round::timestamptz END) AS at
+        FROM rounds WHERE age<=2 GROUP BY job),
       covered AS (SELECT job,subject FROM rounds WHERE age<=2
         UNION SELECT r.job,r.subject FROM runs r LEFT JOIN since s USING(job)
           WHERE r.round IS NULL AND (s.at IS NULL OR r.started_at>=s.at)),
       shared AS (SELECT job FROM covered GROUP BY job HAVING count(*)>1),
-      newest AS (SELECT DISTINCT ON (r.job,r.subject) r.* FROM runs r
+      ended AS (SELECT r.* FROM runs r
         JOIN noticeos.hosted_job_occurrences j ON j.workspace_id=$1::uuid AND j.lane=r.job AND j.occurrence=r.occurrence
-        WHERE r.job IN (SELECT job FROM shared) AND r.state NOT IN ('running','blocked')
+        WHERE (r.subject<>'' OR r.job IN (SELECT job FROM shared)) AND r.state NOT IN ('running','blocked')
           AND NOT (r.state='succeeded' AND j.steps<>'{}'::jsonb AND NOT EXISTS
-            (SELECT 1 FROM jsonb_each(j.steps) s WHERE s.value->>'state'<>'skipped'))
-        ORDER BY r.job,r.subject,r.started_at DESC,r.attempt DESC)
-      SELECT n.* FROM newest n JOIN covered USING(job,subject) WHERE n.state<>'succeeded' ORDER BY n.started_at DESC,n.job,n.subject`,
+            (SELECT 1 FROM jsonb_each(j.steps) s WHERE s.value->>'state'<>'skipped'))),
+      newest AS (SELECT DISTINCT ON (job,subject) * FROM ended ORDER BY job,subject,started_at DESC,attempt DESC),
+      settled AS (SELECT DISTINCT ON (job,subject) * FROM ended WHERE state<>'uncertain' ORDER BY job,subject,started_at DESC,attempt DESC),
+      unsolved AS (SELECT * FROM settled WHERE state<>'succeeded' UNION ALL SELECT * FROM newest WHERE state='uncertain')
+      SELECT n.* FROM unsolved n JOIN covered USING(job,subject) ORDER BY n.started_at DESC,n.job,n.subject`,
     [tx.workspaceId, lanes, ...bounds]);
     const sites = new Map<string, string>();
     if ([...rows, ...failing].some(row => subjectOf(row.occurrence))) {
