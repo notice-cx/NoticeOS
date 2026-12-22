@@ -10,6 +10,7 @@ import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mjs';
 import { analysisId } from './analysis-workflow-request.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
+import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs';
 
 // This module imports nothing that only Node provides beyond node:crypto, so a
 // Node timer and a Worker scheduled handler can call the same tick.
@@ -19,6 +20,9 @@ const PAID_BATCH_LIMIT_MS = 15 * MINUTE;
 const POSTHOG_LIMIT_MS = 4 * MINUTE;
 const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
+// The nightly Bing read lists the sites, then reads each in turn, each read
+// allowed 20 seconds: ten minutes covers the list and 28 sites at that limit.
+const BING_PULL_LIMIT_MS = 10 * MINUTE;
 const ANALYSIS_ATTEMPT_LIMIT = 3;
 // The model's own limit, and time to check the connection and save the answer.
 const BRIEFING_LIMIT_MS = MODEL_GENERATION_TIMEOUT_MS + 2 * MINUTE;
@@ -377,7 +381,8 @@ async function readBackupSchedule(store) {
  * with a schedule service is scheduled beside them. The backup job runs only
  * for a declared workspace, because one backup covers the whole store. */
 export function createCustomerSchedules({ workspaces = [], connectionString, grantConnectionString, worker, paidWorker, reports, now = Date.now,
-  resumeSince, backupResumeSince, collection, backup, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS }) {
+  resumeSince, backupResumeSince, collection, backup, taskFollowups, analysis, effectLimits = {}, limits = CUSTOMER_SCHEDULE_LIMITS,
+  log = writeCustomerLog }) {
   if (collection?.paidDataForSeo?.length && !paidWorker) throw new Error('Paid DataForSEO requires its private scheduling Worker.');
   if (backup && !(effectLimits.backup > 0) || reports && !(effectLimits.report > 0)) throw new Error('Customer schedule time limits are missing.');
   const ids = new Set();
@@ -432,6 +437,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
   });
   async function run({ binding, job, asset, archive, scheduledAt, manual, begun, briefing }) {
     const workflowId = scheduledAnalysisId(job);
+    const started = performance.now();
+    // Each run's outcome, for the container log. The occurrence names the site only by its hash.
+    const logRun = (occurrence, state, fields = {}) => log({ event: 'job', job, workspace: binding.workspaceId,
+      ...(archive ? { provider: archive.provider, ...(archive.report ? { report: archive.report } : {}) } : {}),
+      occurrence, ...(manual ? { manual: true } : {}), state, ms: Math.round(performance.now() - started), ...fields });
     if (workflowId !== null) {
       const { store, grant } = resources(binding);
       try {
@@ -441,6 +451,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
           new Request(privateUrl, { method: 'POST' }), context => analysis.run({
             store, principalId: context.principalId, workflowId, scheduledAt,
           }));
+        logRun(scheduledAt, 'succeeded');
+      } catch (error) {
+        logRun(scheduledAt, 'failed');
+        throw error;
       } finally { await Promise.all([store.close(), grant.close()]); }
       return;
     }
@@ -454,7 +468,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     const reporting = job === 'panel-refresh';
     const snapshot = job === 'backup';
     const paid = isCustomerDataForSeoJob(job);
-    let backupResult;
+    let backupResult, answer;
     const definitions = [{ key: job, version: 'customer-v1', parseInput: value => value, diagnostics: false,
       steps: [{ key: snapshot ? 'backup' : reporting ? 'report' : customerJobStep(job), kind: 'effect', action: filing ? 'tasks.write' : 'workflows.run',
         ...(reporting ? {} : { terminalReportedFailure: true }),
@@ -485,19 +499,25 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
           body: JSON.stringify({ workspaceId: binding.workspaceId, serviceId: binding.serviceId, job, asset, archive, occurrence,
             ...(job === 'portfolio-brief' ? { evidence: briefing.evidence } : {}) }) }));
         if (!response.ok) throw new Error('Customer collection was refused.');
-        return response.json();
+        answer = await response.json();
+        return answer;
       } }] }];
-    const runner = createHostedJobRunner({ ...effectBinding, ...scoped, definitions,
-      effectTimeoutMs: snapshot ? effectLimits.backup : reporting ? effectLimits.report
-        : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
-        : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
-        : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : 90_000 });
+    const effectTimeoutMs = snapshot ? effectLimits.backup : reporting ? effectLimits.report
+      : paid ? PAID_BATCH_LIMIT_MS : job === 'posthog' ? POSTHOG_LIMIT_MS : job === 'portfolio-brief' ? BRIEFING_LIMIT_MS
+      : archive?.provider === 'bing-webmaster' ? BING_ARCHIVE_LIMIT_MS
+      : collection?.extendedArchives && archive ? GOOGLE_ARCHIVE_LIMIT_MS : job === 'pull' && asset === null ? BING_PULL_LIMIT_MS : 90_000;
+    const runner = createHostedJobRunner({ ...effectBinding, ...scoped, definitions, effectTimeoutMs });
     // `retry` marks a failure the journal holds no final outcome for.
     const failed = retry => Object.assign(new Error('Customer scheduled job did not complete.'), { retry });
     active.add(runner);
     try {
       const receipt = await runner.run(job, occurrence, { asset, scheduledAt, ...(archive ? { archive } : {}) })
-        .catch(error => { throw snapshot && manual ? error : failed(true); });
+        .catch(error => {
+          logRun(occurrence, 'refused');
+          throw snapshot && manual ? error : failed(true);
+        });
+      logRun(occurrence, receipt.state, { attempt: receipt.attempt, limitMs: effectTimeoutMs,
+        ...(snapshot ? backupLogFields(backupResult) : jobCounts(answer)) });
       if (snapshot && manual) {
         if (receipt.state === 'succeeded' && backupResult?.ok || receipt.state === 'exhausted' && backupResult?.ok === false) return backupResult;
         if (receipt.state === 'uncertain' && backupResult?.unconfirmed) return { ok: false, stage: backupResult.stage, cause: backupResult.cause };

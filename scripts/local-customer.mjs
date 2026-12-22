@@ -13,7 +13,8 @@ import { demoRequestTarget as requestTarget, readDemoArtifact as readHostedArtif
 import { emailEnrollmentUrl } from './identity-protocol.mjs';
 import { openCustomerDemo, previewClient } from './customer-demo.mjs';
 import { isTunnelOrigin, tunnelHeadersMatch } from './customer-tunnel.mjs';
-import { localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
+import { guardedOutbound, localCustomerOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
+import { workerLogEvent, writeCustomerLog } from './customer-log.mjs';
 import { customerCollectionPolicy, customerConnections } from './customer-collection-policy.mjs';
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
 import { localCustomerTaskFollowups } from './local-customer-task-followups.mjs';
@@ -372,7 +373,8 @@ export async function startLocalCustomer(plan, development, { startSchedules, nt
 /** Runtime composition shared by the disposable fixture and its read-only shadow. */
 export async function startCustomerRuntime(plan, { customer, outbox, workerState, deliver, mailFrom = MAIL_SENDER, membershipMail = false, connectionString,
   identityDatabase, identitySecret, credentialsKey, hostGoogleClient, workspaces, ntasksOrigin = null, grantConnectionString,
-  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer }) {
+  startSchedules, fixtureProvider, shadowAdmission, resumeSince, backupResumeSince, operating, deployment, demo, previewOnly = false, build = buildCustomer,
+  log = writeCustomerLog }) {
   if (demo && (deployment || operating || shadowAdmission)) throw new Error('Presenter mode requires a disposable server.');
   const localTowerOrigin = deployment && plan.localTowerOrigin;
   if (localTowerOrigin && !isPrivateTowerOrigin(localTowerOrigin)) throw new Error('Invalid private Tower origin.');
@@ -453,11 +455,14 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       collectorTransport: operating?.collectorTransport, signal: operating?.signal });
     const ingestOutbound = request => fixtureProvider && new URL(request.url).origin !== ntasksOrigin
       ? fixtureProvider(request) : interactiveOutbound(request);
-    const worker = (name, entry, outboundService = denyOutbound) => ({ name, compatibilityDate: entry.compatibilityDate, compatibilityFlags: entry.compatibilityFlags,
+    // A request the outbound function cannot finish comes back marked with this
+    // proof, and the Worker raises it as the timeout or network error it was.
+    const egressProof = randomBytes(32).toString('base64url');
+    const worker = (name, entry, outbound = denyOutbound) => ({ name, compatibilityDate: entry.compatibilityDate, compatibilityFlags: entry.compatibilityFlags,
       modulesRoot: path.join(artifactRoot, entry.modulesRoot), modules: [entry.main, ...Object.keys(artifact.files)
         .filter(file => file !== entry.main && file.startsWith(entry.modulesRoot + '/') && /\.m?js$/u.test(file))]
         .map(file => ({ type: 'ESModule', path: path.join(artifactRoot, file) })),
-      outboundService });
+      outboundService: guardedOutbound(outbound, { proof: egressProof, worker: name, log }) });
     const tower = worker('tower', artifact.tower), ingest = worker('ingest', artifact.ingest, ingestOutbound);
     const isolated = collection && (collection.googleDaily || collection.collectorProviders.length || collection.sitePulls.length
       || collection.siteChecks.length || collection.revenueNotices.length || collection.taskFollowups.length);
@@ -469,7 +474,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     if (backup && (!startSchedules || serviceWorkspaces.length !== 1)) throw new Error('Customer backup requires one declared workspace.');
     const scheduleBindings = grantConnectionString && collection ? { NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(freeCollection) } : {};
     const scheduleTransport = grantConnectionString ? { hyperdrives: { NOTICEOS_SCHEDULE_GRANT_DB: grantConnectionString } } : {};
-    const ingestBindings = { ...bindings, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}) };
+    const ingestBindings = { ...bindings, NOTICEOS_EGRESS_PROOF: egressProof, ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}) };
     // Only the Workers that start, complete or use a workspace's Google and
     // AdSense sign-ins hold the host's Google client.
     const googleClient = hostGoogleClient ? { GOOGLE_OAUTH_CLIENT_ID: hostGoogleClient.clientId,
@@ -485,7 +490,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
     const edge = tunnelOrigin ? 'local-tunnel' : localTowerOrigin ? 'local-network' : 'local-loopback';
     runtime = new Miniflare({ host: HOST, port: 0, cf: { colo: 'LOCAL' }, inspectorPort: undefined,
       resourcePersistencePath: workerState,
-      log: new Log(0), handleStructuredLogs: () => undefined,
+      // Miniflare's own log can quote a request; a Worker's warnings are kept as event names only.
+      log: new Log(0), handleStructuredLogs: entry => { const line = workerLogEvent(entry); if (line) log(line); },
       telemetry: { enabled: false }, workers: [
         { ...tower, bindings: { ...bindings, ...siteReports, NOTICEOS_IDENTITY_EDGE: edge, NOTICEOS_LOCAL_PEER_PROOF: peerProof,
           ...(shadowAdmission ? { NOTICEOS_CUSTOMER_SHADOW: true } : {}),
@@ -518,7 +524,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
         ...(paid ? [{
           ...worker('customer-paid-ingest', artifact.ingest, localDataForSeoOutbound({ signal: operating.signal,
             transport: operating.dataForSeoTransport })), ...archive, ...scheduleTransport, bindings: {
-            NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_DATABASE_URL: connectionString,
+            NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_WORKSPACE_DATABASE_URL: connectionString, NOTICEOS_EGRESS_PROOF: egressProof,
             ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}),
             NOTICEOS_CUSTOMER_PAID_SCHEDULE: true,
             NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify({ paidDataForSeo }) },
@@ -582,7 +588,7 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       const bucket = await runtime.getR2Bucket('RAW_SIGNALS', 'ingest');
       const reportRoot = privateDirectory(reports, !existsSync(reports));
       schedules = await startSchedules({ sourceRoot: plan.root, workspaces: serviceWorkspaces, connectionString,
-        resumeSince, backupResumeSince, collection, backup,
+        resumeSince, backupResumeSince, collection, backup, log,
         taskFollowups: collection?.taskFollowups.length ? localCustomerTaskFollowups({ sourceRoot: plan.root,
           root: reportRoot, credentialsKey, ntasksOrigin, transport: operating.collectorTransport }) : undefined,
         grantConnectionString, credentialsKey, analysis: localCustomerAnalysisWorkflows({ sourceRoot: plan.root, root: reportRoot }),

@@ -2,6 +2,7 @@ import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
 import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
+import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER } from '../workers/ingest/src/customer-egress-failure.ts';
 
 function googleDailyQuery(url, method, extendedArchives) {
   if (method !== 'POST' || url.search || url.hash || url.username || url.password) return false;
@@ -112,7 +113,7 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
       && !request.headers.has('authorization') && !request.headers.has('cookie');
     const discord = request.method === 'POST' && approvedNotice(revenueNotices, url);
     if (!(website || calendar || discord || ntasksAllowed || googleAllowed || setupAllowed || connectionAllowed || stripeAllowed || bingAllowed || mediavineAllowed || posthogAllowed || clarityAllowed || pullAllowed || modelAllowed)) return new Response(null, { status: 403 });
-    const timeout = AbortSignal.timeout(modelAllowed && request.method === 'POST' ? MODEL_GENERATION_TIMEOUT_MS : 10000);
+    const timeout = AbortSignal.timeout(modelAllowed && request.method === 'POST' ? MODEL_GENERATION_TIMEOUT_MS : COLLECTOR_REQUEST_LIMIT_MS);
     const bounded = AbortSignal.any([timeout, ...(signal ? [signal] : []), ...(request.signal ? [request.signal] : [])]);
     bounded.throwIfAborted();
     const headers = website || calendar ? new Headers() : new Headers(request.headers);
@@ -127,7 +128,66 @@ export function localCustomerOutbound({ ntasksOrigin, googleDaily = false, googl
       await response.body?.cancel();
       return new Response(null, { status: 502 });
     }
-    return response;
+    // Miniflare ends a streamed answer early, as if complete, when its body
+    // fails. A provider's answer is read here, so that failure is caught as one.
+    if (website || calendar || pullAllowed) return response;
+    return new Response(NULL_BODY.has(response.status) ? null : await response.arrayBuffer(), response);
+  };
+}
+
+const NULL_BODY = new Set([101, 204, 205, 304]);
+
+/** The longest any request from a customer Worker may take, except a model
+ * generation. Every collector's own limit is shorter (the longest is 40
+ * seconds), so the collector's limit decides; this bounds a request whose
+ * Worker set none or stopped waiting, which Miniflare does not cancel here. */
+export const COLLECTOR_REQUEST_LIMIT_MS = 60_000;
+
+// Fixed texts from Node's fetch that name no address, key or body.
+const PLAIN_MESSAGES = new Set(['fetch failed', 'terminated', 'other side closed', 'socket hang up']);
+const TIMEOUT_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+
+/** Why an outbound request failed, in words that hold no address, query,
+ * header or body: a timeout or a network error, the error codes Node gave,
+ * and how long it took. */
+export function egressFailure(error, elapsedMs) {
+  const parts = [], codes = [];
+  for (let current = error, depth = 0; current && typeof current === 'object' && depth < 4; current = current.cause, depth++) {
+    if (typeof current.code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/u.test(current.code)) codes.push(current.code);
+    if (typeof current.syscall === 'string' && /^[a-z_]{2,20}$/u.test(current.syscall)) parts.push(current.syscall);
+    if (PLAIN_MESSAGES.has(current.message)) parts.push(current.message);
+    else if (depth === 0 && typeof current.name === 'string' && /^[A-Za-z]{2,40}$/u.test(current.name)) parts.push(current.name);
+  }
+  const kind = error?.name === 'TimeoutError' || codes.some(code => TIMEOUT_CODES.has(code)) ? 'timeout' : 'network';
+  const detail = [...new Set([...parts, ...codes])].join(' ') || 'no detail';
+  return { kind, cause: `${kind === 'timeout' ? 'Timed out' : 'Network error'} after ${Math.round(elapsedMs)} ms: ${detail}` };
+}
+
+/** The outside service a request was for, as a fixed label: never a site's own address. */
+export function egressProvider(url) {
+  let host;
+  try { host = new URL(url).hostname; } catch { return 'other'; }
+  if (host === 'googleapis.com' || host.endsWith('.googleapis.com')) return 'google';
+  const known = { 'ssl.bing.com': 'bing', 'api.stripe.com': 'stripe', 'us.posthog.com': 'posthog', 'eu.posthog.com': 'posthog',
+    'www.clarity.ms': 'clarity', 'api-publishers.mediavine.com': 'mediavine', 'api.cloudflare.com': 'cloudflare',
+    'api.dataforseo.com': 'dataforseo', 'discord.com': 'discord' };
+  return known[host] ?? 'other';
+}
+
+/** Wraps a Worker's outbound function so that it never throws. Miniflare turns
+ * a thrown error into HTTP 500 with the stack as its body, which a collector
+ * reads as the provider's own answer. The failure comes back marked with
+ * `proof` instead, and `raiseEgressFailure` in the Worker raises it as the
+ * error the collector's fetch would have thrown. */
+export function guardedOutbound(outbound, { proof, worker, log = () => {} }) {
+  return async request => {
+    const started = performance.now();
+    try { return await outbound(request); }
+    catch (error) {
+      const { kind, cause } = egressFailure(error, performance.now() - started);
+      log({ event: 'egress_failure', worker, provider: egressProvider(request.url), kind, cause });
+      return new Response(null, { status: 502, headers: { [EGRESS_FAILURE_HEADER]: `${proof} ${kind}`, [EGRESS_CAUSE_HEADER]: cause } });
+    }
   };
 }
 

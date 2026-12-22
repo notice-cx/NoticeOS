@@ -295,6 +295,28 @@ time in each workspace, and a requested run goes ahead of scheduled work that
 is waiting. Viewers cannot start runs. Backups cover every workspace on the
 server, so run one by hand with `noticeos backup`.
 
+Each request a job sends waits as long as its own reader allows, such as 20
+seconds for a Google Analytics, Search Console or Bing read, and never more
+than 60 seconds; a model generation keeps its own limit. A request that runs
+out of time is recorded as `request_timeout`, and one that cannot reach the
+provider as `request_failed`, each with the error it hit, such as
+`Network error after 170 ms: fetch failed getaddrinfo EAI_AGAIN`.
+
+`noticeos logs noticeos` shows one JSON line per event in customer mode:
+
+- `"event":"job"`: a run ended. It gives the job, the workspace ID, the
+  occurrence (a site appears only as a hash), its `state`, the time it took in
+  `ms`, its time limit in `limitMs`, and the counts it returned. A backup adds
+  `ok`, and a failed backup its `stage` and `cause`.
+- `"event":"egress_failure"`: a request that could not be sent or ran out of
+  time, with the Worker, the provider (`other` for a site's own pages),
+  `timeout` or `network`, and the same cause the job records.
+- `"event":"worker"`: a warning or error the app wrote, as its event name.
+
+The lines hold no addresses, keys, request or response bodies, email
+addresses or site names. `noticeos update` recreates the container, and the
+new container starts an empty log.
+
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
 `connectionId` and its `secretVersion`. In `assets`, list each approved asset
