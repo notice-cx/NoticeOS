@@ -18,7 +18,7 @@ per-integration catalog is
 
 ## How an agent reads a panel
 
-The `noticeos` MCP server ([Connect an agent](guides/connect-an-agent.md))
+The `notice` MCP server ([Connect an agent](guides/connect-an-agent.md))
 serves five read-only tools. Each one names the workspace from
 `list_workspaces`.
 
@@ -610,7 +610,7 @@ doc changes.
 
 Never call GA4, Search Console, Bing Webmaster, DataForSEO, PostHog or Clarity
 about this asset. NoticeOS collects them centrally and rebuilds this asset's
-panel every day. Read it through the `noticeos` MCP server's panel tools:
+panel every day. Read it through the `notice` MCP server's panel tools:
 `get_panel` with `asset: "<asset>"` first (its `attention` list names what is
 failing, missing or old), then `query_panel` for SQL over its tables. Cite the
 panel version you read in any finding.

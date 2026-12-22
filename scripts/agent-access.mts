@@ -17,7 +17,7 @@
 /** The identity engine's base path; the issuer is the origin plus this. */
 export const AGENT_AUTH_BASE = '/api/auth';
 /** The one Tower page for every person-facing step: sign in, choose the
- * workspace, approve or deny. */
+ * workspace, approve or deny, or read that the request was refused. */
 export const AGENT_ACCESS_PAGE = '/agent-access';
 /** That page's two server calls. */
 export const AGENT_ACCESS_PATHS = Object.freeze({
@@ -37,21 +37,27 @@ export const AGENT_OAUTH_ROUTES: Readonly<Record<string, string>> = Object.freez
 /** The signed authorization query the provider hands the page; the page
  * passes it back unread. Never authority: the server checks its signature. */
 export const AGENT_QUERY = /^[A-Za-z0-9\-._~*%+=&]{1,8192}$/u;
-export type AgentAccessLanding = Readonly<{ kind: 'none' }> | Readonly<{ kind: 'agent'; query: string }>;
-/** Capture at document entry: an agent page landing and its signed query. */
+export type AgentAccessLanding = Readonly<{ kind: 'none' }> | Readonly<{ kind: 'agent'; query: string }> | Readonly<{ kind: 'refused' }>;
+/** Capture at document entry: an agent page landing and its signed query, or
+ * a sign-in request the provider refused. The refusal's own words stay in the
+ * address: anyone can write a link that carries others. */
 export function parseAgentAccessLanding(input: string): AgentAccessLanding {
   try {
     if (input.length > 9000) return Object.freeze({ kind: 'none' });
     const url = new URL(input);
     const query = url.search.slice(1);
     if (url.pathname !== AGENT_ACCESS_PAGE || !AGENT_QUERY.test(query) || url.username || url.password) return Object.freeze({ kind: 'none' });
+    if (url.searchParams.has('error')) return Object.freeze({ kind: 'refused' });
     return Object.freeze({ kind: 'agent', query });
   } catch { return Object.freeze({ kind: 'none' }); }
 }
 
 /** The one MCP endpoint, and so the one protected resource. */
 export const AGENT_RESOURCE_PATH = '/api/mcp';
-export const AGENT_RESOURCE_NAME = 'NoticeOS';
+/** The product's name, as sign-in metadata and each client show it. The name a
+ * person gives the connection in their own client is theirs, and nothing here reads it. */
+export const AGENT_RESOURCE_NAME = 'Notice';
+export const AGENT_SERVER_INFO = Object.freeze({ name: 'notice', title: AGENT_RESOURCE_NAME, version: '1.0.0' });
 export const ANALYSIS_REVIEW_SCOPE = 'analysis:review';
 /** The workspace actions each scope grants. Write implies read: a token that
  * may change tasks may also see them. */

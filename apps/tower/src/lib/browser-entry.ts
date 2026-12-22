@@ -17,7 +17,7 @@ export function captureBrowserLanding(page: Window): EmailEnrollmentLanding {
 
 export type BrowserUiRuntime = ReturnType<typeof createBrowserRuntime<(keepalive: boolean) => Promise<void>>>;
 export type BrowserEntryState = Readonly<{
-  phase: 'checking' | 'ready' | 'choose' | 'agent' | 'signed-out' | 'invitation' | 'unavailable' | 'invalid-link';
+  phase: 'checking' | 'ready' | 'choose' | 'agent' | 'agent-refused' | 'signed-out' | 'invitation' | 'unavailable' | 'invalid-link';
   session: BrowserSession | null;
   choices: readonly WorkspaceChoice[];
   runtime: BrowserUiRuntime | null;
@@ -33,7 +33,8 @@ export function createBrowserEntry(options: {
   page: Window;
   landing: EmailEnrollmentLanding;
   /** An agent asking to connect (agent-access.mts): the person signs in if
-   * needed, then decides on the agent page instead of opening a workspace. */
+   * needed, then decides on the agent page instead of opening a workspace.
+   * A refused request has nothing to decide, so it needs no sign-in. */
   agent?: AgentAccessLanding;
   base?: string;
   workspacePaths?: boolean;
@@ -186,6 +187,7 @@ export function createBrowserEntry(options: {
     if (disposed || releaseProbe !== probe || probe.signal.aborted) return;
     const { ticket, signal } = begin(true);
     if (landing.kind === 'invalid') { set({ phase: 'invalid-link', session: null, choices: [], runtime: null, label: null, loadingMore: false }); return; }
+    if (options.agent?.kind === 'refused') { set({ phase: 'agent-refused', session: null, choices: [], runtime: null, label: null, loadingMore: false }); return; }
     try {
       // Always identify the current person first. A shared cookie may have
       // changed; an old tab's workspace must not become the next person's default.

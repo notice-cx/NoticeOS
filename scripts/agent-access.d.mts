@@ -17,7 +17,7 @@
 /** The identity engine's base path; the issuer is the origin plus this. */
 export declare const AGENT_AUTH_BASE = "/api/auth";
 /** The one Tower page for every person-facing step: sign in, choose the
- * workspace, approve or deny. */
+ * workspace, approve or deny, or read that the request was refused. */
 export declare const AGENT_ACCESS_PAGE = "/agent-access";
 /** That page's two server calls. */
 export declare const AGENT_ACCESS_PATHS: Readonly<{
@@ -35,12 +35,23 @@ export type AgentAccessLanding = Readonly<{
 }> | Readonly<{
     kind: 'agent';
     query: string;
+}> | Readonly<{
+    kind: 'refused';
 }>;
-/** Capture at document entry: an agent page landing and its signed query. */
+/** Capture at document entry: an agent page landing and its signed query, or
+ * a sign-in request the provider refused. The refusal's own words stay in the
+ * address: anyone can write a link that carries others. */
 export declare function parseAgentAccessLanding(input: string): AgentAccessLanding;
 /** The one MCP endpoint, and so the one protected resource. */
 export declare const AGENT_RESOURCE_PATH = "/api/mcp";
-export declare const AGENT_RESOURCE_NAME = "NoticeOS";
+/** The product's name, as sign-in metadata and each client show it. The name a
+ * person gives the connection in their own client is theirs, and nothing here reads it. */
+export declare const AGENT_RESOURCE_NAME = "Notice";
+export declare const AGENT_SERVER_INFO: Readonly<{
+    name: "notice";
+    title: "Notice";
+    version: "1.0.0";
+}>;
 export declare const ANALYSIS_REVIEW_SCOPE = "analysis:review";
 /** The workspace actions each scope grants. Write implies read: a token that
  * may change tasks may also see them. */

@@ -147,7 +147,7 @@ function EntryView({ entry }: { entry: Entry }) {
     </CloudWelcome>;
   }
   const holdSplash = release === 'current' && (state.phase === 'checking' || state.phase === 'signed-out' || state.phase === 'agent');
-  const welcome = release === 'current' && state.phase !== 'checking' && state.phase !== 'agent';
+  const welcome = release === 'current' && state.phase !== 'checking' && state.phase !== 'agent' && state.phase !== 'agent-refused';
   return <main className={cn("mx-auto grid min-h-dvh w-full content-center p-4 sm:p-6", welcome ? "max-w-4xl" : "max-w-md")}>
     {holdSplash ? null : <BootSplashDismiss />}
     <div className={cn(welcome && 'grid gap-4 md:grid-cols-[minmax(0,1fr)_42%]')}>
@@ -164,6 +164,10 @@ function EntryView({ entry }: { entry: Entry }) {
         </> : null}
         {state.phase === 'signed-out' ? <Suspense fallback={<RouteLoading />}><SignInRoute entry={entry} /><BootSplashDismiss /></Suspense> : null}
         {state.phase === 'agent' && release === 'current' ? <Suspense fallback={<RouteLoading />}><AgentAccessRoute entry={entry} state={state} /><BootSplashDismiss /></Suspense> : null}
+        {state.phase === 'agent-refused' && release === 'current' ? <>
+          <h1 className="text-2xl font-semibold tracking-tight">Your agent couldn’t connect</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">Notice doesn’t recognize this sign-in request. In your agent, remove the Notice connection, add it again, then sign in.</p>
+        </> : null}
         {state.phase === 'invitation' ? <>
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold tracking-tight">Join workspace</h1>

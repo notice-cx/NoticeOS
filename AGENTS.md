@@ -90,7 +90,7 @@ operator-directed collection/apply verbs without approval. Full recovery, CI
 
 Open work is tracked only in [Ntasks](https://github.com/notice-cx/Ntasks) via
 the `ntasks` MCP server (`list_workspaces`, `get_task_guide`, `list_projects`)
-plus NoticeOS MCP `get_task_guide` ([Keep tasks in Ntasks](docs/guides/keep-tasks-in-ntasks.md)).
+plus the `notice` MCP server's `get_task_guide` ([Keep tasks in Ntasks](docs/guides/keep-tasks-in-ntasks.md)).
 Never run `bd`, `bv` or `br`. Use `reconcile_task` only per the guide; a
 recorded answer never grants production, spending, external-message, destructive
 or policy approvals.

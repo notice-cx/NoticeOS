@@ -104,7 +104,7 @@ test('an agent registers, its person approves it once, and its token reaches eac
     // Discovery: the MCP endpoint names this server; this server describes itself.
     const resource = await (await call(PROTECTED_RESOURCE_METADATA_PATH)).json();
     assert.deepEqual(resource, { resource: `${origin}/api/mcp`, authorization_servers: [`${origin}/api/auth`],
-      scopes_supported: ['tasks:read', 'tasks:write', 'evidence:read', 'analysis:review'], bearer_methods_supported: ['header'], resource_name: 'NoticeOS' });
+      scopes_supported: ['tasks:read', 'tasks:write', 'evidence:read', 'analysis:review'], bearer_methods_supported: ['header'], resource_name: 'Notice' });
     const server = await (await call(AUTHORIZATION_SERVER_METADATA_PATH)).json();
     assert.equal(server.issuer, `${origin}/api/auth`);
     assert.equal(server.authorization_endpoint, `${origin}/api/auth/oauth2/authorize`);
