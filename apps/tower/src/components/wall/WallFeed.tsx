@@ -89,6 +89,9 @@ const GLYPH: Record<WallFeedKind, ComponentType<{ className?: string }>> = {
   "setting-saved": SlidersHorizontal,
 };
 
+/** The kinds whose line spells out its site: which site broke is the news. */
+const NAMED: ReadonlySet<WallFeedKind> = new Set(["source-failed", "source-back", "job-failed"]);
+
 /** What the worker on a task line did: "claude filed …", or "Dana chose (b) Keep both on …". */
 const VERB: Partial<Record<WallFeedKind, string>> = {
   "task-filed": "filed",
@@ -233,7 +236,7 @@ export function WallFeed({ feed, failed = false, snapshot = false, nowMs, icons 
         <ol ref={listRef} aria-live="polite" className="flex flex-col gap-1 tv:absolute tv:inset-0 tv:overflow-hidden">
           {visible.map((item, index) => {
             const tone = TONE[item.tone];
-            const Glyph = GLYPH[item.kind];
+            const Glyph = item.recovered ? Plug : GLYPH[item.kind];
             const actor = item.who ? taskActorLabel(item.who) : null;
             const github = actor?.toLowerCase() === "github";
             const who = github ? "GitHub" : actor;
@@ -280,7 +283,7 @@ export function WallFeed({ feed, failed = false, snapshot = false, nowMs, icons 
                       <span className={cn("uppercase tracking-[0.05em]", tone.ink)}>{item.label}</span>
                       {item.task ? (
                         <span className="text-muted-foreground">{" · "}{item.task}</span>
-                      ) : !item.asset && item.site ? (
+                      ) : item.site && (!item.asset || NAMED.has(item.kind)) ? (
                         <span className="text-muted-foreground">{" · "}{item.site}</span>
                       ) : null}
                     </span>

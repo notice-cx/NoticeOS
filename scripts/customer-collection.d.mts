@@ -37,6 +37,8 @@ export interface CustomerSchedule {
     manualOnly?: true;
 }
 export declare function customerArchive(value: unknown): CustomerArchive | null;
+/** Every archive a run can be for, one entry per report. */
+export declare function customerArchives(): CustomerArchive[];
 export declare function customerJobSubject(asset: string, archive?: CustomerArchive): string;
 /** Return eligible jobs, including paused jobs. The caller must already hold
  * a fresh service grant for this store. */

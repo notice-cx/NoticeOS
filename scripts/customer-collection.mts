@@ -43,6 +43,16 @@ export function customerArchive(value: unknown): CustomerArchive | null {
   return null;
 }
 
+/** Every archive a run can be for, one entry per report. */
+export function customerArchives(): CustomerArchive[] {
+  return [
+    ...EXTENDED_ARCHIVE_REPORTS.ga4.map(report => ({ provider: 'ga4' as const, report })),
+    { provider: 'ga4', report: 'journeys' },
+    ...EXTENDED_ARCHIVE_REPORTS.gsc.map(report => ({ provider: 'gsc' as const, report })),
+    { provider: 'bing-webmaster' },
+  ];
+}
+
 export function customerJobSubject(asset: string, archive?: CustomerArchive): string {
   return archive ? JSON.stringify([asset, archive.provider, archive.report]) : asset;
 }

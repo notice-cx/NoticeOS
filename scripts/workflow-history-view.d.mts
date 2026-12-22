@@ -22,6 +22,11 @@ export interface WorkflowSummary {
     id: string;
     latest: WorkflowRun | null;
     active: WorkflowRun | null;
+    /** Sites whose own newest run failed, where a job runs once per site. */
+    failingSites?: string[];
+    /** An older run that still decides the job's state: another site's newest
+     * run, which failed or was cut off. */
+    unresolved?: WorkflowRun;
     history: WorkflowBucket[];
     runs: WorkflowRun[];
     dailyHistory?: WorkflowDailyHistory;

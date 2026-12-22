@@ -50,6 +50,8 @@ export interface WorkflowRun {
   startedAt: string;
   finishedAt?: string;
   state: WorkflowStepState | 'unknown';
+  /** The one site this run was for, when its record names one. */
+  site?: string;
   /** Only observed trigger context belongs here; legacy records have none. */
   trigger?: { kind: 'schedule' | 'manual' | 'event' | 'recovery'; reference?: string };
   /** A fixed diagnostic recovered from a retained execution record, without inferred stage timing. */

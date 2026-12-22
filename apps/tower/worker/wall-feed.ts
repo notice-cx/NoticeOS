@@ -11,7 +11,8 @@ import { minorToMajorUnits } from '@noticeos/contract/money';
 // reports per night, spend per provider per run, insight refreshes per run,
 // and the OS's own successful deploys into one line for the whole window;
 // consecutive foldable lines of the same kind within 15 minutes fold with a
-// count. A failure never folds into a success and is never superseded.
+// count. Failures are stated once each, and marked when over, by
+// `wall-failures.ts`.
 
 import { javascriptInstant, type SqlValue, type WorkspaceStore } from "@noticeos/postgres";
 import { readSites, unarchivedAssetSql } from "./asset-registry";
@@ -22,10 +23,14 @@ import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { isTaskResolution, TASK_RESOLUTION_LABELS } from "@noticeos/contract/task-resolution";
 import { INTEGRATION_MONITORS, REALTIME_ATTEMPT_EVIDENCE } from "@noticeos/contract/integration-health";
 import { settledAtSql } from "./flag-scope";
-import { SCHEDULED_JOBS } from "../../../scripts/scheduled-jobs.mjs";
+import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
+import { MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
+import { jobSubjects, type JobSubject } from "./job-subjects";
+import { jobFailureLines, lastSuccesses, runsOf, sourceFailureLines, sourceKey,
+  type FailedRun, type FailingSpan, type FailureLine, type JobSuccess, type Source, type SourceFailure, type SourceSuccess } from "./wall-failures";
 import { osDeployOutcome, type OsDeployOutcome } from "../../../scripts/os-deploy-events.mjs";
 import { translateAlert } from "../shared/alert-language";
-import { siteCount } from "../shared/site-noun";
+import { nameList, siteCount } from "../shared/site-noun";
 import {
   WALL_FEED_FOLD_MS,
   WALL_FEED_LABEL,
@@ -89,7 +94,7 @@ export const FEED_FLAGS_RESOLVED_SQL = `SELECT f.flag_number::int AS id, a.asset
 /** Transitions only (failed, changed, recovered): the store records one when
  * a source's state moves, not on every attempt. The window's newest through
  * the (workspace, recorded time) index, each with the target it is about. */
-export const FEED_HEALTH_SQL = `SELECT e.event_id AS "eventId", t.provider, t.capability, t.asset_id AS asset, e.recorded_at AS at,
+export const FEED_HEALTH_SQL = `SELECT e.event_id AS "eventId", t.provider, t.capability, t.asset_id AS asset, t.target_id AS target, t.family, e.recorded_at AS at,
        e.kind, e.failure_kind AS "failureKind", e.evidence_source AS "evidenceSource", e.evidence_id AS "evidenceId"
   FROM noticeos.integration_health_events e
   JOIN noticeos.capability_targets t ON t.workspace_id = e.workspace_id AND t.target_seq = e.target_seq
@@ -97,6 +102,19 @@ export const FEED_HEALTH_SQL = `SELECT e.event_id AS "eventId", t.provider, t.ca
    AND (t.capability <> 'mediavine-revenue' OR e.safe_code IS DISTINCT FROM 'incomplete-report')
    AND ${unarchivedAssetSql("t.asset_id", "t.workspace_id")}
  ORDER BY e.recorded_at DESC LIMIT $2`;
+
+/** The latest attempt of each source, unless it is a success its own run row
+ * already holds: a source failing the same way again records no transition,
+ * only this. Realtime traffic states its checks here before they are confirmed:
+ * its row says when it was last read, never how that went. */
+export const FEED_SOURCE_STATE_SQL = `SELECT t.provider, t.capability, t.asset_id AS asset, t.target_id AS target, t.family,
+       s.target_seq::text AS "targetSeq", s.evidence_source AS "evidenceSource", s.outcome, s.failure_kind AS "failureKind", s.finished_at AS at, s.last_success_started_at AS "lastSuccessAt"
+  FROM noticeos.integration_capability_state s
+  JOIN noticeos.capability_targets t ON t.workspace_id = s.workspace_id AND t.target_seq = s.target_seq
+ WHERE s.outcome IN ('success', 'failure') AND s.finished_at >= $1::timestamptz
+   AND (s.outcome = 'failure' OR s.evidence_source NOT IN ('signal_runs', 'archive_runs', 'mediavine_runs'))
+   AND ${unarchivedAssetSql("t.asset_id", "t.workspace_id")}
+ ORDER BY s.finished_at DESC LIMIT $2`;
 
 /** Driven from the site list, each site's lane seeking its newest runs down
  * the runs' (site, lane, finish) index; a LATERAL read per lane keeps that
@@ -135,11 +153,11 @@ export const FEED_SIGNAL_LATEST_SQL = `SELECT r.asset_id AS asset, r.integration
 /** Each lane's runs asked since the run-start slack, one seek per lane down
  * the runs' (lane, asked) index; two finished in one instant, the later
  * written first. An unknown price is no spend. */
-export const FEED_DUMPS_SQL = `SELECT d.run_id AS id, d.asset_id AS asset, d.integration, d.report, d.finished_at AS at, d.status,
+export const FEED_DUMPS_SQL = `SELECT d.run_id AS id, d.asset_id AS asset, d.integration, d.report, d.finished_at AS at, d.status, d.provider_truncated AS truncated,
        COALESCE(d.cost_usd, 0)::float8 AS "costUsd"
   FROM (VALUES ('ga4'), ('gsc'), ('bing-webmaster'), ('dataforseo'), ('clarity'), ('posthog')) AS lanes(integration)
  CROSS JOIN LATERAL (
-       SELECT r.run_id, r.asset_id, r.integration, r.report, r.finished_at, r.status, r.cost_usd, r.run_seq
+       SELECT r.run_id, r.asset_id, r.integration, r.report, r.finished_at, r.status, r.provider_truncated, r.cost_usd, r.run_seq
          FROM noticeos.archive_runs r
         WHERE r.integration = lanes.integration AND ${unarchivedAssetSql("r.asset_id", "r.workspace_id")}
           AND r.requested_at >= $1::timestamptz AND r.finished_at >= $2::timestamptz
@@ -256,12 +274,37 @@ export const FEED_CONFIG_SQL = `SELECT c.change_number::text AS id, c.document_k
     ON c.workspace_id = cd.workspace_id AND c.document_key = cd.document_key AND c.changed_at >= $1::timestamptz
  ORDER BY c.changed_at DESC LIMIT $2`;
 
-/** The window's failed firings through the (workspace, start) index; two
- * finished at one instant, the later recorded first. */
-export const FEED_JOBS_SQL = `SELECT j.job_run_number::text AS id, j.job, j.finished_at AS at
+/** The run a customer server's journal holds for a job row, by its start: the
+ * row itself names no site. `$3` and `$4` pair the names the two use for a job. */
+const HOSTED_ATTEMPT_SQL = `LEFT JOIN LATERAL (
+       SELECT COALESCE(substring(occurrence FROM '/([0-9a-f]{64})$'), '') AS subject, o.steps
+         FROM unnest($3::text[], $4::text[]) AS names(job, id)
+         JOIN noticeos.hosted_job_attempts a ON a.workspace_id = j.workspace_id AND a.lane = names.id AND a.started_at = j.started_at
+         LEFT JOIN noticeos.hosted_job_occurrences o USING(workspace_id,lane,occurrence,attempt)
+        WHERE names.job = j.job AND j.detail LIKE 'hosted:%'
+        LIMIT 1) a ON true`;
+
+/** The window's failed firings through the (workspace, start) index, each with
+ * what its failed step reported; two finished at one instant, the later
+ * recorded first. */
+export const FEED_JOBS_SQL = `SELECT j.job_run_number::text AS id, j.job, j.started_at AS "startedAt", j.finished_at AS at, j.detail,
+       COALESCE(a.subject, '') AS subject,
+       (SELECT step.value ->> 'summary' FROM jsonb_each(a.steps) AS step WHERE step.value ->> 'state' = 'failed' LIMIT 1) AS summary
   FROM noticeos.job_runs j
+  ${HOSTED_ATTEMPT_SQL}
  WHERE j.started_at >= $1::timestamptz AND j.finished_at >= $2::timestamptz AND j.outcome = 'failed'
- ORDER BY j.finished_at DESC, j.job_run_id DESC LIMIT $3`;
+ ORDER BY j.finished_at DESC, j.job_run_id DESC LIMIT $5`;
+
+/** The newest successful firing of each job that failed in the window, per
+ * site on a customer server. */
+export const FEED_JOB_SUCCESSES_SQL = `SELECT j.job, COALESCE(a.subject, '') AS subject, COALESCE(j.detail = $5, false) AS manual, max(j.started_at) AS at
+  FROM noticeos.job_runs j
+  ${HOSTED_ATTEMPT_SQL}
+ WHERE j.started_at >= $1::timestamptz AND j.outcome = 'ran'
+   AND j.job IN (SELECT f.job FROM noticeos.job_runs f
+                  WHERE f.started_at >= $1::timestamptz AND f.finished_at >= $2::timestamptz AND f.outcome = 'failed')
+ GROUP BY 1, 2, 3
+ ORDER BY at DESC LIMIT $6`;
 
 /**
  * Tasks done and tasks filed, from the hub's snapshots. The table keeps a
@@ -348,6 +391,9 @@ interface FeedEvent {
   foldKey: string | null;
   /** The folded line's words for `n` events over `sites` sites. */
   many?: (n: number, sites: number) => string;
+  /** The sites of a line about several, named. */
+  site?: string;
+  recovered?: true;
   /** A task line's worker, model and evidence, and a pick's option (`WallFeedItem`). */
   who?: string;
   model?: string | null;
@@ -410,27 +456,9 @@ function collector(integration: string): string {
   }
 }
 
-const FAILURE_WORDS: Record<string, string> = {
-  access: "access denied",
-  "rate-limit": "rate limited",
-  budget: "out of budget",
-  network: "network error",
-  provider: "provider error",
-  "invalid-report": "unreadable report",
-  "incomplete-report": "incomplete report",
-  configuration: "setup problem",
-  monitoring: "could not save",
-};
-
 function monitorLabel(provider: string, capability: string): string {
   const monitors = (INTEGRATION_MONITORS as Record<string, readonly { id: string; label: string }[]>)[provider];
   return monitors?.find((monitor) => monitor.id === capability)?.label ?? collector(provider);
-}
-
-function jobLabel(job: string): string {
-  const cron = job.startsWith("cron ") ? job.slice(5) : null;
-  const found = SCHEDULED_JOBS.find((entry) => (cron ? !entry.local && entry.cron === cron : entry.id === job));
-  return found?.label ?? job;
 }
 
 const CONFIG_FILE_WORDS: Record<string, string> = {
@@ -501,11 +529,19 @@ type HealthRow = {
   capability: string;
   /** Null for an account's target, which names no site. */
   asset: string | null;
+  target: string;
+  family: string;
   at: string;
   kind: "failed" | "changed" | "recovered";
   failureKind: string | null;
   evidenceSource: string;
   evidenceId: string;
+};
+type SourceStateRow = Pick<HealthRow, "provider" | "capability" | "asset" | "target" | "family" | "failureKind" | "at"> & {
+  targetSeq: string;
+  evidenceSource: string;
+  outcome: "success" | "failure";
+  lastSuccessAt: string | null;
 };
 interface RunRow {
   id: string;
@@ -516,6 +552,8 @@ interface RunRow {
 interface DumpRow extends RunRow {
   report: string;
   status: "success" | "unchanged" | "error";
+  /** The provider sent less than the whole report. */
+  truncated: boolean;
   costUsd: number;
 }
 interface MediavineRow {
@@ -580,11 +618,8 @@ interface ConfigRow {
   reason: string | null;
   at: string;
 }
-type JobRow = {
-  id: string;
-  job: string;
-  at: string;
-};
+type JobRow = Pick<FailedRun, "id" | "job" | "detail" | "summary" | "subject"> & { startedAt: string; at: string };
+type JobSuccessRow = Pick<JobSuccess, "job" | "subject" | "manual"> & { at: string };
 type WorkRow = {
   asset: string | null;
   kind: string | null;
@@ -630,20 +665,6 @@ interface Attempt {
 }
 
 // ─── clustering ─────────────────────────────────────────────────────────────
-
-/** Rows newest first, chained into runs: a row joins the run above it when it
- * finished within the fold gap of that run's previous row. */
-function runsOf<T extends { atMs: number }>(rows: readonly T[]): T[][] {
-  const sorted = [...rows].sort((a, b) => b.atMs - a.atMs);
-  const runs: T[][] = [];
-  for (const row of sorted) {
-    const current = runs.at(-1);
-    const last = current?.at(-1);
-    if (current && last && last.atMs - row.atMs <= WALL_FEED_FOLD_MS) current.push(row);
-    else runs.push([row]);
-  }
-  return runs;
-}
 
 /** The newest run of each collection as one "Collected" line. */
 function collectedLines(attempts: readonly Attempt[]): FeedEvent[] {
@@ -746,10 +767,11 @@ function fold(events: readonly FeedEvent[], sites: ReadonlyMap<string, Site>): W
       kind: top.kind,
       label: top.label ?? WALL_FEED_LABEL[top.kind],
       asset,
-      site: asset ? (sites.get(asset)?.name ?? asset) : null,
+      site: asset ? (sites.get(asset)?.name ?? asset) : (group.length === 1 ? top.site : undefined) ?? null,
       text: feedSentence(text, top.task && group.length === 1 ? WALL_FEED_TASK_MAX_WORDS : undefined),
       count,
       tone: top.tone,
+      ...(top.recovered ? { recovered: true as const } : {}),
       ...(top.who && group.length === 1 ? { who: top.who, model: top.model ?? null, evidence: top.evidence ?? null } : {}),
       ...(top.choice && group.length === 1 ? { choice: top.choice } : {}),
       ...(top.task && group.length === 1 ? { task: top.task } : {}),
@@ -831,10 +853,17 @@ async function taskRows(store: WorkspaceStore, since: string, now: string, cap: 
   return store.read((tx) => tx.query<TaskRow>(FEED_TASKS_SQL, [since, now, since, cap]));
 }
 
-/** Scheduled jobs that failed since `since`, from the store's job-run record. */
-async function jobRows(store: WorkspaceStore, runStart: string, since: string, cap: number): Promise<JobRow[]> {
-  const found = await store.read((tx) => tx.query<JobRow>(FEED_JOBS_SQL, [runStart, since, cap]));
-  return found.map((row) => ({ ...row, at: javascriptInstant(row.at) }));
+/** Scheduled jobs that failed since `since`, and when each last ran well,
+ * from the store's job-run record. */
+async function jobRows(store: WorkspaceStore, runStart: string, since: string, cap: number): Promise<{ failed: FailedRun[]; ran: JobSuccess[] }> {
+  const names = ALL_SCHEDULED_JOBS.map(jobRunName);
+  const ids = ALL_SCHEDULED_JOBS.map((job) => job.id);
+  return store.read(async (tx) => ({
+    failed: (await tx.query<JobRow>(FEED_JOBS_SQL, [runStart, since, names, ids, cap]))
+      .map(({ startedAt, at, ...row }) => ({ ...row, startedMs: ms(javascriptInstant(startedAt)), atMs: ms(javascriptInstant(at)) })),
+    ran: (await tx.query<JobSuccessRow>(FEED_JOB_SUCCESSES_SQL, [runStart, since, names, ids, MANUAL_RUN_DETAIL, cap]))
+      .map(({ at, ...row }) => ({ ...row, startedMs: ms(javascriptInstant(at)) })),
+  }));
 }
 
 /** The line id of the collection row a transition's evidence names, so the
@@ -846,6 +875,37 @@ const EVIDENCE_LINE: Readonly<Record<string, string>> = {
   archive_runs: "signal_dump_runs",
   mediavine_runs: "mediavine_runs",
 };
+
+const MONITORS = Object.values(INTEGRATION_MONITORS as Record<string, readonly { id: string; evidence: string }[]>).flat();
+const evidenceOf = (capability: string) => MONITORS.find((monitor) => monitor.id === capability)?.evidence;
+const isArchive = (capability: string) => evidenceOf(capability) === "signal_dump_runs";
+/** Does every attempt of this capability leave a run row the feed reads? */
+const keepsRuns = (capability: string) => ["signal_runs", "signal_dump_runs", "mediavine_runs"].includes(evidenceOf(capability) ?? "");
+
+/** The capability each run table's rows are recorded under. */
+const DAILY_CAPABILITY: Readonly<Record<string, string>> = { ga4: "ga4-daily", gsc: "gsc-daily", "bing-webmaster": "bing-daily" };
+const ARCHIVE_CAPABILITY: Readonly<Record<string, string>> = { ga4: "ga4-archive", gsc: "gsc-archive", "bing-webmaster": "bing-archive",
+  dataforseo: "dataforseo-research", clarity: "clarity-export", posthog: "posthog-archive" };
+const providerOf = (integration: string) => (integration === "ga4" || integration === "gsc" ? "google" : integration);
+
+function sourceOf(provider: string, capability: string, asset: string | null, part = ""): Source {
+  return { capability, label: monitorLabel(provider, capability), asset, part, archive: isArchive(capability) };
+}
+
+/** The source a health record is about. A source that keeps runs is known by
+ * its site and report, as its runs name it; any other by its target. */
+function targetSource(row: Pick<HealthRow, "provider" | "capability" | "asset" | "target" | "family">): Source {
+  const source = sourceOf(row.provider, row.capability, row.asset);
+  if (source.archive) {
+    let report = row.family;
+    try {
+      const family: unknown = JSON.parse(row.family);
+      if (Array.isArray(family)) report = String(family[0]);
+    } catch { /* A family that is not a list is its own name. */ }
+    return { ...source, part: report };
+  }
+  return keepsRuns(row.capability) ? source : { ...source, part: JSON.stringify([row.target, row.family]) };
+}
 
 /** The feed, every source read from this call's store. */
 export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): Promise<WallFeedPayload> {
@@ -862,6 +922,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     fired,
     resolved,
     health,
+    sourceStates,
     signalFailures,
     signalLatest,
     dumps,
@@ -880,6 +941,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     storeRows<FlagRow>(store, FEED_FLAGS_FIRED_SQL, since, cap),
     storeRows<FlagRow>(store, FEED_FLAGS_RESOLVED_SQL, since, cap),
     healthRows(store, since, cap),
+    storeRows<SourceStateRow>(store, FEED_SOURCE_STATE_SQL, since, cap),
     storeRows<RunRow>(store, FEED_SIGNAL_FAILURES_SQL, since, cap),
     storeRows<RunRow>(store, FEED_SIGNAL_LATEST_SQL, since),
     storeRows<DumpRow>(store, FEED_DUMPS_SQL, runStart, since, cap),
@@ -934,57 +996,41 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     });
   }
 
-  // A source's state moving. A failure recorded against a collection row
-  // shares that row's id, so the run below never adds a second line for it.
-  for (const row of active(health)) {
-    const line = EVIDENCE_LINE[row.evidenceSource];
-    const id = line ? `${line}:${row.evidenceId}` : `health:${row.eventId}`;
-    const label = monitorLabel(row.provider, row.capability);
-    const asset = known(row.asset);
-    const back = row.kind === "recovered";
-    const searchArchive = !back && row.capability === "gsc-archive";
-    const comparison = !back && row.capability === "ga4-comparison" && asset !== null;
-    add({
-      id,
-      atMs: ms(row.at),
-      kind: back ? "source-back" : "source-failed",
-      asset,
-      text: back ? `${label} working again` : `${label}: ${FAILURE_WORDS[row.failureKind ?? ""] ?? "failed"}`,
-      tone: back ? "healthy" : "error",
-      foldKey: back ? "source-back" : searchArchive || comparison ? `source-failed:${row.capability}` : "source-failed",
-      many: back ? (n, s) => across(`${plural(n, "source")} back`, s)
-        : searchArchive ? (n, s) => across(`Search Console · ${plural(n, "archive report")} failed`, s)
-          : comparison ? (_n, s) => `${label} failed · ${siteCount(s)}`
-          : (n, s) => across(`${plural(n, "source")} failed`, s),
-    });
-  }
+  const failures: SourceFailure[] = [];
+  const successes: SourceSuccess[] = [];
+  const spans: FailingSpan[] = [];
 
   // Collections: every failure is an event; successes are one line per
   // provider, its newest run.
   const attempts: Attempt[] = [];
-  const failure = (id: string, asset: string, at: string, what: string, searchArchive = false) =>
-    add({
-      id,
-      atMs: ms(at),
-      kind: "source-failed",
-      asset,
-      text: `${what} failed`,
-      tone: "error",
-      foldKey: searchArchive ? "source-failed:gsc-archive" : "source-failed",
-      many: (n, s) => across(searchArchive ? `Search Console · ${plural(n, "archive report")} failed` : `${plural(n, "source")} failed`, s),
-    });
+  /** Why a source's run failed. A repeat of the same failure records no
+   * transition, so the last one before it still says why; a failure older than
+   * the window is stated by the source's latest attempt. */
+  const transitions = [...active(health)].filter((row) => row.kind !== "recovered")
+    .map((row) => ({ key: sourceKey(targetSource(row)), id: `${EVIDENCE_LINE[row.evidenceSource]}:${row.evidenceId}`, atMs: ms(row.at), reason: row.failureKind }));
+  const latestReason = new Map(active(sourceStates).filter((row) => row.outcome === "failure")
+    .map((row) => [sourceKey(targetSource(row)), row.failureKind]));
+  const failure = (id: string, source: Source, at: string, unreported = false) => {
+    const key = sourceKey(source);
+    const said = transitions.find((row) => row.id === id) ?? transitions.find((row) => row.key === key && row.atMs <= ms(at));
+    failures.push({ id, source, atMs: ms(at), reason: said ? said.reason : latestReason.get(key) ?? null, ...(unreported ? { unreported } : {}) });
+  };
   for (const row of active(signalFailures)) {
-    failure(`signal_runs:${row.id}`, row.asset, row.at, `${collector(row.integration)} ${row.integration === "gsc" ? "Search Console" : row.integration === "ga4" ? "Analytics" : "report"}`);
+    failure(`signal_runs:${row.id}`, sourceOf(providerOf(row.integration), DAILY_CAPABILITY[row.integration]!, row.asset), row.at);
     attempts.push({ id: `signal_runs:${row.id}`, asset: row.asset, provider: collector(row.integration), atMs: ms(row.at), ok: false });
   }
   for (const row of active(signalLatest)) {
+    successes.push({ source: sourceOf(providerOf(row.integration), DAILY_CAPABILITY[row.integration]!, row.asset), atMs: ms(row.at) });
     attempts.push({ id: `signal_runs:${row.id}`, asset: row.asset, provider: collector(row.integration), atMs: ms(row.at), ok: true });
   }
   for (const row of active(dumps)) {
-    const ok = row.status !== "error";
+    // A report cut short is kept, and its source is still failing.
+    const cutShort = row.truncated && !depthBoundedReports(row.integration).includes(row.report);
+    const ok = row.status !== "error" && !cutShort;
     const provider = collector(row.integration);
-    const searchArchive = row.integration === "gsc";
-    if (!ok) failure(`signal_dump_runs:${row.id}`, row.asset, row.at, searchArchive ? "Search Console report archive" : `${provider} report`, searchArchive);
+    const source = sourceOf(providerOf(row.integration), ARCHIVE_CAPABILITY[row.integration]!, row.asset, row.report);
+    if (ok) successes.push({ source, atMs: ms(row.at) });
+    else failure(`signal_dump_runs:${row.id}`, source, row.at, row.status !== "error");
     attempts.push({ id: `signal_dump_runs:${row.id}`, asset: row.asset, provider: provider === "Google" ? GOOGLE_ARCHIVES : provider, atMs: ms(row.at), ok });
   }
   const latestRevenueAttempts = new Set<string>();
@@ -999,7 +1045,9 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       continue;
     }
     const ok = row.outcome === "success";
-    if (!ok) failure(id, row.asset, row.at, "Ad revenue report");
+    const source = sourceOf("mediavine", "mediavine-revenue", row.asset);
+    if (ok) successes.push({ source, atMs: ms(row.at) });
+    else failure(id, source, row.at);
     attempts.push({ id, asset: row.asset, provider: collector("mediavine"), atMs: ms(row.at), ok });
   }
   for (const row of active(hygiene)) {
@@ -1007,6 +1055,97 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     // itself ran.
     attempts.push({ id: `hygiene_checks:${row.id}`, asset: row.asset, provider: collector("hygiene"), atMs: ms(row.at), ok: true });
   }
+
+  // Sources that keep no run of their own, and every recovery, from the
+  // health record. A source failed from its first recorded failure, or from
+  // before the window, until the success that ended it.
+  const recorded = new Set(failures.map((row) => row.id));
+  const backs: { row: HealthRow; source: Source }[] = [];
+  const failingSince = new Map<string, number>();
+  for (const row of [...active(health)].sort((a, b) => ms(a.at) - ms(b.at))) {
+    const source = targetSource({ ...row, asset: known(row.asset) });
+    const key = sourceKey(source);
+    if (row.kind === "recovered") {
+      successes.push({ source, atMs: ms(row.at) });
+      if (!keepsRuns(row.capability)) spans.push({ source, fromMs: failingSince.get(key) ?? -Infinity, fromFailure: failingSince.has(key), toMs: ms(row.at), toSuccess: true });
+      failingSince.delete(key);
+      backs.push({ row, source });
+      continue;
+    }
+    if (!failingSince.has(key)) failingSince.set(key, ms(row.at));
+    const table = EVIDENCE_LINE[row.evidenceSource];
+    const id = table ? `${table}:${row.evidenceId}` : `health:${row.eventId}`;
+    // Without its run row, an archive's incomplete report may be one that was
+    // kept, which its run did not count: it explains no job failure.
+    const unreported = source.archive && row.failureKind === "incomplete-report";
+    if (!recorded.has(id)) failures.push({ id, source, atMs: ms(row.at), reason: row.failureKind, ...(unreported ? { unreported } : {}) });
+  }
+  const lastAttempt = new Map<string, number>();
+  for (const row of active(sourceStates)) {
+    const attempted = sourceKey(targetSource({ ...row, asset: known(row.asset) }));
+    lastAttempt.set(attempted, Math.max(lastAttempt.get(attempted) ?? -Infinity, ms(row.at)));
+    if (row.capability === "ga4-realtime") continue;
+    if (keepsRuns(row.capability)) continue;
+    const source = targetSource({ ...row, asset: known(row.asset) });
+    if (row.outcome === "success") {
+      successes.push({ source, atMs: ms(row.at) });
+      continue;
+    }
+    spans.push({ source, fromMs: row.lastSuccessAt ? ms(javascriptInstant(row.lastSuccessAt)) : -Infinity, fromFailure: false, toMs: ms(row.at), toSuccess: false });
+    // The transition that opened this failure already states it when both are
+    // the same attempt.
+    if (!failures.some((held) => sourceKey(held.source) === sourceKey(source) && held.atMs >= ms(row.at))) {
+      failures.push({ id: `source:${row.targetSeq}`, source, atMs: ms(row.at), reason: row.failureKind });
+    }
+  }
+  // No recovery recorded since: failing until a later success, or as far as
+  // its last attempt. A source that is no longer read explains no later run.
+  const lastSuccess = lastSuccesses(successes);
+  for (const [key, fromMs] of failingSince) {
+    const source = failures.find((held) => sourceKey(held.source) === key)!.source;
+    const success = lastSuccess.get(key) ?? -Infinity;
+    if (!keepsRuns(source.capability)) spans.push({ source, fromMs, fromFailure: true, toMs: success > fromMs ? success : Math.max(fromMs, lastAttempt.get(key) ?? fromMs), toSuccess: success > fromMs });
+  }
+
+  const recent = failures.filter((row) => inWindow(row.atMs));
+  const siteNames = (assets: readonly (string | null)[]): string | undefined => {
+    const names = assets.flatMap((asset) => (asset ? [sites.get(asset)?.name ?? asset] : [])).sort((a, b) => a.localeCompare(b));
+    return names.length > 1 ? nameList(names) : undefined;
+  };
+  const addFailure = (kind: "source-failed" | "job-failed", line: FailureLine) => add({
+    id: line.id,
+    atMs: line.atMs,
+    kind,
+    ...(line.recovered ? { label: "Recovered", recovered: true as const } : {}),
+    asset: line.assets.length === 1 ? line.assets[0]! : null,
+    site: siteNames(line.assets),
+    text: line.text,
+    tone: line.recovered ? "healthy" : "error",
+    count: line.count,
+    foldKey: null,
+  });
+  for (const line of sourceFailureLines(recent, successes)) addFailure("source-failed", line);
+  // A recovery whose failure is on the Wall is that line's mark. One from
+  // before the window is news of its own.
+  const stated = new Set(recent.map((row) => sourceKey(row.source)));
+  for (const { row, source } of backs) {
+    if (stated.has(sourceKey(source))) continue;
+    const table = EVIDENCE_LINE[row.evidenceSource];
+    add({
+      id: table ? `${table}:${row.evidenceId}` : `health:${row.eventId}`,
+      atMs: ms(row.at),
+      kind: "source-back",
+      asset: source.asset,
+      text: `${source.label} working again`,
+      tone: "healthy",
+      foldKey: "source-back",
+      many: (n, s) => across(`${plural(n, "source")} back`, s),
+    });
+  }
+  // Scheduled jobs that came apart.
+  const subjects = jobs.failed.some((run) => run.subject) ? jobSubjects(assetRows.map((site) => site.id)) : new Map<string, JobSubject>();
+  for (const line of jobFailureLines(jobs.failed, jobs.ran, recent, spans, subjects)) addFailure("job-failed", line);
+
   for (const line of collectedLines(attempts.filter((attempt) => attempt.atMs >= Date.parse(since)))) add(line);
 
   // Revenue reported, per report day across sites.
@@ -1218,21 +1357,6 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       tone: "neutral",
       foldKey: "setting-saved",
       many: (n) => `${plural(n, "setting")} saved`,
-    });
-  }
-
-  // Scheduled jobs that came apart.
-  for (const row of jobs) {
-    const name = jobLabel(row.job);
-    add({
-      id: `job:${row.id}`,
-      atMs: ms(row.at),
-      kind: "job-failed",
-      asset: null,
-      text: `${name} failed`,
-      tone: "error",
-      foldKey: `job-failed:${row.job}`,
-      many: (n) => `${name} failed ${n} times`,
     });
   }
 

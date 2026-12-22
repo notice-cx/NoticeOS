@@ -1,6 +1,6 @@
 import { Activity, ArrowUpRight, CircleHelp, HeartPulse, Radio, Timer, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { installedWorkflows, workflowState, workflowRunAge } from '@shared/workflows';
+import { decidingRun, failingSiteNames, installedWorkflows, workflowState, workflowRunAge } from '@shared/workflows';
 import { SCHEDULES_WAITING, utcRunReference } from '@shared/scheduled-jobs';
 import type { IntegrationStatus } from '@shared/integration-status';
 import { productCount } from '@shared/site-noun';
@@ -99,7 +99,7 @@ export function ServiceOverview({ dataCurrent, degraded, unverified, setup, inte
       <div className="flex items-center gap-2 text-xs text-muted-foreground"><item.icon className="size-3.5" aria-hidden />{item.label}</div>
       <p className={cn('text-sm font-medium', item.failed ? 'text-error' : 'text-foreground')}>{item.text}</p>{item.detail ? <p className="text-xs text-muted-foreground">{item.detail}</p> : null}
     </div>)}</div> : null}
-    {failures.length > 0 && <div className="space-y-1 border-t border-border py-3" aria-label="Failed background operations">{failures.slice(0, 3).map(({ definition, summary }) => <Link key={definition.id} to={`/health/operations/${definition.id}${summary.latest ? `?run=${encodeURIComponent(summary.latest.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="font-medium">{definition.label}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{summary.latest && <time dateTime={summary.latest.startedAt} title={utcRunReference(summary.latest.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(summary.latest.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
+    {failures.length > 0 && <div className="space-y-1 border-t border-border py-3" aria-label="Failed background operations">{failures.slice(0, 3).map((item) => ({ ...item, run: decidingRun(item.summary) })).map(({ definition, summary, run }) => <Link key={definition.id} to={`/health/operations/${definition.id}${run ? `?run=${encodeURIComponent(run.id)}` : ''}`} className="flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"><span className="min-w-0 wrap-anywhere"><span className="font-medium">{definition.label}</span>{failingSiteNames(summary) && <span className="text-muted-foreground"> · {failingSiteNames(summary)}</span>}</span><span className="flex items-center gap-4"><WorkflowStateLabel state="failed" />{run && <time dateTime={run.startedAt} title={utcRunReference(run.startedAt)} className="text-xs text-muted-foreground">{workflowRunAge(run.startedAt, now)}</time>}<ArrowUpRight className="size-4" aria-hidden /></span></Link>)}</div>}
     {integrations.attention > 0 || operationsLink ? (
       <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-border py-2 text-xs text-muted-foreground">
         {integrations.attention > 0 && (
