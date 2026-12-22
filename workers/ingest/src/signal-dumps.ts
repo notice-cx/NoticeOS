@@ -585,7 +585,8 @@ export async function runGa4JourneyDumps(
     let token: Promise<string> | undefined;
     const accessToken = () => token ??= (options.accessToken ?? googleAccessToken)(accountTargets[0]!.auth, GOOGLE_SCOPES.ga4, nowMs, egress.transport.fetch);
     for (const target of accountTargets) {
-      outcomes.push(...await collectTargetJourneys(env, target, options, nowMs, accessToken, egress, budget, monitoring));
+      outcomes.push(...await collectTargetJourneys(env, target, options, nowMs, accessToken, egress, budget, monitoring,
+        options.nowMs === undefined ? Date.now : () => nowMs));
     }
   }
   const answered = new Set(outcomes.filter((outcome) => outcome.status !== 'error')
