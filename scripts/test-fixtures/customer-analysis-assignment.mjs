@@ -18,11 +18,9 @@ export async function agentToken(origin, person, scope) {
   const resource = origin + '/api/mcp';
   const requested = new URLSearchParams({ client_id, scope, response_type: 'code', redirect_uri: redirectUri,
     resource, code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') });
-  const consent = await call('/api/auth/oauth2/authorize?' + requested, { headers: { cookie: person.cookie, accept: 'application/json' } });
-  assert.equal(consent.status, 200);
-  const direction = await consent.json();
-  assert.equal(direction.redirect, true);
-  const pending = new URL(direction.url, origin);
+  const consent = await call('/api/auth/oauth2/authorize?' + requested, { headers: { cookie: person.cookie } });
+  assert.equal(consent.status, 302);
+  const pending = new URL(consent.headers.get('location'), origin);
   assert.equal(pending.pathname, '/agent-access');
   const accepted = await call(AGENT_ACCESS_PATHS.approve, { method: 'POST', headers: { ...person, ...json, origin },
     body: JSON.stringify({ oauth_query: pending.search.slice(1), accept: true }) });

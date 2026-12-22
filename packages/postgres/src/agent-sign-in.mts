@@ -35,6 +35,12 @@ export function isAgentSignInPath(pathname: string): boolean {
 }
 
 const BODY_BYTES = 16 * 1024;
+const AUTHORIZE_PATH = '/api/auth/oauth2/authorize';
+/** Only a person's browser opens the authorize address, as a page, so its
+ * answer is always a redirect. The library answers a script with JSON and
+ * tells the two apart by these headers, but a customer server hands each
+ * visit to this Worker as a fetch of its own, which marks it as a script's. */
+const SCRIPT_HEADERS: readonly string[] = ['accept', 'sec-fetch-mode'];
 function refuse(): never { throw new IdentityRefused('Agent sign-in refused'); }
 function json(value: unknown, status = 200): Response {
   return Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
@@ -86,10 +92,11 @@ export function openAgentSignIn(input: AgentSignInOptions): AgentSignIn {
     return database;
   }
   /** A fresh request carrying only what the library needs, with the trusted peer. */
-  function forwarded(request: Request, path: string, body?: string): Request {
+  function forwarded(request: Request, path: string, body?: string, omitted: readonly string[] = []): Request {
     const headers = new Headers();
     for (const name of ['accept', 'authorization', 'content-type', 'cookie', 'origin', 'referer',
       'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'user-agent']) {
+      if (omitted.includes(name)) continue;
       const value = request.headers.get(name); if (value !== null) headers.set(name, value);
     }
     headers.set('x-noticeos-trusted-peer', peer);
@@ -108,7 +115,7 @@ export function openAgentSignIn(input: AgentSignInOptions): AgentSignIn {
     const db = await database();
     // An omitted request uses the client's compatible defaults. Review scope
     // always needs an explicit request, even for a client registered for it.
-    if (url.pathname === '/api/auth/oauth2/authorize' && !url.searchParams.has('scope')) {
+    if (url.pathname === AUTHORIZE_PATH && !url.searchParams.has('scope')) {
       const clientId = url.searchParams.get('client_id');
       const [client] = clientId && clientId.length <= 512 ? (await sql<{ scopes: unknown }>`
         SELECT scopes FROM noticeos_identity.auth_oauth_client WHERE client_id=${clientId}`.execute(db)).rows : [];
@@ -119,7 +126,7 @@ export function openAgentSignIn(input: AgentSignInOptions): AgentSignIn {
       if (client) url.searchParams.set('scope', defaults.join(' '));
     }
     const engine = identityEngine(db, options, { transaction: true, agents: true, validateSchema: false, peer });
-    return engine.handler(forwarded(request, url.pathname + url.search, body));
+    return engine.handler(forwarded(request, url.pathname + url.search, body, url.pathname === AUTHORIZE_PATH ? SCRIPT_HEADERS : []));
   }
   /** What the page shows: the client's own name and address, and the access
    * it asks for. Never a grant; the query's signature is checked. */
