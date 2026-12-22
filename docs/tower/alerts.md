@@ -39,11 +39,12 @@ Every alert has two separate fields. **Severity** is how urgent: **error**, **wa
 
 ## What you can do
 
-Each action is on the row it applies to. On a computer with a mouse, **Snooze** and **Resolve** appear at the end of a row when you point at it or move to it with the keyboard. On a phone, expand the row to see both actions.
+Each action is on the row it applies to. On a computer with a mouse, **Snooze** and **Resolve** (or **This was intended**) appear at the end of a row when you point at it or move to it with the keyboard. On a phone, expand the row to see both actions.
 
 - **Snooze** moves the alert to the Snoozed panel for a few days or until a date (**Snooze until date**). It returns to the Open list automatically.
 - **Unsnooze**, in the Snoozed panel, returns a snoozed alert to the Open list early.
-- **Resolve** closes it. For a sitemap URL-count reduction, it also accepts the displayed count for future comparisons. A further large reduction or a failed sitemap check can raise a new alert.
+- **Resolve** closes it. If the next check finds the same fault, it raises a new alert.
+- **This was intended** takes the place of **Resolve** on an alert about a lasting change: a sitemap with far fewer URLs, a home page with far fewer words, a security header no longer sent, or a page removed or hidden from search. It closes the alert and accepts the change. Later checks compare with the accepted version, so a further loss raises a new alert. Until you accept such a change, its alert stays open, however long that takes. A page that is missing or hidden while the sitemap still lists it keeps **Resolve**: take it out of the sitemap or repair the page.
 - **Mark read**, after opening the row for the evidence, acknowledges it without closing it.
 - **Tune** adjusts the rule that fired it. Tuning opens the same two settings as **Settings** > **Alert rules** (**Anomaly sensitivity** and **Longest window**), with a replay of what the new value would have fired.
 - **File task**, in the opened row, files a task about the condition; the alert stays open until the condition clears.
