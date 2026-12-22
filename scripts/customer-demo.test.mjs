@@ -237,6 +237,29 @@ async function checkPreview(root, artifactRoot) {
   }
 }
 
+// A browser opens an agent's sign-in address as a page, so it has to be sent
+// on to the public address, or to its own error page, and never shown data.
+async function checkAgentSignIn(http, cookie) {
+  const callback = 'http://127.0.0.1:49195/callback';
+  const registered = await http('/api/auth/oauth2/register', {}, { client_name: 'Example agent', redirect_uris: [callback],
+    token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] });
+  assert.equal(registered.status, 201);
+  const { client_id } = await registered.json();
+  const visit = async (redirect_uri, headers) => {
+    const reply = await http('/api/auth/oauth2/authorize?' + new URLSearchParams({ client_id, redirect_uri, response_type: 'code',
+      scope: 'tasks:read', resource: origin + '/api/mcp', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256' }), {
+      accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...headers });
+    assert.equal(reply.status, 302, await reply.clone().text());
+    const next = new URL(reply.headers.get('location'), origin);
+    return next.origin + next.pathname;
+  };
+  for (const headers of [{}, { cookie }]) {
+    assert.equal(await visit(callback, headers), origin + '/agent-access');
+    assert.equal(await visit('http://127.0.0.1:49195/unregistered', headers), origin + '/api/auth/error');
+  }
+}
+
 async function checkTunnel(app, port, workspaceId, cluster) {
   const http = localTunnel(port);
   assert.equal(app.publicOrigin, origin);
@@ -259,6 +282,7 @@ async function checkTunnel(app, port, workspaceId, cluster) {
   await checkSavedLinks(http, headers);
   await checkPublicPages(http, productPages, headers);
   assert.equal((await (await http('/demo/data/public', headers)).json()).visitor, true);
+  await checkAgentSignIn(http, cookie);
   assert.deepEqual(cluster.sql('SELECT DISTINCT ip_address FROM noticeos_identity.auth_session'), [{ ip_address: '127.0.0.1' }]);
 }
 

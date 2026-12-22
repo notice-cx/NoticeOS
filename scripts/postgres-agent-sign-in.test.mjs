@@ -131,7 +131,9 @@ test('an agent registers, its person approves it once, and its token reaches eac
       const params = new URLSearchParams({ response_type: 'code', client_id: forClient.client_id, redirect_uri: redirect,
         ...(scope === null ? {} : { scope }), state: base64url(randomBytes(12)), resource: mcpUri,
         code_challenge: base64url(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256' });
-      const response = await call(`/api/auth/oauth2/authorize?${params}`, { headers: { cookie } });
+      // A customer server marks every request it hands on as a script's own.
+      const response = await call(`/api/auth/oauth2/authorize?${params}`, { headers: { cookie,
+        accept: 'text/html,application/json', 'sec-fetch-mode': 'cors' } });
       assert.equal(response.status, 302, await response.clone().text());
       return { verifier, location: new URL(response.headers.get('location'), origin), state: params.get('state') };
     };
