@@ -26,14 +26,18 @@ interface Ga4Request {
 
 /** A property whose every day has `rows` combinations: row `i` has `rows - i`
  * sessions, 2 engaged, 10 seconds and 3 views. */
-function property({ rows = 3, remaining = 199_000, answer }: {
+function property({ rows = 3, remaining = 199_000, cost, answer }: {
   rows?: number;
   /** The day's tokens left, as each answer reports them. */
   remaining?: number | ((read: number) => number);
+  /** What a visitor read costs of the 14,000 tokens an hour one project gets,
+   * where any other read costs 10 and Google refuses once they are spent. */
+  cost?: number;
   /** Another answer for the nth visitor read, or null for the usual one. */
   answer?: (read: number, day: string) => Response | Error | null;
 } = {}) {
   const reads: Ga4Request[] = [];
+  let hour = 14_000;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === TOKEN_URL) return Response.json({ access_token: 'visitor-access-token', expires_in: 3600 });
@@ -46,6 +50,9 @@ function property({ rows = 3, remaining = 199_000, answer }: {
       if (other instanceof Error) throw other;
       if (other) return other;
     }
+    if (cost !== undefined && (hour -= visitors ? cost : 10) < 0) {
+      return Response.json({ error: { status: 'RESOURCE_EXHAUSTED', message: 'Exhausted property tokens per project per hour.' } }, { status: 429 });
+    }
     const total = visitors ? rows : 0;
     const offset = Number(request.offset);
     return Response.json({
@@ -56,7 +63,8 @@ function property({ rows = 3, remaining = 199_000, answer }: {
         metricValues: [total - offset - index, 2, 10, 3].slice(0, request.metrics.length).map((value) => ({ value: String(value) })),
       })),
       rowCount: total,
-      propertyQuota: { tokensPerDay: { consumed: 5, remaining: typeof remaining === 'number' ? remaining : remaining(reads.length) }, tokensPerHour: { consumed: 5, remaining: 39_000 } },
+      propertyQuota: { tokensPerDay: { consumed: 5, remaining: typeof remaining === 'number' ? remaining : remaining(reads.length) }, tokensPerHour: { consumed: 5, remaining: 39_000 },
+        ...(cost === undefined ? {} : { tokensPerProjectPerHour: { consumed: visitors ? cost : 10, remaining: hour } }) },
     });
   }) as typeof fetch;
   return { fetchImpl, reads };
@@ -175,6 +183,15 @@ describe('past days of a GA4 visitor report', () => {
     expect(await pastDays({ fetchImpl })).toMatchObject({ collected: 1, stopped: 'allowance',
       missing: ['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'] });
     expect(reads).toHaveLength(1);
+  });
+
+  it('stops while enough of this project’s hour is left for the daily reports', async () => {
+    const { fetchImpl, reads } = property({ cost: 500 });
+    expect(await pastDays({ fetchImpl, end: '2026-12-12' })).toMatchObject({ collected: 23, stopped: 'allowance', missing: ['2026-12-11', '2026-12-12'] });
+    expect(reads).toHaveLength(23);
+    const daily = await runSignalDumps(env, { laneRegister, nowMs: NOW, fetchImpl, revisionDays: 1 });
+    expect(daily.outcomes.filter(({ status }) => status === 'error')).toEqual([]);
+    expect(reads).toHaveLength(27);
   });
 
   it('goes on after one answer with 0 tokens left that the answer before it does not explain', async () => {

@@ -23,7 +23,7 @@ import {
   GA4_QUOTA_EXHAUSTED_CODE,
   confirmCoreQuota,
   isQuotaExhausted,
-  parseGa4PropertyQuota,
+  parseGa4CoreQuota,
   quotaPressure,
   recordGa4Quota,
   type Ga4QuotaReading,
@@ -1778,7 +1778,7 @@ async function collectGa4Dump(
     // archived: `consumed` moves on every call, so leaving it in would put it in
     // the content hash and every GA4 archive would read as changed forever.
     const { propertyQuota: _lifted, ...archived } = record ?? {};
-    const pageQuota = parseGa4PropertyQuota(record);
+    const pageQuota = parseGa4CoreQuota(record);
     if (pageQuota) {
       if (quotaAt !== undefined) quotaBefore = { quota, at: quotaAt };
       quota = pageQuota;

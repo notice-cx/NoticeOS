@@ -26,7 +26,7 @@ export const GA4_QUOTA_EXHAUSTED_CODE = 'ga4_quota_exhausted';
 /** Minimum token reserves, one fifth of Google's documented standard-property
  * allowances. The response omits capacity; never infer it from request cost.
  * These absolute reserves also apply to 360 without claiming a percent left. */
-export const GA4_QUOTA_RESERVE = { tokensPerDay: 40_000, tokensPerHour: 8_000 } as const;
+export const GA4_QUOTA_RESERVE = { tokensPerDay: 40_000, tokensPerHour: 8_000, tokensPerProjectPerHour: 2_800 } as const;
 
 /** Which lane spent the tokens, carried into the flag so the fix is obvious. */
 export type Ga4QuotaLane = 'signal-dumps' | 'google-signals' | 'ga4-realtime' | 'ga4-comparison' | 'ga4-journeys';
@@ -43,6 +43,14 @@ export function parseGa4PropertyQuota(record: unknown): Ga4PropertyQuota | null 
   const tokensPerHour = parseQuotaStatus(quota.tokensPerHour);
   if (!tokensPerDay && !tokensPerHour) return null;
   return { tokensPerDay, tokensPerHour };
+}
+
+/** A Core report's buckets, with this project's own hourly share where Google
+ * names it. Every Core lane reads it, so any of them can close its alert. */
+export function parseGa4CoreQuota(record: unknown): Ga4PropertyQuota | null {
+  const quota = parseGa4PropertyQuota(record);
+  const tokensPerProjectPerHour = parseQuotaStatus(asRecord(asRecord(record)?.propertyQuota)?.tokensPerProjectPerHour);
+  return tokensPerProjectPerHour ? { tokensPerDay: null, tokensPerHour: null, ...quota, tokensPerProjectPerHour } : quota;
 }
 
 /**
@@ -62,7 +70,9 @@ export function combineGa4Quota(
   };
   const tokensPerDay = bucket(first?.tokensPerDay, second?.tokensPerDay);
   const tokensPerHour = bucket(first?.tokensPerHour, second?.tokensPerHour);
-  return tokensPerDay || tokensPerHour ? { tokensPerDay, tokensPerHour } : null;
+  const tokensPerProjectPerHour = bucket(first?.tokensPerProjectPerHour, second?.tokensPerProjectPerHour);
+  return tokensPerDay || tokensPerHour || tokensPerProjectPerHour
+    ? { tokensPerDay, tokensPerHour, ...(tokensPerProjectPerHour ? { tokensPerProjectPerHour } : {}) } : null;
 }
 
 function parseQuotaStatus(value: unknown): Ga4QuotaStatus | null {
@@ -78,7 +88,7 @@ function quotaCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
-const QUOTA_BUCKETS = ['tokensPerDay', 'tokensPerHour'] as const;
+const QUOTA_BUCKETS = ['tokensPerDay', 'tokensPerHour', 'tokensPerProjectPerHour'] as const;
 
 /** A quota as one provider answer reported it, and when (epoch milliseconds). */
 export interface Ga4QuotaReading { quota: Ga4PropertyQuota | null; at: number }
@@ -118,7 +128,7 @@ export function knownRemaining(status: Ga4QuotaStatus | null | undefined): numbe
 
 /** One bucket's headroom, as the flag and the log report it. */
 export interface QuotaBucketPressure {
-  bucket: 'tokensPerDay' | 'tokensPerHour';
+  bucket: typeof QUOTA_BUCKETS[number];
   consumed: number | null;
   remaining: number;
   threshold: number;
@@ -236,6 +246,7 @@ export async function recordGa4Quota(
       measured: quota !== null,
       tokensPerDay: quota?.tokensPerDay ?? null,
       tokensPerHour: quota?.tokensPerHour ?? null,
+      tokensPerProjectPerHour: quota?.tokensPerProjectPerHour ?? null,
       pressured: pressured.map((entry) => entry.bucket),
     }),
   );
@@ -250,7 +261,7 @@ export async function recordGa4Quota(
   const tightest = pressured.reduce((low, entry) => (entry.remaining / entry.threshold < low.remaining / low.threshold ? entry : low));
   // The headline with its values; the inputs below carry the rest.
   const message =
-    `GA4 ${tightest.bucket === 'tokensPerHour' ? 'hourly' : 'daily'} quota low: ` +
+    `GA4 ${tightest.bucket === 'tokensPerDay' ? 'daily' : 'hourly'} quota low: ` +
     `${tightest.remaining} tokens remaining for ${propertyRef}`;
 
   return observeCondition(env, { asset, ruleId }, at, (prior) => ({
@@ -268,6 +279,7 @@ export async function recordGa4Quota(
       reserves: GA4_QUOTA_RESERVE,
       tokensPerDay: quota.tokensPerDay,
       tokensPerHour: quota.tokensPerHour,
+      ...(quota.tokensPerProjectPerHour ? { tokensPerProjectPerHour: quota.tokensPerProjectPerHour } : {}),
       pressured,
     },
   }));
@@ -276,9 +288,9 @@ export async function recordGa4Quota(
 /** Whether every bucket the open alert fired on was measured back above its
  * reserve. A bucket this run did not measure may still be low. */
 function refilled(prior: ConditionInputs, quota: Ga4PropertyQuota): boolean {
-  const buckets = arrayField(prior, 'pressured').map((entry) => asRecord(entry)?.bucket);
+  const buckets = arrayField(prior, 'pressured').map((entry) => QUOTA_BUCKETS.find((bucket) => bucket === asRecord(entry)?.bucket));
   return buckets.length > 0 && buckets.every((bucket) => {
-    if (bucket !== 'tokensPerDay' && bucket !== 'tokensPerHour') return false;
+    if (bucket === undefined) return false;
     const remaining = knownRemaining(quota[bucket]);
     return remaining !== null && remaining > GA4_QUOTA_RESERVE[bucket];
   });

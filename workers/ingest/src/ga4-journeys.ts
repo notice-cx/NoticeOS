@@ -25,7 +25,7 @@ export function funnelQuotaLow(raw: unknown): boolean {
   const quota = asRecord(raw);
   return [
     ['tokensPerDay', GA4_QUOTA_RESERVE.tokensPerDay], ['tokensPerHour', GA4_QUOTA_RESERVE.tokensPerHour],
-    ['tokensPerProjectPerHour', 2_800], ['concurrentRequests', 0], ['serverErrorsPerProjectPerHour', 0],
+    ['tokensPerProjectPerHour', GA4_QUOTA_RESERVE.tokensPerProjectPerHour], ['concurrentRequests', 0], ['serverErrorsPerProjectPerHour', 0],
   ].some(([key, reserve]) => {
     const remaining = asRecord(quota?.[String(key)])?.remaining;
     return typeof remaining === 'number' && remaining <= Number(reserve);

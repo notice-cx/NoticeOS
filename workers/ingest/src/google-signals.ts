@@ -64,7 +64,7 @@ import {
 import {
   GA4_QUOTA_EXHAUSTED_CODE,
   isQuotaExhausted,
-  parseGa4PropertyQuota,
+  parseGa4CoreQuota,
   recordGa4Quota,
 } from './ga4-quota.js';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
@@ -1035,7 +1035,7 @@ async function collectGa4(
     elapsedMs,
     reportedDay,
     providerRows: rows.length,
-    quota: parseGa4PropertyQuota(record),
+    quota: parseGa4CoreQuota(record),
     // The property's own reporting timezone, on every call: a configured zone
     // is a copy that is right until somebody changes the property.
     timeZone,

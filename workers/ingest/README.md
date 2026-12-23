@@ -2277,11 +2277,13 @@ property. Realtime and Funnel use their own quotas.
 
 Warnings show absolute remaining tokens. The response's `consumed` is the
 latest request's cost, not cumulative usage, so adding it to `remaining` does
-not establish the bucket's capacity. The reserves are 40,000 daily tokens and
-8,000 hourly tokens, one fifth of Google's documented standard-property
-allowances. They are absolute reserves for 360 properties too, without a
-percentage claim. A missing remaining value stays unknown. An existing warning
-resolves only after its previously low buckets are measured above their reserves.
+not establish the bucket's capacity. The reserves are 40,000 daily tokens,
+8,000 hourly tokens and, for Core reports, 2,800 of the 14,000 tokens an hour
+that Google gives one project per property (`tokensPerProjectPerHour`). Each is
+one fifth of Google's documented standard-property allowance. They are absolute
+reserves for 360 properties too, without a percentage claim. A missing remaining
+value stays unknown. An existing warning resolves only after its previously low
+buckets are measured above their reserves.
 
 ## Analysis-grade provider signal dumps
 
