@@ -30,7 +30,8 @@ function property({ rows = 3, remaining = 199_000, cost, answer }: {
   rows?: number;
   /** The day's tokens left, as each answer reports them. */
   remaining?: number | ((read: number) => number);
-  /** What each read costs of the 14,000 tokens an hour one project gets. */
+  /** What a visitor read costs of the 14,000 tokens an hour one project gets,
+   * where any other read costs 10 and Google refuses once they are spent. */
   cost?: number;
   /** Another answer for the nth visitor read, or null for the usual one. */
   answer?: (read: number, day: string) => Response | Error | null;
@@ -49,6 +50,9 @@ function property({ rows = 3, remaining = 199_000, cost, answer }: {
       if (other instanceof Error) throw other;
       if (other) return other;
     }
+    if (cost !== undefined && (hour -= visitors ? cost : 10) < 0) {
+      return Response.json({ error: { status: 'RESOURCE_EXHAUSTED', message: 'Exhausted property tokens per project per hour.' } }, { status: 429 });
+    }
     const total = visitors ? rows : 0;
     const offset = Number(request.offset);
     return Response.json({
@@ -60,7 +64,7 @@ function property({ rows = 3, remaining = 199_000, cost, answer }: {
       })),
       rowCount: total,
       propertyQuota: { tokensPerDay: { consumed: 5, remaining: typeof remaining === 'number' ? remaining : remaining(reads.length) }, tokensPerHour: { consumed: 5, remaining: 39_000 },
-        ...(cost === undefined ? {} : { tokensPerProjectPerHour: { consumed: cost, remaining: hour -= cost } }) },
+        ...(cost === undefined ? {} : { tokensPerProjectPerHour: { consumed: visitors ? cost : 10, remaining: hour } }) },
     });
   }) as typeof fetch;
   return { fetchImpl, reads };
@@ -183,11 +187,11 @@ describe('past days of a GA4 visitor report', () => {
 
   it('stops while enough of this project’s hour is left for the daily reports', async () => {
     const { fetchImpl, reads } = property({ cost: 500 });
-    expect(await pastDays({ fetchImpl, end: '2026-12-18' })).toMatchObject({ collected: 23, stopped: 'allowance' });
+    expect(await pastDays({ fetchImpl, end: '2026-12-12' })).toMatchObject({ collected: 23, stopped: 'allowance', missing: ['2026-12-11', '2026-12-12'] });
     expect(reads).toHaveLength(23);
-    const daily = await runSignalDumps(env, { laneRegister, nowMs: NOW, fetchImpl: property({ cost: 10 }).fetchImpl, revisionDays: 1 });
-    expect(daily).toMatchObject({ failed: 0 });
-    expect(daily.succeeded).toBeGreaterThan(0);
+    const daily = await runSignalDumps(env, { laneRegister, nowMs: NOW, fetchImpl, revisionDays: 1 });
+    expect(daily.outcomes.filter(({ status }) => status === 'error')).toEqual([]);
+    expect(reads).toHaveLength(27);
   });
 
   it('goes on after one answer with 0 tokens left that the answer before it does not explain', async () => {
