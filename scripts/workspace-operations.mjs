@@ -152,7 +152,8 @@ export async function assetMutationInput(request) {
     else if (route.kind === 'decision')
         onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
     else
-        onlyKeys(body, body.action === 'snooze' ? ['action', 'until'] : body.action === 'tune' ? ['action', 'tuned'] : ['action']);
+        onlyKeys(body, body.action === 'snooze' ? ['action', 'until'] : body.action === 'tune' ? ['action', 'tuned']
+            : body.action === 'accept' ? ['action', 'shown'] : ['action']);
     return Object.freeze({ route, body: Object.freeze(body) });
 }
 /** A signed-in person's own saved view. The person is the admitted session's,

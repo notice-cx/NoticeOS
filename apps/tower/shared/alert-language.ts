@@ -9,6 +9,7 @@ import { parseLegacyCountWarning } from "@noticeos/contract/legacy-count-warning
 
 import { CODEBASE_RULE_IDS } from "@noticeos/contract/codebase-measures";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
+import { pagePath } from "@noticeos/contract/page-path";
 import { ageMs, formatAge } from "./freshness";
 import type { AnnotationItem, AnnotationKind } from "./annotations";
 import { siteNoun } from "./site-noun";
@@ -701,15 +702,13 @@ function hygieneFailure(
       ? "the URL may be serving a page instead of XML"
       : subject === "Sitemap" && reason === "child-unreachable"
         ? "the index is there but its child sitemaps are not"
-        : subject === "Sitemap" && reason === "count-collapse" && num(inputs.urls) !== null
-          ? "Resolve accepts this size if the reduction was intentional"
-          : subject === "Sitemap" && status === 404
-            ? "the sitemap may be missing or moved"
-            : subject === "Home page" && (status === 401 || status === 403)
-              ? "the asset may be blocking the checker"
-              : subject === "Home page" && status === 404
-                ? "the configured home URL may be wrong"
-                : undefined;
+        : subject === "Sitemap" && status === 404
+          ? "the sitemap may be missing or moved"
+          : subject === "Home page" && (status === 401 || status === 403)
+            ? "the asset may be blocking the checker"
+            : subject === "Home page" && status === 404
+              ? "the configured home URL may be wrong"
+              : undefined;
 
   if (subject === "Sitemap") {
     if (reason === "unparseable") {
@@ -953,15 +952,6 @@ function strings(value: unknown): string[] {
 }
 
 /** A sampled page's path: the site is the row's subject already. */
-function pagePath(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.pathname}${parsed.search}` || "/";
-  } catch {
-    return url;
-  }
-}
-
 /** One row per named page: the page's path, and what tonight's reading found
  * on it (`marks`), or that it was not re-checked. */
 function pageRows(inputs: Record<string, unknown>, urls: readonly string[], marks: "blocking" | "faults"): AlertEvidence[] {
@@ -988,20 +978,26 @@ function htmlDepth(facts: AlertFacts): AlertLanguage {
   const words = num(i.words);
   const median = num(i.baseline_median);
   const readings = num(i.baseline_readings);
+  // Set while the count is compared with one the operator accepted.
+  const acceptedOn = str(i.baseline_accepted_on);
   const ratio = num(i.threshold_ratio);
   const url = str(i.url);
   const at = str(i.lastObservedAt) ?? str(i.evaluatedAt);
   const evidence: AlertEvidence[] = [];
   if (words !== null) evidence.push({ polarity: "supporting", source: "Words served", detail: count(words), at });
   if (median !== null) {
-    evidence.push({
-      polarity: "supporting",
-      source: "Normal · median",
-      detail: readings !== null ? `${count(median)} over ${count(readings)} readings` : count(median),
-      at: null,
-    });
+    evidence.push(acceptedOn
+      ? { polarity: "supporting", source: "Accepted as intended", detail: count(median), at: acceptedOn }
+      : {
+          polarity: "supporting",
+          source: "Normal · median",
+          detail: readings !== null ? `${count(median)} over ${count(readings)} readings` : count(median),
+          at: null,
+        });
   }
-  if (ratio !== null) evidence.push({ polarity: "supporting", source: "Fires at", detail: `${percent(ratio)} of the median`, at: null });
+  if (ratio !== null) {
+    evidence.push({ polarity: "supporting", source: "Fires at", detail: `${percent(ratio)} of the ${acceptedOn ? "accepted count" : "median"}`, at: null });
+  }
   if (url) evidence.push({ polarity: "supporting", source: "URL checked", detail: url, at });
   if (words === null || median === null) return { headline: rawFallback(facts), evidence };
   return {
@@ -1072,6 +1068,14 @@ const PAGE_EXPECTED_BY: Record<string, string> = {
   "earlier-check": "An earlier check found this page without the fault",
 };
 
+/** The visits that proved people use a page no check had read. */
+function visitsProof(i: Record<string, unknown>): string | null {
+  const visits = num(i.expected_visits_28d);
+  if (visits === null) return null;
+  if (i.expected_by === "visits") return `It had ${count(visits)} visits in 28 days`;
+  return i.expected_by === "search-visits" ? `It had ${count(visits)} visits from Google search in 28 days` : null;
+}
+
 /** `hygiene-page-structure` — one alert per failing top page (HTTP non-200,
  * `noindex`, missing `<title>` or canonical, or missing ad script), with an
  * estimated daily dollar figure at risk when revenue and session share exist. */
@@ -1090,7 +1094,7 @@ function pageStructure(facts: AlertFacts): AlertLanguage {
     const evidence: AlertEvidence[] = [];
     if (url) evidence.push({ polarity: "supporting", source: "URL checked", detail: url, at });
     evidence.push({ polarity: "supporting", source: "Failures", detail: failures.join(", "), at });
-    const expectedBy = PAGE_EXPECTED_BY[str(i.expected_by) ?? ""];
+    const expectedBy = PAGE_EXPECTED_BY[str(i.expected_by) ?? ""] ?? visitsProof(i);
     if (expectedBy) evidence.push({ polarity: "supporting", source: "Why it should work", detail: expectedBy, at });
     if (sessions !== null && assetSessions !== null && assetSessions > 0) {
       evidence.push({

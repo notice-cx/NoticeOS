@@ -2,7 +2,8 @@
 // address is a bearer credential wearing a URL's clothes, so it lives where
 // every other credential lives and the credential-free Tower asks for the
 // expanded window over the Service Binding. An RPC, not a lane: this is
-// current display state, not evidence, and nothing here writes the store.
+// current display state, not evidence. The connection is written only when
+// every feed reads fine after its last recorded use failed.
 //
 // The URLs never leave this module: not in the payload, a thrown message or a
 // log line. A failure names the operator's label and a coarse code, and the
@@ -28,7 +29,8 @@ import {
 } from '@noticeos/contract/provider-requests';
 import { approvedCalendar, customerCollectionPolicy } from '../../../scripts/customer-collection-policy.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
-import { resolveCredential, type ResolvedCredential } from './credentials.js';
+import { javascriptInstant } from '@noticeos/postgres';
+import { recordCredentialRecovery, resolveCredential, type ResolvedCredential } from './credentials.js';
 import { cachedProviderRead, ProviderReadCacheError, providerCacheScope } from './provider-read-cache.js';
 import { observeIntegration, tryHealthConnection } from './integration-health-context.js';
 
@@ -101,13 +103,17 @@ export async function calendarUpcoming(
 ): Promise<CalendarUpcoming> {
   const nowMs = options.nowMs ?? Date.now();
   const fetchImpl = options.fetchImpl ?? fetch;
-  // Deliberately no `last_used_at` stamp: the Wall polls this every 60 seconds.
-  // The connection test on the Integrations page gives this credential its
-  // `last_ok_at`.
+  // The Wall polls this every 60 seconds, so a read does not stamp the
+  // connection; the connection test on the Integrations page does. The one
+  // exception is below: a round that proves a failing connection works again.
   const credential = await resolveCredential(env, 'calendar');
   const raw = options.rawFeeds ?? credential.fields.CALENDAR_FEEDS;
   const health = await tryHealthConnection(env, 'calendar', credential);
   const round = await feedRound(env, credential, raw, fetchImpl, nowMs, await calendarAddresses(env), options.cache);
+  if (credential.failedAt !== undefined && round.calendars.length > 0 && round.feedsOk === round.calendars.length
+    && round.fetchedAtMs > Date.parse(javascriptInstant(credential.failedAt))) {
+    await recordCredentialRecovery(env, credential, new Date(round.fetchedAtMs).toISOString());
+  }
   const targets = parseFeedTargets(raw);
   const recorded = await Promise.all(round.calendars.map((feed) => observeIntegration(env, health, {
     capability: 'calendar-feed', target: targets.find((target) => target.label === feed.id)?.url ?? feed.id,

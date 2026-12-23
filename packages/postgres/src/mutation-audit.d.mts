@@ -61,11 +61,19 @@ export type MutationEvent = {
         readonly metric: string;
     };
 } | {
-    readonly event: 'flag.acknowledge' | 'flag.resolve' | 'flag.snooze' | 'flag.unsnooze' | 'flag.tune';
+    readonly event: 'flag.acknowledge' | 'flag.snooze' | 'flag.unsnooze' | 'flag.tune';
     readonly assetId: string;
     readonly subject: {
         readonly flagNumber: number;
         readonly changedCount: number;
+    };
+} | {
+    readonly event: 'flag.resolve';
+    readonly assetId: string;
+    readonly subject: {
+        readonly flagNumber: number;
+        readonly changedCount: number;
+        readonly accepted?: true;
     };
 };
 /** The event and actor are snapshotted before I/O. Unknown standalone authors

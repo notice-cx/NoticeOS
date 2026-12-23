@@ -56,7 +56,7 @@ Each open alert has four actions. None of them deletes anything; the evidence st
 
 - **Mark read**: "I have seen this". The alert leaves the open list. If the same condition fires again later, you get a new alert.
 - **Snooze**: "not now". Pick a date within the next 90 days. The alert leaves the open list and is listed under **Snoozed**, and the same alert, with the same evidence, comes back on that date. **Unsnooze** brings it back early.
-- **Resolve**: "the underlying issue is fixed". The alert is finished.
+- **Resolve**: "the underlying issue is fixed". The alert is finished. On an alert about a lasting change to a site, such as a much smaller sitemap, this action reads **This was intended**: the alert is finished and later checks compare with the changed version. A lasting change is never accepted because time has passed.
 - **Tune**: "this rule raises too many alerts". Tune opens the two settings behind the rule, shows what each value would have fired on real past days, and saves your change. A tuned alert stays open, because tuning changed the rule, not the condition.
 
 Beside the actions there is **File task**, which creates a task on the asset's project with the alert attached, so the work and the alert stay linked. See [Tasks and agents](/concepts/tasks-and-agents).

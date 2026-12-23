@@ -146,7 +146,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : One asset's task list, with its own short prefix on every task id. Added under Settings > Task projects.
 
 **Resolve**
-: Marking an alert as fixed. The alert is settled.
+: Marking an alert as fixed. The alert is settled. On an alert about a lasting change, the action reads **This was intended** and accepts the change.
 
 **Scheduled job**
 : Something Notice runs on a timer: collecting reports, running outcome checks, filing review tasks. Shown on the Workflows page and under System health.

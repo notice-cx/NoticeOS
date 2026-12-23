@@ -21,6 +21,7 @@ import { GOOGLE_SCOPES, googleAccessToken } from './google-auth.js';
 import { resolveGoogleCredential } from './google-oauth.js';
 import {
   GA4_QUOTA_EXHAUSTED_CODE,
+  confirmCoreQuota,
   isQuotaExhausted,
   parseGa4PropertyQuota,
   quotaPressure,
@@ -399,6 +400,8 @@ export interface CollectedDump {
   /** What the provider said this collection cost, where it meters a budget
    * (GA4). Carried beside the pages, never inside the content hash. */
   quota?: Ga4PropertyQuota | null;
+  /** When the page that reported `quota` arrived, in epoch milliseconds. */
+  quotaAt?: number;
   /** The pages as the content hash sees them, when a page carries a field that
    * changes on every call. Archived bytes are always `pages`. */
   canonicalPages?: DumpPage[];
@@ -580,7 +583,7 @@ async function collectTargetJourneys(
         requestedAt, dataState: 'revision-window', error: normalized });
       return failedOutcome(target, report, reportDate, normalized);
     },
-    quota: (quota) => recordGa4Quota(env, { asset: target.asset, lane: 'ga4-journeys', propertyRef: target.propertyRef, quota, at: requestedAt })
+    quota: (quota) => recordGa4Quota(env, { asset: target.asset, lane: 'ga4-journeys', propertyRef: target.propertyRef, quota, at: requestedAt, confirmed: true })
       .then(() => undefined).catch((error: unknown) => { throw localStoreError(error, 'google', 'journeys'); }),
   });
 }
@@ -622,7 +625,8 @@ export async function runGa4JourneyDumps(
     let token: Promise<string> | undefined;
     const accessToken = () => token ??= (options.accessToken ?? googleAccessToken)(accountTargets[0]!.auth, GOOGLE_SCOPES.ga4, nowMs, egress.transport.fetch);
     for (const target of accountTargets) {
-      outcomes.push(...await collectTargetJourneys(env, target, options, nowMs, accessToken, egress, budget, monitoring));
+      outcomes.push(...await collectTargetJourneys(env, target, options, nowMs, accessToken, egress, budget, monitoring,
+        options.nowMs === undefined ? Date.now : () => nowMs));
     }
   }
   const answered = new Set(outcomes.filter((outcome) => outcome.status !== 'error')
@@ -1243,16 +1247,20 @@ async function collectAndArchive(
             clock,
             stopAt,
           );
+    let quota: Ga4PropertyQuota | null = null;
     if (target.integration === 'ga4') {
       // The quota flag is this machine's store too: its failure must not read
       // as Google unreachable.
-      await recordGa4Quota(env, {
+      const reading = {
         asset: target.asset,
-        lane: 'signal-dumps',
+        lane: 'signal-dumps' as const,
         propertyRef: target.propertyRef,
         quota: collected.quota ?? null,
         at: requestedAt,
-      }).catch((error: unknown) => {
+        ...(collected.quotaAt === undefined ? {} : { observedAt: new Date(collected.quotaAt).toISOString() }),
+      };
+      quota = await confirmCoreQuota(env, reading);
+      await recordGa4Quota(env, { ...reading, quota, confirmed: true }).catch((error: unknown) => {
         throw localStoreError(error, 'google', report);
       });
     }
@@ -1266,7 +1274,7 @@ async function collectAndArchive(
       dataState,
       collected,
     });
-    return quotaPressure(collected.quota ?? null).length > 0 ? { ...outcome, allowanceLow: true } : outcome;
+    return quotaPressure(quota).length > 0 ? { ...outcome, allowanceLow: true } : outcome;
   } catch (error) {
     if (error instanceof Ga4CoreDeferred || error instanceof OutOfTime) return null;
     // The uplink can also die mid-run, after the token was minted.
@@ -1724,6 +1732,7 @@ async function collectGa4Dump(
   // The last page's quota: the newest reading is the only one that describes
   // the budget as it stands when the family finishes.
   let quota: Ga4PropertyQuota | null = null;
+  let quotaAt: number | undefined;
   const fetchInTime: typeof fetch = async (input, init) => {
     if (clock() >= stopAt) throw new OutOfTime();
     return fetchImpl(input, init);
@@ -1765,7 +1774,11 @@ async function collectGa4Dump(
     // archived: `consumed` moves on every call, so leaving it in would put it in
     // the content hash and every GA4 archive would read as changed forever.
     const { propertyQuota: _lifted, ...archived } = record ?? {};
-    quota = parseGa4PropertyQuota(record) ?? quota;
+    const pageQuota = parseGa4PropertyQuota(record);
+    if (pageQuota) {
+      quota = pageQuota;
+      quotaAt = clock();
+    }
     pages.push({ request, response: record === null ? body : archived });
     providerRows += rows.length;
 
@@ -1777,7 +1790,7 @@ async function collectGa4Dump(
 
   if (declaredRows !== null && declaredRows > GA4_REPORT_ROWS) providerTruncated = true;
 
-  return { pages, providerRows, providerTruncated, quota };
+  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }) };
 }
 
 /**

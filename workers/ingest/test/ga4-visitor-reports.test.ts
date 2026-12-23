@@ -28,7 +28,8 @@ interface Ga4Request {
  * sessions, 2 engaged, 10 seconds and 3 views. */
 function property({ rows = 3, remaining = 199_000, answer }: {
   rows?: number;
-  remaining?: number;
+  /** The day's tokens left, as each answer reports them. */
+  remaining?: number | ((read: number) => number);
   /** Another answer for the nth visitor read, or null for the usual one. */
   answer?: (read: number, day: string) => Response | Error | null;
 } = {}) {
@@ -55,7 +56,7 @@ function property({ rows = 3, remaining = 199_000, answer }: {
         metricValues: [total - offset - index, 2, 10, 3].slice(0, request.metrics.length).map((value) => ({ value: String(value) })),
       })),
       rowCount: total,
-      propertyQuota: { tokensPerDay: { consumed: 5, remaining }, tokensPerHour: { consumed: 5, remaining: 39_000 } },
+      propertyQuota: { tokensPerDay: { consumed: 5, remaining: typeof remaining === 'number' ? remaining : remaining(reads.length) }, tokensPerHour: { consumed: 5, remaining: 39_000 } },
     });
   }) as typeof fetch;
   return { fetchImpl, reads };
@@ -174,6 +175,11 @@ describe('past days of a GA4 visitor report', () => {
     expect(await pastDays({ fetchImpl })).toMatchObject({ collected: 1, stopped: 'allowance',
       missing: ['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'] });
     expect(reads).toHaveLength(1);
+  });
+
+  it('goes on after one answer with 0 tokens left that the answer before it does not explain', async () => {
+    const { fetchImpl } = property({ remaining: (read) => read === 2 ? 0 : 199_000 });
+    expect(await pastDays({ fetchImpl })).toMatchObject({ collected: 5, missing: [], stopped: null });
   });
 
   it('stops when Google says the allowance is spent, and asks nothing more while that lasts', async () => {

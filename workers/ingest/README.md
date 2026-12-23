@@ -1370,8 +1370,17 @@ records which one in `expected_by`:
 
 - `sitemap`: tonight's sitemap lists the page. A trailing slash names the same page.
 - `earlier-check`: an earlier `page-structure` reading found the page working and,
-  for `noindex`, open to search. All stored readings count, so a removed page keeps
-  its alert however long it stays away.
+  for `noindex`, open to search. Every stored reading since the operator last accepted
+  the change counts, so a removed page keeps its alert until it is accepted.
+- `visits`: a missing page had at least **100** GA4 sessions in 28 days
+  (`BUSY_PAGE_VISITS`).
+- `search-visits`: a missing or `noindex` page had at least **100** Search Console
+  clicks in 28 days. Sessions alone never count for a `noindex` page, because a
+  sign-in or checkout page is busy and hidden on purpose.
+
+The two visit counts apply only until the operator accepts the change. The alert
+stores the count in `expected_visits_28d` and keeps its evidence while it is open,
+so falling visits do not close it.
 
 Without evidence the page is recorded as `passed_over` and any open alert on it
 closes. When the sitemap that listed the page cannot be read tonight, its alert
@@ -1443,7 +1452,23 @@ stays floor-to-floor.
   test, and *resolve the flag describing it*. Same reason the sitemap compares
   against the last healthy count rather than yesterday's row. A standing
   regression therefore alerts until the bytes recover or an operator
-  dispositions the flag — which is what disposition is for.
+  accepts it.
+- **Only an operator makes a lasting change normal.** On an alert that
+  `intendedChange` (`packages/contract/src/intended-change.ts`) recognises, the
+  Tower's button reads *This was intended* and accepts what the row showed. The
+  next checks compare with it: the sitemap with the accepted
+  count until a healthy count follows; the home page with the accepted word
+  count until **7** healthy readings follow, then with their median
+  (`baseline_accepted_on` marks the first case); a security header or a page is
+  expected again only after a later reading finds it. The record of the
+  acceptance is a `flag.resolve` audit event whose subject holds
+  `accepted: true`, so a Resolve and an alert that closed by itself accept
+  nothing.
+- **A page hidden on purpose needs one answer.** It raises two alerts,
+  `hygiene-page-structure` for the page and `hygiene-page-directives` for the
+  asset. *This was intended* on the second closes both; on the first it also
+  closes the second once every page that one names is accepted. Until then the
+  next check leaves the accepted pages out of it.
 - **An unreachable page is not a zero-word page.** A failed fetch stores
   `value_num = NULL` and files **no** depth flag; that rule's only trigger is the
   median collapse. A confirmed outage raises `hygiene-home-unreachable` with
@@ -2245,6 +2270,10 @@ property. Realtime and Funnel use their own quotas.
   cooldown.
 - The first low quota reading opens a flag. Later readings refresh its
   measured headroom, and a reading above the reserve resolves it.
+- A reading of 0 is unconfirmed when the previous reading on the same quota day
+  was above the reserve, or there was none, and the request's own cost does not
+  cover the drop. It opens no flag, resolves none, and does not delay the next
+  read. If the next reading is also 0, the flag opens and reads are held back.
 
 Warnings show absolute remaining tokens. The response's `consumed` is the
 latest request's cost, not cumulative usage, so adding it to `remaining` does

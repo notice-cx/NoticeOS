@@ -377,6 +377,14 @@ asset and has no recurrence at all. A list emptied by filters shows
 must not make the portfolio look healthy. With nothing open at all the page
 shows the shared all-clear.
 
+**Resolve reads *This was intended* on an alert about a lasting change** (`intendedChange` in
+`packages/contract/src/intended-change.ts`): the sitemap size, the home page word count, a security
+header, or a page removed, hidden from search or closed to crawlers. The button sends its own action,
+`accept`, with the change the row showed (`apps/tower/worker/accept-change.ts`). When the alert has taken a
+different reading since, the press is refused, nothing is stored, and the row loads the new value. An
+accepted press writes the `flag.resolve` audit event with `accepted: true`. The nightly checks read
+only that mark, so Resolve accepts nothing.
+
 **A fourth action, on rule-driven rows only: Tune rule.** Mark read, Snooze and Resolve each record what the operator did with
 this EVENT; Tune changes the rule that produces it. It opens a panel holding the
 rule's three settings with a **30-day preview** above them — *"Would have fired

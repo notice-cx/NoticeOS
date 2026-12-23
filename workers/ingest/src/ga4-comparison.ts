@@ -2,7 +2,7 @@ import type { Ga4PropertyQuota, Ga4RealtimeDay } from '@noticeos/contract';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { cachedGa4Read, ga4CacheScope, type Ga4ReadCache } from './ga4-read-cache.js';
 import { Ga4ReadError, ga4ReadFailure } from './ga4-read-errors.js';
-import { combineGa4Quota, parseGa4PropertyQuota, recordGa4Quota, quotaPressure } from './ga4-quota.js';
+import { combineGa4Quota, confirmCoreQuota, parseGa4PropertyQuota, recordGa4Quota, quotaPressure } from './ga4-quota.js';
 import { GA4_CORE_BACKOFF_CODE, ga4CoreCooldown, readGa4CoreReport } from './ga4-core.js';
 import { normalizeSignalError, SignalError } from './signal-store.js';
 import { arrayField, asRecord, stringField } from './shared.js';
@@ -195,9 +195,9 @@ export async function updateComparison(env: IngestEnv, input: { asset: string; p
     }
     const result = await read;
     observedAt = result.observedAt;
-    nextAttemptAt = new Date(Date.parse(observedAt) + (quotaPressure(result.value.quota).length ? 4 * HOUR : HOUR)).toISOString();
+    quota = await confirmCoreQuota(env, { asset, lane: 'ga4-comparison', propertyRef: property, quota: result.value.quota, at: observedAt });
+    nextAttemptAt = new Date(Date.parse(observedAt) + (quotaPressure(quota).length ? 4 * HOUR : HOUR)).toISOString();
     payload = JSON.stringify({ ...result.value.day, comparisonBasis: result.value.basis });
-    quota = result.value.quota;
   } catch (error) {
     const normalized = normalizeSignalError(error, 'The activity comparison is unavailable.');
     if (normalized.code === 'ga4_read_in_progress') return null;
@@ -215,7 +215,7 @@ export async function updateComparison(env: IngestEnv, input: { asset: string; p
     (workspace_id,asset_id,property_ref,comparison_day,time_zone,observed_at,next_attempt_at,payload,error_code)
     VALUES($1::uuid,$2,$3,$4::date,$5,$6::timestamptz,$7::timestamptz,$8::jsonb,$9) ON CONFLICT DO NOTHING`,
   [tx.workspaceId, asset, property, date, zone, observedAt, nextAttemptAt, payload, code]));
-  if (code === null) await recordGa4Quota(env, { asset, lane: 'ga4-comparison', propertyRef: property, quota, at: observedAt });
+  if (code === null) await recordGa4Quota(env, { asset, lane: 'ga4-comparison', propertyRef: property, quota, at: observedAt, confirmed: true });
   return { observedAt, nextAttemptAt, ok: code === null, ...(code ? { code } : {}) };
 }
 

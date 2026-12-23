@@ -43,7 +43,8 @@ export interface FlagActionResult {
  * attention queue. The flag's evidence is never rewritten or deleted:
  *
  * - acknowledge = "I read this"; a later recurrence creates a new event.
- * - resolve = "the underlying issue is no longer active."
+ * - resolve = "the underlying issue is no longer active." It accepts nothing:
+ *   "This was intended" is its own action (`worker/accept-change.ts`).
  * - snooze = "not now — bring it back on this date."
  * - unsnooze = "bring it back now."
  * - tune = "the rule that produced this was too loud, and here is what I

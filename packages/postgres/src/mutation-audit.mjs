@@ -69,8 +69,14 @@ function subject(event, input) {
                 refused();
             return { windowId: row.windowId, integration: text(row.integration, 64), metric: text(row.metric, 64) };
         }
+        case 'flag.resolve': {
+            const accepts = !!input && typeof input === 'object' && Object.hasOwn(input, 'accepted');
+            const row = fields(input, ['flagNumber', 'changedCount', ...(accepts ? ['accepted'] : [])]);
+            if (accepts && row.accepted !== true)
+                refused();
+            return { flagNumber: count(row.flagNumber), changedCount: count(row.changedCount), ...(accepts ? { accepted: true } : {}) };
+        }
         case 'flag.acknowledge':
-        case 'flag.resolve':
         case 'flag.snooze':
         case 'flag.unsnooze':
         case 'flag.tune': {

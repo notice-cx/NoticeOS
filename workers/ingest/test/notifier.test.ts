@@ -17,6 +17,7 @@
 import { env } from 'cloudflare:test';
 import { SYSTEM_NAME } from '@noticeos/contract';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { calendarUpcoming } from '../src/calendar.js';
 import { composeMessage, runNotifier } from '../src/notifier.js';
 import { recordManualRun, writeJobRuns } from '../src/job-runs.js';
 import { checkBackupAlert } from '../src/backup-alerts.js';
@@ -1000,6 +1001,20 @@ describe('durable event delivery', () => {
     expect(discord.posts[0]!.content).toContain('Second failure');
     expect((await queued()).map(row => row.state)).toEqual(['cancelled', 'sent']);
     expect(await notified()).toHaveLength(1);
+  });
+
+  it('cancels a calendar failure still waiting to be sent once the feeds read fine', async () => {
+    await connectDiscord();
+    const feed = 'https://calendar.example.com/work.ics';
+    await putCredential(env, { provider: 'calendar', fields: { CALENDAR_FEEDS: JSON.stringify({ work: feed }) } });
+    await setConnection('calendar', { last_used_at: new Date(NOW - HOUR).toISOString(), last_error: 'Refused' });
+    expect((await queued()).map(row => row.state)).toEqual(['pending']);
+    await calendarUpcoming(env, { nowMs: NOW - HOUR / 2, cache: await caches.open(crypto.randomUUID()),
+      fetchImpl: async () => new Response('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n', { headers: { 'content-type': 'text/calendar' } }) });
+    const discord = discordFetch();
+    expect(await runNotifier(env, { nowMs: NOW, fetchImpl: discord.fetchImpl, recover: true })).toMatchObject({ sent: 0 });
+    expect(discord.posts).toHaveLength(0);
+    expect((await queued()).map(row => row.state)).toEqual(['cancelled']);
   });
 
   it('recovers pre-upgrade intent and preserves old successful delivery receipts', async () => {
