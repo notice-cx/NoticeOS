@@ -26,6 +26,7 @@ import {
   parseGa4PropertyQuota,
   quotaPressure,
   recordGa4Quota,
+  type Ga4QuotaReading,
 } from './ga4-quota.js';
 import {
   BING_CREDENTIAL_REF,
@@ -402,6 +403,8 @@ export interface CollectedDump {
   quota?: Ga4PropertyQuota | null;
   /** When the page that reported `quota` arrived, in epoch milliseconds. */
   quotaAt?: number;
+  /** What the page before that one reported, where there was one. */
+  quotaBefore?: Ga4QuotaReading;
   /** The pages as the content hash sees them, when a page carries a field that
    * changes on every call. Archived bytes are always `pages`. */
   canonicalPages?: DumpPage[];
@@ -1259,7 +1262,7 @@ async function collectAndArchive(
         at: requestedAt,
         ...(collected.quotaAt === undefined ? {} : { observedAt: new Date(collected.quotaAt).toISOString() }),
       };
-      quota = await confirmCoreQuota(env, reading);
+      quota = await confirmCoreQuota(env, { ...reading, ...(collected.quotaBefore ? { before: collected.quotaBefore } : {}) });
       await recordGa4Quota(env, { ...reading, quota, confirmed: true }).catch((error: unknown) => {
         throw localStoreError(error, 'google', report);
       });
@@ -1733,6 +1736,7 @@ async function collectGa4Dump(
   // the budget as it stands when the family finishes.
   let quota: Ga4PropertyQuota | null = null;
   let quotaAt: number | undefined;
+  let quotaBefore: Ga4QuotaReading | undefined;
   const fetchInTime: typeof fetch = async (input, init) => {
     if (clock() >= stopAt) throw new OutOfTime();
     return fetchImpl(input, init);
@@ -1776,6 +1780,7 @@ async function collectGa4Dump(
     const { propertyQuota: _lifted, ...archived } = record ?? {};
     const pageQuota = parseGa4PropertyQuota(record);
     if (pageQuota) {
+      if (quotaAt !== undefined) quotaBefore = { quota, at: quotaAt };
       quota = pageQuota;
       quotaAt = clock();
     }
@@ -1790,7 +1795,7 @@ async function collectGa4Dump(
 
   if (declaredRows !== null && declaredRows > GA4_REPORT_ROWS) providerTruncated = true;
 
-  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }) };
+  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }), ...(quotaBefore ? { quotaBefore } : {}) };
 }
 
 /**

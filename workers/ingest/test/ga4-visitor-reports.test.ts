@@ -182,6 +182,14 @@ describe('past days of a GA4 visitor report', () => {
     expect(await pastDays({ fetchImpl })).toMatchObject({ collected: 5, missing: [], stopped: null });
   });
 
+  it.each([
+    ['stops when a day’s first page was already low and its last page says 0', 30_000, 'allowance', 1],
+    ['goes on when nothing on a day’s first page explains the 0 on its last', 199_000, null, 2],
+  ])('%s', async (_, first, stopped, collected) => {
+    const { fetchImpl } = property({ rows: 5_200, remaining: (read) => read === 1 ? first : read === 2 ? 0 : 199_000 });
+    expect(await pastDays({ fetchImpl, end: '2026-11-19' })).toMatchObject({ collected, stopped });
+  });
+
   it('stops when Google says the allowance is spent, and asks nothing more while that lasts', async () => {
     const spent = property({ answer: (read) => read === 2 ? Response.json({ error: { status: 'RESOURCE_EXHAUSTED',
       message: 'Exhausted property tokens per hour.' } }, { status: 429 }) : null });

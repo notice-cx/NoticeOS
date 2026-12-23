@@ -407,14 +407,20 @@ Compare two periods by sessions per day, and leave out provisional days:
 
 ```sql
 SELECT screenResolution, browser, operatingSystem, languageCode,
-  coalesce(sum(sessions) FILTER (report_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-14'), 0) / 14.0 AS before_per_day,
-  coalesce(sum(sessions) FILTER (report_date BETWEEN DATE '2026-09-15' AND DATE '2026-09-28'), 0) / 14.0 AS after_per_day
+  sum(sessions) FILTER (report_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-14') / 14.0 AS before_per_day_at_least,
+  sum(sessions) FILTER (report_date BETWEEN DATE '2026-09-15' AND DATE '2026-09-28') / 14.0 AS after_per_day_at_least
 FROM ga4_visitor_devices
 WHERE provisional = 0 AND row_grain = 'detail' AND sessionDefaultChannelGroup = 'Direct'
 GROUP BY ALL
-ORDER BY after_per_day - before_per_day DESC
+ORDER BY coalesce(after_per_day_at_least, 0) - coalesce(before_per_day_at_least, 0) DESC
 LIMIT 25
 ```
+
+Both numbers are minimums, because sessions in a `remainder` row belong to no
+listed combination. An empty number means the combination was not among the
+listed rows in that period, not that it had no sessions. Before reading a
+combination as new, compare the `remainder` row's share of sessions in both
+periods.
 
 An operator can collect past days of these two reports, and of no other GA4
 report, for one asset and at most 31 days at a time:
