@@ -5,6 +5,7 @@ import { checkSnoozeUntil } from "../shared/snooze";
 import { checkTunedSetting, type TunedSetting } from "../shared/tune";
 import type { MutationActor } from "@noticeos/postgres/mutation-audit";
 import type { WorkspaceStore } from "@noticeos/postgres";
+import { acceptChange } from "./accept-change";
 import { applyFlagAction, type FlagAction } from "./flag-actions";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
 
@@ -38,7 +39,19 @@ export async function handleFlagRequest(
     action?: unknown;
     until?: unknown;
     tuned?: unknown;
+    shown?: unknown;
   };
+  if (fields.action === "accept") {
+    if (typeof fields.shown !== "string" || fields.shown === "") return jsonError("invalid_shown_change", 422);
+    try {
+      const accepted = await acceptChange(store, id, fields.shown, nowIso, actor);
+      if (!accepted) return jsonError("flag_not_open", 409);
+      if (accepted === "changed") return jsonError("alert_changed", 409);
+      return Response.json({ ok: true, ...accepted }, { headers: JSON_HEADERS });
+    } catch {
+      return jsonError("flag_action_failed", 500);
+    }
+  }
   if (typeof fields.action !== "string" || !ACTIONS.has(fields.action)) {
     return jsonError("invalid_flag_action", 422);
   }

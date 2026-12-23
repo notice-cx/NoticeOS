@@ -211,7 +211,7 @@ export function AlertRow({
       valueLabel="first detected"
       // Snooze and Resolve sit on the row; Mark read and Tune wait in the
       // opened row, after the evidence.
-      rowActions={history || snoozed ? undefined : <FlagActions flagId={flag.id} assetId={assetId} only={["snooze", "resolve"]} intended={intendedChange(flag.ruleId, flag.ruleInputs) !== null} />}
+      rowActions={history || snoozed ? undefined : <FlagActions flagId={flag.id} assetId={assetId} only={["snooze", "resolve"]} intended={intendedChange(flag.ruleId, flag.ruleInputs)} />}
       actions={
         history ? undefined : snoozed ? (
           <FlagActions flagId={flag.id} assetId={assetId} snoozed />

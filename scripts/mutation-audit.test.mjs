@@ -30,6 +30,8 @@ test('flag evidence adds no identifier limit to existing valid asset rows', asyn
   await recordMutation(tx, actor, { event: 'flag.resolve', assetId, subject: { flagNumber: 2, changedCount: 1 } });
   assert.equal(calls[0].values[5], assetId);
   assert.equal(calls[0].values[6], '{"flagNumber":2,"changedCount":1}');
+  await recordMutation(tx, actor, { event: 'flag.resolve', assetId, subject: { flagNumber: 2, changedCount: 1, accepted: true } });
+  assert.equal(calls[1].values[6], '{"flagNumber":2,"changedCount":1,"accepted":true}');
 });
 test('malformed actor and secret-bearing or forged metadata refuse before SQL', async () => {
   const { calls, tx } = fixture();
@@ -50,6 +52,8 @@ test('malformed actor and secret-bearing or forged metadata refuse before SQL', 
     { event: 'annotation.create', assetId: 'example.test', subject: { annotationNumber: '1', kind: 'deploy', ref: 'private' } },
     { event: 'flag.resolve', assetId: 'example.test', subject: { flagNumber: 1, changedCount: 0 } },
     { event: 'flag.resolve', assetId: 'example.test', subject: { flagNumber: 1, changedCount: 1, metric: 'private' } },
+    { event: 'flag.resolve', assetId: 'example.test', subject: { flagNumber: 1, changedCount: 1, accepted: 'private' } },
+    { event: 'flag.snooze', assetId: 'example.test', subject: { flagNumber: 1, changedCount: 1, accepted: true } },
   ];
   for (const wrong of malformed) await assert.rejects(recordMutation(tx, actor, wrong), /facts are invalid/);
   assert.equal(reads, 0); assert.equal(calls.length, 0);

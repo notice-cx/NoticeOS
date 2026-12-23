@@ -16,7 +16,9 @@ export type MutationEvent =
   | { readonly event: 'decision.clear'; readonly assetId: string; readonly subject: { readonly kind: 'query' | 'finding'; readonly key: string } }
   | { readonly event: 'annotation.create'; readonly assetId: string; readonly subject: { readonly annotationNumber: string; readonly kind: string } }
   | { readonly event: 'watch.create'; readonly assetId: string; readonly subject: { readonly windowId: string; readonly integration: string; readonly metric: string } }
-  | { readonly event: 'flag.acknowledge' | 'flag.resolve' | 'flag.snooze' | 'flag.unsnooze' | 'flag.tune'; readonly assetId: string; readonly subject: { readonly flagNumber: number; readonly changedCount: number } };
+  | { readonly event: 'flag.acknowledge' | 'flag.snooze' | 'flag.unsnooze' | 'flag.tune'; readonly assetId: string; readonly subject: { readonly flagNumber: number; readonly changedCount: number } }
+  // `accepted` marks a resolve that made the change its alert reported normal.
+  | { readonly event: 'flag.resolve'; readonly assetId: string; readonly subject: { readonly flagNumber: number; readonly changedCount: number; readonly accepted?: true } };
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 function refused(): never { throw new Error('Mutation audit facts are invalid'); }
@@ -79,8 +81,13 @@ function subject(event: string, input: unknown): Record<string, unknown> {
       if (typeof row.windowId !== 'string' || !UUID.test(row.windowId)) refused();
       return { windowId: row.windowId, integration: text(row.integration, 64), metric: text(row.metric, 64) };
     }
+    case 'flag.resolve': {
+      const accepts = !!input && typeof input === 'object' && Object.hasOwn(input, 'accepted');
+      const row = fields(input, ['flagNumber', 'changedCount', ...(accepts ? ['accepted'] : [])]);
+      if (accepts && row.accepted !== true) refused();
+      return { flagNumber: count(row.flagNumber), changedCount: count(row.changedCount), ...(accepts ? { accepted: true } : {}) };
+    }
     case 'flag.acknowledge':
-    case 'flag.resolve':
     case 'flag.snooze':
     case 'flag.unsnooze':
     case 'flag.tune': {

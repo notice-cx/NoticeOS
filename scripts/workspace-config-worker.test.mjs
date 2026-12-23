@@ -1402,6 +1402,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
     for (const workspace of [a, b, demo]) {
       await admin.query("INSERT INTO noticeos.flags(workspace_id,flag_number,asset_id,fired_at,severity,kind,metric,message,rule_id,rule_inputs) VALUES($1,900,'example.test',now(),'warn','anomaly','pageviews','Generated action flag','fixture-action','{}')", [workspace]);
       await admin.query("INSERT INTO noticeos.flags(workspace_id,flag_number,asset_id,fired_at,severity,kind,metric,message,rule_id,rule_inputs) VALUES($1,901,'example.test',now(),'warn','anomaly','pageviews','Generated acknowledgement flag','fixture-ack','{}')", [workspace]);
+      await admin.query("INSERT INTO noticeos.flags(workspace_id,flag_number,asset_id,fired_at,severity,kind,metric,message,rule_id,rule_inputs) VALUES($1,902,'example.test',now(),'warn','anomaly','sitemap','Generated sitemap flag','hygiene-sitemap',$2)", [workspace, { reason: 'count-collapse', urls: 160 }]);
     }
     await t.test('Bing AI export drop lands only in the selected workspace and refuses signed-out and non-member requests', async () => {
       const path = '/api/integrations/bing-webmaster/ai-exports', file = 'example.test_AIPageStatsReport_8_4_2026.csv';
@@ -1468,8 +1469,12 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
           const result = await mutate(workspace, '/api/flags/'+number, 'PATCH', action);
           assert.equal(result.status, 200, await result.clone().text());
         }
+        assert.equal((await mutate(workspace, '/api/flags/902', 'PATCH', { action: 'accept', shown: 'sitemap-size 400' })).status, 409);
+        const accepted = await mutate(workspace, '/api/flags/902', 'PATCH', { action: 'accept', shown: 'sitemap-size 160' });
+        assert.equal(accepted.status, 200, await accepted.clone().text());
         const rows = (await mutationAudit(workspace)).filter(row => row.asset_id === 'example.test');
-        assert.deepEqual(rows.map(row => row.event), ['annotation.create','decision.set','decision.clear','flag.snooze','flag.unsnooze','flag.resolve','flag.acknowledge']);
+        assert.deepEqual(rows.map(row => row.event), ['annotation.create','decision.set','decision.clear','flag.snooze','flag.unsnooze','flag.resolve','flag.acknowledge','flag.resolve']);
+        assert.deepEqual(rows.at(-1).subject, { flagNumber: 902, changedCount: 1, accepted: true });
         for (const row of rows) { assert.equal(row.principal_id, person.id); assert.equal(row.session_id, expectedSession); assert.equal(JSON.stringify(row.subject).includes(label), false); }
         assert.equal((await admin.query("SELECT note FROM noticeos.annotations WHERE workspace_id=$1 AND asset_id='example.test' AND ref='same-reference'", [workspace])).rows[0].note, label);
         assert.ok((await admin.query('SELECT resolved_at FROM noticeos.flags WHERE workspace_id=$1 AND flag_number=900', [workspace])).rows[0].resolved_at);
