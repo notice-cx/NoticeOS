@@ -171,7 +171,8 @@ test('over the archive as delivered, the one difference is a report day delivere
   const expected = JSON.parse(theirs.get('summary.json'));
   expected.caveats = expected.caveats.map((text) => text
     .replace('an error-free property', 'an error-free asset')
-    .replace('a site that sends its first-party events', 'an asset that sends its first-party events'));
+    .replace('a site that sends its first-party events', 'an asset that sends its first-party events')
+    .replace('landing-page-acquisition) carry', 'landing-page-acquisition, visitor-devices, visitor-landings) carry'));
   const removed = expected.archives.filter((archive) => superseded.has(archive.file));
   assert.equal(removed.length, 6);
   expected.archives = expected.archives.filter((archive) => !superseded.has(archive.file));

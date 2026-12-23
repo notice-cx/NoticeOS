@@ -20,7 +20,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | `POST /api/insight-snapshot` | Bearer, operator | Publish one reviewed executive snapshot into `noticeos.asset_insight_snapshots` — what `pnpm signals:publish-insights` writes and the Tower's asset page reads. Stored verbatim and content-addressed, so a re-publish is a `200 {created:false}` no-op — see [Insight snapshots](#insight-snapshots-the-executive-publish). |
 | `POST /api/asset-state` | Bearer, operator | Set one sanctioned column of one asset row — `status` or `sense_only`, the only two db/README lets anything edit. The `store-asset-set` op of a changeset the operator applies with `pnpm config:apply` — see [Asset state](#asset-state-the-two-editable-columns). |
 | `GET /api/asset-state` | Bearer, operator | Read-only: `?asset=` → those same two columns, which is what the changeset's `expect` guard compares against before anything is written. An asset the store does not have is `200 {known:false}`, not a 404. |
-| `POST /api/signal-collect` | Bearer, operator | **Spends money.** Collect one asset's DataForSEO families now — `{asset, families?}` — instead of waiting for the Monday sweep. Runs the same collector the cron runs, scoped: same cap gate, same retries, same manifest row. What `pnpm signals:collect` fires — see [On-demand collection](#on-demand-collection-a-baseline-on-the-day-the-bet-launches). |
+| `POST /api/signal-collect` | Bearer, operator | **Spends money.** Collect one asset's DataForSEO families now — `{asset, families?}` — instead of waiting for the Monday sweep. Runs the same collector the cron runs, scoped: same cap gate, same retries, same manifest row. With `{asset, families: ["visitor-devices"], start, end}` it collects past days of one GA4 visitor report instead, at no charge. What `pnpm signals:collect` fires — see [On-demand collection](#on-demand-collection-a-baseline-on-the-day-the-bet-launches). |
 | `GET /api/serp-panel-landings` | Bearer, operator | Read-only: which assets have a fresh weekly DataForSEO collection in the archive, newest per asset inside a 21-day window, flagged with whether the S1b panel was one of its families. The local runner's panel-review filer acts on it — see [SERP panel landings](#serp-panel-landings-what-the-review-filer-reads). |
 | `GET /api/panel-source` | Bearer, operator | Read-only: `?asset=&windowDays=` → the revision-resolved archive manifest **and** the normalized daily asset-level series for one asset. What the standing panel refresh runs on — see [Panel source](#panel-source-what-the-local-scripts-read). |
 | `GET /api/signal-archives` | Bearer, operator | Read-only: `?asset=&from=&to=&integration=&report=` → the same revision-resolved manifest, filtered as an operator asks and unwindowed by default. What `pnpm signals:download` runs on — see [The hand downloader's manifest](#the-hand-downloaders-manifest). |
@@ -98,7 +98,11 @@ and `family_unavailable` for a family that asset is not due. It also answers
 body names the run that already holds the lane (start time, scope, how long it
 has been going, when its lease expires). Nothing is asked of the provider and
 nothing is billed on that path. PostHog families answer the same `409` per
-asset: another run already holds that asset's PostHog lease.
+asset: another run already holds that asset's PostHog lease. Past days of a GA4
+visitor report answer `422 validation` for a reversed, unfinished or longer than
+31-day window or more than one report, `422 site_not_collected` for an unknown or
+archived asset or one with no GA4 property, and `409 job_paused` while the daily
+archive job is paused.
 
 The `422` issue shape — `{ path, code, message }` — is identical across every
 lane. The pulse and revenue routes get it from the contract package's Zod
@@ -2269,13 +2273,16 @@ At 12:15 UTC it collects these reports:
   `discover-page` runs in [probe mode](#probe-mode-for-an-always-empty-family).
 - GA4: completed-day `pages-screens`, `landing-pages`,
   `traffic-acquisition`, `traffic-sources`, `events`, `page-events`,
-  `js-errors`, and `landing-page-acquisition`, plus one `events-28d` rolling
+  `js-errors`, `landing-page-acquisition`, `visitor-devices` and
+  `visitor-landings`, plus one `events-28d` rolling
   aggregate ending on the newest completed date. Standard reports read the
   newest date and the day-four revision, with additional requests for missing
   dates and failed collections. The rolling aggregate runs once. All use
   25k-row pages and a 250k-row/report/day cap. `js-errors` runs in
   [probe mode](#probe-mode-for-an-always-empty-family) and needs
   [registered custom dimensions](#ga4-event-parameters-need-operator-registration).
+  `visitor-devices` and `visitor-landings` are
+  [stored bounded](#bounded-ga4-visitor-reports).
 - BWT: one provider snapshot each for `rank-traffic`, `queries`, `pages`,
   `crawl-stats`, `crawl-issues`, and `feeds`. The first verified-assets request
   is shared across the portfolio; each family then gets one bounded request per
@@ -2311,6 +2318,27 @@ raw/google/<ga4|gsc>/<asset>/<report>/<YYYY-MM-DD>/<run>-<hash>.json.gz
 raw/microsoft/bing-webmaster/<asset>/<report>/<YYYY-MM-DD>/<run>-<hash>.json.gz
 raw/dataforseo/dataforseo/<asset>/<report>/<YYYY-MM-DD>/<run>-<hash>.json.gz
 ```
+
+### Bounded GA4 visitor reports
+
+`visitor-devices` and `visitor-landings` can have thousands of rows a day. The
+collector reads them all, ordered by sessions and then by every dimension, in
+pages of 5,000. It archives the 150 or 250 rows with the most sessions and puts
+the sum of every other row in the first page's `remainder`:
+`{"rows": 812, "metricValues": [{"value": "1044"}, …]}`, in the order of
+`metricHeaders`. The metrics are all additive, so kept rows plus remainder equal
+the day. `remainder` is there even when `rows` is 0. `provider_rows` counts what
+GA4 answered, not what was kept.
+
+`collectGa4PastDays` reads past days of one of these reports for one asset, at
+most 31 per request. It uses the daily job's target list, cooldown, archive and
+`archive_runs` record. It skips every day that already has an archive for the
+asset's current property, so a repeated request reads only the missing days. It
+stops when GA4 reports a token allowance at its reserve, when GA4 refuses for
+quota, on a lost connection or a refused sign-in, after three failed days in a
+row, or after eight minutes. The answer always lists the missing days.
+`readPanelSource` lists these days for the next panel build by when they were
+collected, because their report date can be older than the panel's window.
 
 ### Probe mode for an always-empty family
 
@@ -2462,7 +2490,8 @@ rejection still flows through the normal error path.
 GA4 objects are labeled `revision-window` because the Data API does not expose
 a finalization flag. The label is the same for every day, so the flattener adds
 the day's age where it matters: the three attribution families
-(`traffic-acquisition`, `traffic-sources`, `landing-page-acquisition`) carry
+(`traffic-acquisition`, `traffic-sources`, `landing-page-acquisition`) and the
+two visitor families (`visitor-devices`, `visitor-landings`) carry
 `provisional=1` on a report day not yet confirmed by a collection on day D+2 —
 read from the downloads `manifest.json`, whose newest run per day includes an
 `unchanged` re-confirmation, and from the archive's own `collectedAt` without

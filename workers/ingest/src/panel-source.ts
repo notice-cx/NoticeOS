@@ -13,6 +13,7 @@ export const PANEL_SOURCE_DEFAULT_WINDOW_DAYS = 35;
 export const PANEL_SOURCE_MAX_WINDOW_DAYS = 400;
 
 import { ASSET_ID_RE } from '@noticeos/contract/configuration';
+import { GA4_VISITOR_REPORTS } from '@noticeos/contract/signal-families';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { legacyArchiveThrough, matchesLegacyArchiveCopy } from './legacy-archive.js';
@@ -82,6 +83,10 @@ export interface PanelManifestFilters {
   to?: string | null;
   integration?: string | null;
   report?: string | null;
+  /** Reports whose earlier days are read too when they were collected on or
+   * after `from`. Only the GA4 reports whose past days can be collected by
+   * hand: their day may be older than the window the panel refresh reads. */
+  pastDaysOf?: readonly string[];
 }
 
 function panelArchiveAccess(env: IngestEnv) {
@@ -122,7 +127,13 @@ export async function readPanelManifest(
     params.push(value);
     where.push(`${column} ${operator} $${params.length}${cast}`);
   };
-  if (filters.from) narrow('r.report_date', '>=', filters.from, '::date');
+  if (filters.from && filters.pastDaysOf) {
+    params.push(filters.from);
+    const from = `$${params.length}`;
+    params.push(JSON.stringify(filters.pastDaysOf));
+    where.push(`(r.report_date >= ${from}::date OR (r.integration = 'ga4' AND r.finished_at >= ${from}::date
+      AND r.report IN (SELECT jsonb_array_elements_text($${params.length}::jsonb))))`);
+  } else if (filters.from) narrow('r.report_date', '>=', filters.from, '::date');
   if (filters.to) narrow('r.report_date', '<=', filters.to, '::date');
   if (filters.integration) narrow('r.integration', '=', filters.integration);
   if (filters.report) narrow('r.report', '=', filters.report);
@@ -265,7 +276,7 @@ export async function readPanelSource(
 ): Promise<PanelSourceResult> {
   const from = panelSourceCutoff(nowMs, windowDays);
   const [manifest, trend] = await Promise.all([
-    readPanelManifest(env, asset, { from }, access),
+    readPanelManifest(env, asset, { from, pastDaysOf: GA4_VISITOR_REPORTS }, access),
     readPanelTrend(env, asset, from),
   ]);
   return { asset, from, windowDays, manifest, trend };

@@ -1,5 +1,5 @@
 // POST /api/signal-collect: collect one property's DataForSEO or PostHog
-// families now. Not a second collector: the body becomes a scope and the same
+// families now, or past days of one GA4 visitor report. Not a second collector: the body becomes a scope and the same
 // function the cron calls does the work, so the manifest row, archive and
 // recorded cost are what the scheduled lane would have written. Before any
 // money is spent the property is matched against the collector's own
@@ -26,21 +26,27 @@ import {
   type PosthogDumpsOptions,
   type PosthogWindow,
 } from '../posthog-dumps.js';
+import { collectGa4PastDays, type Ga4PastDaysOptions } from '../signal-dumps.js';
+import { schedulePaused } from '../dispatch.js';
 import { readCollectorConfigs } from '../config-store.js';
 import { type LaneRegister, laneDeclined } from '../lane-mapping.js';
 import { json } from '../responses.js';
 import { Issues, SITE_ROW_FIELDS, declaredString, isoDate, readJsonObject } from './validate.js';
 import {
+  OS_TIME_ZONE,
   POSTHOG_FAMILIES,
+  savedOsTimeZone,
   posthogFamilyFromTag,
   posthogFamilyTag,
   type PosthogFamily,
 } from '@noticeos/contract';
+import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '@noticeos/contract/signal-families';
 
 /** The collectors' own options, so a test drives the real runners with a
  * mocked provider. */
 export interface SignalCollectOptions extends DataForSeoDumpsOptions {
   posthog?: PosthogDumpsOptions;
+  pastDays?: Pick<Ga4PastDaysOptions, 'fetchImpl' | 'rawConfig' | 'laneRegister' | 'egress' | 'accessToken' | 'clock'>;
 }
 
 export async function handleSignalCollect(
@@ -50,7 +56,7 @@ export async function handleSignalCollect(
   // narrow is decided by this route.
   options: SignalCollectOptions = {},
 ): Promise<Response> {
-  const { posthog: posthogOptions, ...dataForSeoOptions } = options;
+  const { posthog: posthogOptions, pastDays: pastDaysOptions, ...dataForSeoOptions } = options;
   if (!(await authenticateOperator(request, env.OPERATOR_TOKEN))) {
     return json({ error: 'unauthorized' }, 401);
   }
@@ -63,6 +69,9 @@ export async function handleSignalCollect(
   // provider.
   if (Array.isArray(body.families) && body.families.some(isPosthogTag)) {
     return handlePosthogCollect(env, body, posthogOptions ?? {});
+  }
+  if (Array.isArray(body.families) && body.families.some(isGa4VisitorReport)) {
+    return handlePastDays(env, body, pastDaysOptions ?? {});
   }
 
   const issues = new Issues();
@@ -264,6 +273,39 @@ async function whyNotCollected(env: IngestEnv, asset: string, provider: string):
       : `${asset} is ${row.status}; the ${provider} collector reads launched assets only.`;
   }
   return `${asset} has no canonical domain, so there is nothing to ask the provider about.`;
+}
+
+/**
+ * One GA4 visitor report's past days for one site. The daily archive job owns
+ * these reports, so pausing it pauses this too.
+ */
+async function handlePastDays(
+  env: IngestEnv,
+  body: Record<string, unknown>,
+  options: NonNullable<SignalCollectOptions['pastDays']>,
+): Promise<Response> {
+  const issues = new Issues();
+  const asset = declaredString(issues, body.asset, 'asset', SITE_ROW_FIELDS.id);
+  const [report, ...others] = body.families as unknown[];
+  if (!isGa4VisitorReport(report) || others.length > 0) {
+    issues.add('families', 'invalid_value', `ask for past days of one report at a time: ${GA4_VISITOR_REPORTS.join(' or ')}`);
+  }
+  const refusal = pastDaysRefusal(body.start, body.end, (options.clock ?? Date.now)());
+  if (refusal !== null) issues.add('start', 'custom', refusal);
+  if (!issues.ok || asset === null || !isGa4VisitorReport(report)) return json({ error: 'validation', issues: issues.list }, 422);
+  const { documents } = await readCollectorConfigs(env, ['config/integrations.json', 'config/constants.json']);
+  if (schedulePaused(documents['config/constants.json'], 'signal-dumps')) {
+    return json({ error: 'job_paused', detail: 'The daily archive job is paused, so past days are not collected either.', asset }, 409);
+  }
+  const result = await collectGa4PastDays(env, {
+    laneRegister: documents['config/integrations.json'] as LaneRegister | undefined,
+    osTimeZone: savedOsTimeZone(documents['config/constants.json'], OS_TIME_ZONE),
+    ...options,
+    asset, report, start: body.start as string, end: body.end as string,
+  });
+  return result === null
+    ? json({ error: 'site_not_collected', detail: `Notice collects no Google Analytics property for ${asset}.`, asset }, 422)
+    : json(result, 200);
 }
 
 // ---------------------------------------------------------------------------

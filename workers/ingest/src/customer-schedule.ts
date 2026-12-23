@@ -17,7 +17,8 @@ import { googleCredentialResolver, googleTargets, runGoogleSignals } from './goo
 import { runHostedLiveTraffic } from './ga4-realtime.js';
 import { sweepLiveMinutes } from './live-traffic-store.js';
 import { resolveGoogleCredential } from './google-oauth.js';
-import { runGa4JourneyDumps, runSignalDumps, type Ga4CustomDimensionConfig } from './signal-dumps.js';
+import { isGa4VisitorReport } from '@noticeos/contract/signal-families';
+import { collectGa4PastDays, runGa4JourneyDumps, runSignalDumps, type Ga4CustomDimensionConfig } from './signal-dumps.js';
 import { googleAccessToken, googleAuthCacheKey, type GoogleAuth } from './google-auth.js';
 import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
@@ -143,6 +144,8 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (job === 'signal-dumps' ? !archive || asset === null : body.archive !== undefined) return denied();
     // A scheduled run is named by the minute it was due, a person's own by the moment they asked.
     const manual = occurrence.startsWith('manual/');
+    // Past days are only ever asked for by hand.
+    if (archive?.start && !manual) return denied();
     // A briefing runs only on a person's request, with the evidence gathered for it.
     if (briefing && (!manual || asset !== null || !body.evidence || typeof body.evidence !== 'object' || Array.isArray(body.evidence))) return denied();
     const [at, suffix, extra] = (manual ? occurrence.slice('manual/'.length) : occurrence).split('/');
@@ -293,6 +296,14 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       }
       if (archive && asset !== null) {
         if (!env.RAW_SIGNALS) return new Response(null, { status: 503 });
+        if (archive.start && archive.end && isGa4VisitorReport(archive.report)) {
+          const { start, end, report } = archive;
+          const days = await collectGa4PastDays(env, { fetchImpl, laneRegister: options.laneRegister, osTimeZone: options.osTimeZone,
+            accessToken: authorization?.accessToken, asset, report, start, end });
+          // The counts are what the job history shows; the rest is the answer to the person asking.
+          return Response.json(days ? { ...days, attempted: days.collected + days.missing.length, succeeded: days.collected,
+            failed: days.missing.length } : { outcome: 'skipped' });
+        }
         const result = archive.provider === 'ga4' && archive.report === 'journeys'
           ? await runGa4JourneyDumps(env, { ...options, accessToken: authorization?.accessToken, assets: [asset],
             journeyConfig: documents['config/value-events.json'] as JourneyConfig | undefined })

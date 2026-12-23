@@ -123,6 +123,16 @@ test('the same container explicitly selects one customer clock, exact loopback i
   for (const command of [['backup', '--unknown'], ['mcp'], ['run-job', '0 6 * * *'], ['collect', '--asset', 'example.com'], ['customer-archive', '--plan']]) {
     assert.equal(containerCommand(command, 'customer'), null);
   }
+  // The customer profile collects by hand only the past days of the two visitor reports.
+  const past = ['--asset', 'example.com', '--families', 'visitor-devices,visitor-landings', '--start', '2026-09-01', '--end', '2026-09-30'];
+  assert.deepEqual(containerCommand(['collect', ...past], 'customer'), ['deploy/compose/customer-entry.mjs', '--collect', ...past]);
+  assert.deepEqual(containerCommand(['collect', ...past]), ['scripts/signal-collect.mjs', ...past]);
+  const change = (flag, value) => past.map((arg, index) => past[index - 1] === flag ? value : arg);
+  for (const args of [change('--families', 'posthog-*'), change('--families', 'serp-panel'), change('--families', 'visitor-devices,pages-screens'),
+    change('--start', '2026-10-01'), change('--start', '2026-08-01'), change('--end', '2999-01-01'), change('--asset', '$(id)'),
+    past.slice(0, 4), [...past, '--door', 'http://example.org']]) {
+    assert.equal(containerCommand(['collect', ...args], 'customer'), null, args.join(' '));
+  }
 
   const plan = composeCustomerPlan({ NOTICEOS_HOST_TOWER_ADDRESS: '127.0.0.1', NOTICEOS_HOST_TOWER_PORT: '25173' });
   assert.equal(plan.url, 'http://127.0.0.1:25173');

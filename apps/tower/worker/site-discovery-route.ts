@@ -150,8 +150,13 @@ export async function handleCollectRequest(request: Request, url: URL,
   } catch {
     return jsonError("bad_request", 400);
   }
-  const fields = body && typeof body === "object" && !Array.isArray(body) ? (body as { assets?: unknown; families?: unknown }) : {};
+  const fields = body && typeof body === "object" && !Array.isArray(body)
+    ? (body as { assets?: unknown; families?: unknown; start?: unknown; end?: unknown }) : {};
   const { assets, families } = fields;
+  // This call collects the newest days only, so a dated request must not look answered.
+  if (fields.start !== undefined || fields.end !== undefined) {
+    return jsonError("invalid_collect", 422, { field: "start", detail: "Past days are collected with the server's collect command, not here." });
+  }
   if (!Array.isArray(assets) || assets.length > COLLECT_MAX_ASSETS || !assets.every((asset) => typeof asset === "string" && asset.length <= 253)) {
     return jsonError("invalid_collect", 422, { field: "assets" });
   }

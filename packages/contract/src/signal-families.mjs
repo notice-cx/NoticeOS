@@ -21,6 +21,46 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
     'keyword-ideas',
     'serp-competitors',
 ];
+// ── GA4 visitor reports ─────────────────────────────────────────────────────
+/** The two GA4 reports that describe visitors by screen, browser and source.
+ * They are the only reports whose past days can be asked for by hand. */
+export const GA4_VISITOR_REPORTS = ['visitor-devices', 'visitor-landings'];
+export const isGa4VisitorReport = (value) => GA4_VISITOR_REPORTS.some((report) => report === value);
+/** The most days one request for past days may cover. */
+export const GA4_PAST_DAYS_MAX = 31;
+const DAY_MS = 86_400_000;
+const isDay = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value)
+    && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+/** The newest day a GA4 report can be collected for. After 12:15 UTC the
+ * previous UTC date is complete for continental-US property time zones; before
+ * that, the date before it is. */
+export function newestCompletedDay(nowMs) {
+    const now = new Date(nowMs);
+    const offset = now.getUTCHours() * 60 + now.getUTCMinutes() < 12 * 60 + 15 ? 2 : 1;
+    return new Date(Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`) - offset * DAY_MS).toISOString().slice(0, 10);
+}
+/** Why these past days cannot be collected, in words for the person asking, or
+ * null when they can. */
+export function pastDaysRefusal(start, end, nowMs) {
+    if (!isDay(start) || !isDay(end))
+        return 'Give the first and last day as YYYY-MM-DD.';
+    if (start > end)
+        return 'The first day must not be after the last day.';
+    const newest = newestCompletedDay(nowMs);
+    if (end > newest)
+        return `The last day must be over. The newest day that can be collected is ${newest}.`;
+    if (pastDays(start, end).length > GA4_PAST_DAYS_MAX)
+        return `Ask for at most ${GA4_PAST_DAYS_MAX} days at a time.`;
+    return null;
+}
+/** Every day from `start` to `end`, both included, oldest first. */
+export function pastDays(start, end) {
+    const days = [];
+    for (let at = Date.parse(`${start}T00:00:00Z`); at <= Date.parse(`${end}T00:00:00Z`); at += DAY_MS) {
+        days.push(new Date(at).toISOString().slice(0, 10));
+    }
+    return days;
+}
 // ── Bing AI Performance ─────────────────────────────────────────────────────
 /** These rows are Bing Webmaster Tools (same account, same verified site), so
  * they share the integration and are told apart by report family. */

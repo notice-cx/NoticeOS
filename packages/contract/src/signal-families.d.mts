@@ -9,6 +9,38 @@ export declare const DATAFORSEO_PANEL_REPORT: "serp-panel";
  * against it would call three weeks in four incomplete.
  */
 export declare const DATAFORSEO_PERIODIC_REPORTS: readonly ["keyword-ideas", "serp-competitors"];
+/** The two GA4 reports that describe visitors by screen, browser and source.
+ * They are the only reports whose past days can be asked for by hand. */
+export declare const GA4_VISITOR_REPORTS: readonly ["visitor-devices", "visitor-landings"];
+export type Ga4VisitorReport = typeof GA4_VISITOR_REPORTS[number];
+export declare const isGa4VisitorReport: (value: unknown) => value is Ga4VisitorReport;
+/** The most days one request for past days may cover. */
+export declare const GA4_PAST_DAYS_MAX = 31;
+/** The newest day a GA4 report can be collected for. After 12:15 UTC the
+ * previous UTC date is complete for continental-US property time zones; before
+ * that, the date before it is. */
+export declare function newestCompletedDay(nowMs: number): string;
+/** Why these past days cannot be collected, in words for the person asking, or
+ * null when they can. */
+export declare function pastDaysRefusal(start: unknown, end: unknown, nowMs: number): string | null;
+/** Every day from `start` to `end`, both included, oldest first. */
+export declare function pastDays(start: string, end: string): string[];
+/** Why a request for past days stopped before its last day. */
+export type PastDaysStop = 'time' | 'allowance' | 'sign-in' | 'connection' | 'refused';
+/** What one request for past days did for one report. A day already saved is
+ * not read again, so asking again reads only the days in `missing`. */
+export interface PastDaysResult {
+    asset: string;
+    report: Ga4VisitorReport;
+    start: string;
+    end: string;
+    alreadySaved: number;
+    collected: number;
+    missing: string[];
+    stopped: PastDaysStop | null;
+    /** The collector's own code for the last failed day. */
+    code: string | null;
+}
 /** These rows are Bing Webmaster Tools (same account, same verified site), so
  * they share the integration and are told apart by report family. */
 export declare const BING_AI_INTEGRATION = "bing-webmaster";

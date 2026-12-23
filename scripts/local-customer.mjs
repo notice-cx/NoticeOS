@@ -26,6 +26,7 @@ import { releasedDefaultDocuments } from './released-defaults.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled } from './workspace-operations.mjs';
 import { CUSTOMER_BACKUP_PATH, customerBackupBearer } from './customer-backup.mjs';
+import { CUSTOMER_COLLECT_PATH } from './customer-collection.mjs';
 import { CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mjs';
 import { BING_AI_EXPORTS_PATH, BING_AI_EXPORT_BODY_MAX } from '../packages/contract/src/bing-ai-export-files.mjs';
 import { BACKUP_APP_ORIGIN } from './container-backup-profile.mjs';
@@ -153,7 +154,12 @@ function listenCustomer(server, plan, deployment) {
 }
 
 function customerServer(publicOrigin, runtime, peerProof, admits,
-  { release, bridgePeer, ready, localTowerOrigin, backup, demo, visitor, previewOnly, samples, agents }) {
+  { release, bridgePeer, ready, localTowerOrigin, backup, pastDays, demo, visitor, previewOnly, samples, agents }) {
+  // The operator's own commands, run inside the app's container. A request
+  // through the published port or the tunnel never has this address and host.
+  const fromOperator = (request, operatorToken) => request.socket.remoteAddress === HOST && request.headers.host === '127.0.0.1:5173'
+    && request.method === 'POST' && request.headers.origin === undefined && !request.headers['transfer-encoding']
+    && customerBackupBearer(request.headers.authorization, operatorToken);
   const server = createServer(async (request, reply) => {
     const abort = new AbortController();
     let timeout = setTimeout(() => abort.abort(), 30000);
@@ -188,13 +194,22 @@ function customerServer(publicOrigin, runtime, peerProof, admits,
         return;
       }
       if (backup && request.url === CUSTOMER_BACKUP_PATH) {
-        if (peer !== HOST || request.headers.host !== '127.0.0.1:5173' || request.method !== 'POST' || request.headers.origin !== undefined || request.headers['transfer-encoding']
-          || Number(request.headers['content-length'] ?? '0') !== 0 || !customerBackupBearer(request.headers.authorization, backup.operatorToken)) {
+        if (!fromOperator(request, backup.operatorToken) || Number(request.headers['content-length'] ?? '0') !== 0) {
           reply.writeHead(403, { 'cache-control': 'no-store' }).end();
           return;
         }
         const result = await backup.manual();
         reply.writeHead(result.ok ? 200 : 503, { 'cache-control': 'no-store', 'content-type': 'application/json' });
+        reply.end(JSON.stringify(result));
+        return;
+      }
+      if (pastDays && request.url === CUSTOMER_COLLECT_PATH) {
+        if (!fromOperator(request, pastDays.operatorToken) || request.headers['content-type'] !== 'application/json') {
+          reply.writeHead(403, { 'cache-control': 'no-store' }).end();
+          return;
+        }
+        const result = await pastDays.run(JSON.parse(await requestBody(request, 1024)));
+        reply.writeHead(!result.error ? 200 : result.error === 'validation' ? 422 : 409, { 'cache-control': 'no-store', 'content-type': 'application/json' });
         reply.end(JSON.stringify(result));
         return;
       }
@@ -560,6 +575,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
       server = customerServer(publicOrigin, runtime, peerProof, shadowAdmission,
         { release: artifact.release, bridgePeer: deployment?.bridgePeer, ready, localTowerOrigin, demo, visitor, agents,
           samples: (demo || visitor) && previewClient(artifactRoot, artifact, { samplesOnly: true }),
+          pastDays: deployment?.operatorToken && { operatorToken: deployment.operatorToken,
+            run: input => schedules?.pastDays?.(input) ?? { error: 'runner_unavailable', detail: 'The collector is not ready. Try again in a minute.' } },
           backup: backup && { ...backup, manual: () => schedules?.manualBackup?.() ?? { ok: false, stage: 'preparation', cause: 'worker_unavailable' },
             cloudflare(request) {
               request.headers.set(BACKUP_HEADER, backupProof);

@@ -82,7 +82,7 @@ test('the native customer schedule continues scoped counters and free archive fa
   const build = customerBuild(root);
   const source = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const attached = startPlan({ dir: path.join(root, 'runtime'), port: source.port });
-  let db, app, archiveBucket, clock = now, counterFailure = false, clarityFailure = false;
+  let db, app, archiveBucket, scheduleOptions, clock = now, counterFailure = false, clarityFailure = false, failDay;
   let rejectGscToken = false, gscAuthRejected = false;
   const requests = [];
   let unexpected = 0;
@@ -126,6 +126,7 @@ test('the native customer schedule continues scoped counters and free archive fa
         return Response.json({ rows: [] });
       }
       requests.push('ga4');
+      if (failDay !== undefined && body.dateRanges?.[0].startDate === failDay) return Response.json({ error: { message: 'Synthetic error' } }, { status: 503 });
       return Response.json({ propertyQuota: quota, metadata: { currencyCode: 'USD', timeZone: 'UTC' },
         dimensionHeaders: body.dimensions ?? [], metricHeaders: body.metrics ?? [], rowCount: 0, rows: [] });
     }
@@ -232,6 +233,7 @@ test('the native customer schedule continues scoped counters and free archive fa
       app = await startAttachedCustomer(attached, file, { build, collectorTransport: transport,
         async startSchedules(options) {
           archiveBucket = options.bucket;
+          scheduleOptions = options;
           if (manualClock) {
             t.mock.timers.enable({ apis: ['setInterval'] });
           } else {
@@ -319,6 +321,34 @@ test('the native customer schedule continues scoped counters and free archive fa
     assert.ok(recent.some(row => row.integration === 'clarity' && row.asset_id === laterAsset && row.status === 'unchanged'
       && collected.some(old => old.object_key === row.object_key)));
     assert.deepEqual(readings(), savedCounters);
+    // Past days asked for by hand, for the one workspace such a command serves.
+    const collector = await startLocalCustomerSchedules({ ...scheduleOptions, workspaces: [{ workspaceId: east.workspaceId, serviceId: east.serviceId }], now: () => clock });
+    try {
+      await collector.whenIdle();
+      const days = { asset, families: ['visitor-devices'], start: '2026-10-01', end: '2026-10-03' };
+      const answer = { asset, report: 'visitor-devices', start: days.start, end: days.end, missing: [], stopped: null, code: null };
+      const before = requests.length;
+      failDay = '2026-10-02';
+      const { attempted, succeeded, failed, ...first } = await collector.pastDays(days);
+      assert.deepEqual(first, { ...answer, alreadySaved: 0, collected: 2, missing: ['2026-10-02'], code: 'ga4_dump_http_503' });
+      assert.deepEqual([attempted, succeeded, failed], [3, 2, 1]);
+      failDay = undefined;
+      clock += 1000;
+      assert.deepEqual(await collector.pastDays(days), { ...answer, alreadySaved: 2, collected: 1, attempted: 1, succeeded: 1, failed: 0 });
+      assert.equal(requests.slice(before).filter(call => call === 'ga4').length, 4);
+      assert.deepEqual(db.cluster.sql(`SELECT report_date::text AS day,status FROM noticeos.archive_runs WHERE report='visitor-devices'
+        AND report_date<'2026-11-01' ORDER BY run_seq`).map(row => [row.day, row.status]),
+      [['2026-10-01', 'success'], ['2026-10-02', 'error'], ['2026-10-03', 'success'], ['2026-10-02', 'success']]);
+      assert.equal(db.cluster.sql(`SELECT count(*) AS n FROM noticeos.hosted_job_occurrences WHERE lane='signal-dumps' AND occurrence LIKE 'manual/%'`)[0].n, '2');
+      const spent = requests.length;
+      for (const other of [laterAsset, retiredAsset, 'unknown.example']) {
+        assert.equal((await collector.pastDays({ ...days, asset: other })).error, 'site_not_collected', other);
+      }
+      for (const wrong of [{ families: ['pages-screens'] }, { end: '2026-11-17' }, { start: '2026-10-04' }, { start: '2026-08-01' }]) {
+        assert.equal((await collector.pastDays({ ...days, ...wrong })).error, 'validation', JSON.stringify(wrong));
+      }
+      assert.equal(requests.length, spent);
+    } finally { await collector.close(); }
     assert.equal(unexpected, 0);
     t.diagnostic(`Initial collection made ${count} synthetic requests and published ${collected.filter(row => row.status === 'success').length} archives. Completed-occurrence restart made zero requests.`);
   } finally {

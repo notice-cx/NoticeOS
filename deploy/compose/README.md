@@ -66,7 +66,7 @@ and `sh` runs it. `setup` takes `os:setup`'s options (`--dir`, `--offsite`,
 need a checkout. Afterwards the folder's own launcher runs every command:
 
 ```sh
-~/noticeos/noticeos status    # status, logs, start, stop, restart, apply, backup, capacity, run-job, refresh-anomalies, update, rollback, migrate
+~/noticeos/noticeos status    # status, logs, start, stop, restart, apply, backup, capacity, run-job, collect, refresh-anomalies, update, rollback, migrate
 ```
 
 Each does what the `pnpm os:*` command of the same name does, with the same
@@ -294,6 +294,20 @@ workspace, on the same sites and within the same limits. One job runs at a
 time in each workspace, and a requested run goes ahead of scheduled work that
 is waiting. Viewers cannot start runs. Backups cover every workspace on the
 server, so run one by hand with `noticeos backup`.
+
+`noticeos collect` works in customer mode for one thing: past days of the two
+Google Analytics visitor reports, for one site of the one declared workspace and
+at most 31 days at a time.
+
+```sh
+~/noticeos/noticeos collect --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
+```
+
+It needs `googleDaily` and `extendedArchives`, runs as the site's own archive
+job, and appears in the job log as a manual run. Other scheduled jobs of that
+workspace wait until it ends, at most ten minutes for each report. It prints the
+days still missing. Run the same command again to collect only those. The app
+answers it only from inside its own container.
 
 Each request a job sends waits as long as its own reader allows, such as 20
 seconds for a Google Analytics, Search Console or Bing read, and never more

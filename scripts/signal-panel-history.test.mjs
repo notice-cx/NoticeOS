@@ -8,6 +8,8 @@ import { createHash } from 'node:crypto';
 import { archiveComparisonEvidence } from './signal-archive.mjs';
 import { analyzeSignalHistory } from './signal-history-analyze.mjs';
 import { publishSignalHistory } from './signal-history.mjs';
+import { createPanelStore } from './panel-store.mjs';
+import { queryPanel } from './panel-query.mjs';
 import { panelReportPath, panelReportRelativePath } from './signal-panel-paths.mjs';
 import { freshnessReport, refreshAsset, trendCsv } from './signal-panels-refresh.mjs';
 import { runPanelRefresh } from './runner/panel-refresh.mjs';
@@ -169,4 +171,43 @@ test('explicit plain output is refused without changing its files or publishing 
   assert.equal(await fs.readFile(path.join(f.output, 'freshness.json'), 'utf8'), 'previous freshness');
   assert.deepEqual(await fs.readdir(f.output), ['freshness.json']);
   assert.deepEqual(f.publications, []);
+});
+
+test('past days older than the panel’s window are in the next panel, and stay once the source stops listing them', async (t) => {
+  const f = await fixture(t);
+  const days = ['2026-07-01', '2026-07-02'];
+  const cells = (values) => values.map((value) => ({ value: String(value) }));
+  const visitors = (reportDate) => ({ schemaVersion: 1, asset: ASSET, integration: 'ga4', report: 'visitor-devices', reportDate,
+    collectedAt: '2026-09-21T15:00:00.000Z', providerRows: 5, providerTruncated: false, pages: [{
+      request: { dateRanges: [{ startDate: reportDate, endDate: reportDate }] },
+      response: { dimensionHeaders: ['screenResolution', 'browser', 'sessionDefaultChannelGroup'].map((name) => ({ name })),
+        metricHeaders: ['sessions', 'engagedSessions'].map((name) => ({ name })),
+        rows: [{ dimensionValues: cells(['1366x1366', 'Chrome', 'Direct']), metricValues: cells([90, 1]) },
+          { dimensionValues: cells(['390x844', 'Safari', 'Organic Search']), metricValues: cells([30, 20]) }] },
+      remainder: { rows: 3, metricValues: cells([10, 4]) } }] });
+  const late = days.map((reportDate, index) => ({ integration: 'ga4', report: 'visitor-devices', reportDate, objectKey: `visitors-${reportDate}`,
+    contentSha256: String(index).repeat(64), providerRows: 5, finishedAt: '2026-09-21T15:00:00.000Z', providerTruncated: 0 }));
+  let manifest = [SOURCE_ROW, ...late];
+  const get = async (url) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === '/api/panel-source') return Response.json({ asset: ASSET, manifest, trend: TREND });
+    const key = searchParams.get('key');
+    return new Response(JSON.stringify(key === SOURCE_ROW.objectKey ? archive() : visitors(key.slice('visitors-'.length))));
+  };
+  const read = async () => {
+    const store = createPanelStore(path.dirname(f.output));
+    const ref = await store.resolve(ASSET);
+    const { rows } = await queryPanel({ folder: ref.folder, tables: await store.tables(ref), maxRows: 20, sql: `SELECT report_date::VARCHAR AS day, row_grain, screenResolution AS screen, sum(sessions::INT)::INT AS sessions,
+      sum(combinations::INT)::INT AS combinations, max(provisional::INT) AS provisional FROM ga4_visitor_devices GROUP BY ALL ORDER BY ALL` });
+    return rows;
+  };
+  const expected = days.flatMap((day) => [[day, 'detail', '1366x1366', 90, 1, 0], [day, 'detail', '390x844', 30, 1, 0], [day, 'remainder', '(remaining rows)', 10, 3, 0]]);
+  await refreshAsset(ASSET, f.options, { ...f.deps, get });
+  assert.deepEqual(await read(), expected);
+  manifest = [SOURCE_ROW];
+  const next = '2026-09-23T06:00:00.000Z';
+  await refreshAsset(ASSET, f.options, { ...f.deps, get, now: () => next,
+    analyze: (input) => analyzeSignalHistory({ ...input, readValueEvents: valueEvents, now: next }) });
+  assert.equal(f.publications.length, 2);
+  assert.deepEqual(await read(), expected);
 });

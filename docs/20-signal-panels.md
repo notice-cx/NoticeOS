@@ -268,7 +268,9 @@ three files that are not raw families:
 | `bing-webmaster-ai-overview.csv` | **Is an AI assistant citing this asset, and since when?** Daily citations and cited-page counts from Bing's AI Performance report. `provider_date` is the day measured; `report_date` is the day the file was exported. |
 | `bing-webmaster-ai-queries.csv`, `-ai-pages.csv` | **Which questions, and which pages.** Grounding queries (with `intent`, `topic`, `citation_share_percent`) and cited pages. Period totals as of `report_date` — no per-day breakdown exists. See the family contract below: these are imported by hand, not by cron. |
 | `bing-webmaster-ai-topics.csv`, `-ai-opportunity-queries.csv` | **Which topics, and which queries cite other sites.** Bing's topic portfolio (`topic` with `volume_*`, `queries_*` and `sites_*` ranges) and its top opportunity queries (`query`, `topic`, `citation_*` range). Each range is a `*_range` column as Bing wrote it, such as `500-1K`, plus `*_low` and `*_high`, the inclusive numbers it spans. As of `report_date`, imported by hand. |
-| `ga4-traffic-acquisition.csv`, `-traffic-sources.csv`, `-landing-pages.csv`, `-landing-page-acquisition.csv`, `-pages-screens.csv` | **What did the traffic do once it arrived?** The three attribution files (`-traffic-acquisition`, `-traffic-sources`, `-landing-page-acquisition`) carry `provisional` — see the honesty rules. |
+| `ga4-traffic-acquisition.csv`, `-traffic-sources.csv`, `-landing-pages.csv`, `-landing-page-acquisition.csv`, `-pages-screens.csv` | **What did the traffic do once it arrived?** Three of them (`-traffic-acquisition`, `-traffic-sources`, `-landing-page-acquisition`) carry `provisional` — see the honesty rules. |
+| `ga4-visitor-devices.csv` | **What do the visitors of one channel run?** Per day: `screenResolution` × `browser` × `browserVersion` × `operatingSystem` × `languageCode` × `deviceCategory` × `sessionDefaultChannelGroup`, with `sessions`, `engagedSessions`, `userEngagementDuration` (seconds) and `screenPageViews`. The 150 largest rows of a day, and the rest as one row. See [the GA4 visitor reports](#the-ga4-visitor-reports-telling-bots-from-people). |
+| `ga4-visitor-landings.csv` | **Which pages do the visitors with one screen size arrive on?** Per day: `landingPage` (no query string) × `screenResolution` × `sessionDefaultChannelGroup` × `sessionSourceMedium`, with the same metrics. The 250 largest rows of a day, and the rest as one row. |
 | `ga4-events.csv`, `-events-28d.csv`, `-page-events.csv` | Conversions and interactions. |
 | `ga4-js-errors.csv` | Client-side errors by `message_bucket`. Only where GA4 custom dimensions are registered. |
 | `dataforseo-ranked-keywords.csv`, `-backlinks-summary.csv`, `-backlinks-new-lost.csv`, `-llm-mentions-*.csv` | Weekly off-asset intelligence: rankings, links, AI mentions. Launched assets only. |
@@ -382,6 +384,50 @@ connected on the Tower's Integrations page) and is written here as seven
 | **Row limits** | Each family is cut at a row limit (above). `provider_truncated=true` means the limit was reached, so the file is a top-N read and any total built from it is a floor. `row_limit` records the limit. |
 | **What absence means** | An **empty** file (header only) means PostHog returned no rows for that window — for example, no rage clicks captured. A **missing** file is a family nobody collected for this asset. Neither is a measured zero for the asset: see the honesty rules below. |
 | **Rules applied to it** | `executive.json` contains five deterministic PostHog rules — rage-click clusters, error concentration with noise set aside, once-only events that repeat, real-visitor speed against Google's thresholds, and each funnel's largest drop — plus a `product` block the Tower's Growth tab reads. Each rule reports *fired*, *clear*, *not enough data* (naming the floor it missed) or *not collected*. |
+
+## The GA4 visitor reports: telling bots from people
+
+`ga4-visitor-devices.csv` and `ga4-visitor-landings.csv` describe visits by
+properties that a page's own script can also read in the browser: screen size,
+browser, operating system and language. Automated visits often share one
+combination that people rarely have, or arrive on one page with no engagement.
+A combination found here can become a rule in the asset's own filter.
+
+| | |
+|---|---|
+| **Collected** | Daily with the other GA4 reports: the newest completed day, and once more on day four. In customer mode, where `customer-runtime.json` has `googleDaily` and `extendedArchives` set to `true`. |
+| **Size** | At most 151 and 251 rows a day per asset. `row_grain=detail` rows are the day's rows with the most sessions. One `row_grain=remainder` row sums all the others: every dimension reads `(remaining rows)`, and `combinations` is how many rows it stands for. It is absent on a day with nothing left out. |
+| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. The two files count the same sessions, so never add one to the other. |
+| **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. |
+| **Average engagement** | `sum(userEngagementDuration) / sum(sessions)` is seconds per session. Never average the rows. |
+| **Direct visits** | Both files have the channel: filter to `sessionDefaultChannelGroup = 'Direct'`. A remainder row has no channel, so this filter leaves it out. |
+| **What they cannot show** | GA4 has already dropped the bots it knows. A combination that stands out is evidence of automation, not proof: check engagement, landing pages and the days it appears on. |
+
+Compare two periods by sessions per day, and leave out provisional days:
+
+```sql
+SELECT screenResolution, browser, operatingSystem, languageCode,
+  coalesce(sum(sessions) FILTER (report_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-14'), 0) / 14.0 AS before_per_day,
+  coalesce(sum(sessions) FILTER (report_date BETWEEN DATE '2026-09-15' AND DATE '2026-09-28'), 0) / 14.0 AS after_per_day
+FROM ga4_visitor_devices
+WHERE provisional = 0 AND row_grain = 'detail' AND sessionDefaultChannelGroup = 'Direct'
+GROUP BY ALL
+ORDER BY after_per_day - before_per_day DESC
+LIMIT 25
+```
+
+An operator can collect past days of these two reports, and of no other GA4
+report, for one asset and at most 31 days at a time:
+
+```bash
+pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
+```
+
+Without a checkout it is `~/noticeos/noticeos collect` with the same options
+and no `--`, in standalone and customer mode. Days already saved are not read
+again. The command names the days still missing, and running it again collects
+only those. The next panel build includes these days, even when they are older
+than the panel's reading window.
 
 ## `index-coverage.csv`: the one family nobody collected
 
@@ -514,7 +560,9 @@ wrong conclusions that look certain.
 - **A GA4 day is provisional until two days after it.** GA4
   keeps attributing a day after it ends, and its API does not report when it
   has finished, so a GA4 day stays `provisional=1` until it has been collected on
-  day D+2 — in `signal-trend-daily.csv` and in the three attribution files. The
+  day D+2 — in `signal-trend-daily.csv`, in the three attribution files
+  (`ga4-traffic-acquisition.csv`, `ga4-traffic-sources.csv`,
+  `ga4-landing-page-acquisition.csv`) and in the two visitor files. The
   newest GA4 day is therefore always provisional: read at D+1, a day can show
   ten times its normal "Unassigned" sessions and Organic Search well under
   Search Console's clicks. An "Unassigned" or `(data not available)` share

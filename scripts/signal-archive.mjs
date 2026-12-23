@@ -59,6 +59,12 @@ import { serpDomainSource } from './panel-serp-organic.mjs';
 // that carried no such parameter; `message_bucket` masks the volatile parts of
 // a message and preserves `(not set)` rather than folding it in.
 //
+// `ga4-visitor-devices.csv` and `ga4-visitor-landings.csv` keep a report day's
+// largest rows (`row_grain` = 'detail') and one row for all the others
+// (`row_grain` = 'remainder', every dimension REMAINING_ROWS), so each metric
+// still adds up to the day. `combinations` is how many of GA4's rows one row
+// stands for.
+//
 // `index-coverage.csv` is derived from the Bing crawl-stats and feeds families
 // (see `indexCoverageRows`): site-level, Bing's answer, silent about any
 // individual URL.
@@ -309,6 +315,10 @@ function flattenJourneys(archive) {
   return output;
 }
 
+/** What stands in every dimension of a visitor report's remainder row. GA4's
+ * own `(other)` and `(not set)` are different facts and stay as sent. */
+export const REMAINING_ROWS = '(remaining rows)';
+
 function flattenGa4(archive) {
   const output = [];
   for (const pageValue of array(archive.pages)) {
@@ -318,11 +328,19 @@ function flattenGa4(archive) {
     const dimensions = headerNames(array(response?.dimensionHeaders));
     const metrics = headerNames(array(response?.metricHeaders));
     const dateRange = record(array(request?.dateRanges)[0]);
-    for (const rowValue of array(response?.rows)) {
-      const row = record(rowValue);
+    // Only a visitor report's page has one; it may stand for no rows.
+    const remainder = record(page?.remainder);
+    const rows = array(response?.rows).map(record);
+    const detail = rows.length;
+    if (remainder?.rows > 0) rows.push({ dimensionValues: dimensions.map(() => ({ value: REMAINING_ROWS })), metricValues: remainder.metricValues });
+    for (const [rowIndex, row] of rows.entries()) {
       const dimensionValues = array(row?.dimensionValues);
       const metricValues = array(row?.metricValues);
       const flattened = baseRow(archive);
+      if (remainder !== null) {
+        flattened.row_grain = rowIndex < detail ? 'detail' : 'remainder';
+        flattened.combinations = rowIndex < detail ? 1 : scalar(remainder.rows);
+      }
       if (dateRange) {
         flattened.window_start = scalar(dateRange.startDate);
         flattened.window_end = scalar(dateRange.endDate);
@@ -455,6 +473,8 @@ const GA4_ATTRIBUTION_REPORTS = new Set([
   'traffic-acquisition',
   'traffic-sources',
   'landing-page-acquisition',
+  'visitor-devices',
+  'visitor-landings',
 ]);
 /** Kept in step with `GA4_SETTLE_DAYS` in workers/ingest/src/google-signals.ts,
  * which applies the same rule to the site-level trend. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Collect one asset's DataForSEO families now, instead of waiting for
 // Monday — or its PostHog families, `--families 'posthog-*'`, with an optional
-// fixed `--start/--end` window.
+// fixed `--start/--end` window — or past days of the two GA4 visitor reports.
 //
 // The Monday `45 12 * * 1` cron sweeps the whole portfolio, so firing it early
 // to baseline one asset re-bills every asset. This lane asks for the one
@@ -32,6 +32,10 @@ import {
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_PERIODIC_REPORTS,
+  GA4_PAST_DAYS_MAX,
+  GA4_VISITOR_REPORTS,
+  isGa4VisitorReport,
+  pastDaysRefusal,
 } from '../packages/contract/src/signal-families.mjs';
 
 /** The collector's families, for `--help` and for catching a typo before it
@@ -53,6 +57,7 @@ function usage() {
   console.log(`Usage:
   pnpm signals:collect -- --asset example.com [--families serp-panel]
   pnpm signals:collect -- --asset example.com --families 'posthog-*' [--start 2026-09-08 --end 2026-09-22]
+  pnpm signals:collect -- --asset example.com --families ${GA4_VISITOR_REPORTS.join(',')} --start 2026-09-08 --end 2026-09-22
 
 Collect one asset's DataForSEO families now, on the day it needs a baseline,
 instead of waiting for the Monday 12:45 UTC sweep. Every call is metered.
@@ -61,6 +66,9 @@ Or collect its PostHog product analytics families now, instead of waiting for
 the daily 12:30 UTC archive. PostHog charges nothing per query, but its hourly
 query allowance applies; a refusal stops the run and names what was skipped.
 
+Or collect past days of the two GA4 visitor reports. Days already saved are not
+read again, so the same command can be run again until no day is missing.
+
 Options:
   --asset <id>          required asset id (must be launched and have a domain)
   --families <a,b>      only these families; repeatable and comma-separated.
@@ -68,9 +76,11 @@ Options:
                         DataForSEO: ${KNOWN_FAMILIES.join(', ')}
                         PostHog: ${POSTHOG_ALL} or posthog (every one), or ${POSTHOG_FAMILIES.join(', ')}
                         Quote ${POSTHOG_ALL} in zsh, or it is read as a file pattern.
-  --start <YYYY-MM-DD>  PostHog only: one fixed window for every family, inclusive,
-  --end <YYYY-MM-DD>    in the PostHog project's timezone. Both or neither; at most
-                        28 days. Default: each family's own trailing window.
+                        GA4 past days: ${GA4_VISITOR_REPORTS.join(', ')}
+  --start <YYYY-MM-DD>  The first and last day, both included. GA4 needs both, for at
+  --end <YYYY-MM-DD>    most ${GA4_PAST_DAYS_MAX} finished days. PostHog takes both or neither, for at most
+                        28 days in its project's timezone. Default: each family's own
+                        trailing window.
   --door <url>          local ingest base url (default ${DEFAULT_DOOR})
 
 Notes:
@@ -84,7 +94,7 @@ Notes:
 `);
 }
 
-export function parseArgs(argv) {
+export function parseArgs(argv, { now = Date.now } = {}) {
   let asset = null;
   const families = [];
   let door = DEFAULT_DOOR;
@@ -116,7 +126,7 @@ export function parseArgs(argv) {
   }
   // Checked here so a typo costs a sentence rather than a round trip — but the
   // ingest checks it again against the list that actually drives the sweep.
-  const known = [...KNOWN_FAMILIES, 'posthog', POSTHOG_ALL, ...POSTHOG_FAMILIES];
+  const known = [...KNOWN_FAMILIES, 'posthog', POSTHOG_ALL, ...POSTHOG_FAMILIES, ...GA4_VISITOR_REPORTS];
   const unknown = families.filter((family) => !known.includes(family));
   if (unknown.length > 0) {
     throw new Error(
@@ -129,8 +139,9 @@ export function parseArgs(argv) {
     throw new Error(`--families repeats ${repeated[0]}; each family is collected once.`);
   }
   const posthog = families.filter(isPosthog);
-  if (posthog.length > 0 && posthog.length !== families.length) {
-    throw new Error('--families mixes PostHog and DataForSEO; collect one provider per run.');
+  const visitors = families.filter(isGa4VisitorReport);
+  if (posthog.length > 0 && posthog.length !== families.length || visitors.length > 0 && visitors.length !== families.length) {
+    throw new Error('--families mixes providers; collect one provider per run.');
   }
   if ((posthog.includes(POSTHOG_ALL) || posthog.includes('posthog')) && families.length > 1) {
     throw new Error(`${POSTHOG_ALL} already names every PostHog family; name it alone.`);
@@ -138,8 +149,12 @@ export function parseArgs(argv) {
   if ((start === null) !== (end === null)) {
     throw new Error('--start and --end are given together.');
   }
-  if (start !== null) {
-    if (posthog.length === 0) throw new Error('--start/--end apply to PostHog families only (--families posthog-*).');
+  if (visitors.length > 0) {
+    if (start === null) throw new Error(`Name the past days with --start and --end; ${visitors.join(' and ')} already run every day.`);
+    const refusal = pastDaysRefusal(start, end, now());
+    if (refusal !== null) throw new Error(refusal);
+  } else if (start !== null) {
+    if (posthog.length === 0) throw new Error(`--start/--end apply to PostHog families (posthog-*) and ${GA4_VISITOR_REPORTS.join(', ')} only.`);
     for (const [flag, date] of [['--start', start], ['--end', end]]) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`${flag} must be a YYYY-MM-DD date.`);
     }
@@ -153,6 +168,15 @@ export function parseArgs(argv) {
   };
 }
 
+/** The arguments the customer profile accepts: past days of the visitor reports.
+ * Every other report is collected by its own schedule there. */
+export function pastDaysJobArgs(argv, options) {
+  const args = collectJobArgs(argv, options);
+  if (!parseArgs(args, options).families?.every(isGa4VisitorReport)) throw new Error('The customer profile collects past days of '
+    + `${GA4_VISITOR_REPORTS.join(' and ')} only.`);
+  return args;
+}
+
 /** What `pnpm os:collect` says when its arguments are refused. */
 export const COLLECT_JOB_USAGE = 'Name the asset, and the families if not every one it is due: '
   + 'pnpm os:collect -- --asset example.com --families posthog-inp-targets';
@@ -163,10 +187,10 @@ export const COLLECT_JOB_USAGE = 'Name the asset, and the families if not every 
  * container: this command's own, checked by the same rules, without `--door`,
  * because in the container the door is always the runner's own.
  */
-export function collectJobArgs(argv) {
+export function collectJobArgs(argv, options) {
   const args = argv.filter((arg) => arg !== '--');
   if (args.length === 0 || args.some((arg) => ['--door', '--help', '-h'].includes(arg))) throw new Error(COLLECT_JOB_USAGE);
-  parseArgs(args);
+  parseArgs(args, options);
   return args;
 }
 
@@ -213,6 +237,46 @@ export async function collectSignals({
   };
 }
 
+/** One GA4 visitor report's past days, asked of whichever app is running. `ask`
+ * sends one request and answers its JSON; the days already saved are skipped
+ * there, so running it again is safe. */
+export async function collectPastDays({ asset, families, start, end }, { ask, out = console.log }) {
+  let missing = 0;
+  for (const report of families) {
+    const result = await ask({ asset, families: [report], start, end });
+    out(summarizePastDays(result));
+    missing += result.missing.length;
+  }
+  out(missing > 0 ? 'Run the same command again to collect only the missing days.' : 'The panel shows these days after its next build.');
+  return missing;
+}
+
+const STOPPED = Object.freeze({
+  time: 'The time for one report ran out',
+  allowance: 'The Google allowance for this property is low. Try again in an hour',
+  'sign-in': 'Google refused the saved sign-in. Reconnect Google on the Integrations page',
+  connection: 'The connection to Google failed',
+  refused: 'Google refused several days in a row',
+});
+
+export function summarizePastDays(result) {
+  const lines = [`${result.report} for ${result.asset}, ${result.start} to ${result.end}: ${result.collected} collected, `
+    + `${result.alreadySaved} already saved, ${result.missing.length} missing.`];
+  if (result.missing.length > 0) lines.push(`  Missing: ${result.missing.join(', ')}`);
+  const why = STOPPED[result.stopped];
+  if (why) lines.push(`  ${why}${result.code ? ` (${result.code})` : ''}.`);
+  else if (result.code) lines.push(`  Google's last refusal: ${result.code}.`);
+  return lines.join('\n');
+}
+
+/** Ask the self-hosted app's own door for one report's past days. */
+async function askDoor(door, body) {
+  const response = await doorRequest(localDoorFetch, doorUrl(door, 'api/signal-collect', {}), {
+    token: await operatorToken(), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return response.json();
+}
+
 /** Six decimals, the same precision `archive_runs.cost_usd` and the
  * completion log carry, so the operator's three accounts of one run agree. */
 function usd(value) {
@@ -253,24 +317,32 @@ export function summarize(result) {
   return lines.join('\n');
 }
 
+/** Whether everything asked for landed. */
+async function run(options) {
+  if (options.families?.some(isGa4VisitorReport)) {
+    return await collectPastDays(options, { ask: (body) => askDoor(options.door, body) }) === 0;
+  }
+  const posthog = options.families?.some(isPosthog) === true;
+  console.log(
+    posthog
+      ? `Collecting ${options.families.join(', ')} for ${options.asset}` +
+          `${options.start ? ` over ${options.start}..${options.end}` : ''} from PostHog. ` +
+          'No cost per query; PostHog’s hourly query allowance applies.'
+      : `Collecting ${options.families ? options.families.join(', ') : 'every due family'} ` +
+          `for ${options.asset}. Every call is metered; a tracked panel is one call per ` +
+          'query and takes a couple of minutes.',
+  );
+  const result = await collectSignals(options);
+  console.log(summarize(result));
+  return result.failed === 0;
+}
+
 const isEntrypoint =
   process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isEntrypoint) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    const posthog = options.families?.some(isPosthog) === true;
-    console.log(
-      posthog
-        ? `Collecting ${options.families.join(', ')} for ${options.asset}` +
-            `${options.start ? ` over ${options.start}..${options.end}` : ''} from PostHog. ` +
-            'No cost per query; PostHog’s hourly query allowance applies.'
-        : `Collecting ${options.families ? options.families.join(', ') : 'every due family'} ` +
-            `for ${options.asset}. Every call is metered; a tracked panel is one call per ` +
-            'query and takes a couple of minutes.',
-    );
-    const result = await collectSignals(options);
-    console.log(summarize(result));
-    if (result.failed > 0) process.exitCode = 1;
+    if (!await run(options)) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     usage();

@@ -27,7 +27,7 @@ const BING_VERIFIED = ['meadow.example', 'northwind.example', 'pebble.example', 
 /** Every provider the archive lanes call, as one fake. `providersDown` is the
  * outage: the reference sites answer, no provider does. */
 function world(providersDown = false): typeof fetch {
-  return (async (input: RequestInfo | URL): Promise<Response> => {
+  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if ((EGRESS_BEACONS as readonly string[]).includes(url)) return new Response('h=1');
     if (providersDown) throw new Error(WORKERD_TRANSPORT_ERROR);
@@ -45,7 +45,8 @@ function world(providersDown = false): typeof fetch {
       return Response.json({ rows: [{ keys: ['value'], clicks: 1, impressions: 20, ctr: 0.05, position: 4 }] });
     }
     if (url.includes('analyticsdata.googleapis.com')) {
-      return Response.json({ rows: [{ dimensionValues: [{ value: 'v' }], metricValues: [{ value: '1' }] }], rowCount: 1 });
+      const { metrics = [] } = JSON.parse(String(init?.body)) as { metrics?: unknown[] };
+      return Response.json({ rows: [{ dimensionValues: [{ value: 'v' }], metricValues: metrics.map(() => ({ value: '1' })) }], rowCount: 1 });
     }
     if (parsed.hostname === 'www.clarity.ms') {
       return Response.json([{ metricName: 'Traffic', information: [{ totalSessionCount: '4', Url: 'https://meadow.example/' }] }]);
@@ -113,13 +114,13 @@ it('re-collects an outage night and leaves no network failure on Google, Bing, C
     await pgAll(`SELECT integration, count(*)::int AS n FROM ${ARCHIVE_RUNS}
         WHERE requested_at = '2026-09-14T12:15:00.000Z' AND error_code = 'request_failed'
         GROUP BY integration ORDER BY integration`),
-  ).toMatchObject({ results: [{ integration: 'bing-webmaster', n: 26 }, { integration: 'ga4', n: 82 }, { integration: 'gsc', n: 80 }] });
+  ).toMatchObject({ results: [{ integration: 'bing-webmaster', n: 26 }, { integration: 'ga4', n: 98 }, { integration: 'gsc', n: 80 }] });
 
   const stuck = await readIntegrationHealth(env, Date.now() + 1000);
   // Google: every property's oldest window date, plus the rolling family's
   // newest — the two report windows the page shows.
   const google = networkItems(stuck, 'google');
-  expect(google).toHaveLength(2 * (10 + 1 + 10));
+  expect(google).toHaveLength(2 * (10 + 1 + 12));
   for (const report of ['content-groups', 'event-source']) {
     expect(google.filter((item) => item.report === report)).toHaveLength(2);
   }
