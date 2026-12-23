@@ -175,7 +175,8 @@ export interface Ga4QuotaRecord {
  * one lives beside the property's Core cooldown in `integration_leases`. An
  * activity comparison retried from its cache brings the same answer again, which
  * keeps the decision already made on it. An answer older than the kept one does
- * not replace it.
+ * not replace it. Never throws: the report that brought the quota is worth more
+ * than its history, so without one a 0 stays unconfirmed.
  */
 export async function confirmCoreQuota(
   env: Pick<IngestEnv, 'STORE'>,
@@ -186,7 +187,7 @@ export async function confirmCoreQuota(
   const at = Date.parse(observedAt);
   if (quota === null) return null;
   const key = `ga4-core-quota-reading:${asset}:${propertyRef}`;
-  return env.STORE.write(async (tx) => {
+  const compared = env.STORE.write(async (tx) => {
     const [row] = await tx.query<{ lane: string; reading: string | null; observed_at: string }>(
       'SELECT owner AS lane, last_error AS reading, expires_at AS observed_at FROM noticeos.integration_leases WHERE lease_key = $1 FOR UPDATE', [key]);
     const previous: Ga4QuotaReading | null = row?.reading
@@ -200,6 +201,10 @@ export async function confirmCoreQuota(
         ON CONFLICT (workspace_id, lease_key) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at, last_error = excluded.last_error`,
       [tx.workspaceId, key, lane, observedAt, JSON.stringify(confirmed)]);
     return confirmed;
+  });
+  return compared.catch(() => {
+    console.warn(JSON.stringify({ event: 'ga4_quota_history_failed', lane, asset, propertyRef }));
+    return confirmGa4Quota({ quota, at }, null);
   });
 }
 

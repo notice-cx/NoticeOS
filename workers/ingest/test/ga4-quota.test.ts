@@ -82,6 +82,20 @@ describe('GA4 quota reserves', () => {
       expect((await record(6, quota(0))).fired).toBe(1);
     });
 
+    it('does not lose the run when the last reading cannot be kept, and still warns when low', async () => {
+      const failingOnce = () => {
+        let failed = false;
+        const STORE = new Proxy(env.STORE, { get: (store, key) => {
+          if (key === 'write' && !failed) { failed = true; return async () => { throw new Error('fixture store failure'); }; }
+          const value: unknown = Reflect.get(store, key, store);
+          return typeof value === 'function' ? value.bind(store) : value;
+        } });
+        return { ...env, STORE };
+      };
+      expect((await recordGa4Quota(failingOnce(), { ...input, lane: 'signal-dumps', quota: quota(0) })).fired).toBe(0);
+      expect((await recordGa4Quota(failingOnce(), { ...input, lane: 'signal-dumps', quota: quota(300) })).fired).toBe(1);
+    });
+
     it('is explained by a request that cost all that was left', () => {
       const spent = { tokensPerDay: bucket(0, 60_000), tokensPerHour: null };
       const reading = { quota: spent, at: Date.parse(at) };

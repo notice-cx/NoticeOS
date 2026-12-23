@@ -364,6 +364,8 @@ export interface CollectedDump {
   /** What the provider said this collection cost, where it meters a budget
    * (GA4). Carried beside the pages, never inside the content hash. */
   quota?: Ga4PropertyQuota | null;
+  /** When the page that reported `quota` arrived, in epoch milliseconds. */
+  quotaAt?: number;
   /** The pages as the content hash sees them, when a page carries a field that
    * changes on every call. Archived bytes are always `pages`. */
   canonicalPages?: DumpPage[];
@@ -1102,7 +1104,7 @@ async function collectAndArchive(
         propertyRef: target.propertyRef,
         quota: collected.quota ?? null,
         at: requestedAt,
-        observedAt: new Date(clock()).toISOString(),
+        ...(collected.quotaAt === undefined ? {} : { observedAt: new Date(collected.quotaAt).toISOString() }),
       }).catch((error: unknown) => {
         throw localStoreError(error, 'google', report);
       });
@@ -1569,6 +1571,7 @@ async function collectGa4Dump(
   // The last page's quota: the newest reading is the only one that describes
   // the budget as it stands when the family finishes.
   let quota: Ga4PropertyQuota | null = null;
+  let quotaAt: number | undefined;
 
   while (providerRows < GA4_REPORT_ROWS) {
     const windowDays = spec.windowDays ?? 1;
@@ -1601,7 +1604,11 @@ async function collectGa4Dump(
     // archived: `consumed` moves on every call, so leaving it in would put it in
     // the content hash and every GA4 archive would read as changed forever.
     const { propertyQuota: _lifted, ...archived } = record ?? {};
-    quota = parseGa4PropertyQuota(record) ?? quota;
+    const pageQuota = parseGa4PropertyQuota(record);
+    if (pageQuota) {
+      quota = pageQuota;
+      quotaAt = clock();
+    }
     pages.push({ request, response: record === null ? body : archived });
     providerRows += rows.length;
 
@@ -1611,7 +1618,7 @@ async function collectGa4Dump(
   }
   if (declaredRows !== null && declaredRows > GA4_REPORT_ROWS) providerTruncated = true;
 
-  return { pages, providerRows, providerTruncated, quota };
+  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }) };
 }
 
 /**

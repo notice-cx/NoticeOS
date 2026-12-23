@@ -283,7 +283,7 @@ export async function runGa4Journeys(input: {
         if (funnelQuotaLow(quotaBlock)) haltCause = new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted');
         try {
           await env.RAW_SIGNALS.put(await funnelQuotaKey(env, target.propertyRef), JSON.stringify({
-            observedAt: new Date(nowMs).toISOString(), quota: quotaBlock, reading: lastFunnel,
+            observedAt: new Date(answered.at).toISOString(), quota: quotaBlock, reading: lastFunnel,
           }), { httpMetadata: { contentType: 'application/json' } });
         } catch {
           throw new SignalError('local_store_failed', 'GA4 answered, but this machine could not save the Funnel quota reading');
@@ -316,7 +316,7 @@ export async function runGa4Journeys(input: {
                 const visitorBlock = confirmedQuotaBlock(asRecord(visitorBody)?.propertyQuota, visitorQuota);
                 visitorQuotaLow = funnelQuotaLow(visitorBlock);
                 await env.RAW_SIGNALS.put(await funnelQuotaKey(env, target.propertyRef, 'core'), JSON.stringify({
-                  observedAt: new Date(nowMs).toISOString(), quota: visitorBlock, reading: lastVisitor,
+                  observedAt: new Date(visitorAnswer.at).toISOString(), quota: visitorBlock, reading: lastVisitor,
                 }), { httpMetadata: { contentType: 'application/json' } });
               }
             } catch {
