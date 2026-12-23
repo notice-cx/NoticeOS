@@ -227,6 +227,14 @@ describe('past days of a GA4 visitor report', () => {
     expect(await owed()).toEqual({ [SITE]: [landings] });
   });
 
+  it('records an outage during sign-in as one, on the first day it would have read', async () => {
+    const offline = (async () => { throw new Error(WORKERD_TRANSPORT_ERROR); }) as typeof fetch;
+    const result = await pastDays({ fetchImpl: offline });
+    expect(result).toMatchObject({ collected: 0, stopped: 'connection' });
+    expect(result!.missing).toHaveLength(5);
+    expect((await openEgressLaneRecord(env, 'signal-dumps'))?.parts).toEqual({ [SITE]: ['ga4:visitor-devices:2026-11-18'] });
+  });
+
   it('collects nothing for a site it does not know, one with no property or an archived one', async () => {
     const { fetchImpl, reads } = property();
     expect(await pastDays({ fetchImpl, asset: 'unknown.example' })).toBeNull();

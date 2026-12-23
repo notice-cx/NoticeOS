@@ -426,8 +426,8 @@ pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landin
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
 again. The command names the days still missing, and running it again collects
-only those. The next panel build includes these days, even when they are older
-than the panel's reading window.
+only those. The next panel build includes the days it collected, even when they
+are older than the panel's reading window, and later builds keep them.
 
 ## `index-coverage.csv`: the one family nobody collected
 

@@ -700,8 +700,9 @@ export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOpt
     gate: options.egress ?? new EgressGate(env, { lane: 'signal-dumps', fetchImpl, at: requestedAt }),
     transport: watchTransport(fetchImpl),
   };
-  // An outage is put on the connection alert, so the daily pass also asks for
-  // the day it interrupted. Only the days answered here are taken off it.
+  // An outage puts the one day it interrupted on the connection alert, so the
+  // daily pass asks for that day too. The command names every missing day, and
+  // only the days answered here are taken off the alert.
   const answered = new Set<string>();
   const finish = async (stopped: PastDaysResult['stopped'], code: string | null): Promise<PastDaysResult> => {
     await egress.gate.finalize({ covers: (site, part) => part !== null && answered.has(archivePartKey(site, part)) });
@@ -714,6 +715,9 @@ export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOpt
     accessToken = await (options.accessToken ?? googleAccessToken)(target.auth, GOOGLE_SCOPES.ga4, startedAt, egress.transport.fetch);
   } catch (error) {
     const { code } = normalizeSignalError(error, 'Google authentication failed.');
+    if (await egressExplains(egress.gate, egress.transport, error)) {
+      egress.gate.recordUnmeasured(asset, archivePart(target.integration, report, [...missing][0]!));
+    }
     return finish(networkFailure(code) ? 'connection' : 'sign-in', code);
   }
   let failures = 0;
@@ -1699,7 +1703,7 @@ function gscDimensionValues(pages: DumpPage[], dimension: string): string[] {
   return [...values].sort();
 }
 
-/** The run's time ended between two pages of a day, which is then not archived. */
+/** The run's time ended before a page was asked for; its day is not archived. */
 class OutOfTime extends Error {}
 
 async function collectGa4Dump(
@@ -1720,9 +1724,12 @@ async function collectGa4Dump(
   // The last page's quota: the newest reading is the only one that describes
   // the budget as it stands when the family finishes.
   let quota: Ga4PropertyQuota | null = null;
+  const fetchInTime: typeof fetch = async (input, init) => {
+    if (clock() >= stopAt) throw new OutOfTime();
+    return fetchImpl(input, init);
+  };
 
   while (providerRows < GA4_REPORT_ROWS) {
-    if (pages.length > 0 && clock() >= stopAt) throw new OutOfTime();
     const windowDays = spec.windowDays ?? 1;
     const startDate = reportDateOffset(reportDate, -(windowDays - 1));
     const request: Record<string, unknown> = {
@@ -1742,7 +1749,7 @@ async function collectGa4Dump(
       request.orderBys = [{ metric: { metricName: spec.metrics[0]!.name }, desc: true },
         ...spec.dimensions.map((dimensionName) => ({ dimension: { dimensionName } }))];
     }
-    const { response, body } = await readGa4CoreReport(store, propertyId, fetchImpl,
+    const { response, body } = await readGa4CoreReport(store, propertyId, fetchInTime,
       googlePost(accessToken, request), { lane: 'signal-dumps', clock, maxBytes: RESPONSE_BYTE_LIMIT });
     if (!response.ok) {
       throw (
