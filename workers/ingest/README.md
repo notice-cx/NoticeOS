@@ -2327,7 +2327,9 @@ pages of 5,000. It archives the 150 or 250 rows with the most sessions and puts
 the sum of every other row in the first page's `remainder`:
 `{"rows": 812, "metricValues": [{"value": "1044"}, …]}`, in the order of
 `metricHeaders`. The metrics are all additive, so kept rows plus remainder equal
-the day. `remainder` is there even when `rows` is 0. `provider_rows` counts what
+the day, unless `providerTruncated` is true: GA4 then had more than the 250,000
+rows that were read, and the sum is a floor. `remainder` is there even when
+`rows` is 0. `provider_rows` counts what
 GA4 answered, not what was kept.
 
 `collectGa4PastDays` reads past days of one of these reports for one asset, at
@@ -2336,7 +2338,9 @@ most 31 per request. It uses the daily job's target list, cooldown, archive and
 asset's current property, so a repeated request reads only the missing days. It
 stops when GA4 reports a token allowance at its reserve, when GA4 refuses for
 quota, on a lost connection or a refused sign-in, after three failed days in a
-row, or after eight minutes. The answer always lists the missing days.
+row, or after eight minutes, also between two pages of one day. The answer
+always lists the missing days. A day that a lost connection interrupted is also
+put on the `os-egress-down` alert, so the daily job asks for it again.
 `readPanelSource` lists these days for the next panel build by when they were
 collected, because their report date can be older than the panel's window.
 

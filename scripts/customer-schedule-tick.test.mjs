@@ -611,6 +611,24 @@ test('a person’s run that fails before it begins says so and is not tried agai
   await clock.close();
 });
 
+test('a request for past days that cannot begin in time is dropped, and never runs after its answer', async () => {
+  const archives = ['visitor-devices', 'visitor-landings'].map(report => ({ asset: 'one', archive: { provider: 'ga4', report } }));
+  const window = { asset: 'one', start: '2026-11-18', end: '2026-12-16' };
+  const runs = [], held = Promise.withResolvers();
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => Date.parse('2026-12-22T15:00:00Z'),
+    read: async () => [{ job: 'signal-dumps', schedule: { enabled: true, cron: '0 12 * * *' }, assets: ['one'], archives }],
+    run(call) { runs.push(call.archive.report); return held.promise; },
+  });
+  await clock.tick();
+  const first = clock.pastDays('east', { ...window, report: 'visitor-devices' });
+  assert.deepEqual(await clock.pastDays('east', { ...window, report: 'visitor-landings' }, 1), { error: 'workspace_busy' });
+  held.resolve({ missing: [] });
+  assert.deepEqual(await first, { missing: [] });
+  await clock.whenIdle();
+  assert.deepEqual(runs, ['visitor-devices']);
+  await clock.close();
+});
+
 test('past days run on the archive job’s own targets, one request at a time, and always get an answer', async () => {
   let now = Date.parse('2026-12-22T15:00:00Z');
   const archives = [{ asset: 'one', archive: { provider: 'ga4', report: 'visitor-devices' } }, { asset: 'one', archive: { provider: 'ga4', report: 'pages-screens' } }];

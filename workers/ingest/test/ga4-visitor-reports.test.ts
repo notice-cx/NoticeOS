@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { PastDaysResult } from '@noticeos/contract/signal-families';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
+import { openEgressLaneRecord } from '../src/egress.js';
 import { collectGa4PastDays, runSignalDumps } from '../src/signal-dumps.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, WORKERD_TRANSPORT_ERROR, archiveAsset, call, pgAll, pgCount, reset } from './helpers.js';
@@ -198,6 +199,32 @@ describe('past days of a GA4 visitor report', () => {
     const { fetchImpl } = property({ answer: () => { at += 5 * 60_000; return null; } });
     expect(await pastDays({ fetchImpl, clock: () => at })).toMatchObject({ collected: 2, stopped: 'time',
       missing: ['2026-11-20', '2026-11-21', '2026-11-22'] });
+  });
+
+  it('stops between two pages of a day when its time is up, and saves nothing of that day', async () => {
+    let at = NOW;
+    const { fetchImpl, reads } = property({ rows: 5_200, answer: () => { at += 3 * 60_000; return null; } });
+    expect(await pastDays({ fetchImpl, clock: () => at })).toMatchObject({ collected: 1, stopped: 'time', code: null,
+      missing: ['2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'] });
+    expect(reads.map(({ offset }) => offset)).toEqual(['0', '5000', '0']);
+    expect((await archives('visitor-devices')).map(({ day }) => day)).toEqual(['2026-11-18']);
+  });
+
+  it('leaves a day an internet outage interrupted to the daily job until it is read', async () => {
+    const offline = () => {
+      const { fetchImpl, reads } = property();
+      return (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (reads.length > 0) throw new Error(WORKERD_TRANSPORT_ERROR);
+        return fetchImpl(input, init);
+      }) as typeof fetch;
+    };
+    const owed = async () => (await openEgressLaneRecord(env, 'signal-dumps'))?.parts ?? null;
+    expect(await pastDays({ fetchImpl: offline() })).toMatchObject({ collected: 1, stopped: 'connection' });
+    expect(await pastDays({ fetchImpl: offline(), report: 'visitor-landings' })).toMatchObject({ collected: 1, stopped: 'connection' });
+    const devices = 'ga4:visitor-devices:2026-11-19', landings = 'ga4:visitor-landings:2026-11-19';
+    expect(await owed()).toEqual({ [SITE]: [devices, landings] });
+    expect(await pastDays({ fetchImpl: property().fetchImpl })).toMatchObject({ collected: 4, missing: [] });
+    expect(await owed()).toEqual({ [SITE]: [landings] });
   });
 
   it('collects nothing for a site it does not know, one with no property or an archived one', async () => {

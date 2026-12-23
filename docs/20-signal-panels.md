@@ -396,9 +396,9 @@ A combination found here can become a rule in the asset's own filter.
 | | |
 |---|---|
 | **Collected** | Daily with the other GA4 reports: the newest completed day, and once more on day four. In customer mode, where `customer-runtime.json` has `googleDaily` and `extendedArchives` set to `true`. |
-| **Size** | At most 151 and 251 rows a day per asset. `row_grain=detail` rows are the day's rows with the most sessions. One `row_grain=remainder` row sums all the others: every dimension reads `(remaining rows)`, and `combinations` is how many rows it stands for. It is absent on a day with nothing left out. |
-| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. The two files count the same sessions, so never add one to the other. |
-| **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. |
+| **Size** | At most 151 and 251 rows a day per asset. `row_grain=detail` rows are the day's rows with the most sessions. One `row_grain=remainder` row sums all the others: every dimension reads `(remaining rows)`, and `combinations` is how many rows it stands for. It is absent on a day with nothing left out. A day is read up to 250,000 rows; past that, `provider_truncated=true` and the `remainder` row leaves out the rows that were not read. |
+| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. A total that includes a `provider_truncated=true` day is a floor. The two files count the same sessions, so never add one to the other. |
+| **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. Leave `provider_truncated=true` days out of a share: their total is too low, so the share is not a minimum. |
 | **Average engagement** | `sum(userEngagementDuration) / sum(sessions)` is seconds per session. Never average the rows. |
 | **Direct visits** | Both files have the channel: filter to `sessionDefaultChannelGroup = 'Direct'`. A remainder row has no channel, so this filter leaves it out. |
 | **What they cannot show** | GA4 has already dropped the bots it knows. A combination that stands out is evidence of automation, not proof: check engagement, landing pages and the days it appears on. |

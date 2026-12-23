@@ -358,6 +358,16 @@ test('the native customer schedule continues scoped counters and free archive fa
     [['2026-10-01', 'success'], ['2026-10-02', 'error'], ['2026-10-03', 'success'], ['2026-10-02', 'success']]);
     assert.equal(db.cluster.sql(`SELECT count(*) AS n FROM noticeos.hosted_job_occurrences WHERE lane='signal-dumps' AND occurrence LIKE 'manual/%'`)[0].n, '2');
 
+    // The day is saved, but the history could not confirm the run, so the command does not report success.
+    db.cluster.run(`CREATE FUNCTION public.lose_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture'; END $$;
+      CREATE TRIGGER lose_confirmation BEFORE UPDATE ON noticeos.hosted_job_occurrences FOR EACH ROW
+        WHEN (OLD.effect_step IS NOT NULL AND NEW.effect_step IS NULL AND NEW.state='running') EXECUTE FUNCTION public.lose_confirmation()`);
+    clock += 1000;
+    await assert.rejects(command('visitor-landings', '2026-10-01', '2026-10-01'), /ended before it could name the missing days/u);
+    db.cluster.run('DROP FUNCTION public.lose_confirmation() CASCADE');
+    clock += 1000;
+    assert.match((await command('visitor-landings', '2026-10-01', '2026-10-01'))[1], /0 collected, 1 already saved, 0 missing/u);
+
     const spent = requests.length;
     for (const other of [laterAsset, retiredAsset, 'unknown.example']) {
       await assert.rejects(command('visitor-landings', '2026-10-01', '2026-10-03', other), /may be archived, or not connected/u, other);

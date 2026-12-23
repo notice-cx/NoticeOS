@@ -305,7 +305,8 @@ at most 31 days at a time.
 
 It needs `googleDaily` and `extendedArchives`, runs as the site's own archive
 job, and appears in the job log as a manual run. Other scheduled jobs of that
-workspace wait until it ends, at most ten minutes for each report. It prints the
+workspace wait until it ends, at most ten minutes for each report. If another job
+is still running after three minutes, it collects nothing and says so. It prints the
 days still missing. Run the same command again to collect only those. The app
 answers it only from inside its own container.
 

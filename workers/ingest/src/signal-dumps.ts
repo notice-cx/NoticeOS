@@ -653,7 +653,7 @@ export interface Ga4PastDaysOptions extends Pick<SignalDumpsOptions,
   clock?: () => number;
 }
 
-/** No further day is started after this long. It is shorter than the
+/** No further day or page is asked for after this long. It is shorter than the
  * customer schedule's limit for one archive, so a request that runs out of
  * time still answers with the missing days. */
 const PAST_DAYS_LIMIT_MS = 8 * 60_000;
@@ -672,6 +672,7 @@ const PAST_DAYS_FAILURES = 3;
 export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOptions): Promise<PastDaysResult | null> {
   const { asset, report, start, end, clock = Date.now } = options;
   const startedAt = clock();
+  const stopAt = startedAt + PAST_DAYS_LIMIT_MS;
   const requestedAt = new Date(startedAt).toISOString();
   const fetchImpl = options.fetchImpl ?? fetch;
   const google = await resolveGoogleCredential(env);
@@ -699,6 +700,13 @@ export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOpt
     gate: options.egress ?? new EgressGate(env, { lane: 'signal-dumps', fetchImpl, at: requestedAt }),
     transport: watchTransport(fetchImpl),
   };
+  // An outage is put on the connection alert, so the daily pass also asks for
+  // the day it interrupted. Only the days answered here are taken off it.
+  const answered = new Set<string>();
+  const finish = async (stopped: PastDaysResult['stopped'], code: string | null): Promise<PastDaysResult> => {
+    await egress.gate.finalize({ covers: (site, part) => part !== null && answered.has(archivePartKey(site, part)) });
+    return result(stopped, code);
+  };
   const monitoring = beginCollection(env.STORE,
     await tryHealthConnection(env, 'google', google.credential, [google.oauth?.clientId ?? '', google.oauth?.clientSecret ?? '']));
   let accessToken: string;
@@ -706,27 +714,28 @@ export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOpt
     accessToken = await (options.accessToken ?? googleAccessToken)(target.auth, GOOGLE_SCOPES.ga4, startedAt, egress.transport.fetch);
   } catch (error) {
     const { code } = normalizeSignalError(error, 'Google authentication failed.');
-    return result(networkFailure(code) ? 'connection' : 'sign-in', code);
+    return finish(networkFailure(code) ? 'connection' : 'sign-in', code);
   }
   let failures = 0;
   let code: string | null = null;
   for (const day of [...missing]) {
-    if (clock() - startedAt >= PAST_DAYS_LIMIT_MS) return result('time', code);
-    const outcome = await collectAndArchive(env, target, report, day, requestedAt, accessToken, egress, { remaining: 0 }, clock, monitoring);
-    if (outcome === null) return result('allowance', code);
+    if (clock() >= stopAt) return finish('time', code);
+    const outcome = await collectAndArchive(env, target, report, day, requestedAt, accessToken, egress, { remaining: 0 }, clock, monitoring, stopAt);
+    if (outcome === null) return finish(clock() >= stopAt ? 'time' : 'allowance', code);
     if (outcome.status === 'error') {
       code = outcome.errorCode;
-      if (outcome.egressDown || networkFailure(code)) return result('connection', code);
-      if (code === GA4_QUOTA_EXHAUSTED_CODE || code === 'ga4_dump_http_429') return result('allowance', code);
-      if (code === 'ga4_dump_http_401') return result('sign-in', code);
-      if (++failures >= PAST_DAYS_FAILURES) return result('refused', code);
+      if (outcome.egressDown || networkFailure(code)) return finish('connection', code);
+      if (code === GA4_QUOTA_EXHAUSTED_CODE || code === 'ga4_dump_http_429') return finish('allowance', code);
+      if (code === 'ga4_dump_http_401') return finish('sign-in', code);
+      if (++failures >= PAST_DAYS_FAILURES) return finish('refused', code);
       continue;
     }
     failures = 0;
     missing.delete(day);
-    if (outcome.allowanceLow && missing.size > 0) return result('allowance', code);
+    answered.add(archivePartKey(asset, archivePart(target.integration, report, day)));
+    if (outcome.allowanceLow && missing.size > 0) return finish('allowance', code);
   }
-  return result(null, code);
+  return finish(null, code);
 }
 
 /** The days this property already has an archive of this report for. */
@@ -1200,6 +1209,8 @@ async function collectAndArchive(
   timeoutRetries: { remaining: number },
   clock: () => number,
   monitoring?: CollectionMonitoring,
+  /** When a GA4 report stops asking for further pages, in epoch milliseconds. */
+  stopAt = Number.POSITIVE_INFINITY,
 ): Promise<SignalDumpOutcome | null> {
   const dataState = dataStateFor(target.integration);
   try {
@@ -1226,6 +1237,7 @@ async function collectAndArchive(
             accessToken,
             egress.transport.fetch,
             clock,
+            stopAt,
           );
     if (target.integration === 'ga4') {
       // The quota flag is this machine's store too: its failure must not read
@@ -1252,7 +1264,7 @@ async function collectAndArchive(
     });
     return quotaPressure(collected.quota ?? null).length > 0 ? { ...outcome, allowanceLow: true } : outcome;
   } catch (error) {
-    if (error instanceof Ga4CoreDeferred) return null;
+    if (error instanceof Ga4CoreDeferred || error instanceof OutOfTime) return null;
     // The uplink can also die mid-run, after the token was minted.
     if (await egressExplains(egress.gate, egress.transport, error)) {
       return unmeasuredDumpOutcome(egress.gate, target, report, reportDate);
@@ -1687,6 +1699,9 @@ function gscDimensionValues(pages: DumpPage[], dimension: string): string[] {
   return [...values].sort();
 }
 
+/** The run's time ended between two pages of a day, which is then not archived. */
+class OutOfTime extends Error {}
+
 async function collectGa4Dump(
   store: WorkspaceStore,
   propertyId: string,
@@ -1695,6 +1710,7 @@ async function collectGa4Dump(
   accessToken: string,
   fetchImpl: typeof fetch,
   clock: () => number,
+  stopAt: number,
 ): Promise<CollectedDump> {
   const pageRows = spec.topRows === undefined ? GA4_PAGE_ROWS : GA4_BOUNDED_PAGE_ROWS;
   let pages: DumpPage[] = [];
@@ -1706,6 +1722,7 @@ async function collectGa4Dump(
   let quota: Ga4PropertyQuota | null = null;
 
   while (providerRows < GA4_REPORT_ROWS) {
+    if (pages.length > 0 && clock() >= stopAt) throw new OutOfTime();
     const windowDays = spec.windowDays ?? 1;
     const startDate = reportDateOffset(reportDate, -(windowDays - 1));
     const request: Record<string, unknown> = {

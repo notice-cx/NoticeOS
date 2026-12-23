@@ -48,6 +48,9 @@ export const isCustomerTaskFiler = job => job === 'panel-review' || job === 'wat
 const runsOnRequest = job => job !== 'backup' && scheduledAnalysisId(job) === null;
 // How long a person's request waits to learn that its run has begun.
 const START_WAIT_MS = 10_000;
+// How long a request for past days waits behind other work before it is dropped.
+// `noticeos collect` waits 14 minutes for its answer, and the run may take ten.
+const PAST_DAYS_WAIT_MS = 3 * MINUTE;
 
 /** The journal's name for one run of one target: the minute it was due, or the
  * moment a person asked for it. */
@@ -354,8 +357,9 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     /** Collects past days of one visitor report for one site, on the archive
      * job's own targets and within the limits its schedule runs under. The
      * caller has already checked the window. Answers with the run's result, or
-     * `{ error }` when nothing ran or the run ended without one. */
-    async pastDays(workspaceId, { asset, report, start, end }) {
+     * `{ error }` when nothing ran or the run ended without one. A request that
+     * could not begin in time is dropped, so it never runs after its answer. */
+    async pastDays(workspaceId, { asset, report, start, end }, waitMs = PAST_DAYS_WAIT_MS) {
       const entry = entries.find(item => item.binding.workspaceId === workspaceId);
       if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
       const job = 'signal-dumps', subject = customerJobSubject(asset, { provider: 'ga4', report });
@@ -366,11 +370,13 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       if ([...entry.load.calls, ...entry.queued.values()].some(call => call.job === job && customerJobSubject(call.asset, call.archive) === subject)) {
         return { error: 'job_busy' };
       }
-      const { promise, resolve } = Promise.withResolvers();
-      entry.queued.set(JSON.stringify(['manual', job, subject]), { binding: entry.binding, job, asset,
+      const { promise, resolve } = Promise.withResolvers(), key = JSON.stringify(['manual', job, subject]);
+      entry.queued.set(key, { binding: entry.binding, job, asset,
         archive: { provider: 'ga4', report, start, end }, scheduledAt: new Date(now()).toISOString(), manual: true, answer: resolve });
       launch();
+      const timer = setTimeout(() => { if (entry.queued.delete(key)) resolve({ error: 'workspace_busy' }); }, waitMs);
       const result = await promise;
+      clearTimeout(timer);
       return result && typeof result === 'object' ? result : { error: 'not_finished' };
     },
     tick() {
@@ -392,6 +398,7 @@ const PAST_DAYS_REFUSALS = Object.freeze({
   site_not_collected: 'Notice collects no Google Analytics visitor reports for this site. It may be archived, or not connected.',
   job_paused: 'The daily archive job is paused, so past days are not collected either.',
   job_busy: 'This report is being collected for this site already. Wait for it to finish.',
+  workspace_busy: 'Another job is still running, so nothing was collected. Run the same command again in a few minutes.',
   not_finished: 'The run ended before it could name the missing days. Days already saved are kept: run the same command again.',
 });
 
@@ -567,7 +574,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         return { ok: false, stage: 'preparation', cause: 'stage_failed' };
       }
       // Days still missing are part of a dated run's answer, not a reason to lose it.
-      if (archive?.start && Array.isArray(answer?.missing)) return answer;
+      // A run the journal could not confirm has no answer, whatever the Worker said.
+      if (archive?.start && ['succeeded', 'exhausted'].includes(receipt.state) && Array.isArray(answer?.missing)) return answer;
       if (archive?.start && answer?.outcome === 'skipped') return { error: 'site_not_collected' };
       if (receipt.state === 'busy') return 'busy';
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state));

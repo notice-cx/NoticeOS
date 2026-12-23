@@ -49,7 +49,7 @@ export function pastDaysRefusal(start, end, nowMs) {
     const newest = newestCompletedDay(nowMs);
     if (end > newest)
         return `The last day must be over. The newest day that can be collected is ${newest}.`;
-    if (pastDays(start, end).length > GA4_PAST_DAYS_MAX)
+    if ((Date.parse(end) - Date.parse(start)) / DAY_MS >= GA4_PAST_DAYS_MAX)
         return `Ask for at most ${GA4_PAST_DAYS_MAX} days at a time.`;
     return null;
 }
