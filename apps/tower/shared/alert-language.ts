@@ -701,15 +701,13 @@ function hygieneFailure(
       ? "the URL may be serving a page instead of XML"
       : subject === "Sitemap" && reason === "child-unreachable"
         ? "the index is there but its child sitemaps are not"
-        : subject === "Sitemap" && reason === "count-collapse" && num(inputs.urls) !== null
-          ? "Resolve accepts this size if the reduction was intentional"
-          : subject === "Sitemap" && status === 404
-            ? "the sitemap may be missing or moved"
-            : subject === "Home page" && (status === 401 || status === 403)
-              ? "the asset may be blocking the checker"
-              : subject === "Home page" && status === 404
-                ? "the configured home URL may be wrong"
-                : undefined;
+        : subject === "Sitemap" && status === 404
+          ? "the sitemap may be missing or moved"
+          : subject === "Home page" && (status === 401 || status === 403)
+            ? "the asset may be blocking the checker"
+            : subject === "Home page" && status === 404
+              ? "the configured home URL may be wrong"
+              : undefined;
 
   if (subject === "Sitemap") {
     if (reason === "unparseable") {
@@ -988,20 +986,26 @@ function htmlDepth(facts: AlertFacts): AlertLanguage {
   const words = num(i.words);
   const median = num(i.baseline_median);
   const readings = num(i.baseline_readings);
+  // Set while the count is compared with one the operator accepted.
+  const acceptedOn = str(i.baseline_accepted_on);
   const ratio = num(i.threshold_ratio);
   const url = str(i.url);
   const at = str(i.lastObservedAt) ?? str(i.evaluatedAt);
   const evidence: AlertEvidence[] = [];
   if (words !== null) evidence.push({ polarity: "supporting", source: "Words served", detail: count(words), at });
   if (median !== null) {
-    evidence.push({
-      polarity: "supporting",
-      source: "Normal · median",
-      detail: readings !== null ? `${count(median)} over ${count(readings)} readings` : count(median),
-      at: null,
-    });
+    evidence.push(acceptedOn
+      ? { polarity: "supporting", source: "Accepted as intended", detail: count(median), at: acceptedOn }
+      : {
+          polarity: "supporting",
+          source: "Normal · median",
+          detail: readings !== null ? `${count(median)} over ${count(readings)} readings` : count(median),
+          at: null,
+        });
   }
-  if (ratio !== null) evidence.push({ polarity: "supporting", source: "Fires at", detail: `${percent(ratio)} of the median`, at: null });
+  if (ratio !== null) {
+    evidence.push({ polarity: "supporting", source: "Fires at", detail: `${percent(ratio)} of the ${acceptedOn ? "accepted count" : "median"}`, at: null });
+  }
   if (url) evidence.push({ polarity: "supporting", source: "URL checked", detail: url, at });
   if (words === null || median === null) return { headline: rawFallback(facts), evidence };
   return {

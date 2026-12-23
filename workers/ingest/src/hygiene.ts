@@ -5,7 +5,7 @@
 // past the byte ceiling records `unsupported`, and a fetch with no status asks
 // src/egress.ts whether the OS could reach the network at all.
 
-import { mediavineSyncOn } from '@noticeos/contract';
+import { type IntendedChange, intendedChange, mediavineSyncOn } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
 import { javascriptInstant } from '@noticeos/postgres';
 import { tokenizer, tokTypes } from 'acorn';
@@ -955,8 +955,60 @@ async function priorReadings(
   return rows.map((row) => ({ ...row, observed_at: javascriptInstant(row.observed_at) }));
 }
 
-/** An operator's Resolve accepts the displayed count; automatic recovery does
- * not. A newer healthy reading supersedes that acceptance. */
+/** A change an operator accepted by resolving its alert. */
+interface AcceptedChange {
+  change: IntendedChange;
+  metric: string | null;
+  /** The alert's inputs as last displayed: what was accepted. */
+  inputs: Record<string, unknown>;
+  acceptedAt: string;
+  /** When the accepted state was last read. */
+  observedAt: string;
+}
+
+/**
+ * The changes an operator accepted under one rule, newest first. Only an
+ * operator's Resolve leaves the audit record this asks for, so an alert that
+ * closed by itself accepts nothing. A caller lets newer readings supersede an
+ * acceptance.
+ */
+async function acceptedChanges(
+  env: IngestEnv,
+  asset: string,
+  ruleId: string,
+  at: string,
+): Promise<AcceptedChange[]> {
+  const rows = await env.STORE.read((tx) =>
+    tx.query<{ metric: string | null; inputs: string | null; accepted_at: string; observed_at: string }>(
+      `SELECT f.metric, f.rule_inputs::text AS inputs, f.resolved_at AS accepted_at,
+              coalesce((SELECT max(e.observed_at) FROM noticeos.flag_evidence e
+                         WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id),
+                       f.fired_at) AS observed_at
+         FROM noticeos.current_flags f
+        WHERE f.asset_id = $1 AND f.rule_id = $2 AND f.resolved_at <= $3::timestamptz
+          AND EXISTS (SELECT 1 FROM noticeos.workspace_mutation_audit a
+                       WHERE a.workspace_id = f.workspace_id AND a.asset_id = f.asset_id
+                         AND a.event = 'flag.resolve'
+                         AND a.subject ->> 'flagNumber' = f.flag_number::text)
+        ORDER BY f.resolved_at DESC, f.flag_number DESC`,
+      [asset, ruleId, at],
+    ),
+  );
+  return rows.flatMap((row) => {
+    const inputs = parseInputs(row.inputs) ?? {};
+    const change = intendedChange(ruleId, inputs);
+    return change === null ? [] : [{
+      change,
+      metric: row.metric,
+      inputs,
+      acceptedAt: javascriptInstant(row.accepted_at),
+      observedAt: javascriptInstant(row.observed_at),
+    }];
+  });
+}
+
+/** The count a sitemap is compared with: the last healthy one, or the reduced
+ * one an operator accepted since. */
 async function sitemapBaseline(
   env: IngestEnv,
   asset: string,
@@ -964,34 +1016,40 @@ async function sitemapBaseline(
   at: string,
 ): Promise<{ urls: number; observedOn: string } | null> {
   const [healthy] = await priorReadings(env, asset, 'sitemap', today, 1, true);
-  const [accepted] = await env.STORE.read((tx) =>
-    tx.query<{ urls_json: string | null; observed_at: string }>(
-      `SELECT f.rule_inputs -> 'urls' AS urls_json,
-              coalesce((SELECT max(e.observed_at) FROM noticeos.flag_evidence e
-                         WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id),
-                       f.fired_at) AS observed_at
-         FROM noticeos.current_flags f
-        WHERE f.asset_id = $1 AND f.rule_id = $2
-          AND f.rule_inputs ->> 'reason' = 'count-collapse'
-          AND f.resolved_at <= $3::timestamptz
-          AND ($4::timestamptz IS NULL OR f.resolved_at > $4::timestamptz)
-          AND EXISTS (SELECT 1 FROM noticeos.workspace_mutation_audit a
-                       WHERE a.workspace_id = f.workspace_id AND a.asset_id = f.asset_id
-                         AND a.event = 'flag.resolve'
-                         AND a.subject ->> 'flagNumber' = f.flag_number::text)
-        ORDER BY f.resolved_at DESC, f.flag_number DESC
-        LIMIT 1`,
-      [asset, SITEMAP_RULE_ID, at, healthy?.observed_at ?? null],
-    ),
-  );
-  const urls: unknown = accepted?.urls_json === undefined || accepted.urls_json === null
-    ? null : JSON.parse(accepted.urls_json);
-  if (accepted && typeof urls === 'number' && Number.isSafeInteger(urls) && urls >= 0) {
-    return { urls, observedOn: javascriptInstant(accepted.observed_at).slice(0, 10) };
+  const [accepted] = await acceptedChanges(env, asset, SITEMAP_RULE_ID, at);
+  if (accepted && (!healthy || accepted.acceptedAt > healthy.observed_at)) {
+    return { urls: accepted.inputs.urls as number, observedOn: accepted.observedAt.slice(0, 10) };
   }
   return typeof healthy?.value_num === 'number'
     ? { urls: healthy.value_num, observedOn: healthy.observed_on }
     : null;
+}
+
+/**
+ * The word count a home page is compared with: the median of its healthy
+ * readings, or the count an operator accepted until enough readings follow it
+ * to make a median of their own. Null while there is too little to judge by.
+ */
+async function depthBaseline(
+  env: IngestEnv,
+  asset: string,
+  today: string,
+  at: string,
+): Promise<{ words: number | null; readings: number; acceptedOn: string | null }> {
+  const [history, [accepted]] = await Promise.all([
+    priorReadings(env, asset, 'html-depth', today, DEPTH_BASELINE_WINDOW, true),
+    acceptedChanges(env, asset, HTML_DEPTH_RULE_ID, at),
+  ]);
+  const values = history
+    .filter((reading) => !accepted || reading.observed_at > accepted.acceptedAt)
+    .map((reading) => reading.value_num)
+    .filter((value): value is number => typeof value === 'number');
+  if (values.length >= DEPTH_MIN_READINGS) {
+    return { words: median(values), readings: values.length, acceptedOn: null };
+  }
+  return accepted
+    ? { words: accepted.inputs.words as number, readings: values.length, acceptedOn: accepted.acceptedAt.slice(0, 10) }
+    : { words: null, readings: values.length, acceptedOn: null };
 }
 
 /** Upsert today's reading; a same-day re-run replaces it. */
@@ -1307,13 +1365,8 @@ async function checkHtmlDepth(
   }
 
   const words = countVisibleWords(response.body);
-  const history = await priorReadings(env, entry.asset, 'html-depth', today, DEPTH_BASELINE_WINDOW, true);
-  const baselineValues = history
-    .map((reading) => reading.value_num)
-    .filter((value): value is number => typeof value === 'number');
-
-  const armed = baselineValues.length >= DEPTH_MIN_READINGS;
-  const baseline = armed ? median(baselineValues) : null;
+  const { words: baseline, readings, acceptedOn } = await depthBaseline(env, entry.asset, today, at);
+  const armed = baseline !== null;
   const collapsed = baseline !== null && baseline > 0 && words <= baseline * DEPTH_COLLAPSE_RATIO;
 
   const detail = {
@@ -1323,7 +1376,8 @@ async function checkHtmlDepth(
     bytes: response.bytes,
     words,
     baseline_median: baseline,
-    baseline_readings: baselineValues.length,
+    baseline_readings: readings,
+    ...(acceptedOn ? { baseline_accepted_on: acceptedOn } : {}),
     baseline_min_readings: DEPTH_MIN_READINGS,
     armed,
     // It answered the retry: up, with the one failed try on the record.
@@ -1430,8 +1484,16 @@ async function checkSecurityHeaders(
   const present = SECURITY_HEADERS.filter((name) => headers[name] !== null);
   const history = await priorReadings(env, entry.asset, 'security-headers', today, SECURITY_HEADERS_LOOKBACK);
   const previous = history
-    .map((reading) => ({ observedOn: reading.observed_on, headers: storedHeaderMap(reading.detail_json) }))
-    .find((reading): reading is { observedOn: string; headers: Partial<Record<SecurityHeader, string | null>> } =>
+    .map((reading) => ({
+      observedOn: reading.observed_on,
+      observedAt: reading.observed_at,
+      headers: storedHeaderMap(reading.detail_json),
+    }))
+    .find((reading): reading is {
+      observedOn: string;
+      observedAt: string;
+      headers: Partial<Record<SecurityHeader, string | null>>;
+    } =>
       reading.headers !== null) ?? null;
 
   const openInputs = await readCondition(env, { asset: entry.asset, ruleId: SECURITY_HEADERS_RULE_ID });
@@ -1440,9 +1502,16 @@ async function checkSecurityHeaders(
         (name): name is SecurityHeader => typeof name === 'string' && (SECURITY_HEADERS as readonly string[]).includes(name),
       )
     : [];
+  // Usually the reading before this one already lacks an accepted header. It
+  // does not when the check runs again on the day the change was accepted.
+  const [accepted] = await acceptedChanges(env, entry.asset, SECURITY_HEADERS_RULE_ID, at);
+  const acceptedMissing = accepted && previous && accepted.acceptedAt > previous.observedAt
+    ? (accepted.inputs.missing_headers as unknown[])
+    : [];
   const newlyMissing = previous === null
     ? []
-    : SECURITY_HEADERS.filter((name) => typeof previous.headers[name] === 'string' && headers[name] === null);
+    : SECURITY_HEADERS.filter((name) =>
+        typeof previous.headers[name] === 'string' && headers[name] === null && !acceptedMissing.includes(name));
   const stillMissing = alreadyMissing.filter((name) => headers[name] === null);
   const missing = SECURITY_HEADERS.filter((name) => newlyMissing.includes(name) || stillMissing.includes(name));
   const regression = missing.length > 0;
@@ -2307,7 +2376,9 @@ function listedPath(url: string): string {
   return pagePathKey(url).replace(/(.)\/(?=\?|$)/, '$1');
 }
 
-/** Each missing or hidden page of the sample, with the evidence that it should be neither. */
+/** Each missing or hidden page of the sample, with the evidence that it should
+ * be neither. A reading from before an operator accepted the change is not
+ * evidence. */
 async function expectedPages(
   env: IngestEnv,
   asset: string,
@@ -2324,24 +2395,38 @@ async function expectedPages(
     const path = listedPath(url);
     if (wanted.has(path)) listed.add(path);
   }
-  const earlier = await env.STORE.read((tx) =>
-    tx.query<{ url: string; indexable: boolean }>(
-      `SELECT page ->> 'url' AS url, bool_or((page ->> 'directives') !~ '"([^":]+:)?(noindex|none)"') AS indexable
-         FROM noticeos.hygiene_checks c
-        CROSS JOIN LATERAL json_array_elements(
-          CASE json_typeof(c.detail -> 'pages') WHEN 'array' THEN c.detail -> 'pages' ELSE '[]'::json END) AS page
-        WHERE c.asset_id = $1 AND c.check_id = 'page-structure' AND c.observed_at < $2::timestamptz
-          AND page ->> 'read' = 'true'
-        GROUP BY 1`,
-      [asset, at],
+  const [earlier, changes] = await Promise.all([
+    env.STORE.read((tx) =>
+      tx.query<{ url: string; found_at: string; indexable_at: string | null }>(
+        `SELECT page ->> 'url' AS url, max(c.observed_at) AS found_at,
+                max(c.observed_at) FILTER (WHERE (page ->> 'directives') !~ '"([^":]+:)?(noindex|none)"') AS indexable_at
+           FROM noticeos.hygiene_checks c
+          CROSS JOIN LATERAL json_array_elements(
+            CASE json_typeof(c.detail -> 'pages') WHEN 'array' THEN c.detail -> 'pages' ELSE '[]'::json END) AS page
+          WHERE c.asset_id = $1 AND c.check_id = 'page-structure' AND c.observed_at < $2::timestamptz
+            AND page ->> 'read' = 'true'
+          GROUP BY 1`,
+        [asset, at],
+      ),
     ),
-  );
+    acceptedChanges(env, asset, PAGE_STRUCTURE_RULE_ID, at),
+  ]);
+  const acceptedMissing = new Map<string, string>();
+  const acceptedHidden = new Map<string, string>();
+  for (const { change, metric, acceptedAt } of changes) {
+    const accepted = change === 'page-missing' ? acceptedMissing : acceptedHidden;
+    if (metric !== null && !accepted.has(metric)) accepted.set(metric, acceptedAt);
+  }
   const found = new Set<string>();
   const indexable = new Set<string>();
   for (const page of earlier) {
     const path = pagePathKey(page.url);
-    found.add(path);
-    if (page.indexable) indexable.add(path);
+    const removedAt = acceptedMissing.get(path) ?? '';
+    const hiddenAt = acceptedHidden.get(path) ?? '';
+    if (javascriptInstant(page.found_at) > removedAt) found.add(path);
+    if (page.indexable_at === null) continue;
+    const indexableAt = javascriptInstant(page.indexable_at);
+    if (indexableAt > removedAt && indexableAt > hiddenAt) indexable.add(path);
   }
   return new Map(doubted.map((page): [string, PageExpectation] => {
     const path = pagePathKey(page.url);

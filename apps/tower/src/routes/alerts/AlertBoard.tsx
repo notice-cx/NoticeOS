@@ -1,6 +1,7 @@
 import { ChevronRight, Layers } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { intendedChange } from "@noticeos/contract/intended-change";
 import { translateAlert } from "@shared/alert-language";
 import { siteAddress } from "@shared/first-run";
 import { ageMs } from "@shared/freshness";
@@ -273,7 +274,7 @@ function OpenAlertRow({ item, nowMs, focused, quiet = false, showSite = false }:
       }
       evidence={<Reading item={item} />}
       age={ageMs(nowMs, item.firstFiredAt)}
-      rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} />}
+      rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} intended={intendedChange(item.ruleId, item.ruleInputs) !== null} />}
       actions={
         <>
           {item.handoffTasks?.map((handoff) => <HandoffTaskBadge key={handoff.taskId} handoff={handoff} />)}

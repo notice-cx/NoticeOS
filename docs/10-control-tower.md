@@ -377,6 +377,12 @@ asset and has no recurrence at all. A list emptied by filters shows
 must not make the portfolio look healthy. With nothing open at all the page
 shows the shared all-clear.
 
+**Resolve reads *This was intended* on an alert about a lasting change** (`intendedChange` in
+`packages/contract/src/intended-change.ts`): the sitemap size, the home page word count, a security
+header, or a page removed or hidden from search. It is the same `resolve` action and audit event, not
+a fifth one. The nightly checks read the same function to choose what to compare with, so the
+button appears only where resolving accepts the change.
+
 **A fourth action, on rule-driven rows only: Tune rule.** Mark read, Snooze and Resolve each record what the operator did with
 this EVENT; Tune changes the rule that produces it. It opens a panel holding the
 rule's three settings with a **30-day preview** above them — *"Would have fired

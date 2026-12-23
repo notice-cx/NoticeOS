@@ -1366,8 +1366,8 @@ records which one in `expected_by`:
 
 - `sitemap`: tonight's sitemap lists the page. A trailing slash names the same page.
 - `earlier-check`: an earlier `page-structure` reading found the page working and,
-  for `noindex`, open to search. All stored readings count, so a removed page keeps
-  its alert however long it stays away.
+  for `noindex`, open to search. Every stored reading since the operator last accepted
+  the change counts, so a removed page keeps its alert until it is accepted.
 
 Without evidence the page is recorded as `passed_over` and any open alert on it
 closes. When the sitemap that listed the page cannot be read tonight, its alert
@@ -1439,7 +1439,17 @@ stays floor-to-floor.
   test, and *resolve the flag describing it*. Same reason the sitemap compares
   against the last healthy count rather than yesterday's row. A standing
   regression therefore alerts until the bytes recover or an operator
-  dispositions the flag — which is what disposition is for.
+  accepts it.
+- **Only an operator makes a lasting change normal.** Resolving an alert that
+  `intendedChange` (`packages/contract/src/intended-change.ts`) recognises
+  accepts what the alert showed; the Tower labels that button *This was
+  intended*. The next checks compare with it: the sitemap with the accepted
+  count until a healthy count follows; the home page with the accepted word
+  count until **7** healthy readings follow, then with their median
+  (`baseline_accepted_on` marks the first case); a security header or a page is
+  expected again only after a later reading finds it. The `flag.resolve` audit
+  event is the record of the acceptance, so an alert that closed by itself
+  accepts nothing.
 - **An unreachable page is not a zero-word page.** A failed fetch stores
   `value_num = NULL` and files **no** depth flag; that rule's only trigger is the
   median collapse. A confirmed outage raises `hygiene-home-unreachable` with
