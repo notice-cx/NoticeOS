@@ -9,6 +9,7 @@ import { parseLegacyCountWarning } from "@noticeos/contract/legacy-count-warning
 
 import { CODEBASE_RULE_IDS } from "@noticeos/contract/codebase-measures";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
+import { pagePath } from "@noticeos/contract/page-path";
 import { ageMs, formatAge } from "./freshness";
 import type { AnnotationItem, AnnotationKind } from "./annotations";
 import { siteNoun } from "./site-noun";
@@ -951,15 +952,6 @@ function strings(value: unknown): string[] {
 }
 
 /** A sampled page's path: the site is the row's subject already. */
-function pagePath(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.pathname}${parsed.search}` || "/";
-  } catch {
-    return url;
-  }
-}
-
 /** One row per named page: the page's path, and what tonight's reading found
  * on it (`marks`), or that it was not re-checked. */
 function pageRows(inputs: Record<string, unknown>, urls: readonly string[], marks: "blocking" | "faults"): AlertEvidence[] {
@@ -1076,6 +1068,14 @@ const PAGE_EXPECTED_BY: Record<string, string> = {
   "earlier-check": "An earlier check found this page without the fault",
 };
 
+/** The visits that proved people use a page no check had read. */
+function visitsProof(i: Record<string, unknown>): string | null {
+  const visits = num(i.expected_visits_28d);
+  if (visits === null) return null;
+  if (i.expected_by === "visits") return `It had ${count(visits)} visits in 28 days`;
+  return i.expected_by === "search-visits" ? `It had ${count(visits)} visits from Google search in 28 days` : null;
+}
+
 /** `hygiene-page-structure` — one alert per failing top page (HTTP non-200,
  * `noindex`, missing `<title>` or canonical, or missing ad script), with an
  * estimated daily dollar figure at risk when revenue and session share exist. */
@@ -1094,7 +1094,7 @@ function pageStructure(facts: AlertFacts): AlertLanguage {
     const evidence: AlertEvidence[] = [];
     if (url) evidence.push({ polarity: "supporting", source: "URL checked", detail: url, at });
     evidence.push({ polarity: "supporting", source: "Failures", detail: failures.join(", "), at });
-    const expectedBy = PAGE_EXPECTED_BY[str(i.expected_by) ?? ""];
+    const expectedBy = PAGE_EXPECTED_BY[str(i.expected_by) ?? ""] ?? visitsProof(i);
     if (expectedBy) evidence.push({ polarity: "supporting", source: "Why it should work", detail: expectedBy, at });
     if (sessions !== null && assetSessions !== null && assetSessions > 0) {
       evidence.push({

@@ -274,7 +274,7 @@ function OpenAlertRow({ item, nowMs, focused, quiet = false, showSite = false }:
       }
       evidence={<Reading item={item} />}
       age={ageMs(nowMs, item.firstFiredAt)}
-      rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} intended={intendedChange(item.ruleId, item.ruleInputs) !== null} />}
+      rowActions={<FlagActions flagId={item.id} assetId={item.asset} only={["snooze", "resolve"]} intended={intendedChange(item.ruleId, item.ruleInputs)} />}
       actions={
         <>
           {item.handoffTasks?.map((handoff) => <HandoffTaskBadge key={handoff.taskId} handoff={handoff} />)}

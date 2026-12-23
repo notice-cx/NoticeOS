@@ -18,7 +18,8 @@ import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { formatCalendarDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { type FlagAction } from "@/lib/api";
+import { ApiError, type FlagAction } from "@/lib/api";
+import type { IntendedChange } from "@noticeos/contract/intended-change";
 
 export interface FlagActionsProps {
   flagId: number;
@@ -38,17 +39,17 @@ export interface FlagActionsProps {
    * Resolve, the opened row Mark read and Tune. Absent, all four.
    */
   only?: readonly FlagVerb[];
-  /** Resolving this alert accepts the change it reports (`intendedChange`), so
-   * the button says that instead of claiming a fix. */
-  intended?: boolean;
+  /** The change this alert reports that a person can accept (`intendedChange`).
+   * Set, Resolve becomes "This was intended" and sends what the row showed. */
+  intended?: IntendedChange | null;
 }
 
 export type FlagVerb = "acknowledge" | "snooze" | "resolve" | "tune";
 
 /** What a completed action says, in the operator's words. */
-function toastFor(action: FlagAction, until: string | null, intended: boolean): string {
+function toastFor(action: FlagAction, until: string | null): string {
   if (action === "acknowledge") return "Alert marked read";
-  if (action === "resolve" && intended) return "Change accepted. Checks now compare with this version";
+  if (action === "accept") return "Change accepted. Checks now compare with this version";
   if (action === "resolve") return "Alert resolved";
   if (action === "unsnooze") return "Alert back on the open list";
   return `Alert snoozed until ${formatCalendarDate((until ?? "").slice(0, 10))}`;
@@ -72,7 +73,7 @@ export function FlagActions({
   ruleId,
   metric,
   only,
-  intended = false,
+  intended = null,
 }: FlagActionsProps) {
   const shows = (verb: FlagVerb) => !only || only.includes(verb);
   const demoReadonly = useDemoReadonly();
@@ -87,26 +88,36 @@ export function FlagActions({
     if (demoReadonly) return;
     setPending(true);
     try {
-      await updateFlag(flagId, action, until === null ? {} : { until });
+      await updateFlag(flagId, action,
+        action === "accept" ? { shown: intended?.shown } : until === null ? {} : { until });
       setPending(false);
       setPicking(false);
-      toast.success(toastFor(action, until, intended), {
+      toast.success(toastFor(action, until), {
         action:
           action === "snooze"
             ? { label: "Undo", onClick: () => void act("unsnooze") }
             : undefined,
       });
-      // Everything that counts this alert re-reads, so the open list, the
-      // site's page and the settled archive move without a reload.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["wall"] }),
-        queryClient.invalidateQueries({ queryKey: ["asset-detail", assetId] }),
-        queryClient.invalidateQueries({ queryKey: ALERT_HISTORY_KEY }),
-      ]);
-    } catch {
+      await reread();
+    } catch (error) {
       setPending(false);
+      if (error instanceof ApiError && error.code === "alert_changed") {
+        toast.error("This alert has changed. Check the new value before you accept it");
+        await reread();
+        return;
+      }
       toast.error("Could not update the alert");
     }
+  }
+
+  /** Everything that counts this alert re-reads, so the open list, the site's
+   * page and the settled archive move without a reload. */
+  async function reread() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["wall"] }),
+      queryClient.invalidateQueries({ queryKey: ["asset-detail", assetId] }),
+      queryClient.invalidateQueries({ queryKey: ALERT_HISTORY_KEY }),
+    ]);
   }
 
   function snoozeDays(days: number) {
@@ -233,7 +244,7 @@ export function FlagActions({
         variant="outline"
         size="sm"
         disabled={pending}
-        onClick={() => void act("resolve")}
+        onClick={() => void act(intended ? "accept" : "resolve")}
         title={intended ? "Closes the alert; checks compare with this version from now on" : "The issue is fixed"}
         aria-label={intended ? undefined : "Resolve alert"}
       >

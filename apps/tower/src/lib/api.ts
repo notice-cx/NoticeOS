@@ -722,12 +722,14 @@ async function fetchRuleBacktestRequest(fetch: ApiTransport,
 export type FlagAction =
   | "acknowledge"
   | "resolve"
+  | "accept"
   | "snooze"
   | "unsnooze"
   | "tune";
 
 /** What one action needs beyond its own name: a date for `snooze`, the setting
- * that moved for `tune`. Nothing for the other three. */
+ * that moved for `tune`, the change on the screen for `accept`. Nothing for the
+ * other three. */
 export interface FlagActionDetail {
   /** `snooze` only — a validated ISO instant (`shared/snooze`). */
   until?: string;
@@ -735,11 +737,14 @@ export interface FlagActionDetail {
    * (`shared/tune`). The stored note is composed by the Worker from this, so no
    * free text ever reaches `disposition_note`. */
   tuned?: TunedSetting;
+  /** `accept` only: the change the row showed (`intendedChange`). The Worker
+   * refuses with `alert_changed` when the alert no longer says that. */
+  shown?: string;
 }
 
 /**
  * Move one alert through its lifecycle: mark it read, record that its issue is
- * resolved, park it until a date, bring a parked one back, or record that the
+ * resolved, accept the change it reports, park it until a date, bring a parked one back, or record that the
  * rule behind it was tuned. `until` is required for `snooze` and ignored
  * otherwise; it is validated here so the operator sees a refusal without a
  * round trip, and again in the Worker (`shared/snooze`). `tune` rides the same
@@ -762,11 +767,13 @@ async function updateFlagRequest(fetch: ApiTransport,
         ? { action, until: detail.until }
         : action === "tune"
           ? { action, tuned: detail.tuned }
-          : { action },
+          : action === "accept"
+            ? { action, shown: detail.shown }
+            : { action },
     ),
   });
   if (!res.ok) {
-    throw new ApiError(`PATCH /api/flags/${id} failed: ${res.status}`, res.status);
+    throw await refusal(res, `PATCH /api/flags/${id} failed: ${res.status}`);
   }
 }
 

@@ -1,9 +1,12 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { intendedChange } from '@noticeos/contract';
+import { acceptChange } from '../../../apps/tower/worker/accept-change';
 import { applyFlagAction } from '../../../apps/tower/worker/flag-actions';
 import { EGRESS_BEACONS, EGRESS_DOWN_RULE_ID, EGRESS_USER_AGENT } from '../src/egress.js';
 import {
   blockingDirectives,
+  BUSY_PAGE_VISITS,
   countVisibleWords,
   hasAdScript,
   HOME_CONFIRM_WAIT_MS,
@@ -1640,9 +1643,14 @@ describe('hygiene: page directives', () => {
 // --- sitemap ----------------------------------------------------------------
 
 describe('hygiene: sitemap', () => {
-  async function actOnSitemap(action: 'resolve' | 'acknowledge' | 'snooze', at: number): Promise<void> {
+  async function actOnSitemap(action: 'accept' | 'resolve' | 'acknowledge' | 'snooze', at: number): Promise<void> {
     const [flag] = await flagRows('rule_id = $1 AND resolved_at IS NULL', [SITEMAP_RULE_ID]);
     expect(flag).toBeDefined();
+    if (action === 'accept') {
+      const { shown } = intendedChange(SITEMAP_RULE_ID, JSON.parse(flag!.rule_inputs!))!;
+      expect(await acceptChange(env.STORE, flag!.id, shown, new Date(at).toISOString())).toMatchObject({ action });
+      return;
+    }
     expect(await applyFlagAction(
       env.STORE, flag!.id, action, new Date(at).toISOString(),
       action === 'snooze' ? new Date(at + DAY_MS).toISOString() : null,
@@ -1691,7 +1699,7 @@ describe('hygiene: sitemap', () => {
     urls = 800;
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + DAY_MS });
     expect(inputsOf(await flagFor(SITEMAP_RULE_ID))).toMatchObject({ urls: 800, previous_urls: 3000 });
-    await actOnSitemap('resolve', NOW + DAY_MS + 1000);
+    await actOnSitemap('accept', NOW + DAY_MS + 1000);
 
     for (const nowMs of [NOW + DAY_MS + 2000, NOW + 2 * DAY_MS, NOW + 3 * DAY_MS]) {
       await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs });
@@ -1709,7 +1717,7 @@ describe('hygiene: sitemap', () => {
     expect(JSON.parse(flags[0]!.rule_inputs!)).toMatchObject({ urls: 800, previous_urls: 3000 });
   });
 
-  it.each(['none', 'acknowledge', 'snooze'] as const)('does not accept a persistent reduction after %s', async (action) => {
+  it.each(['none', 'acknowledge', 'snooze', 'resolve'] as const)('does not accept a persistent reduction after %s', async (action) => {
     await seedReading('sitemap', daysBefore(TODAY, 1), 'ok', 3000);
     const { fetchImpl } = origin({ [SITEMAP]: () => xml(urlset(900)) });
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
@@ -1725,7 +1733,7 @@ describe('hygiene: sitemap', () => {
     let urls = 900;
     const { fetchImpl } = origin({ [SITEMAP]: () => xml(urlset(urls)) });
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
-    await actOnSitemap('resolve', NOW + 1000);
+    await actOnSitemap('accept', NOW + 1000);
     urls = 3000;
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + DAY_MS });
     urls = 900;
@@ -1752,7 +1760,7 @@ describe('hygiene: sitemap', () => {
     await seedReading('sitemap', daysBefore(TODAY, 1), 'ok', 3000);
     const { fetchImpl } = origin({ [SITEMAP]: () => xml(urlset(900)) });
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW });
-    await actOnSitemap('resolve', NOW + 1000);
+    await actOnSitemap('accept', NOW + 1000);
 
     const broken = origin({ [SITEMAP]: () => failure === 'unreachable' ? status(404) : html('<html></html>') });
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl: broken.fetchImpl, nowMs: NOW + DAY_MS });
@@ -1760,13 +1768,13 @@ describe('hygiene: sitemap', () => {
     expect(JSON.parse(flag!.rule_inputs!)).toMatchObject({ reason: failure });
   });
 
-  it('does not accept a reduction resolved for another asset', async () => {
+  it('does not accept a reduction accepted for another asset', async () => {
     await seedReading('sitemap', daysBefore(TODAY, 1), 'ok', 3000);
     const id = await insertFlag({
       asset: 'northwind.example', firedAt: new Date(NOW).toISOString(), severity: 'warn', kind: 'anomaly',
       ruleId: SITEMAP_RULE_ID, metric: 'sitemap', ruleInputs: JSON.stringify({ reason: 'count-collapse', urls: 900 }),
     });
-    expect(await applyFlagAction(env.STORE, id, 'resolve', new Date(NOW + 1000).toISOString())).not.toBeNull();
+    expect(await acceptChange(env.STORE, id, 'sitemap-size 900', new Date(NOW + 1000).toISOString())).toMatchObject({ id });
 
     const { fetchImpl } = origin({ [SITEMAP]: () => xml(urlset(900)) });
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + DAY_MS });
@@ -1774,13 +1782,13 @@ describe('hygiene: sitemap', () => {
     expect(detailOf(await readingFor('sitemap', TOMORROW))).toMatchObject({ previous_urls: 3000 });
   });
 
-  it.each([null, -1, '900'])('ignores an invalid resolved URL count of %s', async (urls) => {
+  it.each([null, -1, '900'])('refuses to accept an invalid URL count of %s', async (urls) => {
     await seedReading('sitemap', daysBefore(TODAY, 1), 'ok', 3000);
     const id = await insertFlag({
       asset: DOMAIN, firedAt: new Date(NOW).toISOString(), severity: 'warn', kind: 'anomaly',
       ruleId: SITEMAP_RULE_ID, metric: 'sitemap', ruleInputs: JSON.stringify({ reason: 'count-collapse', urls }),
     });
-    expect(await applyFlagAction(env.STORE, id, 'resolve', new Date(NOW + 1000).toISOString())).not.toBeNull();
+    expect(await acceptChange(env.STORE, id, `sitemap-size ${urls}`, new Date(NOW + 1000).toISOString())).toBe('changed');
 
     const { fetchImpl } = origin({ [SITEMAP]: () => xml(urlset(900)) });
     await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + DAY_MS });
@@ -2441,21 +2449,28 @@ describe('hygiene: page-structure', () => {
         DOMAIN, PAGE_STRUCTURE_RULE_ID, path,
       ]))[0]!.rule_inputs!) as Record<string, unknown>;
 
-    /** Night `n`: the busiest pages by visits, what each address answers and what the sitemap lists. */
+    /** Night `n`: the busiest pages with their visits, those that came from
+     * search, what each address answers and what the sitemap lists. */
     async function night(
       n: number,
       routes: Record<string, () => Response>,
-      { busiest, listed = [LISTED], sitemap }: {
+      { busiest, visits = {}, searched = {}, listed = [LISTED], sitemap, hour = 0 }: {
         busiest?: string[];
+        visits?: Record<string, number>;
+        searched?: Record<string, number>;
         listed?: string[];
         sitemap?: () => Response;
+        hour?: number;
       } = {},
     ) {
       await emptyTables(['archive_runs', 'archive_objects']);
-      await seedGa4LandingPages(day(n - 1), (busiest ?? Object.keys(routes)).map((url, i) => ({
+      const sampled = busiest ?? Object.keys(routes).filter((url) => !url.endsWith('.xml'));
+      await seedGa4LandingPages(day(n - 1), sampled.map((url, i) => ({
         landingPage: url.slice(`https://${DOMAIN}`.length),
-        sessions: 100 - i,
+        sessions: visits[url] ?? 40 - i,
       })));
+      const fromSearch = Object.entries(searched).map(([page, clicks]) => ({ page, clicks }));
+      if (fromSearch.length > 0) await seedGscPages(day(n - 1), fromSearch);
       const { fetchImpl, calls } = stubOrigin({
         [HOME]: () => html(page(800)),
         [ROBOTS]: () => plain(PERMISSIVE_ROBOTS),
@@ -2464,7 +2479,7 @@ describe('hygiene: page-structure', () => {
         ...routes,
         ...BEACON_UP,
       });
-      const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + n * DAY_MS });
+      const result = await runHygieneChecks(env, { assets: ASSETS, fetchImpl, nowMs: NOW + n * DAY_MS + hour * 3_600_000 });
       return { result, read: calls.map((call) => call.url) };
     }
 
@@ -2522,6 +2537,60 @@ describe('hygiene: page-structure', () => {
       expect(await openPaths()).toEqual(['/p/0']);
     });
 
+    it('keeps the proof an alert was raised on when a later run replaces the reading that gave it', async () => {
+      const gone = { [P(0)]: () => status(404) };
+      await night(0, { [P(0)]: working(P(0)) });
+      await night(0, gone, { hour: 1 });
+      expect(await openInputs('/p/0')).toMatchObject({ expected_by: 'earlier-check' });
+      for (const n of [1, 2]) await night(n, gone);
+      expect(await openInputs('/p/0')).toMatchObject({ failures: ['http-404'], expected_by: 'earlier-check' });
+    });
+
+    it.each([404, 410])('alerts when a page people use answers %i although no check ever read it', async (code) => {
+      const gone = { [P(0)]: () => status(code), [P(1)]: () => status(code) };
+      await night(0, gone, { visits: { [P(0)]: BUSY_PAGE_VISITS, [P(1)]: BUSY_PAGE_VISITS - 1 } });
+      expect(await openPaths()).toEqual(['/p/0']);
+      expect(await openInputs('/p/0')).toMatchObject({
+        failures: [`http-${code}`], expected_by: 'visits', expected_visits_28d: BUSY_PAGE_VISITS,
+      });
+      // Its visits run out once it is gone, and it leaves the busiest pages.
+      await night(1, gone, { visits: { [P(0)]: 3 } });
+      await night(2, gone, { busiest: [P(1)] });
+      expect(await openInputs('/p/0')).toMatchObject({ expected_by: 'visits', expected_visits_28d: BUSY_PAGE_VISITS });
+      await night(3, { [P(0)]: working(P(0)) });
+      expect(await openPaths()).toEqual([]);
+    });
+
+    it('alerts when a page people find in search is hidden, and not when a busy page never was in search', async () => {
+      const account = `https://${DOMAIN}/account`;
+      const routes = { [P(0)]: hidden(P(0)), [account]: hidden(account) };
+      await night(0, routes, {
+        visits: { [P(0)]: 5000, [account]: 9000 },
+        searched: { [P(0)]: BUSY_PAGE_VISITS, [account]: BUSY_PAGE_VISITS - 1 },
+      });
+      expect(await openPaths()).toEqual(['/p/0']);
+      expect(await openInputs('/p/0')).toMatchObject({
+        failures: ['noindex'], expected_by: 'search-visits', expected_visits_28d: BUSY_PAGE_VISITS,
+      });
+      await night(1, routes);
+      expect(await openInputs('/p/0')).toMatchObject({ expected_by: 'search-visits', expected_visits_28d: BUSY_PAGE_VISITS });
+    });
+
+    it('counts visits from search for a missing page on a site without GA4', async () => {
+      await night(0, { [P(0)]: () => status(404) }, { busiest: [], searched: { [P(0)]: 5000 } });
+      expect(await openInputs('/p/0')).toMatchObject({ pages_source: 'gsc', expected_by: 'search-visits', expected_visits_28d: 5000 });
+    });
+
+    it('leaves an alert as it was while the page does not answer in time', async () => {
+      await night(0, { [P(0)]: working(P(0)) });
+      await night(1, { [P(0)]: () => status(404) });
+      const timedOut = () => { throw new DOMException('The operation timed out.', 'TimeoutError'); };
+      const { result } = await night(2, { [P(0)]: timedOut });
+      expect(detailOf(await readingFor('page-structure', day(2))).pages).toMatchObject([{ url: P(0), http_status: null }]);
+      expect(result.failed).toEqual([]);
+      expect(await openInputs('/p/0')).toMatchObject({ failures: ['http-404'], http_status: 404 });
+    });
+
     it('alerts on a server error whatever is known about the page', async () => {
       await night(0, { [P(0)]: () => status(500) });
       expect((await openInputs('/p/0')).failures).toEqual(['http-500']);
@@ -2541,6 +2610,33 @@ describe('hygiene: page-structure', () => {
       expect(await openPaths()).toEqual(['/p/0']);
       await night(2, gone, { listed: [LISTED] });
       expect(await openPaths()).toEqual([]);
+    });
+
+    /** A sitemap index and the files it names, each listing these pages. */
+    const files = (...lists: string[][]) => ({
+      sitemap: () => xml(`<sitemapindex>${lists.map((_, i) => `<sitemap><loc>https://${DOMAIN}/map-${i}.xml</loc></sitemap>`).join('')}</sitemapindex>`),
+      routes: Object.fromEntries(lists.map((urls, i) => [
+        `https://${DOMAIN}/map-${i}.xml`,
+        () => xml(`<urlset>${urls.map((url) => `<url><loc>${url}</loc></url>`).join('')}</urlset>`),
+      ])),
+    });
+
+    it('keeps the alert while the sitemap file that listed the page cannot be read', async () => {
+      const gone = { [P(0)]: () => status(404) };
+      const { sitemap, routes } = files([LISTED], [P(0)]);
+      await night(0, { ...gone, ...routes }, { sitemap });
+      expect(await openInputs('/p/0')).toMatchObject({ expected_by: 'sitemap' });
+      await night(1, { ...gone, ...routes, [`https://${DOMAIN}/map-1.xml`]: () => status(503) }, { sitemap });
+      expect(await openPaths()).toEqual(['/p/0']);
+    });
+
+    it('keeps the alert while the sitemap has more files than the check reads', async () => {
+      const gone = { [P(0)]: () => status(404) };
+      await night(0, gone, { listed: [P(0)] });
+      const { sitemap, routes } = files(...Array.from({ length: 11 }, (_, i) => [i === 10 ? P(0) : P(200 + i)]));
+      await night(1, { ...gone, ...routes }, { sitemap });
+      expect(detailOf(await readingFor('sitemap', day(1)))).toMatchObject({ children_capped: true });
+      expect(await openPaths()).toEqual(['/p/0']);
     });
 
     it('closes alerts raised before the check asked for evidence, whether or not the page is still busy', async () => {
@@ -2574,7 +2670,15 @@ describe('hygiene: page-structure', () => {
         ...missing.map((path) => [url(path), () => status(404)] as const),
         ...noindexed.map((path) => [url(path), hidden(url(path))] as const),
       ]);
-      const { result } = await night(0, routes, { busiest: [url('/=@'), url('/guides'), url('/item/first')] });
+      // The missing addresses draw 1 to 6 visits. How busy the hidden pages are
+      // is no evidence: hardly anyone reaches them from search.
+      const { result } = await night(0, routes, {
+        visits: Object.fromEntries([
+          ...missing.map((path, i) => [url(path), [6, 4, 3, 2, 1][i]!] as const),
+          ...noindexed.map((path) => [url(path), 5000] as const),
+        ]),
+        searched: Object.fromEntries([...missing, ...noindexed].map((path) => [url(path), 6])),
+      });
       expect(result.resolved).toBe(missing.length + noindexed.length);
       expect(await openPaths()).toEqual([]);
     });

@@ -211,6 +211,7 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
     assert.equal((await ingestOperation(receiver, request(path, method, body))).action, action);
   }
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'acknowledge' }))).action, 'findings.write');
+  assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'accept', shown: 'home-words 730' }))).action, 'findings.write');
   assert.equal((await towerOperation(request('/api/assets/example.com/decisions', 'DELETE', { kind: 'query', key: 'fixture' }))).action, 'findings.write');
 });
 
@@ -640,6 +641,7 @@ test('hosted mutation grammar rejects extra actor/selectors and keeps measuremen
     ['/api/assets/example.test/annotations', 'POST', { kind: 'ship', asset: 'foreign.test' }],
     ['/api/assets/example.test/decisions', 'POST', { kind: 'query', key: 'fixture', status: 'marked', sessionId: 'forged' }],
     ['/api/flags/17', 'PATCH', { action: 'resolve', actor: 'forged' }],
+    ['/api/flags/17', 'PATCH', { action: 'resolve', shown: 'home-words 730' }],
   ]) await assert.rejects(towerOperation(request(path, method, body)), OperationRefused);
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'tune', tuned: {} }))).action, 'measurement.write');
   assert.equal((await towerOperation(request('/api/assets/example.test/watch-windows', 'POST', {}))).action, 'measurement.write');

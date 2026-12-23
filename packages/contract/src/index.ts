@@ -42,6 +42,7 @@ export * from './dataforseo.js';
 export * from './metered-spend.js';
 export * from './flag-open.js';
 export * from './intended-change.js';
+export * from './page-path.js';
 export * from './posthog.js';
 export * from './report-depth.js';
 export * from './site-discovery.js';
