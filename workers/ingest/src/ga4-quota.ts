@@ -6,6 +6,7 @@
 // remaining tokens cross a reserve.
 
 import type { Ga4PropertyQuota, Ga4QuotaStatus } from '@noticeos/contract';
+import { javascriptInstant } from '@noticeos/postgres';
 import { type ConditionChange, type ConditionInputs, observeCondition, priorCount } from './ongoing-condition.js';
 import { arrayField, asRecord } from './shared.js';
 
@@ -77,6 +78,44 @@ function quotaCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
+const QUOTA_BUCKETS = ['tokensPerDay', 'tokensPerHour'] as const;
+
+/** A quota as one provider answer reported it, and when (epoch milliseconds). */
+export interface Ga4QuotaReading { quota: Ga4PropertyQuota | null; at: number }
+
+/** Whether two instants share one GA4 quota day, which starts at midnight PST. */
+export function sameGa4QuotaDay(a: number, b: number): boolean {
+  const day = (ms: number) => Math.floor((ms - 8 * 3_600_000) / 86_400_000);
+  return day(a) === day(b);
+}
+
+/**
+ * Mark each 0 the reading before it cannot explain. Google sometimes reports 0
+ * tokens left for a property that has plenty, right after a request that cost
+ * about a hundred. A 0 stands when the previous reading of the same quota day
+ * was already at or under the reserve (a 0 included), or when this request's
+ * cost covers what was left. With no previous reading nothing explains it.
+ * `previous` must be another provider answer, never a cached copy of this one.
+ */
+export function confirmGa4Quota({ quota, at }: Ga4QuotaReading, previous: Ga4QuotaReading | null | undefined): Ga4PropertyQuota | null {
+  if (!quota) return null;
+  const earlier = previous && sameGa4QuotaDay(previous.at, at) ? previous.quota : null;
+  const confirmed = { ...quota };
+  for (const bucket of QUOTA_BUCKETS) {
+    const status = quota[bucket];
+    if (status?.remaining !== 0) continue;
+    const before = earlier?.[bucket]?.remaining;
+    const explained = before != null && before <= Math.max(GA4_QUOTA_RESERVE[bucket], status.consumed ?? 0);
+    confirmed[bucket] = { consumed: status.consumed, remaining: 0, ...(explained ? {} : { unconfirmed: true as const }) };
+  }
+  return confirmed;
+}
+
+/** A bucket's remaining tokens, or null while they are unknown or unconfirmed. */
+export function knownRemaining(status: Ga4QuotaStatus | null | undefined): number | null {
+  return status && !status.unconfirmed ? status.remaining : null;
+}
+
 /** One bucket's headroom, as the flag and the log report it. */
 export interface QuotaBucketPressure {
   bucket: 'tokensPerDay' | 'tokensPerHour';
@@ -87,16 +126,17 @@ export interface QuotaBucketPressure {
 
 /**
  * The buckets whose remaining tokens have crossed their reserve. A
- * missing remaining value stays unknown, even when request cost is present. An empty result means "nothing we could measure is under pressure".
+ * missing remaining value stays unknown, even when request cost is present, and so
+ * does an unconfirmed 0. An empty result means "nothing we could measure is under pressure".
  */
 export function quotaPressure(quota: Ga4PropertyQuota | null): QuotaBucketPressure[] {
   if (!quota) return [];
   const pressured: QuotaBucketPressure[] = [];
-  for (const bucket of ['tokensPerDay', 'tokensPerHour'] as const) {
-    const status = quota[bucket];
-    if (!status || status.remaining === null) continue;
+  for (const bucket of QUOTA_BUCKETS) {
+    const remaining = knownRemaining(quota[bucket]);
+    if (remaining === null) continue;
     const threshold = GA4_QUOTA_RESERVE[bucket];
-    if (status.remaining <= threshold) pressured.push({ bucket, consumed: status.consumed, remaining: status.remaining, threshold });
+    if (remaining <= threshold) pressured.push({ bucket, consumed: quota[bucket]?.consumed ?? null, remaining, threshold });
   }
   return pressured;
 }
@@ -123,6 +163,49 @@ export interface Ga4QuotaRecord {
   quota: Ga4PropertyQuota | null;
   /** ISO instant of the run this quota came back with. */
   at: string;
+  /** When Google answered, where `at` is the start of a longer run. */
+  observedAt?: string;
+  /** The caller already compared this quota with the reading before it. */
+  confirmed?: true;
+}
+
+/**
+ * Compare a Core reading with the property's previous one (`confirmGa4Quota`)
+ * and keep it for the next. Core readings are stored nowhere else, so the last
+ * one lives beside the property's Core cooldown in `integration_leases`. An
+ * activity comparison retried from its cache brings the same answer again, which
+ * keeps the decision already made on it. An answer older than the kept one does
+ * not replace it. Never throws: the report that brought the quota is worth more
+ * than its history, so without one a 0 stays unconfirmed.
+ */
+export async function confirmCoreQuota(
+  env: Pick<IngestEnv, 'STORE'>,
+  input: Pick<Ga4QuotaRecord, 'asset' | 'lane' | 'propertyRef' | 'quota' | 'at' | 'observedAt'>,
+): Promise<Ga4PropertyQuota | null> {
+  const { asset, lane, propertyRef, quota } = input;
+  const observedAt = input.observedAt ?? input.at;
+  const at = Date.parse(observedAt);
+  if (quota === null) return null;
+  const key = `ga4-core-quota-reading:${asset}:${propertyRef}`;
+  const compared = env.STORE.write(async (tx) => {
+    const [row] = await tx.query<{ lane: string; reading: string | null; observed_at: string }>(
+      'SELECT owner AS lane, last_error AS reading, expires_at AS observed_at FROM noticeos.integration_leases WHERE lease_key = $1 FOR UPDATE', [key]);
+    const previous: Ga4QuotaReading | null = row?.reading
+      ? { quota: JSON.parse(row.reading) as Ga4PropertyQuota, at: Date.parse(javascriptInstant(row.observed_at)) } : null;
+    if (previous && previous.at === at && lane === 'ga4-comparison' && row!.lane === lane) return previous.quota;
+    if (previous && previous.at > at) return confirmGa4Quota({ quota, at }, null);
+    const confirmed = confirmGa4Quota({ quota, at }, previous);
+    await tx.execute(
+      `INSERT INTO noticeos.integration_leases (workspace_id, lease_key, owner, expires_at, last_error)
+        VALUES ($1::uuid, $2, $3, $4::timestamptz, $5)
+        ON CONFLICT (workspace_id, lease_key) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at, last_error = excluded.last_error`,
+      [tx.workspaceId, key, lane, observedAt, JSON.stringify(confirmed)]);
+    return confirmed;
+  });
+  return compared.catch(() => {
+    console.warn(JSON.stringify({ event: 'ga4_quota_history_failed', lane, asset, propertyRef }));
+    return confirmGa4Quota({ quota, at }, null);
+  });
 }
 
 /**
@@ -132,12 +215,14 @@ export interface Ga4QuotaRecord {
  * so an operator reads the current headroom, while `fired_at` keeps dating the
  * onset. A reading back above the line resolves it, because buckets refill. A
  * run that reported no usable quota resolves nothing: silence is not recovery.
+ * An unconfirmed 0 does neither.
  */
 export async function recordGa4Quota(
   env: IngestEnv,
   input: Ga4QuotaRecord,
 ): Promise<ConditionChange> {
-  const { asset, lane, propertyRef, quota, at } = input;
+  const { asset, lane, propertyRef, at } = input;
+  const quota = input.confirmed ? input.quota : await confirmCoreQuota(env, input);
   const pressured = quotaPressure(quota);
   const ruleId = lane === 'ga4-realtime' ? 'ga4-realtime-quota-pressure' : lane === 'ga4-journeys' ? 'ga4-funnel-quota-pressure' : GA4_QUOTA_RULE_ID;
 
@@ -193,7 +278,7 @@ function refilled(prior: ConditionInputs, quota: Ga4PropertyQuota): boolean {
   const buckets = arrayField(prior, 'pressured').map((entry) => asRecord(entry)?.bucket);
   return buckets.length > 0 && buckets.every((bucket) => {
     if (bucket !== 'tokensPerDay' && bucket !== 'tokensPerHour') return false;
-    const remaining = quota[bucket]?.remaining;
-    return remaining != null && remaining > GA4_QUOTA_RESERVE[bucket];
+    const remaining = knownRemaining(quota[bucket]);
+    return remaining !== null && remaining > GA4_QUOTA_RESERVE[bucket];
   });
 }

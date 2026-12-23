@@ -2266,6 +2266,10 @@ property. Realtime and Funnel use their own quotas.
   cooldown.
 - The first low quota reading opens a flag. Later readings refresh its
   measured headroom, and a reading above the reserve resolves it.
+- A reading of 0 is unconfirmed when the previous reading on the same quota day
+  was above the reserve, or there was none, and the request's own cost does not
+  cover the drop. It opens no flag, resolves none, and does not delay the next
+  read. If the next reading is also 0, the flag opens and reads are held back.
 
 Warnings show absolute remaining tokens. The response's `consumed` is the
 latest request's cost, not cumulative usage, so adding it to `remaining` does

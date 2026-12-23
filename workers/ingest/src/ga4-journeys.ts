@@ -7,7 +7,7 @@ import { boundedResponseJson, SignalError } from './signal-store.js';
 import { asRecord, sha256Hex } from './shared.js';
 import { dateInTimeZone, isValidTimeZone, shiftCalendarDate } from './time-zone.js';
 import { previousTimeZone } from './time-zone-change.js';
-import { GA4_QUOTA_RESERVE, isQuotaExhausted, parseGa4PropertyQuota } from './ga4-quota.js';
+import { confirmGa4Quota, GA4_QUOTA_RESERVE, isQuotaExhausted, parseGa4PropertyQuota, type Ga4QuotaReading } from './ga4-quota.js';
 import { ga4CoreCooldown, readGa4CoreReport } from './ga4-core.js';
 import { signalObjectScope } from './signal-objects.js';
 import { redactLogText } from '../../../scripts/os-log.mjs';
@@ -32,10 +32,27 @@ export function funnelQuotaLow(raw: unknown): boolean {
   });
 }
 
-async function savedFunnelQuotaLow(env: IngestEnv, target: GooglePropertyTarget, nowMs: number, category = 'funnel'): Promise<boolean> {
+/** The provider's own quota block without a 0 its previous reading cannot
+ * explain, so one such reading does not stop the property's collection. */
+function confirmedQuotaBlock(raw: unknown, quota: Ga4PropertyQuota | null): Record<string, unknown> | null {
+  const block = asRecord(raw);
+  if (!block) return null;
+  return Object.fromEntries(Object.entries(block).filter(([key]) =>
+    !((key === 'tokensPerDay' || key === 'tokensPerHour') && quota?.[key]?.unconfirmed)));
+}
+
+/** What the property's last journey request left: whether its quota holds
+ * collection back, and its reading, which the next one is compared with. */
+async function savedFunnelQuota(env: IngestEnv, target: GooglePropertyTarget, nowMs: number, category = 'funnel'): Promise<{ low: boolean; last: Ga4QuotaReading | null }> {
   const object = await env.RAW_SIGNALS.get(await funnelQuotaKey(env, target.propertyRef, category));
-  if (!object) return false;
+  if (!object) return { low: false, last: null };
   const saved = asRecord(await boundedResponseJson(new Response(object.body), 'Saved GA4 funnel quota', 16 * 1024));
+  const reading = asRecord(saved?.reading);
+  const last = typeof reading?.at === 'number' ? { quota: parseGa4PropertyQuota({ propertyQuota: reading.quota }), at: reading.at } : null;
+  return { low: savedQuotaLow(saved, nowMs), last };
+}
+
+function savedQuotaLow(saved: Record<string, unknown> | null, nowMs: number): boolean {
   const observedAt = typeof saved?.observedAt === 'string' ? Date.parse(saved.observedAt) : Number.NaN;
   if (!Number.isFinite(observedAt) || observedAt > nowMs) return false;
   const quota = asRecord(saved?.quota);
@@ -223,10 +240,14 @@ export async function runGa4Journeys(input: {
   if (observedTimeZone && isValidTimeZone(observedTimeZone)) target = { ...target, timeZone: observedTimeZone, timeZoneAssumed: false };
   const objects = await signalObjectScope(env);
   const visitorCounts = new Map<string, JourneyVisitors>();
+  const savedVisitor = await savedFunnelQuota(env, target, nowMs, 'core');
+  const savedFunnel = await savedFunnelQuota(env, target, nowMs);
   let visitorQuotaLow = Boolean(await ga4CoreCooldown(env.STORE, target.propertyRef, clock())) ||
-    await savedFunnelQuotaLow(env, target, nowMs, 'core');
-  let haltCause: unknown = await savedFunnelQuotaLow(env, target, nowMs)
+    savedVisitor.low;
+  let haltCause: unknown = savedFunnel.low
     ? new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted') : null;
+  let lastFunnel = savedFunnel.last;
+  let lastVisitor = savedVisitor.last;
   for (const definition of active) {
     const definitionId = journeyDefinitionId(definition);
     let definitionHaltCause: SignalError | null = null;
@@ -255,11 +276,14 @@ export async function runGa4Journeys(input: {
         if (!response.ok) {
           throw journeyRequestError(response.status, body, definition, accessToken);
         }
-        const quota = parseGa4PropertyQuota(body);
-        if (funnelQuotaLow(asRecord(body)?.propertyQuota)) haltCause = new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted');
+        const answered = { quota: parseGa4PropertyQuota(body), at: clock() };
+        const quota = confirmGa4Quota(answered, lastFunnel);
+        if (quota) lastFunnel = answered;
+        const quotaBlock = confirmedQuotaBlock(asRecord(body)?.propertyQuota, quota);
+        if (funnelQuotaLow(quotaBlock)) haltCause = new SignalError('ga4_journey_budget_exhausted', 'Journey collection request budget is exhausted');
         try {
           await env.RAW_SIGNALS.put(await funnelQuotaKey(env, target.propertyRef), JSON.stringify({
-            observedAt: new Date(nowMs).toISOString(), quota: asRecord(body)?.propertyQuota ?? null,
+            observedAt: new Date(answered.at).toISOString(), quota: quotaBlock, reading: lastFunnel,
           }), { httpMetadata: { contentType: 'application/json' } });
         } catch {
           throw new SignalError('local_store_failed', 'GA4 answered, but this machine could not save the Funnel quota reading');
@@ -286,9 +310,13 @@ export async function runGa4Journeys(input: {
                 visitors = unavailableVisitors(`GA4 visitor report failed (${visitorResponse.status})`);
               } else {
                 visitors = ga4VisitorResult(visitorBody, target.timeZone);
-                visitorQuotaLow = funnelQuotaLow(asRecord(visitorBody)?.propertyQuota);
+                const visitorAnswer = { quota: parseGa4PropertyQuota(visitorBody), at: clock() };
+                const visitorQuota = confirmGa4Quota(visitorAnswer, lastVisitor);
+                if (visitorQuota) lastVisitor = visitorAnswer;
+                const visitorBlock = confirmedQuotaBlock(asRecord(visitorBody)?.propertyQuota, visitorQuota);
+                visitorQuotaLow = funnelQuotaLow(visitorBlock);
                 await env.RAW_SIGNALS.put(await funnelQuotaKey(env, target.propertyRef, 'core'), JSON.stringify({
-                  observedAt: new Date(nowMs).toISOString(), quota: asRecord(visitorBody)?.propertyQuota ?? null,
+                  observedAt: new Date(visitorAnswer.at).toISOString(), quota: visitorBlock, reading: lastVisitor,
                 }), { httpMetadata: { contentType: 'application/json' } });
               }
             } catch {

@@ -1528,6 +1528,8 @@ export interface ResolvedCredential {
   readonly secretVersion?: number;
   /** Monitoring metadata captured from the same row as the decrypted fields. */
   revision?: { createdAt: string; updatedAt: string };
+  /** When the stored connection's last recorded use failed; absent otherwise. */
+  failedAt?: string;
   provider: string;
   source: CredentialSource;
   fields: Record<string, string>;
@@ -1684,6 +1686,7 @@ export async function resolveCredential(
         provider: provider.id,
         source: 'store',
         revision: { createdAt: row.created_at, updatedAt: row.updated_at },
+        ...(row.last_error !== null && row.last_used_at !== null ? { failedAt: row.last_used_at } : {}),
         fields: await open(env, row),
         legacySlots: {},
       };
@@ -1764,7 +1767,8 @@ export function sourcedCredentialRef(ref: string, source: CredentialSource): str
 /**
  * Stamp the outcome of a real call onto a stored credential. Only from the
  * scheduled collectors and the connection test: the polled display reads do
- * not call this, since a status column is not worth two writes a minute.
+ * not call this, since a status column is not worth two writes a minute. One
+ * that finds a failing connection working calls `recordCredentialRecovery`.
  * Never throws: a collection must not fail over its own bookkeeping.
  */
 export async function recordCredentialOutcome(
@@ -1789,5 +1793,25 @@ export async function recordCredentialOutcome(
   } catch {
     // A store that cannot answer, or a provider with no stored connection, both
     // mean "nothing to stamp".
+  }
+}
+
+/**
+ * Stamp one success on a stored connection whose last recorded use failed
+ * before `at`. A failure recorded since, or a changed connection, is left as it
+ * is. Never throws, as `recordCredentialOutcome`.
+ */
+export async function recordCredentialRecovery(env: IngestEnv, credential: ResolvedCredential, at: string): Promise<void> {
+  if (credential.source !== 'store' || !credential.revision) return;
+  const { connectionId, revision } = credential;
+  try {
+    await env.STORE.write((tx) => tx.execute(
+      `UPDATE noticeos.integration_connections
+          SET last_used_at = $1::timestamptz, last_ok_at = $1::timestamptz, last_error = NULL
+        WHERE connection_id = $2::uuid AND updated_at = $3::timestamptz
+          AND last_error IS NOT NULL AND last_used_at < $1::timestamptz`,
+      [at, connectionId, revision.updatedAt]));
+  } catch {
+    // The next successful round tries again.
   }
 }

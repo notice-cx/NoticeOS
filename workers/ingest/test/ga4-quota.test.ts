@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { quotaPressure, recordGa4Quota } from '../src/ga4-quota.js';
+import { confirmGa4Quota, quotaPressure, recordGa4Quota } from '../src/ga4-quota.js';
 import { pgRows, reset } from './helpers.js';
 
 beforeEach(reset);
@@ -46,5 +46,62 @@ describe('GA4 quota reserves', () => {
     await recordGa4Quota(env, { ...input, lane: 'ga4-journeys', quota: { tokensPerDay: bucket(199_000), tokensPerHour: null } });
     const active = await pgRows<{ rule_id: string }>("SELECT rule_id FROM noticeos.current_flags WHERE resolved_at IS NULL ORDER BY rule_id");
     expect(active.map((row) => row.rule_id)).toEqual(['ga4-quota-pressure']);
+  });
+
+  describe('a reading of 0', () => {
+    const quota = (remaining: number, consumed = 88) => ({ tokensPerDay: bucket(remaining, consumed), tokensPerHour: bucket(Math.min(remaining, 39_000), consumed) });
+    const record = (minute: number, reading: ReturnType<typeof quota>) => recordGa4Quota(env, { ...input, lane: 'google-signals',
+      at: new Date(Date.parse(at) + minute * 60_000).toISOString(), quota: reading });
+
+    it('raises nothing when it stands alone', async () => {
+      for (const [minute, remaining] of [190_000, 0, 189_800, 0, 189_600].entries()) {
+        expect(await record(minute, quota(remaining))).toEqual({ fired: 0, refreshed: 0, resolved: 0 });
+      }
+    });
+
+    it('raises nothing as the first reading of a property, and warns when the next is 0 too', async () => {
+      expect((await record(0, quota(0))).fired).toBe(0);
+      expect((await record(60, quota(0))).fired).toBe(1);
+    });
+
+    it('warns at once after falling readings, and does not close the warning', async () => {
+      expect((await record(0, quota(300))).fired).toBe(1);
+      expect((await record(1, quota(0))).refreshed).toBe(1);
+    });
+
+    it('is not confirmed by another quota day, and leaves an open warning open', async () => {
+      await record(0, quota(0));
+      await record(1, quota(0));
+      expect(await record(24 * 60, quota(0))).toEqual({ fired: 0, refreshed: 0, resolved: 0 });
+      expect((await record(24 * 60 + 1, quota(190_000))).resolved).toBe(1);
+    });
+
+    it('is not replaced as the last reading by an older one that arrives late', async () => {
+      await record(5, quota(0));
+      expect((await record(1, quota(190_000))).fired).toBe(0);
+      expect((await record(6, quota(0))).fired).toBe(1);
+    });
+
+    it('does not lose the run when the last reading cannot be kept, and still warns when low', async () => {
+      const failingOnce = () => {
+        let failed = false;
+        const STORE = new Proxy(env.STORE, { get: (store, key) => {
+          if (key === 'write' && !failed) { failed = true; return async () => { throw new Error('fixture store failure'); }; }
+          const value: unknown = Reflect.get(store, key, store);
+          return typeof value === 'function' ? value.bind(store) : value;
+        } });
+        return { ...env, STORE };
+      };
+      expect((await recordGa4Quota(failingOnce(), { ...input, lane: 'signal-dumps', quota: quota(0) })).fired).toBe(0);
+      expect((await recordGa4Quota(failingOnce(), { ...input, lane: 'signal-dumps', quota: quota(300) })).fired).toBe(1);
+    });
+
+    it('is explained by a request that cost all that was left', () => {
+      const spent = { tokensPerDay: bucket(0, 60_000), tokensPerHour: null };
+      const reading = { quota: spent, at: Date.parse(at) };
+      const before = (remaining: number) => ({ quota: { tokensPerDay: bucket(remaining), tokensPerHour: null }, at: reading.at - 60_000 });
+      expect(confirmGa4Quota(reading, before(50_000))).toEqual(spent);
+      expect(confirmGa4Quota(reading, before(70_000))?.tokensPerDay?.unconfirmed).toBe(true);
+    });
   });
 });

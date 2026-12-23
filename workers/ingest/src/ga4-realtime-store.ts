@@ -1,6 +1,7 @@
 import { GA4_PULSE_MINUTES, type Ga4PropertyQuota, type Ga4RealtimeAsset, type Ga4RealtimeDay, type Ga4RealtimeQuota } from '@noticeos/contract';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { alignComparisonMinutes, backfillComparison } from './ga4-comparison.js';
+import { knownRemaining, sameGa4QuotaDay } from './ga4-quota.js';
 import { dateInTimeZone, shiftCalendarDate, zonedHourStartMs } from './time-zone.js';
 
 type Reading = Extract<Ga4RealtimeAsset, { status: 'success' }>;
@@ -13,7 +14,6 @@ type StoredReading = {
 }
 const COLUMNS = 'observed_at, active_users_five_minutes, active_users_thirty_minutes, minutes::text, quota::text';
 const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
 
 /** Retain the original clock, including on a shared-cache hit. */
 export async function saveGa4Reading(store: WorkspaceStore, property: string, reading: Reading): Promise<void> {
@@ -31,12 +31,12 @@ export function nextRealtimeMinute(ms: number): number {
 
 /** How long after a read observed at `observed` the property's realtime
  * quota lets the next one wait: a minute while it is plentiful, up to an hour
- * when it is nearly spent. Daily buckets reset at midnight PST; hourly buckets
+ * when it is nearly spent. An unconfirmed 0 slows nothing: the next read is
+ * what confirms it. Daily buckets reset at midnight PST; hourly buckets
  * refill within an hour. */
 export function realtimeQuotaDelay(quota: Ga4PropertyQuota | null | undefined, observed: number, nowMs: number): number {
-  const dayChanged = Math.floor((nowMs - 8 * 3_600_000) / DAY_MS) !== Math.floor((observed - 8 * 3_600_000) / DAY_MS);
-  const daily = dayChanged ? null : quota?.tokensPerDay?.remaining;
-  const hourly = nowMs - observed >= 3_600_000 ? null : quota?.tokensPerHour?.remaining;
+  const daily = sameGa4QuotaDay(nowMs, observed) ? knownRemaining(quota?.tokensPerDay) : null;
+  const hourly = nowMs - observed >= 3_600_000 ? null : knownRemaining(quota?.tokensPerHour);
   return daily != null && daily <= 1_000 || hourly != null && hourly <= 400 ? 3_600_000
     : daily != null && daily <= 10_000 || hourly != null && hourly <= 2_000 ? 15 * MINUTE_MS
       : daily != null && daily <= 40_000 || hourly != null && hourly <= 8_000 ? 5 * MINUTE_MS : MINUTE_MS;
