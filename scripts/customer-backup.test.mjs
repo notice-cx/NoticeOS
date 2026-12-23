@@ -13,7 +13,6 @@ import { serviceBackupRequest } from './container-backup-worker.mjs';
 import { createCustomerBackup } from './customer-backup.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startCustomerRuntime } from './local-customer.mjs';
-import { runCustomerCollectCommand } from '../deploy/compose/customer-entry.mjs';
 import { localD1BackupOutbound } from './local-customer-egress.mjs';
 import { buildHostedApp } from './hosted-demo-build.mjs';
 import { startPlan } from './start.mjs';
@@ -212,7 +211,7 @@ test('the native customer gateway backs up only selected D1 and streams the veri
       workspaces: bindings, grantConnectionString: db.grantConnectionString, startSchedules: fields => startLocalCustomerSchedules({
         ...fields, now: () => Date.parse('2026-11-17T10:30:00Z'),
       }), operating: { signal: new AbortController().signal },
-      deployment: { artifactRoot, backup, operatorToken, backupD1Transport: async (url, init) => {
+      deployment: { artifactRoot, backup, backupD1Transport: async (url, init) => {
         if (url === api && init.method === 'POST' && init.headers.authorization === `Bearer ${cloudflareKey}`) {
           seen.push('export');
           return Response.json({ success: true, result: { type: 'export', status: 'complete', result: { signed_url: download } } });
@@ -240,28 +239,6 @@ test('the native customer gateway backs up only selected D1 and streams the veri
     const target = path.join(root, 'exported');
     const publicBackup = await fetch(`${publicOrigin}/_noticeos/backup`, { method: 'POST', headers: { authorization: `Bearer ${operatorToken}` } });
     assert.equal(publicBackup.status, 403);
-    // Past days are collected only by the operator's command inside the container.
-    const days = { asset, families: ['visitor-devices'], start: '2026-10-01', end: '2026-10-02' };
-    const collect = async (origin, body = days, headers = {}) => {
-      const response = await throughGateway(`${origin}/_noticeos/collect`, { method: 'POST', body: JSON.stringify(body),
-        headers: { authorization: `Bearer ${operatorToken}`, 'content-type': 'application/json', 'content-length': JSON.stringify(body).length, ...headers } });
-      return [response.status, response.headers.get('content-type') === 'application/json' ? (await response.json()).error : null];
-    };
-    const inside = 'http://127.0.0.1:5173';
-    const published = await fetch(`${publicOrigin}/_noticeos/collect`, { method: 'POST', body: JSON.stringify(days),
-      headers: { authorization: `Bearer ${operatorToken}`, 'content-type': 'application/json' } });
-    assert.equal(published.status, 403);
-    assert.deepEqual(await collect('http://noticeos:5173'), [403, null]);
-    assert.deepEqual(await collect(inside, days, { authorization: 'Bearer wrong' }), [403, null]);
-    assert.deepEqual(await collect(inside, days, { origin: publicOrigin }), [403, null]);
-    for (const wrong of [{ families: ['pages-screens'] }, { families: ['visitor-devices', 'visitor-landings'] }, { start: '2026-10-03' },
-      { end: '2026-11-17' }, { start: '2026-09-01' }, { asset: undefined }, { report: 'visitor-devices' }]) {
-      assert.deepEqual(await collect(inside, { ...days, ...wrong }), [422, 'validation'], JSON.stringify(wrong));
-    }
-    assert.deepEqual(await collect(inside), [409, 'site_not_collected']);
-    const send = (url, { headers, ...init }, done) => httpRequest(publicOrigin + new URL(url).pathname, { ...init, headers, agent: false }, done);
-    await assert.rejects(runCustomerCollectCommand(['--asset', asset, '--families', 'visitor-devices', '--start', '2026-10-01', '--end', '2026-10-02'],
-      { operatorToken, send }), /may be archived, or not connected/u);
     const run = throughGateway('http://127.0.0.1:5173/_noticeos/backup', { method: 'POST', signal: AbortSignal.timeout(15_000),
       headers: { authorization: `Bearer ${operatorToken}` } });
     const errors = [];

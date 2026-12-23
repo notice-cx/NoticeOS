@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
-import { startAttachedCustomer } from './local-customer-attach.mjs';
+import { runCustomerCollectCommand, verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
+import { startAttachedCustomer, startPreparedCustomer } from './local-customer-attach.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
+import { openCustomerOperating } from './local-customer-operating.mjs';
 import { readCustomerGoogleArchiveScope } from './customer-schedule-tick.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startPlan } from './start.mjs';
@@ -82,7 +84,7 @@ test('the native customer schedule continues scoped counters and free archive fa
   const build = customerBuild(root);
   const source = startPlan({ dir: path.join(root, 'source'), port: await availableCustomerPort() });
   const attached = startPlan({ dir: path.join(root, 'runtime'), port: source.port });
-  let db, app, archiveBucket, scheduleOptions, clock = now, counterFailure = false, clarityFailure = false, failDay;
+  let db, app, archiveBucket, clock = now, counterFailure = false, clarityFailure = false, failDay;
   let rejectGscToken = false, gscAuthRejected = false;
   const requests = [];
   let unexpected = 0;
@@ -233,7 +235,6 @@ test('the native customer schedule continues scoped counters and free archive fa
       app = await startAttachedCustomer(attached, file, { build, collectorTransport: transport,
         async startSchedules(options) {
           archiveBucket = options.bucket;
-          scheduleOptions = options;
           if (manualClock) {
             t.mock.timers.enable({ apis: ['setInterval'] });
           } else {
@@ -321,34 +322,63 @@ test('the native customer schedule continues scoped counters and free archive fa
     assert.ok(recent.some(row => row.integration === 'clarity' && row.asset_id === laterAsset && row.status === 'unchanged'
       && collected.some(old => old.object_key === row.object_key)));
     assert.deepEqual(readings(), savedCounters);
-    // Past days asked for by hand, for the one workspace such a command serves.
-    const collector = await startLocalCustomerSchedules({ ...scheduleOptions, workspaces: [{ workspaceId: east.workspaceId, serviceId: east.serviceId }], now: () => clock });
-    try {
-      await collector.whenIdle();
-      const days = { asset, families: ['visitor-devices'], start: '2026-10-01', end: '2026-10-03' };
-      const answer = { asset, report: 'visitor-devices', start: days.start, end: days.end, missing: [], stopped: null, code: null };
-      const before = requests.length;
-      failDay = '2026-10-02';
-      const { attempted, succeeded, failed, ...first } = await collector.pastDays(days);
-      assert.deepEqual(first, { ...answer, alreadySaved: 0, collected: 2, missing: ['2026-10-02'], code: 'ga4_dump_http_503' });
-      assert.deepEqual([attempted, succeeded, failed], [3, 2, 1]);
-      failDay = undefined;
-      clock += 1000;
-      assert.deepEqual(await collector.pastDays(days), { ...answer, alreadySaved: 2, collected: 1, attempted: 1, succeeded: 1, failed: 0 });
-      assert.equal(requests.slice(before).filter(call => call === 'ga4').length, 4);
-      assert.deepEqual(db.cluster.sql(`SELECT report_date::text AS day,status FROM noticeos.archive_runs WHERE report='visitor-devices'
-        AND report_date<'2026-11-01' ORDER BY run_seq`).map(row => [row.day, row.status]),
-      [['2026-10-01', 'success'], ['2026-10-02', 'error'], ['2026-10-03', 'success'], ['2026-10-02', 'success']]);
-      assert.equal(db.cluster.sql(`SELECT count(*) AS n FROM noticeos.hosted_job_occurrences WHERE lane='signal-dumps' AND occurrence LIKE 'manual/%'`)[0].n, '2');
-      const spent = requests.length;
-      for (const other of [laterAsset, retiredAsset, 'unknown.example']) {
-        assert.equal((await collector.pastDays({ ...days, asset: other })).error, 'site_not_collected', other);
-      }
-      for (const wrong of [{ families: ['pages-screens'] }, { end: '2026-11-17' }, { start: '2026-10-04' }, { start: '2026-08-01' }]) {
-        assert.equal((await collector.pastDays({ ...days, ...wrong })).error, 'validation', JSON.stringify(wrong));
-      }
-      assert.equal(requests.length, spent);
-    } finally { await collector.close(); }
+    // Past days, asked for by the operator's command inside the container of an app that serves one workspace.
+    t.mock.timers.reset();
+    await app.close(); app = undefined;
+    const settings = JSON.parse(readFileSync(file, 'utf8')), operatorToken = key();
+    const owned = ({ workspaceId }) => workspaceId === east.workspaceId;
+    writeFileSync(file, JSON.stringify({ ...settings, workspaces: settings.workspaces.filter(owned), sitePulls: [] }), { mode: 0o600 });
+    const artifactRoot = path.join(root, 'artifact');
+    await build(root, artifactRoot);
+    app = await startPreparedCustomer(attached, await openCustomerOperating(attached, file), { collectorTransport: transport,
+      deployment: { artifactRoot, bridgePeer: '127.0.0.1', listenPort: attached.port, operatorToken },
+      startSchedules: options => startLocalCustomerSchedules({ ...options, now: () => clock }) });
+    await app.whenIdle();
+    const inside = '127.0.0.1:5173', url = `http://127.0.0.1:${attached.port}/_noticeos/collect`;
+    const send = (target, options, done) => { assert.equal(target, `http://${inside}/_noticeos/collect`); return httpRequest(url, { ...options, agent: false }, done); };
+    const command = async (families = 'visitor-devices', start = '2026-10-01', end = '2026-10-03', site = asset) => {
+      const lines = [];
+      const missing = await runCustomerCollectCommand(['--asset', site, '--families', families, '--start', start, '--end', end],
+        { operatorToken, send, now: () => clock, out: line => lines.push(line) });
+      return [missing, lines.join('\n')];
+    };
+    const before = requests.length;
+    failDay = '2026-10-02';
+    const [missing, said] = await command();
+    assert.equal(missing, 1);
+    assert.match(said, /2 collected, 0 already saved, 1 missing\.\n {2}Missing: 2026-10-02\n.*ga4_dump_http_503/u);
+    failDay = undefined;
+    clock += 1000;
+    const [left, again] = await command();
+    assert.equal(left, 0);
+    assert.match(again, /1 collected, 2 already saved, 0 missing/u);
+    assert.equal(requests.slice(before).filter(call => call === 'ga4').length, 4);
+    assert.deepEqual(db.cluster.sql(`SELECT report_date::text AS day,status FROM noticeos.archive_runs WHERE report='visitor-devices'
+      AND report_date<'2026-11-01' ORDER BY run_seq`).map(row => [row.day, row.status]),
+    [['2026-10-01', 'success'], ['2026-10-02', 'error'], ['2026-10-03', 'success'], ['2026-10-02', 'success']]);
+    assert.equal(db.cluster.sql(`SELECT count(*) AS n FROM noticeos.hosted_job_occurrences WHERE lane='signal-dumps' AND occurrence LIKE 'manual/%'`)[0].n, '2');
+
+    const spent = requests.length;
+    for (const other of [laterAsset, retiredAsset, 'unknown.example']) {
+      await assert.rejects(command('visitor-landings', '2026-10-01', '2026-10-03', other), /may be archived, or not connected/u, other);
+    }
+    // The app checks each request itself, whatever the command refused first.
+    const days = { asset, families: ['visitor-landings'], start: '2026-10-01', end: '2026-10-03' };
+    const post = (body, headers = {}) => new Promise((resolve, reject) => {
+      const text = JSON.stringify(body);
+      const call = httpRequest(url, { method: 'POST', agent: false, headers: { host: inside, authorization: `Bearer ${operatorToken}`,
+        'content-type': 'application/json', 'content-length': Buffer.byteLength(text), ...headers } }, response => { response.resume(); resolve(response.statusCode); });
+      call.once('error', reject);
+      call.end(text);
+    });
+    for (const outside of [{ host: new URL(app.publicOrigin).host }, { host: 'noticeos:5173' }, { origin: app.publicOrigin }, { authorization: 'Bearer wrong' }]) {
+      assert.equal(await post(days, outside), 403, JSON.stringify(outside));
+    }
+    for (const wrong of [{ families: ['pages-screens'] }, { families: ['visitor-devices', 'visitor-landings'] }, { end: '2026-11-17' },
+      { start: '2026-10-04' }, { start: '2026-08-01' }, { asset: undefined }, { report: 'visitor-landings' }]) {
+      assert.equal(await post({ ...days, ...wrong }), 422, JSON.stringify(wrong));
+    }
+    assert.equal(requests.length, spent);
     assert.equal(unexpected, 0);
     t.diagnostic(`Initial collection made ${count} synthetic requests and published ${collected.filter(row => row.status === 'success').length} archives. Completed-occurrence restart made zero requests.`);
   } finally {
