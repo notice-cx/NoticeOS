@@ -65,7 +65,7 @@
 
 | `pnpm …` | What it does | Runs |
 |---|---|---|
-| `signals:collect` | Collect one asset's DataForSEO families now, instead of waiting for Monday — or its PostHog families, `--families 'posthog-*'`, with an optional fixed `--start/--end` window. | `scripts/signal-collect.mjs` |
+| `signals:collect` | Collect one asset's DataForSEO families now, instead of waiting for Monday — or its PostHog families, `--families 'posthog-*'`, with an optional fixed `--start/--end` window — or past days of the two GA4 visitor reports. | `scripts/signal-collect.mjs` |
 | `signals:download` | Download the latest immutable raw-signal object for each selected report day. | `scripts/signal-dumps-download.mjs` |
 | `signals:history` | The provider history as analytical files. | `scripts/signal-history.mjs` |
 | `signals:scratch` | Estimate the temporary files left by interrupted report jobs for one asset. | `scripts/panel-scratch.mjs` |
@@ -1430,6 +1430,7 @@ pnpm signals:collect -- --asset example.com --families serp-panel
 pnpm signals:collect -- --asset example.com                               # every family it is due
 pnpm signals:collect -- --asset example.com --families 'posthog-*'        # PostHog, through the daily collector
 pnpm signals:collect -- --asset example.com --families posthog --start 2026-09-08 --end 2026-09-22
+pnpm signals:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28   # past days of the GA4 visitor reports
 ```
 
 It spends money and says how much; a run with any failed family exits
@@ -1439,13 +1440,18 @@ runs, scoped to one asset, so there is no second collector to drift. A
 asset the lane does not collect, or a family it is not due, comes back as
 a `422`, never as a $0.00 success; re-firing the same day stores identical
 content as `unchanged`. `--start`/`--end` pin one window of at most 28 days
-for PostHog families; one run is one provider.
+for PostHog families; one run is one provider. For the two GA4 visitor reports
+they name the past days to collect, at most 31. The command prints how many days
+it collected, how many were already saved and which are missing, and exits
+non-zero while any is missing. Running it again collects only the missing days.
 
 On a Compose installation the ingest's door is inside the app container, so
 from the host the same request is `pnpm os:collect -- <the same arguments>`
 (`<folder>/noticeos collect …` without a checkout). It runs this command in
 the app container with the runner's environment, after checking the
-arguments by this command's own rules; `--door` is not taken there.
+arguments by this command's own rules; `--door` is not taken there. In customer
+mode the app accepts only the two GA4 visitor reports, and only from this
+command inside its own container.
 
 ## The standing panel refresh (`signals:refresh`)
 

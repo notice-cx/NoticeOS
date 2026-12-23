@@ -175,14 +175,15 @@ export interface Ga4QuotaRecord {
  * one lives beside the property's Core cooldown in `integration_leases`. An
  * activity comparison retried from its cache brings the same answer again, which
  * keeps the decision already made on it. An answer older than the kept one does
- * not replace it. Never throws: the report that brought the quota is worth more
+ * not replace it. `before` is the answer to the run's own page before this one,
+ * which nothing stored, and is compared instead. Never throws: the report that brought the quota is worth more
  * than its history, so without one a 0 stays unconfirmed.
  */
 export async function confirmCoreQuota(
   env: Pick<IngestEnv, 'STORE'>,
-  input: Pick<Ga4QuotaRecord, 'asset' | 'lane' | 'propertyRef' | 'quota' | 'at' | 'observedAt'>,
+  input: Pick<Ga4QuotaRecord, 'asset' | 'lane' | 'propertyRef' | 'quota' | 'at' | 'observedAt'> & { before?: Ga4QuotaReading },
 ): Promise<Ga4PropertyQuota | null> {
-  const { asset, lane, propertyRef, quota } = input;
+  const { asset, lane, propertyRef, quota, before } = input;
   const observedAt = input.observedAt ?? input.at;
   const at = Date.parse(observedAt);
   if (quota === null) return null;
@@ -193,8 +194,8 @@ export async function confirmCoreQuota(
     const previous: Ga4QuotaReading | null = row?.reading
       ? { quota: JSON.parse(row.reading) as Ga4PropertyQuota, at: Date.parse(javascriptInstant(row.observed_at)) } : null;
     if (previous && previous.at === at && lane === 'ga4-comparison' && row!.lane === lane) return previous.quota;
-    if (previous && previous.at > at) return confirmGa4Quota({ quota, at }, null);
-    const confirmed = confirmGa4Quota({ quota, at }, previous);
+    if (previous && previous.at > at) return confirmGa4Quota({ quota, at }, before);
+    const confirmed = confirmGa4Quota({ quota, at }, before ?? previous);
     await tx.execute(
       `INSERT INTO noticeos.integration_leases (workspace_id, lease_key, owner, expires_at, last_error)
         VALUES ($1::uuid, $2, $3, $4::timestamptz, $5)
@@ -204,7 +205,7 @@ export async function confirmCoreQuota(
   });
   return compared.catch(() => {
     console.warn(JSON.stringify({ event: 'ga4_quota_history_failed', lane, asset, propertyRef }));
-    return confirmGa4Quota({ quota, at }, null);
+    return confirmGa4Quota({ quota, at }, before);
   });
 }
 

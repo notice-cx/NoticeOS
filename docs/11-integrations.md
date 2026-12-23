@@ -675,6 +675,9 @@ from the panel files is [doc 20](20-signal-panels.md).
   The rolling 28-day aggregate runs once per day. Pagination adds requests
   when the response spans multiple pages. Custom-dimension reports depend
   on the property’s registrations.
+  The two visitor reports store at most 151 and 251 rows a day. An operator
+  can also collect their past days, at one request per report and day
+  ([doc 20](20-signal-panels.md#the-ga4-visitor-reports-telling-bots-from-people)).
 - **Bing Webmaster:** one shared site-list request, then four requests per
   verified asset a day, six on the asset's own seventh day, because the
   top-query and top-page reports are weekly snapshots.

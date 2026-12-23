@@ -11,6 +11,8 @@ import { ContainerRefusal } from './development.mjs';
 import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH } from '../../scripts/customer-backup.mjs';
 import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
+import { CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
+import { collectPastDays, parseArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 
 const marker = '/state/installation/customer-runtime.enabled';
 const selected = '/tmp/noticeos-running-profile';
@@ -222,7 +224,7 @@ async function prepareCustomer() {
       staging: '/state/.local/compose-customer/backup-staging' }),
     client: CUSTOMER_BACKUP_CLIENT, operatorToken: bootstrap.OPERATOR_TOKEN,
   } : undefined;
-  return { plan, operating, bridgePeer, archiveBucket, backup };
+  return { plan, operating, bridgePeer, archiveBucket, backup, operatorToken: bootstrap.OPERATOR_TOKEN };
 }
 
 async function runCustomer(stop) {
@@ -233,7 +235,7 @@ async function runCustomer(stop) {
   if (selectedCustomerProfile() !== 'customer') throw new ContainerRefusal('The customer profile was not selected.');
   const selection = lstatSync(marker);
   const activation = `${selection.ino}/${selection.mtimeMs}`;
-  const { plan, operating, bridgePeer, archiveBucket, backup } = await prepareCustomer();
+  const { plan, operating, bridgePeer, archiveBucket, backup, operatorToken } = await prepareCustomer();
   const state = '/state/.local/compose-customer';
   privateDirectory(state, !existsSync(state));
   const workerState = composeArchiveState('/state', { lstatSync }, folder => { if (!existsSync(folder)) mkdirSync(folder, { mode: 0o700 }); });
@@ -246,7 +248,7 @@ async function runCustomer(stop) {
       if (backupProblem) process.stderr.write(`NoticeOS backup unavailable. ${backupProblem} Checking again until it works.\n`);
     } catch (error) { await db.close(); throw error; }
     const app = await startPreparedCustomer(plan, db, { deployment: {
-      artifactRoot, archiveBucket, workerState, listenPort: 5173, bridgePeer, backup,
+      artifactRoot, archiveBucket, workerState, listenPort: 5173, bridgePeer, backup, operatorToken,
     } });
     if (backupProblem) void backup.recover(db.signal);
     return app;
@@ -262,15 +264,18 @@ async function runCustomer(stop) {
   } finally { await app.close(); }
 }
 
-export async function runCustomerBackupCommand({ operatorToken, send = request } = {}) {
+/** One operator request to the running app, which answers these paths only from
+ * inside its own container. Resolves with the JSON answer and its status. */
+async function askRunningApp(pathname, { operatorToken, send = request, body = '', timeoutMs, statuses }) {
   const token = operatorToken ?? JSON.parse(privateText({ lstatSync, readFileSync }, '/state/workers/ingest/.dev.secrets.json', 16384)).OPERATOR_TOKEN;
-  if (typeof token !== 'string' || !token.trim() || /[\r\n]/u.test(token)) throw new ContainerRefusal('The prepared backup access token is missing.');
-  const signal = AbortSignal.timeout(CUSTOMER_BACKUP_EFFECT_MS + 5000);
+  if (typeof token !== 'string' || !token.trim() || /[\r\n]/u.test(token)) throw new ContainerRefusal('The prepared operator access token is missing.');
+  const signal = AbortSignal.timeout(timeoutMs);
   return new Promise((resolve, reject) => {
-    const call = send(`http://127.0.0.1:5173${CUSTOMER_BACKUP_PATH}`, { method: 'POST', signal,
-      headers: { host: '127.0.0.1:5173', authorization: `Bearer ${token.trim()}`, 'content-length': '0' } }, async response => {
+    const call = send(`http://127.0.0.1:5173${pathname}`, { method: 'POST', signal,
+      headers: { host: '127.0.0.1:5173', authorization: `Bearer ${token.trim()}`, 'content-length': String(Buffer.byteLength(body)),
+        ...(body ? { 'content-type': 'application/json' } : {}) } }, async response => {
       try {
-        if (![200, 503].includes(response.statusCode) || response.headers['content-type'] !== 'application/json') throw new Error();
+        if (!statuses.includes(response.statusCode) || response.headers['content-type'] !== 'application/json') throw new Error();
         const chunks = [];
         let bytes = 0;
         for await (const chunk of response) {
@@ -278,14 +283,38 @@ export async function runCustomerBackupCommand({ operatorToken, send = request }
           if (bytes > 65536) throw new Error();
           chunks.push(chunk);
         }
-        const result = JSON.parse(Buffer.concat(chunks));
-        if (result?.ok === (response.statusCode === 200)) resolve(result);
-        else reject(new Error());
+        resolve({ status: response.statusCode, result: JSON.parse(Buffer.concat(chunks)) });
       } catch (error) { response.destroy(); reject(error); }
     });
     call.once('error', reject);
-    call.end();
+    call.end(body);
   });
+}
+
+export async function runCustomerBackupCommand({ operatorToken, send } = {}) {
+  const { status, result } = await askRunningApp(CUSTOMER_BACKUP_PATH, { operatorToken, send, timeoutMs: CUSTOMER_BACKUP_EFFECT_MS + 5000, statuses: [200, 503] });
+  if (result?.ok !== (status === 200)) throw new Error();
+  return result;
+}
+
+// Longer than one report may run, and short enough that two fit in the time
+// `noticeos collect` waits for them.
+const COLLECT_ANSWER_MS = 14 * 60_000;
+
+/** Past days of the visitor reports, one report after the other. Resolves with
+ * how many days are still missing. */
+export function runCustomerCollectCommand(args, { operatorToken, send, now, out } = {}) {
+  return collectPastDays(parseArgs(pastDaysJobArgs(args, { now }), { now }), { out, async ask(body) {
+    let answer;
+    try {
+      answer = await askRunningApp(CUSTOMER_COLLECT_PATH, { operatorToken, send, body: JSON.stringify(body), timeoutMs: COLLECT_ANSWER_MS, statuses: [200, 409, 422] });
+    } catch (error) {
+      if (error instanceof ContainerRefusal) throw error;
+      throw new ContainerRefusal(`The app did not answer for ${body.families[0]}. Days already saved are kept: check that the app is running, then run the same command again.`);
+    }
+    if (answer.status !== 200) throw new ContainerRefusal(answer.result.detail);
+    return answer.result;
+  } });
 }
 
 function reportRefusal(error) {
@@ -347,5 +376,8 @@ if (!isMainThread && workerData?.composeCustomer === true) {
       }
       process.exitCode = result.ok ? 0 : 1;
     } catch { process.stderr.write('Customer backup unavailable. Check the configured worker and the running customer app.\n'); process.exitCode = 1; }
+  } else if (process.argv[2] === '--collect') {
+    try { process.exitCode = await runCustomerCollectCommand(process.argv.slice(3)) > 0 ? 1 : 0; }
+    catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; }
   } else process.exitCode = await launchWorker();
 }

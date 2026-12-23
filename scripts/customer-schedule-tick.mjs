@@ -5,6 +5,7 @@ import { openWorkspaceServiceGrant, readScheduleServices } from '../packages/pos
 import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerJobStep, customerJobSubject, customerSchedules } from './customer-collection.mjs';
 import { isCustomerDataForSeoJob } from './customer-collection-policy.mjs';
 import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
+import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
 import { createHostedJobRunner } from './hosted-job-runner.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mjs';
@@ -47,6 +48,9 @@ export const isCustomerTaskFiler = job => job === 'panel-review' || job === 'wat
 const runsOnRequest = job => job !== 'backup' && scheduledAnalysisId(job) === null;
 // How long a person's request waits to learn that its run has begun.
 const START_WAIT_MS = 10_000;
+// How long a request for past days waits behind other work before it is dropped.
+// `noticeos collect` waits 14 minutes for its answer, and the run may take ten.
+const PAST_DAYS_WAIT_MS = 3 * MINUTE;
 
 /** The journal's name for one run of one target: the minute it was due, or the
  * moment a person asked for it. */
@@ -207,8 +211,10 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
       const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
         if (state === 'busy') again(entry, key, call);
+        call.answer?.(state);
       }, error => {
         warn();
+        call.answer?.(undefined);
         if (scheduledAnalysisId(call.job) === null) {
           if (error?.retry === true) again(entry, key, call);
           return;
@@ -260,7 +266,10 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
           // and a waiting occurrence more than a day old is dropped, as the catch-up skips it.
           if (analysisPending && scheduledAnalysisId(call.job) !== null && !lost) continue;
           if (!selected.some(item => selects(item, call))
-            || lost && Date.parse(call.scheduledAt) < at - 24 * HOUR) entry.queued.delete(key);
+            || lost && Date.parse(call.scheduledAt) < at - 24 * HOUR) {
+            entry.queued.delete(key);
+            call.answer?.({ error: 'site_not_collected' });
+          }
         }
         entry.jobs = selected.map(item => {
           if (!item.schedule.enabled || item.manualOnly) return { ...item, due: Infinity };
@@ -345,15 +354,53 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       clearTimeout(timer);
       return begun === 'waiting' ? { job, outcome: 'waiting' } : begun ? { job, outcome: 'running', runId } : { error: 'runner_unavailable' };
     },
+    /** Collects past days of one visitor report for one site, on the archive
+     * job's own targets and within the limits its schedule runs under. The
+     * caller has already checked the window. Answers with the run's result, or
+     * `{ error }` when nothing ran or the run ended without one. A request that
+     * could not begin in time is dropped, so it never runs after its answer. */
+    async pastDays(workspaceId, { asset, report, start, end }, waitMs = PAST_DAYS_WAIT_MS) {
+      const entry = entries.find(item => item.binding.workspaceId === workspaceId);
+      if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
+      const job = 'signal-dumps', subject = customerJobSubject(asset, { provider: 'ga4', report });
+      const item = entry.jobs.find(item => item.job === job
+        && item.archives?.some(target => customerJobSubject(target.asset, target.archive) === subject));
+      if (!item) return { error: 'site_not_collected' };
+      if (!item.schedule.enabled) return { error: 'job_paused' };
+      if ([...entry.load.calls, ...entry.queued.values()].some(call => call.job === job && customerJobSubject(call.asset, call.archive) === subject)) {
+        return { error: 'job_busy' };
+      }
+      const { promise, resolve } = Promise.withResolvers(), key = JSON.stringify(['manual', job, subject]);
+      entry.queued.set(key, { binding: entry.binding, job, asset,
+        archive: { provider: 'ga4', report, start, end }, scheduledAt: new Date(now()).toISOString(), manual: true, answer: resolve });
+      launch();
+      const timer = setTimeout(() => { if (entry.queued.delete(key)) resolve({ error: 'workspace_busy' }); }, waitMs);
+      const result = await promise;
+      clearTimeout(timer);
+      return result && typeof result === 'object' ? result : { error: 'not_finished' };
+    },
     tick() {
       if (stopped) return Promise.resolve();
       if (!pending) pending = dispatch().finally(() => { pending = undefined; });
       return pending;
     },
     whenIdle,
-    async close() { stopped = true; await whenIdle(); },
+    async close() {
+      stopped = true;
+      for (const { queued } of entries) for (const call of queued.values()) call.answer?.({ error: 'runner_unavailable' });
+      await whenIdle();
+    },
   };
 }
+
+const PAST_DAYS_REFUSALS = Object.freeze({
+  runner_unavailable: 'The collector is not ready. Try again in a minute.',
+  site_not_collected: 'Notice collects no Google Analytics visitor reports for this site. It may be archived, or not connected.',
+  job_paused: 'The daily archive job is paused, so past days are not collected either.',
+  job_busy: 'This report is being collected for this site already. Wait for it to finish.',
+  workspace_busy: 'Another job is still running, so nothing was collected. Run the same command again in a few minutes.',
+  not_finished: 'The run ended before it could name the missing days. Days already saved are kept: run the same command again.',
+});
 
 /** What the Tower hands a briefing run: evidence to brief on, or why there is none. */
 function isBriefing(value) {
@@ -526,11 +573,23 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         if (receipt.state === 'uncertain' && backupResult?.unconfirmed) return { ok: false, stage: backupResult.stage, cause: backupResult.cause };
         return { ok: false, stage: 'preparation', cause: 'stage_failed' };
       }
+      // Days still missing are part of a dated run's answer, not a reason to lose it.
+      // A run the journal could not confirm has no answer, whatever the Worker said.
+      if (archive?.start && ['succeeded', 'exhausted'].includes(receipt.state) && Array.isArray(answer?.missing)) return answer;
+      if (archive?.start && answer?.outcome === 'skipped') return { error: 'site_not_collected' };
       if (receipt.state === 'busy') return 'busy';
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state));
     } finally { active.delete(runner); await runner.close(); }
   }
   return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
+    pastDays: workspaces.length === 1 ? async input => {
+      const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
+      const refusal = typeof asset !== 'string' || !isGa4VisitorReport(report) || others.length || Object.keys(rest).length
+        ? `Name one site and one of ${GA4_VISITOR_REPORTS.join(', ')}.` : pastDaysRefusal(start, end, now());
+      if (refusal !== null) return { error: 'validation', detail: refusal };
+      const answer = await clock.pastDays(workspaces[0].workspaceId, { asset, report, start, end });
+      return answer.missing ? answer : { error: answer.error ?? 'site_not_collected', detail: PAST_DAYS_REFUSALS[answer.error] ?? PAST_DAYS_REFUSALS.site_not_collected };
+    } : undefined,
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };

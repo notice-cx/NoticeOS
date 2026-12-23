@@ -610,3 +610,63 @@ test('a person’s run that fails before it begins says so and is not tried agai
   assert.equal(attempts, 1);
   await clock.close();
 });
+
+test('a request for past days that cannot begin in time is dropped, and never runs after its answer', async () => {
+  const archives = ['visitor-devices', 'visitor-landings'].map(report => ({ asset: 'one', archive: { provider: 'ga4', report } }));
+  const window = { asset: 'one', start: '2026-11-18', end: '2026-12-16' };
+  const runs = [], held = Promise.withResolvers();
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => Date.parse('2026-12-22T15:00:00Z'),
+    read: async () => [{ job: 'signal-dumps', schedule: { enabled: true, cron: '0 12 * * *' }, assets: ['one'], archives }],
+    run(call) { runs.push(call.archive.report); return held.promise; },
+  });
+  await clock.tick();
+  const first = clock.pastDays('east', { ...window, report: 'visitor-devices' });
+  assert.deepEqual(await clock.pastDays('east', { ...window, report: 'visitor-landings' }, 1), { error: 'workspace_busy' });
+  held.resolve({ missing: [] });
+  assert.deepEqual(await first, { missing: [] });
+  await clock.whenIdle();
+  assert.deepEqual(runs, ['visitor-devices']);
+  await clock.close();
+});
+
+test('past days run on the archive job’s own targets, one request at a time, and always get an answer', async () => {
+  let now = Date.parse('2026-12-22T15:00:00Z');
+  const archives = [{ asset: 'one', archive: { provider: 'ga4', report: 'visitor-devices' } }, { asset: 'one', archive: { provider: 'ga4', report: 'pages-screens' } }];
+  const window = { report: 'visitor-devices', start: '2026-11-18', end: '2026-12-16' };
+  const runs = [], held = [];
+  let enabled = true;
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now,
+    read: async () => [{ job: 'signal-dumps', schedule: { enabled, cron: '0 12 * * *' }, assets: ['one'], archives }],
+    run(call) { runs.push([call.asset, call.archive, call.manual]); const run = Promise.withResolvers(); held.push(run); return run.promise; },
+    warn() {},
+  });
+  assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'runner_unavailable' });
+  await clock.tick();
+  assert.deepEqual(await clock.pastDays('east', { asset: 'two', ...window }), { error: 'site_not_collected' });
+  assert.deepEqual(await clock.pastDays('elsewhere', { asset: 'one', ...window }), { error: 'runner_unavailable' });
+  assert.deepEqual(runs, []);
+  const first = clock.pastDays('east', { asset: 'one', ...window });
+  assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'job_busy' });
+  await Promise.resolve();
+  held[0].resolve({ missing: ['2026-12-16'] });
+  assert.deepEqual(await first, { missing: ['2026-12-16'] });
+  assert.deepEqual(runs, [['one', { provider: 'ga4', ...window }, true]]);
+  await clock.whenIdle();
+  // Neither a run that fails nor one the journal would not start is asked for again by the clock.
+  for (const end of [run => run.reject(new Error('timed out')), run => run.resolve('busy')]) {
+    const answer = clock.pastDays('east', { asset: 'one', ...window });
+    await Promise.resolve();
+    end(held.at(-1));
+    assert.deepEqual(await answer, { error: 'not_finished' });
+    await clock.whenIdle();
+  }
+  now += 60_000;
+  await clock.tick(); await clock.whenIdle();
+  assert.equal(runs.length, 3);
+  enabled = false;
+  now += 60 * 60_000;
+  await clock.tick();
+  assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'job_paused' });
+  await clock.close();
+  assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'runner_unavailable' });
+});

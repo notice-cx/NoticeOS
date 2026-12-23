@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ContainerRefusal, developmentDependencies } from './development.mjs';
-import { collectJobArgs } from '../../scripts/signal-collect.mjs';
+import { collectJobArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 import { BACKUP_APP_ORIGIN } from '../../scripts/container-backup-profile.mjs';
 import { manualLocalJob } from '../../scripts/scheduled-jobs.mjs';
 import { recordContainerProfile, runningContainerProfile, selectedCustomerProfile } from './customer-entry.mjs';
@@ -70,6 +70,7 @@ export function containerCommand(argv, profile = 'standalone') {
   if (profile === 'customer') {
     if (job === undefined) return ['deploy/compose/customer-entry.mjs'];
     if (job === 'backup' && rest.length === 0) return ['deploy/compose/customer-entry.mjs', '--backup'];
+    if (job === 'collect') { try { return ['deploy/compose/customer-entry.mjs', '--collect', ...pastDaysJobArgs(rest)]; } catch { return null; } }
     if (job !== 'capacity') return null;
   }
   if (job === undefined) return ['scripts/os-up.mjs'];

@@ -414,6 +414,12 @@ describe("the assets and collect routes", () => {
     expect((await press({ assets: "journey.example" })).status).toBe(422);
     await press({ assets: ["journey.example"], families: ["serp-panel"] });
     expect(binding.collectNow).toHaveBeenLastCalledWith({ provider: "bing-webmaster", assets: ["journey.example"], families: ["serp-panel"] });
+    // This call collects the newest days only, so a dated one is refused rather than answered with today's.
+    const calls = binding.collectNow.mock.calls.length;
+    for (const dated of [{ start: "2026-09-01", end: "2026-09-28" }, { end: "2026-09-28" }]) {
+      expect((await press({ assets: ["journey.example"], families: ["visitor-devices"], ...dated })).status).toBe(422);
+    }
+    expect(binding.collectNow).toHaveBeenCalledTimes(calls);
     for (const families of [[], "serp-panel", ["Serp Panel"], [7]]) {
       expect((await press({ assets: ["journey.example"], families })).status).toBe(422);
     }

@@ -21,9 +21,12 @@ import { GOOGLE_SCOPES, googleAccessToken } from './google-auth.js';
 import { resolveGoogleCredential } from './google-oauth.js';
 import {
   GA4_QUOTA_EXHAUSTED_CODE,
+  confirmCoreQuota,
   isQuotaExhausted,
   parseGa4PropertyQuota,
+  quotaPressure,
   recordGa4Quota,
+  type Ga4QuotaReading,
 } from './ga4-quota.js';
 import {
   BING_CREDENTIAL_REF,
@@ -59,6 +62,7 @@ import ga4CustomDimensionsJson from '../../../config/ga4-custom-dimensions.json'
 import valueEventsJson from '../../../config/value-events.json';
 import { arrayField, asRecord, sha256Hex, stringField, wholeUtcDaysBetween } from './shared.js';
 import { withoutArchived } from './asset-registry.js';
+import { isGa4VisitorReport, newestCompletedDay, pastDays, type Ga4VisitorReport, type PastDaysResult } from '@noticeos/contract/signal-families';
 import { assetJourneyDefinitions, GA4_JOURNEY_REQUEST_LIMIT, runGa4Journeys, type JourneyConfig } from './ga4-journeys.js';
 
 const SCHEMA_VERSION = 1;
@@ -72,6 +76,9 @@ const GSC_PAGE_ROWS = 25_000;
 const GSC_REPORT_ROWS = 50_000;
 const GA4_PAGE_ROWS = 25_000;
 const GA4_REPORT_ROWS = 250_000;
+/** A bounded report's page: its rows are wide, and a full page of them would
+ * pass RESPONSE_BYTE_LIMIT. */
+const GA4_BOUNDED_PAGE_ROWS = 5_000;
 /** How the Data API names an event-scoped parameter. Registration in GA4 admin
  * is what turns a sent parameter into one of these. */
 const GA4_CUSTOM_EVENT_PREFIX = 'customEvent:';
@@ -148,6 +155,9 @@ interface Ga4ReportSpec extends DumpReportSpec {
   /** A GA4 `FilterExpression`, sent verbatim and archived with every request so
    * the stored rows carry the population they describe. */
   dimensionFilter?: Record<string, unknown>;
+  /** Keep this many rows, those with the most of the first metric, and add the
+   * rest up into one remainder, so a day stays small and its totals still add up. */
+  topRows?: number;
 }
 
 interface BingReportSpec {
@@ -188,6 +198,13 @@ const GSC_REPORTS: GscReportSpec[] = [
     searchType: 'discover',
     probeWhenAlwaysEmpty: true,
   },
+];
+
+const VISITOR_METRICS: Ga4MetricSpec[] = [
+  { name: 'sessions' },
+  { name: 'engagedSessions' },
+  { name: 'userEngagementDuration' },
+  { name: 'screenPageViews' },
 ];
 
 // Durable GA4 report families rather than the UI's current CSV layout.
@@ -334,6 +351,23 @@ const GA4_REPORTS: Ga4ReportSpec[] = [
       { name: 'totalRevenue' },
     ],
   },
+  // What a page's own script can also read about a visitor, by channel. Every
+  // metric of both visitor reports adds up, which the remainder row needs.
+  {
+    name: 'visitor-devices',
+    dimensions: ['screenResolution', 'browser', 'browserVersion', 'operatingSystem', 'languageCode', 'deviceCategory',
+      'sessionDefaultChannelGroup'],
+    metrics: VISITOR_METRICS,
+    topRows: 150,
+  },
+  // Apart from the device report: each landing page there would split a browser
+  // into many small rows, and the remainder would swallow them.
+  {
+    name: 'visitor-landings',
+    dimensions: ['landingPage', 'screenResolution', 'sessionDefaultChannelGroup', 'sessionSourceMedium'],
+    metrics: VISITOR_METRICS,
+    topRows: 250,
+  },
 ];
 
 /** Microsoft's own refresh interval for the top-query and top-page snapshots. */
@@ -355,6 +389,9 @@ const BING_REPORTS: BingReportSpec[] = [
 export interface DumpPage {
   request: Record<string, unknown>;
   response: unknown;
+  /** On a bounded GA4 report's first page: how many rows were not kept, and each
+   * metric's sum over them, in the response's metric order. */
+  remainder?: { rows: number; metricValues: { value: string }[] };
 }
 
 export interface CollectedDump {
@@ -366,6 +403,8 @@ export interface CollectedDump {
   quota?: Ga4PropertyQuota | null;
   /** When the page that reported `quota` arrived, in epoch milliseconds. */
   quotaAt?: number;
+  /** What the page before that one reported, where there was one. */
+  quotaBefore?: Ga4QuotaReading;
   /** The pages as the content hash sees them, when a page carries a field that
    * changes on every call. Archived bytes are always `pages`. */
   canonicalPages?: DumpPage[];
@@ -421,6 +460,8 @@ export interface SignalDumpOutcome {
   /** True when the OS's own uplink, not the provider, is why this family went
    * uncollected — see {@link unmeasuredDumpOutcome}. */
   egressDown?: true;
+  /** GA4's answer said a token allowance is at its reserve. */
+  allowanceLow?: true;
 }
 
 /** The run's egress question, carried to every catch that might owe it. */
@@ -607,6 +648,117 @@ export async function runGa4JourneyDumps(
     succeeded: result.succeeded, unchanged: result.unchanged, failed: result.failed, skipped: result.skipped,
     ...configSourceLine(options.configSources, ['config/integrations.json', 'config/value-events.json']) }));
   return { ...result, ...collectionMonitoring(monitoring) };
+}
+
+export interface Ga4PastDaysOptions extends Pick<SignalDumpsOptions,
+  'fetchImpl' | 'rawConfig' | 'laneRegister' | 'osTimeZone' | 'egress' | 'accessToken'> {
+  asset: string;
+  report: Ga4VisitorReport;
+  /** The first and last day, both included, already checked by `pastDaysRefusal`. */
+  start: string;
+  end: string;
+  clock?: () => number;
+}
+
+/** No further day or page is asked for after this long. It is shorter than the
+ * customer schedule's limit for one archive, so a request that runs out of
+ * time still answers with the missing days. */
+const PAST_DAYS_LIMIT_MS = 8 * 60_000;
+
+/** Failed days in a row after which the rest are left for the next request. */
+const PAST_DAYS_FAILURES = 3;
+
+/**
+ * One visitor report's past days for one site, asked for by hand. It reads only
+ * the days that hold no archive for the site's current property, oldest first,
+ * through the same allowance gate, archive and record as the daily pass, so
+ * asking again fills what is missing and adds nothing twice. A low allowance, a
+ * dead connection or a refused sign-in stops it. Null when the site has no GA4
+ * property this installation collects.
+ */
+export async function collectGa4PastDays(env: IngestEnv, options: Ga4PastDaysOptions): Promise<PastDaysResult | null> {
+  const { asset, report, start, end, clock = Date.now } = options;
+  const startedAt = clock();
+  const stopAt = startedAt + PAST_DAYS_LIMIT_MS;
+  const requestedAt = new Date(startedAt).toISOString();
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const google = await resolveGoogleCredential(env);
+  const [target] = await withoutArchived(env.STORE, googleTargets(
+    { accounts: options.rawConfig ?? google.accounts, oauth: google.oauth, connected: google.connected },
+    options.rawConfig === undefined ? google.source : 'env', googleCredentialResolver(env),
+    options.laneRegister, options.osTimeZone,
+  ).filter((candidate) => candidate.integration === 'ga4' && candidate.asset === asset
+    && !laneDeclined(asset, 'ga4', options.laneRegister)), (candidate) => candidate.asset);
+  if (!target) return null;
+
+  const days = pastDays(start, end);
+  const saved = await savedArchiveDays(env.STORE, target, report, start, end);
+  const missing = new Set(days.filter((day) => !saved.has(day)));
+  const alreadySaved = days.length - missing.size;
+  const result = (stopped: PastDaysResult['stopped'], code: string | null): PastDaysResult => {
+    const collected = days.length - alreadySaved - missing.size;
+    console.log(JSON.stringify({ event: 'ga4_past_days_complete', asset, report, start, end, alreadySaved, collected,
+      missing: missing.size, stopped, code }));
+    return { asset, report, start, end, alreadySaved, collected, missing: [...missing], stopped, code };
+  };
+  if (missing.size === 0) return result(null, null);
+
+  const egress: EgressLane = {
+    gate: options.egress ?? new EgressGate(env, { lane: 'signal-dumps', fetchImpl, at: requestedAt }),
+    transport: watchTransport(fetchImpl),
+  };
+  // An outage puts the one day it interrupted on the connection alert, so the
+  // daily pass asks for that day too. The command names every missing day, and
+  // only the days answered here are taken off the alert.
+  const answered = new Set<string>();
+  const finish = async (stopped: PastDaysResult['stopped'], code: string | null): Promise<PastDaysResult> => {
+    await egress.gate.finalize({ covers: (site, part) => part !== null && answered.has(archivePartKey(site, part)) });
+    return result(stopped, code);
+  };
+  const monitoring = beginCollection(env.STORE,
+    await tryHealthConnection(env, 'google', google.credential, [google.oauth?.clientId ?? '', google.oauth?.clientSecret ?? '']));
+  let accessToken: string;
+  try {
+    accessToken = await (options.accessToken ?? googleAccessToken)(target.auth, GOOGLE_SCOPES.ga4, startedAt, egress.transport.fetch);
+  } catch (error) {
+    const { code } = normalizeSignalError(error, 'Google authentication failed.');
+    if (await egressExplains(egress.gate, egress.transport, error)) {
+      egress.gate.recordUnmeasured(asset, archivePart(target.integration, report, [...missing][0]!));
+    }
+    return finish(networkFailure(code) ? 'connection' : 'sign-in', code);
+  }
+  let failures = 0;
+  let code: string | null = null;
+  for (const day of [...missing]) {
+    if (clock() >= stopAt) return finish('time', code);
+    const outcome = await collectAndArchive(env, target, report, day, requestedAt, accessToken, egress, { remaining: 0 }, clock, monitoring, stopAt);
+    if (outcome === null) return finish(clock() >= stopAt ? 'time' : 'allowance', code);
+    if (outcome.status === 'error') {
+      code = outcome.errorCode;
+      if (outcome.egressDown || networkFailure(code)) return finish('connection', code);
+      if (code === GA4_QUOTA_EXHAUSTED_CODE || code === 'ga4_dump_http_429') return finish('allowance', code);
+      if (code === 'ga4_dump_http_401') return finish('sign-in', code);
+      if (++failures >= PAST_DAYS_FAILURES) return finish('refused', code);
+      continue;
+    }
+    failures = 0;
+    missing.delete(day);
+    answered.add(archivePartKey(asset, archivePart(target.integration, report, day)));
+    if (outcome.allowanceLow && missing.size > 0) return finish('allowance', code);
+  }
+  return finish(null, code);
+}
+
+/** The days this property already has an archive of this report for. */
+async function savedArchiveDays(store: WorkspaceStore, target: GooglePropertyTarget, report: string, start: string, end: string): Promise<Set<string>> {
+  const rows = await store.read((tx) => tx.query<{ day: string }>(
+    `SELECT DISTINCT report_date::text AS day
+       FROM noticeos.archive_runs
+      WHERE asset_id = $1 AND integration = $2 AND property_ref = $3 AND report = $4
+        AND report_date BETWEEN $5::date AND $6::date
+        AND status IN ('success','unchanged')`,
+    [target.asset, target.integration, target.propertyRef, report, start, end]));
+  return new Set(rows.map((row) => row.day));
 }
 
 export async function runSignalDumps(
@@ -1068,6 +1220,8 @@ async function collectAndArchive(
   timeoutRetries: { remaining: number },
   clock: () => number,
   monitoring?: CollectionMonitoring,
+  /** When a GA4 report stops asking for further pages, in epoch milliseconds. */
+  stopAt = Number.POSITIVE_INFINITY,
 ): Promise<SignalDumpOutcome | null> {
   const dataState = dataStateFor(target.integration);
   try {
@@ -1094,22 +1248,26 @@ async function collectAndArchive(
             accessToken,
             egress.transport.fetch,
             clock,
+            stopAt,
           );
+    let quota: Ga4PropertyQuota | null = null;
     if (target.integration === 'ga4') {
       // The quota flag is this machine's store too: its failure must not read
       // as Google unreachable.
-      await recordGa4Quota(env, {
+      const reading = {
         asset: target.asset,
-        lane: 'signal-dumps',
+        lane: 'signal-dumps' as const,
         propertyRef: target.propertyRef,
         quota: collected.quota ?? null,
         at: requestedAt,
         ...(collected.quotaAt === undefined ? {} : { observedAt: new Date(collected.quotaAt).toISOString() }),
-      }).catch((error: unknown) => {
+      };
+      quota = await confirmCoreQuota(env, { ...reading, ...(collected.quotaBefore ? { before: collected.quotaBefore } : {}) });
+      await recordGa4Quota(env, { ...reading, quota, confirmed: true }).catch((error: unknown) => {
         throw localStoreError(error, 'google', report);
       });
     }
-    return await archiveCollectedDump(env, {
+    const outcome = await archiveCollectedDump(env, {
       monitoring,
       provider: 'google',
       target,
@@ -1119,8 +1277,9 @@ async function collectAndArchive(
       dataState,
       collected,
     });
+    return quotaPressure(quota).length > 0 ? { ...outcome, allowanceLow: true } : outcome;
   } catch (error) {
-    if (error instanceof Ga4CoreDeferred) return null;
+    if (error instanceof Ga4CoreDeferred || error instanceof OutOfTime) return null;
     // The uplink can also die mid-run, after the token was minted.
     if (await egressExplains(egress.gate, egress.transport, error)) {
       return unmeasuredDumpOutcome(egress.gate, target, report, reportDate);
@@ -1555,6 +1714,9 @@ function gscDimensionValues(pages: DumpPage[], dimension: string): string[] {
   return [...values].sort();
 }
 
+/** The run's time ended before a page was asked for; its day is not archived. */
+class OutOfTime extends Error {}
+
 async function collectGa4Dump(
   store: WorkspaceStore,
   propertyId: string,
@@ -1563,8 +1725,10 @@ async function collectGa4Dump(
   accessToken: string,
   fetchImpl: typeof fetch,
   clock: () => number,
+  stopAt: number,
 ): Promise<CollectedDump> {
-  const pages: DumpPage[] = [];
+  const pageRows = spec.topRows === undefined ? GA4_PAGE_ROWS : GA4_BOUNDED_PAGE_ROWS;
+  let pages: DumpPage[] = [];
   let providerRows = 0;
   let providerTruncated = false;
   let declaredRows: number | null = null;
@@ -1572,6 +1736,11 @@ async function collectGa4Dump(
   // the budget as it stands when the family finishes.
   let quota: Ga4PropertyQuota | null = null;
   let quotaAt: number | undefined;
+  let quotaBefore: Ga4QuotaReading | undefined;
+  const fetchInTime: typeof fetch = async (input, init) => {
+    if (clock() >= stopAt) throw new OutOfTime();
+    return fetchImpl(input, init);
+  };
 
   while (providerRows < GA4_REPORT_ROWS) {
     const windowDays = spec.windowDays ?? 1;
@@ -1581,14 +1750,19 @@ async function collectGa4Dump(
       dimensions: spec.dimensions.map((name) => ({ name })),
       metrics: spec.metrics,
       keepEmptyRows: true,
-      limit: String(GA4_PAGE_ROWS),
+      limit: String(pageRows),
       offset: String(providerRows),
       // Asking changes the archived request, which is why it is part of the
       // content hash while the answer is lifted out below.
       returnPropertyQuota: true,
     };
     if (spec.dimensionFilter) request.dimensionFilter = spec.dimensionFilter;
-    const { response, body } = await readGa4CoreReport(store, propertyId, fetchImpl,
+    // A full order, so no row is missed or repeated between two pages.
+    if (spec.topRows !== undefined) {
+      request.orderBys = [{ metric: { metricName: spec.metrics[0]!.name }, desc: true },
+        ...spec.dimensions.map((dimensionName) => ({ dimension: { dimensionName } }))];
+    }
+    const { response, body } = await readGa4CoreReport(store, propertyId, fetchInTime,
       googlePost(accessToken, request), { lane: 'signal-dumps', clock, maxBytes: RESPONSE_BYTE_LIMIT });
     if (!response.ok) {
       throw (
@@ -1606,19 +1780,48 @@ async function collectGa4Dump(
     const { propertyQuota: _lifted, ...archived } = record ?? {};
     const pageQuota = parseGa4PropertyQuota(record);
     if (pageQuota) {
+      if (quotaAt !== undefined) quotaBefore = { quota, at: quotaAt };
       quota = pageQuota;
       quotaAt = clock();
     }
     pages.push({ request, response: record === null ? body : archived });
     providerRows += rows.length;
 
-    if (rows.length === 0 || rows.length < GA4_PAGE_ROWS) break;
+    if (rows.length === 0 || rows.length < pageRows) break;
     if (declaredRows !== null && providerRows >= declaredRows) break;
     if (providerRows >= GA4_REPORT_ROWS) providerTruncated = true;
   }
+  if (spec.topRows !== undefined) pages = keepTopRows(pages, { topRows: spec.topRows, metrics: spec.metrics });
+
   if (declaredRows !== null && declaredRows > GA4_REPORT_ROWS) providerTruncated = true;
 
-  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }) };
+  return { pages, providerRows, providerTruncated, quota, ...(quotaAt === undefined ? {} : { quotaAt }), ...(quotaBefore ? { quotaBefore } : {}) };
+}
+
+/**
+ * A bounded report's pages with only its `top` rows, all on the first page, and
+ * every other row summed into that page's `remainder`, which is there even when
+ * it stands for no rows, so the archive itself says it is a bounded one. Rows
+ * with equal sessions are kept in the order of their dimension values, so one
+ * provider answer always archives the same bytes.
+ */
+function keepTopRows(pages: DumpPage[], { topRows, metrics: asked }: { topRows: number; metrics: readonly unknown[] }): DumpPage[] {
+  const values = (row: unknown, field: string) => arrayField(asRecord(row), field).map((cell) => stringField(asRecord(cell), 'value') ?? '');
+  const ranked = pages.flatMap((page) => arrayField(asRecord(page.response), 'rows')).map((row) => {
+    const metrics = values(row, 'metricValues').map((value) => value === '' ? Number.NaN : Number(value));
+    if (metrics.length !== asked.length || !metrics.every(Number.isFinite)) {
+      throw new SignalError('ga4_dump_invalid_response', 'Google answered with a visitor report row that has no usable numbers.');
+    }
+    return { row, metrics, key: JSON.stringify(values(row, 'dimensionValues')) };
+  }).sort((a, b) => b.metrics[0]! - a.metrics[0]! || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const rest = ranked.slice(topRows);
+  const remainder = { rows: rest.length,
+    metricValues: asked.map((_, index) => ({ value: String(rest.reduce((sum, row) => sum + row.metrics[index]!, 0)) })) };
+  return pages.map((page, index) => ({
+    ...page,
+    response: { ...asRecord(page.response), rows: index === 0 ? ranked.slice(0, topRows).map(({ row }) => row) : [] },
+    ...(index === 0 ? { remainder } : {}),
+  }));
 }
 
 /**
@@ -1906,17 +2109,8 @@ function dataStateFor(integration: GoogleIntegrationId): DumpDataState {
 }
 
 function completedDates(nowMs: number, count: number): string[] {
-  const dates: string[] = [];
-  const now = new Date(nowMs);
-  const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`);
-  // After 12:15 UTC the previous UTC date is complete for continental-US
-  // property timezones. An earlier replay shifts back one more day rather than
-  // mislabeling a still-open local day as completed.
-  const latestOffset = now.getUTCHours() * 60 + now.getUTCMinutes() < 12 * 60 + 15 ? 2 : 1;
-  for (let offset = latestOffset + count - 1; offset >= latestOffset; offset--) {
-    dates.push(new Date(today - offset * 86_400_000).toISOString().slice(0, 10));
-  }
-  return dates;
+  const newest = newestCompletedDay(nowMs);
+  return Array.from({ length: count }, (_, index) => reportDateOffset(newest, index - count + 1));
 }
 
 function dumpObjectKey(

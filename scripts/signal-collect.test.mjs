@@ -3,7 +3,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { DEFAULT_DOOR, localDoorFetch } from './ingest-door.mjs';
-import { collectSignals, parseArgs, summarize } from './signal-collect.mjs';
+import { collectPastDays, collectSignals, parseArgs, summarize } from './signal-collect.mjs';
 import { POSTHOG_FAMILIES } from '../packages/contract/src/posthog-families.mjs';
 
 /** The ingest's answer, as `POST /api/signal-collect` gives it. */
@@ -238,7 +238,7 @@ test('parseArgs: refuses mixed providers and a window that is not PostHog’s or
   assert.throws(() => parseArgs(['--asset', 'meadow.example', '--families', 'posthog-*,posthog-events']), /name it alone/);
   assert.throws(() => parseArgs(['--asset', 'meadow.example', '--families', 'posthog-nope']), /Unknown report/);
   assert.throws(() => parseArgs(['--asset', 'meadow.example', '--families', 'posthog-*', '--start', '2026-09-08']), /together/);
-  assert.throws(() => parseArgs(['--asset', 'northwind.example', '--start', '2026-09-08', '--end', '2026-09-22']), /PostHog families only/);
+  assert.throws(() => parseArgs(['--asset', 'northwind.example', '--start', '2026-09-08', '--end', '2026-09-22']), /apply to PostHog families .* and visitor-devices, visitor-landings only/);
   assert.throws(
     () => parseArgs(['--asset', 'meadow.example', '--families', 'posthog-*', '--start', '2026-09-22', '--end', '2026-09-08']),
     /not be after/,
@@ -281,4 +281,38 @@ test('a PostHog request carries its window, and the summary names what was skipp
   assert.match(summary, /posthog-events\s+success\s+412 rows/);
   assert.match(summary, /posthog-funnels\s+skipped\s+budget-exhausted/);
   assert.match(summary, /hourly allowance/);
+});
+
+// ── Past days of the GA4 visitor reports ────────────────────────────────────
+
+const VISITORS = ['--asset', 'meadow.example', '--families', 'visitor-devices,visitor-landings'];
+const at = { now: () => Date.parse('2026-12-22T15:00:00Z') };
+
+test('parseArgs: takes past days of the visitor reports, at most 31 and only finished ones', () => {
+  assert.deepEqual(parseArgs([...VISITORS, '--start', '2026-11-18', '--end', '2026-12-18'], at),
+    { asset: 'meadow.example', families: ['visitor-devices', 'visitor-landings'], door: DEFAULT_DOOR, start: '2026-11-18', end: '2026-12-18' });
+  for (const [window, refusal] of [[[], /--start and --end/], [['--start', '2026-11-18'], /together/],
+    [['--start', '2026-12-18', '--end', '2026-11-18'], /must not be after/], [['--start', '2026-11-17', '--end', '2026-12-18'], /at most 31 days/],
+    [['--start', '2026-12-20', '--end', '2026-12-22'], /newest day that can be collected is 2026-12-21/],
+    [['--start', '2026-02-30', '--end', '2026-03-01'], /YYYY-MM-DD/]]) {
+    assert.throws(() => parseArgs([...VISITORS, ...window], at), refusal, window.join(' '));
+  }
+  assert.throws(() => parseArgs(['--asset', 'meadow.example', '--families', 'visitor-devices,serp-panel', '--start', '2026-11-18', '--end', '2026-11-19'], at), /one provider per run/);
+});
+
+test('past days are asked for one report at a time, and what is missing is named', async () => {
+  const lines = [], asked = [];
+  const missing = await collectPastDays({ asset: 'meadow.example', families: ['visitor-devices', 'visitor-landings'], start: '2026-11-18', end: '2026-11-20' }, {
+    out: (line) => lines.push(line), async ask(body) {
+      asked.push(body);
+      const done = body.families[0] === 'visitor-devices';
+      return { asset: body.asset, report: body.families[0], start: body.start, end: body.end, alreadySaved: 1, collected: done ? 2 : 0,
+        missing: done ? [] : ['2026-11-19', '2026-11-20'], stopped: done ? null : 'allowance', code: null };
+    } });
+  assert.equal(missing, 2);
+  assert.deepEqual(asked.map(({ families, start, end }) => [...families, start, end]),
+    [['visitor-devices', '2026-11-18', '2026-11-20'], ['visitor-landings', '2026-11-18', '2026-11-20']]);
+  assert.match(lines.join('\n'), /visitor-devices for meadow\.example.* 2 collected, 1 already saved, 0 missing/);
+  assert.match(lines.join('\n'), /Missing: 2026-11-19, 2026-11-20\n.*allowance.*low/);
+  assert.match(lines.at(-1), /same command again/);
 });

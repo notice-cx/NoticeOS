@@ -91,6 +91,18 @@ function ga4Channels(reportDate, collectedAt) {
   }], { collectedAt });
 }
 
+/** One day of a GA4 visitor report, as the collector stores it: its largest
+ * rows, and `rest` for the rows it added up. */
+function ga4Visitors(report, reportDate, dimensions, rows, rest, collectedAt = `${reportDate}T23:00:00.000Z`) {
+  const cells = (values) => values.map((value) => ({ value: String(value) }));
+  return envelope('ga4', report, reportDate, [{
+    request: { dateRanges: [{ startDate: reportDate, endDate: reportDate }] },
+    response: { dimensionHeaders: dimensions.map((name) => ({ name })), metricHeaders: [{ name: 'sessions' }, { name: 'engagedSessions' }],
+      rows: rows.map(([values, metrics]) => ({ dimensionValues: cells(values), metricValues: cells(metrics) })) },
+    remainder: { rows: rest.rows, metricValues: cells(rest.metrics) },
+  }], { collectedAt });
+}
+
 /** RFC 4180, as the analyzer writes it. */
 function parseCsv(text) {
   const rows = [];
@@ -433,4 +445,20 @@ test('unsupported or empty normalized responses cannot establish repetition', ()
     [{ request: { body: { target: 'meadow.example', date_from: '2026-09-01', date_to: '2026-09-02' } },
       response: { tasks: [{ result: [{ unrelated: day }] }] } }]));
   assert.equal(compareRaw(...archives), 'unknown');
+});
+
+test('a GA4 visitor report reads as its largest rows and one row for the rest, which add up to the day', () => {
+  const dimensions = ['landingPage', 'screenResolution'];
+  const rows = readFamily([
+    ga4Visitors('visitor-landings', '2026-09-18', dimensions, [[['/', '1366x1366'], [90, 2]], [['/soup', '(not set)'], [40, 30]]], { rows: 7, metrics: [11, 5] }, '2026-09-20T12:15:00.000Z'),
+    ga4Visitors('visitor-landings', '2026-09-19', dimensions, [[['/', '390x844'], [3, 3]]], { rows: 0, metrics: [0, 0] }, '2026-09-20T12:15:00.000Z'),
+  ]);
+  assert.deepEqual(rows.map((row) => [row.report_date, row.row_grain, row.combinations, row.landingPage, row.screenResolution, row.sessions, row.engagedSessions, row.provisional]), [
+    ['2026-09-18', 'detail', 1, '/', '1366x1366', '90', '2', 0],
+    ['2026-09-18', 'detail', 1, '/soup', '(not set)', '40', '30', 0],
+    ['2026-09-18', 'remainder', 7, '(remaining rows)', '(remaining rows)', '11', '5', 0],
+    ['2026-09-19', 'detail', 1, '/', '390x844', '3', '3', 1],
+  ]);
+  // A family that keeps every row has neither column.
+  assert.ok(!('row_grain' in read(ga4Channels('2026-09-18', '2026-09-20T12:15:00.000Z'))[0]));
 });

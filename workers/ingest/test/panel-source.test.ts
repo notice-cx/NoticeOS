@@ -244,6 +244,17 @@ describe('GET /api/panel-source — the archive manifest', () => {
     await seedArchive({ reportDate: today(90), finishedAt: `${today(90)}T12:15:00.000Z` });
     expect((await source('?asset=northwind.example&windowDays=7')).manifest).toEqual([]);
   });
+
+  // Every row of a store moved from another installation can carry a recent
+  // time, so only the reports whose past days are asked for by hand go by it.
+  it('lists an older day collected inside the window for the GA4 visitor reports, and for no other', async () => {
+    const late = { reportDate: today(90), finishedAt: `${today(1)}T12:15:00.000Z` };
+    await seedArchive({ ...late, integration: 'ga4', report: 'visitor-devices' });
+    await seedArchive({ ...late, integration: 'ga4', report: 'visitor-landings', finishedAt: `${today(60)}T12:15:00.000Z` });
+    await seedArchive({ ...late, integration: 'ga4', report: 'landing-pages' });
+    await seedArchive({ ...late, integration: 'gsc', report: 'visitor-devices' });
+    expect((await source()).manifest.map((row) => [row.integration, row.report, row.reportDate])).toEqual([['ga4', 'visitor-devices', today(90)]]);
+  });
 });
 
 describe('GET /api/panel-source — the daily trend', () => {

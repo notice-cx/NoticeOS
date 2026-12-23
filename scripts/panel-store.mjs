@@ -32,6 +32,7 @@ export const PANEL_RULES = Object.freeze([
     'A missing table, row or value is unknown, never zero.',
     'Rows with provisional=1 are days the provider is still filling in; leave them out of a change you compute.',
     'Read one report_date at a time: daily reads overlap, so never add rows or people across report dates.',
+    'Except ga4_visitor_devices and ga4_visitor_landings: each report_date there is that one day, so their metrics add up across rows and days. row_grain=remainder is every combination too small to list: keep it in totals, and read a share computed from detail rows as a minimum. Where provider_truncated is true, the day had more rows than were read: its totals are floors and its shares are not minimums. Both tables count the same sessions: never add one to the other.',
     'Bing weekly snapshots are revisions of each other; never sum them across collections.',
     'GSC page and query tables are top rows only; their totals never match signal_trend_daily.',
     'dataforseo_serp_panel, posthog_web_vitals and posthog_inp_targets rows are per device; filter to one device before counting.',

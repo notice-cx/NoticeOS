@@ -262,7 +262,7 @@ and the job's mechanics in the
 | Provider | Families |
 |---|---|
 | GSC (`dataState=final`) | web search `page-query`, `page`, `query`, `country`, `device`, `page-country`, `page-device`; `search-appearance-pages` (two-step: the appearance types, then the pages under each); `image-page-query`; `discover-page` |
-| GA4 (completed days) | `pages-screens`, `landing-pages`, `traffic-acquisition`, `traffic-sources` (source/medium × campaign), `events`, `page-events` (page × event), `js-errors` (message × source × page), `landing-page-acquisition` (landing page × source and channel, including `AI Assistant` referrals); plus `events-28d`, one rolling 28-complete-day event-user aggregate per run |
+| GA4 (completed days) | `pages-screens`, `landing-pages`, `traffic-acquisition`, `traffic-sources` (source/medium × campaign), `events`, `page-events` (page × event), `js-errors` (message × source × page), `landing-page-acquisition` (landing page × source and channel, including `AI Assistant` referrals), `visitor-devices` (screen size × browser × browser version × operating system × language × device type × channel) and `visitor-landings` (landing page × screen size × channel × source/medium), each kept as a day's largest rows plus one sum of the rest; plus `events-28d`, one rolling 28-complete-day event-user aggregate per run |
 | Bing Webmaster | `rank-traffic`, `crawl-stats`, `crawl-issues`, `feeds` daily; `queries` and `pages` weekly, because Microsoft rebuilds those top-result snapshots weekly |
 
 `js-errors` reads GA4 **event parameters**, which the Data API returns only for

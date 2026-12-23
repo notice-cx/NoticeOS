@@ -4,6 +4,8 @@ import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { type CustomerCollectionPolicy } from './customer-collection-policy.mjs';
 export declare const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = "https://scheduler.internal/google-archive-targets";
 export declare const CUSTOMER_COLLECTION_HEALTH_URL = "https://scheduler.internal/collection-health";
+/** The app's own door for past days, answered only from inside its container. */
+export declare const CUSTOMER_COLLECT_PATH = "/_noticeos/collect";
 declare const CUSTOMER_JOBS: readonly ["freshness", "counters", "site-counters", "signal-dumps", "mediavine", "stripe", "pull", "asset-zero", "posthog", "clarity", "hygiene", "notifications", "watch-windows", "panel-review", "watch-readbacks", "portfolio-brief", "ga4-realtime", "dataforseo", "dataforseo-recovery"];
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
 export declare const isCustomerJob: (value: unknown) => value is CustomerJob;
@@ -17,12 +19,17 @@ export interface CustomerGoogleArchiveTarget {
     asset: string;
     provider: GoogleProvider;
 }
+/** `start` and `end` name past days of a visitor report, asked for by hand. */
 export type CustomerArchive = {
     provider: GoogleProvider;
     report: string;
+    start?: string;
+    end?: string;
 } | {
     provider: 'bing-webmaster';
     report?: never;
+    start?: never;
+    end?: never;
 };
 export interface CustomerSchedule {
     job: CustomerJob;
@@ -36,7 +43,7 @@ export interface CustomerSchedule {
     /** Runs only when a person presses Run now, whatever its saved time. */
     manualOnly?: true;
 }
-export declare function customerArchive(value: unknown): CustomerArchive | null;
+export declare function customerArchive(value: unknown, nowMs?: number): CustomerArchive | null;
 /** Every archive a run can be for, one entry per report. */
 export declare function customerArchives(): CustomerArchive[];
 export declare function customerJobSubject(asset: string, archive?: CustomerArchive): string;

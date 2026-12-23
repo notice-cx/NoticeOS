@@ -1,10 +1,13 @@
 import { scheduleFor, schedulesRefusal, ALL_SCHEDULED_JOBS, type JobSchedule, type ScheduleOverrides } from './scheduled-jobs.mjs';
 import type { WorkspaceStore } from '../packages/postgres/src/store.mjs';
+import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
 import { CUSTOMER_DATAFORSEO_JOBS, approvedModel, customerDataForSeoFacts, isCustomerDataForSeoJob,
   selectedCustomerSite, selectedCustomerCounter, selectedCustomerPull, type CustomerCollectionPolicy } from './customer-collection-policy.mjs';
 
 export const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = 'https://scheduler.internal/google-archive-targets';
 export const CUSTOMER_COLLECTION_HEALTH_URL = 'https://scheduler.internal/collection-health';
+/** The app's own door for past days, answered only from inside its container. */
+export const CUSTOMER_COLLECT_PATH = '/_noticeos/collect';
 const CUSTOMER_JOBS = ['freshness', 'counters', 'site-counters', 'signal-dumps', 'mediavine', 'stripe', 'pull', 'asset-zero', 'posthog', 'clarity',
   'hygiene', 'notifications', 'watch-windows', 'panel-review', 'watch-readbacks', 'portfolio-brief', 'ga4-realtime', ...CUSTOMER_DATAFORSEO_JOBS] as const;
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
@@ -17,12 +20,15 @@ const ARCHIVE_REPORTS = {
   gsc: ['query', 'page', 'page-query'],
 } as const;
 const EXTENDED_ARCHIVE_REPORTS = {
-  ga4: [...ARCHIVE_REPORTS.ga4, 'content-groups', 'event-source', 'event-state', 'traffic-sources', 'js-errors', 'landing-page-acquisition'],
+  ga4: [...ARCHIVE_REPORTS.ga4, 'content-groups', 'event-source', 'event-state', 'traffic-sources', 'js-errors', 'landing-page-acquisition',
+    ...GA4_VISITOR_REPORTS],
   gsc: [...ARCHIVE_REPORTS.gsc, 'country', 'device', 'page-country', 'page-device', 'search-appearance-pages', 'image-page-query', 'discover-page'],
 } as const;
 type GoogleProvider = keyof typeof ARCHIVE_REPORTS;
 export interface CustomerGoogleArchiveTarget { asset: string; provider: GoogleProvider }
-export type CustomerArchive = { provider: GoogleProvider; report: string } | { provider: 'bing-webmaster'; report?: never };
+/** `start` and `end` name past days of a visitor report, asked for by hand. */
+export type CustomerArchive = { provider: GoogleProvider; report: string; start?: string; end?: string }
+  | { provider: 'bing-webmaster'; report?: never; start?: never; end?: never };
 export interface CustomerSchedule {
   job: CustomerJob;
   schedule: JobSchedule;
@@ -33,10 +39,14 @@ export interface CustomerSchedule {
   manualOnly?: true;
 }
 
-export function customerArchive(value: unknown): CustomerArchive | null {
+export function customerArchive(value: unknown, nowMs = Date.now()): CustomerArchive | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { provider, report } = value as Partial<Record<keyof CustomerArchive, unknown>>;
-  if (Object.keys(value).some(key => key !== 'provider' && key !== 'report')) return null;
+  const { provider, report, start, end } = value as Partial<Record<keyof CustomerArchive, unknown>>;
+  if (Object.keys(value).some(key => !['provider', 'report', 'start', 'end'].includes(key))) return null;
+  if (start !== undefined || end !== undefined) {
+    return provider === 'ga4' && isGa4VisitorReport(report) && typeof start === 'string' && typeof end === 'string'
+      && pastDaysRefusal(start, end, nowMs) === null ? { provider, report, start, end } : null;
+  }
   if (provider === 'bing-webmaster' && report === undefined) return { provider };
   if ((provider === 'ga4' || provider === 'gsc') && typeof report === 'string'
     && (EXTENDED_ARCHIVE_REPORTS[provider].some(family => family === report) || provider === 'ga4' && report === 'journeys')) return { provider, report };

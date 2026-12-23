@@ -92,7 +92,7 @@ interface RunConfig {
 
 /** Is `job` saved as paused in the stored schedules? Anything unreadable is not
  * paused: the runner applies the same saved document, so an absent entry runs. */
-function schedulePaused(constants: unknown, job: string): boolean {
+export function schedulePaused(constants: unknown, job: string): boolean {
   if (typeof constants !== 'object' || constants === null) return false;
   const schedules = (constants as { schedules?: unknown }).schedules;
   if (typeof schedules !== 'object' || schedules === null) return false;
