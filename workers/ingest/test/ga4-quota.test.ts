@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { confirmGa4Quota, quotaPressure, recordGa4Quota } from '../src/ga4-quota.js';
+import { confirmGa4Quota, parseGa4CoreQuota, quotaPressure, recordGa4Quota } from '../src/ga4-quota.js';
 import { pgRows, reset } from './helpers.js';
 
 beforeEach(reset);
@@ -15,6 +15,17 @@ describe('GA4 quota reserves', () => {
     expect(quotaPressure({ tokensPerDay: bucket(1_900_000), tokensPerHour: null })).toEqual([]);
     expect(quotaPressure({ tokensPerDay: bucket(10_000, null), tokensPerHour: null })).toHaveLength(1);
     expect(quotaPressure({ tokensPerDay: bucket(null), tokensPerHour: null })).toEqual([]);
+  });
+
+  it('warns while this project’s hourly share is low, until a report shows it refilled', async () => {
+    const answer = (left: number | null) => parseGa4CoreQuota({ propertyQuota: { tokensPerDay: bucket(190_000), tokensPerHour: bucket(26_000),
+      ...(left === null ? {} : { tokensPerProjectPerHour: bucket(left) }) } });
+    expect(quotaPressure(answer(2_801))).toEqual([]);
+    expect((await recordGa4Quota(env, { ...input, lane: 'signal-dumps', quota: answer(2_800) })).fired).toBe(1);
+    const [flag] = await pgRows<{ message: string }>("SELECT message FROM noticeos.current_flags WHERE rule_id = 'ga4-quota-pressure' AND resolved_at IS NULL");
+    expect(flag!.message).toBe('GA4 hourly quota low: 2800 tokens remaining for 123456');
+    expect((await recordGa4Quota(env, { ...input, lane: 'google-signals', quota: answer(null) })).resolved).toBe(0);
+    expect((await recordGa4Quota(env, { ...input, lane: 'ga4-comparison', quota: answer(14_000) })).resolved).toBe(1);
   });
 
   it('keeps Core and Realtime alerts independent, including their recoveries', async () => {

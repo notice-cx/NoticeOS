@@ -2,7 +2,7 @@ import type { Ga4PropertyQuota, Ga4RealtimeDay } from '@noticeos/contract';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { cachedGa4Read, ga4CacheScope, type Ga4ReadCache } from './ga4-read-cache.js';
 import { Ga4ReadError, ga4ReadFailure } from './ga4-read-errors.js';
-import { combineGa4Quota, confirmCoreQuota, parseGa4PropertyQuota, recordGa4Quota, quotaPressure } from './ga4-quota.js';
+import { combineGa4Quota, confirmCoreQuota, parseGa4CoreQuota, recordGa4Quota, quotaPressure } from './ga4-quota.js';
 import { GA4_CORE_BACKOFF_CODE, ga4CoreCooldown, readGa4CoreReport } from './ga4-core.js';
 import { normalizeSignalError, SignalError } from './signal-store.js';
 import { arrayField, asRecord, stringField } from './shared.js';
@@ -80,7 +80,7 @@ async function minuteReport(property: string, accessToken: string, fetchImpl: ty
   const rows = arrayField(record, 'rows');
   const rowCount = record?.rowCount ?? 0;
   if (typeof rowCount !== 'number' || rowCount !== rows.length || rows.length > ROW_LIMIT) throw refused('incomplete_row_count');
-  return { zone, rows, quota: parseGa4PropertyQuota(record) };
+  return { zone, rows, quota: parseGa4CoreQuota(record) };
 }
 
 /** Reports cover only two bounded calendar ranges, including neighbouring

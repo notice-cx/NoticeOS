@@ -85,10 +85,13 @@ export interface Ga4QuotaStatus {
 }
 
 /** The token buckets returned for a property when a request asks for its
- * quota. Only the two that bound this collector's cadence are kept. */
+ * quota. Only the ones that bound this collector's cadence are kept. */
 export interface Ga4PropertyQuota {
   tokensPerDay: Ga4QuotaStatus | null;
   tokensPerHour: Ga4QuotaStatus | null;
+  /** One Google Cloud project's share of the property's hour, which runs out
+   * before the property's own. Kept for Core reports only. */
+  tokensPerProjectPerHour?: Ga4QuotaStatus | null;
 }
 
 /**
