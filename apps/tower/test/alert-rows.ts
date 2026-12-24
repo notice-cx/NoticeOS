@@ -145,6 +145,19 @@ export async function storeReport(store: WorkspaceStore, report: ReportRow): Pro
   return stored!;
 }
 
+/** The only report of each of many nights, saved in one statement: a history of
+ * years saved a report at a time can take a test's whole time limit. */
+export async function storeReportHistory(store: WorkspaceStore, reports: Pick<ReportRow, "asset" | "date" | "receivedAt" | "envelope">[]): Promise<void> {
+  await store.write((tx) =>
+    tx.execute(
+      `INSERT INTO noticeos.pulses (workspace_id, asset_id, pulse_date, revision, received_at, envelope)
+       SELECT $1::uuid, r.asset, r.date, 1, r."receivedAt", r.envelope
+         FROM json_to_recordset($2::json) AS r(asset text, date date, "receivedAt" timestamptz, envelope json)`,
+      [tx.workspaceId, JSON.stringify(reports)],
+    ),
+  );
+}
+
 /** A reading of the alert numbered `alert` (flag_evidence), as a refreshing
  * lane appends one while its condition stays open. */
 export async function storeReading(

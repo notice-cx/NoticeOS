@@ -29,6 +29,9 @@ export { LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
  * reads the store, or before a test replaces it with its own copy's. */
 export const UNREACHABLE_STORE_URL = 'postgresql://noticeos_app:unused@127.0.0.1:9/noticeos_unused_dev?sslmode=disable';
 
+/** The workspace `addWorkspace` puts in a copy, beside the installation's own. */
+export const SECOND_WORKSPACE_ID = '0000000b-0000-4000-8000-00000000000b';
+
 /** Plain data a test process uses to reach the run's cluster; handed over in memory (Vitest's `provide`) or in a child process's environment, never written to a file. */
 export interface TestClusterHandle {
   /** The application role's loopback connection string for the template; a copy's differs only in its database. */
@@ -52,6 +55,9 @@ export interface TestClusterOperations {
   resetDatabase(name: string): Promise<string>;
   /** Refresh planner statistics for this copy through its owner's service. */
   analyzeDatabase(name: string): Promise<void>;
+  /** Add a second, empty workspace to this copy, which the application role
+   * may not do; returns its id. The copy is dropped when it is given back. */
+  addWorkspace(name: string): Promise<string>;
   /** Drop a copy, ending any connection to it. */
   dropDatabase(name: string): Promise<void>;
   /** Give back a copy a test is done with: every connection to it is ended and
@@ -85,6 +91,7 @@ export type CopyRequest =
   | { readonly op: 'create'; readonly name?: string }
   | { readonly op: 'reset'; readonly name: string }
   | { readonly op: 'analyze'; readonly name: string }
+  | { readonly op: 'add-workspace'; readonly name: string }
   | { readonly op: 'drop'; readonly name: string }
   | { readonly op: 'release'; readonly name: string };
 
@@ -136,6 +143,10 @@ export function attachTestCluster(handle: TestClusterHandle): TestClusterOperati
     resetDatabase: (name) => ask(handle.copyService, { op: 'reset', name: checkCopyName(name) }),
     analyzeDatabase: async (name) => {
       await ask(handle.copyService, { op: 'analyze', name: checkCopyName(name) });
+    },
+    addWorkspace: async (name) => {
+      await ask(handle.copyService, { op: 'add-workspace', name: checkCopyName(name) });
+      return SECOND_WORKSPACE_ID;
     },
     dropDatabase: async (name) => {
       await ask(handle.copyService, { op: 'drop', name: checkCopyName(name) });

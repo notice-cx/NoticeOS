@@ -311,6 +311,12 @@ async function runSeedScript({ dir, root = REPO_ROOT } = {}) {
   }
 }
 
+/** A refusal another port would get past; callers that pick their own port read the code. */
+const portTaken = (message) => Object.assign(new Error(message), { code: 'EADDRINUSE' });
+
+/** How the start, its servers and its database say a port was taken once the start was under way. */
+const PORT_TAKEN = /\bport \d+ is (?:already )?in use\b|address already in use/iu;
+
 /** Start a disposable throwaway Tower in a fresh temp directory and seed it with demo data. */
 export async function startThrowawayTower({
   port,
@@ -320,7 +326,7 @@ export async function startThrowawayTower({
 } = {}) {
   for (const candidate of [port, port + 1, port + 2]) {
     if (!(await canListen(candidate))) {
-      throw new Error(`port ${candidate} is already in use; stop what holds it or choose another with --port.`);
+      throw portTaken(`port ${candidate} is already in use; stop what holds it or choose another with --port.`);
     }
   }
 
@@ -366,7 +372,8 @@ export async function startThrowawayTower({
         }
         const retired = await Promise.race([
           exited.then(() => true),
-          new Promise((resolve) => setTimeout(resolve, STOP_TIMEOUT_MS, false)),
+          // Unreferenced: a Tower that stopped at once leaves no wait behind.
+          new Promise((resolve) => setTimeout(resolve, STOP_TIMEOUT_MS, false).unref()),
         ]);
         if (!retired) {
           try {
@@ -411,7 +418,8 @@ export async function startThrowawayTower({
       child.stdout?.on('data', onData);
       child.stderr?.on('data', onData);
       void exited.then(({ code, signal }) => {
-        finish(new Error(`throwaway Tower exited before readiness (code=${code}, signal=${signal}):\n${output.trim()}`));
+        const message = `throwaway Tower exited before readiness (code=${code}, signal=${signal}):\n${output.trim()}`;
+        finish(PORT_TAKEN.test(output) ? portTaken(message) : new Error(message));
       });
       onData();
     });

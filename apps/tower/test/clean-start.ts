@@ -14,9 +14,11 @@
 //    ones a test adds through it.
 //  - under jsdom: empty storage, no cookies, the starting address, no selection
 //    and the starting document. Only the <style> elements packages add to
-//    <head> as they load stay.
+//    <head> as they load stay. Animation frames run, whatever clock the last
+//    file left one waiting on (test/animation-frames.ts).
 // test/isolation-probe.ts proves it.
 import { vi } from "vitest";
+import { renewAnimationFrames } from "./animation-frames";
 
 interface ModuleNode {
   promise?: unknown;
@@ -71,6 +73,7 @@ const held = runtime as typeof runtime & { [START]?: StartState };
 const start = held[START];
 if (start === undefined) held[START] = recordStart();
 else restoreStart(start);
+renewAnimationFrames();
 
 function recordStart(): StartState {
   const globals: StartState["globals"] = new Map();

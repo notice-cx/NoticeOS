@@ -22,7 +22,7 @@ import { startPlan } from './start.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 import { customerBuild } from './test/customer-build.mjs';
 import { browser, signIn } from './test/customer-browser.mjs';
-import { availableCustomerPort } from './test/customer-ports.mjs';
+import { availableCustomerPort, startOnAvailablePort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { startThrowawayTower } from './tower-verify.mjs';
 
@@ -132,7 +132,7 @@ test('a portfolio answers the same at home and in a customer workspace, apart fr
     await app.close(); app = undefined;
     db.close(); db = undefined;
 
-    const standalone = await startThrowawayTower({ port: await availableCustomerPort(), seed: async ({ dir }) => {
+    const standalone = await startOnAvailablePort(port => startThrowawayTower({ port, seed: async ({ dir }) => {
       const home = startPlan({ dir });
       const { bindings } = await readDevSecretBindings({ secretsFile: home.secrets, varsFile: home.devVars });
       const written = openStore(readDatabaseAddress(bindings, 'its secrets file').address.url, { maxConnections: 1 });
@@ -148,7 +148,7 @@ test('a portfolio answers the same at home and in a customer workspace, apart fr
         });
       } finally { await written.close(); }
       return 0;
-    } });
+    } }));
     let home;
     try {
       home = await read(async route => {

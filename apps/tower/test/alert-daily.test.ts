@@ -1,11 +1,10 @@
 // @vitest-environment node
 import { beforeEach, expect, it } from "vitest";
-import { openWorkspaceStore, type WorkspaceStore } from "@noticeos/postgres";
+import type { WorkspaceStore } from "@noticeos/postgres";
 import { handleStoredRead } from "../worker/stored-read-route";
 import { buildAlertDailyPayload, handleAlertDailyRequest } from "../worker/alert-daily";
-import { dailyWorkspaceFixture } from "./alert-daily-cluster.mjs";
 import { addSites } from "./sites";
-import { createTestStore, type TestStore } from "./postgres-store";
+import { createTestStore, createTwoWorkspaceStores, type TestStore } from "./postgres-store";
 
 let fixture: TestStore;
 const now = new Date("2026-09-22T12:00:00Z");
@@ -39,26 +38,19 @@ it("returns no history for an empty store", async () => {
 });
 
 it("keeps the reader workspace-scoped even when the URL requests another workspace", async () => {
-  const cluster = await dailyWorkspaceFixture();
-  const [firstId, otherId] = cluster.workspaceIds;
-  const first = openWorkspaceStore(cluster.url, { workspaceId: firstId });
-  const other = openWorkspaceStore(cluster.url, { workspaceId: otherId });
-  try {
-    for (const [store, total] of [[first, 23], [other, 91]] as const) {
-      await store.write((tx) => tx.execute(`INSERT INTO noticeos.alert_daily_counts
-        (workspace_id, asset_id, day, observed_at, open, errors, warnings)
-        VALUES ($1, NULL, '2026-09-21', '2026-09-21T06:00:00Z', $2, 0, 0)`, [tx.workspaceId, total]));
-    }
-    const response = await handleStoredRead(new Request(`http://tower/api/alerts/daily?workspace_id=${firstId}`), {
-      store: other, compiledTimeZone: "UTC", config: async () => { throw new Error("Daily snapshots need no config read"); },
-    });
-    expect(response!.status).toBe(200);
-    expect(await response!.json()).toMatchObject({ days: [{ open: 91 }] });
-    expect((await buildAlertDailyPayload(first, now)).days.map((day) => day.open)).toEqual([23]);
-  } finally {
-    await Promise.all([first.close(), other.close()]);
-    await cluster.close();
+  const { first, second: other } = await createTwoWorkspaceStores();
+  for (const [store, total] of [[first, 23], [other, 91]] as const) {
+    await store.write((tx) => tx.execute(`INSERT INTO noticeos.alert_daily_counts
+      (workspace_id, asset_id, day, observed_at, open, errors, warnings)
+      VALUES ($1, NULL, '2026-09-21', '2026-09-21T06:00:00Z', $2, 0, 0)`, [tx.workspaceId, total]));
   }
+  const firstId = await first.workspaceId();
+  const response = await handleStoredRead(new Request(`http://tower/api/alerts/daily?workspace_id=${firstId}`), {
+    store: other, compiledTimeZone: "UTC", config: async () => { throw new Error("Daily snapshots need no config read"); },
+  });
+  expect(response!.status).toBe(200);
+  expect(await response!.json()).toMatchObject({ days: [{ open: 91 }] });
+  expect((await buildAlertDailyPayload(first, now)).days.map((day) => day.open)).toEqual([23]);
 });
 
 it("reads GET only and reports a store failure without manufacturing empty history", async () => {

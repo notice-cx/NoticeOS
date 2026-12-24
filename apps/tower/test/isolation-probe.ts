@@ -6,9 +6,10 @@
 // isolation-probe-mocked.ts. Each first checks that it starts clean: module
 // state evaluated anew and seeing its own stand-in, a real clock, the
 // starting globals and environment, and jsdom's empty storage, starting
-// address and empty document. Then it leaves all of those dirty behind it,
-// with a fake clock still installed and a dead fake clock's setTimeout on the
-// global. Whichever of the two runs second in a process checks what the first
+// address, empty document and running animation frames. Then it leaves all of
+// those dirty behind it, with a fake clock still installed, a dead fake clock's
+// setTimeout on the global and jsdom's next frame waiting on that dead clock.
+// Whichever of the two runs second in a process checks what the first
 // left, so either order proves it. In the full suite they share a process
 // only by chance; `vitest run test/isolation-probe --maxWorkers=1` always
 // puts them in one.
@@ -20,6 +21,21 @@ type Probe = "a" | "b";
 const JSDOM_START = "http://localhost:3000/";
 const JSDOM_WIDTH = 1024;
 
+/** Leaves jsdom's next frame waiting on a fake clock that is gone: jsdom asks
+ * for one when the document changes while an element has focus. */
+function throwAwayPendingFrame(): void {
+  vi.useFakeTimers();
+  const field = document.body.appendChild(document.createElement("input"));
+  field.focus();
+  document.body.append(document.createElement("div"));
+  expect(document.activeElement).toBe(field);
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+  vi.useRealTimers();
+}
+
+/** Resolves once jsdom runs an animation frame; a test waiting on a stopped one times out. */
+const animationFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
 export function isolationProbe(probe: Probe): void {
   it("starts with nothing the file before it left", async () => {
     expect(marks).toEqual([]);
@@ -28,6 +44,7 @@ export function isolationProbe(probe: Probe): void {
     expect(vi.isFakeTimers()).toBe(false);
     expect(Date.now()).toBeGreaterThan(Date.UTC(2020, 0, 1));
     await new Promise((resolve) => setTimeout(resolve, 1));
+    await animationFrame();
 
     expect(window.innerWidth).toBe(JSDOM_WIDTH);
     expect("isolationProbe" in fetch).toBe(false);
@@ -44,6 +61,12 @@ export function isolationProbe(probe: Probe): void {
     expect(document.head.querySelectorAll(":not(style)")).toHaveLength(0);
     expect(document.body.getAttributeNames()).toEqual([]);
     expect(document.body.childNodes).toHaveLength(0);
+  });
+
+  it("throws away a fake clock with an animation frame waiting on it", throwAwayPendingFrame);
+
+  it("still gets its animation frames in the test after that one", async () => {
+    await animationFrame();
   });
 
   it("leaves module state, globals, the clock and the document dirty", () => {
@@ -65,6 +88,7 @@ export function isolationProbe(probe: Probe): void {
     document.body.append(document.createElement("dialog"));
     document.head.append(document.createElement("meta"));
 
+    throwAwayPendingFrame();
     // A spy on a faked setTimeout, restored after the clock is gone, leaves
     // that dead clock's setTimeout on the global; then a live fake clock.
     vi.useFakeTimers();

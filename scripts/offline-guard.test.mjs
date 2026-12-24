@@ -140,7 +140,71 @@ test('genuine request failure during teardown still reaches the caller', async t
   await pending;
 });
 
+test('a request made as the test ends goes to the guard, and answers begun before finish first', async t => {
+  const heard = {}, events = [], routes = [];
+  let guardHandler, answer;
+  const context = { async route(_, handle) { guardHandler = handle; }, on(name, listener) { heard[name] = listener; },
+    async close() { events.push('closed'); } };
+  const page = { isClosed: () => false, async route(url, handler) { routes.unshift({ url, handler }); },
+    async unroute(url, handler) { routes.splice(routes.findIndex(route => route.url === url && route.handler === handler), 1); } };
+  const transport = await startOfflineProxy('http://127.0.0.1:5333');
+  t.after(() => transport.close());
+  const guard = await installOfflineGuard(context, 'http://127.0.0.1:5333', { transport });
+  heard.page(page);
+  const removed = () => {};
+  await page.route('**/removed', removed);
+  await page.unroute('**/removed', removed);
+  assert.equal(routes.length, 0, 'a route is removed by the handler it was added with');
+  await page.route('https://stub.example.com/**', async route => {
+    await new Promise(resolve => { answer = resolve; });
+    await route.fulfill();
+  });
+
+  // Playwright gives a request to the page's route, then to the context's.
+  const ask = async name => {
+    let fell = false;
+    const route = { request: () => ({ url: () => 'https://stub.example.com/' + name }),
+      async fulfill() { events.push(name + ' answered'); }, async abort() { events.push(name + ' denied'); }, async fallback() { fell = true; } };
+    await routes[0].handler(route, route.request());
+    if (fell) await guardHandler(route);
+  };
+  const before = ask('before');
+  const closed = guard.close();
+  await ask('during');
+  assert.deepEqual(events, ['during denied'], 'the context stays open while an answer is on its way');
+  answer();
+  await before;
+  await closed;
+  assert.deepEqual(events, ['during denied', 'before answered', 'closed']);
+  assert.equal(routes.length, 1, 'the page keeps its routes');
+  assert.equal(guard.check(), null);
+});
+
 const enabled = process.env.NOTICEOS_TEST_OFFLINE_BROWSER === '1';
+test('in a browser, a request made as the test ends never leaves and is no failure', { skip: !enabled, timeout: 30000 }, async t => {
+  const { JOURNEY_BROWSERS } = await import('../apps/tower/e2e/journey-browsers.mjs');
+  process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;
+  const { chromium } = await import('../apps/tower/node_modules/@playwright/test/index.mjs');
+  const source = http.createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Owned</title>'); });
+  source.listen(0, '127.0.0.1'); await once(source, 'listening');
+  t.after(async () => { source.closeAllConnections(); await new Promise(resolve => source.close(resolve)); });
+  const origin = `http://127.0.0.1:${source.address().port}`;
+  const transport = await startOfflineProxy(origin);
+  t.after(() => transport.close());
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ serviceWorkers: 'block', proxy: transport.proxy });
+  const guard = await installOfflineGuard(context, origin, { transport });
+  const page = await context.newPage();
+  await page.route('http://stub.example.com/**', route => route.fulfill({ body: 'stub' }));
+  await page.goto(origin);
+  // The request is announced before its page is asked to answer it.
+  const closed = new Promise(resolve => page.once('request', () => resolve(guard.close())));
+  await page.evaluate(() => { fetch('http://stub.example.com/late').catch(() => {}); }).catch(() => {});
+  await closed;
+  assert.equal(guard.check(), null);
+});
+
 test('owned proxy preserves native redirects and HMR while foreign redirects and sockets make zero contacts', { skip: !enabled, timeout: 30000 }, async () => {
   const { JOURNEY_BROWSERS } = await import('../apps/tower/e2e/journey-browsers.mjs');
   process.env.PLAYWRIGHT_BROWSERS_PATH = JOURNEY_BROWSERS;

@@ -145,8 +145,9 @@ function onOrigin(url, origin) {
 }
 
 /**
- * Keep `context` on `origin`. Install before any other route: later routes
- * (a test's own stubs, google-consent.mjs) run first and fall back to this.
+ * Keep `context` on `origin`. Install before its first page and any other
+ * route: later routes (a test's own stubs, google-consent.mjs) run first and
+ * fall back to this.
  */
 export async function installOfflineGuard(context, origin, { transport } = {}) {
   if (transports.get(transport) !== origin) {
@@ -175,6 +176,26 @@ export async function installOfflineGuard(context, origin, { transport } = {}) {
     if (!onOrigin(route.request().url(), origin)) return route.abort("blockedbyclient");
     return route.fallback();
   }, () => route.abort("blockedbyclient")));
+  // The answers pages' own routes are still giving, and whose each one is.
+  const answering = new Map();
+  context.on("page", page => {
+    const route = page.route.bind(page), unroute = page.unroute.bind(page);
+    const followed = new WeakMap();
+    const follow = handler => async (route, request) => {
+      // The test is over: its stubs answer nothing new, so no answer is cut
+      // off when the context closes. The guard decides.
+      if (closing) return route.fallback();
+      const answer = (async () => handler(route, request))();
+      const settled = answer.catch(() => {}).finally(() => answering.delete(settled));
+      answering.set(settled, page);
+      return answer;
+    };
+    page.route = (url, handler, options) => {
+      if (!followed.has(handler)) followed.set(handler, follow(handler));
+      return route(url, followed.get(handler), options);
+    };
+    page.unroute = (url, handler) => unroute(url, followed.get(handler) ?? handler);
+  });
   context.on("request", (request) => {
     if (request.redirectedFrom() && !onOrigin(request.url(), origin)) escapes.push(request.url());
   });
@@ -194,10 +215,17 @@ export async function installOfflineGuard(context, origin, { transport } = {}) {
       escapes.length = 0;
       transport.clear();
     },
-    /** Keep denial installed until pages close, then drain cancelled callbacks. */
+    /** Let the pages' own routes finish the answers they have begun, keep
+     * denial installed until the pages close, then drain cancelled callbacks. */
     close() {
       closePromise ??= (async () => {
         closing = true;
+        // An answer may still be on its way when a test's body ends, such as
+        // the re-read a change pushes after a save; cut off, it reads a
+        // disposed response. The routes stay: Playwright itself sends a
+        // request on to the network when its page's routes are removed before
+        // it is answered, and then refuses the guard's denial.
+        await Promise.all([...answering].map(([settled, page]) => page.isClosed() ? null : settled));
         let closeFailed = false;
         try { await context.close({ reason: closeReason }); } catch { closeFailed = true; }
         while (pending.size) await Promise.all([...pending]);

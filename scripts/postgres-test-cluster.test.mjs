@@ -446,6 +446,26 @@ test('a copy given back is handed out again under a new name, as empty as a new 
   });
 });
 
+test('a second workspace is added to one copy only, which is dropped when it is given back', async (t) => {
+  await live(t, async (cluster) => {
+    const copies = attachTestCluster(cluster.handle);
+    const [shared, single] = await Promise.all([copies.createDatabase(), copies.createDatabase()]);
+    const second = await copies.addWorkspace(shared);
+    const workspaces = async (database) =>
+      (await cluster.asOwner(database, 'SELECT workspace_id::text AS id FROM noticeos.workspaces ORDER BY 1')).map((row) => row.id);
+    assert.deepEqual(await workspaces(shared), [cluster.workspaceId, second].sort());
+    assert.deepEqual(await workspaces(single), [cluster.workspaceId]);
+
+    // A spare handed out with two workspaces would fail every store that
+    // expects its installation's only one.
+    const [{ oid }] = await cluster.asOwner(shared, 'SELECT oid::text AS oid FROM pg_database WHERE datname = current_database()');
+    await copies.releaseDatabase(shared);
+    await cluster.settled();
+    assert.deepEqual(await cluster.asOwner(single, `SELECT datname FROM pg_database WHERE oid = ${oid}`), []);
+    await copies.dropDatabase(single);
+  });
+});
+
 // Once a run hands out unnamed copies, spares wait ready, so a test that asks
 // takes one without waiting for a copy to be made.
 test('spares wait ready once copies are handed out, each as new as a copy just made', async (t) => {

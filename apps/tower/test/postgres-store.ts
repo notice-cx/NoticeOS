@@ -35,7 +35,7 @@ export interface TestStore {
   close(): Promise<void>;
 }
 
-const perTest = new Set<TestStore>();
+const perTest = new Set<{ close(): Promise<void> }>();
 
 export async function releaseTestStores(): Promise<void> {
   await Promise.all([...perTest].map((fixture) => fixture.close()));
@@ -82,6 +82,26 @@ export async function createTestStore(options: { scope?: "suite" } = {}): Promis
   };
   if (options.scope !== "suite") perTest.add(fixture);
   return fixture;
+}
+
+/** Two workspaces' own stores on one fresh copy, for a test that neither reads
+ * the other's rows. Like every test's store it is a copy of the run's
+ * template: starting a server of its own took most of a test's time limit. */
+export async function createTwoWorkspaceStores(): Promise<{ first: WorkspaceStore; second: WorkspaceStore }> {
+  const own = testCluster();
+  const database = await own.createDatabase();
+  const secondId = await own.addWorkspace(database);
+  const first = openWorkspaceStore(own.url(database), { workspaceId: own.workspaceId });
+  const second = openWorkspaceStore(own.url(database), { workspaceId: secondId });
+  const fixture = {
+    async close() {
+      if (!perTest.delete(fixture)) return;
+      await Promise.all([first.close(), second.close()]);
+      await own.releaseDatabase(database);
+    },
+  };
+  perTest.add(fixture);
+  return { first, second };
 }
 
 /** This store, recording the text of every statement a reader sends it: the
