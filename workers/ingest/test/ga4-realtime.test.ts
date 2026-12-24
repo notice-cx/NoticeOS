@@ -389,7 +389,7 @@ describe('live counts on a customer server', () => {
   const live = (calls: Array<{ url: string }>) => calls.filter(call => call.url.endsWith(':runRealtimeReport')).length;
   const processed = (calls: Array<{ url: string }>) => calls.filter(call => call.url.endsWith(':runReport')).length;
   /** Google's processed minutes: today's rows for a range ending today, last week's for the other. */
-  function dayFetch(today: Array<[string, number]>, lastWeek: Array<[string, number]>, quota: unknown = { tokensPerHour: { consumed: 10, remaining: 39_000 } }) {
+  function dayFetch(today: Array<[string, number]>, lastWeek: Array<[string, number]>, quota: unknown = { tokensPerHour: { consumed: 10, remaining: 39_000 } }, timeZone = 'UTC') {
     const fixture = realtimeFetch();
     const fetchImpl: typeof fetch = async (input, init) => {
       if (!String(input).endsWith(':runReport')) return fixture.fetchImpl(input, init);
@@ -397,7 +397,7 @@ describe('live counts on a customer server', () => {
       const rows = JSON.parse(String(init?.body)).dateRanges[0].endDate === 'today' ? today : lastWeek;
       return Response.json({ dimensionHeaders: [{ name: 'dateHourMinute' }], metricHeaders: [{ name: 'activeUsers' }], rowCount: rows.length,
         rows: rows.map(([stamp, users]) => ({ dimensionValues: [{ value: stamp }], metricValues: [{ value: String(users) }] })),
-        metadata: { timeZone: 'UTC' }, propertyQuota: quota });
+        metadata: { timeZone }, propertyQuota: quota });
     };
     return { fetchImpl, calls: fixture.calls };
   }
@@ -561,6 +561,23 @@ describe('live counts on a customer server', () => {
     expect(processed(fixture.calls)).toBe(4);
     expect(await lastWeek(NOW + 3_600_000)).toEqual(known);
     // One more request for each of the two properties: today's minutes.
+    expect(processed(fixture.calls)).toBe(6);
+  });
+
+  it('keeps last week a quiet day when its only visit was in the hour the clock repeats, and asks for it once', async () => {
+    await connectGoogle(env);
+    // 01:30 came twice on November 1, 2026 in Los Angeles, so the visit's minute stays unknown.
+    const fixture = dayFetch([], [['202611010130', 9]], undefined, 'America/Los_Angeles');
+    const reads = await options(fixture.fetchImpl);
+    const lastWeek = async (nowMs: number) => {
+      const [reading] = (await readGa4Realtime(hosted(), nowMs, reads)).assets;
+      if (reading?.status !== 'success' || !reading.realtimeDay) throw new Error('expected a reading with its day');
+      return new Set(reading.realtimeDay.sameDayLastWeek);
+    };
+    const now = Date.parse('2026-11-08T12:00:00Z');
+    expect(await lastWeek(now)).toEqual(new Set([0, null]));
+    expect(processed(fixture.calls)).toBe(4);
+    expect(await lastWeek(now + 3_600_000)).toEqual(new Set([0, null]));
     expect(processed(fixture.calls)).toBe(6);
   });
 

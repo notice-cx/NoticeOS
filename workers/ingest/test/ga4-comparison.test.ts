@@ -83,8 +83,9 @@ describe('GA4 activity comparison backfill', () => {
       return [...new Set(day.sameDayLastWeek)];
     };
     await update(NOW, provider());
+    // As saved before a report said whether Google had rows for the day.
     await asOwner(`UPDATE noticeos.traffic_comparison_reports
-      SET payload = jsonb_set(payload, '{sameDayLastWeek}', (SELECT jsonb_agg(0) FROM generate_series(1, 1440)))`);
+      SET payload = jsonb_set(payload - 'lastWeekHasRows', '{sameDayLastWeek}', (SELECT jsonb_agg(0) FROM generate_series(1, 1440)))`);
     expect(await drawn()).toEqual([null]);
     const next = provider();
     await expect(update(NOW + 3_600_000, next)).resolves.toMatchObject({ ok: true });
@@ -219,6 +220,32 @@ describe('GA4 activity comparison backfill', () => {
     expect(result.day.minutes[0]).toBeNull();
     expect(result.day.minutes[60]).toBeNull();
     expect(result.day.minutes[120]).toBe(0);
+  });
+
+  // The clocks go back on November 1, 2026 and forward on March 14, 2027: 01:30 repeats and 02:30 is skipped.
+  it.each([
+    ['repeats today', '2026-11-01', '202610250130', 120],
+    ['repeated last week', '2026-11-08', '202611010130', 60],
+    ['skips today', '2027-03-14', '202703070230', 0],
+  ])('keeps a quiet day whose only visit was in an hour the clock %s', async (_case, date, visit, unknown) => {
+    const zone = 'America/Los_Angeles', nowMs = Date.parse(`${date}T20:00:00Z`);
+    const drawn = async () => {
+      const day = emptyComparison(nowMs, zone);
+      await backfillComparison(env.STORE, 'meadow.example', '123456', day);
+      return [0, null].map(value => day.sameDayLastWeek?.filter(minute => minute === value).length);
+    };
+    const update = async (at: number) => {
+      const fetchImpl = provider([['last_week', visit, 3]], { timeZone: zone });
+      await expect(updateComparison(env, { asset: 'meadow.example', property: '123456', token: 'synthetic', zone, nowMs: at,
+        fetchImpl, cache: null, shared: new Map() })).resolves.toMatchObject({ ok: true });
+      return fetchImpl.mock.calls.length;
+    };
+    const minutes = emptyComparison(nowMs, zone).minutes.length;
+    expect(await update(nowMs)).toBe(2);
+    expect(await drawn()).toEqual([minutes - unknown, unknown]);
+    // The saved day is reused, not asked for again, and stays a day with rows.
+    expect(await update(nowMs + 3_600_000)).toBe(1);
+    expect(await drawn()).toEqual([minutes - unknown, unknown]);
   });
 
   it('aligns clock minutes across DST while excluding the repeated hour', () => {

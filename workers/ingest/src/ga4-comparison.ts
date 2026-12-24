@@ -15,8 +15,10 @@ const ROW_LIMIT = 10_000;
 /** Google pretty-prints a minute row at about 180 bytes, so a report inside its
  * row limit can pass the shared 1 MB bound. */
 const MAX_REPORT_BYTES = ROW_LIMIT * 300;
-type Report = { day: Ga4RealtimeDay; quota: Ga4PropertyQuota | null; basis: string };
-type PreviousComparison = { basis: string; minutes: (number | null)[] };
+type Report = { day: Ga4RealtimeDay; quota: Ga4PropertyQuota | null; basis: string; lastWeekHasRows?: boolean };
+type PreviousComparison = { basis: string; minutes: (number | null)[]; hasRows: boolean | undefined };
+/** A stored report's payload. */
+type SavedReport = Ga4RealtimeDay & { comparisonBasis?: string; lastWeekHasRows?: boolean };
 type ReportRead = { store: WorkspaceStore; clock: () => number; previous: PreviousComparison | null };
 export type SharedComparisons = Map<string, Promise<{ value: Report; observedAt: string }>>;
 type Attempt = { observed_at: string; next_attempt_at: string; error_code: string | null; payload: string | null };
@@ -51,10 +53,12 @@ export function emptyComparison(nowMs: number, zone: string): Ga4RealtimeDay {
 }
 
 /** Google leaves out a minute nobody was active in, so a finished day without
- * a minute above zero is one it has no rows for: unknown, not a measured zero.
- * Read from the minutes themselves because saved reports can hold such a day
- * as zeros. */
-const hasRows = (finishedDay: (number | null)[]): boolean => finishedDay.some(value => value !== null && value > 0);
+ * an active minute is one it has no rows for: unknown, not a measured zero.
+ * `known` was read from Google's own rows, because aligning a day across a
+ * clock change can drop its only active minute. A report saved without it
+ * leaves the minutes, which can hold a day without rows as zeros. */
+const hasRows = (finishedDay: (number | null)[], known: boolean | undefined): boolean =>
+  known ?? finishedDay.some(value => value !== null && value > 0);
 const unknownDay = (minutes: (number | null)[]): null[] => minutes.map(() => null);
 
 // One code per check, so a refused report names what it failed. `malformed`
@@ -108,7 +112,8 @@ export async function collectComparison(property: string, accessToken: string, f
   const providerToday = dateInTimeZone(nowMs, propertyZone);
   const clocks = new Map<string, Intl.DateTimeFormat>();
   const hours = new Map<string, number>();
-  /** A row's instant, count and any other instant its local clock repeats at. */
+  /** A row's instant, count and any other instant its local clock repeats at.
+   * A repeated minute has no count, only whether anyone was active in it. */
   const placed = (rawRow: unknown, seen: Set<string>, providerZone: string) => {
     const row = asRecord(rawRow), dims = arrayField(row, 'dimensionValues'), metrics = arrayField(row, 'metricValues');
     const stamp = stringField(asRecord(dims[0]), 'value'), count = stringField(asRecord(metrics[0]), 'value');
@@ -137,7 +142,7 @@ export async function collectComparison(property: string, accessToken: string, f
     const key = `${stamp.slice(8, 10)}:${stamp.slice(10)}`;
     const repeated = [-HOUR, -HOUR / 2, HOUR / 2, HOUR].map(offset => at + offset).filter(candidate => formatter.format(candidate) === key);
     if (formatter.format(at) !== key) throw refused('malformed_clock');
-    return { at, count: repeated.length > 0 ? null : Number(count), repeated };
+    return { at, count: repeated.length > 0 ? null : Number(count), repeated, active: Number(count) > 0 };
   };
   const seenToday = new Set<string>();
   for (const row of current.rows) {
@@ -151,11 +156,13 @@ export async function collectComparison(property: string, accessToken: string, f
     }
   }
   const seenLastWeek = new Set<string>();
+  let known = lastWeek ? false : read.previous?.hasRows;
   if (lastWeek) {
     for (const row of lastWeek.rows) {
-      const { at, count } = placed(row, seenLastWeek, lastWeek.zone);
+      const { at, count, repeated, active } = placed(row, seenLastWeek, lastWeek.zone);
       const previous = (at - priorStart) / MINUTE;
       if (previous >= 0 && previous < prior.length) prior[previous] = count;
+      if (active && [at, ...repeated].every(instant => instant >= priorStart && instant < priorEnd)) known = true;
     }
   }
   // Explicit/omitted trailing zeros in an intraday report do not prove that
@@ -163,9 +170,10 @@ export async function collectComparison(property: string, accessToken: string, f
   const edge = Math.min(Math.floor((nowMs - start) / MINUTE), Math.max(-1, ...[...today].filter(([, value]) => value !== null && value > 0).map(([index]) => index)));
   day.minutes = day.minutes.map((_, i) => i < edge ? today.has(i) ? today.get(i)! : 0 : null);
   const aligned = lastWeek ? alignComparisonMinutes(prior, priorStart, start, day.minutes.length, zone) : saved;
+  const lastWeekHasRows = aligned ? hasRows(aligned, known) : false;
   // Unknown minutes rather than no minutes: a saved day is not asked for again.
-  day.sameDayLastWeek = aligned && !hasRows(aligned) ? unknownDay(aligned) : aligned;
-  return { day, basis, quota: lastWeek ? combineGa4Quota(current.quota, lastWeek.quota) : current.quota };
+  day.sameDayLastWeek = aligned && !lastWeekHasRows ? unknownDay(aligned) : aligned;
+  return { day, basis, lastWeekHasRows, quota: lastWeek ? combineGa4Quota(current.quota, lastWeek.quota) : current.quota };
 }
 
 function comparisonBasis(propertyZone: string, changes: readonly TimeZoneChange[]): string {
@@ -192,9 +200,9 @@ export async function updateComparison(env: IngestEnv, input: { asset: string; p
     if (!read) {
       read = (async () => {
         const success = input.force ? null : prior?.payload ? prior : await comparisonAttempt(env.STORE, asset, property, date, zone, true);
-        const saved = success?.payload ? JSON.parse(success.payload) as Ga4RealtimeDay & { comparisonBasis?: string } : null;
+        const saved = success?.payload ? JSON.parse(success.payload) as SavedReport : null;
         const previous = saved?.comparisonBasis && saved.sameDayLastWeek
-          ? { basis: saved.comparisonBasis, minutes: saved.sameDayLastWeek } : null;
+          ? { basis: saved.comparisonBasis, minutes: saved.sameDayLastWeek, hasRows: saved.lastWeekHasRows } : null;
         return cachedGa4Read(input.cache && { ...input.cache, scope: await ga4CacheScope([input.cache.scope, changes]), version: `comparison-minutes-v2:${date}:${zone}` },
           'comparison', nowMs, HOUR, () => collectComparison(property, token, fetchImpl, nowMs, zone, {
             store: env.STORE, clock: input.clock ?? (() => nowMs), previous,
@@ -206,7 +214,8 @@ export async function updateComparison(env: IngestEnv, input: { asset: string; p
     observedAt = result.observedAt;
     quota = await confirmCoreQuota(env, { asset, lane: 'ga4-comparison', propertyRef: property, quota: result.value.quota, at: observedAt });
     nextAttemptAt = new Date(Date.parse(observedAt) + (quotaPressure(quota).length ? 4 * HOUR : HOUR)).toISOString();
-    payload = JSON.stringify({ ...result.value.day, comparisonBasis: result.value.basis });
+    payload = JSON.stringify({ ...result.value.day, comparisonBasis: result.value.basis,
+      lastWeekHasRows: result.value.lastWeekHasRows } satisfies SavedReport);
   } catch (error) {
     const normalized = normalizeSignalError(error, 'The activity comparison is unavailable.');
     if (normalized.code === 'ga4_read_in_progress') return null;
@@ -234,12 +243,12 @@ export async function backfillComparison(store: WorkspaceStore, asset: string, p
   const success = latest?.payload ? latest : await comparisonAttempt(store, asset, property, day.date, day.timeZone, true);
   day.comparisonError = latest?.error_code ?? (success ? null : 'ga4_comparison_waiting');
   if (!success?.payload) return;
-  const report = JSON.parse(success.payload) as Ga4RealtimeDay;
+  const report = JSON.parse(success.payload) as SavedReport;
   if (report.startAt !== day.startAt || report.minutes.length !== day.minutes.length) return;
   day.comparisonObservedAt = javascriptInstant(success.observed_at);
   day.minutes = day.minutes.map((value, i) => report.minutes[i] ?? value);
   // Google's finished report settles last week. Without rows there, the zeros
   // this installation's own live reads kept must not draw a line either.
-  if (report.sameDayLastWeek && !hasRows(report.sameDayLastWeek)) day.sameDayLastWeek = unknownDay(report.sameDayLastWeek);
+  if (report.sameDayLastWeek && !hasRows(report.sameDayLastWeek, report.lastWeekHasRows)) day.sameDayLastWeek = unknownDay(report.sameDayLastWeek);
   else day.sameDayLastWeek = day.sameDayLastWeek?.map((value, i) => report.sameDayLastWeek?.[i] ?? value) ?? report.sameDayLastWeek;
 }

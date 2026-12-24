@@ -436,7 +436,8 @@ async function readLiveGa4Realtime(env: IngestEnv, options: Ga4RealtimeOptions, 
           return cachedGa4Read<DayReport>(cache, 'comparison-wall', at, HOSTED_DAY_TTL_MS, async previous => {
             const report = await collectComparison(target.propertyRef, await accessToken(), fetchImpl, clock(), osTimeZone, {
               store: env.STORE, clock,
-              previous: previous?.day.sameDayLastWeek ? { basis: previous.basis, minutes: previous.day.sameDayLastWeek } : null,
+              previous: previous?.day.sameDayLastWeek
+                ? { basis: previous.basis, minutes: previous.day.sameDayLastWeek, hasRows: previous.lastWeekHasRows } : null,
             }, changes);
             const quotaAt = clock();
             return { ...report, quotaAt, quota: confirmGa4Quota({ quota: report.quota, at: quotaAt },
