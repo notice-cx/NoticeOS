@@ -298,10 +298,20 @@ fs.writeFileSync(`${target}/customer-runtime.enabled`, 'noticeos-compose-custome
 JS
 ```
 
-Turn on what the original collects. `Sources that are on` in its inventory
-lists only each site's own sources. Also list every job that ran on the
-original in the last day, from **Workflows** or from its job history in the
-loaded database:
+Turn on every source in `Collected in the last 8 days, with sites`, from the
+original's inventory in step 1. The number after each source is how many sites it
+collected. Do not use `Sources that are on` for this: it leaves out sites that the
+original collects but does not mark as live. `ga4` and `gsc` are Google, and
+`product-data` is a pulled site report. A number marked `failed` counts sites where
+every report failed in those 8 days. Find out why: turning the source on does not
+fix them.
+
+That line counts only sources that save report files. It leaves out daily traffic
+and search totals, Mediavine, Stripe, AdSense, Mercury, Tempo, page speed, live
+traffic, counters, site checks and the reports sites send. To find those, list every
+job that ran on the original in the last day, from **Workflows** or from its job
+history in the loaded database. Neither list shows a source that ran only before
+the days it covers.
 
 ```sh
 docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
@@ -313,7 +323,7 @@ docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
 | Google | `"googleDaily": true` |
 | Extra Google or Bing reports | `"extendedArchives": true` |
 | Mediavine, Stripe, Bing, PostHog, Clarity | Their names in `"collectorProviders"` |
-| DataForSEO | `"paidDataForSeo"`, with its approved monthly limit |
+| DataForSEO | `"paidDataForSeo"`, with its approved monthly limit and every site the original collected |
 | Sites that send their own reports | `"siteReports": true` |
 | Calendar feeds on the Wall | `"calendars"`, with each feed's HTTPS origin |
 | A model for Home's AI briefing | `"models"`, at a public HTTPS address; a model on the original's computer cannot be reached |
