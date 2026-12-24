@@ -184,6 +184,9 @@ export const JOB_RUN_PENDING_MAX = 5_000;
 /** How far back a restart re-sends. The store reads each lane's latest firing
  * and whether anything fired in the last day, so two days covers it. */
 export const JOB_RUN_CATCHUP_DAYS = 2;
+/** How long one post may take. Only one is out at a time and lanes wait for
+ * it, so a door that never answers would otherwise hold every lane. */
+export const JOB_RUN_POST_TIMEOUT_MS = 60_000;
 
 /** Is this record something the store will accept? One unacceptable record
  * in a batch would 422 every good record beside it. */
@@ -269,11 +272,37 @@ export function armJobRunShipping(runtime, records, nowMs, state) {
  * throw: a down door, a missing token or a 500 leaves the queue intact for
  * the next firing. A 422 is the one refusal that does not retry, or the queue
  * would jam behind a record that will never be accepted.
+ *
+ * One shipment runs at a time (`state.shipping`). Calls made meanwhile share
+ * the single shipment that follows it (`state.following`) and return its
+ * result: a caller's return still means its firing had a turn at the door,
+ * which a lane and the shutdown that waits for lanes rely on, and no caller
+ * waits for more than two posts.
  */
-export async function shipJobRunQueue(record, { state, post = fetch, readToken, emit, url, stopped = () => false }) {
+export async function shipJobRunQueue(record, deps) {
+  const { state, stopped = () => false } = deps;
   if (record) state.pending = jobRunQueued(state.pending, record);
   if (!state.runtime || stopped()) return null;
 
+  const start = () => {
+    state.shipping = shipOneBatch(deps).finally(() => {
+      state.shipping = null;
+    });
+    return state.shipping;
+  };
+  // `following` outlives `shipping` by a few microtasks; a call in that gap
+  // joins it rather than starting a second shipment beside it.
+  if (!state.shipping && !state.following) return start();
+  state.following ??= state.shipping
+    .catch(() => null)
+    .then(() => {
+      state.following = null;
+      return stopped() ? null : start();
+    });
+  return state.following;
+}
+
+async function shipOneBatch({ state, post = fetch, readToken, emit, url }) {
   const skip = (reason) => {
     if (skipIsNew(state, reason)) {
       emit('WARN', `job-run shipping paused — ${reason} (silent until it changes)`);
@@ -282,18 +311,25 @@ export async function shipJobRunQueue(record, { state, post = fetch, readToken, 
   };
 
   if (!state.runtime.running || !state.runtime.ready) return skip('the ingest is down/restarting');
-  if (state.pending.length === 0) return null;
+  const batch = state.pending.slice(0, JOB_RUN_SHIP_MAX);
+  if (batch.length === 0) return null;
+  // By identity, not by count: firings queued while the post is out can push
+  // the oldest of this batch off a full queue.
+  const dequeue = () => {
+    const sent = new Set(batch);
+    state.pending = state.pending.filter((queued) => !sent.has(queued));
+  };
 
   const token = await readToken().catch(() => null);
   if (!token) return skip('no OPERATOR_TOKEN is configured for the ingest worker');
 
-  const batch = state.pending.slice(0, JOB_RUN_SHIP_MAX);
   let res;
   try {
     res = await post(url, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(jobRunPostBody(batch)),
+      signal: AbortSignal.timeout(JOB_RUN_POST_TIMEOUT_MS),
     });
   } catch (err) {
     return skip(`the ingest door did not answer (${err.message})`);
@@ -302,14 +338,14 @@ export async function shipJobRunQueue(record, { state, post = fetch, readToken, 
   if (!res.ok) {
     const detail = (await res.text().catch(() => '')).slice(0, 200);
     if (res.status === 422) {
-      state.pending = state.pending.slice(batch.length);
+      dequeue();
       emit('ERROR', `job-run shipping dropped ${batch.length} record(s) the store refused: ${detail}`);
       return 0;
     }
     return skip(`HTTP ${res.status} ${detail}`);
   }
 
-  state.pending = state.pending.slice(batch.length);
+  dequeue();
   if (state.skipping !== null) {
     emit('INFO', `job-run shipping resumed (was paused: ${state.skipping})`);
     state.skipping = null;

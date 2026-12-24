@@ -12,6 +12,7 @@ import {
   JOB_RUN_CATCHUP_DAYS,
   JOB_RUN_OUTCOMES,
   JOB_RUN_PENDING_MAX,
+  JOB_RUN_POST_TIMEOUT_MS,
   JOB_RUN_RETENTION_DAYS,
   JOB_RUN_SHIP_MAX,
   createCatchupOwnership,
@@ -780,6 +781,193 @@ test('a door that does not answer is an outage, never an exception', async () =>
   assert.equal(await shipJobRuns(record(), ship.deps), null);
   assert.equal(ship.state.pending.length, 1);
   assert.match(ship.lines[0], /WARN job-run shipping paused — the ingest door did not answer/);
+});
+
+/** A door whose answers the test gives. `out(n)` resolves once post n (from 0) has
+ * been sent; that post stays out until the test calls `answer` or `fail`. */
+function heldDoor() {
+  const posts = [];
+  const sent = [];
+  const nth = (n) => (sent[n] ??= Promise.withResolvers());
+  return {
+    posts,
+    out: (n) => nth(n).promise,
+    post: (_url, init) => {
+      const reply = Promise.withResolvers();
+      init.signal?.addEventListener('abort', () => reply.reject(init.signal.reason));
+      const jobs = JSON.parse(init.body).runs.map((run) => run.job);
+      posts.push({
+        jobs,
+        answer: (status) => reply.resolve(new Response('{}', { status })),
+        fail: () => reply.reject(new Error('ECONNRESET')),
+      });
+      nth(posts.length - 1).resolve(posts.at(-1));
+      return reply.promise;
+    },
+  };
+}
+
+test('two calls at once send one firing once, never an empty batch', async () => {
+  const batches = [];
+  const ship = shipDeps({
+    // The store refuses a body that holds no firing.
+    post: async (_url, init) => {
+      const { runs } = JSON.parse(init.body);
+      batches.push(runs.map((run) => run.job));
+      return new Response('{"error":"validation"}', { status: runs.length > 0 ? 201 : 422 });
+    },
+  });
+  // The second call can learn its token only after the first call's post has
+  // emptied the queue.
+  const secondToken = Promise.withResolvers();
+  const first = shipJobRuns(record(), ship.deps);
+  const second = shipJobRuns(null, { ...ship.deps, readToken: () => secondToken.promise });
+  assert.equal(await first, 1);
+  secondToken.resolve('operator-token');
+  assert.equal(await second, null);
+  assert.deepEqual(ship.lines, []);
+  assert.deepEqual(batches, [['backup']]);
+});
+
+test('firings queued while a post is out go in the next post, and their callers wait for it', async () => {
+  const door = heldDoor();
+  const ship = shipDeps({ post: door.post });
+  const first = shipJobRuns(record({ job: 'a' }), ship.deps);
+  const out = await door.out(0);
+  const second = shipJobRuns(record({ job: 'b' }), ship.deps);
+  const third = shipJobRuns(record({ job: 'c' }), ship.deps);
+  out.answer(201);
+  assert.equal(await first, 1);
+  // Queued behind the second post, so it takes a third.
+  const next = await door.out(1);
+  const fourth = shipJobRuns(record({ job: 'd' }), ship.deps);
+  next.answer(201);
+  // Two is what the shared post carried, so neither caller returned before it.
+  assert.deepEqual(await Promise.all([second, third]), [2, 2]);
+  (await door.out(2)).answer(201);
+  assert.equal(await fourth, 1);
+  assert.deepEqual(door.posts.map((post) => post.jobs), [['a'], ['b', 'c'], ['d']]);
+  assert.deepEqual(ship.state.pending, []);
+  assert.deepEqual(ship.lines, []);
+});
+
+test('a call made at any point while a shipment finishes never puts two posts out', async () => {
+  for (let turns = 0; turns < 20; turns += 1) {
+    const door = heldDoor();
+    let out = 0;
+    let most = 0;
+    const ship = shipDeps({
+      post: (url, init) => {
+        most = Math.max(most, (out += 1));
+        return door.post(url, init).finally(() => (out -= 1));
+      },
+    });
+    const calls = [shipJobRuns(record({ job: 'a' }), ship.deps)];
+    const first = await door.out(0);
+    calls.push(shipJobRuns(record({ job: 'b' }), ship.deps));
+    first.answer(201);
+    for (let turn = 0; turn < turns; turn += 1) await null;
+    calls.push(shipJobRuns(record({ job: 'c' }), ship.deps));
+    (await door.out(1)).answer(201);
+    void door.out(2).then((post) => post.answer(201));
+    await Promise.all(calls);
+    assert.equal(most, 1, `${turns} microtasks after the answer`);
+    assert.deepEqual(door.posts.flatMap((post) => post.jobs), ['a', 'b', 'c']);
+    assert.deepEqual(ship.state.pending, []);
+  }
+});
+
+for (const { name, end, next, line } of [
+  { name: 'gets no answer', end: (post) => post.fail(), next: ['a', 'b'], line: /^WARN .*did not answer/ },
+  { name: 'gets a 500', end: (post) => post.answer(500), next: ['a', 'b'], line: /^WARN .*HTTP 500/ },
+  { name: 'is refused with a 422', end: (post) => post.answer(422), next: ['b'], line: /^ERROR .*dropped 1 record/ },
+]) {
+  test(`a shipment that ${name} leaves the waiting one to ship the rest`, async () => {
+    const door = heldDoor();
+    const ship = shipDeps({ post: door.post });
+    const first = shipJobRuns(record({ job: 'a' }), ship.deps);
+    const out = await door.out(0);
+    const second = shipJobRuns(record({ job: 'b' }), ship.deps);
+    end(out);
+    await first;
+    assert.match(ship.lines[0], line);
+    const following = await door.out(1);
+    assert.deepEqual(following.jobs, next);
+    following.answer(201);
+    assert.equal(await second, next.length);
+    assert.deepEqual(ship.state.pending, []);
+  });
+}
+
+test('a token that cannot be read keeps the queue and does not hold up the next shipment', async () => {
+  for (const readToken of [
+    async () => { throw new Error('unreadable'); },
+    // A throw no shipment expects still ends that shipment.
+    () => { throw new Error('unreadable'); },
+  ]) {
+    const ship = shipDeps();
+    const [first, second] = await Promise.allSettled([
+      shipJobRuns(record({ job: 'a' }), { ...ship.deps, readToken }),
+      shipJobRuns(record({ job: 'b' }), ship.deps),
+    ]);
+    assert.notEqual(first.value, 1);
+    assert.equal(second.value, 2);
+    assert.deepEqual(ship.posted.map((post) => post.body.runs.map((run) => run.job)), [['a', 'b']]);
+    assert.equal(await shipJobRuns(record({ job: 'c' }), ship.deps), 1);
+  }
+});
+
+test('a door that never answers is given up on, and the waiting shipment goes', async (t) => {
+  t.mock.timers.enable({ apis: ['AbortSignal.timeout'] });
+  const door = heldDoor();
+  const ship = shipDeps({ post: door.post });
+  const first = shipJobRuns(record({ job: 'a' }), ship.deps);
+  await door.out(0);
+  const second = shipJobRuns(record({ job: 'b' }), ship.deps);
+  t.mock.timers.tick(JOB_RUN_POST_TIMEOUT_MS);
+  assert.equal(await first, null);
+  assert.match(ship.lines[0], /WARN job-run shipping paused — the ingest door did not answer/);
+  const following = await door.out(1);
+  following.answer(201);
+  assert.equal(await second, 2);
+  assert.deepEqual(following.jobs, ['a', 'b']);
+});
+
+test('a full queue trimmed while a post is out loses only what the post carried', async () => {
+  const door = heldDoor();
+  const ship = shipDeps({ post: door.post });
+  ship.state.pending = Array.from({ length: JOB_RUN_PENDING_MAX }, (_, i) => record({ job: `lane ${i}` }));
+  const first = shipJobRuns(null, ship.deps);
+  const out = await door.out(0);
+  // Queuing this drops the oldest record, which is one the post is carrying.
+  const second = shipJobRuns(record({ job: 'new' }), ship.deps);
+  out.answer(201);
+  assert.equal(await first, JOB_RUN_SHIP_MAX);
+  assert.equal(ship.state.pending[0].job, `lane ${JOB_RUN_SHIP_MAX}`);
+  assert.equal(ship.state.pending.at(-1).job, 'new');
+  assert.equal(ship.state.pending.length, JOB_RUN_PENDING_MAX - JOB_RUN_SHIP_MAX + 1);
+  const following = await door.out(1);
+  following.answer(201);
+  assert.equal(await second, JOB_RUN_SHIP_MAX);
+  assert.equal(following.jobs[0], `lane ${JOB_RUN_SHIP_MAX}`);
+});
+
+test('shutting down neither waits for a post that is out nor sends another', async () => {
+  let stopping = false;
+  const door = heldDoor();
+  const ship = shipDeps({ post: door.post, stopped: () => stopping });
+  const first = shipJobRuns(record({ job: 'a' }), ship.deps);
+  const out = await door.out(0);
+  const waiting = shipJobRuns(record({ job: 'b' }), ship.deps);
+  stopping = true;
+  // A lane cancelled by the shutdown still has its trace to write.
+  assert.equal(await shipJobRuns(record({ job: 'c' }), ship.deps), null);
+  out.answer(201);
+  assert.equal(await first, 1);
+  assert.equal(await waiting, null);
+  assert.equal(door.posts.length, 1);
+  // The disk record holds these, and the next start re-sends them.
+  assert.deepEqual(ship.state.pending.map((entry) => entry.job), ['b', 'c']);
 });
 
 test('a lane both writes its line and ships it, in that order', async () => {
