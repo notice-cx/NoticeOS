@@ -225,9 +225,15 @@ test('an attached customer buys approved reports and recovers a paid result unde
     const envelope = JSON.parse(gunzipSync(Buffer.from(await (await bucket.get(published.object_key)).arrayBuffer())));
     assert.equal(envelope.reportDate, reportDate);
     assert.deepEqual(envelope.pages[0].response, JSON.parse(staged).page.response);
+    // Nothing is owed, so every count is zero: only the run's own state can show the failure.
+    db.cluster.run('REVOKE SELECT ON noticeos.dataforseo_request_charges FROM noticeos_app;');
+    try { await restartForRecovery(3); }
+    finally { db.cluster.run('GRANT SELECT ON noticeos.dataforseo_request_charges TO noticeos_app;'); }
     assert.deepEqual(db.cluster.sql(`SELECT state FROM noticeos.hosted_job_occurrences
       WHERE lane='dataforseo-recovery' ORDER BY occurrence`),
-    [{ state: 'exhausted' }, { state: 'succeeded' }]);
+    [{ state: 'exhausted' }, { state: 'succeeded' }, { state: 'exhausted' }]);
+    assert.deepEqual(db.cluster.sql(`SELECT outcome FROM noticeos.job_runs
+      WHERE job='dataforseo-recovery' ORDER BY started_at`), [{ outcome: 'failed' }, { outcome: 'ran' }, { outcome: 'failed' }]);
     assert.deepEqual(db.cluster.sql(`SELECT asset_id,provider_cost_usd::text AS cost FROM noticeos.dataforseo_request_charges ORDER BY asset_id`),
       [{ asset_id: alpha, cost: '0.020000' }, { asset_id: beta, cost: '0.020000' }, { asset_id: gamma, cost: '0.020000' }]);
     assert.equal(paidCalls.length, 3);

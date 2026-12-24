@@ -204,6 +204,9 @@ export interface DataForSeoDumpsResult {
   egress?: EgressRunOutcome;
   /** Set instead of a collection: another run held the lane, so every tally above is 0. */
   refused?: DataForSeoRunInFlight;
+  /** The past dates to repair could not be found, so this run repaired none.
+   * No tally above counts that. */
+  repairDiscoveryFailed?: true;
 }
 
 // The collector lane avoids redundant work within one isolate. The database
@@ -858,10 +861,12 @@ async function collectDueReports(
   );
   const familiesFor = (asset: string) => scope?.families ?? approved?.get(asset);
   const sweep = sweepPlan(targets, panel, familiesFor);
-  const recovered = repairCheckpoints && sweep.length
+  const repairs = repairCheckpoints && sweep.length
     ? await recoverDataForSeoCheckpoints(env, sweep, panel, requestedAt, lane, options.signal) : [];
+  const recovered = repairs ?? [];
+  const repairDiscovery = repairs === null ? { repairDiscoveryFailed: true as const } : {};
   if (repairCheckpoints && owed === null) {
-    return dumpResult(recovered);
+    return { ...dumpResult(recovered), ...repairDiscovery };
   }
   // The daily re-collection narrows the sweep to what the outage skipped; the
   // due check below still applies, so a family collected since is not re-bought.
@@ -872,10 +877,13 @@ async function collectDueReports(
   // A named operator collection is an intentional baseline/repair and may force
   // exactly the requested families. Cron and startup catch-up are automation:
   // they must prove each family due from durable manifests before paying.
-  const { due: plan, skippedFresh } =
+  const { due, skippedFresh } =
     scope === null
       ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate)
       : { due: fullPlan, skippedFresh: [] };
+  // A repair could have made these fresh. They stay owed until one can be tried.
+  const awaitingRepair = repairs === null ? await paidPastReports(env.STORE, due, panel, reportDate) : [];
+  const plan = due.filter((item) => !awaitingRepair.includes(item));
   // Announce before the sweep can be interrupted: a start without a completion
   // line is interruption evidence, and the next repair resumes checkpoints.
   console.log(
@@ -893,6 +901,9 @@ async function collectDueReports(
       ...(scope ? { scope: { asset: scope.asset, families: scope.families ?? null } } : {}),
       // Present only on the daily outage re-collection.
       ...(recovery ? { recovery: true } : {}),
+      ...(awaitingRepair.length > 0
+        ? { awaitingRepair: awaitingRepair.map(({ target, report }) => ({ asset: target.asset, report: report.name })) }
+        : {}),
     }),
   );
 
@@ -906,12 +917,14 @@ async function collectDueReports(
   };
   // A scoped run answers only for the families it was asked for. Every family
   // the plan attempted leaves the entry whatever became of it, so the daily
-  // re-collection never retries a failure it cannot fix.
+  // re-collection never retries a failure it cannot fix. One held back for a
+  // repair was not attempted and stays.
   const egressCoverage = scope || approved ? {
     covers: (asset: string, family: string | null) => {
       const families = familiesFor(asset);
       return (scope === null || asset === scope.asset) && (!approved || approved.has(asset))
-        && (!families || (family !== null && families.includes(family)));
+        && (!families || (family !== null && families.includes(family)))
+        && !awaitingRepair.some(({ target, report }) => target.asset === asset && (family === null || report.name === family));
     },
   } : {};
 
@@ -936,7 +949,7 @@ async function collectDueReports(
       outcomes.push({ ...outcome, costUsd: 0, retries: 0 });
     }
     const egressOutcome = await egress.gate.finalize(egressCoverage);
-    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, egressOutcome, recovery), ...collectionMonitoring(monitoring) };
+    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, egressOutcome, recovery), ...collectionMonitoring(monitoring), ...repairDiscovery };
   }
 
   if (!Number.isFinite(monthlyCapUsd) || monthlyCapUsd <= 0) {
@@ -1003,7 +1016,7 @@ async function collectDueReports(
     credentialSource === 'store' && sweepWorked
       ? await refreshAccountCredit(env, authorization, fetchImpl, requestedAt, health, new Date(options.nowMs ?? Date.now()).toISOString())
       : { refreshed: false, monitoringAvailable: true };
-  return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, creditRefreshed.refreshed, egressOutcome, recovery), ...collectionMonitoring(monitoring), ...(!creditRefreshed.monitoringAvailable ? { monitoringAvailable: false } : {}) };
+  return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, creditRefreshed.refreshed, egressOutcome, recovery), ...collectionMonitoring(monitoring), ...(!creditRefreshed.monitoringAvailable ? { monitoringAvailable: false } : {}), ...repairDiscovery };
 }
 
 /** The sweep's one free account read. Free and treated as free: never weighed
@@ -1143,6 +1156,40 @@ async function dueDataForSeoPlan(
     });
   }
   return { due, skippedFresh };
+}
+
+/** The reports among these whose every request was already paid for under one
+ * past date within the report's cadence. Repairing such a date makes the report
+ * fresh, so a run that could not look for repairs must not buy it again: the
+ * new report date gives the request a new key, and the purchase fence misses it. */
+async function paidPastReports(
+  store: WorkspaceStore,
+  plan: PlannedReport[],
+  panel: SerpPanelConfig,
+  today: string,
+): Promise<PlannedReport[]> {
+  const paid: PlannedReport[] = [];
+  for (const item of plan) {
+    const { target, report } = item;
+    const dates: string[][] = [];
+    for (let days = 1; days < report.cadenceDays; days += 1) {
+      const date = reportDateOffset(today, -days);
+      let requests: PlannedRequest[];
+      // Settings that cannot plan a request buy nothing: the collection records the refusal.
+      try { requests = report.requests(target, date, panel); }
+      catch { break; }
+      dates.push(await Promise.all(requests.map(async ({ body }) =>
+        customerDataForSeoRequestKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)))));
+    }
+    const rows = await store.read((tx) => tx.query<{ key: string }>(
+      `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
+        WHERE asset_id = $1 AND provider_completed AND request_key = ANY($2::text[])`,
+      [target.asset, dates.flat()],
+    ));
+    const completed = new Set(rows.map((row) => row.key));
+    if (dates.some((keys) => keys.length > 0 && keys.every((key) => completed.has(key)))) paid.push(item);
+  }
+  return paid;
 }
 
 function planKey(asset: string, report: string): string {
@@ -1536,10 +1583,21 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
     .slice(0, CHECKPOINT_REPAIR_LIMIT);
 }
 
+/** Null when the dates to repair could not be found: nothing was repaired, and
+ * the owed collection still runs, less what `paidPastReports` holds back. */
 async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[], panel: SerpPanelConfig, requestedAt: string,
-  lane: LaneHold, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[]> {
+  lane: LaneHold, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[] | null> {
   const objects = await signalObjectScope(env);
-  const candidates = await repairCandidates(env, plan, requestedAt.slice(0, 10), objects, signal);
+  let candidates: Awaited<ReturnType<typeof repairCandidates>>;
+  try { candidates = await repairCandidates(env, plan, requestedAt.slice(0, 10), objects, signal); }
+  catch (error) {
+    lane.assertHeld();
+    signal?.throwIfAborted();
+    // The code only: a storage or database message can name a host or an object.
+    console.warn(JSON.stringify({ event: 'dataforseo_repair_discovery_failed',
+      code: normalizeSignalError(error, 'The dates to repair could not be read.').code }));
+    return null;
+  }
   const recovered: DataForSeoDumpOutcome[] = [];
   for (const { item: { target, report }, date } of candidates) {
     signal?.throwIfAborted();

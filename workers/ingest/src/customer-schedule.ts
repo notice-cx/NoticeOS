@@ -215,7 +215,8 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           return new Response(null, { status: 503 });
         }
         const { attempted, succeeded, unchanged, failed } = result;
-        return Response.json({ attempted, succeeded, unchanged, failed });
+        // No count shows a day on which repairs could not be looked for, so the run is marked failed.
+        return Response.json({ attempted, succeeded, unchanged, failed, ...(result.repairDiscoveryFailed ? { ok: false } : {}) });
       }
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {
         return Response.json(await runCustomerSiteCheck(env, policy, workspaceId, asset, job, fetchImpl));
