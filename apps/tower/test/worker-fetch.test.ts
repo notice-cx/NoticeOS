@@ -4,6 +4,7 @@ import { readSite, readSites } from "../worker/asset-registry";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { type TowerEnv } from "../worker/index";
 import { CONFIG_STORE_NOT_READY_REASON } from "../worker/config-route";
+import { STORED_READ_PATHS } from "../worker/stored-read-route";
 import { ALERT_HISTORY_PAGE } from "../shared/alert-history";
 import { READ_ONLY_DEPLOYMENT } from "../shared/tasks";
 import { READ_ONLY_TASKS_REFUSAL } from "../worker/tasks-route";
@@ -416,6 +417,17 @@ describe("the Worker's fetch switch", () => {
       expect(body.total).toBe(0);
       expect(body.offset).toBe(0);
       expect(body.limit).toBe(ALERT_HISTORY_PAGE);
+    });
+
+    it.each([...STORED_READ_PATHS])("answers %s 200 in the read-only demo and refuses a write there", async (path) => {
+      vi.stubGlobal("__DEMO_VIEWER__", { version: 1, synthetic: true, release: "1".repeat(40), scenarioHash: "2".repeat(64),
+        workspaceId: ctx.workspaceId, cutoff: NOW.toISOString(), generatedAt: null });
+      try {
+        expect((await call(get(path))).status).toBe(200);
+        expect(await call(sameOrigin(path, "POST", "{}"))).toMatchObject({ status: 403, body: { error: "demo_read_only" } });
+      } finally {
+        vi.stubGlobal("__DEMO_VIEWER__", null);
+      }
     });
 
     it("dispatches /api/mcp to the MCP route rather than the 404 at the bottom", async () => {

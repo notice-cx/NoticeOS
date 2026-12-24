@@ -22,12 +22,22 @@ import { buildTaskBoard, buildTaskSourcePayload } from "./task-source";
 import type { TaskSnapshotRefresh } from "./task-snapshot";
 import { PERIOD_PATTERN } from "../shared/financials";
 
+/** Every fixed path this dispatcher answers. Any other gets null, so a new
+ * read works only once it is listed here, where the test of the hosted and
+ * demo allow-lists finds it. */
+export const STORED_READ_PATHS: readonly string[] = Object.freeze([
+  "/api/alerts/daily", "/api/alerts/history", "/api/alerts/rules", "/api/financials", "/api/integrations",
+  "/api/settings", "/api/task-source", "/api/wall", "/api/wall/feed", "/api/work",
+]);
+const ASSET_PATH = /^\/api\/assets\/[^/]+$/;
+
 export async function handleStoredRead(request: Request, {
   store, config, compiledTimeZone, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap,
 }: { store: WorkspaceStore; config: () => Promise<TowerConfig>; compiledTimeZone: string;
   reportGa4Today?: boolean; portfolioSummary?: PortfolioSummaryStore; refreshTaskSnapshot?: TaskSnapshotRefresh; backupPreview?: boolean;
   requireSavedCap?: boolean }): Promise<Response | null> {
   const url = new URL(request.url);
+  if (!STORED_READ_PATHS.includes(url.pathname) && !ASSET_PATH.test(url.pathname)) return null;
   if (url.pathname === "/api/alerts/daily") {
     return handleAlertDailyRequest(request, store, new Date());
   }
@@ -210,14 +220,14 @@ export async function handleStoredRead(request: Request, {
       });
     }
   }
-  if (url.searchParams.has("cover") && /^\/api\/assets\/[^/]+$/.test(url.pathname)) {
+  if (url.searchParams.has("cover") && ASSET_PATH.test(url.pathname)) {
     if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
     return readSiteCover(url, store, config);
   }
 
   // Desk-only asset drill-down. IDs contain dots (example.com) and are the
   // assets PK, so the whole remainder of the path is the id.
-  if (request.method === "GET" && /^\/api\/assets\/[^/]+$/.test(url.pathname)) {
+  if (request.method === "GET" && ASSET_PATH.test(url.pathname)) {
     const id = decodeURIComponent(url.pathname.slice("/api/assets/".length));
     if (!id || id.includes("/")) {
       return new Response(JSON.stringify({ error: "not_found" }), {
