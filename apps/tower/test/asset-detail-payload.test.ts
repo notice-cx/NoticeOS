@@ -2487,6 +2487,62 @@ describe("buildAssetDetailPayload", () => {
       ]);
     });
 
+    describe("deploys with no outcome check", () => {
+      const SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9001122334";
+      const unchecked = async () =>
+        (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!.annotations.unchecked;
+      const check = (overrides: Partial<WatchWindowSpec>) =>
+        insertWatchWindow(ctx, {
+          id: "watch-task", asset: "meadow.example", metric_integration: "gsc", metric: "clicks",
+          registered_at: "2026-07-01T09:00:00.000Z", check_offsets: [28], readings: [], ...overrides,
+        });
+
+      beforeEach(() => seedSnapshot(ctx, "2026-07-05T11:59:00.000Z", [taskProject({ handoffs: [] })]));
+
+      it("lists each of this asset's shipped tasks once, at its first deploy", async () => {
+        const first = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "md-1w2", "Titles");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-25T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        const byCommit = await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", SHA, "Menus\nRefs: md-4kq");
+        // None of these is a recent deploy of one of this asset's own tasks.
+        await insertAnnotation(ctx, "meadow.example", "2026-06-29T09:00:00.000Z", "deploy", "nw-9zz", "Another asset's task");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-29T10:00:00.000Z", "deploy", "release-12", "A release name");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-29T11:00:00.000Z", "config", "md-77", "Not a deploy");
+        await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-old", "Four months ago");
+        await insertAnnotation(ctx, "northwind.example", "2026-06-29T12:00:00.000Z", "deploy", "md-88", "On another asset");
+
+        expect(await unchecked()).toEqual([{ taskId: "md-4kq", changeId: byCommit }, { taskId: "md-1w2", changeId: first }]);
+      });
+
+      it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([
+        ["on the deploy", (deploy) => ({ ref_kind: "annotation", ref: String(deploy) })],
+        ["on the task", () => ({ ref: "md-1w2" })],
+        ["that reports to the task", () => ({ readback_bead: "md-1w2" })],
+      ])("leaves out a task with a check %s", async (_name, spec) => {
+        const deploy = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "md-1w2");
+        expect(await unchecked()).toHaveLength(1);
+        await check(spec(deploy));
+        expect(await unchecked()).toBeUndefined();
+      });
+
+      it("still counts a closed check the page no longer lists", async () => {
+        await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "md-1w2");
+        const closed = { status: "closed" as const, outcome: "inconclusive" };
+        await check({ ...closed, readback_bead: "md-1w2", closed_at: "2026-07-01T10:00:00.000Z" });
+        for (const hour of [11, 12, 13, 14]) {
+          await check({ ...closed, id: `newer-${hour}`, closed_at: `2026-07-01T${hour}:00:00.000Z` });
+        }
+        const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+        expect(p.watches.closed.map((watch) => watch.id)).not.toContain("watch-task");
+        expect(p.annotations.unchecked).toBeUndefined();
+      });
+
+      it("lists nothing when no task project says which refs are its tasks", async () => {
+        await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "md-1w2");
+        await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [taskProject({ asset: "northwind.example", prefix: "nw", handoffs: [] })]);
+        expect(await unchecked()).toBeUndefined();
+      });
+    });
+
     it("reports an empty list when the poller asked and nothing is filed", async () => {
       await seedSnapshot(ctx, "2026-07-05T11:59:00.000Z", [taskProject({ handoffs: [] })]);
 
