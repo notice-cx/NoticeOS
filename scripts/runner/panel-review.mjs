@@ -19,6 +19,7 @@ import { ntasksRegister } from './task-service-register.mjs';
 import { operatorToken } from './operator-token.mjs';
 import { readTaskProjectList } from './task-hub.mjs';
 import { taskInstant, taskText } from '../task-snapshot-values.mjs';
+import { PROPOSE_SEARCH_TERMS } from '../search-term-tools.mjs';
 
 // Panel-review filer — once an hour the runner asks ingest which
 // properties have a fresh weekly DataForSEO collection, and files the review
@@ -159,9 +160,10 @@ export function panelReviewDescription(landing, { osCheckout = OS_CHECKOUT } = {
     ? ' Compare observed term/device pairs with the roster saved for that collection. If it is unavailable, report observed coverage and leave expected pairs unknown. Keep organic ranks and AI Overview citations separate by device. Set aside rank and competitor conclusions when organic results are suspect.'
     : '';
   const settings = `Portfolio → ${landing.asset} → Settings → Tracked search terms`;
-  const termDecision = hasPanel
-    ? `Periodically use ${settings} to assess which paid terms still change a decision.`
-    : `If an opportunity would benefit from recurring tracking, propose the term, decision and weekly cost for owner approval. The roster is under ${settings}.`;
+  const termDecision = [
+    ...(hasPanel ? [`Periodically use ${settings} to assess which paid terms still change a decision.`] : []),
+    `When a decision depends on how a few searches rank over time, propose them with the ${PROPOSE_SEARCH_TERMS} tool on the Notice MCP server: the terms, the decision they inform and, when the question has one, an end date. The tool answers with the weekly and monthly cost and tracks nothing. Give both in this review, with the link it returns; the owner accepts or declines under ${settings}.`,
+  ].join(' ');
   return [
     `WHAT: Review the ${landing.panelDate} ${scope} for ${landing.asset}. Check evidence and due readbacks, then recommend up to three material actions grouped by page or search intent. Zero actions is a valid outcome.`,
     'WHY: Use measured demand and user outcomes to decide where a small test could pay off and where to protect existing gains.',

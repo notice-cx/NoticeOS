@@ -532,8 +532,8 @@ export interface PanelReview {
   /** When it was closed. Absent on an open task, and on a closed one written
    * by a poller that did not record it. */
   closedAt: string | null;
-  /** Whether this asset buys a tracked SERP panel (a `config/serp-panel.json`
-   * entry). Not part of the obligation — every collecting asset owes the weekly
+  /** Whether this asset buys a tracked SERP panel (a term in
+   * `config/serp-panel.json` whose end date has not passed). Not part of the obligation — every collecting asset owes the weekly
    * read — it decides only the noun the marker uses (`panelReviewNouns`). The
    * builders attach it from config; the task snapshot never carries it. */
   panel: boolean;

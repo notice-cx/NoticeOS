@@ -202,7 +202,11 @@ and speaks both protocol eras on one stateless POST: the self-describing
 2026-07-28 revision and the `initialize` handshake of the three 2025 versions.
 Bodies are JSON, at most 256 KiB; a browser `Origin` other than the Tower's own
 is refused. The tools are declared once in `scripts/read-model-tools.mjs`:
-`list_properties`, `property_report`, `property_history`, `research_lookup`.
+`list_properties`, `property_report`, `property_history`, `search_terms`,
+`research_lookup`. `propose_search_terms` (`scripts/search-term-tools.mts`) is
+the one tool here that files a settings change: the ingest builds it from the
+terms, reason and end date, and it adds only a proposal a person answers on the
+asset's Settings tab.
 
 Constraints on the read-model tools, all load-bearing:
 

@@ -57,6 +57,7 @@ import { type PullAssetConfig, runPullAdapter } from './pull.js';
 import { type Ga4CustomDimensionConfig, runGa4JourneyDumps, runSignalDumps } from './signal-dumps.js';
 import type { JourneyConfig } from './ga4-journeys.js';
 import { runSiteIcons } from './site-icons.js';
+import { dateInTimeZone } from './time-zone.js';
 import { runWatchWindows } from './watch-windows.js';
 import { createWorkflowRecorder, settleWorkflowSteps, type WorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
 import { redactLogText } from '../../../scripts/os-log.mjs';
@@ -139,6 +140,7 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   return runDataForSeoDumps(env, {
     laneRegister: cfg.laneRegister,
     serpPanelConfig: cfg.serpPanelConfig,
+    osTimeZone: cfg.osTimeZone,
     configSources: cfg.configSources,
     monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
     ...narrow,
@@ -226,6 +228,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
           : runDataForSeoRecovery(env, {
               laneRegister: cfg.laneRegister,
               serpPanelConfig: cfg.serpPanelConfig,
+              osTimeZone: cfg.osTimeZone,
               configSources: cfg.configSources,
               monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
             }),
@@ -440,13 +443,14 @@ export async function runCollectNow(
   } else if (plan.step.step === 'search') {
     sites = [];
     const eligible: string[] = [];
+    const today = dateInTimeZone(Date.parse(startedAt), cfg.osTimeZone);
     for (const asset of assets) {
       // The collector's own membership rule, asked per asset as
       // `POST /api/signal-collect` asks it; a declined site is skipped as the
       // sweep skips it, and so is a site without every named family.
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
-      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, cfg.serpPanelConfig).includes(family))) continue;
+      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family))) continue;
       eligible.push(asset);
     }
     // A named-family press is priced before it runs: it starts only when the

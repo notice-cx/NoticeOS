@@ -97,6 +97,7 @@ function refusingIngest(): TowerEnv["INGEST"] {
     moveAsset: refuse("moveAsset"),
     calendarUpcoming: refuse("calendarUpcoming"),
     researchLookup: refuse("researchLookup"),
+    proposeSearchTerms: refuse("proposeSearchTerms"),
     runScheduled: refuse("runScheduled"),
     fetch: refuse("fetch"),
     watchQueryHistory: refuse("watchQueryHistory"),

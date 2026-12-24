@@ -83,7 +83,7 @@ import {
   handleGoogleOAuthStartRequest,
   handleGooglePropertiesRequest,
 } from "./integrations-oauth-route";
-import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, mcpDependencies } from "./mcp-route";
+import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, isProposalMcpTool, mcpDependencies } from "./mcp-route";
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
@@ -754,6 +754,10 @@ const towerHandler = {
               }
               return call.withStore(ctx, store => handleMcpRequest(request, store, null, viewer, call.context));
             }
+            const proposing = research.method === 'mcp' && isProposalMcpTool(research.tool);
+            if (proposing && (profile !== 'hosted' || env.NOTICEOS_CUSTOMER_SHADOW || call.context.principalKind !== 'agent')) {
+              return jsonError('proposals_unavailable', 403);
+            }
             let receiverFailed = false;
             let saved: Awaited<ReturnType<ConfigDocumentReader['getConfigDocuments']>> = [];
             const ingest = {
@@ -763,6 +767,10 @@ const towerHandler = {
               },
               async researchLookup(query: Parameters<McpIngest['researchLookup']>[0]) {
                 try { return await snapshotRpcData(env.INGEST.researchLookup(query, proof.clone())); }
+                catch (error) { receiverFailed = true; throw error; }
+              },
+              async proposeSearchTerms(input: Parameters<McpIngest['proposeSearchTerms']>[0]) {
+                try { return await snapshotRpcData(env.INGEST.proposeSearchTerms(input, proof.clone())); }
                 catch (error) { receiverFailed = true; throw error; }
               },
               async backtestRule(input: Parameters<RuleBacktester['backtestRule']>[0]) {
@@ -781,7 +789,7 @@ const towerHandler = {
                   const journeys = saved.find(document => document.file === TOWER_CONFIG_FILES.valueEvents);
                   deps.journeyDocument = journeys && journeys.version !== null ? { version: journeys.version, body: journeys.body } : null;
                 }
-                return handleMcpRequest(request, store, deps, viewer);
+                return handleMcpRequest(request, store, deps, viewer, call.context);
               });
             if (receiverFailed) throw new Error('Workspace receiver rejected the request.');
             return response;

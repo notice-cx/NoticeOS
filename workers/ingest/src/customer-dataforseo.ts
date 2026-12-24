@@ -1,3 +1,4 @@
+import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { isCustomerDataForSeoJob, type CustomerDataForSeoApproval, type CustomerDataForSeoJob } from '../../../scripts/customer-collection-policy.mjs';
 import { readCollectorConfigs } from './config-store.js';
@@ -28,6 +29,7 @@ export async function runCustomerDataForSeo(env: IngestEnv, input: {
     monthlyCapUsd: Math.min(approvedMonthlyCapUsd, saved), configSources: sources,
     laneRegister: documents['config/integrations.json'] as LaneRegister | undefined,
     serpPanelConfig: documents['config/serp-panel.json'] as SerpPanelConfig | undefined,
+    osTimeZone: savedOsTimeZone(documents['config/constants.json'], OS_TIME_ZONE),
   };
   return job === 'dataforseo-recovery' ? runDataForSeoRecovery(env, options) : runDataForSeoDumps(env, options);
 }

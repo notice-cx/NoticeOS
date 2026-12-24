@@ -1,11 +1,12 @@
 import { moneyFigure, minorToMajorUnits, moneyCurrency } from '@noticeos/contract/money';
-import { loadIntegrationEvidence, serpPanelAssets } from './integration-evidence';
+import { loadIntegrationEvidence } from './integration-evidence';
 // Wall payload assembly — the one read the Tower makes over the central
 // store. A ledger row is current when nothing supersedes it; net = revenue −
 // cost over the current rows for a period.
 
 
 import { assetDisplayName } from "@noticeos/contract/asset-name";
+import { searchPanels } from "@noticeos/contract/search-terms";
 import { assetRemoved } from "../shared/asset-removal";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSites } from "./asset-registry";
@@ -478,7 +479,7 @@ export async function buildWallPayload(
 
   // No report envelope is read here: what a report's arrival says — first,
   // latest, days covered — is the coverage read above.
-  const panelAssetIds = serpPanelAssets(serpPanel);
+  const panelAssetIds = searchPanels(serpPanel.assets, operatorToday);
   const integrationEvidence = await loadIntegrationEvidence(store, {
     now, integrations, serpPanel, presentation: 'compact',
   });

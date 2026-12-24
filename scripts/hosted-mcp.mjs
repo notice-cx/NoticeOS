@@ -21,12 +21,15 @@
  * they read published panel files, which only this side of the Worker can.
  * Agents may save journeys only on a standalone installation; a hosted
  * endpoint offers get_journeys, which the Worker answers like a read model.
+ * Everywhere but the demo an agent may propose search terms to track, which
+ * the Worker files for a person to accept or decline.
  */
 import { createBrowserRequestPolicy, WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
-import { McpToolError, serveMcp } from './mcp-protocol.mjs';
-import { AGENT_RESOURCE_PATH, AGENT_SCOPES, AGENT_SERVER_INFO, bearerChallenge, bearerToken, scopesSatisfy } from './agent-access.mjs';
+import { ACTOR_HEADER, McpToolError, serveMcp } from './mcp-protocol.mjs';
+import { AGENT_RESOURCE_PATH, AGENT_SCOPES, ANALYSIS_REVIEW_SCOPE, AGENT_SERVER_INFO, bearerChallenge, bearerToken, scopesSatisfy } from './agent-access.mjs';
 import { noTasksGuide, noTasksInstructions, NO_TASK_SERVICE, ntasksGuide, ntasksInstructions, ntasksTaskHome, TASK_GUIDE_TOOL, TASK_HOME_UNKNOWN, TASK_MCP_TOOLS, taskGuide, taskInstructions } from './hosted-task-mcp.mjs';
 import { READ_MODEL_TOOLS } from './read-model-tools.mjs';
+import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from './search-term-tools.mjs';
 import { PANEL_MCP_TOOLS } from './panel-mcp.mjs';
 import { JOURNEY_MCP_TOOLS, JOURNEY_READ_TOOL } from './journey-mcp.mjs';
 import { AdmissionRefused } from './workspace-admission.mjs';
@@ -72,11 +75,15 @@ const READ_TOOLS = READ_MODEL_TOOLS.map(tool => inWorkspace({ ...tool,
 const PANEL_TOOLS = PANEL_MCP_TOOLS.map(inWorkspace);
 const JOURNEY_TOOLS = JOURNEY_MCP_TOOLS.map(inWorkspace);
 const HOSTED_JOURNEY_TOOLS = [inWorkspace(JOURNEY_READ_TOOL)];
+const PROPOSAL_TOOLS = [inWorkspace(PROPOSE_SEARCH_TERMS_TOOL)];
 /** The scopes a call needs; list_workspaces needs only a valid token. */
 function scopesFor(name) {
     const task = TASK_MCP_TOOLS.find(tool => tool.name === name);
     if (task)
         return [task.annotations.readOnlyHint === false ? 'tasks:write' : 'tasks:read'];
+    // The scope an agent submits its review of the evidence under.
+    if (name === PROPOSE_SEARCH_TERMS)
+        return [ANALYSIS_REVIEW_SCOPE];
     return [...READ_MODEL_TOOLS, ...PANEL_MCP_TOOLS, JOURNEY_READ_TOOL].some(tool => tool.name === name) ? ['evidence:read'] : [];
 }
 /** What a token may do in a workspace: its scopes, bounded by the role. */
@@ -105,6 +112,7 @@ export function createHostedMcp(options) {
             || typeof agents.verify !== 'function' || typeof agents.workspaces !== 'function'))
         throw new Error('MCP configuration refused');
     const evidence = [...(readModels ? READ_TOOLS : []), ...(panels ? PANEL_TOOLS : []),
+        ...(readModels && profile !== 'demo' ? PROPOSAL_TOOLS : []),
         ...(journeys ? JOURNEY_TOOLS : profile === 'hosted' && readModels ? HOSTED_JOURNEY_TOOLS : [])];
     // Elsewhere than the demo the task tools are callable but not listed, so a
     // client that listed them before the tasks moved to Ntasks learns where they are.
@@ -135,9 +143,11 @@ export function createHostedMcp(options) {
     /** One read-model call, as the Worker's own MCP endpoint answers it. */
     async function readModel(original, name, workspaceId, args) {
         const authorization = original.headers.get('authorization');
+        // Hosted, the token says who is asking.
+        const actor = profile === 'standalone' ? original.headers.get(ACTOR_HEADER) : null;
         const forwarded = new Request(origin + MCP_PATH, { method: 'POST', signal: original.signal, headers: {
                 'content-type': 'application/json', 'mcp-protocol-version': '2025-06-18', [READ_MODELS_HEADER]: 'read-models',
-                [WORKSPACE_SELECTION_HEADER]: workspaceId, ...(authorization ? { authorization } : {})
+                [WORKSPACE_SELECTION_HEADER]: workspaceId, ...(authorization ? { authorization } : {}), ...(actor === null ? {} : { [ACTOR_HEADER]: actor })
             },
             body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
         const response = await readModels(forwarded);
@@ -209,7 +219,7 @@ export function createHostedMcp(options) {
                         return { guideVersion, workspaces: [{ workspaceId: only, name: 'Demo', role: 'viewer', status: 'active', access: ['tasks:read', 'evidence:read'] }] };
                     if (profile === 'standalone')
                         return { guideVersion, workspaces: [{ workspaceId: only, name: 'This installation', role: 'owner', status: 'active',
-                                    access: [...(readModels || panels ? ['evidence:read'] : []), ...(journeys ? ['journeys:read', 'journeys:write'] : [])] }] };
+                                    access: [...(readModels || panels ? ['evidence:read'] : []), ...(readModels ? ['search-terms:propose'] : []), ...(journeys ? ['journeys:read', 'journeys:write'] : [])] }] };
                     const workspaces = await agents.workspaces(original).catch(() => null);
                     if (!workspaces)
                         throw refused();

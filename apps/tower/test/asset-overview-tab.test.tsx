@@ -82,7 +82,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     },
     scheduledLanes: null,
     countersConfig: null,
-    panelConfig: { trackedQueries: null, roster: null },
+    panelConfig: { trackedQueries: null, roster: null, proposals: [], today: "2026-08-06" },
     wiring: {
       mode: "push",
       modeOwner: "config/pull.json",

@@ -38,11 +38,17 @@ import {
   DATAFORSEO_UNRECOVERABLE_ERROR,
   DATAFORSEO_WEEKLY_CADENCE_DAYS,
   MAX_REPORT_COST_USD,
+  OS_TIME_ZONE,
   SERP_PANEL_CALL_USD,
+  SERP_PANEL_DEPTH,
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT,
   dataForSeoReportsFor,
   meteredSpendSince,
+  searchPanelTracked,
+  searchTermEnded,
+  searchTermUntil,
+  searchTermUntilUnreadable,
   siteHost,
   type DataForSeoReport,
 } from '@noticeos/contract';
@@ -70,6 +76,7 @@ import type { DataForSeoConnectionPin } from '../../../scripts/customer-collecti
 import constants from '../../../config/constants.json';
 import serpPanelConfigJson from '../../../config/serp-panel.json';
 import { isolateState } from './isolate-state.js';
+import { dateInTimeZone } from './time-zone.js';
 import { arrayField, asRecord, sha256Hex, stringField, wholeUtcDaysBetween } from './shared.js';
 
 const API_BASE = DATAFORSEO_ORIGIN + '/v3';
@@ -95,9 +102,6 @@ export function dataForSeoMonthlyCap(settings: unknown, fallback = constants.mon
   const cap = asRecord(asRecord(settings)?.monthly_caps)?.data_usd;
   return typeof cap === 'number' ? cap : fallback;
 }
-/** Two pages. A property below this records no rank: "not inside the tracked
- * depth", never "not ranking". */
-const SERP_PANEL_DEPTH = 20;
 /** A label is a group name that becomes a CSV value and a readout heading. */
 const SERP_PANEL_LABEL_LIMIT = 60;
 /** Waits before each retry; the length is the retry budget, spent per FAMILY so
@@ -136,6 +140,9 @@ interface PlannedRequest {
    * never transmitted: a label read from today's config would silently relabel
    * history when a cluster is renamed. */
   label?: string;
+  /** The last day, in the workspace's time zone, this request may be bought:
+   * the end date of the tracked term it asks for. Never transmitted. */
+  until?: string;
 }
 
 /** One paid response, durable before the report is archived. These
@@ -169,12 +176,14 @@ interface ReportSpec {
     target: DataForSeoTarget,
     reportDate: string,
     panel: SerpPanelConfig,
+    /** The day tracked terms are read for: one that ended before it is not asked. */
+    today: string,
   ): PlannedRequest[];
   /** Whether this family applies to a property at all, without reading config
    * deeply enough to fail: absence of config is not a failed collection, and
    * malformed config is raised from `requests`. Takes the asset id because the
    * on-demand route asks before a target exists. */
-  appliesTo?(asset: string, panel: SerpPanelConfig): boolean;
+  appliesTo?(asset: string, panel: SerpPanelConfig, today: string): boolean;
   /** Runs for minutes rather than seconds: the sweep collects every single-call
    * family before any long one, and each paid response is checkpointed. */
   longRunning?: boolean;
@@ -332,6 +341,8 @@ export interface DataForSeoDumpsOptions {
   monthlyCapUsd?: number;
   /** Override the built-in config/serp-panel.json (tests inject their own). */
   serpPanelConfig?: SerpPanelConfig;
+  /** The workspace's saved time zone, whose calendar an end date is read in. */
+  osTimeZone?: string;
   /** Override the retry waits (tests use zeroes, or `[]` for no retry at all). */
   retryBackoffMs?: number[];
   /** Override the compiled-in config/integrations.json mapping (tests state
@@ -470,11 +481,15 @@ const REPORTS: ReportSpec[] = [
     name: 'keyword-ideas',
     path: DATAFORSEO_REPORT_PATHS.keywordIdeas,
     cadenceDays: DATAFORSEO_MONTHLY_CADENCE_DAYS,
-    appliesTo: (asset, panel) => serpPanelEntry(panel, asset) !== undefined,
-    requests: (target, _reportDate, panel) => [
-      {
+    appliesTo: (asset, panel, today) => searchPanelTracked(serpPanelEntry(panel, asset), today),
+    requests: (target, _reportDate, panel, today) => {
+      const seeds = trackedQueries(panel, target.asset, today);
+      if (seeds.length === 0) return [];
+      const ends = seeds.flatMap(({ until }) => until === null ? [] : [until]).sort();
+      return [{
+        ...(ends.length === 0 ? {} : { until: ends[0]! }),
         body: {
-          keywords: trackedQueries(panel, target.asset).map((q) => q.keyword),
+          keywords: seeds.map((q) => q.keyword),
           location_code: target.locationCode,
           language_code: target.languageCode,
           limit: KEYWORD_IDEAS_LIMIT,
@@ -489,8 +504,8 @@ const REPORTS: ReportSpec[] = [
           ],
           tag: `${target.asset}:keyword-ideas`,
         },
-      },
-    ],
+      }];
+    },
   },
   {
     // Who else holds the SERPs this property competes on.
@@ -527,17 +542,17 @@ const REPORTS: ReportSpec[] = [
     name: 'serp-panel',
     path: DATAFORSEO_REPORT_PATHS.panel,
     cadenceDays: DATAFORSEO_WEEKLY_CADENCE_DAYS,
-    appliesTo: (asset, panel) => serpPanelEntry(panel, asset) !== undefined,
+    appliesTo: (asset, panel, today) => searchPanelTracked(serpPanelEntry(panel, asset), today),
     longRunning: true,
     independentRequests: true,
-    requests: (target, _reportDate, panel) =>
+    requests: (target, _reportDate, panel, today) =>
       // Device-inner: a query's two result pages sit side by side in the
       // archive. `device` is a provider field and goes in the body; `label` is
       // our taxonomy and rides beside it. Both device pages carry the same label.
       panelWithinCostCeiling(
-        trackedQueries(panel, target.asset),
+        trackedQueries(panel, target.asset, today),
         target.asset,
-      ).flatMap(({ keyword, label }) =>
+      ).flatMap(({ keyword, label, until }) =>
         SERP_PANEL_DEVICES.map((device) => ({
           body: {
             keyword,
@@ -555,6 +570,7 @@ const REPORTS: ReportSpec[] = [
           // Omitted, not empty, when the panel labels nothing: an unlabelled
           // collection archives byte-for-byte what it always did.
           ...(label === null ? {} : { label }),
+          ...(until === null ? {} : { until }),
         })),
       ),
   },
@@ -592,8 +608,9 @@ function llmReport(platform: LlmPlatform): ReportSpec {
 }
 
 /** One entry of a property's tracked panel: the bare string is the query; the
- * object form adds the cluster `label` this query measures. */
-export type SerpPanelQuery = string | { query: string; label?: string };
+ * object form adds the cluster `label` this query measures, and `until`, the
+ * last day it is tracked. */
+export type SerpPanelQuery = string | { query: string; label?: string; until?: string };
 
 export interface SerpPanelAssetConfig {
   queries: SerpPanelQuery[];
@@ -619,6 +636,7 @@ function serpPanelEntry(panel: SerpPanelConfig, asset: string): unknown {
 interface TrackedQuery {
   keyword: string;
   label: string | null;
+  until: string | null;
 }
 
 /** The panel's own cost rule: one metered call per (query, device), so the
@@ -638,10 +656,12 @@ function panelWithinCostCeiling(
   return queries;
 }
 
-/** Validated for shape; every rule is a config error rather than a silent
- * repair, because a trimmed, deduplicated or emptied panel would bill for one
- * question and answer another. */
-export function trackedQueries(panel: SerpPanelConfig, asset: string): TrackedQuery[] {
+/** The terms tracked on `today`, a date in the workspace's time zone: one whose
+ * end date is before it is left out, so nothing has to rewrite the list for a
+ * term to stop. Validated for shape; every rule is a config error rather than a
+ * silent repair, because a trimmed, deduplicated or emptied panel would bill
+ * for one question and answer another. */
+export function trackedQueries(panel: SerpPanelConfig, asset: string, today: string): TrackedQuery[] {
   const entry = serpPanelEntry(panel, asset);
   const queries = (entry as SerpPanelAssetConfig | undefined)?.queries;
   if (!Array.isArray(queries) || queries.length === 0) {
@@ -658,7 +678,7 @@ export function trackedQueries(panel: SerpPanelConfig, asset: string): TrackedQu
     if (typeof item !== 'string' && asRecord(item) === null) {
       throw new SignalError(
         'config_invalid',
-        `config/serp-panel.json lists a tracked query for ${asset} that is neither a string nor a { query, label } object.`,
+        `config/serp-panel.json lists a tracked query for ${asset} that is neither a string nor a { query, label, until } object.`,
       );
     }
     const source: Record<string, unknown> =
@@ -679,10 +699,16 @@ export function trackedQueries(panel: SerpPanelConfig, asset: string): TrackedQu
       );
     }
     seen.add(key);
-    tracked.push({
-      keyword,
-      label: trackedLabel(source.label, keyword, asset, claimedLabels),
-    });
+    const label = trackedLabel(source.label, keyword, asset, claimedLabels);
+    // Neither "no end" nor "ended": reading it as either could buy a term the
+    // operator meant to stop, or stop one they meant to keep.
+    if (searchTermUntilUnreadable(item)) {
+      throw new SignalError(
+        'config_invalid',
+        `config/serp-panel.json gives the tracked query "${keyword}" an end date for ${asset} that is not a YYYY-MM-DD date.`,
+      );
+    }
+    if (!searchTermEnded(item, today)) tracked.push({ keyword, label, until: searchTermUntil(item) });
   }
   return tracked;
 }
@@ -842,6 +868,8 @@ async function collectDueReports(
   }
   const monthlyCapUsd = options.monthlyCapUsd ?? dataForSeoMonthlyCap(undefined);
   const panel = options.serpPanelConfig ?? SERP_PANEL_CONFIG;
+  const osTimeZone = options.osTimeZone ?? OS_TIME_ZONE;
+  const today = dateInTimeZone(nowMs, osTimeZone);
   const retryBackoffMs = options.retryBackoffMs ?? RETRY_BACKOFF_MS;
   const scope = options.scope ?? null;
   const approved = options.scheduledAssets;
@@ -857,9 +885,12 @@ async function collectDueReports(
     ),
   );
   const familiesFor = (asset: string) => scope?.families ?? approved?.get(asset);
-  const sweep = sweepPlan(targets, panel, familiesFor);
-  const recovered = repairCheckpoints && sweep.length
-    ? await recoverDataForSeoCheckpoints(env, sweep, panel, requestedAt, lane, options.signal) : [];
+  const sweep = sweepPlan(targets, panel, today, familiesFor);
+  // A past date is repaired from responses already paid for, so a panel whose
+  // terms have all ended since still has its dates repaired.
+  const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
+  const recovered = repairable.length
+    ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, options.signal) : [];
   if (repairCheckpoints && owed === null) {
     return dumpResult(recovered);
   }
@@ -968,7 +999,7 @@ async function collectDueReports(
     }
     const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
       signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-      authorizePurchase: options.authorizePurchase, lane, used: 0, confirmedUsd: 0, costUnconfirmed: false };
+      authorizePurchase: options.authorizePurchase, lane, osTimeZone, used: 0, confirmedUsd: 0, costUnconfirmed: false };
     const outcome = await collectReport(
       env,
       target,
@@ -981,6 +1012,7 @@ async function collectDueReports(
       budget,
       monitoring,
     );
+    if (outcome === null) continue;
     outcomes.push(budget.costUnconfirmed ? { ...outcome, unconfirmedCost: true } : outcome);
   }
   options.signal?.throwIfAborted();
@@ -1044,18 +1076,23 @@ export const DATAFORSEO_REPORT_CADENCE_DAYS: Readonly<Record<string, number>> =
 /** The families applicable to this property: what the weekly lane considers
  * before its freshness check, and what an unfiltered scoped run forces. The
  * route asks this first, so a family the property has no config for is a 422,
- * not a $0.00 success. */
+ * not a $0.00 success. `today` is the date in the workspace's time zone: a
+ * panel whose terms have all ended is no longer one of its families. */
 export function dataForSeoFamiliesFor(
   asset: string,
+  today: string,
   panel: SerpPanelConfig = SERP_PANEL_CONFIG,
 ): string[] {
   // From the REPORTS registry, not the contract's `dataForSeoReportsFor`: the
   // contract says what a week owes (excluding the 28-day families); this says
   // what may be requested.
   return REPORTS.filter(
-    (report) => report.appliesTo?.(asset, panel) ?? true,
+    (report) => report.appliesTo?.(asset, panel, today) ?? true,
   ).map((report) => report.name);
 }
+
+/** Sorts before every end date, so a plan made for it owns every panel. */
+const BEFORE_ANY_END = '0000-01-01';
 
 interface PlannedReport {
   target: DataForSeoTarget;
@@ -1081,12 +1118,13 @@ interface DueDataForSeoPlan {
 function sweepPlan(
   targets: DataForSeoTarget[],
   panel: SerpPanelConfig,
+  today: string,
   familiesFor: (asset: string) => readonly string[] | undefined,
 ): PlannedReport[] {
   const plan: PlannedReport[] = [];
   for (const long of [false, true]) {
     for (const target of targets) {
-      for (const report of reportsFor(target.asset, panel, familiesFor(target.asset))) {
+      for (const report of reportsFor(target.asset, panel, today, familiesFor(target.asset))) {
         if ((report.longRunning === true) === long) plan.push({ target, report });
       }
     }
@@ -1156,12 +1194,13 @@ function planKey(asset: string, report: string): string {
 function reportsFor(
   asset: string,
   panel: SerpPanelConfig,
+  today: string,
   families?: readonly string[],
 ): ReportSpec[] {
   return REPORTS.filter(
     (report) =>
       (families === undefined || families.includes(report.name)) &&
-      (report.appliesTo?.(asset, panel) ?? true),
+      (report.appliesTo?.(asset, panel, today) ?? true),
   );
 }
 
@@ -1202,6 +1241,8 @@ export function dataForSeoTarget(
   };
 }
 
+/** One family for one property, or null when every tracked term it would ask
+ * for ended before anything was collected: there is then nothing to record. */
 async function collectReport(
   env: IngestEnv,
   target: DataForSeoTarget,
@@ -1213,7 +1254,7 @@ async function collectReport(
   panel: SerpPanelConfig,
   budget: RetryBudget,
   monitoring?: CollectionMonitoring,
-): Promise<DataForSeoDumpOutcome> {
+): Promise<DataForSeoDumpOutcome | null> {
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
@@ -1232,7 +1273,8 @@ async function collectReport(
     const objects = await signalObjectScope(env);
     // Built inside the boundary so a malformed panel is archived as this
     // property's `config_invalid` attempt rather than aborting the sweep.
-    const requests = spec.requests(target, reportDate, panel);
+    // A sweep can run past midnight, so the terms are read for the day it is now.
+    const requests = spec.requests(target, reportDate, panel, dateInTimeZone(budget.requestClock(), budget.osTimeZone));
     const priorAttempt = resumeCheckpoints
       ? await latestDataForSeoAttempt(env.STORE, target.asset, spec.name, reportDate)
       : null;
@@ -1242,7 +1284,7 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    for (const { body, label } of requests) {
+    for (const { body, label, until } of requests) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
         : null;
@@ -1283,7 +1325,9 @@ async function collectReport(
         authorization,
         egress,
         budget,
+        until,
       );
+      if (call === null) continue;
       const parsed = call.parsed;
       const page: DumpPage = {
         request: {
@@ -1338,6 +1382,7 @@ async function collectReport(
         }),
       );
     }
+    if (pages.length === 0) return null;
     if (lastTaskError && failedRequests === pages.length) {
       // A panel with no answered page is not review evidence. Its checkpoints
       // still retain every paid response, but no archive is promoted.
@@ -1547,10 +1592,14 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     const pages: DumpPage[] = [];
     let providerRows = 0, bytes = 0, truncated = report.name === 'serp-panel';
     try {
-      const requests = report.requests(target, date, panel);
-      for (const { body, label } of requests) {
+      // `date` is the UTC day of the collection, and the workspace's own day
+      // can be the one before or after it. A term that ended on either may not
+      // have been asked for, so its absence does not lose the others.
+      const requests = report.requests(target, date, panel, report.name === 'serp-panel' ? reportDateOffset(date, -1) : date);
+      for (const { body, label, until } of requests) {
         signal?.throwIfAborted();
         const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
+        if (report.name === 'serp-panel' && until !== undefined && until <= date && await env.RAW_SIGNALS.head(key) === null) continue;
         const saved = await confirmedDataForSeoCheckpoint(env, objects, key, target, report, date, body, label, ARCHIVE_BYTE_LIMIT - bytes);
         if (!saved) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original report cannot be reconstructed from confirmed saved responses.');
         const { checkpoint } = saved;
@@ -1765,7 +1814,8 @@ function dataForSeoBudgetExhausted(capUsd: number): SignalError {
 /** One provider call, repeated while the failure is about the call rather than
  * what we asked for. `budget` is shared by every request in the family, so the
  * ceiling is per family. Once the budget is gone a transient response is
- * interpreted as the final response. */
+ * interpreted as the final response. Null when the request's `until` has
+ * passed: it is asked before every attempt, so an ended term is never bought. */
 async function callProvider(
   spec: ReportSpec,
   /** The planned request's body only; the envelope's other fields are not the
@@ -1776,12 +1826,15 @@ async function callProvider(
   authorization: string,
   egress: EgressLane,
   budget: RetryBudget,
-): Promise<{ body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number }> {
+  until?: string,
+): Promise<{ body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number } | null> {
+  const ended = () => until !== undefined && until < dateInTimeZone(budget.requestClock(), budget.osTimeZone);
   const reserveUsd = spec.name === 'serp-panel' ? SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
   let costUsd = 0;
   let attempts = 0;
   for (;;) {
     budget.signal?.throwIfAborted();
+    if (ended()) return null;
     const reservation = await reserveDataForSeo(budget.store, { asset, requestKey, reserveUsd, capUsd: budget.monthlyCapUsd,
       requestClock: budget.requestClock, fenceUnsettled: budget.fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
       approvedCredential: budget.approvedCredential });
@@ -1805,6 +1858,11 @@ async function callProvider(
     if (meteredSpendSince(new Date(reservation.reservedAtMs)) !== meteredSpendSince(new Date(budget.requestClock()))) {
       await settleDataForSeo(budget.store, reservation.attemptId, 0);
       continue;
+    }
+    // The reservation and the purchase grant can take the clock past midnight.
+    if (ended()) {
+      await settleDataForSeo(budget.store, reservation.attemptId, 0);
+      return null;
     }
     attempts += 1;
     let answer: { status: number; body: unknown; askedForMs: number | null };
@@ -1921,6 +1979,8 @@ interface RetryBudget {
   readonly approvedCredential?: DataForSeoConnectionPin;
   readonly authorizePurchase?: () => Promise<void>;
   readonly lane: LaneHold;
+  /** The workspace's time zone, whose calendar an end date is read in. */
+  readonly osTimeZone: string;
   confirmedUsd: number;
   costUnconfirmed: boolean;
   /** Retries already spent by this family. */

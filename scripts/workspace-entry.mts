@@ -25,6 +25,8 @@ import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES, type ApplyConfigOpsInput, type ChangesetOp } from '../packages/contract/src/configuration.mjs';
 import { analysisAssignmentRequest, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { hostedTaskRequest, hostedTaskProof } from './hosted-task-request.mjs';
+import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
+import type { SearchTermRequest } from '../packages/contract/src/search-terms.mjs';
 
 export { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 export { workspaceProfile, type WorkspaceProfile };
@@ -261,6 +263,21 @@ export async function storedResearchArguments(input: unknown, request: Request,
   const duplicate = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
   if (!deepEqual(expected, duplicate)) refuse();
   await ingestOperation(method, request);
+  return expected;
+}
+
+/** The proposal an agent's own call names. The claimed actor is dropped: the
+ * receiver takes it from the token it admits. */
+export async function searchTermProposalArguments(input: unknown, request: Request): Promise<SearchTermRequest> {
+  if (!(request instanceof Request)) refuse();
+  const parsed = await storedResearchReadRequest(request);
+  if (parsed?.method !== 'mcp' || parsed.tool !== PROPOSE_SEARCH_TERMS) refuse();
+  const expected = (parsed.body.params as { arguments: SearchTermRequest }).arguments;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) refuse();
+  const { actor: _claimedActor, ...claimed } = input as Record<string, unknown>;
+  const duplicate = Object.fromEntries(Object.entries(claimed).filter(([, value]) => value !== undefined));
+  if (!deepEqual(expected, duplicate)) refuse();
+  await ingestOperation('proposeSearchTerms', request);
   return expected;
 }
 
