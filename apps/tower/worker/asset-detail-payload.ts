@@ -9,6 +9,7 @@ import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue } from "./daily-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
+import { revenueRates } from "../shared/revenue-rates";
 // AssetDetail payload assembly — the one read behind GET /api/assets/:id.
 // Every fact is paired with the file or store table that owns it. Config the
 // builder needs is passed in, never read from disk.
@@ -2142,6 +2143,7 @@ async function assembleAssetDetail(
     flags,
     ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
     ...(dailyRevenue ? { dailyRevenue } : {}),
+    ...(wants("revenueRates") ? { revenueRates: revenueRates(dailyRevenue, performance ?? emptySignalTrendSet(), now, osTimeZone) } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,
     ...(decisions ? { decisions } : {}),

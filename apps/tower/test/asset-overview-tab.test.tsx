@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "./render";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetDetailPayload } from "@shared/asset-detail";
+import { revenueRates } from "@shared/revenue-rates";
 import { shiftLabel } from "@shared/surface";
 import type { SeriesPoint } from "@shared/wall";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
@@ -394,6 +395,21 @@ function revenue() {
   return { from: shiftLabel(LAST_DAY, -89), to: LAST_DAY, days: revenueDays, reportedThrough: LAST_DAY };
 }
 
+/** The Overview of an asset earning $5.00 a day over 400 page views and `sessions`, with its rates derived as the Worker derives them. */
+async function renderRates(sessions: (date: string) => number | null = () => 200) {
+  const body = payload({ osTimeZone: "UTC", dailyRevenue: revenue() });
+  const counts = days(60, () => 0).map(({ t }) => ({ t, v: sessions(t) }));
+  body.performance = { ...body.performance,
+    pageViews: trend(days(60, () => 400)),
+    sessions: trend(counts.flatMap(({ t, v }) => (v === null ? [] : [{ t, v }]))) };
+  body.revenueRates = revenueRates(body.dailyRevenue, body.performance, new Date(NOW), body.osTimeZone);
+  stubJsonFetch(body);
+  const view = renderOverview();
+  await screen.findByRole("tablist");
+  return view;
+}
+const rateText = (container: HTMLElement, key: string) => container.querySelector(`[data-revenue-rate="${key}"]`)?.textContent;
+
 describe("Asset Overview — the asset's numbers over one chart", () => {
   it("encloses just the changing figures and chart with the period selector", async () => {
     const { container } = renderOverview();
@@ -721,6 +737,34 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     fireEvent.click(screen.getByRole("button", { name: "7d" }));
     // The figure counts to its new reading.
     await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
+  });
+
+  it("states revenue per 1,000 page views and per session over its own 28 days, whatever range is picked", async () => {
+    const { container } = await renderRates();
+    // $5.00 a day over 400 page views and 200 sessions a day, through the last settled day.
+    expect(rateText(container, "per-thousand-page-views")).toBe("Revenue per 1,000 page views, 28 days$12.50est.Jun 7–Jul 4");
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days$0.025est.Jun 7–Jul 4");
+    const period = screen.getByRole("region", { name: "Traffic period" });
+    for (const tile of container.querySelectorAll<HTMLElement>("[data-revenue-rate]")) expect(period).not.toContainElement(tile);
+    fireEvent.click(screen.getByRole("button", { name: "7d" }));
+    await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
+    expect(rateText(container, "per-session")).toContain("$0.025");
+  });
+
+  it("shows a dash and what is missing when a day of traffic or revenue is not in", async () => {
+    const { container } = await renderRates((date) => (date === "2026-06-20" ? null : 200));
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 41 of 28 days of sessions missing");
+    expect(rateText(container, "per-thousand-page-views")).toContain("$12.50");
+  });
+
+  it("shows neither rate for an asset with no revenue source", async () => {
+    const body = payload();
+    body.revenueRates = null;
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(container.querySelector("[data-overview-numbers]")).not.toBeNull();
+    expect(container.querySelector("[data-revenue-rate]")).toBeNull();
   });
 
   it("shows daily visitors from PostHog when Google Analytics is missing", async () => {
