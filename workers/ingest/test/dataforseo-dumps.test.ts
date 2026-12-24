@@ -4,6 +4,7 @@ import { DATAFORSEO_REPORT_CADENCE_DAYS, dataForSeoFamiliesFor, runDataForSeoDum
 import { ARCHIVE_RUNS, pgCount, pgFirst } from './helpers.js';
 import {
   NOW,
+  TODAY,
   PANEL_ASSETS,
   PANEL_QUERIES,
   PANEL_CALLS,
@@ -277,12 +278,12 @@ describe('DataForSEO weekly archives', () => {
    * rather than ideas grown from a guess — and asking for them by name is a
    * refusal, not a silent $0.00 success. */
   it('does not owe keyword ideas to a property with no tracked panel', () => {
-    expect(dataForSeoFamiliesFor('pebble.example')).not.toContain(
+    expect(dataForSeoFamiliesFor('pebble.example', TODAY)).not.toContain(
       'keyword-ideas',
     );
-    expect(dataForSeoFamiliesFor('pebble.example')).toContain(
+    expect(dataForSeoFamiliesFor('pebble.example', TODAY)).toContain(
       'serp-competitors',
     );
-    expect(dataForSeoFamiliesFor('meadow.example')).toContain('keyword-ideas');
+    expect(dataForSeoFamiliesFor('meadow.example', TODAY)).toContain('keyword-ideas');
   });
 });

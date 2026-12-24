@@ -864,8 +864,16 @@ that shows the panel's results:
 
 - **Tracked queries** — the terms the weekly DataForSEO collection buys a live result
   page for ([`config/serp-panel.json`](../config/serp-panel.README.md)). Add,
-  relabel with the bet the term measures, remove; one changeset each, with its
-  Undo.
+  relabel with the bet the term measures, set an end date, remove; one changeset
+  each, with its Undo. A term whose end date has passed shows **Ended**, is not
+  collected and is left out of the count and the cost; **Keep** removes the date.
+- **Proposed search terms** — the terms an agent asked to track, above the tracked
+  list. Each proposal shows its terms, the reason, the end date and the estimated
+  weekly and monthly cost. **Accept** adds the terms and **Decline** adds nothing;
+  each is one changeset with its Undo. When **Accept** is disabled, the row shows
+  why: **End date passed**, **Already tracked**, or how far over the limit the
+  terms would go. Someone who cannot edit the workspace sees the proposals
+  without the buttons.
 - **Panel refresh** — this asset's row on the standing refresh roster
   ([`config/signal-panels.json`](../config/signal-panels.README.md)): on or off,
   the reason, the note, the date.

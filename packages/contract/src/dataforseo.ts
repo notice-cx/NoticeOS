@@ -8,8 +8,18 @@ import {
   DATAFORSEO_PANEL_REPORT,
   DATAFORSEO_PERIODIC_REPORTS,
 } from './signal-families.mjs';
+import { MAX_REPORT_COST_USD, type SearchPanels } from './search-terms.mjs';
 
 export { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS };
+
+/**
+ * What a tracked-query panel costs: the money facts the collector's budget
+ * gate and the Tower's panel surface both read, so the two cannot disagree
+ * about a price. Held in the portable module the settings write can import.
+ */
+export {
+  MAX_REPORT_COST_USD, SERP_PANEL_CALL_USD, SERP_PANEL_DEPTH, SERP_PANEL_DEVICES, SERP_PANEL_QUERY_LIMIT, SERP_PANEL_TERM_WEEKLY_USD,
+} from './search-terms.mjs';
 
 /**
  * The market a site's DataForSEO families ask in — its own saved one, or the
@@ -87,35 +97,33 @@ export const DATAFORSEO_REPORT_AVAILABLE_FROM: Readonly<
  * collector's `dataForSeoFamiliesFor`, which reads the REPORTS registry.
  *
  * `reportDate` asks what was due on a given day: families registered after it
- * are excluded. Omit it to ask what is due now.
+ * are excluded. Omit it to ask what is due now. A panel whose last day is the
+ * report date is not owed: the date is UTC, and the workspace's own day, which
+ * the collector stops on, can already have passed it.
  */
 export function dataForSeoReportsFor(
   asset: string,
-  panelAssets: ReadonlySet<string>,
+  panelAssets: SearchPanels,
   reportDate?: string | null,
 ): DataForSeoReport[] {
-  const all: DataForSeoReport[] = panelAssets.has(asset)
-    ? [...DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT]
-    : [...DATAFORSEO_BASE_REPORTS];
-  if (!reportDate) return all;
   // A malformed date must not shrink the expected set to nothing and declare
   // every collection complete. ISO dates compare lexically.
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) return all;
+  const dated = typeof reportDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(reportDate) ? reportDate : null;
+  const all: DataForSeoReport[] = (dated === null ? panelAssets.has(asset) : panelAssets.has(asset, dayAfter(dated)))
+    ? [...DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT]
+    : [...DATAFORSEO_BASE_REPORTS];
+  if (dated === null) return all;
   return all.filter((report) => {
     const from = DATAFORSEO_REPORT_AVAILABLE_FROM[report];
     // Unlisted is a founding family: always due.
-    return from === undefined || from <= reportDate;
+    return from === undefined || from <= dated;
   });
 }
 
+function dayAfter(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+}
 
-// What a tracked-query panel costs: the money facts the collector's budget
-// gate and the Tower's panel surface both read, so the two cannot disagree
-// about a price.
-
-/** What the budget gate reserves for one report family before it calls. The
- * panel's query ceiling is derived from it. */
-export const MAX_REPORT_COST_USD = 0.25;
 
 /**
  * Does reserving `reports` families' worth of the cap cross it? The budget
@@ -126,31 +134,3 @@ export const MAX_REPORT_COST_USD = 0.25;
 export function capReserveExceeded(spentUsd: number, reports: number, capUsd: number): boolean {
   return spentUsd + reports * MAX_REPORT_COST_USD > capUsd;
 }
-
-/**
- * The devices every tracked query is collected on, in call order. Both,
- * because a phone result page is not a narrower desktop one: click-consuming
- * blocks appear on different queries. The order is not a contract: readers
- * that reduce the family to one row per query name the device they read
- * (`PANEL_SNAPSHOT_DEVICE` in `scripts/signal-insights.mjs`). `device` is a
- * documented request field, archived verbatim with every page.
- */
-export const SERP_PANEL_DEVICES = ['mobile', 'desktop'] as const;
-
-/** The quoted price of one live/advanced SERP call. The quoted figure, not
- * the lower observed one: a ceiling built on the cheaper number would let the
- * family outspend its reserve on a normal week. */
-export const SERP_PANEL_CALL_USD = 0.004;
-
-/**
- * How many terms a panel may track: exactly what one report's reserve buys,
- * derived rather than chosen, so adding a device halves it and raising it is
- * a decision about `MAX_REPORT_COST_USD`. The collector enforces it.
- */
-export const SERP_PANEL_QUERY_LIMIT = Math.floor(
-  MAX_REPORT_COST_USD / (SERP_PANEL_DEVICES.length * SERP_PANEL_CALL_USD),
-);
-
-/** What one tracked term costs per weekly sweep: one metered result page per
- * device. The one place a surface reads "what does adding a query cost". */
-export const SERP_PANEL_TERM_WEEKLY_USD = SERP_PANEL_DEVICES.length * SERP_PANEL_CALL_USD;

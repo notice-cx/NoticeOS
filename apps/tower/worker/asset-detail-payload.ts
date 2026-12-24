@@ -3,6 +3,7 @@ import { loadStripeReport } from './stripe-report';
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { savedSearchMarket } from "@noticeos/contract/dataforseo";
+import { pendingSearchTerms, searchPanels } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
@@ -119,7 +120,7 @@ import { snapshotInbox } from "./task-source";
 import { type SeriesPoint, type Severity } from "../shared/wall";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { loadDecisions } from "./decision-actions";
-import { loadIntegrationEvidence, recentSincePeriod, serpPanelAssets } from './integration-evidence';
+import { loadIntegrationEvidence, recentSincePeriod } from './integration-evidence';
 import { parseProductSnapshot } from '../shared/product-snapshot';
 import { cardPanelReviewsOf, loadLatestPanelLandings } from "./panel-review";
 import { emptySignalTrendSet, loadSignalTrends } from "./signal-trends";
@@ -1749,7 +1750,9 @@ async function assembleAssetDetail(
   // rows from disagreeing.
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
-  const panelAssetIds = serpPanelAssets(serpPanel);
+  // End dates are the operator's own calendar days.
+  const today = revenueCalendarDate(now, osTimeZone);
+  const panelAssetIds = searchPanels(serpPanel.assets, today);
   // The Wall's own set, so the card and this page cannot disagree.
   const declaredNoReport = new Set(noNightlyReport ?? []);
   const declared = declaredNoReport.has(id);
@@ -2110,6 +2113,8 @@ async function assembleAssetDetail(
     countersConfig: (counters.assets[id] as JsonValue | undefined) ?? null,
     panelConfig: {
       trackedQueries: trackedQueriesOf(serpPanel.assets[id]),
+      proposals: pendingSearchTerms(serpPanel, id),
+      today,
       roster: (signalPanels.assets[id] as JsonValue | undefined) ?? null,
     },
     ...(asset.isOs === 1
