@@ -41,6 +41,7 @@ const INJECTED: Record<string, unknown> = {
   __ENTITIES__: [],
   __TASK_PROJECTS__: { spokes: [] },
   __RUNNER_LANE__: false,
+  __RUNNER_DOOR__: null,
 };
 
 /** The config store as the ingest door answers it: `config/constants.json` is a
