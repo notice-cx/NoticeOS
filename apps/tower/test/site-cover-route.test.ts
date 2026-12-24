@@ -1,14 +1,13 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { openWorkspaceStore, type WorkspaceStore } from "@noticeos/postgres";
+import type { WorkspaceStore } from "@noticeos/postgres";
 import { SITE_COVER_BYTE_LIMIT } from "@noticeos/contract/site-icons";
 import { createApi } from "@/lib/api";
 import { isHostedStoredRead, towerOperation } from "../../../scripts/workspace-operations.mjs";
 import { handleStoredRead } from "../worker/stored-read-route";
 import type { TowerConfig } from "../worker/config-source";
-import { dailyWorkspaceFixture } from "./alert-daily-cluster.mjs";
-import { postgresUnavailable } from "./postgres-store";
+import { createTwoWorkspaceStores, postgresUnavailable } from "./postgres-store";
 
 const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sR7kAAAAASUVORK5CYII=";
 const digest = createHash("sha256").update(image, "base64").digest("hex");
@@ -29,10 +28,7 @@ it("requires a single cover digest on an asset evidence read", async () => {
 });
 
 it.skipIf(postgresUnavailable() !== null)("serves only a current or pinned image for the same workspace, product and domain", async () => {
-  const cluster = await dailyWorkspaceFixture();
-  const [workspaceId, otherId] = cluster.workspaceIds;
-  const store = openWorkspaceStore(cluster.url, { workspaceId });
-  const other = openWorkspaceStore(cluster.url, { workspaceId: otherId });
+  const { first: store, second: other } = await createTwoWorkspaceStores();
   const domain = "guide.example.com";
   let day = 0;
   const record = (cover: unknown, outcome = "no-icon") => store.write(tx => tx.execute(
@@ -43,45 +39,40 @@ it.skipIf(postgresUnavailable() !== null)("serves only a current or pinned image
     store: scope, compiledTimeZone: "UTC",
     config: async () => ({ dashboard: { sites: { guide: { cover: pin }, notes: { cover: pin } } } }) as unknown as TowerConfig,
   });
-  try {
-    for (const owner of [store, other]) {
-      await owner.write(tx => tx.execute(
-        `INSERT INTO noticeos.assets (workspace_id, asset_id, domain, display_name, status)
-         VALUES ($1, 'guide', $2, 'Guide', 'live'), ($1, 'notes', 'notes.example.com', 'Notes', 'live')`,
-        [tx.workspaceId, domain]));
-    }
-    const cover = { id: digest, domain, mime: "image/png", bytes: image };
-    await record({ ...cover, domain: "old.example.com" });
-    await record({ id: digest, domain });
-    expect((await read(store, digest))?.status).toBe(404);
-    for (const invalid of [{ mime: "image/svg+xml" }, { bytes: "AA==" }]) {
-      await record({ ...cover, ...invalid });
-      expect((await read(store))?.status).toBe(404);
-    }
-    const oversized = Buffer.alloc(SITE_COVER_BYTE_LIMIT + 1);
-    const tooLarge = createHash("sha256").update(oversized).digest("hex");
-    await record({ ...cover, id: tooLarge, bytes: oversized.toString("base64") });
-    expect((await read(store, undefined, path.replace(digest, tooLarge)))?.status).toBe(404);
-    await record(cover);
-    await record({ id: digest, domain });
-    await record(undefined, "unreachable");
-    const response = await read(store);
-    expect(response?.status).toBe(200);
-    expect(response?.headers.get("cache-control")).toBe("private, no-store");
-    expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
-    const api = createApi(async input => {
-      expect(input).toBe(path);
-      return response!;
-    });
-    expect(await api.fetchProductCover("guide", digest)).toBe("data:image/png;base64," + image);
-    expect((await read(other, digest))?.status).toBe(404);
-    expect((await read(store, digest, path.replace("guide", "notes")))?.status).toBe(404);
-
-    await record(undefined);
-    expect((await read(store))?.status).toBe(404);
-    expect((await read(store, digest))?.status).toBe(200);
-  } finally {
-    await Promise.all([store.close(), other.close()]);
-    await cluster.close();
+  for (const owner of [store, other]) {
+    await owner.write(tx => tx.execute(
+      `INSERT INTO noticeos.assets (workspace_id, asset_id, domain, display_name, status)
+       VALUES ($1, 'guide', $2, 'Guide', 'live'), ($1, 'notes', 'notes.example.com', 'Notes', 'live')`,
+      [tx.workspaceId, domain]));
   }
+  const cover = { id: digest, domain, mime: "image/png", bytes: image };
+  await record({ ...cover, domain: "old.example.com" });
+  await record({ id: digest, domain });
+  expect((await read(store, digest))?.status).toBe(404);
+  for (const invalid of [{ mime: "image/svg+xml" }, { bytes: "AA==" }]) {
+    await record({ ...cover, ...invalid });
+    expect((await read(store))?.status).toBe(404);
+  }
+  const oversized = Buffer.alloc(SITE_COVER_BYTE_LIMIT + 1);
+  const tooLarge = createHash("sha256").update(oversized).digest("hex");
+  await record({ ...cover, id: tooLarge, bytes: oversized.toString("base64") });
+  expect((await read(store, undefined, path.replace(digest, tooLarge)))?.status).toBe(404);
+  await record(cover);
+  await record({ id: digest, domain });
+  await record(undefined, "unreachable");
+  const response = await read(store);
+  expect(response?.status).toBe(200);
+  expect(response?.headers.get("cache-control")).toBe("private, no-store");
+  expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
+  const api = createApi(async input => {
+    expect(input).toBe(path);
+    return response!;
+  });
+  expect(await api.fetchProductCover("guide", digest)).toBe("data:image/png;base64," + image);
+  expect((await read(other, digest))?.status).toBe(404);
+  expect((await read(store, digest, path.replace("guide", "notes")))?.status).toBe(404);
+
+  await record(undefined);
+  expect((await read(store))?.status).toBe(404);
+  expect((await read(store, digest))?.status).toBe(200);
 });

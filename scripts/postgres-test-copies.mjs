@@ -26,6 +26,8 @@ export { LOCAL_CONNECTION_VARIABLE } from './database-address.mjs';
  * must declare it (wrangler refuses one without a local address) and nothing
  * reads the store, or before a test replaces it with its own copy's. */
 export const UNREACHABLE_STORE_URL = 'postgresql://noticeos_app:unused@127.0.0.1:9/noticeos_unused_dev?sslmode=disable';
+/** The workspace `addWorkspace` puts in a copy, beside the installation's own. */
+export const SECOND_WORKSPACE_ID = '0000000b-0000-4000-8000-00000000000b';
 /** A copy's name: noticeos_<label>_dev, letters, digits and _. It can never
  * name the template (noticeos_dev, which has no label) or anything that is
  * not a plain name. */
@@ -90,6 +92,10 @@ export function attachTestCluster(handle) {
         resetDatabase: (name) => ask(handle.copyService, { op: 'reset', name: checkCopyName(name) }),
         analyzeDatabase: async (name) => {
             await ask(handle.copyService, { op: 'analyze', name: checkCopyName(name) });
+        },
+        addWorkspace: async (name) => {
+            await ask(handle.copyService, { op: 'add-workspace', name: checkCopyName(name) });
+            return SECOND_WORKSPACE_ID;
         },
         dropDatabase: async (name) => {
             await ask(handle.copyService, { op: 'drop', name: checkCopyName(name) });

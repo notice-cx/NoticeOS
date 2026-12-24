@@ -37,7 +37,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEV_DATABASE, DEVELOPMENT, PROFILE_SETTING, PostgresUnavailable, findPostgres, openThrowaway } from './postgres-dev.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
-import { checkCopyName, copyUrl, type CopyRequest, type TestClusterHandle, type TestClusterOperations } from './postgres-test-copies.mjs';
+import { SECOND_WORKSPACE_ID, checkCopyName, copyUrl, type CopyRequest, type TestClusterHandle, type TestClusterOperations } from './postgres-test-copies.mjs';
 
 export type { TestClusterHandle, TestClusterOperations };
 
@@ -402,8 +402,9 @@ function ownerOperations(socketDir: string, port: number, appUrl: string, worksp
   const newName = () => `noticeos_c${(made += 1)}_dev`;
   /** Copies emptied or made ahead, waiting to be handed out. */
   const spare: string[] = [];
-  // Column statistics survive emptying rows; an analyzed copy is not reusable.
-  const analyzed = new Set<string>();
+  // Copies emptying cannot make new again: column statistics survive it, and
+  // so does a second workspace, whose table the template holds a row in.
+  const unreusable = new Set<string>();
   /** Spares on their way: copies given back being emptied, spares being made. */
   let coming = 0;
   /** Whether this run has asked for an unnamed copy (the Workers suite never does). */
@@ -509,7 +510,7 @@ function ownerOperations(socketDir: string, port: number, appUrl: string, worksp
     },
     async resetDatabase(name) {
       await letGo(checkCopyName(name));
-      analyzed.delete(name);
+      unreusable.delete(name);
       const ready = renewals.shift();
       topUpRenewals();
       if (ready === undefined) {
@@ -532,20 +533,26 @@ function ownerOperations(socketDir: string, port: number, appUrl: string, worksp
     },
     async analyzeDatabase(name) {
       const given = checkCopyName(name);
-      analyzed.add(given);
+      unreusable.add(given);
       await asOwner(given, 'ANALYZE');
+    },
+    async addWorkspace(name) {
+      const given = checkCopyName(name);
+      unreusable.add(given);
+      await asOwner(given, `INSERT INTO noticeos.workspaces (workspace_id, slug, display_name) VALUES ('${SECOND_WORKSPACE_ID}', 'second', 'Second test workspace')`);
+      return SECOND_WORKSPACE_ID;
     },
     async dropDatabase(name) {
       await letGo(checkCopyName(name));
       await run(drop(name));
-      analyzed.delete(name);
+      unreusable.delete(name);
     },
     async releaseDatabase(name) {
       const given = checkCopyName(name);
       await letGo(given);
-      if (analyzed.has(given)) {
+      if (unreusable.has(given)) {
         await run(drop(given));
-        analyzed.delete(given);
+        unreusable.delete(given);
         return;
       }
       const next = newName();
@@ -618,6 +625,10 @@ async function serveCopies(operations: TestClusterOperations): Promise<{ socketP
       await operations.analyzeDatabase(asked.name);
       return asked.name;
     }
+    if (asked.op === 'add-workspace') {
+      await operations.addWorkspace(asked.name);
+      return asked.name;
+    }
     if (asked.op === 'drop') {
       await operations.dropDatabase(asked.name);
       return asked.name;
@@ -626,7 +637,7 @@ async function serveCopies(operations: TestClusterOperations): Promise<{ socketP
       await operations.releaseDatabase(asked.name);
       return asked.name;
     }
-    throw new TypeError('a copy request is create, reset, analyze, drop or release');
+    throw new TypeError('a copy request is create, reset, analyze, add-workspace, drop or release');
   };
   const server = http.createServer((request, response) => {
     let text = '';
