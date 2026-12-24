@@ -15,7 +15,7 @@ import { dumpPostgres, POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
 import { parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
 import { backupAsset, validateAssetBackups } from './asset-backup.mjs';
 import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1FileStem, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
-import { backupDate, backupReportComplete, backupSetDay, isBackupRetry, retainedBackupDates, validateBackupRetention, SETS_PER_DAY } from './backup-retention.mjs';
+import { backupDate, backupReportComplete, backupSetDay, isBackupRetry, laterSetName, retainedBackupDates, validateBackupRetention, SETS_PER_DAY } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-backup-profile.mjs';
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
@@ -386,7 +386,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     // A complete set replaces only an incomplete one. `<date>` is the oldest of
     // its day by name, so it is never given to a set that has older neighbours.
     if (sameDay.some(entry => entry !== day) || (sameDay.length && await setComplete(target) !== false)) {
-      return publishAs(`${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`);
+      return publishAs(laterSetName(startedAt, sameDay));
     }
     // Two renames with rollback, not an atomic directory exchange. Keep the
     // previous set until the new tree is ready; never merge same-day contents.

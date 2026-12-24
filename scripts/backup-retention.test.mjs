@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { retainedBackupDates, backupDate, backupSetDay, backupReportComplete } from './backup-retention.mjs';
+import { retainedBackupDates, backupDate, backupSetDay, backupReportComplete, laterSetName } from './backup-retention.mjs';
 
 const legacyCounts = `# ReindexOS backup — 2026-09-01
 Written by \`scripts/os-up.mjs\` in the example repo (nightly 04:00 UTC, or
@@ -73,6 +73,12 @@ test('a set folder names its day, with the time when it is not the first of that
   assert.equal(backupSetDay('2026-12-22-191300'), '2026-12-22');
   for (const name of ['2026-02-31-191300', '2026-12-22-241300', '2026-12-22-1913', '2026-12-22-191300-copy', 'before-update-2026-12-22',
     '2026-12-22-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495']) assert.equal(backupSetDay(name), null, name);
+});
+
+test('a later set takes the first free second from its start, and stays in its day', () => {
+  assert.equal(laterSetName('2026-12-22T19:13:00.500Z', ['2026-12-22']), '2026-12-22-191300');
+  assert.equal(laterSetName('2026-12-22T19:13:59.500Z', ['2026-12-22-191359', '2026-12-22-191400']), '2026-12-22-191401');
+  assert.equal(laterSetName('2026-12-22T23:59:59.500Z', ['2026-12-22-235959']), '2026-12-22-000000');
 });
 
 test('missed days and week boundaries preserve available complete restore points', () => {

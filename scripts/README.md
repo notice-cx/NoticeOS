@@ -629,10 +629,12 @@ distinguishes a set, the run, the handoff and restore verification.
   `cloudflare-d1/<account>/<database id>/export.sql.gz` with `receipt.json`.
 - **Same-day reruns:** a complete set never replaces another complete one. The
   first set of a UTC day is `<date>`; each later complete one is
-  `<date>-<HHMMSS>`, its start time in UTC, so the names sort by age. A day keeps
-  its three newest complete sets. A complete set replaces an incomplete
-  `<date>`, which is kept at `.backup-previous-<date>` until the replacement
-  succeeds; an incomplete set replaces nothing.
+  `<date>-<HHMMSS>`, its start time in UTC, so the names sort by age. When the
+  clock went back and a set already has that second, the name takes the next free
+  one; `backup.json` keeps the start time. A day keeps its three newest complete
+  sets. A complete set replaces an incomplete `<date>`, which is kept at
+  `.backup-previous-<date>` until the replacement succeeds; an incomplete set
+  replaces nothing.
 - **Offsite:** the finished dir is copied into
   `<offsiteBackupDir>`, the folder named in the installation's `host-backup.json`
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the

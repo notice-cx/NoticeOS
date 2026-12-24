@@ -1268,6 +1268,19 @@ test('a set published after the clock went back is not removed as the oldest of 
   }
 });
 
+test('a run that starts in the second of a kept set, after the clock went back, takes the next free name', async (t) => {
+  const f = await fixture(t);
+  for (const time of ['04:00:00', '14:00:00', '14:00:01', '14:00:00']) {
+    const result = await f.run(at(time));
+    assert.equal(result.ok, true, result.detail);
+  }
+  for (const base of [f.backupRoot, f.offsite]) {
+    assert.deepEqual((await fs.readdir(base)).sort(), ['140000', '140001', '140002'].map(time => `${DAY}-${time}`));
+    const { startedAt } = JSON.parse(await fs.readFile(path.join(base, `${DAY}-140002`, 'backup.json'), 'utf8'));
+    assert.equal(startedAt, `${DAY}T14:00:00.000Z`, 'the set still records when it started');
+  }
+});
+
 test('a complete rerun replaces an incomplete set of that day without stale files', async (t) => {
   const f = await fixture(t);
   f.control.fail = ({ binary }) => binary === 'docker';

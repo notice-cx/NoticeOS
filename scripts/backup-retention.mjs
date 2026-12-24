@@ -32,6 +32,17 @@ export function backupSetDay(name) {
   return day !== undefined && backupDate(day) !== null ? day : null;
 }
 
+/** The folder of a later complete set: the UTC second it started in, or the
+ * next one that no set in `taken` has. Only a clock that went back makes a run
+ * start in the second of an earlier set, and a set is never replaced. */
+export function laterSetName(startedAt, taken) {
+  const day = startedAt.slice(0, 10), midnight = Date.parse(`${day}T00:00:00Z`);
+  const named = at => `${day}-${new Date(at).toISOString().slice(11, 19).replaceAll(':', '')}`;
+  let at = Date.parse(startedAt);
+  while (taken.includes(named(at))) at = midnight + (at + 1000 - midnight) % DAY_MS;
+  return named(at);
+}
+
 /** Read the generated format, not the product name in its title: old backups
  * keep the branding they were created with. Null means unrecognized, never
  * permission to delete a manual or malformed report. */

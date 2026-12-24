@@ -39,7 +39,7 @@ A set saved before these names holds the same parts under earlier names:
 
 Each store is captured separately. If a part fails, Notice keeps the successful copies locally and in the configured sync folder. Check `backup.json` for `complete: false` and the list of failed parts. Only use verified individual items from an incomplete set. For a full restore, choose a complete set.
 
-A second complete backup on the same UTC day keeps the first. The day's first set is in `<YYYY-MM-DD>`, and each later complete one is in `<YYYY-MM-DD>-<HHMMSS>`, named by the UTC time it started. A day keeps its three newest complete sets. To keep a set longer than retention does, rename its folder so that the name does not start with the date; Notice never removes such a folder.
+A second complete backup on the same UTC day keeps the first. The day's first set is in `<YYYY-MM-DD>`, and each later complete one is in `<YYYY-MM-DD>-<HHMMSS>`, named by the UTC time it started. If the server clock went back and a set already has that name, the new one takes the next free second. A day keeps its three newest complete sets. To keep a set longer than retention does, rename its folder so that the name does not start with the date; Notice never removes such a folder.
 
 An incomplete run cannot replace an existing dated set or prune older copies. If a folder for that day already exists, Notice adds `-incomplete-<id>` to the new folder name. The backup report lists the local and sync paths separately. A later complete run replaces an incomplete `<YYYY-MM-DD>` set. If cleanup of failed output or writing the recovery instructions fails, the worker withholds the set.
 
