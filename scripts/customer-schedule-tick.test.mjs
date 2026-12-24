@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { customerScheduleClock } from './customer-schedule-tick.mjs';
 
@@ -566,6 +567,64 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.equal(clock.status('west').jobs[0].nextRun, '2026-11-17T11:00:00.000Z');
   await clock.close();
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
+});
+
+test('an import rebuild waits for a report already running, reaches one workspace only, and says how it ended', async () => {
+  let now = Date.parse('2026-11-17T13:10:00Z'), planned = true;
+  const held = Promise.withResolvers(), begun = Promise.withResolvers();
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }, { workspaceId: 'west' }], now: () => now,
+    async read() {
+      if (!planned) throw new Error('store offline');
+      return [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: ['one'] }];
+    },
+    async run(call) {
+      runs.push([call.binding.workspaceId, call.asset, call.manual === true]);
+      call.begun?.(true);
+      if (call.binding.workspaceId === 'east' && !call.manual) { begun.resolve(); await held.promise; }
+      if (call.asset === 'broken') throw new Error('disk full');
+      return { rebuilt: call.asset !== 'paused' };
+    },
+    warn() {},
+  });
+  const batch = randomUUID();
+  const ask = (workspace, asset, more = false) => clock.rebuildPanels(workspace, { batch, asset, more });
+  try {
+    await clock.tick();
+    await begun.promise;
+    // The report started before these files were archived, so it cannot stand in for their rebuild.
+    ask('east', 'one', true);
+    ask('east', 'one', true);
+    ask('east', 'broken', true);
+    ask('east', 'paused');
+    // Neither a new plan nor a site the plan does not name drops what an import asked for.
+    now += 60 * 60_000;
+    await clock.tick();
+    assert.deepEqual(clock.panelRebuilds('east', batch).map(row => row.state), ['waiting', 'waiting', 'waiting']);
+    assert.equal(clock.panelRebuilds('west', batch), null, 'another workspace cannot read the batch');
+    assert.equal(ask('elsewhere', 'one'), null);
+    held.resolve();
+    await clock.whenIdle();
+    assert.deepEqual(clock.panelRebuilds('east', batch),
+      [{ asset: 'one', state: 'finished' }, { asset: 'broken', state: 'failed' }, { asset: 'paused', state: 'skipped' }]);
+    assert.deepEqual(runs.filter(([workspace]) => workspace === 'east'),
+      [['east', 'one', false], ['east', 'one', true], ['east', 'broken', true], ['east', 'paused', true]]);
+    assert.deepEqual(runs.filter(([workspace]) => workspace === 'west'), [['west', 'one', false]]);
+    // While the store is unreadable the rebuild waits, and runs once the workspace is planned again.
+    planned = false;
+    now += 60 * 60_000;
+    await clock.tick();
+    const later = randomUUID();
+    clock.rebuildPanels('east', { batch: later, asset: 'one', more: false });
+    await clock.whenIdle();
+    assert.equal(clock.panelRebuilds('east', later)[0].state, 'waiting');
+    planned = true;
+    now += 60_000;
+    await clock.tick();
+    await clock.whenIdle();
+    assert.equal(clock.panelRebuilds('east', later)[0].state, 'finished');
+  } finally { held.resolve(); await clock.close(); }
+  assert.equal(ask('east', 'one'), null, 'a stopped clock takes no more');
 });
 
 test('a briefing runs only when a person asks, with the evidence the Tower gathered for it', async () => {

@@ -256,6 +256,11 @@ automatic retry. The command exits nonzero for rejection, failure or a skipped
 run. If a caller disconnects or times out, an accepted job retains exclusion
 until its execution finishes; check its history before retrying.
 
+Bing AI Performance files imported on the Tower use the same socket to run
+`panel-refresh` for the imported assets only. That run waits for one already in
+progress instead of being rejected, and a scheduled run that comes due during it
+runs after it.
+
 ## Shared configuration code
 
 Every module under `scripts/` that browser, Worker or Tower TypeScript imports

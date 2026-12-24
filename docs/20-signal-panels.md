@@ -701,7 +701,9 @@ add a collector here.
 - **A file the operator imports goes through the same path.** `pnpm bing-ai:import <path>`
   reads Bing's own filename for the asset and the export date, POSTs the file
   through the ingest's operator-authed `POST /api/bing-ai-export`, and refreshes
-  that asset's panel dir in the same run. The archive is content-addressed
+  that asset's panel dir in the same run. Files dropped on the Tower's
+  **Integrations** page rebuild each imported asset's panel dir once, after the
+  last file ([doc 11](11-integrations.md#bing-ai-performance-boundary)). The archive is content-addressed
   over the file, so re-running it returns `unchanged` instead of double-counting;
   to check whether an import succeeded, run it again. A file with an
   unrecognized header is rejected with an error that lists the three supported

@@ -133,8 +133,8 @@ async function importBingAiExport(
   // foreign-key failure. On a hosted installation the store holds only the
   // selected workspace's assets, so another workspace's site is unknown here.
   const [property] = await env.STORE.read((tx) =>
-    tx.query<{ id: string; domain: string | null }>(
-      `SELECT asset_id AS id, domain FROM noticeos.assets WHERE asset_id = $1`,
+    tx.query<{ id: string; domain: string | null; archived: boolean }>(
+      `SELECT asset_id AS id, domain, status = 'retired' AS archived FROM noticeos.assets WHERE asset_id = $1`,
       [asset],
     ),
   );
@@ -179,6 +179,8 @@ async function importBingAiExport(
     {
       imported: true,
       asset,
+      // Stored, but no panel is rebuilt for an archived asset until it is restored.
+      ...(property.archived ? { archived: true } : {}),
       file,
       exportName: parse.exportName,
       report: parse.report,
@@ -203,7 +205,7 @@ async function importBingAiExport(
  */
 export async function handleBingAiExports(
   env: IngestEnv,
-  selected: BingAiExportRequest,
+  selected: Exclude<BingAiExportRequest, { kind: 'rebuilds' }>,
   nowMs: number = Date.now(),
 ): Promise<Response> {
   if (selected.kind === 'held') return json(await heldBingAiExports(env));
@@ -224,6 +226,7 @@ export async function handleBingAiExports(
       report: body.report as BingAiReport,
       exportDate: String(body.exportDate),
       rows: Number(body.rows),
+      ...(body.archived === true ? { archived: true as const } : {}),
     };
     return json(imported, result.status);
   }

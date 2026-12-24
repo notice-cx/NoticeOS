@@ -1241,10 +1241,39 @@ so one refused file does not stop the others. Each file's row shows
 a table under the drop area lists the newest export date held for each report. On a hosted
 installation the request needs a signed-in member of the selected workspace and
 the files land in that workspace; a site of another workspace is refused as
-unknown. The asset's panels show the new rows after their next daily rebuild.
+unknown.
+
+**The rebuild after a drop.** The files of one drop carry one batch id, and each
+request says whether another file follows. After the last file, the Tower Worker
+has the scheduler rebuild the panels of each asset that got at least one
+**Imported** file, once per asset. A file answering **Already imported** or
+**Refused** starts none. The rebuild reads the stored archives and calls no
+provider.
+
+- A standalone installation's runner runs `pnpm signals:refresh --asset <id>`
+  under its **Local research summaries** job (`panel-refresh`). A hosted
+  installation's scheduler runs the same job for that asset, in the workspace
+  that imported the file; a batch cannot be read from another workspace.
+- A rebuild waits for a run of that job that is already in progress, because
+  that run may have read the archive before the import. A daily run that comes
+  due during such a rebuild runs after it.
+- Closing the page does not cancel an import already sent or its rebuild. When
+  the last file never arrives, the rebuild starts 60 seconds after the last
+  one that did.
+- **Local research summaries**, under the file rows, shows each asset as
+  **Waiting**, **Rebuilding**, **Rebuilt**, **Rebuild failed**, **Not rebuilt**
+  (the asset is archived, or the job is paused or does not cover it) or **Not
+  confirmed** (the scheduler did not answer or holds no record of the batch).
+- A failed rebuild leaves the imported archive and the previous panel in place.
+  The next daily run, or **Run now** on the job, includes the file.
+- Requests that have not started are held in memory. A restart drops them, and
+  the next daily run includes their files.
+
+As with every panel build, an export dated before the panel's window (35 days by
+default) stays archived and does not appear in the panel.
 
 The command imports the same files from a shell and rebuilds the asset's panels
-at once:
+in the same run:
 
 ```
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv
