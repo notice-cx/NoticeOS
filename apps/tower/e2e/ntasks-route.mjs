@@ -7,7 +7,7 @@ import { JOURNEY_NTASKS_ORIGIN, JOURNEY_NTASKS_PATH } from "./ntasks-origin.mjs"
 // reaches with the installation's credential. The browser follows Ntasks's
 // redirect back to the Tower itself, so no hop leaves the fixture.
 
-/** Register on each page so journey-test.ts waits for pending refreshes
+/** Register on each page so the offline guard waits for pending refreshes
  * before closing the context that owns their fetched responses. */
 export async function installFixtureNtasks(page, base) {
   await page.route(`${JOURNEY_NTASKS_ORIGIN}/**`, async (route) => {
