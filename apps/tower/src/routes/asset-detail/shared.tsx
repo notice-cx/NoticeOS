@@ -88,19 +88,21 @@ function releaseMarkerDetail(release: ReleaseRecord, at: string, timeZone: strin
 
 /**
  * The windows being watched, as spans on the story chart: from the day the
- * watch was registered to its first unread check. A window with no check left
- * draws to today. Nothing is invented: registration and check dates are the
+ * watch was registered to the check its label names: the first unread one, or
+ * the final check once that is missed. A window with no check left draws to
+ * today. Nothing is invented: registration and check dates are the
  * store's.
  */
 export function watchSpans(open: readonly WatchWindowItem[], nowMs: number): SurfaceSpan[] {
   const today = new Date(nowMs).toISOString().slice(0, 10);
   return open.map((watch) => {
     const start = watchDayOf(watch.registeredAt);
-    const end = watch.nextCheckDate ?? today;
+    const timing = openCheckTiming(watch, nowMs);
+    const end = timing.state === "undated" ? today : timing.date;
     const series = watchSeriesLabel(watch.metricIntegration, watch.metric);
     const scope = watch.scope ? ` ${watchScopeText(watch.scope)}` : "";
     return { start, end: end < start ? start : end, label: `Watching ${series}${scope} · ${spanCheckText(watch, nowMs)}`,
-      ...(openCheckTiming(watch, nowMs).state === "overdue" && { late: true }) };
+      ...(timing.state === "overdue" && { late: true }) };
   });
 }
 

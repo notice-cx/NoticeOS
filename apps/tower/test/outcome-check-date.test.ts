@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { countOpenChecks, openCheckText, openCheckTiming, overdueChecksText, type OpenCheckDates } from "@shared/watch-windows";
-import { betsFact, checkTiming, openCheck } from "@/routes/asset-detail/shared";
+import { betsFact, checkTiming, openCheck, watchSpans } from "@/routes/asset-detail/shared";
 
 it("shows the oldest unread check in the summary and the same delay next to its date", () => {
   const now = Date.parse("2026-10-16T12:00:00Z");
@@ -9,6 +9,18 @@ it("shows the oldest unread check in the summary and the same delay next to its 
   expect(label).toBe("check 8 days overdue");
   expect(openCheck({ nextCheckDate: "2026-10-08", readings: 1, checks: 3 }, now))
     .toEqual({ state: "overdue", value: "Oct 8, 2026", label });
+});
+
+it.each([
+  { missed: "neither check", next: "2026-10-20", final: "2026-10-30", end: "2026-10-20", says: "check due Oct 20" },
+  { missed: "the interim check", next: "2026-10-08", final: "2026-10-30", end: "2026-10-08", says: "interim check 8 days overdue" },
+  { missed: "both checks", next: "2026-10-08", final: "2026-10-13", end: "2026-10-13", says: "final check 3 days overdue" },
+  { missed: "a check with no date", next: null, final: null, end: "2026-10-16", says: "no check date" },
+])("ends a watched span on the check its label names after $missed", ({ next, final, end, says }) => {
+  const [span] = watchSpans([{ id: "w", metricIntegration: "ga4", metric: "active_users", scope: null, refKind: "manual", ref: "w",
+    registeredAt: "2026-10-01T12:00:00.000Z", nextCheckDate: next, finalCheckDate: final, readings: 0, checks: 2, status: "open",
+    outcome: null, outcomeNote: null, closedAt: null, note: null }], Date.parse("2026-10-16T12:00:00Z"));
+  expect(span).toMatchObject({ start: "2026-10-01", end, label: expect.stringContaining(says) });
 });
 
 it("changes status at UTC midnight, including the leap day", () => {

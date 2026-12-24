@@ -641,6 +641,10 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
         ["! Watching Batch final · final check 3 days overdue", true],
         ["◦ Watching Batch undated · no check date", false],
       ]);
+      // A long note drops the words from the lane; the mark is outside them, so it stays.
+      const words = lanes.map((lane) => lane.querySelector("[data-fit-label]")!.lastElementChild!.textContent);
+      expect(words[2]).toBe("Watching Batch final · final check 3 days overdue");
+      expect(words.filter((text) => /^[!◦]/u.test(text ?? ""))).toEqual([]);
 
       const tab = screen.getByRole("tab", { name: /^Results/ });
       expect(tab).toHaveAttribute("title", `4 open outcome checks — ${OVERDUE}`);

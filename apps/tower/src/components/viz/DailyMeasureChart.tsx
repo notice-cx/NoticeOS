@@ -375,7 +375,8 @@ function Lane({ at, n, ink, kind, mark = kind === "alert" ? "△" : undefined, c
   n: number;
   ink: string;
   kind: "alert" | "watch" | "gap" | "lowest";
-  /** Before the name, so a warning is a shape as well as a colour. */
+  /** Before the name, so a warning is a shape as well as a colour. It stays
+   * when the name does not fit. */
   mark?: string;
   children: ReactNode;
 }) {
@@ -392,10 +393,10 @@ function Lane({ at, n, ink, kind, mark = kind === "alert" ? "△" : undefined, c
             style={{ left: `${(one.from / n) * 100}%`, width: `${((one.to - one.from + 1) / n) * 100}%` }} />
         ))}
         <FitLabel
+          mark={mark}
           className={cn("absolute top-1.5 max-w-full font-medium", fromEnd && "text-end")}
           style={fromEnd ? { right: `${100 - end}%`, maxWidth: `${end}%` } : { left: `${start}%`, maxWidth: `${100 - start}%` }}
         >
-          {mark ? <span aria-hidden>{mark} </span> : null}
           {children}
         </FitLabel>
     </div>
