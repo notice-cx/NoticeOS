@@ -96,7 +96,7 @@ export function watchQueryHistoryRequest(request: Request): WatchQueryRead | nul
 export type AssetMutationMethod = 'createAsset' | 'readAssetState' | 'writeAssetColumn' | 'moveAsset' | 'createAnnotation' | 'createWatchWindow';
 /** What a person may send to open an outcome check; the writer validates each. */
 export const WATCH_WINDOW_FIELDS: readonly string[] = ['ref_kind', 'ref', 'metric_integration', 'metric', 'baseline_start', 'baseline_end',
-  'check_offsets', 'thresholds', 'scope', 'note'];
+  'check_offsets', 'thresholds', 'scope', 'note', 'readback_bead'];
 export type AssetMutationRoute =
   | { readonly kind: 'create' }
   | { readonly kind: 'column'; readonly asset: string }

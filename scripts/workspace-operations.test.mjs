@@ -216,7 +216,7 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
       : receiver === 'createAsset' ? { id: 'example.com', displayName: 'Example' }
       : receiver === 'writeAssetColumn' ? { column: 'status', value: 'live', expect: 'build' }
       : receiver === 'createAnnotation' ? { kind: 'ship' }
-      : receiver === 'createWatchWindow' ? { ref_kind: 'manual', metric: 'clicks' } : undefined;
+      : receiver === 'createWatchWindow' ? { ref_kind: 'manual', metric: 'clicks', readback_bead: 'ex-1' } : undefined;
     assert.equal((await ingestOperation(receiver, request(path, method, body))).action, action);
   }
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'acknowledge' }))).action, 'findings.write');

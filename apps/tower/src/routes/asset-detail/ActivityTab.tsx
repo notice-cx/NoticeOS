@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 import { useProductTaskPath } from "@/lib/product-task-links";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
+import { DeploysWithoutCheck } from "@/routes/asset-detail/DeploysWithoutCheck";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
 /** Keep the activity URL and history anchors for links from alerts and reports. */
@@ -54,16 +55,18 @@ export function ActivityTab({
   data,
   nowMs,
   seed,
+  onWatch,
   onSeedDone,
 }: {
   data: AssetDetailFor<"activity">;
   nowMs: number;
   seed: WatchSeed | null;
+  onWatch: (seed: WatchSeed) => void;
   onSeedDone: () => void;
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <TimelineSection data={data} nowMs={nowMs} seed={seed} onSeedDone={onSeedDone} />
+      <TimelineSection data={data} nowMs={nowMs} seed={seed} onWatch={onWatch} onSeedDone={onSeedDone} />
       {/* The weekly panel review's obligation: an overdue badge on the Wall
           means "open this page and act", and the page must name what is owed.
           It sits under the timeline it is a review of, renders nothing for an
@@ -95,11 +98,13 @@ function TimelineSection({
   data,
   nowMs,
   seed,
+  onWatch,
   onSeedDone,
 }: {
   data: AssetDetailFor<"activity">;
   nowMs: number;
   seed: WatchSeed | null;
+  onWatch: (seed: WatchSeed) => void;
   onSeedDone: () => void;
 }) {
   const writable = useCanEditWorkspace();
@@ -171,6 +176,15 @@ function TimelineSection({
         marks={{ "data-activity-answer": lastChange !== null ? "logged" : data.freshness.annotationAt ? "unreadable" : "none", "data-results": status }}
       />
       <WatchesStrip watches={data.watches} handoffs={data.handoffTasks} nowMs={nowMs} />
+      <DeploysWithoutCheck
+        timeline={data.annotations}
+        handoffs={data.handoffTasks}
+        lanes={data.integrations.lanes}
+        onWatch={writable ? (next) => {
+          returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          onWatch(next);
+        } : null}
+      />
       {editing ? (
         <div ref={anchor} tabIndex={-1} role="region" aria-label="Record a change or outcome check">
           <Panel
@@ -221,7 +235,7 @@ function TimelineSection({
                 // changed.
                 key={
                   seed
-                    ? `${seed.subject}:${seed.series.integration}:${seed.series.metric}`
+                    ? `${seed.changeId ?? seed.subject}:${seed.series.integration}:${seed.series.metric}`
                     : "timeline"
                 }
                 assetId={data.asset.id}

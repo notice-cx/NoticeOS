@@ -96,9 +96,9 @@ export function WatchComposer({
   // A seeded composer opens on "Something else" and NOT on the newest timeline
   // event: the operator is watching a query or a finding, and quietly attaching
   // their check to yesterday's unrelated deploy would give the window a ref that
-  // names the wrong change.
+  // names the wrong change. A check opened from a deploy names its change.
   const [changeId, setChangeId] = useState<number | "manual">(
-    seed ? "manual" : (changes[0]?.id ?? "manual"),
+    seed ? (seed.changeId ?? "manual") : (changes[0]?.id ?? "manual"),
   );
   // The ref is the task when the surface knew one, and the operator's own
   // words otherwise. The subject still travels as the note, so the pending
@@ -115,7 +115,9 @@ export function WatchComposer({
   const [baselineEdit, setBaselineEdit] = useState<
     { start: string; end: string } | null
   >(null);
-  const [noteEdit, setNoteEdit] = useState<string | null>(seed?.subject ?? null);
+  const [noteEdit, setNoteEdit] = useState<string | null>(
+    seed && seed.changeId === undefined ? seed.subject : null,
+  );
   const [verdictDays, setVerdictDays] = useState<number>(WATCH_VERDICT_DAYS[0]);
   // Same prefill-with-edit shape as the baseline: null means "whatever this
   // asset's own history says", a number means the operator has overruled it.
@@ -131,7 +133,8 @@ export function WatchComposer({
   // evaluator will compare against. Widening the baseline quietens the series,
   // so a floor measured at 28 days would be too high for a 90-day check and the
   // number under the form would describe a comparison nobody registered.
-  const queryScope = watchScopeFor(seed, series);
+  const selected = watchScopeFor(seed, series);
+  const queryScope = selected && "query" in selected ? selected : null;
   const queryHistoryRead = useWatchQueryHistory(
     assetId,
     queryScope?.query ?? null,
@@ -147,7 +150,7 @@ export function WatchComposer({
       ? queryHistoryRead.data
       : null;
   const baselineDays = watchDaySpan(baseline.start, baseline.end);
-  const calibration = queryScope
+  const calibration = selected
     ? watchCalibration(queryHistory, baselineDays)
     : watchCalibration(
         history.find(
@@ -156,7 +159,7 @@ export function WatchComposer({
         ) ?? null,
         baselineDays,
       );
-  const basis = watchCalibrationBasis(calibration, queryScope, queryHistory);
+  const basis = watchCalibrationBasis(calibration, selected, queryHistory);
   const minDeltaPct =
     deltaEdit ?? (basis.kind === "none" ? WATCH_DEFAULT_DELTA_PCT : basis.calibration.suggestedPct);
 
@@ -177,6 +180,10 @@ export function WatchComposer({
     setDeltaEdit(null);
   }
 
+  // The task belongs to the deploy the form was opened on, not to whichever
+  // change the operator picks instead.
+  const taskId = change && change.id === seed?.changeId ? seed.taskId : null;
+
   const draft: WatchDraft = {
     refKind: change ? "annotation" : "manual",
     ref: change ? String(change.id) : manualRef,
@@ -186,12 +193,13 @@ export function WatchComposer({
     verdictDays,
     minDeltaPct,
     note,
-    scope: queryScope,
+    scope: selected,
+    taskId,
   };
   const issues = watchDraftIssues(draft, today);
   const canSave = issues.length === 0 && !saving;
   const scope = watchScopeState(seed, series);
-  const queryScoped = draft.scope !== null;
+  const queryScoped = queryScope !== null;
   const queryCalibrationLoading =
     queryScoped &&
     (queryHistoryRead.isPending || (queryHistoryRead.isFetching && !queryHistory));
@@ -208,10 +216,10 @@ export function WatchComposer({
             : basis.calibration.changeCalendarComplete
               ? "calibrated"
               : "historical";
-  // A seeded query can be followed by an average; without one, an average
-  // would read the query mix rather than the change, so those series are
-  // offered but disabled rather than refused after the fact.
-  const averagesAllowed = Boolean(seed?.query);
+  // A seeded query or page can be followed by an average; without one, an
+  // average would read the query mix rather than the change, so those series
+  // are offered but disabled rather than refused after the fact.
+  const averagesAllowed = Boolean(seed?.query || seed?.page);
 
   async function save() {
     if (!canSave) return;
@@ -286,7 +294,7 @@ export function WatchComposer({
             }
           >
             {WATCH_SERIES.filter((option) => !watchScopeRequired(option)).map(seriesOption)}
-            <optgroup label="One query only" disabled={!averagesAllowed}>
+            <optgroup label={seed?.page ? "One page only" : "One query only"} disabled={!averagesAllowed}>
               {WATCH_SERIES.filter((option) => watchScopeRequired(option)).map(seriesOption)}
             </optgroup>
           </select>
@@ -381,22 +389,27 @@ export function WatchComposer({
         basis={basis}
         minDeltaPct={minDeltaPct}
       />
+      {taskId ? (
+        <p className="m-0 text-xs text-muted-foreground" data-watch-task={taskId}>
+          Result goes to <TaskIdLink id={taskId} />
+        </p>
+      ) : null}
       {scope ? (
         <div className="flex flex-wrap items-center gap-2 text-xs" data-watch-scope={scope.kind}>
           <StateChip
             className="min-w-0 max-w-full"
-            tone={scope.kind === "query" ? "affirmative" : "caution"}
+            tone={scope.kind === "widened" ? "caution" : "affirmative"}
             glyph={<Target className="size-3" aria-hidden />}
             subject="watch:draft"
             label={
               <span className="break-words">
-                {scope.kind === "query" ? `Only “${scope.query}”` : "Whole product"}
+                {scope.kind === "widened" ? "Whole product" : `Only ${watchScopeText(scope)}`}
               </span>
             }
           />
           {scope.kind === "widened" ? (
             // The fix is a button, not an instruction: back to the Google
-            // series that can follow this one query.
+            // series that can follow this one query or page.
             <Button
               type="button"
               variant="outline"
@@ -410,7 +423,7 @@ export function WatchComposer({
                 )
               }
             >
-              Follow “{scope.query}”
+              Follow {watchScopeText(scope)}
             </Button>
           ) : null}
         </div>
@@ -564,7 +577,9 @@ function calibrationFacts(basis: WatchCalibrationBasis): string[] {
         ? "Too little history"
         : basis.gap === "no-query-archive"
           ? "No query history"
-          : "Too few days with this query",
+          : basis.gap === "one-page"
+            ? "Page history not read"
+            : "Too few days with this query",
     ];
   }
   const calibration: WatchCalibration = basis.calibration;
@@ -591,7 +606,7 @@ function calibrationFacts(basis: WatchCalibrationBasis): string[] {
  * check that can be answered. Every sum series stays selectable — the operator
  * may be registering against a lane they are about to connect — but the default
  * is never a number nobody is collecting. */
-function defaultWatchSeries(lanes: AssetIntegrationLane[]): WatchSeries {
+export function defaultWatchSeries(lanes: AssetIntegrationLane[]): WatchSeries {
   const live = new Set(
     lanes
       .filter((lane) => lane.cell.effective === "live")
@@ -704,6 +719,11 @@ export function WatchesStrip({
         >
           <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>
             {watchRef(watch, byId)}
+            {isTaskId(watch.readbackTaskId) && watch.readbackTaskId !== watch.ref ? (
+              byId.has(watch.readbackTaskId)
+                ? <HandoffTaskBadge handoff={byId.get(watch.readbackTaskId)!} />
+                : <TaskIdLink id={watch.readbackTaskId} className="text-[11px]" />
+            ) : null}
           </span>
         </ListRow>;
       })}

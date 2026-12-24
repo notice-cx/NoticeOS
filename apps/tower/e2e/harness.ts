@@ -108,8 +108,8 @@ export interface JourneyIngest {
   moveAsset(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<MoveAssetResult>;
   readAssetState(env: JourneyIngestEnv, asset: string): Promise<AssetStateRead>;
   writeAssetColumn(env: JourneyIngestEnv, body: unknown, nowMs: number): Promise<AssetStateWriteResult>;
-  /** workers/ingest/src/annotations.ts: the `createAnnotation()` RPC's writer. */
-  writeAnnotation(env: JourneyIngestEnv, input: CreateAnnotationInput, nowMs: number): Promise<CreateAnnotationResult>;
+  /** workers/ingest/src/deploy-checks.ts: the `createAnnotation()` RPC's writer. */
+  recordAnnotation(env: JourneyIngestEnv, input: CreateAnnotationInput, nowMs: number): Promise<CreateAnnotationResult>;
   /** workers/ingest/src/integration-health-read.ts: the `integrationHealth()` RPC's whole body. */
   readIntegrationHealth(env: JourneyIngestEnv, nowMs: number): Promise<IntegrationHealthPayload>;
   /** workers/ingest/src/credential-summaries-read.ts: the `listCredentialSummaries()` RPC's whole body. */
@@ -839,7 +839,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     // writers over the fixture store.
     readAssetState: (asset) => ingestCode.readAssetState(ingestEnv(), asset),
     writeAssetColumn: (input) => ingestCode.writeAssetColumn(ingestEnv(), input, Date.now()),
-    createAnnotation: (input) => ingestCode.writeAnnotation(ingestEnv(), input, Date.now()),
+    createAnnotation: (input) => ingestCode.recordAnnotation(ingestEnv(), input, Date.now()),
     calendarUpcoming: refuse, researchLookup: refuse, readSiteIcons: refuse,
     runScheduled: refuse, fetch: refuse, watchQueryHistory: refuse,
     createWatchWindow: refuse, backtestRule: refuse,
