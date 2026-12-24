@@ -60,7 +60,9 @@ query_list() {
 backup_sets() {
   sets="$1/state/.local/backups"
   count=0; complete=0; newest=''; newest_complete=''
-  for set in "$sets"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+  for set in "$sets"/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*; do
+    # <date>, or <date>-<HHMMSS> for a later set of the same day, oldest first.
+    case ${set##*/} in ??????????|??????????-[0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) continue ;; esac
     [ -d "$set" ] || continue
     count=$((count + 1)); newest=$set
     if grep -q '"complete": *true' "$set/backup.json" 2>/dev/null; then complete=$((complete + 1)); newest_complete=$set; fi

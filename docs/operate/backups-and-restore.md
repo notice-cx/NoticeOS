@@ -39,7 +39,9 @@ A set saved before these names holds the same parts under earlier names:
 
 Each store is captured separately. If a part fails, Notice keeps the successful copies locally and in the configured sync folder. Check `backup.json` for `complete: false` and the list of failed parts. Only use verified individual items from an incomplete set. For a full restore, choose a complete set.
 
-An incomplete run cannot replace an existing dated set or prune older copies. If a folder for that day already exists, Notice adds `-incomplete-<id>` to the new folder name. The backup report lists the local and sync paths separately. A later complete run can replace the dated set. If cleanup of failed output or writing the recovery instructions fails, the worker withholds the set.
+A second complete backup on the same UTC day keeps the first. The day's first set is in `<YYYY-MM-DD>`, and each later complete one is in `<YYYY-MM-DD>-<HHMMSS>`, named by the UTC time it started. A day keeps its three newest complete sets. To keep a set longer than retention does, rename its folder so that the name does not start with the date; Notice never removes such a folder.
+
+An incomplete run cannot replace an existing dated set or prune older copies. If a folder for that day already exists, Notice adds `-incomplete-<id>` to the new folder name. The backup report lists the local and sync paths separately. A later complete run replaces an incomplete `<YYYY-MM-DD>` set. If cleanup of failed output or writing the recovery instructions fails, the worker withholds the set.
 
 The first recorded failure opens an alert. The hourly check also looks for a missed enabled backup after allowing 15 minutes for completion. The alert names the cause and last known successful run. A later successful backup resolves it. Under **Settings → Notifications → Manage webhooks**, choose a default channel or assign **Backup failures and missed backups** to a specific webhook. See [notification routing](../11-integrations.md#what-the-notification-channel-carries).
 
@@ -83,11 +85,11 @@ The backup settings are `host-backup.json` in the installation folder's `backup/
 
 2. Leave the service running. The file is read at every run; an edit applies at the next backup without a restart.
 
-- `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied under `<offsiteBackupDir>/<date>/`. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
-- `retention` keeps the latest `daily` complete sets and the first complete set of each of the latest `weekly` weeks, in both the local and offsite trees. Without it, sets older than 30 days are removed.
+- `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied there under the name of its local folder. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
+- `retention` keeps the sets of the latest `daily` days that have a complete one, and one set from the first such day of each of the latest `weekly` weeks, in both the local and offsite trees. Each of the daily days can have three complete sets, so size the disk for 3 × `daily` + `weekly` sets when you take backups by hand. Without `retention`, sets older than 30 days are removed.
 
 ::: warning Retention runs only after success
-Old sets are removed only after every stage, including the offsite copy, succeeds. A failed run removes nothing.
+Sets of older days are removed only after every stage, including the offsite copy, succeeds. A run that captures every store but fails later still removes that day's oldest complete set when the day has more than three.
 :::
 
 ## Change the time or run one now
@@ -125,7 +127,7 @@ For a demo installation, the procedure is a stopped backup of its four volumes; 
 ## Verify
 
 - The dated folder holds `backup.json`, written last, and `RESTORE.md` lists the result of each part.
-- The finished set is copied under `<offsiteBackupDir>/<date>/`.
+- The finished set is copied under `<offsiteBackupDir>`, with the same folder name.
 - Open **System health** > **Background operations** > **Backups** and select a run. Its contents table shows captured counts, selected asset and task database identifiers, omissions, and separate local-set and sync-folder results. The destination panels show the folders recorded during that run.
 
 New backup workers attach this metadata to execution history. An older run can show the latest private backup report only when its timestamps match that run. Missing contents or host paths remain unavailable; the page does not substitute today's settings. Workers without recorded host paths display their internal paths instead. **Execution details** expands the recorded stages.

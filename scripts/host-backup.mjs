@@ -15,7 +15,7 @@ import { dumpPostgres, POSTGRES_DUMP_FILE } from './postgres-backup.mjs';
 import { parseNtasksBackup, readPrivateExport } from './ntasks-backup.mjs';
 import { backupAsset, validateAssetBackups } from './asset-backup.mjs';
 import { createCloudflareD1BackupClient, cloudflareD1FailureCause, cloudflareD1FailureProvider, cloudflareD1FileStem, cloudflareD1InventoryKey, copyCloudflareD1 } from './cloudflare-d1-backup.mjs';
-import { backupDate, backupReportComplete, isBackupRetry, retainedBackupDates, validateBackupRetention } from './backup-retention.mjs';
+import { backupDate, backupReportComplete, backupSetDay, isBackupRetry, retainedBackupDates, validateBackupRetention, SETS_PER_DAY } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-backup-profile.mjs';
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
@@ -368,16 +368,26 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
 
   async function publishDirectory(source, base, name) {
     await recoverPrevious(base);
-    if (!storesComplete()) {
-      // A retry may contain different or newer items. The sync folder can
-      // still have a complete set even after the local copy was moved.
-      if (await exists(path.join(base, name))) name = `${day}-incomplete-${randomUUID()}`;
-      const target = path.join(base, name);
+    const publishAs = async (folder) => {
+      const target = path.join(base, folder);
       await io.rename(source, target);
       temporary.delete(source);
       return target;
+    };
+    // The sync folder can still have sets of this day after the local copies
+    // were moved, so the name is decided in each folder.
+    const sameDay = (await io.readdir(base)).filter(entry => backupSetDay(entry) === day);
+    if (!storesComplete()) {
+      // A retry may contain different or newer items.
+      return publishAs(name === day && sameDay.length ? `${day}-incomplete-${randomUUID()}` : name);
     }
-    const target = path.join(base, name);
+    if (name !== day) return publishAs(name);
+    const target = path.join(base, day);
+    // A complete set replaces only an incomplete one. `<date>` is the oldest of
+    // its day by name, so it is never given to a set that has older neighbours.
+    if (sameDay.some(entry => entry !== day) || (sameDay.length && await setComplete(target) !== false)) {
+      return publishAs(`${day}-${startedAt.slice(11, 19).replaceAll(':', '')}`);
+    }
     // Two renames with rollback, not an atomic directory exchange. Keep the
     // previous set until the new tree is ready; never merge same-day contents.
     // A deterministic recovery path survives an abrupt process exit. It is
@@ -407,15 +417,34 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     return target;
   }
 
-  async function exists(directory) {
-    try { await io.lstat(directory); return true; }
-    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  /** Remove the day's oldest complete sets beyond the number a day keeps. This
+   * follows every complete publication, whatever the handoff does: retention
+   * waits for a run that succeeds, and retries must not fill the disk before it.
+   * The set just published stays even when the clock went back. */
+  async function limitSameDaySets(base, published) {
+    try {
+      const sets = [];
+      for (const { name } of (await io.readdir(base, { withFileTypes: true }))
+        .filter(entry => entry.isDirectory() && backupSetDay(entry.name) === day)) {
+        if (await setComplete(path.join(base, name)) === true) sets.push(name);
+      }
+      const newest = new Set([...sets.sort().slice(-SETS_PER_DAY), published]);
+      if (newest.size === sets.length) return;
+      const keep = await retainedAnalyticalHistoryDates(base, sets, newest, { io });
+      for (const name of sets.filter(name => !keep.has(name))) await io.rm(path.join(base, name), { recursive: true, force: true });
+    } catch (error) { fail(stages.retention, base, error); }
   }
 
   async function prune(base, result) {
     const entries = await io.readdir(base, { withFileTypes: true });
     const dates = entries.filter(entry => entry.isDirectory() && backupDate(entry.name) !== null
       && backupDate(entry.name) <= Date.parse(`${day}T00:00:00Z`)).map(entry => entry.name);
+    // A day's later sets rotate with it, never as days of their own.
+    const later = entries.filter(entry => entry.isDirectory() && backupDate(entry.name) === null
+      && backupSetDay(entry.name) !== null && backupSetDay(entry.name) <= day);
+    for (const { name } of later) {
+      if (await setComplete(path.join(base, name)) === true) dates.push(name);
+    }
     // Partial retries are separate snapshots. They age with the daily copies
     // but cannot use a daily or weekly slot, or evict a complete set.
     const retries = entries.filter(entry => entry.isDirectory()
@@ -426,7 +455,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     const dateOf = name => backupDate(name.slice(0, 10));
     if (retention) {
       const known = dates.filter(name => name.length > 10);
-      const complete = [];
+      const complete = known.filter(name => !isBackupRetry(name));
       const unverified = [];
       for (const entry of entries) {
         const date = backupDate(entry.name);
@@ -438,9 +467,12 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         else known.push(entry.name);
         if (verdict === true) complete.push(entry.name);
       }
-      if (complete.some((name) => backupDate(name) <= Date.parse(`${day}T00:00:00Z`) - 7 * 86_400_000)) known.push(...unverified);
-      const retained = retainedBackupDates(complete, retention);
-      const earliest = complete.sort().at(-retention.daily);
+      if (complete.some((name) => dateOf(name) <= Date.parse(`${day}T00:00:00Z`) - 7 * 86_400_000)) known.push(...unverified);
+      // Retention counts days. The daily days keep each of their sets; a day
+      // that only a weekly slot holds keeps its newest one.
+      const newest = new Map(complete.sort().map(name => [name.slice(0, 10), name]));
+      const retained = new Set([...retainedBackupDates(newest.keys(), retention)].map(date => newest.get(date)));
+      const earliest = [...newest.keys()].at(-retention.daily);
       for (const name of known) {
         if (!earliest || name.slice(0, 10) >= earliest) retained.add(name);
       }
@@ -635,6 +667,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           offsiteFolder = folder;
           published = true;
         });
+        if (published && storesComplete()) await limitSameDaySets(root, folder);
       }
       if (offsiteBackupDir && published) {
         await attempt('offsite', async () => {
@@ -662,6 +695,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           }
           if (historyCustody) await verifyAnalyticalHistoryBackup(path.join(offsiteWorking, 'history'), { io, expected: historyCustody });
           offsiteFolder = path.basename(await publishDirectory(offsiteWorking, offsiteBackupDir, folder));
+          if (storesComplete()) await limitSameDaySets(offsiteBackupDir, offsiteFolder);
         });
       }
     }
@@ -751,7 +785,8 @@ Created at ${startedAt} by \`scripts/host-backup.mjs\` (nightly 04:00 UTC or
 manual \`pnpm os:backup\`). ${retention
     ? `Retention keeps ${retention.daily} daily and ${retention.weekly} weekly complete sets (first successful set of each UTC Monday week).`
     : `Dated dirs are pruned after ${retentionDays} days.`}
-Pruning runs only after all configured stores and the offsite handoff succeed.
+A UTC day keeps its ${SETS_PER_DAY} newest complete sets: \`<date>\`, then \`<date>-<HHMMSS>\` for each later one.
+${retention ? 'A day kept only as a weekly set keeps its newest one.\n' : ''}Pruning runs only after all configured stores and the offsite handoff succeed.
 With two or more weekly slots, an available week-old anchor stays until its replacement is a week old.
 
 ## Backup set

@@ -21,6 +21,17 @@ export function backupDate(name) {
   return Number.isFinite(date) && new Date(date).toISOString().slice(0, 10) === name ? date : null;
 }
 
+/** The complete sets one UTC day keeps: its newest ones. */
+export const SETS_PER_DAY = 3;
+
+/** The UTC day of a set's folder: `<date>` for the first set of a day and
+ * `<date>-<HHMMSS>` for each later complete one, so that sorting the names
+ * sorts the sets by age. Null for every other name, incomplete retries included. */
+export function backupSetDay(name) {
+  const [, day] = /^(\d{4}-\d{2}-\d{2})(?:-(?:[01]\d|2[0-3])[0-5]\d[0-5]\d)?$/u.exec(name) ?? [];
+  return day !== undefined && backupDate(day) !== null ? day : null;
+}
+
 /** Read the generated format, not the product name in its title: old backups
  * keep the branding they were created with. Null means unrecognized, never
  * permission to delete a manual or malformed report. */

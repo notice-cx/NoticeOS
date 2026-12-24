@@ -33,8 +33,8 @@ account that can use Docker. Size its disk and memory with
 
 The backup worker takes a complete set every night at 04:00 UTC into
 `~/noticeos/state/.local/backups/<date>/`. With the `host-backup.json` from
-step 3 of the move it keeps two daily sets and one weekly. A set taken with
-sign-in on holds:
+step 3 of the move it keeps the sets of two days and one weekly set. A set taken
+with sign-in on holds:
 
 - `noticeos-database.dump`: both workspaces, the sign-in accounts and the job
   history.
@@ -43,6 +43,13 @@ sign-in on holds:
 - `recovery/`: the key that opens the saved connections (`bootstrap.json`), the
   sign-in settings (`customer-runtime.json`) and the SMTP relay file
   (`identity-mail/`).
+
+A second complete backup on the same UTC day does not replace the first. It goes
+to `<date>-<HHMMSS>/`, named by the UTC time it started. A day keeps its three
+newest complete sets, and a day kept only as the weekly set keeps its newest one.
+While backups succeed, that is at most seven complete sets, and one more while a
+backup runs. Incomplete sets have `-incomplete-` in their name, or
+`"complete": false` in `backup.json`, and are not counted here.
 
 To keep a copy off the server, give `setup` an `--offsite <folder>` that a sync
 client or a mounted network share carries off the machine, and set
@@ -64,8 +71,10 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 
 1. On the new machine, install the empty app with the same version and the same
    public address, as in [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server).
-2. Copy the dated folder with its `recovery` folder to `~/incoming/<date>` over
-   a private connection, then load it:
+2. Choose the set. A day with several has one folder for each: `<date>` is the
+   first, and `<date>-<HHMMSS>` gives a later one's start time in UTC. Copy the
+   folder with its `recovery` folder to `~/incoming/<date>` over a private
+   connection, then load it:
 
    ```sh
    chmod -R go= ~/incoming
@@ -146,6 +155,24 @@ messages.
 
    ```sh
    ~/noticeos/noticeos backup
+   ls ~/noticeos/state/.local/backups
+   ```
+
+   An earlier complete backup from the same UTC day stays, so a second update on
+   one day keeps the set from before the first. The new set is in `<date>`, or in
+   `<date>-<HHMMSS>` (its start time in UTC) when the day already had one.
+
+   - The day keeps its three newest complete sets. A fourth backup on that day
+     removes the oldest.
+   - The second nightly backup after that day removes the day's sets, or all but
+     the newest when the day holds the weekly set.
+
+   To keep a set longer, rename its folder so that the name does not start with
+   the date. Backups never remove such a folder; remove it yourself when the
+   update no longer needs it.
+
+   ```sh
+   mv ~/noticeos/state/.local/backups/<folder> ~/noticeos/state/.local/backups/before-update-<folder>
    ```
 
 3. Read the plan, then type `update` to apply it:

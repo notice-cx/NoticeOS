@@ -185,9 +185,12 @@ sh inventory.sh tables ~/noticeos > original.tables
 
 ## 6. Copy the backup and load it
 
-Copy the whole dated folder, `~/noticeos/state/.local/backups/<date>`, to
-`~/incoming/<date>` on the server over a private connection, with its
-`recovery` folder. That folder holds the key that opens the saved connections.
+Copy the whole folder of the backup from step 5 to `~/incoming/<date>` on the
+server over a private connection, with its `recovery` folder. That folder holds
+the key that opens the saved connections. The backup is in
+`~/noticeos/state/.local/backups/<date>`, or in `<date>-<HHMMSS>` (its start time
+in UTC) when that day already had a complete one. `Newest complete backup` in
+`sh inventory.sh installation ~/noticeos` is its name.
 
 ```sh
 chmod -R go= ~/incoming
@@ -453,10 +456,11 @@ report files were not prepared yet.
 | Report files | `A` on disk + `L` |
 | The copied backup | `S` |
 | Backups: 2 daily, 1 weekly and the one being written | 4 × `S` |
+| Backups taken by hand: a day keeps up to 3 sets, so 2 more on each of the 2 days | 4 × `S` |
 | A year of growth | 12 × (files added in 30 days × 2 + database growth a month) |
 | Room to work | 3 GB |
 
-**Free disk before step 3 = 9.4 GB + `D` + `A` + `L` + 5 × `S` + growth.**
+**Free disk before step 3 = 9.4 GB + `D` + `A` + `L` + 9 × `S` + growth.**
 
 Memory, beside the preview's fixed limit of 1.5 GB: up to 2.1 GB for the app in
 the minute after it starts (0.7 GB once sign-in is on), 0.3 GB for Postgres,

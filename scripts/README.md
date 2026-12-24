@@ -627,18 +627,22 @@ distinguishes a set, the run, the handoff and restore verification.
   `postgres/noticeos.dump`, the folder `r2/` with the stored files unpacked,
   `ntasks/backup.json`, `assets/<asset>/*.sql.gz` and
   `cloudflare-d1/<account>/<database id>/export.sql.gz` with `receipt.json`.
-- **Same-day reruns:** only a complete required-store set replaces the dated
-  set; the previous set is kept at `.backup-previous-<date>` until the
-  replacement succeeds.
-- **Offsite:** the finished dir is copied under `<offsiteBackupDir>/<date>/`,
-  the folder named in the installation's `host-backup.json`
+- **Same-day reruns:** a complete set never replaces another complete one. The
+  first set of a UTC day is `<date>`; each later complete one is
+  `<date>-<HHMMSS>`, its start time in UTC, so the names sort by age. A day keeps
+  its three newest complete sets. A complete set replaces an incomplete
+  `<date>`, which is kept at `.backup-previous-<date>` until the replacement
+  succeeds; an incomplete set replaces nothing.
+- **Offsite:** the finished dir is copied under the same name in
+  `<offsiteBackupDir>`, the folder named in the installation's `host-backup.json`
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the
   product default names none. The copied `report-files.tar.gz` must have the size and
   SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
   proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
-  sets, else the 30-day cutoff applies. Failed stages block rotation.
+  sets, else the 30-day cutoff applies. It counts days, not sets. Failed stages
+  block rotation.
 
 
 **Restore drill** — restore a completed set into isolated stores first:

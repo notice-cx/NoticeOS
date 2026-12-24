@@ -155,7 +155,16 @@ export async function newestBackup(backupsDir, { fsp = fs } = {}) {
     if (error?.code === 'ENOENT') return null;
     throw error;
   }
-  const newest = names.filter((name) => DATED.test(name)).sort().at(-1);
+  const dated = names.filter((name) => DATED.test(name)).sort();
+  const day = dated.at(-1)?.slice(0, 10);
+  // An incomplete retry's name holds no time, so a day's folders are compared
+  // by when each was written.
+  let newest = null;
+  let written = -Infinity;
+  for (const name of dated.filter((entry) => entry.startsWith(day))) {
+    const { mtimeMs } = await fsp.stat(path.join(backupsDir, name));
+    if (mtimeMs >= written) [newest, written] = [name, mtimeMs];
+  }
   if (!newest) return null;
   let files = 0;
   let bytes = 0;

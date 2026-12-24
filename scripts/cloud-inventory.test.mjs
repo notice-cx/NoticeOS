@@ -40,7 +40,7 @@ test('the move inventory only reads, keeps secrets out and judges each saved add
   const root = testFixtureRoot('n-inventory-');
   try {
     const folder = path.join(root, 'installation');
-    const set = path.join(folder, 'state/.local/backups/2026-01-02');
+    const set = path.join(folder, 'state/.local/backups/2026-01-02-140900');
     mkdirSync(path.join(set, 'recovery'), { recursive: true });
     mkdirSync(path.join(folder, 'state/.local/backups/2026-01-03'));
     mkdirSync(path.join(folder, 'backup/profile'), { recursive: true });
@@ -49,13 +49,18 @@ test('the move inventory only reads, keeps secrets out and judges each saved add
     writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ startedAt: '2026-01-02T03:00:00.000Z', complete: true, reportFiles: { files: 7 } }, null, 2));
     writeFileSync(path.join(set, 'noticeos-database.dump'), 'x'.repeat(1234));
     writeFileSync(path.join(set, 'recovery/bootstrap.json'), '{"CREDENTIALS_KEY":"secret-key"}');
+    // An earlier set of the same day, and an incomplete retry after it.
+    for (const [name, complete] of [['2026-01-02', true], ['2026-01-02-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495', false]]) {
+      mkdirSync(path.join(folder, 'state/.local/backups', name));
+      writeFileSync(path.join(folder, 'state/.local/backups', name, 'backup.json'), JSON.stringify({ complete }, null, 2));
+    }
     const docker = fakeDocker(root, { slugs: ['main', 'demo', 'acme-sites', '-acme', ...RESERVED_ADDRESSES] });
 
     const installation = run(docker.bin, ['installation', folder]);
     assert.equal(installation.status, 0, installation.stderr);
     assert.doesNotMatch(installation.stdout, /secret-/u);
-    assert.match(installation.stdout, /Dated backups kept +2, 1 of them complete\n/u);
-    assert.match(installation.stdout, /Newest complete backup +2026-01-02\n/u);
+    assert.match(installation.stdout, /Dated backups kept +3, 2 of them complete\n/u);
+    assert.match(installation.stdout, /Newest complete backup +2026-01-02-140900\n/u);
     assert.match(installation.stdout, /database copy \(P\) +1234 /u);
     assert.match(installation.stdout, /daily:2,weekly:1\n/u);
     const verdicts = [...installation.stdout.matchAll(/Saved address: (\S+) +(usable|not usable)/gu)];

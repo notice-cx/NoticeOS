@@ -28,8 +28,9 @@ invalid offsite path fails only the handoff.
 
 `offsiteBackupDir` is an absolute folder that a sync client (Google Drive,
 Dropbox, iCloud Drive, a mounted network share) carries off the machine. After
-each night's set is finished under `.local/backups/<date>/`, it is copied to
-`<offsiteBackupDir>/<date>/`, and retention applies there too. `null` — the
+each set is finished under `.local/backups/<date>/`, it is copied to
+`<offsiteBackupDir>/<date>/`, and retention applies there too. A later complete
+set of the same UTC day is in `<date>-<HHMMSS>/` in both places. `null` — the
 default — takes no offsite copy, and the record says so
 (`Offsite handoff: not_configured`). The folder's **parent must already
 exist**: a missing sync mount fails the run rather than creating a local folder
@@ -54,21 +55,28 @@ and check that separately.
 
 ## Retention
 
-`retention` keeps the latest `daily` complete dates and the first complete set
-from each of the latest `weekly` UTC Monday weeks; a weekly anchor that is
-also daily occupies one folder. Keeping the first set of each week preserves
+`retention` keeps the latest `daily` complete dates and the first complete date
+of each of the latest `weekly` UTC Monday weeks; a weekly anchor that is
+also daily is kept once. Keeping the first set of each week preserves
 an older recovery point while daily copies rotate. If missed days make the
 prior week's anchor less than seven days old, an older anchor stays in that
 slot until its replacement is at least seven days old. An absent retention
 setting preserves the existing 30-day policy; invalid counts fail retention
 rather than silently selecting a different policy.
 
+Retention counts dates, however many sets a date has. A date keeps its three
+newest complete sets, and a date that only a weekly slot holds keeps its newest
+one: at most 3 × `daily` + `weekly` complete sets in each folder. The limit of
+three applies at every complete run, also when its offsite handoff fails. Under
+the 30-day policy every kept date can have three.
+
 Rotation covers the entire dated set — Postgres, R2, task hub, asset exports
 and configured analytical history — and runs only after every configured
-source, publication and offsite handoff succeeds; a failed run preserves older
-copies. Additional dates stay when they hold table files that no normally
-retained, verified set covers; damaged or incomplete history custody blocks
-rotation. Unrecognized folders, future dates and manual folders are untouched.
+source, publication and offsite handoff succeeds; a failed run preserves the
+copies of older dates. Additional sets stay when they hold table files that no
+normally retained, verified set covers; damaged or incomplete history custody
+blocks rotation. Unrecognized folders, future dates and manual folders are
+untouched.
 New sets carry a `backup.json` completeness manifest; older sets are
 identified by their generated `RESTORE.md`. The earliest count-only reports
 omitted blob-copy failures, so they stay unverified and never qualify as
