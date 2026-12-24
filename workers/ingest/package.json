@@ -16,8 +16,8 @@
     "@noticeos/contract": "workspace:*",
     "@noticeos/mediavine": "workspace:*",
     "@noticeos/postgres": "workspace:*",
-    "acorn": "8.19.0",
-    "mppx": "0.22.13",
+    "acorn": "8.19.2",
+    "mppx": "0.23.6",
     "parse5": "8.1.1"
   },
   "devDependencies": {
