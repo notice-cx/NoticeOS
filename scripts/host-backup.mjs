@@ -786,7 +786,10 @@ manual \`pnpm os:backup\`). ${retention
     ? `Retention keeps ${retention.daily} daily and ${retention.weekly} weekly complete sets (first successful set of each UTC Monday week).`
     : `Dated dirs are pruned after ${retentionDays} days.`}
 A UTC day keeps its ${SETS_PER_DAY} newest complete sets: \`<date>\`, then \`<date>-<HHMMSS>\` for each later one.
-${retention ? 'A day kept only as a weekly set keeps its newest one.\n' : ''}Pruning runs only after all configured stores and the offsite handoff succeed.
+It keeps more when the set just made is not among them because the clock went back, or when an older set
+holds analytical history files that no other kept set covers.
+${retention ? 'A day kept only as a weekly set keeps its newest one.\n' : ''}Sets of older days are pruned only after all configured stores and the offsite handoff succeed. The limit for
+one day applies to the local sets as soon as a complete one is saved, even if its offsite handoff then fails.
 With two or more weekly slots, an available week-old anchor stays until its replacement is a week old.
 
 ## Backup set

@@ -85,7 +85,7 @@ The backup settings are `host-backup.json` in the installation folder's `backup/
 
 2. Leave the service running. The file is read at every run; an edit applies at the next backup without a restart.
 
-- `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied there under the name of its local folder. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
+- `offsiteBackupDir` is the folder, by its path inside the worker, that the sync client copies off the machine. Each finished set is copied there under the name of its local folder. When only one of the two folders already has a complete set of that day, the names differ: `<YYYY-MM-DD>` in one and `<YYYY-MM-DD>-<HHMMSS>` in the other. The backup report lists both paths. Its **parent must already exist**; a missing sync mount fails the run instead of creating a local folder that is never synced. `null` means no offsite copy, and the record shows that.
 - `retention` keeps the sets of the latest `daily` days that have a complete one, and one set from the first such day of each of the latest `weekly` weeks, in both the local and offsite trees. Each of the daily days can have three complete sets, so size the disk for 3 × `daily` + `weekly` sets when you take backups by hand. Without `retention`, sets older than 30 days are removed.
 
 ::: warning Retention runs only after success
@@ -127,7 +127,7 @@ For a demo installation, the procedure is a stopped backup of its four volumes; 
 ## Verify
 
 - The dated folder holds `backup.json`, written last, and `RESTORE.md` lists the result of each part.
-- The finished set is copied under `<offsiteBackupDir>`, with the same folder name.
+- The finished set is copied under `<offsiteBackupDir>`, at the sync folder path that the backup report lists. Its name can differ from the local one.
 - Open **System health** > **Background operations** > **Backups** and select a run. Its contents table shows captured counts, selected asset and task database identifiers, omissions, and separate local-set and sync-folder results. The destination panels show the folders recorded during that run.
 
 New backup workers attach this metadata to execution history. An older run can show the latest private backup report only when its timestamps match that run. Missing contents or host paths remain unavailable; the page does not substitute today's settings. Workers without recorded host paths display their internal paths instead. **Execution details** expands the recorded stages.

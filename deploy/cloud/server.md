@@ -151,7 +151,12 @@ messages.
    ~/noticeos/noticeos status
    ```
 
-2. Take a backup, and keep it until the update is checked:
+2. The version that is running takes the next backup, and some older versions
+   replace a complete set from the same UTC day. If today's `<date>` folder exists and its
+   `RESTORE.md` has no line starting `A UTC day keeps its 3 newest complete sets`,
+   rename the folder first, with the `mv` command at the end of this step.
+
+   Take a backup, and keep it until the update is checked:
 
    ```sh
    ~/noticeos/noticeos backup

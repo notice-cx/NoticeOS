@@ -30,8 +30,9 @@ invalid offsite path fails only the handoff.
 Dropbox, iCloud Drive, a mounted network share) carries off the machine. After
 each set is finished under `.local/backups/<date>/`, it is copied to
 `<offsiteBackupDir>/<date>/`, and retention applies there too. A later complete
-set of the same UTC day is in `<date>-<HHMMSS>/` in both places. `null` — the
-default — takes no offsite copy, and the record says so
+set of the same UTC day is in `<date>-<HHMMSS>/`. The two names differ when only
+one place already has a complete set of that day; the backup report lists both
+paths. `null` — the default — takes no offsite copy, and the record says so
 (`Offsite handoff: not_configured`). The folder's **parent must already
 exist**: a missing sync mount fails the run rather than creating a local folder
 that only looks offsite.

@@ -633,16 +633,19 @@ distinguishes a set, the run, the handoff and restore verification.
   its three newest complete sets. A complete set replaces an incomplete
   `<date>`, which is kept at `.backup-previous-<date>` until the replacement
   succeeds; an incomplete set replaces nothing.
-- **Offsite:** the finished dir is copied under the same name in
+- **Offsite:** the finished dir is copied into
   `<offsiteBackupDir>`, the folder named in the installation's `host-backup.json`
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the
-  product default names none. The copied `report-files.tar.gz` must have the size and
-  SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
+  product default names none. The set's name there differs from the
+  local one when only one of the two folders already has a complete set of that
+  day; the backup report lists both paths. The copied `report-files.tar.gz` must
+  have the size and SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
   proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
   sets, else the 30-day cutoff applies. It counts days, not sets. Failed stages
-  block rotation.
+  block rotation of older days. The limit of three sets a day applies to the
+  local tree as soon as a complete set is saved, even if its handoff then fails.
 
 
 **Restore drill** — restore a completed set into isolated stores first:
