@@ -6,13 +6,16 @@ import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { createFixtureTasksApi } from "@notice-cx/ntasks-ui/fixture";
 import { createSampleWork } from "@/demo/work";
 import { TasksRoute } from "@/routes/TasksRoute";
+import { loadNtasksPages } from "./ntasks-pages";
+
+await loadNtasksPages();
 
 afterEach(() => vi.unstubAllGlobals());
 it.each([
-  { base: "", page: "/tasks" },
-  { base: "/east", page: "/tasks" },
-  { base: "/east", page: "/tasks/web-b2r6?project=web" },
-])("opens the embedded board or a direct task at $base$page", async ({ base, page }) => {
+  ["", "/tasks"],
+  ["/east", "/tasks"],
+  ["/east", "/tasks/web-b2r6?project=web"],
+])("opens the embedded board or a direct task at %s%s", async (base, page) => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const runtime = createBrowserRuntime({ mode: "demo", workspaceId: crypto.randomUUID(), clientGeneration: 1 },
     { origin: window.location.origin, fetch: vi.fn(), sendAnswer: async () => {} });

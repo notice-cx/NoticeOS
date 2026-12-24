@@ -11,6 +11,9 @@ import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { TasksRoute } from "@/routes/TasksRoute";
 import { createDemoTaskGateway, demoTaskAddress } from "../../../scripts/demo-ntasks.mjs";
 import { hostedTaskAuthorization, hostedTaskRequest } from "../../../scripts/hosted-task-request.mjs";
+import { loadNtasksPages } from "./ntasks-pages";
+
+await loadNtasksPages();
 
 const AREA = { areaId: "6279b4c3-630f-4169-8355-0b323d484391", key: "tn", name: "Trail Notes", prefix: "tn" };
 const AT = "2026-12-20T09:00:00.000Z";
