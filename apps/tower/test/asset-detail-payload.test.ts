@@ -3474,6 +3474,7 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],
+  revenueRates: ["revenueRates"],
   stripe: ["stripeSubscriptions"],
   decisions: ["decisions"],
   tasks: ["handoffTasks", "operator", "panelReview", "latestPanelDate"],

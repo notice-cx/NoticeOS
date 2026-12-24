@@ -192,6 +192,7 @@ export function OverviewTab({
           selectable
           data={data}
           measures={measures}
+          rates={data.revenueRates}
           days={days}
           nowMs={nowMs}
         />

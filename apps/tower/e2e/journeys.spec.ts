@@ -3481,6 +3481,9 @@ test("an asset opens from the portfolio, reads a figure and files a task from a 
   await expect(moneyMeasure.locator("[data-stat-figure]")).toContainText(/^\$[\d,]+$/);
   await expect(peopleMeasure.locator("[data-stat-figure]")).toContainText(/^[\d,]+$/);
   await expect(moneyMeasure).toHaveAttribute("aria-pressed", "true");
+  // The fixture earns 2¢ a session over four page views a session, every day.
+  await expect(numbers.locator('[data-revenue-rate="per-thousand-page-views"] [data-stat-figure]')).toHaveText("$5.00");
+  await expect(numbers.locator('[data-revenue-rate="per-session"] [data-stat-figure]')).toHaveText("$0.020");
   await peopleMeasure.click();
   await expect(peopleMeasure).toHaveAttribute("aria-pressed", "true");
   await expect(numbers.locator("[data-surface-hero]")).toBeVisible();
