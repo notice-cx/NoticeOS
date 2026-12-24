@@ -206,7 +206,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
 
           {watchAt.map(({ span, at }) => (
             <span key={`watch-${span.start}-${span.label}`} aria-hidden data-overview-span="watch"
-              className="absolute inset-y-0 border-x border-dashed border-muted-foreground/40 bg-foreground/[0.04]"
+              className={cn("absolute inset-y-0 border-x border-dashed", span.late ? "border-warn/60 bg-warn/10" : "border-muted-foreground/40 bg-foreground/[0.04]")}
               style={{ left: left(at.from), width: width(at.from, at.to) }} />
           ))}
           {gapAt.filter(({ gap }) => gap.partial).map(({ gap, at }) => (
@@ -311,7 +311,7 @@ export function DailyMeasureChart({ measure, labelledByTile = false, landmarks, 
           </Lane>
         ) : null}
         {watchAt.map(({ span, at }) => (
-          <Lane key={`watch-row-${span.start}-${span.label}`} at={[at]} n={n} ink="text-muted-foreground" kind="watch">
+          <Lane key={`watch-row-${span.start}-${span.label}`} at={[at]} n={n} ink={span.late ? ALERT_INK.warn : "text-muted-foreground"} kind="watch" mark={span.late ? "!" : "◦"}>
             {span.label}
           </Lane>
         ))}
@@ -370,11 +370,13 @@ function Landmarks({ days, best, newest, newestIsLowest, x, y, format, nowInk }:
 }
 
 /** One span's extent under the axis, with its name at its start. */
-function Lane({ at, n, ink, kind, children }: {
+function Lane({ at, n, ink, kind, mark = kind === "alert" ? "△" : undefined, children }: {
   at: readonly { from: number; to: number }[];
   n: number;
   ink: string;
   kind: "alert" | "watch" | "gap" | "lowest";
+  /** Before the name, so a warning is a shape as well as a colour. */
+  mark?: string;
   children: ReactNode;
 }) {
   const first = at[0]!;
@@ -393,7 +395,7 @@ function Lane({ at, n, ink, kind, children }: {
           className={cn("absolute top-1.5 max-w-full font-medium", fromEnd && "text-end")}
           style={fromEnd ? { right: `${100 - end}%`, maxWidth: `${end}%` } : { left: `${start}%`, maxWidth: `${100 - start}%` }}
         >
-          {kind === "alert" ? <span aria-hidden>△ </span> : kind === "watch" ? <span aria-hidden>◦ </span> : null}
+          {mark ? <span aria-hidden>{mark} </span> : null}
           {children}
         </FitLabel>
     </div>

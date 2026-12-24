@@ -1986,6 +1986,7 @@ describe("buildAssetDetailPayload", () => {
       metricIntegration: "gsc",
       metric: "clicks",
       nextCheckDate: "2026-07-04",
+      finalCheckDate: "2026-07-18",
       readings: 1,
       checks: 3,
       status: "open",
@@ -1993,6 +1994,12 @@ describe("buildAssetDetailPayload", () => {
       note: "June title batch",
     });
     expect(p.watches.closed).toEqual([]);
+    expect(p.watches.open[0]).not.toHaveProperty("archived");
+
+    // The daily job skips an archived site, so its open checks say so.
+    await ctx.call.write((tx) => tx.execute("UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = 'meadow.example'"));
+    const archived = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+    expect(archived.watches.open).toEqual([{ ...p.watches.open[0], archived: true }]);
   });
 
   it("carries this asset's own series so a threshold can be calibrated from it", async () => {

@@ -172,7 +172,7 @@ export function buildPortfolioBriefEvidence(
       sourceSnapshot: insightSource ?? null,
       product: asset.product ? { speed: asset.product.speed, errors: asset.product.errors, errorPeople: asset.product.errorPeople, funnel: asset.product.funnel ? { name: asset.product.funnel.name, largestDrop: asset.product.funnel.largestDrop } : null } : null,
       findings: asset.findings?.slice(0, 3).map(finding => ({ key: clip(finding.key), kind: finding.kind, title: clip(finding.title) })) ?? [],
-      watches: asset.watches ?? null,
+      watches: asset.watches ? { open: asset.watches.open, latest: asset.watches.latest } : null,
       caution: insightSource ? 'The edition reporting window covers its combined source archives, not necessarily every finding. Publication time does not establish observation freshness; findings alone do not prove current impact.' : 'Finding reporting periods are absent from this read model. Publication time does not establish observation freshness; findings alone do not prove current impact.',
     }, insightSource?.windowStart && insightSource.windowEnd ? { start: insightSource.windowStart, end: insightSource.windowEnd } : null);
     if (traffic) {

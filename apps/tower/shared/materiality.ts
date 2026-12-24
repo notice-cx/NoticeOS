@@ -138,18 +138,18 @@ export const MATERIALITY = {
     },
   },
   "outcome-watches": {
-    source: "WallPayload.assets[].activeWatch / AssetDetailPayload.watches.open",
+    source: "WallPayload.assets[].watches / AssetDetailPayload.watches.open",
     derivation: "Only pre-registered open comparisons count as active bets.",
     priority: "high",
     wall: {
       placement: "not-applicable",
-      reason: "An open watch is true but does not move; the asset page owns it, and a watch that closes badly reaches the Wall's timeline as rollback-failure.",
+      reason: "The asset page owns an open watch. The agents widget, where a layout places it, only counts the open and overdue ones, and a watch that closes badly reaches the Wall's timeline as rollback-failure.",
     },
     asset: { placement: "primary-content", component: "ActivityTab / WatchesStrip", selector: 'section[aria-label="Outcome checks"]' },
     behavior: {
       empty: "An empty watch list draws no panel; Activity retains the action to register a comparison.",
       unknown: "Unmeasured series stays unmeasurable; it is never converted to a zero outcome.",
-      stale: "Next-check date and readings show a watch that stopped advancing.",
+      stale: "A check date that passed with no reading is marked overdue, as an interim or a final check.",
     },
   },
   "rollback-failure": {

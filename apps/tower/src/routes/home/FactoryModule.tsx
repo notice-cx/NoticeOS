@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import type { AssetCard } from "@shared/wall";
 import type { WorkPayload } from "@shared/work";
+import { overdueChecksText } from "@shared/watch-windows";
+import { OverdueMark } from "@/components/OverdueMark";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { agentsWeek } from "@/lib/agents-week";
 import { formatInt } from "@/lib/format";
@@ -15,7 +17,11 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
   return (
     <section aria-label="Work outcomes" className="flex flex-col gap-4" data-home-factory="">
       <SectionLabel title="Work outcomes"
-        caption={hasWatches ? `${formatInt(week.proven)} confirmed · ${formatInt(week.watching)} being watched` : undefined}
+        caption={hasWatches ? <>
+          {formatInt(week.proven)} confirmed · {formatInt(week.watching)} being watched
+          {week.checks.undated > 0 ? <> · {formatInt(week.checks.undated)} with no check date</> : null}
+          {week.checks.overdue > 0 ? <> · <OverdueMark className="font-medium">{overdueChecksText(week.checks)}</OverdueMark></> : null}
+        </> : undefined}
       />
       {week.latest.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0" data-factory-latest="">
@@ -30,7 +36,7 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
               )}
               <span className="text-xs text-muted-foreground">
                 {line.task && line.site ? `${line.site} · ` : ""}
-                {line.line}
+                {line.late ? <OverdueMark>{line.line}</OverdueMark> : line.line}
               </span>
             </li>
           ))}

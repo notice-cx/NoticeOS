@@ -15,7 +15,7 @@ import { useAssetTabPath } from "./AssetTabs";
 import { ledgerMonth } from "./overview-metrics";
 import { SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { chartedMeasure, landmarks, overviewMeasures, type Measure, type MeasureKey } from "./overview-measures";
-import { timelineAnnotations, watchSpans } from "./shared";
+import { spanCheckText, timelineAnnotations, watchSpans } from "./shared";
 import { watchSeriesLabel } from "@shared/watch-windows";
 
 const quietLink = "whitespace-nowrap rounded-sm text-xs font-medium text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring";
@@ -234,7 +234,7 @@ function chartWatches(data: AssetDetailFor<"overview">, key: MeasureKey | null, 
     const watch = open[index]!;
     return {
       ...span,
-      label: `Watching ${watch.note ?? watchSeriesLabel(watch.metricIntegration, watch.metric)}${watch.nextCheckDate ? ` · check due ${formatSeriesDate(watch.nextCheckDate)}` : ""}`,
+      label: `Watching ${watch.note ?? watchSeriesLabel(watch.metricIntegration, watch.metric)} · ${spanCheckText(watch, nowMs)}`,
     };
   });
 }
