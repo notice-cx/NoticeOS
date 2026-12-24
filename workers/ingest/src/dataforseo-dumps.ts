@@ -33,6 +33,7 @@ import {
   SignalError,
 } from './signal-store.js';
 import {
+  DATAFORSEO_CHECKPOINT_UNREADABLE,
   DATAFORSEO_MONTHLY_CADENCE_DAYS,
   DATAFORSEO_UNRECOVERABLE_ERROR,
   DATAFORSEO_WEEKLY_CADENCE_DAYS,
@@ -1467,10 +1468,6 @@ const CHECKPOINT_REPAIR_LIMIT = 12;
 const CHECKPOINT_ORPHAN_RESERVE = CHECKPOINT_REPAIR_LIMIT / 2;
 const CHECKPOINT_ORPHAN_LOOKBACK_DAYS = 7;
 const CHECKPOINT_OBJECT_LIMIT = 512;
-/** A failed read of a saved response proves nothing about the response, so
- * the date stays due. Builds before reads had their own code recorded this
- * message under `DATAFORSEO_UNRECOVERABLE_ERROR`; those rows are not final. */
-const CHECKPOINT_UNREADABLE = 'The saved DataForSEO response could not be read.';
 const checkpointPrefix = (asset: string, reportDate: string) =>
   `${DATAFORSEO_CHECKPOINT_PREFIX}/${encodeURIComponent(asset)}/${reportDate}`;
 
@@ -1510,7 +1507,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND r.report_date=c.date AND (r.status IN ('success','unchanged')
           OR (r.status='error' AND r.error_code=$4 AND r.error_message IS DISTINCT FROM $6)))
     GROUP BY c.asset,c.report,c.date ORDER BY bool_or(c.failed) DESC, max(c.last_repair) ASC NULLS LAST, c.date, c.asset, c.report`,
-  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, CHECKPOINT_UNREADABLE]));
+  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, DATAFORSEO_CHECKPOINT_UNREADABLE]));
   const recorded: { item: PlannedReport; date: string }[] = [];
   const orphans: typeof recorded = [];
   const knownReports = new Map<string, Set<string>>();
@@ -1615,16 +1612,18 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
   report: ReportSpec, date: string, body: Record<string, unknown>, label: string | undefined,
   remainingBytes: number): Promise<{ checkpoint: DataForSeoRequestCheckpoint; bytes: number } | null> {
   if (!objects.owns(key)) return null;
-  const saved = await env.RAW_SIGNALS.get(key).catch(() => {
-    throw new SignalError(LOCAL_STORE_FAILED, CHECKPOINT_UNREADABLE);
-  });
+  // A failed read proves nothing about the saved response, so the date stays
+  // due; only content that was read and fails a check is unconfirmed.
+  const unreadable = () => { throw new SignalError(LOCAL_STORE_FAILED, DATAFORSEO_CHECKPOINT_UNREADABLE); };
+  const saved = await env.RAW_SIGNALS.get(key).catch(unreadable);
   const hash = key.slice(key.lastIndexOf('/') + 1, -5);
   const meta = saved?.customMetadata;
   if (!saved || saved.size > Math.min(remainingBytes, RESPONSE_BYTE_LIMIT + 32 * 1024) || meta?.workspaceId !== objects.workspaceId
     || meta.asset !== target.asset || meta.report !== report.name || meta.reportDate !== date
     || meta.requestHash !== hash || meta.schemaVersion !== '1') return null;
+  const text = await saved.text().catch(unreadable);
   let value: Partial<DataForSeoRequestCheckpoint>;
-  try { value = JSON.parse(await saved.text()) as Partial<DataForSeoRequestCheckpoint>; }
+  try { value = JSON.parse(text) as Partial<DataForSeoRequestCheckpoint>; }
   catch { return null; }
   if (!value || value.schemaVersion !== 1 || value.asset !== target.asset || value.report !== report.name || value.reportDate !== date
     || value.requestHash !== hash || value.costAccounted !== true || value.priceConfirmed !== true || value.taskError !== null

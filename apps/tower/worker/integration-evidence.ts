@@ -2,7 +2,7 @@ import { moneyFigure } from '@noticeos/contract/money';
 // Integration evidence: stored observations, scope, and their current meaning.
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { cents } from './ledger-history';
-import { DATAFORSEO_UNRECOVERABLE_ERROR, dataForSeoReportsFor, mediavineSyncOn } from '@noticeos/contract';
+import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, dataForSeoReportsFor, mediavineSyncOn } from '@noticeos/contract';
 import { showsNightlyReport } from '@noticeos/contract/reporting';
 import type { PullConfigEntry } from './asset-config';
 import { isAmber } from '../shared/freshness';
@@ -1017,7 +1017,8 @@ type LatestDumpReport = {
  * family, byte by byte, the order the aggregators rely on. DataForSEO's
  * one-time verdict that a past date cannot be rebuilt is history, not an
  * attempt: it is written whenever recovery reaches that date, which can be
- * after a later collection, so it never counts as the newest attempt. */
+ * after a later collection, so it never counts as the newest attempt. An
+ * older build's failed read under the same code is a real attempt and counts. */
 export function latestDumpRunsSql(integrations: readonly string[], oneAsset: boolean): string {
   const lanes = integrations.map((id) => `('${id}')`).join(", ");
   return `WITH RECURSIVE lanes(integration) AS (VALUES ${lanes}),
@@ -1052,7 +1053,8 @@ export function latestDumpRunsSql(integrations: readonly string[], oneAsset: boo
              FROM noticeos.archive_runs x
             WHERE x.workspace_id = r.workspace_id AND x.asset_id = r.asset AND x.integration = r.integration
               AND x.report = r.report AND x.finished_at >= $1::timestamptz
-              AND x.error_code IS DISTINCT FROM '${DATAFORSEO_UNRECOVERABLE_ERROR}'
+              AND (x.error_code IS DISTINCT FROM '${DATAFORSEO_UNRECOVERABLE_ERROR}'
+                   OR x.error_message = '${DATAFORSEO_CHECKPOINT_UNREADABLE}')
             ORDER BY x.finished_at DESC, x.run_seq DESC
             LIMIT 1
          ) d

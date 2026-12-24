@@ -3,7 +3,7 @@
 // failure that proves nothing about them is retried, and the next weekly run
 // buys every due panel as before. Every provider call is the fixture's.
 import { env } from 'cloudflare:test';
-import { DATAFORSEO_UNRECOVERABLE_ERROR } from '@noticeos/contract';
+import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
@@ -141,7 +141,8 @@ async function lostHostedArchive(run: Awaited<ReturnType<typeof hostedRunner>>) 
   } finally { lost.mockRestore(); }
 }
 
-it.each(['a failed read of a saved response', 'a database failure', 'an older build’s record of a failed read'] as const)(
+it.each(['a failed read of a saved response', 'a failed read of its body', 'a database failure',
+  'an older build’s record of a failed read'] as const)(
   'retries the next day after %s and rebuilds the lost archive at no cost', async (failure) => {
     const network = offline();
     try {
@@ -149,11 +150,16 @@ it.each(['a failed read of a saved response', 'a database failure', 'an older bu
       await lostHostedArchive(run);
       const recovery = providerFetch();
       if (failure === 'an older build’s record of a failed read') {
-        await olderBuildRows('The saved DataForSEO response could not be read.', ['2026-12-23']);
+        await olderBuildRows(DATAFORSEO_CHECKPOINT_UNREADABLE, ['2026-12-23']);
       } else {
         const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
-        const reads = failure === 'a failed read of a saved response' ? vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, options) =>
-          key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? Promise.reject(new Error('Synthetic storage read failure')) : get(key, options)) : null;
+        const unreadableBody = (saved: R2ObjectBody | null) => saved && new Proxy(saved, { get: (object, name) =>
+          name === 'text' ? () => Promise.reject(new Error('Synthetic body read failure')) : Reflect.get(object, name, object) });
+        const failingRead = failure === 'a failed read of a saved response'
+          ? () => Promise.reject(new Error('Synthetic storage read failure'))
+          : failure === 'a failed read of its body' ? (key: string) => get(key).then(unreadableBody) : null;
+        const reads = failingRead ? vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, options) =>
+          key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? failingRead(key) : get(key, options)) : null;
         const store: WorkspaceStore = { ...env.STORE, read: work => env.STORE.read(tx => work({ workspaceId: tx.workspaceId,
           execute: (sql, params) => tx.execute(sql, params),
           query: (sql, params) => sql.includes('request_key=$2') ? Promise.reject(new Error('Synthetic database failure')) : tx.query(sql, params),

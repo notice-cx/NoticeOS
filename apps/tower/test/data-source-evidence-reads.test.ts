@@ -7,7 +7,7 @@
 
 import type { SqlValue, Transaction, WorkspaceStore } from "@noticeos/postgres";
 import { describe, expect, it } from "vitest";
-import { DATAFORSEO_UNRECOVERABLE_ERROR } from "@noticeos/contract";
+import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR } from "@noticeos/contract";
 import { writeMediavine } from "./money";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { writeArchiveRuns, type TestArchiveRun } from "./provider-reports";
@@ -32,7 +32,8 @@ const ASSETS = ["a.example", "b.example", "c.example"] as const;
 
 /** The unbounded manifest read: every run of the slice ranked, the one
  * written last winning a tie, DataForSEO's one-time unrecoverable-date verdict
- * never ranked; its order stated. */
+ * never ranked (an older build's failed read under its code still is); its
+ * order stated. */
 function dumpSpec(integrations: readonly string[], oneAsset: boolean): string {
   const inList = integrations.map((id) => `'${id}'`).join(", ");
   return `SELECT asset, integration, report, "reportDate", "finishedAt", status,
@@ -52,7 +53,8 @@ function dumpSpec(integrations: readonly string[], oneAsset: boolean): string {
            JOIN noticeos.archive_runs d ON d.workspace_id = a.workspace_id AND d.asset_id = a.asset_id
           WHERE d.integration IN (${inList})
             AND d.finished_at >= $1::timestamptz
-            AND d.error_code IS DISTINCT FROM '${DATAFORSEO_UNRECOVERABLE_ERROR}'
+            AND (d.error_code IS DISTINCT FROM '${DATAFORSEO_UNRECOVERABLE_ERROR}'
+                 OR d.error_message = '${DATAFORSEO_CHECKPOINT_UNREADABLE}')
             ${oneAsset ? "AND a.asset_id = $2" : ""}
        ) ranked
       WHERE rn = 1
@@ -120,17 +122,18 @@ const daysBack = (n: number) => new Date(NOW.getTime() - n * 86_400_000).toISOSt
  *    refuses an empty one);
  *  - failures, lanes outside the read's list, and an asset with nothing;
  *  - DataForSEO's verdict that a past date cannot be rebuilt, written after the
- *    family's newer collection.
+ *    family's newer collection, and an older build's failed read under the
+ *    verdict's code, which still counts.
  */
 function manifests(): TestArchiveRun[] {
   const runs: TestArchiveRun[] = [];
-  const manifest = (asset: string, integration: string, report: string, reportDate: string, finishedAt: string, status: "success" | "unchanged" | "error" = "success", errorCode?: string) => {
+  const manifest = (asset: string, integration: string, report: string, reportDate: string, finishedAt: string, status: "success" | "unchanged" | "error" = "success", errorCode?: string, errorMessage?: string) => {
     const n = runs.length + 1;
     runs.push({
       id: `m${n}`, asset, integration, report, credential_ref: "cred", property_ref: asset, report_date: reportDate,
       finished_at: finishedAt, status, data_state: "provider-final", provider_rows: n, request_count: 1,
       object_key: `dumps/${n}.json.gz`, content_sha256: "a".repeat(64), object_bytes: 1024,
-      error_code: errorCode ?? `code_${n}`, error_message: `failure ${n}`,
+      error_code: errorCode ?? `code_${n}`, error_message: errorMessage ?? `failure ${n}`,
     });
   };
   for (const asset of ["a.example", "b.example"]) {
@@ -150,6 +153,7 @@ function manifests(): TestArchiveRun[] {
     manifest("a.example", "dataforseo", report, "2026-06-22", daysBack(13));
   }
   manifest("a.example", "dataforseo", "b", "2026-06-22", daysBack(1), "error", DATAFORSEO_UNRECOVERABLE_ERROR);
+  manifest("a.example", "dataforseo", "a-b", "2026-06-22", daysBack(1), "error", DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE);
   manifest("b.example", "posthog", "events", "2026-07-04", daysBack(1));
   manifest("b.example", "clarity", "url-3d", "2026-07-04", daysBack(1), "error");
   return runs;
@@ -233,6 +237,8 @@ describe("the data-source evidence reads seek instead of ranking history", () =>
     const collected = await rows(latestDumpRunsSql(COLLECTED, false), [FLOOR]);
     // The verdict on 2026-06-22 finished last, and the newer collection still stands.
     expect(collected.find((r) => r.asset === "a.example" && r.report === "b")).toMatchObject({ reportDate: "2026-06-29", status: "success" });
+    // An older build's failed read is a real attempt and stays the newest.
+    expect(collected.find((r) => r.asset === "a.example" && r.report === "a-b")).toMatchObject({ reportDate: "2026-06-22", status: "error" });
     const families = (await rows(latestDumpRunsSql(COLLECTED, true), [FLOOR, "a.example"])).map((r) => r.report);
     expect(families).toEqual(["A-upper", "a", "a-b", "b"]);
   });
