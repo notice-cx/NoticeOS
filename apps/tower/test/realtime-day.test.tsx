@@ -50,6 +50,28 @@ describe('the retained realtime day on the Wall', () => {
     expect(container.querySelector('[data-site-today]')?.textContent).toBe('Last week pending');
   });
 
+  it('draws no last week, and says so, once Google has answered with no data for that day', () => {
+    const asset = fixtureAssets()[0]!;
+    const payload = retained();
+    const snapshot = payload.assets.find(reading => reading.asset === asset.id);
+    if (snapshot?.status !== 'success' || !snapshot.realtimeDay) throw new Error('expected retained day');
+    const history = snapshot.realtimeDay;
+    history.comparisonObservedAt = new Date(NOW).toISOString();
+    history.sameDayLastWeek = Array<number | null>(1440).fill(null);
+    const { container, rerender } = render(<SiteRows assets={[asset]} ga4Realtime={payload} nowMs={NOW} />);
+    expect(container.querySelector('[data-realtime-prior]')).toBeNull();
+    expect(container.querySelector('[data-realtime-today]')).not.toBeNull();
+    expect(container.querySelector('[data-site-today]')).toHaveTextContent(/^No data last week$/);
+    expect(container.querySelector('[data-site-today-chart] svg')).toHaveAccessibleName(/no data for the same weekday last week$/);
+    // One visit that day measures the rest of it: its quiet hours are zeros.
+    history.sameDayLastWeek.fill(0);
+    history.sameDayLastWeek[9 * 60] = 1;
+    expect(realtimeActivity(history, NOW).hours[3]?.prior).toBe(0);
+    rerender(<SiteRows assets={[asset]} ga4Realtime={structuredClone(payload)} nowMs={NOW} />);
+    expect(container.querySelector('[data-realtime-prior]')).not.toBeNull();
+    expect(container.querySelector('[data-site-today]')).toHaveTextContent(/^Gathering pace$/);
+  });
+
   it("draws the same tile on a customer server once its live read carries the day, and the daily figure for a viewer", () => {
     const asset = fixtureAssets()[0]!;
     const view = (liveTraffic: boolean, realtime = retained()) =>

@@ -537,6 +537,33 @@ describe('live counts on a customer server', () => {
     expect(await stored()).toEqual([0, 0]);
   });
 
+  it.each<[where: string, day: string, lastWeek: Array<[string, number]>, known: (number | null)[]]>([
+    ['at home', 'unknown without rows', [], [null]],
+    ['at home', 'quiet around its one visit', [['202607220800', 9]], [0, 9]],
+    ['on a customer server', 'unknown without rows', [], [null]],
+    ['on a customer server', 'quiet around its one visit', [['202607220800', 9]], [0, 9]],
+  ])('%s, reads last week as %s and asks for it once', async (where, _day, rows, known) => {
+    await connectGoogle(env);
+    const fixture = dayFetch([['202607290800', 6], ['202607291100', 4]], rows);
+    const reads = await options(fixture.fetchImpl);
+    const home = where === 'at home';
+    // Home's own live reads a week ago found nobody on the site.
+    if (home) await runGa4Realtime(env, { nowMs: NOW - 7 * 86_400_000, fetchImpl: realtimeFetch(200, {}, {}, { rows: [] }).fetchImpl, tokenCache: null });
+    const lastWeek = async (nowMs: number) => {
+      if (home) await runGa4Realtime(env, { ...reads, nowMs });
+      const [reading] = (await readGa4Realtime(home ? env : hosted(), nowMs, home ? {} : reads)).assets;
+      if (reading?.status !== 'success' || !reading.realtimeDay) throw new Error('expected a reading with its day');
+      expect(reading.realtimeDay).toMatchObject({ comparisonObservedAt: new Date(nowMs).toISOString(), comparisonError: null });
+      expect(reading.realtimeDay.minutes).toContain(6);
+      return [...new Set(reading.realtimeDay.sameDayLastWeek)];
+    };
+    expect(await lastWeek(NOW)).toEqual(known);
+    expect(processed(fixture.calls)).toBe(4);
+    expect(await lastWeek(NOW + 3_600_000)).toEqual(known);
+    // One more request for each of the two properties: today's minutes.
+    expect(processed(fixture.calls)).toBe(6);
+  });
+
   it('fills today\'s line between Google\'s processed minutes and the live half hour from the readings it kept', async () => {
     await connectGoogle(env);
     // Google has processed today only through 09:40; its newest minute, 09:41, is provisional.

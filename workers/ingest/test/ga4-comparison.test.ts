@@ -63,11 +63,33 @@ describe('GA4 activity comparison backfill', () => {
     expect(result.quota?.tokensPerDay).toEqual({ consumed: 20, remaining: 190_000 });
   });
 
-  it('keeps an all-zero current report unknown while a completed prior day can be zero', async () => {
-    const empty = { ...answer(), rowCount: undefined };
-    const result = await collectComparison('123456', 'synthetic', sameAnswer(empty), NOW, 'UTC', reportRead);
+  it.each([
+    ['at all', sameAnswer({ ...answer(), rows: undefined, rowCount: undefined })],
+    ['on that day, only on the days beside it', provider([['last_week', '202607212359', 3], ['last_week', '202607230000', 5]])],
+  ])('keeps last week unknown when Google has no rows %s', async (_case, fetchImpl) => {
+    const result = await collectComparison('123456', 'synthetic', fetchImpl, NOW, 'UTC', reportRead);
     expect(result.day.minutes.every(value => value === null)).toBe(true);
-    expect(result.day.sameDayLastWeek?.every(value => value === 0)).toBe(true);
+    expect(result.day.sameDayLastWeek).toHaveLength(1440);
+    expect(result.day.sameDayLastWeek?.every(value => value === null)).toBe(true);
+  });
+
+  it('reads a saved day of zeros as one without rows, and saves it so without asking Google for it again', async () => {
+    const update = (nowMs: number, fetchImpl: typeof fetch) => updateComparison(env, { asset: 'meadow.example', property: '123456',
+      token: 'synthetic', zone: 'UTC', nowMs, fetchImpl, cache: null, shared: new Map() });
+    const drawn = async () => {
+      const day = emptyComparison(NOW, 'UTC');
+      day.sameDayLastWeek = Array<number>(1440).fill(0); // This installation's own live reads of a site without visitors.
+      await backfillComparison(env.STORE, 'meadow.example', '123456', day);
+      return [...new Set(day.sameDayLastWeek)];
+    };
+    await update(NOW, provider());
+    await asOwner(`UPDATE noticeos.traffic_comparison_reports
+      SET payload = jsonb_set(payload, '{sameDayLastWeek}', (SELECT jsonb_agg(0) FROM generate_series(1, 1440)))`);
+    expect(await drawn()).toEqual([null]);
+    const next = provider();
+    await expect(update(NOW + 3_600_000, next)).resolves.toMatchObject({ ok: true });
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(await drawn()).toEqual([null]);
   });
 
   it('reads a busy site with every minute of both ranges, as Google formats it', async () => {

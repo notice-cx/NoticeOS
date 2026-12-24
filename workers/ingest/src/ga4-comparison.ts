@@ -50,6 +50,13 @@ export function emptyComparison(nowMs: number, zone: string): Ga4RealtimeDay {
     minutes: Array<number | null>((end - start) / MINUTE).fill(null), sameDayLastWeek: null };
 }
 
+/** Google leaves out a minute nobody was active in, so a finished day without
+ * a minute above zero is one it has no rows for: unknown, not a measured zero.
+ * Read from the minutes themselves because saved reports can hold such a day
+ * as zeros. */
+const hasRows = (finishedDay: (number | null)[]): boolean => finishedDay.some(value => value !== null && value > 0);
+const unknownDay = (minutes: (number | null)[]): null[] => minutes.map(() => null);
+
 // One code per check, so a refused report names what it failed. `malformed`
 // and `incomplete` keep each code in its health failure kind.
 const refused = (check: string) => new SignalError(`ga4_comparison_${check}`, 'GA4 returned an incomplete activity comparison.');
@@ -155,7 +162,9 @@ export async function collectComparison(property: string, accessToken: string, f
   // GA4 processed those minutes. Keep the newest nonzero minute provisional.
   const edge = Math.min(Math.floor((nowMs - start) / MINUTE), Math.max(-1, ...[...today].filter(([, value]) => value !== null && value > 0).map(([index]) => index)));
   day.minutes = day.minutes.map((_, i) => i < edge ? today.has(i) ? today.get(i)! : 0 : null);
-  day.sameDayLastWeek = lastWeek ? alignComparisonMinutes(prior, priorStart, start, day.minutes.length, zone) : saved;
+  const aligned = lastWeek ? alignComparisonMinutes(prior, priorStart, start, day.minutes.length, zone) : saved;
+  // Unknown minutes rather than no minutes: a saved day is not asked for again.
+  day.sameDayLastWeek = aligned && !hasRows(aligned) ? unknownDay(aligned) : aligned;
   return { day, basis, quota: lastWeek ? combineGa4Quota(current.quota, lastWeek.quota) : current.quota };
 }
 
@@ -229,5 +238,8 @@ export async function backfillComparison(store: WorkspaceStore, asset: string, p
   if (report.startAt !== day.startAt || report.minutes.length !== day.minutes.length) return;
   day.comparisonObservedAt = javascriptInstant(success.observed_at);
   day.minutes = day.minutes.map((value, i) => report.minutes[i] ?? value);
-  day.sameDayLastWeek = day.sameDayLastWeek?.map((value, i) => report.sameDayLastWeek?.[i] ?? value) ?? report.sameDayLastWeek;
+  // Google's finished report settles last week. Without rows there, the zeros
+  // this installation's own live reads kept must not draw a line either.
+  if (report.sameDayLastWeek && !hasRows(report.sameDayLastWeek)) day.sameDayLastWeek = unknownDay(report.sameDayLastWeek);
+  else day.sameDayLastWeek = day.sameDayLastWeek?.map((value, i) => report.sameDayLastWeek?.[i] ?? value) ?? report.sameDayLastWeek;
 }
