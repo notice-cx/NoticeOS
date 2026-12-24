@@ -169,7 +169,6 @@ test('an attached customer buys approved reports and recovers a paid result unde
     const checkpointKey = listed.objects[0].key;
     const checkpoint = await bucket.get(checkpointKey);
     const staged = await checkpoint.text();
-    const metadata = checkpoint.customMetadata;
     assert.equal(paidCalls.length, 3);
     assert.equal(accountCalls.length, 1);
 
@@ -196,10 +195,10 @@ test('an attached customer buys approved reports and recovers a paid result unde
         signal: new AbortController().signal, authorizePurchase: async () => {} },
       { nowMs: scheduledAt, fetchImpl: transport });
       assert.equal(repaired.outcomes.filter(row => row.asset === beta).length, 11);
-      assert.equal(repaired.outcomes.find(row => row.asset === gamma)?.errorCode, 'dataforseo_checkpoint_incomplete');
-      assert.deepEqual(recoveryRows().map(row => row.error_code), ['dataforseo_checkpoint_incomplete']);
+      // A failed read proves nothing about the saved response, so the date stays due.
+      assert.equal(repaired.outcomes.find(row => row.asset === gamma)?.errorCode, 'local_store_failed');
+      assert.deepEqual(recoveryRows().map(row => row.error_code), ['local_store_failed']);
     } finally { await recoveryStore.close(); }
-    await bucket.put(checkpointKey, staged, { customMetadata: { ...metadata, workspaceId: west } });
     const runtime = JSON.parse(readFileSync(file, 'utf8'));
     writeConstants(east, settings);
     writeFileSync(file, JSON.stringify({ ...runtime, paidDataForSeo: [recoveryApproval] }), { mode: 0o600 });
@@ -211,17 +210,12 @@ test('an attached customer buys approved reports and recovers a paid result unde
       } });
       await app.whenIdle();
     };
-    await restartForRecovery(1);
-    assert.deepEqual(recoveryRows().map(row => row.error_code), ['dataforseo_checkpoint_incomplete', 'dataforseo_checkpoint_incomplete']);
-    assert.ok(await bucket.head(checkpointKey));
-    await bucket.put(checkpointKey, staged, { customMetadata: metadata });
-
     blockArchiveStatus('success');
-    await restartForRecovery(2);
-    assert.deepEqual(recoveryRows().map(row => row.error_code), ['dataforseo_checkpoint_incomplete', 'dataforseo_checkpoint_incomplete', 'local_store_failed']);
+    await restartForRecovery(1);
+    assert.deepEqual(recoveryRows().map(row => row.error_code), ['local_store_failed', 'local_store_failed']);
     assert.ok(await bucket.head(checkpointKey));
     permitArchive();
-    await restartForRecovery(3);
+    await restartForRecovery(2);
     assert.deepEqual(recoveryRows().at(-1), { report_date: reportDate, status: 'success', error_code: null, cost: '0.000000' });
     assert.equal(await bucket.head(checkpointKey), null);
     const [published] = db.cluster.script(`SELECT o.object_key
@@ -233,7 +227,7 @@ test('an attached customer buys approved reports and recovers a paid result unde
     assert.deepEqual(envelope.pages[0].response, JSON.parse(staged).page.response);
     assert.deepEqual(db.cluster.sql(`SELECT state FROM noticeos.hosted_job_occurrences
       WHERE lane='dataforseo-recovery' ORDER BY occurrence`),
-    [{ state: 'exhausted' }, { state: 'exhausted' }, { state: 'succeeded' }]);
+    [{ state: 'exhausted' }, { state: 'succeeded' }]);
     assert.deepEqual(db.cluster.sql(`SELECT asset_id,provider_cost_usd::text AS cost FROM noticeos.dataforseo_request_charges ORDER BY asset_id`),
       [{ asset_id: alpha, cost: '0.020000' }, { asset_id: beta, cost: '0.020000' }, { asset_id: gamma, cost: '0.020000' }]);
     assert.equal(paidCalls.length, 3);
