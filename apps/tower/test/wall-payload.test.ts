@@ -28,7 +28,7 @@ import { WALL_CHANGES_SQL, buildWallPayload } from "../worker/wall-payload";
 import { listedAssets } from "../worker/asset-registry";
 import { handleAlertHistoryRequest } from "../worker/alert-history";
 import { PULSE_COVERAGE_SQL, readPulseCoverage } from "../worker/pulse-history";
-import { type AlertRow, type ReportRow, storeAlert, storeAlerts, storeReading, storeReport, storeReports } from "./alert-rows";
+import { type AlertRow, type ReportRow, storeAlert, storeAlerts, storeReading, storeReport, storeReportHistory, storeReports } from "./alert-rows";
 import { writeSignalRun, writeSignalValues } from "./collected-metrics";
 import { type TestStore, createTestStore, recordingStore } from "./postgres-store";
 import { storeChange, storeWatchWindow } from "./change-rows";
@@ -2255,30 +2255,32 @@ async function seedPulseEdges(ctx: TestStore) {
   await insertAsset(raw, "pebble.example", "Pebble Works", "live", 1, 0);
   await insertAsset(raw, "ferns.example", "Fern Index", "onboarding", 1, 0);
 
-  await insertPulse(ctx, "root-os", dayBefore(1), new Date(NOW_MS - 8 * HOUR).toISOString(), { agentsRunning: { last24h: 2 } });
+  // All saved in one write, below.
+  const reports = [report("root-os", dayBefore(1), new Date(NOW_MS - 8 * HOUR).toISOString(), { agentsRunning: { last24h: 2 } })];
   let back = 0;
   for (let i = 0; i < 45; i += 1) {
     back += i % 4 === 3 ? 3 : 1; // a gap after every third report
-    await insertPulse(ctx, "meadow.example", dayBefore(back), `${dayBefore(back - 1)}T02:30:00.000Z`,
-      { signups: { last24h: i, avg7d: 10 } }, ["signups"]);
+    reports.push(report("meadow.example", dayBefore(back), `${dayBefore(back - 1)}T02:30:00.000Z`,
+      { signups: { last24h: i, avg7d: 10 } }, ["signups"]));
   }
   // Today's report: newest date, but outside the completed-day window.
-  await insertPulse(ctx, "meadow.example", dayBefore(0), new Date(NOW_MS - 2 * HOUR).toISOString(),
-    { signups: { last24h: 99, avg7d: 10 } }, ["signups"]);
+  reports.push(report("meadow.example", dayBefore(0), new Date(NOW_MS - 2 * HOUR).toISOString(),
+    { signups: { last24h: 99, avg7d: 10 } }, ["signups"]));
   // A backfill of a night the window had skipped, delivered LAST of all.
-  await insertPulse(ctx, "meadow.example", dayBefore(4), new Date(NOW_MS - 1 * HOUR).toISOString(),
-    { signups: { last24h: 7, avg7d: 10 } }, ["signups"]);
+  reports.push(report("meadow.example", dayBefore(4), new Date(NOW_MS - 1 * HOUR).toISOString(),
+    { signups: { last24h: 7, avg7d: 10 } }, ["signups"]));
   // An old night delivered FIRST of all, long before its own date's neighbours.
-  await insertPulse(ctx, "meadow.example", dayBefore(400), "2025-01-01T00:00:00.000Z",
-    { signups: { last24h: 1, avg7d: 10 } }, ["signups"]);
+  reports.push(report("meadow.example", dayBefore(400), "2025-01-01T00:00:00.000Z",
+    { signups: { last24h: 1, avg7d: 10 } }, ["signups"]));
 
   // Both edges of "the last 28 completed days": 28 days back is in, 29 is out.
   for (const days of [29, 28, 12, 1]) {
-    await insertPulse(ctx, "northwind.example", dayBefore(days), `${dayBefore(days - 1)}T03:00:00.000Z`, { items: { last24h: days, avg7d: 40 } });
+    reports.push(report("northwind.example", dayBefore(days), `${dayBefore(days - 1)}T03:00:00.000Z`, { items: { last24h: days, avg7d: 40 } }));
   }
   for (let days = 30; days >= 1; days -= 1) {
-    await insertPulse(ctx, "pebble.example", dayBefore(days), `${dayBefore(days - 1)}T04:00:00.000Z`, { visits: { last24h: days, avg7d: 5 } });
+    reports.push(report("pebble.example", dayBefore(days), `${dayBefore(days - 1)}T04:00:00.000Z`, { visits: { last24h: days, avg7d: 5 } }));
   }
+  await storeReports(ctx.call, reports);
 }
 
 describe("buildWallPayload — the pulse read stays bounded as history grows", () => {
@@ -2358,9 +2360,10 @@ describe("buildWallPayload — the pulse read stays bounded as history grows", (
     const recent = await createTestStore();
     const long = await createTestStore();
     for (const ctx of [recent, long]) await seedPulseEdges(ctx);
-    for (let days = 500; days <= 1600; days += 1) {
-      await insertPulse(long, "pebble.example", dayBefore(days), `${dayBefore(days - 1)}T04:00:00.000Z`, { visits: { last24h: 1, avg7d: 5 } });
-    }
+    await storeReportHistory(long.call, Array.from({ length: 1101 }, (_, night) => {
+      const days = 500 + night;
+      return report("pebble.example", dayBefore(days), `${dayBefore(days - 1)}T04:00:00.000Z`, { visits: { last24h: 1, avg7d: 5 } });
+    }));
     const a = await buildWallPayload(recent.call, OPTIONS);
     const b = await buildWallPayload(long.call, OPTIONS);
     const pick = (p: typeof a) => p.assets.map(({ id, pulseReceivedAt, reportDays }) =>
