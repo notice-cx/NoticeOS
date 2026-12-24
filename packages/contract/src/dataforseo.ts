@@ -40,6 +40,14 @@ export const DATAFORSEO_OVERDUE_GRACE_HOURS = 24;
  */
 export const DATAFORSEO_DEPTH_BOUNDED_REPORTS: readonly string[] = Object.freeze([DATAFORSEO_PANEL_REPORT, 'ranked-keywords']);
 
+/**
+ * The error the daily recovery records, once, for a past report date whose
+ * saved responses are missing or unconfirmed. Recovery never tries that date
+ * again, and the read models never take this record as a family's newest
+ * attempt, so it cannot stand in front of a later collection.
+ */
+export const DATAFORSEO_UNRECOVERABLE_ERROR = 'dataforseo_checkpoint_incomplete';
+
 export type DataForSeoReport =
   | (typeof DATAFORSEO_BASE_REPORTS)[number]
   | (typeof DATAFORSEO_PERIODIC_REPORTS)[number]

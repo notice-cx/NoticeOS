@@ -1,0 +1,192 @@
+// The daily DataForSEO recovery on the hosted path: a past date whose saved
+// responses are missing or unconfirmed is recorded once and left alone, a
+// failure that proves nothing about them is retried, and the next weekly run
+// buys every due panel as before. Every provider call is the fixture's.
+import { env } from 'cloudflare:test';
+import { DATAFORSEO_UNRECOVERABLE_ERROR } from '@noticeos/contract';
+import type { WorkspaceStore } from '@noticeos/postgres';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
+import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
+import { putCredential, resolveCredential } from '../src/credentials.js';
+import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
+import { asOwner, emptyTables, pgRows } from './helpers.js';
+import { providerFetch, resetWithFernsLaunched, SERP_PATH } from './dataforseo-dumps-fixture';
+
+/** Its Dec 21 panel was cut off on the standalone OS before the move. */
+const CUT = 'meadow.example';
+/** Collected exactly 7 days before the next weekly run. */
+const FRESH = 'northwind.example';
+/** Last collected two weeks before it. */
+const MISSED = 'acorn.example';
+const PANEL = { assets: {
+  [CUT]: { queries: ['my plume', 'meadow meal plan'] },
+  [FRESH]: { queries: ['northwind route'] },
+  [MISSED]: { queries: ['acorn cap'] },
+} };
+const UNREBUILDABLE = 'The original report cannot be reconstructed from confirmed saved responses.';
+const at = (iso: string) => Date.parse(iso);
+const families = (...assets: string[]) => new Map(assets.map(asset => [asset, ['serp-panel']]));
+const panelCalls = (calls: { url: string }[]) => calls.filter(call => call.url.endsWith(SERP_PATH)).length;
+const nothingToDo = { attempted: 0, failed: 0, costUsd: 0, outcomes: [] };
+
+beforeEach(async () => {
+  await resetWithFernsLaunched();
+  await emptyTables(['config_documents']);
+  forgetConfigCache();
+});
+
+function offline() {
+  return vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('This suite makes no network request'));
+}
+
+/** Standalone weekly runs: they save responses without the hosted path's price
+ * confirmation, and Dec 21 stops partway through CUT's panel. */
+async function standaloneHistory() {
+  const standalone = { login: 'fixture-login', password: 'fixture-password', retryBackoffMs: [] as number[], serpPanelConfig: PANEL };
+  expect(await runDataForSeoDumps(env, { ...standalone, nowMs: at('2026-12-14T12:45:00Z'), fetchImpl: providerFetch().fetchImpl,
+    scheduledAssets: families(MISSED, FRESH) })).toMatchObject({ succeeded: 2, failed: 0 });
+  const provider = providerFetch();
+  const cutOff = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const [task] = typeof init?.body === 'string' ? JSON.parse(init.body) as { keyword?: string }[] : [];
+    if (task?.keyword === 'meadow meal plan') throw new TypeError('connection lost in a restart');
+    return provider.fetchImpl(input, init);
+  }) as typeof fetch;
+  expect(await runDataForSeoDumps(env, { ...standalone, nowMs: at('2026-12-21T12:45:00Z'), fetchImpl: cutOff,
+    scheduledAssets: families(CUT, FRESH) })).toMatchObject({ succeeded: 1, failed: 1 });
+}
+
+async function hostedRunner() {
+  const customer = { ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted' };
+  expect((await seedConfigDocuments(env, { documents: {
+    'config/constants.json': { monthly_caps: { data_usd: 25 } }, 'config/serp-panel.json': PANEL,
+  }, actor: 'config:seed' }, at('2026-12-14T00:00:00Z'))).ok).toBe(true);
+  expect(await putCredential(customer, { provider: 'dataforseo',
+    fields: { DATAFORSEO_LOGIN: 'fixture-login', DATAFORSEO_PASSWORD: 'fixture-password' } })).toMatchObject({ ok: true });
+  const { connectionId, secretVersion } = await resolveCredential(customer, 'dataforseo', 'store-only');
+  const approval = { workspaceId: await env.STORE.workspaceId(), connectionId: connectionId!, secretVersion: secretVersion!,
+    assets: [CUT, FRESH, MISSED].map(asset => ({ asset, families: ['serp-panel'] })), approvedMonthlyCapUsd: 25, weekly: true, recovery: true };
+  return (job: 'dataforseo' | 'dataforseo-recovery', iso: string, fetchImpl: typeof fetch, STORE: WorkspaceStore = env.STORE) =>
+    runCustomerDataForSeo({ ...customer, STORE }, { approval, job, signal: new AbortController().signal, authorizePurchase: async () => undefined },
+      { fetchImpl, nowMs: at(iso) });
+}
+
+/** CUT's Dec 21 attempts with this code and message, in run order. */
+async function dec21Rows(errorCode: string) {
+  return pgRows<{ message: string; finished: string }>(`SELECT error_message AS message, finished_at::text AS finished
+    FROM noticeos.archive_runs WHERE asset_id=$1 AND report='serp-panel' AND report_date='2026-12-21' AND error_code=$2
+    ORDER BY run_seq`, [CUT, errorCode]);
+}
+
+/** One row per day exactly as a build that retried every day wrote it. */
+async function olderBuildRows(message: string, days: string[]) {
+  const values = days.map(day => `('${day}')`).join(',');
+  await asOwner(`INSERT INTO noticeos.archive_runs (workspace_id,run_id,asset_id,integration,report,credential_ref,property_ref,
+      report_date,requested_at,finished_at,status,data_state,schema_version,provider_rows,request_count,provider_truncated,
+      error_code,error_message,cost_usd,cost_state)
+    SELECT r.workspace_id,'older-build-'||v.day,r.asset_id,r.integration,r.report,r.credential_ref,r.property_ref,r.report_date,
+      (v.day||'T12:15:00Z')::timestamptz,(v.day||'T12:19:59Z')::timestamptz,'error','provider-snapshot',1,0,0,false,
+      '${DATAFORSEO_UNRECOVERABLE_ERROR}','${message}',0,'reported'
+    FROM (SELECT * FROM noticeos.archive_runs WHERE asset_id='${CUT}' AND report='serp-panel' AND report_date='2026-12-21' LIMIT 1) r
+    CROSS JOIN (VALUES ${values}) v(day);`);
+}
+
+it.each(['found by this build', 'already recorded by an older build'] as const)(
+  'a date it cannot rebuild, %s, is left alone and the next weekly run buys every due panel', async (history) => {
+    const network = offline();
+    try {
+      await standaloneHistory();
+      const run = await hostedRunner();
+      const recovery = providerFetch();
+      if (history === 'found by this build') {
+        expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl)).toMatchObject({ attempted: 1, failed: 1,
+          costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: DATAFORSEO_UNRECOVERABLE_ERROR }] });
+      } else {
+        await olderBuildRows(UNREBUILDABLE, ['2026-12-23', '2026-12-24']);
+      }
+      const recorded = (await dec21Rows(DATAFORSEO_UNRECOVERABLE_ERROR)).length;
+      expect(recorded).toBeGreaterThan(0);
+      expect(await run('dataforseo-recovery', '2026-12-25T12:15:00Z', recovery.fetchImpl)).toMatchObject(nothingToDo);
+
+      const weekly = providerFetch();
+      const monday = await run('dataforseo', '2026-12-28T12:45:00Z', weekly.fetchImpl);
+      expect(monday).toMatchObject({ attempted: 3, succeeded: 3, failed: 0 });
+      expect(monday.outcomes.every(outcome => outcome.reportDate === '2026-12-28')).toBe(true);
+      // 2 + 1 + 1 queries on 2 devices, nothing reused from Dec 21.
+      expect(panelCalls(weekly.calls)).toBe(8);
+      expect(monday.costUsd).toBeCloseTo(8 * 0.004);
+
+      // Past the 7 days in which the standalone charges still point at Dec 21.
+      for (const day of ['2026-12-29', '2027-01-04']) {
+        expect(await run('dataforseo-recovery', `${day}T12:15:00Z`, recovery.fetchImpl)).toMatchObject(nothingToDo);
+      }
+      expect(panelCalls(recovery.calls)).toBe(0);
+      // Nothing about Dec 21 is written after Monday's collection.
+      expect(await dec21Rows(DATAFORSEO_UNRECOVERABLE_ERROR)).toHaveLength(recorded);
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
+
+/** Dec 21's hosted run pays for CUT's panel and then loses its archive. */
+async function lostHostedArchive(run: Awaited<ReturnType<typeof hostedRunner>>) {
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  const lost = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) => {
+    if (key.includes(`/${CUT}/`) && !key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/')) throw new Error('Synthetic archive write failure');
+    return put(key, value, options);
+  });
+  try {
+    const dec21 = await run('dataforseo', '2026-12-21T12:45:00Z', providerFetch().fetchImpl);
+    expect(dec21.outcomes.find(outcome => outcome.asset === CUT)).toMatchObject({ errorCode: LOCAL_STORE_FAILED });
+  } finally { lost.mockRestore(); }
+}
+
+it.each(['a failed read of a saved response', 'a database failure', 'an older build’s record of a failed read'] as const)(
+  'retries the next day after %s and rebuilds the lost archive at no cost', async (failure) => {
+    const network = offline();
+    try {
+      const run = await hostedRunner();
+      await lostHostedArchive(run);
+      const recovery = providerFetch();
+      if (failure === 'an older build’s record of a failed read') {
+        await olderBuildRows('The saved DataForSEO response could not be read.', ['2026-12-23']);
+      } else {
+        const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+        const reads = failure === 'a failed read of a saved response' ? vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((key, options) =>
+          key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? Promise.reject(new Error('Synthetic storage read failure')) : get(key, options)) : null;
+        const store: WorkspaceStore = { ...env.STORE, read: work => env.STORE.read(tx => work({ workspaceId: tx.workspaceId,
+          execute: (sql, params) => tx.execute(sql, params),
+          query: (sql, params) => sql.includes('request_key=$2') ? Promise.reject(new Error('Synthetic database failure')) : tx.query(sql, params),
+        })) };
+        try {
+          expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl, reads ? env.STORE : store)).toMatchObject({
+            attempted: 1, failed: 1, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: LOCAL_STORE_FAILED }] });
+        } finally { reads?.mockRestore(); }
+      }
+      expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', recovery.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1,
+        failed: 0, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+      expect(panelCalls(recovery.calls)).toBe(0);
+      expect(network).not.toHaveBeenCalled();
+    } finally { network.mockRestore(); }
+  });
+
+it('never rebuilds from a saved response labelled for another workspace, and does not try that date again', async () => {
+  const network = offline();
+  try {
+    const run = await hostedRunner();
+    await lostHostedArchive(run);
+    const prefix = `workspaces/${await env.STORE.workspaceId()}/${DATAFORSEO_CHECKPOINT_PREFIX}/${CUT}/2026-12-21/serp-panel/`;
+    const key = (await env.RAW_SIGNALS.list({ prefix })).objects[0]!.key;
+    const saved = (await env.RAW_SIGNALS.get(key))!;
+    const body = await saved.text();
+    await env.RAW_SIGNALS.put(key, body, { customMetadata: { ...saved.customMetadata, workspaceId: crypto.randomUUID() } });
+    const recovery = providerFetch();
+    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl)).toMatchObject({ attempted: 1, failed: 1,
+      outcomes: [{ asset: CUT, errorCode: DATAFORSEO_UNRECOVERABLE_ERROR }] });
+    expect((await dec21Rows(DATAFORSEO_UNRECOVERABLE_ERROR)).map(row => row.message)).toEqual([UNREBUILDABLE]);
+    await env.RAW_SIGNALS.put(key, body, { customMetadata: saved.customMetadata });
+    expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', recovery.fetchImpl)).toMatchObject(nothingToDo);
+    expect(panelCalls(recovery.calls)).toBe(0);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});

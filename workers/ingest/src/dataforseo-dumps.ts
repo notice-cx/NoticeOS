@@ -34,6 +34,7 @@ import {
 } from './signal-store.js';
 import {
   DATAFORSEO_MONTHLY_CADENCE_DAYS,
+  DATAFORSEO_UNRECOVERABLE_ERROR,
   DATAFORSEO_WEEKLY_CADENCE_DAYS,
   MAX_REPORT_COST_USD,
   SERP_PANEL_CALL_USD,
@@ -1466,7 +1467,10 @@ const CHECKPOINT_REPAIR_LIMIT = 12;
 const CHECKPOINT_ORPHAN_RESERVE = CHECKPOINT_REPAIR_LIMIT / 2;
 const CHECKPOINT_ORPHAN_LOOKBACK_DAYS = 7;
 const CHECKPOINT_OBJECT_LIMIT = 512;
-const CHECKPOINT_REPAIR_FAILED = 'dataforseo_checkpoint_incomplete';
+/** A failed read of a saved response proves nothing about the response, so
+ * the date stays due. Builds before reads had their own code recorded this
+ * message under `DATAFORSEO_UNRECOVERABLE_ERROR`; those rows are not final. */
+const CHECKPOINT_UNREADABLE = 'The saved DataForSEO response could not be read.';
 const checkpointPrefix = (asset: string, reportDate: string) =>
   `${DATAFORSEO_CHECKPOINT_PREFIX}/${encodeURIComponent(asset)}/${reportDate}`;
 
@@ -1475,7 +1479,9 @@ function dataForSeoRequestIdentity(asset: string, report: DataForSeoReport, repo
 }
 
 /** A failed archive identifies the original date even after prolonged downtime.
- * Recent paid receipts also let a restart find a write that never reached SQL. */
+ * Recent paid receipts also let a restart find a write that never reached SQL.
+ * A date already judged unrecoverable is left alone: its saved responses are
+ * missing or unconfirmed, and nothing adds pages to a past date. */
 async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: string, objects: SignalObjectScope,
   signal?: AbortSignal): Promise<{ item: PlannedReport; date: string }[]> {
   const scope = JSON.stringify(plan.map(({ target, report }) => ({ asset: target.asset, property: target.propertyRef, report: report.name })));
@@ -1484,7 +1490,8 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
     recorded AS (
       SELECT r.asset_id AS asset,r.report,r.report_date AS date,true AS failed,max(r.finished_at) AS last_repair
       FROM noticeos.archive_runs r JOIN targets t ON t.asset=r.asset_id AND t.report=r.report AND t.property=r.property_ref
-      WHERE r.integration='dataforseo' AND r.report_date < $2::date AND r.status='error' AND r.error_code IN ($3,$4)
+      WHERE r.integration='dataforseo' AND r.report_date < $2::date AND r.status='error'
+        AND (r.error_code=$3 OR (r.error_code=$4 AND r.error_message=$6))
       GROUP BY r.asset_id,r.report,r.report_date
     ), paid_dates AS (
       SELECT DISTINCT asset_id AS asset, (reserved_at AT TIME ZONE 'UTC')::date AS date
@@ -1500,9 +1507,10 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
     FROM (SELECT * FROM recorded UNION ALL SELECT * FROM possible) c JOIN targets t USING(asset,report)
     WHERE NOT EXISTS (SELECT 1 FROM noticeos.archive_runs r
       WHERE r.integration='dataforseo' AND r.asset_id=c.asset AND r.property_ref=t.property AND r.report=c.report
-        AND r.report_date=c.date AND r.status IN ('success','unchanged'))
+        AND r.report_date=c.date AND (r.status IN ('success','unchanged')
+          OR (r.status='error' AND r.error_code=$4 AND r.error_message IS DISTINCT FROM $6)))
     GROUP BY c.asset,c.report,c.date ORDER BY bool_or(c.failed) DESC, max(c.last_repair) ASC NULLS LAST, c.date, c.asset, c.report`,
-  [scope, today, LOCAL_STORE_FAILED, CHECKPOINT_REPAIR_FAILED, CHECKPOINT_ORPHAN_LOOKBACK_DAYS]));
+  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, CHECKPOINT_UNREADABLE]));
   const recorded: { item: PlannedReport; date: string }[] = [];
   const orphans: typeof recorded = [];
   const knownReports = new Map<string, Set<string>>();
@@ -1547,7 +1555,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
         signal?.throwIfAborted();
         const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
         const saved = await confirmedDataForSeoCheckpoint(env, objects, key, target, report, date, body, label, ARCHIVE_BYTE_LIMIT - bytes);
-        if (!saved) throw new SignalError(CHECKPOINT_REPAIR_FAILED, 'The original report cannot be reconstructed from confirmed saved responses.');
+        if (!saved) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original report cannot be reconstructed from confirmed saved responses.');
         const { checkpoint } = saved;
         bytes += saved.bytes;
         keys.push(key);
@@ -1555,7 +1563,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
         providerRows += checkpoint.providerRows;
         truncated ||= checkpoint.rankedKeywordsTruncated === true;
       }
-      if (pages.length === 0) throw new SignalError(CHECKPOINT_REPAIR_FAILED, 'The original request is unavailable in the current report settings.');
+      if (pages.length === 0) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original request is unavailable in the current report settings.');
       lane.assertHeld();
       const outcome = await archiveCollectedDump(env, { beforeManifest: lane.assertHeld, provider: 'dataforseo', target, report: report.name, reportDate: date,
         requestedAt, dataState: 'provider-snapshot', collected: { pages, providerRows, providerTruncated: truncated }, knownZeroCost: true });
@@ -1566,8 +1574,12 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     } catch (error) {
       lane.assertHeld();
       signal?.throwIfAborted();
+      // Only an unrecoverable verdict closes the date. A storage or database
+      // failure says nothing about the saved responses, so it stays due.
+      const failure = normalizeSignalError(error, 'The saved DataForSEO response could not be archived.');
       const outcome = await archiveDumpFailure(env.STORE, { target, report: report.name, reportDate: date, requestedAt,
-        dataState: 'provider-snapshot', error: normalizeSignalError(error, 'The saved DataForSEO response could not be archived.'), knownZeroCost: true });
+        dataState: 'provider-snapshot', error: error instanceof SignalError ? failure : new SignalError(LOCAL_STORE_FAILED, failure.message),
+        knownZeroCost: true });
       recovered.push({ ...outcome, costUsd: 0, retries: 0 });
     }
   }
@@ -1604,7 +1616,7 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
   remainingBytes: number): Promise<{ checkpoint: DataForSeoRequestCheckpoint; bytes: number } | null> {
   if (!objects.owns(key)) return null;
   const saved = await env.RAW_SIGNALS.get(key).catch(() => {
-    throw new SignalError(CHECKPOINT_REPAIR_FAILED, 'The saved DataForSEO response could not be read.');
+    throw new SignalError(LOCAL_STORE_FAILED, CHECKPOINT_UNREADABLE);
   });
   const hash = key.slice(key.lastIndexOf('/') + 1, -5);
   const meta = saved?.customMetadata;
