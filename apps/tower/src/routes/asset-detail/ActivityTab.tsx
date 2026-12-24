@@ -25,10 +25,11 @@ import { lifecycleMoveSentence, parseLifecycleMoveRef } from "@shared/asset-deta
 import { ANNOTATION_NOTE_MAX } from "@shared/annotations";
 import { ageMs, formatAge } from "@shared/freshness";
 import { isTaskId } from "@shared/tasks";
-import { watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
+import { countOpenChecks, openCheckTiming, overdueChecksText, watchSeriesLabel, type WatchSeed } from "@shared/watch-windows";
 import { goalProgress } from "@/components/GoalResult";
 import { watchOutcome } from "@/components/watch-outcome";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
+import { SEVERITY_SHAPE } from "@/components/SeverityDot";
 import { PanelReviewLine } from "@/components/PanelReviewLine";
 import { TaskIdLink } from "@/components/TaskIdLink";
 import { SegmentBar } from "@/components/SegmentBar";
@@ -44,7 +45,7 @@ import { toLocalDateTimeInput } from "@/lib/countdown";
 import { formatCalendarDate, formatInt, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useProductTaskPath } from "@/lib/product-task-links";
-import { Hero, Panel, daysUntil } from "@/routes/asset-detail/shared";
+import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { PageAnswer } from "@/components/surface/PageAnswer";
 import { WatchComposer, WatchesStrip } from "@/routes/asset-detail/WatchComposer";
 
@@ -136,13 +137,14 @@ function TimelineSection({
   const last = lastChange !== null ? `Last change ${formatAge(lastChange)} ago`
     : data.freshness.annotationAt ? "Last change date unreadable" : "No changes logged yet";
   const latest = data.watches.closed[0];
-  const late = data.watches.open.filter(w => w.nextCheckDate && daysUntil(w.nextCheckDate, nowMs) < 0).length;
+  const counts = countOpenChecks(data.watches.open.map(watch => openCheckTiming(watch, nowMs)));
+  const late = counts.overdue > 0;
   const status = watching > 0 ? "pending" : latest ? "closed" : items.length ? "unmeasured" : "empty";
   let answer = last;
   let detail: string | undefined;
   if (watching > 0) {
     answer = late
-      ? `${late} ${late === 1 ? "check" : "checks"} overdue`
+      ? overdueChecksText(counts)
       : `${watching} ${watching === 1 ? "result" : "results"} pending`;
   } else if (latest) {
     const progress = latest.goalComparison && goalProgress(latest.goalComparison);
@@ -153,7 +155,7 @@ function TimelineSection({
     answer = "No measured result yet";
     detail = last;
   }
-  const Icon = watching > 0 ? Clock3 : ChartNoAxesCombined;
+  const Icon = late ? SEVERITY_SHAPE.warn : watching > 0 ? Clock3 : ChartNoAxesCombined;
 
   return (
     <>

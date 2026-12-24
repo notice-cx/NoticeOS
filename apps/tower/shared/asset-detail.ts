@@ -535,6 +535,11 @@ export interface WatchWindowItem {
   /** Calendar date of the earliest registered check the evaluator has not read
    * yet. null when every check has been read (or the registration named none). */
   nextCheckDate: string | null;
+  /** Calendar date of the last registered check, whose reading closes the
+   * window. Absent on an older payload. */
+  finalCheckDate?: string | null;
+  /** The site is archived: the evaluator leaves the check open and unread. */
+  archived?: boolean;
   /** Checks already recorded, out of the number registration asked for. */
   readings: number;
   checks: number;

@@ -1887,7 +1887,7 @@ async function assembleAssetDetail(
         })()
       : null,
     wants("annotations") ? readAnnotationTimeline(store, id) : null,
-    readWatchWindows(store, id),
+    readWatchWindows(store, id, asset.status === "retired"),
     // The composer's threshold prefill, from this asset's own series. It rides
     // the watch slice because it is only ever read to open a watch.
     wants("watchHistory") ? readWatchSeriesHistory(store, id, nowMs) : null,

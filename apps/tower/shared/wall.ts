@@ -15,7 +15,7 @@ import type { AnnotationItem } from "./annotations";
 import type { FlagReading } from "./alert-language";
 import type { CollectionVerification } from "./integrations";
 import type { SignalVerification } from "./signal-liveness";
-import type { GoalComparison } from "./watch-windows";
+import type { GoalComparison, OpenCheckDates } from "./watch-windows";
 // Type-only, and it has to stay that way: `./surface` imports this module's
 // `SeriesPoint`, so a value import either way would close a runtime cycle.
 import type { SeriesPointOrGap } from "./surface";
@@ -816,6 +816,9 @@ export interface CardCodebase {
 
 export interface CardWatches {
   open: number;
+  /** Each open check's stored dates, soonest first, for `openCheckTiming`.
+   * Absent on an older payload. */
+  openChecks?: OpenCheckDates[];
   latest: {
     id: string;
     ref: string;
