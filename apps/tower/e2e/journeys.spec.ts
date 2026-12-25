@@ -1438,7 +1438,9 @@ test.describe(() => {
     const fitCase = variant === "fire" ? "on fire" : `with ${variant} asset${variant === "one" ? "" : "s"}`;
     const tags = variant === "two" || variant === "four" ? [LAYOUT_REVIEW] : [];
     test(`the Wall fits the TV ${fitCase}, cutting off no text`, desktopOnly("the TV's budget; the phone Wall stacks one region per row", ...tags), async ({ page }, testInfo) => {
-      // The source-health reads included: a failing source is read from them (`fire`).
+      // The source-health reads included: a failing source is read from them (`fire`),
+      // and that Wall's feed has lines enough to fill its column.
+      if (variant === "fire") expect((await page.request.post("/__journey/wall-feed")).ok()).toBe(true);
       await wallScene(page, variant);
       // The TV first: the laptop's Wall is compared with it.
       const sizes = ["one", "three", "six", "seven"].includes(variant)
@@ -1460,6 +1462,12 @@ test.describe(() => {
           const ticker = page.locator('[data-wall-attention-ticker] [data-attention-copy="original"]');
           await expect(ticker.locator('[data-needs-row="error"]').filter({ hasText: down!.displayName }).first()).toBeAttached();
           await expect(ticker.locator('[data-needs-row="warn"]').filter({ hasText: silent!.displayName }).first()).toBeAttached();
+          await expect(page.locator("[data-wall-feed] [data-feed-item]").first()).toBeVisible();
+          const empty = await page.locator("[data-wall-feed] ol").evaluate((list) => {
+            const shown = [...list.children].filter((row) => getComputedStyle(row).visibility !== "hidden");
+            return list.getBoundingClientRect().bottom - shown.at(-1)!.getBoundingClientRect().bottom;
+          });
+          expect(empty, "empty height under the feed's last line").toBeLessThanOrEqual(100);
         }
         await page.evaluate(() => document.fonts.ready);
         const measured = await page.evaluate(measureWallFit);
@@ -1478,7 +1486,12 @@ test.describe(() => {
           expect(tiles.length).toBeGreaterThan(0);
           // Each phone grid sizes its rows to its tallest tile, above the 156px floor.
           if (width === 390) expect(Math.min(...tiles)).toBeGreaterThanOrEqual(156);
-          for (const tileHeight of tiles) expect(tileHeight, `${variant}: consistent metric height at ${width}`).toBeCloseTo(width === 390 ? tiles[0]! : 132, 0);
+          for (const tileHeight of tiles) expect(tileHeight, `${variant}: consistent metric height at ${width}`).toBeCloseTo(width === 390 || sites.length < 4 ? tiles[0]! : 132, 0);
+        }
+        // Fewer than four assets share the column's height instead of leaving it empty.
+        if (width > height && sites.length < 4) {
+          expect(Math.min(...rows.flat()), `${variant}: taller tiles at ${width}`).toBeGreaterThan(160);
+          expect(measured.sites.spare, `${variant}: empty height under the assets at ${width}`).toBeLessThanOrEqual(1);
         }
         const list = region.locator(".wall-portfolio-list");
         if (width > height && sites.length > 3) {
