@@ -1,0 +1,384 @@
+// The weekly tracked searches, handed in to DataForSEO's Standard queue and
+// collected in later passes. The provider here is invented and has a clock,
+// a list of accepted tasks and a bill of its own.
+import { env } from 'cloudflare:test';
+import { loadMeteredDataSpend, SERP_PANEL_DELIVERY, serpPanelCallUsd } from '@noticeos/contract';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mjs';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
+import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
+import { forgetIsolateState } from '../src/isolate-state.js';
+import { emptyTables, pgRows, reset } from './helpers.js';
+
+const DUE = Date.parse('2026-08-03T12:45:00.000Z');
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const SITES = ['meadow.example', 'northwind.example'];
+const PRICE = serpPanelCallUsd('queue');
+const LIVE_PATH = '/serp/google/organic/live/advanced';
+
+beforeEach(async () => {
+  await reset();
+  await emptyTables(['config_documents']);
+  forgetConfigCache();
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+interface Task { id: string; search: string; tag: string; acceptedAt: number; readyAt: number }
+type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'refused' | undefined;
+
+/** Two sites, each with two terms on two devices, and one invented provider. */
+async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, listLag = 0 }: {
+  sites?: string[]; terms?: number; cap?: number; standalone?: boolean; readyAfter?: number; listLag?: number;
+} = {}) {
+  expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
+    actor: 'config:seed' }, DUE)).ok).toBe(true);
+  let now = DUE, online = true, part = 0;
+  const tasks: Task[] = [], bodies: Record<string, unknown>[] = [], live: string[] = [], asked: string[] = [];
+  let lists = 0, accepts: (count: number) => void = () => {};
+  const fates = new Map<string, Fate[]>();
+  const envelope = (task: Record<string, unknown>, cost = 0) => Response.json({ status_code: 20000, cost, tasks: [{ cost, ...task }] });
+  const result = (search: string) => [{ keyword: search, items_count: 2, items: [{ type: 'ai_overview', rank_absolute: 1 },
+    { type: 'organic', rank_absolute: 2, domain: 'other.example', url: 'https://other.example/' }] }];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input)), path = url.pathname.replace('/v3', '');
+    now += 1_000;
+    if (!online) throw new TypeError('fixture has no connection');
+    if (url.hostname !== 'api.dataforseo.com') return new Response(null, { status: 204 });
+    if (path.startsWith(DATAFORSEO_QUEUE_PATHS.result)) {
+      const id = path.slice(DATAFORSEO_QUEUE_PATHS.result.length), task = tasks.find(item => item.id === id);
+      asked.push(id);
+      if (!task) return envelope({ status_code: 40401, status_message: 'Task Not Found.', result: null });
+      const fate = fates.get(task.search)?.[tasks.filter(item => item.search === task.search).indexOf(task)];
+      if (now < task.readyAt || fate === 'stuck') return envelope({ id, status_code: 40602, status_message: 'Task In Queue.', result: null });
+      if (fate === 'fails') return envelope({ id, status_code: 40101, status_message: 'Internal SE Error.', result: null });
+      return envelope({ id, status_code: 20000, result: result(task.search) });
+    }
+    const [body] = JSON.parse(String(init!.body)) as [Record<string, unknown>];
+    if (path === DATAFORSEO_QUEUE_PATHS.accepted) {
+      lists++;
+      const at = (value: unknown) => Date.parse(String(value).replace(' ', 'T').replace(' +00:00', 'Z'));
+      if (at(body.datetime_to) > now) return envelope({ status_code: 40501, status_message: "Invalid Field: 'datetime_to'.", result: null });
+      const rows = tasks.filter(task => task.acceptedAt >= at(body.datetime_from) && task.acceptedAt <= at(body.datetime_to) && now >= task.acceptedAt + listLag);
+      return envelope({ status_code: 20000, result: rows.slice(Number(body.offset), Number(body.offset) + Number(body.limit))
+        .map(task => ({ id: task.id, cost: PRICE, metadata: { tag: task.tag } })) });
+    }
+    const search = `${String(body.keyword)} ${String(body.device)}`;
+    if (path === LIVE_PATH) {
+      live.push(search);
+      const cost = serpPanelCallUsd('live');
+      return envelope({ status_code: 20000, result: result(search) }, cost);
+    }
+    expect(path).toBe(DATAFORSEO_QUEUE_PATHS.handIn);
+    bodies.push(body);
+    const fate = fates.get(search)?.[bodies.filter(item => `${String(item.keyword)} ${String(item.device)}` === search).length - 1];
+    if (fate === 'never arrived') throw new TypeError('fixture connection lost');
+    if (fate === 'refused') return envelope({ status_code: 40501, status_message: "Invalid Field: 'keyword'.", result: null });
+    const task = { id: crypto.randomUUID(), search, tag: String(body.tag), acceptedAt: now, readyAt: now + readyAfter };
+    tasks.push(task);
+    accepts(tasks.length);
+    init!.signal?.throwIfAborted();
+    if (fate === 'answer lost') throw new TypeError('fixture connection lost');
+    return envelope({ id: task.id, status_code: 20100, status_message: 'Task Created.', result: null }, PRICE);
+  };
+  const options = (delivery: 'live' | 'queue' = 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0],
+    monthlyCapUsd: cap, serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
+    queueWait: async () => { now += 5 * MINUTE; },
+    ...(standalone ? {} : { fenceUnsettled: true as const }),
+    serpPanelConfig: { assets: Object.fromEntries(sites.map(site => [site, { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
+  return {
+    tasks, bodies, live, asked,
+    get now() { return now; },
+    get lists() { return lists; },
+    /** Called with the count each time the provider accepts a search, before it answers. */
+    set accepts(hook: typeof accepts) { accepts = hook; },
+    /** The searches handed in, in order, as often as each was. */
+    get handedIn() { return bodies.map(body => `${String(body.keyword)} ${String(body.device)}`); },
+    /** What becomes of each hand-in of one search, the first one first. */
+    fate(search: string, ...each: Fate[]) { fates.set(search, each); },
+    wait(ms: number) { now += ms; },
+    connect(up: boolean) { online = up; },
+    /** One part of a customer server's collection. The process ends after it. */
+    async part({ closing = false, stopAtMs = Infinity, signal, personWaiting, delivery }: { closing?: boolean; stopAtMs?: number; signal?: AbortSignal;
+      personWaiting?: () => Promise<boolean>; delivery?: 'live' | 'queue' } = {}) {
+      forgetIsolateState();
+      return runDataForSeoDumps(env, { ...options(delivery), signal,
+        collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs, closing, personWaiting } });
+    },
+    /** A whole sweep of the standalone app. */
+    async sweep(more: Partial<Parameters<typeof runDataForSeoDumps>[1]> = {}) {
+      forgetIsolateState();
+      return runDataForSeoDumps(env, { ...options(), ...more });
+    },
+    /** One part of the customer server's recovery that was due at `dueAt`. */
+    async recover(dueAt: number, number: number) {
+      forgetIsolateState();
+      return runDataForSeoRecovery(env, { ...options(), collection: { dueAt: new Date(dueAt).toISOString(), part: number, stopAtMs: Infinity, closing: false } });
+    },
+  };
+}
+
+const archives = () => pgRows(`SELECT asset_id AS site, status, error_code AS code, error_message AS message, provider_rows::int AS rows,
+  report_date::text AS date, cost_usd::float AS cost FROM noticeos.archive_runs WHERE integration='dataforseo' ORDER BY run_seq`);
+const charges = () => pgRows<{ cost: number | null; completed: boolean }>(`SELECT provider_cost_usd::float AS cost, provider_completed AS completed
+  FROM noticeos.dataforseo_request_charges ORDER BY reserved_at`);
+const spent = async (at: number) => (await loadMeteredDataSpend(env.STORE, new Date(at))).spentUsd;
+const landed = (rows: number, cost: number, date = '2026-08-03') => SITES.map(site => ({ site, status: 'success', code: null, message: null, rows, date, cost }));
+const SEARCHES = SITES.flatMap(site => [1, 2].flatMap(term => ['mobile', 'desktop'].map(device => `${site} ${term} ${device}`))).sort();
+
+it('asks live unless the switch says otherwise', async () => {
+  const monday = await weekly();
+  await monday.sweep({ serpPanelDelivery: undefined });
+  expect(SERP_PANEL_DELIVERY).toBe('live');
+  expect(monday.live).toHaveLength(8);
+  expect(monday.bodies).toEqual([]);
+});
+
+it('hands each search in once and collects the same tasks in a later pass', async () => {
+  const monday = await weekly();
+  expect(await monday.part()).toMatchObject({ attempted: 0, unfinished: 2, waiting: true });
+  expect(await archives()).toEqual([]);
+  // The bill is settled at the hand-in, before any result.
+  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+  monday.wait(5 * MINUTE);
+  const second = await monday.part();
+  expect(second).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect(second.waiting).toBeUndefined();
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect(new Set(monday.asked)).toEqual(new Set(monday.tasks.map(task => task.id)));
+  expect(new Set(monday.bodies.map(body => body.tag)).size).toBe(8);
+  expect(monday.bodies[0]).toMatchObject({ resolve_poisoned_results: true });
+  expect([monday.live, monday.lists]).toEqual([[], 0]);
+  expect(await archives()).toEqual(landed(8, 4 * PRICE));
+  expect(await charges()).toEqual(Array(8).fill({ cost: PRICE, completed: true }));
+  // Fresh for the week: neither the same day nor the day after buys it again.
+  expect(await monday.part()).toMatchObject({ attempted: 0, unfinished: 0 });
+  monday.wait(DAY);
+  expect(await monday.sweep()).toMatchObject({ attempted: 0 });
+  monday.wait(6 * DAY);
+  expect(await monday.sweep()).toMatchObject({ attempted: 2, succeeded: 2 });
+  expect(monday.bodies).toHaveLength(16);
+  expect(await spent(monday.now)).toBeCloseTo(16 * PRICE);
+});
+
+it('goes on with the same tasks after the process stopped in the middle of handing in', async () => {
+  const monday = await weekly();
+  const stop = new AbortController();
+  // The process dies while it waits for the answer to its fourth search, which DataForSEO accepted.
+  monday.accepts = count => { if (count === 4) stop.abort(new Error('fixture process stopped')); };
+  await expect(monday.part({ signal: stop.signal })).rejects.toThrow('fixture process stopped');
+  expect(monday.tasks).toHaveLength(4);
+  monday.wait(5 * MINUTE);
+  await monday.part();
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ unfinished: 0 });
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect(await archives()).toEqual(landed(8, 4 * PRICE));
+  expect(await charges()).toEqual(Array(8).fill({ cost: PRICE, completed: true }));
+});
+
+it('finds a task whose number could not be saved', async () => {
+  const monday = await weekly();
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+  const full = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, more) => key.includes('dataforseo-queue')
+    ? Promise.reject(new Error('fixture storage is full')) : put(key, value as string, more));
+  expect(await monday.part()).toMatchObject({ unfinished: 2, waiting: true });
+  full.mockRestore();
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect([monday.handedIn.length, monday.lists]).toEqual([8, 1]);
+  expect(await archives()).toEqual(landed(8, 4 * PRICE));
+  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+});
+
+it('collects a search whose answer was lost, and pays for it once', async () => {
+  const monday = await weekly({ listLag: 8 * MINUTE });
+  monday.fate(SEARCHES[2]!, 'answer lost');
+  expect(await monday.part()).toMatchObject({ unfinished: 2, waiting: true });
+  // Its money stays reserved while nobody knows, and DataForSEO's list does not name it yet.
+  expect((await charges()).filter(charge => charge.cost === null)).toHaveLength(1);
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ unfinished: 1, waiting: true });
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ unfinished: 0, succeeded: 1 });
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect((await archives()).map(({ site, rows, cost }) => [site, rows, cost]).toSorted()).toEqual(SITES.map(site => [site, 8, 4 * PRICE]));
+  expect(await charges()).toEqual(Array(8).fill({ cost: PRICE, completed: true }));
+});
+
+it('sends a search again only when DataForSEO never got it', async () => {
+  const monday = await weekly();
+  monday.fate(SEARCHES[2]!, 'never arrived');
+  await monday.part();
+  // A list that does not name it proves nothing for the first half hour.
+  for (let pass = 0; pass < 5; pass++) { monday.wait(5 * MINUTE); await monday.part(); }
+  expect(monday.bodies).toHaveLength(8);
+  monday.wait(6 * MINUTE);
+  await monday.part();
+  expect(monday.handedIn.toSorted()).toEqual([...SEARCHES, SEARCHES[2]!].toSorted());
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ unfinished: 0 });
+  expect(monday.tasks).toHaveLength(8);
+  expect((await archives()).map(({ rows, cost }) => [rows, cost])).toEqual([[8, 4 * PRICE], [8, 4 * PRICE]]);
+  expect(await spent(monday.now)).toBeCloseTo(8 * PRICE);
+});
+
+it('hands a search DataForSEO could not do in at most three times, each with its own reservation', async () => {
+  const monday = await weekly({ sites: [SITES[0]!] });
+  const [once, always] = ['meadow.example 1 mobile', 'meadow.example 2 desktop'];
+  monday.fate(once!, 'fails');
+  monday.fate(always!, 'fails', 'fails', 'fails', 'fails');
+  let last = await monday.part();
+  for (let pass = 0; pass < 6 && last.unfinished; pass++) { monday.wait(5 * MINUTE); last = await monday.part(); }
+  expect(last).toMatchObject({ unfinished: 0, attempted: 1, succeeded: 1 });
+  expect([once, always].map(search => monday.handedIn.filter(item => item === search).length)).toEqual([2, 3]);
+  expect(await charges()).toHaveLength(7);
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 6, cost: 7 * PRICE },
+    { status: 'error', code: 'dataforseo_partial_40101', message: expect.stringMatching(/^1 of 4 calls unanswered after 3 attempts · 3 answered/u), cost: 0 }]);
+});
+
+it('names a panel incomplete when DataForSEO does not finish a search in three hours', async () => {
+  const monday = await weekly({ sites: [SITES[0]!] });
+  monday.fate('meadow.example 1 desktop', 'stuck');
+  await monday.part();
+  let last = await monday.part();
+  while (last.unfinished && monday.now < DUE + 4 * HOUR) { monday.wait(5 * MINUTE); last = await monday.part(); }
+  expect(monday.now - DUE).toBeLessThan(3.2 * HOUR);
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 6, cost: 4 * PRICE },
+    { status: 'error', code: 'dataforseo_partial_queue_unfinished', message: '1 of 4 calls unanswered · 3 answered · DataForSEO returned no result for this search in time.' }]);
+  // Three answers cost three collecting calls: a saved one is not asked for again.
+  expect(new Set(monday.asked).size).toBe(4);
+  expect(monday.asked.filter(id => monday.tasks.find(task => task.id === id)!.search !== 'meadow.example 1 desktop').length).toBeLessThanOrEqual(6);
+  expect(monday.bodies).toHaveLength(4);
+});
+
+it('collects for free what is ready when the time for the whole collection is over, and hands nothing in', async () => {
+  const monday = await weekly();
+  // Time for three searches of the first site.
+  expect(await monday.part({ stopAtMs: DUE + 2_500 })).toMatchObject({ unfinished: 2 });
+  expect(monday.bodies).toHaveLength(3);
+  monday.wait(23 * HOUR);
+  expect(await monday.part({ closing: true })).toMatchObject({ unfinished: 0, attempted: 2 });
+  expect(monday.bodies).toHaveLength(3);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 6, date: '2026-08-03', cost: 3 * PRICE },
+    { site: SITES[0], status: 'error', code: 'dataforseo_partial_collection_incomplete' }, { site: SITES[1], status: 'error', code: 'dataforseo_collection_incomplete', date: '2026-08-03' }]);
+});
+
+it('hands nothing in when the month has no room for the whole panel', async () => {
+  const monday = await weekly({ cap: 6 * PRICE + 0.0001 });
+  expect(await monday.part()).toMatchObject({ failed: 1, unfinished: 1, waiting: true });
+  expect(new Set(monday.handedIn.map(search => search.split(' ')[0]))).toEqual(new Set([SITES[0]]));
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ unfinished: 0, succeeded: 1 });
+  expect(await archives()).toMatchObject([{ site: SITES[1], status: 'error', code: 'budget_exhausted', cost: 0 }, { site: SITES[0], status: 'success', rows: 8 }]);
+  expect(await spent(monday.now)).toBeCloseTo(4 * PRICE);
+});
+
+it('keeps the paid searches when one is refused, and names it', async () => {
+  const monday = await weekly({ sites: [SITES[0]!] });
+  monday.fate('meadow.example 1 mobile', 'refused');
+  await monday.part();
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ unfinished: 0 });
+  expect(monday.bodies).toHaveLength(4);
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 6, cost: 3 * PRICE }, { status: 'error', code: 'dataforseo_partial_40501' }]);
+});
+
+it('waits out a lost connection without losing or repeating a search', async () => {
+  const monday = await weekly();
+  await monday.part();
+  monday.connect(false);
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+  monday.connect(true);
+  monday.wait(4 * HOUR);
+  expect(await monday.part()).toMatchObject({ succeeded: 2, unfinished: 0 });
+  expect(monday.bodies).toHaveLength(8);
+  expect(await archives()).toEqual(landed(8, 4 * PRICE));
+});
+
+it('gives way to a person between two calls, and goes on', async () => {
+  const monday = await weekly();
+  let waiting = true;
+  expect(await monday.part({ personWaiting: async () => waiting })).toMatchObject({ unfinished: 2 });
+  expect(monday.bodies).toHaveLength(1);
+  waiting = false;
+  await monday.part();
+  monday.wait(5 * MINUTE);
+  expect(await monday.part({ personWaiting: async () => waiting })).toMatchObject({ unfinished: 0 });
+  expect(monday.bodies).toHaveLength(8);
+});
+
+it('waits for its own searches in a standalone sweep, and closes a stopped one the next day', async () => {
+  const monday = await weekly({ standalone: true });
+  expect(await monday.sweep()).toMatchObject({ attempted: 2, succeeded: 2 });
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect(await archives()).toEqual(landed(8, 4 * PRICE));
+
+  monday.wait(7 * DAY);
+  const dueAt = new Date(monday.now).toISOString(), stop = new AbortController();
+  await expect(monday.sweep({ signal: stop.signal, queueWait: async () => { stop.abort(new Error('fixture process stopped')); } })).rejects.toThrow('fixture process stopped');
+  monday.wait(20 * HOUR);
+  expect(await monday.sweep({ collection: { dueAt, part: 2, stopAtMs: Infinity, closing: true } })).toMatchObject({ succeeded: 2, unfinished: 0 });
+  expect(monday.bodies).toHaveLength(16);
+  expect((await archives()).slice(2)).toEqual(landed(8, 4 * PRICE, '2026-08-10'));
+});
+
+it('ends a standalone sweep after three hours and names what is missing', async () => {
+  const monday = await weekly({ standalone: true, sites: [SITES[0]!] });
+  monday.fate('meadow.example 2 mobile', 'stuck');
+  await monday.sweep();
+  expect(monday.now - DUE).toBeLessThan(3.2 * HOUR);
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 6 }, { status: 'error', code: 'dataforseo_partial_queue_unfinished' }]);
+});
+
+it('never buys live what the queue holds, and lets a person repair what the queue gave up', async () => {
+  const monday = await weekly({ standalone: true, sites: [SITES[0]!] });
+  monday.fate('meadow.example 1 mobile', 'stuck');
+  const stop = new AbortController();
+  await expect(monday.sweep({ signal: stop.signal, queueWait: async () => { stop.abort(new Error('fixture process stopped')); } })).rejects.toThrow('fixture process stopped');
+  const press = { scope: { asset: SITES[0]!, families: ['serp-panel'] }, scheduledAssets: undefined };
+  expect(await monday.sweep(press)).toMatchObject({ failed: 1, costUsd: 0, outcomes: [{ errorCode: 'dataforseo_queue_unfinished' }] });
+  expect([monday.live, await archives()]).toEqual([[], []]);
+  // Once its time is over, what DataForSEO finished is used and only the rest is bought.
+  monday.wait(4 * HOUR);
+  expect(await monday.sweep(press)).toMatchObject({ succeeded: 1 });
+  expect(monday.live).toEqual(['meadow.example 1 mobile']);
+  expect(await archives()).toMatchObject([{ status: 'success', rows: 8, cost: expect.closeTo(4 * PRICE + serpPanelCallUsd('live')) }]);
+  expect(monday.bodies).toHaveLength(4);
+});
+
+it('goes on with the searches already in the queue after the switch is turned back to live', async () => {
+  const monday = await weekly();
+  await monday.part({ stopAtMs: DUE + 5_500 });
+  monday.wait(5 * MINUTE);
+  expect(await monday.part({ delivery: 'live' })).toMatchObject({ succeeded: 2, unfinished: 0 });
+  expect([monday.bodies.length, monday.live.length]).toEqual([6, 2]);
+  expect([...monday.handedIn, ...monday.live].toSorted()).toEqual(SEARCHES);
+});
+
+it('collects in parts what an outage kept from the collection, under the day it was due', async () => {
+  const monday = await weekly();
+  await monday.part({ stopAtMs: DUE + 2_500 });
+  monday.connect(false);
+  monday.wait(5 * MINUTE);
+  await monday.part();
+  monday.wait(23 * HOUR);
+  await monday.part({ closing: true });
+  monday.connect(true);
+  monday.wait(12 * HOUR);
+  const dueAt = monday.now;
+  // Three searches of the first site were paid for on Monday, and their results are still there.
+  expect(await monday.recover(dueAt, 1)).toMatchObject({ unfinished: 2, waiting: true });
+  monday.wait(5 * MINUTE);
+  expect(await monday.recover(dueAt, 2)).toMatchObject({ succeeded: 2, unfinished: 0 });
+  expect((await archives()).filter(row => row.status === 'success')).toMatchObject(landed(8, 0).map(({ site, rows, date }) => ({ site, rows, date })));
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+});
+
+it('uses a search that a person already bought live', async () => {
+  const monday = await weekly({ standalone: true });
+  await monday.sweep({ scope: { asset: SITES[0]!, families: ['serp-panel'] }, scheduledAssets: undefined });
+  expect(monday.live).toHaveLength(4);
+  await monday.sweep();
+  expect(new Set(monday.handedIn.map(search => search.split(' ')[0]))).toEqual(new Set([SITES[1]]));
+});

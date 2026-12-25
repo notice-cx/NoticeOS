@@ -1519,7 +1519,8 @@ async function collectReport(
             ask: (path, question) => askQueue(path, question, authorization, egress, budget),
             handIn: async (requestKey) => {
               if (refusal) throw refusal;
-              await allowPanel();
+              // Handed in before, it was in that allowance already.
+              if (!ticket) await allowPanel();
               const answer = await callProvider(spec, body, target.asset, requestKey, authorization, egress, budget, { identity, queue: true });
               const id = createdTaskId(answer.body);
               if (id === null) return isTransientResponse(200, answer.body) ? 'lost' : { refused: answer.body };
