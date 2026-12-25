@@ -88,6 +88,7 @@ function summary(stages) {
 
 /** The latest run's stage results, beside the backups folder and never inside a set. */
 export const BACKUP_REPORT_FILE = 'backup-report.json';
+const OFFSITE_COPY_NOTE = 'noticeos-offsite-copy-v1';
 
 /** Write a new file. `owner` is given it through its descriptor: a sync client
  * may already have linked it, so nothing is changed by path afterwards. */
@@ -282,6 +283,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   let ownsClaim = false;
   let claimIssue = false;
   const temporary = new Set();
+  const offsiteNotes = new Map();
 
   async function claimRun() {
     try { claim = await claimBackup(root, { fs: io, namespace: adapters.claimNamespace }); }
@@ -365,6 +367,55 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     const dir = await io.mkdtemp(path.join(base, '.backup-'));
     temporary.add(dir);
     return dir;
+  }
+
+  /**
+   * The offsite folder can hold another installation's sets, and this run's claim
+   * covers only its own backups folder. So an unfinished copy there has a name
+   * that nobody else has, and a note in the own folder holds that name before
+   * the copy exists. A name without a note here is never this installation's.
+   */
+  async function freshOffsiteCopy() {
+    const id = randomUUID();
+    const dir = path.join(offsiteBackupDir, `.backup-${id}`);
+    const note = path.join(root, `.offsite-copy-${id}.json`);
+    offsiteNotes.set(dir, note);
+    const handle = await io.open(note, 'wx', 0o600);
+    try {
+      if (containerMode) await handle.chown(worker.operatorUid, worker.operatorGid);
+      await handle.writeFile(JSON.stringify({ format: OFFSITE_COPY_NOTE, directory: path.resolve(offsiteBackupDir) }));
+      await handle.sync();
+    } finally { await handle.close(); }
+    // A network share can make the folder and still answer with an error.
+    temporary.add(dir);
+    await io.mkdir(dir, { mode: 0o700 });
+    return dir;
+  }
+
+  /** The offsite copies that a run of this installation noted and a crash cut off. Only this run holds the notes now. */
+  async function removeCutOffOffsiteCopies() {
+    for (const name of await io.readdir(root)) {
+      const id = /^\.offsite-copy-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.json$/u.exec(name)?.[1];
+      if (!id) continue;
+      const note = path.join(root, name);
+      try {
+        let noted;
+        try { noted = JSON.parse(await io.readFile(note, 'utf8')); }
+        catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+        if (noted?.format === OFFSITE_COPY_NOTE) {
+          // Another folder was in use then. Its copy waits until that folder is in use again.
+          if (noted.directory !== path.resolve(offsiteBackupDir)) continue;
+          // On a cloned server the original can still be writing this copy. Once
+          // it has another name, that run fails and never saves what is left as a set.
+          const removing = path.join(offsiteBackupDir, `.removing-${id}`);
+          try { await io.rename(path.join(offsiteBackupDir, `.backup-${id}`), removing); }
+          catch (error) { if (error.code !== 'ENOENT') throw error; }
+          await io.rm(removing, { recursive: true, force: true });
+        }
+        // A note that was cut off itself is older than its copy, so there is none.
+        await io.rm(note, { force: true });
+      } catch (error) { fail(stages.cleanup, note, error); }
+    }
   }
 
   /** Partial copies a crash left behind. Only this run uses the folder now, so nothing else is writing them. */
@@ -715,8 +766,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             await io.chmod(offsiteBackupDir, 0o700);
             await io.chown(offsiteBackupDir, worker.operatorUid, worker.operatorGid);
           }
+          await removeCutOffOffsiteCopies();
           await recoverPrevious(offsiteBackupDir);
-          const offsiteWorking = await freshDirectory(offsiteBackupDir);
+          const offsiteWorking = await freshOffsiteCopy();
           const omit = [RECOVERY_DIR, ...(reportFilesCustody ? [REPORT_FILES, BACKUP_RECORD] : [])];
           if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit });
           else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => !omit.includes(path.relative(destination, source)) });
@@ -748,8 +800,13 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       }
     });
     for (const dir of temporary) {
-      try { await io.rm(dir, { recursive: true, force: true }); }
+      try { await io.rm(dir, { recursive: true, force: true }); temporary.delete(dir); }
       catch (error) { fail(stages.cleanup, dir, error); }
+    }
+    // A copy that could not be removed keeps its note for the next run.
+    for (const [dir, note] of offsiteNotes) if (!temporary.has(dir)) {
+      try { await io.rm(note, { force: true }); }
+      catch (error) { fail(stages.cleanup, note, error); }
     }
   } finally {
     if (claim) {
