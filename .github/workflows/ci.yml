@@ -153,7 +153,7 @@ jobs:
           fi
       # The release workflow checks every image after the merge. Check a change to
       # how the image installs, starts, publishes, updates or backs up before it,
-      # and main nightly. Both checks use one image. Keep them last: the image
+      # and main nightly. The checks share one image. Keep them last: the image
       # builds from a checkout of main.
       - name: Choose the checks this change needs of the app image
         id: image
@@ -173,12 +173,14 @@ jobs:
           echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform linux/amd64
       # File access differs on Linux: a backup that works on a Mac can fail here.
-      - name: Back up the app image's installation and restore it
+      - name: Restart the app image's installation, back one up and restore it
         if: steps.image.outputs.backup
         run: |
-          docker tag "noticeos-local:$COMMIT" "noticeos-local:backup-proof-$COMMIT"
+          for proof in compose backup; do docker tag "noticeos-local:$COMMIT" "noticeos-local:$proof-proof-$COMMIT"; done
+          NOTICEOS_TEST_APP_IMAGE="noticeos-local:compose-proof-$COMMIT" node --import ./scripts/script-tests-setup.mjs --test scripts/container-compose.test.mjs
           NOTICEOS_TEST_APP_IMAGE="noticeos-local:backup-proof-$COMMIT" node --import ./scripts/script-tests-setup.mjs --test scripts/container-backup-compose.test.mjs
         env:
+          NOTICEOS_TEST_CONTAINER: '1'
           NOTICEOS_TEST_CONTAINER_BACKUP: '1'
       - name: Publish the app image, start it and update to it
         if: steps.image.outputs.release
