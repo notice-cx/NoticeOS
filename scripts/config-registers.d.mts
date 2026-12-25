@@ -81,9 +81,9 @@ export interface ConfigRegister {
     container: string;
     /** An array of rows, or an object whose keys are the rows. */
     shape: 'array' | 'object';
-    /** `object` shape only: what a key must look like. `lane-id` is the one
-     * register keyed by something other than an asset. */
-    keyRule?: 'asset-id' | 'lane-id';
+    /** `object` shape only: what a key must look like. `lane-id` and
+     * `proposal-id` key a register by something other than an asset. */
+    keyRule?: 'asset-id' | 'lane-id' | 'proposal-id';
     /** `array` shape: the field that identifies a row. Absent or `null` for an object shape. */
     keyField?: string | null;
     /** Further fields no two rows may share. The key field is unique by
@@ -140,7 +140,7 @@ export interface ConfigRegister {
     /** Where an operator edits it. */
     surface: string;
 }
-export type ConfigRegisterKey = 'journeys' | 'product-use-stages' | 'asset-integrations' | 'asset-lane' | 'asset-counters' | 'asset-pull' | 'domain-costs' | 'recurring-costs' | 'value-events' | 'value-events-assets' | 'ga4-event-params' | 'ga4-event-params-assets' | 'serp-panel-queries' | 'serp-panel-assets' | 'signal-panels' | 'task-hub-spokes' | 'data-source-catalog' | 'entities' | 'site-display';
+export type ConfigRegisterKey = 'journeys' | 'product-use-stages' | 'asset-integrations' | 'asset-lane' | 'asset-counters' | 'asset-pull' | 'domain-costs' | 'recurring-costs' | 'value-events' | 'value-events-assets' | 'ga4-event-params' | 'ga4-event-params-assets' | 'serp-panel-queries' | 'serp-panel-assets' | 'search-term-proposals' | 'signal-panels' | 'task-hub-spokes' | 'data-source-catalog' | 'entities' | 'site-display';
 /**
  * What a collector reads for an asset that maps nothing on a lane, as a code
  * the card draws as a chip:

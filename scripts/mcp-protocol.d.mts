@@ -10,6 +10,12 @@ export declare const MCP_ERRORS: Readonly<{
     headerMismatch: -32020;
     unsupportedVersion: -32022;
 }>;
+/** Names the agent a standalone installation's request acts as; without it,
+ * `agent`. A hosted endpoint takes no such claim: the token says who is asking. */
+export declare const ACTOR_HEADER = "x-noticeos-actor";
+/** Who a standalone request acts as, or null when it names someone no record
+ * can name. */
+export declare function actorOf(request: Request): string | null;
 export interface McpTool {
     readonly name: string;
     readonly description: string;

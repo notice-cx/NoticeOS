@@ -60,6 +60,21 @@ it('asks a signed-in person to allow the agent once, and sends the browser on', 
   expect(approve.headers.get(WORKSPACE_SESSION_HEADER)).toBe(SESSION);
 });
 
+it.each([
+  { asks: 'review access', scopes: ['analysis:review'], told: true },
+  { asks: 'task access alone', scopes: ['tasks:read', 'tasks:write'], told: false },
+])('says an agent may propose search terms when it asks for $asks: $told', async ({ scopes, told }) => {
+  window.history.replaceState(null, '', `/agent-access?${query}`);
+  const fetch: ApiTransport = async (input) => Response.json(String(input).endsWith(AGENT_ACCESS_PATHS.request)
+    ? { client: { name: 'Example agent', uri: null }, scopes } : session());
+  const landing = captureBrowserLanding(window), agent = parseAgentAccessLanding(window.location.href);
+  render(<BrowserEntry createEntry={() => createBrowserEntry({ origin: window.location.origin, page: window, fetch, landing, agent })} />);
+  await screen.findByRole('heading', { name: 'Connect Example agent' });
+  const access = screen.getAllByRole('listitem').map(item => item.textContent);
+  expect(access).toHaveLength(scopes.length);
+  expect(access.some(line => /propose search terms/u.test(line ?? ''))).toBe(told);
+});
+
 it('signs a person in first when the agent finds them signed out', async () => {
   window.history.replaceState(null, '', `/agent-access?${query}`);
   const fetch: ApiTransport = async () => Response.json(session(false));
