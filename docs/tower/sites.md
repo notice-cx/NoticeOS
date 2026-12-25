@@ -137,7 +137,7 @@ The switches are stored in `config/tower.json` at `sites`, by asset id, and are 
 
 ## Download the figures
 
-**Download CSV** on the **Figures** card saves the asset's daily traffic, search and revenue, and its monthly revenue and costs, as one file for a spreadsheet. It starts at the first day Notice keeps. In a hosted workspace only an owner sees the card; an operator, a viewer, an agent and the public demo cannot take the file. Each row is one figure for one day, with these columns:
+**Download CSV** on the **Figures** card saves the asset's daily traffic, search and revenue, and its monthly revenue and costs, as one file for a spreadsheet. It starts at the first day Notice keeps. In a hosted workspace only an owner sees the card; an operator, a viewer, an agent and the public demo cannot take the file. Each row is one figure for one day, or for one month when the money is kept by month. The columns are:
 
 | Column | What it holds |
 | --- | --- |
