@@ -94,7 +94,7 @@ async function registerDeployCheck(
     const scope = task && expectedScope(projects, task);
     if (!scope || (await findTaskCheck(tx, deploy.asset, task))) return null;
     const first = (await annotationsMentioning(tx, deploy.asset, task))
-      .find((change) => deployReferences(change, prefix).task === task) ?? deploy;
+      .find((change) => deployReferences(change, prefix).tasks.includes(task)) ?? deploy;
     return Date.parse(first.at) < nowMs - REACH_MS ? null : { task, scope, first };
   });
   if (expected === null) return null;

@@ -390,7 +390,7 @@ which the Tower's timeline, alert correlation and freshness read.
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
   commit or a release name (`release-42`, which lacks the asset's task prefix).
   The check's baseline, `ref` and note come from the task's first recorded deploy
-  on that asset. When that deploy is more than 28 days old, no check opens. The
+  on that asset, also when that one names several tasks. When that deploy is more than 28 days old, no check opens. The
   check goes through `writeWatchWindow`, once per task. The answer describes the
   annotation only; a check that is refused or cannot be stored is logged as
   `deploy_check_refused` or `deploy_check_failed`, and an identical re-post tries

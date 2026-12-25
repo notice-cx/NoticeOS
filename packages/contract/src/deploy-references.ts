@@ -11,6 +11,9 @@ export function isTaskId(value: unknown): value is string {
 export interface DeployReferences {
   /** Null when the deploy names no task, or its note names several. */
   task: string | null;
+  /** Every task the deploy names. One naming several opens no check, and is
+   * still when the change began for each of them. */
+  tasks: string[];
   /** The commit in `ref`, or null. A commit written in the note stays there. */
   commit: string | null;
 }
@@ -30,7 +33,7 @@ export function deployReferences(
   change: { kind: string; ref: string | null; note: string | null },
   prefix: string | null = null,
 ): DeployReferences {
-  if (change.kind !== 'deploy') return { task: null, commit: null };
+  if (change.kind !== 'deploy') return { task: null, tasks: [], commit: null };
   const ref = change.ref?.trim() ?? '';
   const commit = /^[0-9a-f]{7,40}$/i.test(ref) ? ref : null;
   const named = new Set<string>();
@@ -43,5 +46,6 @@ export function deployReferences(
   }
   const noted = named.size === 1 ? [...named][0]! : null;
   const refIsTask = isTaskId(ref) && (noted === null || ref.startsWith(`${prefix ?? noted.slice(0, noted.indexOf('-'))}-`));
-  return { task: refIsTask ? ref : noted, commit };
+  if (refIsTask) named.add(ref);
+  return { task: refIsTask ? ref : noted, tasks: [...named], commit };
 }

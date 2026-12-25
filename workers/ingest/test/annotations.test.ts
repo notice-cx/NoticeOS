@@ -469,6 +469,18 @@ describe('a deploy that names a task', () => {
     expect(stored[0]!.note).toContain(COMMIT);
   });
 
+  it('measures from a first deploy that names other tasks too', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const first = await record({ ref: COMMIT, note: 'Titles and hours\nRefs: md-w1n.2, md-7' });
+    expect(await checks()).toEqual([]);
+    await record({ at: daysAgo(3) });
+    const stored = await checks();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      ref: String(first.annotation.id), readback_bead: 'md-w1n.2', baseline_end: dayBefore(DEPLOYED_AT),
+    });
+  });
+
   it('opens nothing when the first deploy is more than 28 days old, sent again or followed by a new one', async () => {
     await snapshot({ 'meadow.example': [pageTask] });
     const old = { at: daysAgo(30) };

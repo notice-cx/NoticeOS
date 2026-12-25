@@ -2538,6 +2538,19 @@ describe("buildAssetDetailPayload", () => {
         ]);
       });
 
+      it("counts a deploy that names several tasks as the first of each, and lists only a task shipped on its own", async () => {
+        const both = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", SHA, "Titles\nRefs: md-1w2, md-4kq, md-7rt");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-25T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-4kq", "Menus again");
+        expect(await unchecked()).toEqual([{ taskId: "md-4kq", changeId: both }, { taskId: "md-1w2", changeId: both }]);
+      });
+
+      it("leaves out a task whose first deploy is more than 90 days old, however new its last one is", async () => {
+        await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-1w2", "Titles");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        expect(await unchecked()).toBeUndefined();
+      });
+
       it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([
         ["on the deploy", (deploy) => ({ ref_kind: "annotation", ref: String(deploy) })],
         ["on the task", () => ({ ref: "md-1w2" })],

@@ -9,7 +9,8 @@ const REACH_MS = WATCH_VERDICT_DAYS[WATCH_VERDICT_DAYS.length - 1]! * 86_400_000
 /**
  * The recent deploys that name one of this asset's tasks while the task has no
  * outcome check, newest first. A task shipped in several deploys is listed
- * once, at the first of them: a baseline has to end before the change began.
+ * once, at the first of them, which may name other tasks too: a baseline has to
+ * end before the change began. That deploy's age is the task's.
  *
  * Every check counts, the closed ones the page no longer lists included, so
  * this asks the store rather than the page's own list. `prefix` is the task
@@ -24,12 +25,16 @@ export async function readUncheckedDeploys(
   nowMs: number,
 ): Promise<UncheckedDeploy[]> {
   if (prefix === null) return [];
-  const firstDeploy = new Map<string, number>();
+  const shipped = new Set<string>();
+  const firstDeploy = new Map<string, AnnotationItem>();
   for (const item of items) {
-    const { task } = deployReferences(item, prefix);
-    if (!task?.startsWith(`${prefix}-`) || !(Date.parse(item.at) >= nowMs - REACH_MS)) continue;
+    const { task, tasks } = deployReferences(item, prefix);
+    if (task?.startsWith(`${prefix}-`)) shipped.add(task);
     // Newest first, so the last one kept is the first deploy.
-    firstDeploy.set(task, item.id);
+    for (const named of tasks) firstDeploy.set(named, item);
+  }
+  for (const [task, first] of firstDeploy) {
+    if (!shipped.has(task) || !(Date.parse(first.at) >= nowMs - REACH_MS)) firstDeploy.delete(task);
   }
   if (firstDeploy.size === 0) return [];
 
@@ -46,5 +51,5 @@ export async function readUncheckedDeploys(
     ...checks.flatMap((check) => [check.ref, check.task]),
     ...items.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, deployReferences(item, prefix).task]),
   ]);
-  return [...firstDeploy].filter(([task]) => !checked.has(task)).map(([taskId, changeId]) => ({ taskId, changeId }));
+  return [...firstDeploy].filter(([task]) => !checked.has(task)).map(([taskId, first]) => ({ taskId, changeId: first.id }));
 }
