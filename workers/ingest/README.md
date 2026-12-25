@@ -1319,7 +1319,9 @@ would mean a permanent "no sitemap" warn on the OS row.
 sitemap, plus up to ten child sitemaps), up to ten sampled pages, and up to 20
 more pages that an open alert names, four pages at a time. On a night when a
 missing or hidden page is in none of the first ten child sitemaps, up to 30 more
-are read (`SITEMAP_SEARCH_FILE_CAP`). `robots.txt` is fetched **once** and shared
+are read (`SITEMAP_SEARCH_FILE_CAP`), until 45 seconds after the site's checks
+began (`SITEMAP_SEARCH_ENDS_MS`). The files left count as unread: an open alert
+that rests on them stays open. `robots.txt` is fetched **once** and shared
 by the robots check and the sitemap's URL resolution; the sitemap's URL list is
 handed to the page sample rather than re-fetched. No check can disagree with
 another about what the asset served.

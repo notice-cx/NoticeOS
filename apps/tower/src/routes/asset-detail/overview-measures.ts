@@ -433,7 +433,9 @@ function productMeasure(data: AssetDetailFor<"overview">, days: RangeDays, nowMs
     name: sentence(unit),
     window: "latest report",
     value,
-    absent: "not in the latest report",
+    // The report has this metric, or it would not be in the list. Its count was
+    // set aside because it does not cover the day.
+    absent: "no full-day count in the latest report",
     format: count,
     axis: formatCompact,
     estimated: false,
