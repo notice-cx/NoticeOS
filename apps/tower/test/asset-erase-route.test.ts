@@ -5,7 +5,8 @@ import { handleAssetEraseRequest } from "../worker/asset-erase-route";
 
 // POST /api/assets/:id/erase: the route checks the request and names the
 // asset back; the store function decides what is erased
-// (scripts/postgres-erase.test.mjs proves that on a throwaway database). What
+// (scripts/postgres-erase.test.mjs proves that on a throwaway database, and
+// asset-erase-spend.test.ts what stays counted toward the data cap). What
 // is asserted here is the boundary: which requests reach the store, how each
 // outcome is answered, and that an erase is recorded with who did it.
 
@@ -26,6 +27,7 @@ function fakeStore(result: unknown) {
     async query(sql: string, params: unknown[] = []) {
       queries.push({ sql, params });
       if (result instanceof Error) throw result;
+      if (sql.includes("AS spent")) return [{ spent: "0", held: "0", unknown: "0" }];
       return [{ result }];
     },
     async execute(sql: string, params: unknown[] = []) {
@@ -57,9 +59,10 @@ describe("POST /api/assets/:id/erase", () => {
     const response = await handleAssetEraseRequest(post({ confirm: ASSET }), URL_, store, ASSET, ACTOR);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, asset: ASSET, deleted: 4 });
-    expect(queries).toEqual([{ sql: "SELECT noticeos.erase_removed_asset($1) AS result", params: [ASSET] }]);
-    expect(executes).toHaveLength(1);
-    const params = executes[0]!.params;
+    expect(queries.at(-1)).toEqual({ sql: "SELECT noticeos.erase_removed_asset($1) AS result", params: [ASSET] });
+    // The spend it keeps, then who erased it.
+    expect(executes).toHaveLength(2);
+    const params = executes[1]!.params;
     expect(params.slice(1, 6)).toEqual(["person", ACTOR.principalId, ACTOR.sessionId, "asset.erase", ASSET]);
     expect(JSON.parse(String(params[6]))).toEqual({ deletedCount: 4 });
   });

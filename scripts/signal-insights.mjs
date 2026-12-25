@@ -4103,12 +4103,12 @@ function llmGroundingTrafficInsight(families) {
               ? evidence(
                   'Corroborating AI mentions',
                   formatReported(null),
-                  `${source('dataforseo', 'llm-mentions-google')} returned no Google AI mention figure for the same period`,
+                  `${source('dataforseo', 'llm-mentions-google')} returned no Google AI mention figure when it was read on ${text(google.report_date)}`,
                 )
               : evidence(
                   'Corroborating AI mentions',
                   formatInt(number(google.mentions)),
-                  `${source('dataforseo', 'llm-mentions-google')} reports the asset mentioned on Google AI surfaces in the same period`,
+                  `${source('dataforseo', 'llm-mentions-google')} reports the asset mentioned on Google AI surfaces, read on ${text(google.report_date)}`,
                 ),
           ]
         : []),
@@ -4486,6 +4486,9 @@ function searchIntelligenceSnapshot(families) {
               .sort((a, b) => b.referringDomains - a.referringDomains)
               .slice(0, 10),
           },
+    // Read every four weeks like the AI totals below, so each names its own day.
+    ideasReadOn: text(ideaRows[0]?.report_date) || null,
+    competitorsReadOn: text(competitorRows[0]?.report_date) || null,
     keywordIdeas: ideaRows
       .filter((row) => ideaIsRelevant(text(row.keyword), rankedVocabulary))
       .map((row) => ({
@@ -4552,6 +4555,10 @@ function searchIntelligenceSnapshot(families) {
     // Null when the platform row is blank or its family was never collected —
     // absent is never zero. The Tower renders null as "not reported".
     ai: {
+      // Each platform's own read date: these reads are four weeks apart, so
+      // `observedAt` is usually newer.
+      googleReadOn: text(google?.report_date) || null,
+      chatgptReadOn: text(chatgpt?.report_date) || null,
       googleMentions: reportedCount(google, 'mentions'),
       googleSearchVolume: reportedCount(google, 'ai_search_volume'),
       chatgptMentions: reportedCount(chatgpt, 'mentions'),
@@ -5817,7 +5824,7 @@ export function buildExecutiveSnapshot({
       'Product-use stage signals use one rolling 28-day GA4 aggregate so returning users are not added more than once per event; independent event totals are not a cohort conversion.',
       'Google and Bing query movers compare seven reported dates with the preceding seven and include only queries present in both; DataForSEO adds a current query baseline even before a second local snapshot exists.',
       'Bing snapshot reports are revision history: rules read only the latest snapshot and never add repeated weekly rows together.',
-      'DataForSEO rankings, backlinks, and LLM mentions are stored weekly snapshots; current facts use the latest snapshot and movement rules compare locally retained history without repulling it.',
+      'DataForSEO rankings and backlinks are stored weekly snapshots, and LLM mentions a snapshot every four weeks; current facts use the latest snapshot and movement rules compare locally retained history without repulling it.',
       'DataForSEO demand, difficulty, traffic, and AI-volume values are provider estimates used for prioritization—not causal ROI or user counts. Exact report cost is retained.',
       `Tracked-panel AI Overview evidence is one live result page in ${marketPhrase(market)} per hand-picked head term PER DEVICE—phone and desktop are two different pages and are never folded into one verdict. It enriches queries the ranking inventory already carries and gates the striking-distance recommendation, withholding a term whose overview was read on either device and does not cite this asset there. An untracked query or a failed overview load stays unknown—never recorded as no overview—and an unknown term is offered exactly as it was before the panel existed.`,
       'Quoted-literal queries are classified as machine grounding and excluded from the CTR and position rules, never silently: each affected card states the excluded impressions and their share, and the excluded traffic gets its own card. The classifier covers the quoted signature only, so it is a floor for that behavior rather than its measure.',
@@ -5825,7 +5832,7 @@ export function buildExecutiveSnapshot({
       'Cards recommending page consolidation set aside queries whose pages report near-identical impressions at near-identical positions, or no clicks at all: that is one SERP block crediting several of the asset’s URLs, not pages competing.',
       'Value events are an operator declaration in config/value-events.json compared against GA4’s own key-event counts. The OS reports the disagreement and never edits either side; the measurement channel is operator-only by invariant.',
       'Page-grain and country-grain rules read GSC top-row exports: a page or country below the export cut-off is unknown, never zero, so week-over-week page movement compares only pages reported in both weeks.',
-      'Page decisions compare the same two seven-date windows the query movers do, at page grain. A page row carries no query, so the grounding-query exclusion cannot be applied to its clicks and impressions — it is applied only to the leading query joined onto each page, and the lane says so rather than letting one row imply the other was corrected.',
+      'The page comparison uses the same two seven-date windows as the query movers. A page row carries no query, so the grounding-query exclusion cannot be applied to its clicks and impressions — it is applied only to the leading query joined onto each page, and the lane says so rather than letting one row imply the other was corrected.',
       'Reclamation matches compare an operator-supplied export of open outreach targets against GA4 referral hosts. Without that export the rule is silent, and it never marks a link won: that stays a human confirmation on the page.',
       'Measurement-integrity findings bound the rest of the page rather than adding to it, and the OS only reports them — the measurement channel is operator-only by invariant.',
       `Direct visits are compared with other channels’ visits to the same landing pages in the same window of up to ${DIRECT_WINDOW_DAYS} settled days, each page weighted by the smaller of its two session counts. A gap of ${formatPercent(DIRECT_ENGAGEMENT_GAP, 0)} or more in engaged sessions, over at least ${formatInt(DIRECT_MIN_MATCHED_SESSIONS)} matched sessions, raises a finding that states the gap and not its cause; directTraffic holds the answer and what could not be compared either way. No session is filtered.`,

@@ -62,7 +62,6 @@ const emptyTrend = () => ({
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
     journeys: null,
-    sessionExploration: [],
     firstPartyFunnels: [],
     generatedAt: "2026-07-06T11:00:00.000Z",
     osTimeZone: "America/Los_Angeles",
@@ -83,7 +82,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     },
     scheduledLanes: null,
     countersConfig: null,
-    panelConfig: { trackedQueries: null, roster: null },
+    panelConfig: { trackedQueries: null, roster: null, proposals: [], today: "2026-08-06" },
     wiring: {
       mode: "push",
       modeOwner: "config/pull.json",
@@ -248,7 +247,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     hygiene: null,
     pageFaults: null,
     fetchFailures: [],
-    codebase: { history: [], latest: null },
+    codeLines: [],
     integrations: {
       sources: [],
       lanes: [],
@@ -265,8 +264,6 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       flagFiredAt: null,
       annotationAt: "2026-07-02T09:00:00.000Z",
     },
-    panelReview: null,
-    latestPanelDate: null,
     ...over,
   };
 }
@@ -392,8 +389,8 @@ function noTraffic(): AssetDetailPayload {
 const WEEKLY_RANKINGS = {
   observedAt: "2026-07-01", costUsd: 0.1,
   rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
-  backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
-  referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+  backlinks: null, ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
+  referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
 };
 
 /** Thirty days of ad revenue estimates ending on the fixture's last day,

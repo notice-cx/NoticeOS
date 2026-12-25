@@ -86,7 +86,7 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
       if (!date || !trend || !validDay(trend.currentEnd) || !validDay(trend.previousEnd)) continue;
       const movers = trend.movers.slice().sort((a, b) => Math.abs(b.impressionDelta) - Math.abs(a.impressionDelta) || a.query.localeCompare(b.query));
       for (const [index, item] of movers.slice(0, 2).entries()) {
-        cite(`${provider}-query-${index}`, PROVIDERS[provider], item.query, date, "search#query-visibility", [
+        cite(`${provider}-query-${index}`, PROVIDERS[provider], item.query, date, "search#search-moves", [
           reading("Impressions", item.currentImpressions), reading("Previous impressions", item.previousImpressions),
           reading("Average position", item.currentPosition), reading("Previous average position", item.previousPosition),
         ], `${trend.currentStart}–${trend.currentEnd} versus ${trend.previousStart}–${trend.previousEnd}. ${trend.caveat}`);
@@ -99,7 +99,7 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
       Math.abs(b.clickDelta) - Math.abs(a.clickDelta) || a.page.localeCompare(b.page)).slice(0, 3) : [];
     for (const [index, page] of selected.entries()) {
       if (!date || !pages) continue;
-      cite(`page-${index}`, "Google Search Console pages", page.path, date, "search#page-decisions", [
+      cite(`page-${index}`, "Google Search Console pages", page.path, date, "growth#search-performance", [
         reading("Clicks", page.currentClicks), reading("Previous clicks", page.previousClicks),
         reading("Impressions", page.currentImpressions), reading("Previous impressions", page.previousImpressions),
       ], `${pages.currentStart}–${pages.currentEnd} versus ${pages.previousStart}–${pages.previousEnd}. ${pages.caveat}`);
@@ -124,9 +124,11 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
     } else cover("Tracked Google results", "unavailable", "No dated search panel was available.");
     if (seo) {
       const intel = parseSearchIntelligence(data.intelligence);
-      for (const [source, value] of [["Google", intel?.ai.googleMentions], ["ChatGPT", intel?.ai.chatgptMentions]] as const) {
+      for (const [source, value, readOn] of [
+        ["Google", intel?.ai.googleMentions, intel?.ai.googleReadOn], ["ChatGPT", intel?.ai.chatgptMentions, intel?.ai.chatgptReadOn],
+      ] as const) {
         const label = source + " AI mentions";
-        const observed = intel?.observedAt;
+        const observed = readOn ?? intel?.observedAt;
         if (value == null || !observed || !Number.isFinite(Date.parse(observed)) || Date.parse(observed) > now.getTime()) {
           cover(label, "unavailable", "No dated mention count was reported for this platform."); continue;
         }

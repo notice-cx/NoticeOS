@@ -5,7 +5,7 @@ import { journeyArchivePlans, runGa4Journeys } from '../src/ga4-journeys.js';
 import { env } from 'cloudflare:test';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { asOwner, emptyTables, forgetConfigDocuments, pgExecute, refuseHealthStates, reset, setConnection, storeArchiveRun, storeArchiveRuns, storedCount, storedHealthEvents, storeSignalRun, WORKERD_TRANSPORT_ERROR } from './helpers.js';
-import { POSTHOG_FAMILIES } from '@noticeos/contract';
+import { DATAFORSEO_DEPTH_BOUNDED_REPORTS, POSTHOG_FAMILIES } from '@noticeos/contract';
 import { EGRESS_BEACONS } from '../src/egress.js';
 import { runPosthogDumps } from '../src/posthog-dumps.js';
 import { BING_AI_CREDENTIAL_REF } from '../src/bing-ai-exports.js';
@@ -192,7 +192,7 @@ async function storedPanelRun(id: string, at: string, health: { ok: boolean; cod
   const monitoring = beginCollection(env.STORE, await healthConnection(dfsEnv(), 'dataforseo'));
   const reportDate = at.slice(0, 10);
   await storeArchiveRun({ id, asset: target.asset, integration: 'dataforseo', report, report_date: reportDate, finished_at: at,
-    credential_ref: target.credentialRef, property_ref: target.propertyRef, provider_truncated: true });
+    credential_ref: target.credentialRef, property_ref: target.propertyRef, provider_truncated: DATAFORSEO_DEPTH_BOUNDED_REPORTS.includes(report) });
   await recordCollectedHealth({ target, monitoring, attempt: { id, startedAt: at, finishedAt: at, source: 'signal_dump_runs', ...health, report, reportDate } });
   return target;
 }
@@ -255,11 +255,11 @@ it('treats a stored PostHog top-results cap as complete while preserving a later
   expect(await reports()).toContainEqual(expect.objectContaining({ report: 'exceptions', state: 'failing', failure: 'incomplete-report' }));
 });
 
-it('reads a weekly DataForSEO family overdue a day after it fell due, not before', async () => {
+it.each([['serp-panel', 7], ['llm-mentions-google', 28], ['llm-mentions-chatgpt', 28]])('reads %s, due every %i days, overdue a day after it fell due, not before', async (report, days) => {
   const hour = 3_600_000;
-  await storedPanelRun('panel-week-old', new Date(NOW).toISOString(), { ok: true });
-  expect((await panelItem(NOW + 7 * 24 * hour + 23 * hour))?.state).toBe('healthy');
-  expect((await panelItem(NOW + 8 * 24 * hour + hour))?.state).toBe('stale');
+  await storedPanelRun('last-read', new Date(NOW).toISOString(), { ok: true }, report);
+  expect((await panelItem(NOW + days * 24 * hour + 23 * hour, report))?.state).toBe('healthy');
+  expect((await panelItem(NOW + (days + 1) * 24 * hour + hour, report))?.state).toBe('stale');
 });
 
 it('a new environment credential cannot borrow prior collection success', async () => {
@@ -292,13 +292,13 @@ it('overlapping old daily and new archive requests keep their actual connection'
 });
 it('changes Google revision when a referenced service-account key changes', async () => {
   const fields = { GOOGLE_SIGNAL_ACCOUNTS: JSON.stringify({ test: { service_account_binding: 'TEST_GOOGLE_KEY', properties: {} } }) };
-  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields, legacySlots: {} };
+  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields };
   const first = await healthConnection({ ...env, TEST_GOOGLE_KEY: 'first-fixture' } as IngestEnv, 'google', resolved);
   const second = await healthConnection({ ...env, TEST_GOOGLE_KEY: 'second-fixture' } as IngestEnv, 'google', resolved);
   expect(first.revision).not.toBe(second.revision);
 });
 it('includes the actual Google OAuth app snapshot in the connection identity', async () => {
-  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields: { GOOGLE_OAUTH_REFRESH_TOKEN: 'grant-fixture' }, legacySlots: {} };
+  const resolved = { workspaceId: await env.STORE.workspaceId(), connectionId: null, provider: 'google', source: 'env' as const, fields: { GOOGLE_OAUTH_REFRESH_TOKEN: 'grant-fixture' } };
   const first = await healthConnection(env, 'google', resolved, ['client-fixture', 'first-fixture']);
   const second = await healthConnection(env, 'google', resolved, ['client-fixture', 'second-fixture']);
   expect(first.revision).not.toBe(second.revision);

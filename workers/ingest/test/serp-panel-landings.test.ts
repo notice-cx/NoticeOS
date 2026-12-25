@@ -10,7 +10,8 @@ import { handleSerpPanelLandings } from '../src/routes/serp-panel-landings.js';
 // never the checkout's own config/.
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { OPERATOR_TOKEN } from './fixtures.js';
-import { archiveAsset, call, reset, storeArchiveRun } from './helpers.js';
+import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
+import { archiveAsset, call, emptyTables, reset, storeArchiveRun } from './helpers.js';
 
 beforeEach(reset);
 
@@ -26,7 +27,7 @@ const PANEL_ASSETS = new Set(Object.keys(serpPanelConfig.assets));
  * that were due on its own day (`DATAFORSEO_REPORT_AVAILABLE_FROM`), and this
  * pin puts all of them before `backlinks-referring-domains` and
  * `backlinks-anchors` joined the weekly set. That is why the counts asserted
- * here are six families for a panel property and five without; move the pin
+ * here are four families for a panel property and three without; move the pin
  * across that date and those numbers move with it. */
 const NOW = Date.parse('2026-08-06T09:00:00.000Z');
 
@@ -158,7 +159,7 @@ describe('GET /api/serp-panel-landings — what landed', () => {
         status: 'success',
         panel: true,
         queries: 6,
-        families: 6,
+        families: 4,
         // The families due that day, by name: what the filer checks the
         // published panel for.
         reports: dataForSeoReportsFor('northwind.example', PANEL_ASSETS, THIS_WEEK),
@@ -243,7 +244,7 @@ describe('GET /api/serp-panel-landings — what landed', () => {
 });
 
 /** The anchor is the weekly collection, not the panel family inside it: a
- * property with no entry in config/serp-panel.json still buys five report
+ * property with no entry in config/serp-panel.json still buys three report
  * families every Monday, and somebody must be asked to read what they bought. */
 describe('GET /api/serp-panel-landings — the collection, panel or no panel', () => {
   it('lands a collection for a property that has no panel at all', async () => {
@@ -257,14 +258,14 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
         status: 'success',
         panel: false,
         queries: null,
-        families: 5,
+        families: 3,
         reports: dataForSeoReportsFor('pebble.example', PANEL_ASSETS, THIS_WEEK),
       },
     ]);
   });
 
   // The identity guarantee for every review already filed: a panel property's
-  // panel and its five broad families share one `report_date`, so the day this
+  // panel and its three broad families share one `report_date`, so the day this
   // reports is the day the panel-only query reported.
   it('reports one landing for a panel property, on the panel’s own day', async () => {
     await seedCollection('northwind.example', THIS_WEEK, { panelQueries: 6 });
@@ -274,7 +275,7 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
       panelDate: THIS_WEEK,
       panel: true,
       queries: 6,
-      families: 6,
+      families: 4,
     });
   });
 
@@ -310,12 +311,28 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
     ]);
   });
 
-  it('does not expose a four-of-six interrupted panel sweep', async () => {
+  it('does not expose an interrupted panel sweep', async () => {
     await seedCollection('northwind.example', THIS_WEEK, {
-      omit: ['llm-mentions-chatgpt', 'serp-panel'],
+      omit: ['backlinks-new-lost', 'serp-panel'],
     });
     const body = await get();
     expect(body.landings).toEqual([]);
+  });
+
+  it('stops owing the panel once every tracked term has ended, and still names one that landed on its last day', async () => {
+    onTestFinished(async () => { await emptyTables(['config_documents', 'config_changes']); forgetConfigCache(); });
+    const ending = async (until: string) => {
+      const saved = await seedConfigDocuments(env, { actor: 'config:seed', force: ['config/serp-panel.json'], reason: 'The panel this case is about.',
+        documents: { 'config/serp-panel.json': { assets: { 'northwind.example': { queries: [{ query: 'tornado kit', until }] } } } } }, NOW);
+      expect(saved.ok).toBe(true);
+    };
+    await ending(LAST_WEEK);
+    await seedCollection('northwind.example', THIS_WEEK, { omit: ['serp-panel'] });
+    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: false, queries: null, families: 3 }]);
+
+    await ending(THIS_WEEK);
+    await seedCollection('northwind.example', THIS_WEEK, { panelQueries: 2 });
+    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: true, queries: 2, families: 4, reports: expect.arrayContaining(['serp-panel']) }]);
   });
 
   it('keeps the prior complete identity when the newest day has a failed family', async () => {
@@ -347,7 +364,7 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
       queries: 6,
     });
     expect((await get()).landings).toMatchObject([
-      { asset: 'northwind.example', panelDate: THIS_WEEK, panel: true, families: 6 },
+      { asset: 'northwind.example', panelDate: THIS_WEEK, panel: true, families: 4 },
     ]);
   });
 
@@ -361,7 +378,7 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
     await seedRun({ asset: 'northwind.example', report: 'serp-panel', reportDate: repairDay, queries: 6 });
     const body = await get();
     expect(body.landings.map((l) => [l.panelDate, l.families])).toEqual([
-      [LAST_WEEK, 6],
+      [LAST_WEEK, 4],
     ]);
   });
 });

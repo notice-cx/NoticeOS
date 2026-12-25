@@ -139,7 +139,7 @@ the fonts load. Include new screens and tabs in its route list.
   `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
   `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`,
   `SourceFreshness`), and
-  `components/` (`SegmentBar`, `SessionExploration`, `JourneyMonitor`). Search
+  `components/` (`SegmentBar`, `JourneyMonitor`). Search
   `apps/tower/src/components/` before adding a component; replace an inferior
   component rather than keeping both.
 - **One place per fact.** Each operational or business fact is drawn in full in
@@ -210,7 +210,7 @@ redirect intact.
   Settings arranges workspace configuration in a single column.
 - **Product page** (`AssetTabs`) always shows **Overview**, **Growth**, **Money**,
   **Tasks** and **Results**. **All sections** also lists **Journeys**, **Search**,
-  **Codebase**, **Health**, **Alerts**, **Data sources** and **Settings**.
+  **Health**, **Alerts**, **Data sources** and **Settings**.
   `HASH_TAB` routes `#timeline` to **Results** at `/activity`.
 
 ## The Wall

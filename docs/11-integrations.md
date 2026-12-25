@@ -464,7 +464,9 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   [`packages/contract`](../packages/contract/src/metered-spend.ts): each
   collected report's `provider_cost_usd` plus the
   [`research_log`](../db/postgres/migrations/0001_baseline.sql) rows bought one
-  question at a time, disjoint by `actor`.
+  question at a time, disjoint by `actor`. **Erase history** deletes the rows
+  an asset's share is summed from and records that share of the current month
+  in `research_log` as one amount that names no asset.
 
 ## Connecting Google
 
@@ -1151,8 +1153,10 @@ terms to track:
   of the run being discarded, and a panel whose every term failed is an error, not an
   empty success. Every panel run is flagged truncated, because each result page
   continues past depth 20; the flag stays on the run as a fact and the
-  collection counts as complete. A panel with unanswered terms is recorded as an
-  incomplete report.
+  collection counts as complete. A search that runs out of time at DataForSEO is
+  asked again up to twice. A panel that still has unanswered terms is recorded as
+  an incomplete report, and `get_panel` names those searches
+  ([doc 20](20-signal-panels.md)).
 
 Responses use the same immutable gzip-JSON R2 envelope and append-only Postgres
 manifest as the daily provider archive. Every provider response retains its
@@ -1174,7 +1178,12 @@ the newest `success`/`unchanged` manifest for each asset and family, skips it
 until that cadence is due, logs the skipped family with its next due date, and
 writes no placeholder attempt. Thus a later successful sweep satisfies a missed
 Monday job even when the runner's job record shows that original invocation
-failed. A failed family remains due. The explicitly scoped operator command is
+failed. A collection that runs late, after an outage or a restart, files its
+reports under the day it was due, so the next Monday is collected as scheduled.
+Once a week has passed since that day, it counts as the new week's collection
+and the next Monday does not buy it again. A collection that a person starts is
+filed under the day they started it, and a Monday less than seven days later
+skips what it collected. A failed family remains due. The explicitly scoped operator command is
 the deliberate exception: it may force only the named asset/families for a
 new baseline or repair, while the collection lock still prevents concurrent
 rebuying.
@@ -1184,14 +1193,18 @@ result page can take a minute or more. A run therefore starts no search in its
 last five and a half minutes, keeps each paid answer, and leaves the rest to the
 next part, which starts after the other jobs that are due. Parts follow each
 other until every asset is done, also after a restart: a search that was paid for
-is read from its saved answer, and one whose price DataForSEO never confirmed is
-not sent again. A panel with such a search is archived with the answers it has and
-recorded as an incomplete report. A part ends early when the server has no
+is read from its saved answer, and a request whose price DataForSEO never
+confirmed is not sent again that week, also not by the **Missed search reports**
+job after an outage. A panel with such a search is archived with the answers it has and
+recorded as an incomplete report; a report that is a single request is missing
+until the next Monday. A part ends early when the server has no
 connection, or after three requests without a usable answer; the next part then
 waits 1, 2, 4, 8 and at most 15 minutes. After every three failed parts the next
 one starts at the next report, so a site whose searches keep failing is tried
-again after the other sites. While the job is paused nothing is bought, and the
-collection goes on once the job is on again. A second collection starts only when
+again after the other sites. A part also ends after its current search when
+something a person asked for is waiting, such as past days or a briefing; the
+collection goes on when that has run. While the job is paused nothing is bought,
+and the collection goes on once the job is on again. A second collection starts only when
 the one before it has ended.
 
 Every part files its reports under the day the collection was due, and
@@ -1206,11 +1219,11 @@ On a standalone installation the collection is one run. If the app stops or
 crashes during it, the next start runs it again. On the same day (UTC) that run
 collects the reports that are still missing and reads the result pages already
 paid for from their saved answers; only the request the stop cut off is sent
-again. On a later day it buys nothing, and records each missing report as failed
-under the day the collection began, with the interruption as its reason. A report
-whose paid answer the collector could not use is not bought again that day. A
-collection that bought nothing before the stop is collected on the later day,
-also when a person collected one site by hand in between.
+again. On a later day it buys nothing, and records each missing report as failed,
+with the interruption as its reason. A report whose paid answer the collector
+could not use is not bought again that day. A collection that bought nothing
+before the stop is collected on the later day, also when a person collected one
+site by hand in between.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under

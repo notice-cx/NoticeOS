@@ -64,7 +64,6 @@ const LEGACY_USE_EFFECT_ROUTES = [
 // Legacy component stylesheets slated for cleanup in ro-xa78.21 and ro-xa78.
 const LEGACY_CSS_FILES = [
   "apps/tower/src/components/JourneyMonitor.tsx",
-  "apps/tower/src/components/SessionExploration.tsx",
   "apps/tower/src/components/wall/AttentionTicker.tsx",
   "apps/tower/src/components/wall/MetricWidgets.tsx",
   "apps/tower/src/components/wall/SiteRows.tsx",
@@ -88,10 +87,8 @@ const LEGACY_OVER_350_FILES = [
   "apps/tower/src/components/JourneyMonitor.tsx",
   "apps/tower/src/components/KnobEditor.tsx",
   "apps/tower/src/components/MarkdownText.tsx",
-  "apps/tower/src/components/PageDecisions.tsx",
   "apps/tower/src/components/ProductJourney.tsx",
   "apps/tower/src/components/ProviderCard.tsx",
-  "apps/tower/src/components/QueryVisibilityRankings.tsx",
   "apps/tower/src/components/RuleTune.tsx",
   "apps/tower/src/components/SerpPanelBoard.tsx",
   "apps/tower/src/components/SiteArrange.tsx",
@@ -110,14 +107,12 @@ const LEGACY_OVER_350_FILES = [
   "apps/tower/src/routes/IntegrationsRoute.tsx",
   "apps/tower/src/routes/SettingsRoute.tsx",
   "apps/tower/src/routes/asset-detail/ActivityTab.tsx",
-  "apps/tower/src/routes/asset-detail/CodebaseTab.tsx",
   "apps/tower/src/routes/asset-detail/OverviewTab.tsx",
   "apps/tower/src/routes/asset-detail/SearchTab.tsx",
   "apps/tower/src/routes/asset-detail/SettingsTab.tsx",
   "apps/tower/src/routes/asset-detail/SiteLead.tsx",
   "apps/tower/src/routes/asset-detail/SourcesTab.tsx",
   "apps/tower/src/routes/asset-detail/WatchComposer.tsx",
-  "apps/tower/src/routes/asset-detail/codebase-measures.ts",
   "apps/tower/src/routes/asset-detail/overview-measures.ts",
 ];
 

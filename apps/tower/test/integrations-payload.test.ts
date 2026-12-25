@@ -1787,16 +1787,14 @@ describe("a full register renders completely", () => {
     );
   });
 
-  // The collector writes six families for an asset config/serp-panel.json
-  // covers and five for every other. The five domain families land in seconds
+  // On this date a week holds four families for an asset config/serp-panel.json
+  // covers and three for every other. The three domain families land in seconds
   // and the ~40-call tracked panel minutes later, so a snapshot is
   // legitimately split for the length of one sweep.
   const DOMAIN_REPORTS = [
     "ranked-keywords",
     "backlinks-summary",
     "backlinks-new-lost",
-    "llm-mentions-google",
-    "llm-mentions-chatgpt",
   ];
 
   async function insertDataForSeo(
@@ -1831,10 +1829,10 @@ describe("a full register renders completely", () => {
   const whole = (reports: string[], reportDate: string, finishedAt: string) =>
     reports.map((report) => ({ report, reportDate, finishedAt }));
 
-  it("degrades when an asset with a tracked panel has only five families", async () => {
+  it("degrades when an asset with a tracked panel has only the domain families", async () => {
     const ctx = await createTestStore();
     await seedAssets(ctx);
-    // Five families, one snapshot date, nothing stale. The panel is absent,
+    // Every domain family, one snapshot date, nothing stale. The panel is absent,
     // which for meadow.example is a family never collected, not a full week.
     await insertDataForSeo(ctx,
       "meadow.example",
@@ -1850,11 +1848,11 @@ describe("a full register renders completely", () => {
       polarity: "against",
     });
     expect(cell.evidence[0]!.detail).toBe(
-      "5 of 6 report families ever collected",
+      "3 of 4 report families ever collected",
     );
   });
 
-  it("counts five for an asset with no panel, and is not fooled by a stale panel row", async () => {
+  it("counts three for an asset with no panel, and is not fooled by a stale panel row or a four-weekly report", async () => {
     const ctx = await createTestStore();
     await seedAssets(ctx);
     await insertDataForSeo(ctx,
@@ -1869,6 +1867,8 @@ describe("a full register renders completely", () => {
         reportDate: "2026-06-01",
         finishedAt: "2026-06-01T10:03:00.000Z",
       },
+      // AI mention totals are read every four weeks, so a week without them is complete.
+      ...whole(["llm-mentions-google", "llm-mentions-chatgpt"], "2026-06-14", "2026-06-14T10:01:00.000Z"),
     ]);
 
     const cell = dataForSeoCell(
@@ -1878,14 +1878,14 @@ describe("a full register renders completely", () => {
     expect(cell.effective).toBe("live");
     expect(cell.evidence[0]).toMatchObject({
       polarity: "supporting",
-      detail: "5 report families · 50 rows · 2026-07-05 snapshot",
+      detail: "3 report families · 30 rows · 2026-07-05 snapshot",
     });
   });
 
   it("reads the panel's in-flight tail as a sweep in progress, not a torn week", async () => {
     const ctx = await createTestStore();
     await seedAssets(ctx);
-    // Monday, two minutes ago: the five domain families carry this week's
+    // Monday, two minutes ago: the domain families carry this week's
     // date and the panel is still running, so its newest attempt is last week's.
     await insertDataForSeo(ctx, "meadow.example", [
       ...whole(DOMAIN_REPORTS, "2026-07-05", "2026-07-05T11:58:00.000Z"),
@@ -1900,11 +1900,11 @@ describe("a full register renders completely", () => {
       "meadow.example",
     );
     expect(cell.effective).toBe("live");
-    // The success line counts only what belongs to its date: the five that
-    // have landed, never the sixth still on 2026-06-28.
+    // The success line counts only what belongs to its date: the three that
+    // have landed, never the fourth still on 2026-06-28.
     expect(cell.evidence[0]).toMatchObject({
       polarity: "supporting",
-      detail: "5 report families · 50 rows · 2026-07-05 snapshot",
+      detail: "3 report families · 30 rows · 2026-07-05 snapshot",
     });
   });
 

@@ -35,7 +35,6 @@ export type {
   AssetDayMeter,
   AssetDayMeterReading,
   IntegrationMeter,
-  LegacyAssetBinding,
   PortfolioMonthMeter,
   PortfolioMonthMeterReading,
   ProbeCost,

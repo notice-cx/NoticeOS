@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { applyDemoNtasksProvision, demoNtasks, demoNtasksWorker } from '../demo-ntasks.mjs';
 import { v4Miniflare } from '../miniflare-v4.mjs';
+import { credentialBinding } from '../sealed-credential.mjs';
 
 const source = new URL('../../deploy/demo/ntasks.json', import.meta.url);
 export const CONTAINER_BACKUP_NTASKS_ORIGIN = 'http://127.0.0.1:17971';
@@ -67,9 +68,11 @@ export async function openBackupNtasks(root, pinned, { restore } = {}) {
   } catch (error) { await runtime.dispose(); throw error; }
 }
 
-export function sealedProviderSql(workspaceId, key, provider, fields, connectionId = randomUUID(), version = 1) {
+/** `bound` seals the credential for this workspace and provider only. */
+export function sealedProviderSql(workspaceId, key, provider, fields, connectionId = randomUUID(), version = 1, { bound = false } = {}) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', Buffer.from(key, 'base64'), iv);
+  if (bound) cipher.setAAD(credentialBinding(workspaceId, provider));
   const sealed = Buffer.concat([cipher.update(JSON.stringify(fields)), cipher.final(), cipher.getAuthTag()]);
   return `INSERT INTO noticeos.integration_connections(workspace_id,connection_id,provider,scope,created_at,updated_at)
     VALUES ('${workspaceId}','${connectionId}','${provider}','shared',now(),now()) ON CONFLICT (workspace_id,provider) DO NOTHING;

@@ -5,6 +5,7 @@ import { recordResearch } from '../src/research-log.js';
 import { ARCHIVE_RUNS, pgAll, pgCount, pgFirst } from './helpers.js';
 import {
   NOW,
+  TODAY,
   PANEL_CALLS,
   LAUNCHED_ASSETS,
   LAUNCHED,
@@ -158,7 +159,7 @@ describe('DataForSEO weekly archives', () => {
         asset: 'meadow.example',
         report: 'llm-mentions-google',
         latestReportDate: '2026-07-27',
-        nextDueDate: '2026-08-03',
+        nextDueDate: '2026-08-24',
       });
     } finally {
       log.mockRestore();
@@ -222,7 +223,7 @@ describe('DataForSEO weekly archives', () => {
     // The property list is the assertion; the per-property family count is
     // derived so adding a family does not masquerade as a membership regression.
     const owed = (asset: string) =>
-      dataForSeoFamiliesFor(asset).filter((f) => f !== 'serp-panel').length;
+      dataForSeoFamiliesFor(asset, TODAY).filter((f) => f !== 'serp-panel').length;
     expect(rows).toEqual(
       LAUNCHED.map((asset) => ({ asset, n: owed(asset) })),
     );

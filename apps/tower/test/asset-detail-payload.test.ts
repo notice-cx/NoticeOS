@@ -18,7 +18,7 @@ import {
 } from "../shared/asset-detail-views";
 import { ASSET_TABS } from "@/routes/asset-detail/AssetTabs";
 import { loadSignalTrends } from "../worker/signal-trends";
-import { figureHasMoney, panelReviewState } from "../shared/wall";
+import { figureHasMoney } from "../shared/wall";
 import { serpPanelScoreboard } from "../shared/asset-detail";
 import posthogProduct from "./posthog-product.json";
 import { type AlertRow, type ReportRow, storeAlert, storeAlerts, storeReading, storeReport, storeReports } from "./alert-rows";
@@ -32,7 +32,6 @@ import { addSites } from "./sites";
 import { storeCodebaseReports, weeklyStoredReports } from "./codebase-fixture";
 import {
   insertDataForSeoCollection,
-  panelReviewTask,
   seedSnapshot,
   workProject,
 } from "./panel-fixtures";
@@ -311,11 +310,14 @@ const SEARCH_INTELLIGENCE = {
     lostReferringDomains: 3,
   },
   ai: {
+    googleReadOn: "2026-06-08",
+    chatgptReadOn: "2026-06-15",
     googleMentions: 12,
     googleSearchVolume: 5400,
     chatgptMentions: 3,
     chatgptSearchVolume: 900,
   },
+  ideasReadOn: "2026-06-22",
 };
 
 const PRODUCT_USE = {
@@ -867,8 +869,19 @@ describe("buildAssetDetailPayload", () => {
     const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
     expect(p.panelConfig).toEqual({
       trackedQueries: ["meadow"],
+      proposals: [],
+      today: "2026-07-05",
       roster: SIGNAL_PANELS.assets["meadow.example"],
     });
+  });
+
+  it("carries only this asset's proposed terms, and the workspace's own day", async () => {
+    const proposal = { asset: "meadow.example", terms: ["meadow map"], reason: "Decide on the map page.", proposedAt: "2026-07-04T09:00:00.000Z" };
+    const serpPanel = { assets: { "meadow.example": { queries: ["meadow"] } }, proposals: { p1: proposal, p2: { ...proposal, asset: "northwind.example" } } };
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, serpPanel, osTimeZone: "Pacific/Auckland" }))!;
+    expect(p.panelConfig.proposals).toEqual([{ id: "p1", ...proposal }]);
+    // Noon UTC is already the next day in Auckland.
+    expect(p.panelConfig.today).toBe("2026-07-06");
   });
 
   it("keeps an asset that buys no panel apart from one whose panel lists nothing", async () => {
@@ -888,7 +901,7 @@ describe("buildAssetDetailPayload", () => {
 
   it("says an asset is in neither panel register rather than inventing a row", async () => {
     const p = (await buildAssetDetailPayload(ctx.call, "root-os", DEPS))!;
-    expect(p.panelConfig).toEqual({ trackedQueries: null, roster: null });
+    expect(p.panelConfig).toMatchObject({ trackedQueries: null, proposals: [], roster: null });
   });
 
   it("surfaces open ingest-freshness / pull-failure flags on the wiring panel", async () => {
@@ -1552,7 +1565,8 @@ describe("buildAssetDetailPayload", () => {
       .executive?.searchIntelligence;
     expect(intelligence?.backlinks).toBeNull();
     expect(intelligence?.rankings.keywords).toBe(184);
-    expect(intelligence?.ai.chatgptMentions).toBe(3);
+    expect(intelligence?.ai).toMatchObject({ chatgptMentions: 3, googleReadOn: "2026-06-08", chatgptReadOn: "2026-06-15" });
+    expect(intelligence).toMatchObject({ ideasReadOn: "2026-06-22", competitorsReadOn: null });
   });
 
   it("keeps an unreported AI mention figure unknown, keeping the rest of the section", async () => {
@@ -1568,7 +1582,10 @@ describe("buildAssetDetailPayload", () => {
     const intelligence = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!
       .executive?.searchIntelligence;
     expect(intelligence?.rankings.keywords).toBe(184);
+    // A snapshot saved before the reads were dated names no day.
     expect(intelligence?.ai).toEqual({
+      googleReadOn: null,
+      chatgptReadOn: null,
       googleMentions: null,
       googleSearchVolume: null,
       chatgptMentions: 0,
@@ -2525,6 +2542,7 @@ describe("buildAssetDetailPayload", () => {
         const first = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", "md-1w2", "Titles");
         await insertAnnotation(ctx, "meadow.example", "2026-06-25T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
         const byCommit = await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", SHA, "Menus\nRefs: md-4kq");
+        const byRelease = await insertAnnotation(ctx, "meadow.example", "2026-06-28T10:00:00.000Z", "deploy", "release-11", "Hours\nRefs: md-7rt");
         // None of these is a recent deploy of one of this asset's own tasks.
         await insertAnnotation(ctx, "meadow.example", "2026-06-29T09:00:00.000Z", "deploy", "nw-9zz", "Another asset's task");
         await insertAnnotation(ctx, "meadow.example", "2026-06-29T10:00:00.000Z", "deploy", "release-12", "A release name");
@@ -2532,7 +2550,22 @@ describe("buildAssetDetailPayload", () => {
         await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-old", "Four months ago");
         await insertAnnotation(ctx, "northwind.example", "2026-06-29T12:00:00.000Z", "deploy", "md-88", "On another asset");
 
-        expect(await unchecked()).toEqual([{ taskId: "md-4kq", changeId: byCommit }, { taskId: "md-1w2", changeId: first }]);
+        expect(await unchecked()).toEqual([
+          { taskId: "md-7rt", changeId: byRelease }, { taskId: "md-4kq", changeId: byCommit }, { taskId: "md-1w2", changeId: first },
+        ]);
+      });
+
+      it("counts a deploy that names several tasks as the first of each, and lists only a task shipped on its own", async () => {
+        const both = await insertAnnotation(ctx, "meadow.example", "2026-06-20T09:00:00.000Z", "deploy", SHA, "Titles\nRefs: md-1w2, md-4kq, md-7rt");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-25T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-4kq", "Menus again");
+        expect(await unchecked()).toEqual([{ taskId: "md-4kq", changeId: both }, { taskId: "md-1w2", changeId: both }]);
+      });
+
+      it("leaves out a task whose first deploy is more than 90 days old, however new its last one is", async () => {
+        await insertAnnotation(ctx, "meadow.example", "2026-03-01T09:00:00.000Z", "deploy", "md-1w2", "Titles");
+        await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        expect(await unchecked()).toBeUndefined();
       });
 
       it.each<[string, (deploy: number) => Partial<WatchWindowSpec>]>([
@@ -2993,158 +3026,6 @@ describe("buildAssetDetailPayload — the tracked SERP panel", () => {
     expect(current).not.toHaveProperty("movement");
   });
 
-  it("keeps current panel evidence and its review obligation without a future-feature list", async () => {
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-08-03", "2026-08-03T06:00:00.000Z", { panel: true });
-    await seedSnapshot(ctx, "2026-08-03T11:59:30.000Z", [
-      workProject({ panelReview: panelReviewTask({ panelDate: "2026-08-03" }) }),
-    ]);
-    await insertSnapshot(ctx, "panel", { ...executiveSnapshot(), serpPanel: panelBlock(),
-    });
-
-    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
-    expect(p.panelReview).not.toBeNull();
-    expect(p.executive?.serpPanel).not.toBeNull();
-    expect(p).not.toHaveProperty("laterPhase");
-  });
-});
-
-// The page is a drill-down target: it reads the same snapshot and the same
-// landings through the same two functions the card does, and the shared
-// `panelReviewState` says the same word over both.
-describe("buildAssetDetailPayload — the page's panel-review slice", () => {
-  let ctx: TestStore;
-  beforeEach(async () => {
-    ctx = await createTestStore();
-    await seed(ctx);
-  });
-
-  const pageFor = async (asset: string) =>
-    (await buildAssetDetailPayload(ctx.call, asset, DEPS))!;
-
-  it("carries the review task and the panel day it has to be about", async () => {
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({ panelReview: panelReviewTask() }),
-    ]);
-
-    const page = await pageFor("meadow.example");
-    expect(page.panelReview).toEqual({
-      taskId: "md-4a2",
-      panelDate: "2026-07-01",
-      dueAt: "2026-07-08T06:00:00.000Z",
-      status: "open",
-      closedAt: null,
-      panel: true,
-    });
-    expect(page.latestPanelDate).toBe("2026-07-01");
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("pending");
-  });
-
-  it("marks an asset with no config/serp-panel.json entry as panel-less, not as review-less", async () => {
-    // The same answer the card gives (wall-payload's twin test): one key set,
-    // so the row and the badge cannot use two different nouns.
-    await insertDataForSeoCollection(ctx, "northwind.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: false });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({ asset: "northwind.example", prefix: "nw", panelReview: panelReviewTask({ beadId: "nw-f1c" }) }),
-    ]);
-
-    const page = await pageFor("northwind.example");
-    expect(page.panelReview?.panel).toBe(false);
-    expect(page.panelReview?.taskId).toBe("nw-f1c");
-    expect(page.latestPanelDate).toBe("2026-07-01");
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("pending");
-  });
-
-  it("is overdue on the page exactly when it is overdue on the card", async () => {
-    // Past the deadline with the panel still untriaged: the error-toned state.
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({ panelReview: panelReviewTask({ dueAt: "2026-07-04T06:00:00.000Z" }) }),
-    ]);
-
-    const page = await pageFor("meadow.example");
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("overdue");
-    // The page has room the card does not: the task to close, and the
-    // deadline it is past.
-    expect(page.panelReview!.taskId).toBe("md-4a2");
-    expect(page.panelReview!.dueAt).toBe("2026-07-04T06:00:00.000Z");
-  });
-
-  it("is reviewed once the task for the newest panel day is closed", async () => {
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({
-        panelReview: panelReviewTask({
-          status: "closed",
-          closedAt: "2026-07-03T09:00:00.000Z" }) }),
-    ]);
-
-    const page = await pageFor("meadow.example");
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("reviewed");
-  });
-
-  it("falls back to pending when a NEWER panel day has landed", async () => {
-    // A fresh result page nobody has opened, behind a finished review about
-    // last week's.
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-04", "2026-07-04T06:00:00.000Z", { panel: true });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({
-        panelReview: panelReviewTask({
-          status: "closed",
-          closedAt: "2026-07-03T09:00:00.000Z" }) }),
-    ]);
-
-    const page = await pageFor("meadow.example");
-    expect(page.latestPanelDate).toBe("2026-07-04");
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("pending");
-  });
-
-  it("sheds the marker once the collection behind the review stops", async () => {
-    // A review with no live collection behind it leaves the page rather than
-    // sitting there as a finished-looking marker forever. This landing is one
-    // day past the window the runner's filer works in.
-    const stopped = new Date(NOW_MS - 22 * DAY).toISOString();
-    await insertDataForSeoCollection(ctx, "northwind.example", stopped.slice(0, 10), stopped, { panel: false });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [
-      workProject({
-        asset: "northwind.example",
-        prefix: "nw",
-        panelReview: panelReviewTask({
-          beadId: "nw-f1c",
-          status: "closed",
-          closedAt: "2026-06-20T09:00:00.000Z",
-        }),
-      }),
-    ]);
-
-    const page = await pageFor("northwind.example");
-    expect(page.panelReview).toBeNull();
-    expect(page.latestPanelDate).toBeNull();
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("none");
-  });
-
-  it("degrades a snapshot written before the field existed to absence", async () => {
-    // An older writer's payload renders nothing rather than an unmet
-    // obligation nobody has.
-    await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-01T06:00:00.000Z", { panel: true });
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [workProject()]);
-
-    const page = await pageFor("meadow.example");
-    expect(page.panelReview).toBeNull();
-    // The landing is still readable; it is the review that is unknown.
-    expect(page.latestPanelDate).toBe("2026-07-01");
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("none");
-  });
-
-  it("says nothing when the panel is configured but has never landed", async () => {
-    await seedSnapshot(ctx, "2026-07-05T11:59:30.000Z", [workProject()]);
-
-    const page = await pageFor("meadow.example");
-    expect(page.panelReview).toBeNull();
-    expect(page.latestPanelDate).toBeNull();
-    expect(panelReviewState(page.panelReview, page.latestPanelDate, NOW_MS)).toBe("none");
-  });
 });
 
 /** Self-declared flags arrive inside the asset's pulse: the OS never derived
@@ -3545,9 +3426,10 @@ describe("buildAssetDetailPayload — the PostHog product block", () => {
 /** The payload fields each section owns — the spec `ASSET_VIEW_SECTIONS` is
  * checked against. `watchHistory` owns `watches.history`, not a key. */
 const SECTION_FIELD_SPEC: Record<string, string[]> = {
-  journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
+  journeys: ["journeys", "firstPartyFunnels"],
   performance: ["performance"],
-  executive: ["executive", "recommendationEvidence", "pageFaults"],
+  executive: ["executive", "recommendationEvidence"],
+  pageFaults: ["pageFaults"],
   metrics: ["metrics", "productEvidence", "productGoal"],
   counters: ["counters"],
   ledger: ["ledger"],
@@ -3555,13 +3437,13 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   revenueRates: ["revenueRates"],
   stripe: ["stripeSubscriptions"],
   decisions: ["decisions"],
-  tasks: ["handoffTasks", "operator", "panelReview", "latestPanelDate"],
+  tasks: ["handoffTasks", "operator"],
   annotations: ["annotations"],
   watchHistory: [],
   reclamation: ["reclamation"],
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
-  codebase: ["codebase"],
+  codeLines: ["codeLines"],
 };
 
 /** Something on every section, so "present" and "absent" both mean something. */
@@ -3694,7 +3576,8 @@ describe("failed nightly fetches keep their own records", () => {
 describe("asset detail view sections", () => {
   it("names exactly the tabs the page has, and maps every section to its fields", () => {
     expect([...ASSET_DETAIL_VIEWS]).toEqual([...ASSET_TABS]);
-    const used = new Set(Object.values(ASSET_VIEW_SECTIONS).flat());
+    // `pageFaults` is on no tab: agents read it on the whole page.
+    const used = new Set<string>([...Object.values(ASSET_VIEW_SECTIONS).flat(), "pageFaults"]);
     expect([...used].sort()).toEqual(Object.keys(SECTION_FIELD_SPEC).sort());
   });
 });
@@ -3750,7 +3633,7 @@ describe("buildAssetDetailView — one read per tab", () => {
     }
     const response = alerts as AssetDetailResponse;
     expect(viewCovers(response, "tasks")).toBe(true);
-    for (const other of ["overview", "growth", "journeys", "financials", "search", "codebase", "activity", "sources", "settings"] as const) {
+    for (const other of ["overview", "growth", "journeys", "financials", "search", "activity", "sources", "settings"] as const) {
       expect(viewCovers(response, other), other).toBe(false);
     }
     const overview = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "overview"))! as AssetDetailResponse;

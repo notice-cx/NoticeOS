@@ -17,10 +17,10 @@ export function createHostedTaskTransport(fetch: ApiTransport): ApiTransport {
       return Object.freeze(payload.projects.map((value: unknown) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Task project is invalid.');
         const row = value as Record<string, unknown>;
-        if (Object.keys(row).sort().join(',') !== 'displayName,logicalKey,prefix,projectId'
-          || typeof row.projectId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(row.projectId)
-          || typeof row.logicalKey !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/u.test(row.logicalKey)
-          || typeof row.displayName !== 'string' || row.displayName.length < 1 || row.displayName.length > 80
+        // Ntasks's own limits; its rows carry more fields than the four read here.
+        if (typeof row.projectId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(row.projectId)
+          || typeof row.logicalKey !== 'string' || row.logicalKey.length < 1 || row.logicalKey.length > 128
+          || typeof row.displayName !== 'string' || row.displayName.length < 1 || row.displayName.length > 128
           || typeof row.prefix !== 'string' || !/^[a-z0-9]{1,32}$/u.test(row.prefix)
           || ids.has(row.projectId) || keys.has(row.logicalKey)) throw new Error('Task project is invalid.');
         ids.add(row.projectId); keys.add(row.logicalKey);

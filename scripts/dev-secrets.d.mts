@@ -32,10 +32,6 @@ interface CredentialField {
     name: string;
     required?: boolean;
     kind?: string;
-    legacyAssetBinding?: {
-        name: string;
-        asset?: string;
-    };
 }
 interface CredentialProvider {
     id: string;
