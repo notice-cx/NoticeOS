@@ -6,6 +6,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DATAFORSEO_CHECKPOINT_PREFIX,
+  DATAFORSEO_COMPETITOR_REPORTS,
   dataForSeoFamiliesFor,
   runDataForSeoDumps,
   trackedQueries,
@@ -691,7 +692,7 @@ describe('tracked-query SERP panel', () => {
         (total, asset) =>
           total +
           dataForSeoFamiliesFor(asset, TODAY, overCapPanel).filter(
-            (family) => family !== 'serp-panel',
+            (family) => family !== 'serp-panel' && !DATAFORSEO_COMPETITOR_REPORTS.includes(family),
           ).length,
         0,
       ),

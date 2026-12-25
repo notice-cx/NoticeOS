@@ -250,8 +250,8 @@ was built:
   Check the asset's row in the stored `signal-panels` roster: the asset
   may be deliberately off the roster, and the entry records why. The operator can
   read that row — and turn it on — from the Tower, on that asset's
-  **Growth** tab (`/assets/<id>/growth`, section *Tracked panels*); see
-  [Who edits the roster](#who-edits-the-roster-the-tower-s-growth-tab) below.
+  **Settings** tab (`/assets/<id>/settings`, card **Tracked search terms**); see
+  [Who edits the roster](#who-edits-the-roster-the-tower-s-settings-tab) below.
 
 If the panel is stale, say so in whatever you produce. A conclusion drawn from a
 three-week-old panel and labeled as this week's is worse than no conclusion.
@@ -277,7 +277,8 @@ three files that are not raw families:
 | `ga4-visitor-landings.csv` | **Which pages do the visitors with one screen size arrive on?** Per day: `landingPage` (no query string) × `screenResolution` × `sessionDefaultChannelGroup` × `sessionSourceMedium`, with the same metrics. The 250 largest rows of a day, and the rest as one row. |
 | `ga4-events.csv`, `-events-28d.csv`, `-page-events.csv` | Conversions and interactions. |
 | `ga4-js-errors.csv` | Client-side errors by `message_bucket`. Only where GA4 custom dimensions are registered. |
-| `dataforseo-ranked-keywords.csv`, `-backlinks-summary.csv`, `-backlinks-new-lost.csv`, `-llm-mentions-*.csv` | Weekly off-asset intelligence: rankings, links, AI mentions. Launched assets only. |
+| `dataforseo-ranked-keywords.csv`, `-backlinks-summary.csv`, `-backlinks-new-lost.csv` | Weekly off-asset intelligence: rankings and links. Launched assets only. |
+| `dataforseo-llm-mentions-*.csv` | AI mention totals from Google and ChatGPT, read every 28 days. Each file's newest `report_date` is the day of the reading. Launched assets only. |
 | `dataforseo-serp-panel.csv` | The tracked-query result-page panel (doc 08 §S1b). Configured assets only. **Two rows per term** — one per `device` (`mobile`, `desktop`); never sum or average across them. `query_label` groups the rows by the **bet** each query measures, where the panel defines one. |
 | `index-coverage.csv` | **How many of our pages are indexed, and is that number moving?** Bing's own count, one row per measured day, plus the sitemap URL counts we submitted. **Derived** from families already archived — no collector, no quota. See the contract below: it is Bing's index, it is asset-level, and it has no data about any single URL. |
 | `clarity-url-3d.csv` | Behavior rankings from Microsoft Clarity. Configured projects only; an asset that moved to PostHog keeps it as history. |
@@ -477,6 +478,30 @@ second question, using data the nightly Bing collection already archived.
 | **What absence means** | **UNKNOWN — never "not indexed".** A missing file means the Bing collection returned nothing for this asset (unverified asset, failed family, pre-launch), not an empty index. A URL you cannot find here is not absent from the index: this family is **asset-level** and lists no URLs at all. And it is Bing's count — Google indexes different things, so a healthy `pages_in_index` is not evidence about Google, and a falling one is a reason to check Search Console, not proof of a problem. |
 
 ## Weekly search review workflow
+
+### Who picks up a review
+
+A new review has a due date and no assignee. Name one reader for each asset, a
+person or an agent, and one fixed day a week for the check. Collection runs on
+Mondays, so Tuesday leaves six days before the review is due. Write the reader and
+the day in a task that comes back every week, so that a missed check is visible.
+
+On that day, the reader does this for each asset:
+
+1. **Find the open reviews.** In the asset's own project in Ntasks, list the open
+   tasks with the label `panel-review`.
+2. **Claim the newest one** before reading the panel. The claim shows other people
+   and agents that the review is taken.
+3. **Close the older ones.** Where the newest review covers the same evidence, close
+   each older one with a link to it. Where an older review holds evidence that the
+   newest one lacks, read that part first and record the result on the older task.
+4. **Do the review** with the steps below and close it the same day. If it cannot
+   be finished, write on the task what is missing and who continues.
+
+An asset without a reader still gets reviews. An overdue review appears on the
+Tower's **Home** page with a link to its task.
+
+### How to review
 
 1. **Check the evidence.** Open the version pinned in the review task with
    `get_panel` and read its attention list. Use `get_search_review` when
@@ -718,7 +743,8 @@ add a collector here.
 - **Somebody is asked to read it.** Every asset whose weekly DataForSEO
   collection arrives gets one `panel-review` task in its **own** tracker, filed
   by the runner within the hour and due seven days after the collection day
-  (`scripts/runner/panel-review.mjs` writes the task after publication). Both
+  (`scripts/runner/panel-review.mjs` writes the task after publication). The
+  [asset's named reader](#who-picks-up-a-review) claims it. Both
   forms use the [weekly search review workflow](#weekly-search-review-workflow).
   Assets with a tracked panel also review term and device coverage. One
   collection day creates one review across devices.
@@ -743,7 +769,7 @@ add a collector here.
   exports. The parser accepts only the exact header rows of real exports,
   because guessing which column is which could corrupt data without any error.
 - **The refresh** — the part this doc is about — runs at 13:10 UTC daily
-  (`scripts/os-up.mjs` `CONFIG.panelRefreshCron`), after the daily archive
+  (`scripts/runner/config.mjs` `CONFIG.panelRefreshCron`), after the daily archive
   collections have started. The weekly search collection can end hours later. When
   it ends, the refresh runs once more, unless the next one is due within the
   hour. It goes through each asset in the stored `signal-panels`
@@ -773,31 +799,31 @@ add a collector here.
   schedule at startup, so a new cron takes effect after `pnpm os:update` or
   `pnpm os:restart`.
 
-## Who edits the roster: the Tower's Growth tab
+## Who edits the roster: the Tower's Settings tab
 
 Both stored documents this doc points at, `signal-panels` and `serp-panel`, are edited from
-one place in the Tower — the asset's own **Growth** tab
-(`/assets/<id>/growth`), in a *Tracked panels* section under the board that
-displays the panel:
+one place in the Tower — the **Tracked search terms** card on the asset's own
+**Settings** tab (`/assets/<id>/settings`). The **Search** tab shows the results:
 
 | What | Stored document | What the surface may do |
 |---|---|---|
 | **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, set or remove an end date, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
-| **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `note`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
-| **Proposed search terms** — the terms an agent asked to track with `propose_search_terms`, on the **Settings** tab | `serp-panel` `/proposals/<id>` | **Accept**, which adds the terms to the tracked list, or **Decline**, which adds nothing; one changeset each with Undo ([rules](../config/serp-panel.README.md#proposed-terms)) |
+| **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `task`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
+| **Proposed search terms** — the terms an agent asked to track with `propose_search_terms` | `serp-panel` `/proposals/<id>` | **Accept**, which adds the terms to the tracked list, or **Decline**, which adds nothing; one changeset each with Undo ([rules](../config/serp-panel.README.md#proposed-terms)) |
 
 Neither file can be written whole: both stay out of the config write path's
-`ALLOWED_FILES`, and the section's edits are permitted by the register
+`ALLOWED_FILES`, and the card's edits are permitted by the register
 declarations in `scripts/config-registers.mjs`, which the write path also
-checks to reject any other edit. The
-refresh block, the cadence and `freshnessMaxAgeDays` are still hand edits.
+checks to reject any other edit. The days of history a refresh reads and
+`freshnessMaxAgeDays` are edited on `/settings`; the cadence is set in
+`scripts/runner/config.mjs`.
 
 **The two are handled differently on purpose.** Turning the roster on costs
 nothing — a refresh pass makes zero provider calls, at any cadence — while
 adding a tracked query is a standing weekly bill *and* a standing weekly review
-obligation, so the section shows the cost of that one: a meter above the Add
+obligation, so the card shows the cost of that one: a meter above the Add
 control shows the panel's weekly cost and its size against the query limit, and
-the section names the spending cap that already exists (the portfolio's
+the card names the spending cap that already exists (the portfolio's
 `monthly_caps.data_usd`, on `/settings`) rather than adding a second one.
 
 ## What this does not carry yet

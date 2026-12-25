@@ -154,7 +154,7 @@ test('credential custody: a password is refused and never repeated, and a psql c
 
   // No module reads the OS's own secrets or its live store; the operator's
   // command reads only the variable its command line names.
-  for (const file of ['postgres-dev.mjs', 'postgres-migrate.mjs', 'postgres-apply.mjs']) {
+  for (const file of ['postgres-dev.mjs', 'psql-session.mjs', 'postgres-migrate.mjs', 'postgres-apply.mjs']) {
     const code = readFileSync(path.join(REPO_ROOT, 'scripts', file), 'utf8')
       .split('\n')
       .filter((line) => !/^\s*(\/\/|\*|\/\*\*)/u.test(line))
@@ -245,6 +245,8 @@ const SHADOW_TARGET = 'scripts/customer-shadow-target.mjs';
 const PREVIEW_INSTALL = 'scripts/cloud-install.mjs';
 /** The operator's restore of one customer updates only its own copy of the backup. No other script may load it. */
 const CUSTOMER_RESTORE = 'scripts/workspace-restore.mjs';
+/** The operator's deletion of one customer or person. It reaches no migration, and no other script may load it. */
+const CUSTOMER_DELETE = 'scripts/customer-delete.mjs';
 const HOSTED_DEMO_SETUP = new Set(['scripts/hosted-demo-setup.mts', 'scripts/hosted-demo-setup.mjs']);
 /** Takes the documentation's pictures from a demo it starts on a throwaway
  * Postgres of its own and removes (scripts/docs-pictures.test.mjs). A person
@@ -311,6 +313,7 @@ function operatorOnlyReach(root) {
         if (relative !== PREVIEW_INSTALL && /cloud-install/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== SHADOW_TARGET && /customer-shadow-target\.mjs|db:shadow-target/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== CUSTOMER_RESTORE && /workspace-restore/u.test(codeOnly(text))) found.freshLoaders.push(relative);
+        if (relative !== CUSTOMER_DELETE && /customer-delete(?:\.mjs|['"`])/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== OPERATOR_COMMAND && !COMMAND_USERS.has(relative) && reachesCommand(relative, text)) found.commandLoaders.push(relative);
         if (/postgres-import/u.test(text)) found.importerLoaders.push(relative);
         if (allowed.has(relative)) continue;
@@ -328,7 +331,7 @@ function operatorOnlyReach(root) {
     for (const name of readdirSync(dir)) {
       const hook = readFileSync(path.join(dir, name), 'utf8');
       if (/postgres-apply|(?<![a-z-])os-migrate|os:migrate/u.test(hook)) found.commandLoaders.push(path.join(hooks, name));
-      if (/cloud-install|hosted-demo-setup|docs-pictures|customer-shadow-target\.mjs|db:shadow-target|workspace-restore/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
+      if (/cloud-install|hosted-demo-setup|docs-pictures|customer-shadow-target\.mjs|db:shadow-target|workspace-restore|customer-delete\b/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
     }
   }
   const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
@@ -340,7 +343,7 @@ function operatorOnlyReach(root) {
     for (const [pattern, only] of runs) if (pattern.test(command) && !only.includes(name)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-apply/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-import/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
-    if (/cloud-install|hosted-demo-setup|docs-pictures(?!\.test\.)|workspace-restore/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
+    if (/cloud-install|hosted-demo-setup|docs-pictures(?!\.test\.)|workspace-restore|customer-delete\b/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/customer-shadow-target|db:shadow-target/u.test(command) && (name !== 'db:shadow-target' || command !== `node ${SHADOW_TARGET}`)) {
       found.packageScripts.push(`${name}: ${command}`);
     }
@@ -413,6 +416,25 @@ test('nothing else can load the restore of one customer', () => {
   const found = operatorOnlyReach(root);
   assert.deepEqual(found.freshLoaders, ['scripts/os-restart.mjs']);
   assert.deepEqual(found.packageScripts, [`restore: ${command}`]);
+});
+
+test('nothing else can load the deletion of a customer, and it reaches no migration', () => {
+  const root = tempDir('nos-delete-reach-');
+  mkdirSync(path.join(root, 'scripts'));
+  mkdirSync(path.join(root, '.githooks'));
+  const scripts = { 'os:migrate': `node ${OPERATOR_COMMAND}` };
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts }));
+  writeFileSync(path.join(root, CUSTOMER_DELETE), "import { restoreSession } from './workspace-database.mjs';\n");
+  assert.deepEqual(operatorOnlyReach(root), { offenders: [], clusterLoaders: [], importerLoaders: [], commandLoaders: [], freshLoaders: [], packageScripts: [] });
+  writeFileSync(path.join(root, CUSTOMER_DELETE), "import { restoreSession } from './workspace-restore.mjs';\nimport { applyMigrations } from './postgres-migrate.mjs';\n");
+  writeFileSync(path.join(root, 'scripts/os-restart.mjs'), "import { deleteWorkspace } from './customer-delete.mjs';\n");
+  writeFileSync(path.join(root, '.githooks/pre-push'), `node ${CUSTOMER_DELETE}\n`);
+  const command = `node ${CUSTOMER_DELETE}`;
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts: { ...scripts, remove: command } }));
+  const found = operatorOnlyReach(root);
+  assert.deepEqual(found.offenders, [CUSTOMER_DELETE]);
+  assert.deepEqual(found.freshLoaders, [CUSTOMER_DELETE, 'scripts/os-restart.mjs', '.githooks/pre-push']);
+  assert.deepEqual(found.packageScripts, [`remove: ${command}`]);
 });
 
 test('the picture script alone may set up its demo, and no other file, hook or command may load it', () => {

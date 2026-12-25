@@ -1,3 +1,4 @@
+import { readErasedFiles } from '@noticeos/contract/erased-history';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
 import { boundedResponseJson } from './signal-store.js';
@@ -21,7 +22,10 @@ const ORIGINAL_GOOGLE_REPORTS = {
 type ArchiveEnv = Parameters<typeof signalObjectScope>[0] & Pick<IngestEnv, 'RAW_SIGNALS'>;
 type Counts = { through: string; objects: number; bytes: number };
 type Plan = Counts & { workspaceId: string; otherObjects: number; archiveBytes: number };
-type Progress = Counts & { format: typeof FORMAT; workspaceId: string; cursor: string; verified: number; copiedBytes: number; complete: boolean };
+/** `verified` and `copiedBytes` count every file dealt with, so a finished
+ * preparation covers the whole inventory. `skipped` of them were not copied:
+ * the history of their product was erased. */
+type Progress = Counts & { format: typeof FORMAT; workspaceId: string; cursor: string; verified: number; copiedBytes: number; skipped: number; complete: boolean };
 
 export class LegacyArchiveRefusal extends Error {}
 
@@ -36,15 +40,18 @@ export function archivePreparation(value: unknown, workspaceId: string): Counts 
 }
 
 function parseProgress(value: unknown, workspaceId: string): Progress {
+  // Progress saved before files could be skipped names none.
+  const skipped = isRecord(value) ? value.skipped ?? 0 : 0;
   if (!isRecord(value) || value.format !== FORMAT || value.workspaceId !== workspaceId
     || typeof value.through !== 'string' || !SEQUENCE.test(value.through) || typeof value.cursor !== 'string' || !SEQUENCE.test(value.cursor)
     || BigInt(value.cursor) > BigInt(value.through) || !nonnegative(value.objects) || !nonnegative(value.bytes)
     || !nonnegative(value.verified) || value.verified > value.objects || !nonnegative(value.copiedBytes) || value.copiedBytes > value.bytes
+    || !nonnegative(skipped) || skipped > value.verified
     || typeof value.complete !== 'boolean' || (value.complete && (value.cursor !== value.through || value.verified !== value.objects || value.copiedBytes !== value.bytes))) {
     throw new LegacyArchiveRefusal('Legacy archive progress is invalid.');
   }
   return { format: FORMAT, workspaceId, through: value.through, cursor: value.cursor, objects: value.objects,
-    bytes: value.bytes, verified: value.verified, copiedBytes: value.copiedBytes, complete: value.complete };
+    bytes: value.bytes, verified: value.verified, copiedBytes: value.copiedBytes, skipped, complete: value.complete };
 }
 
 async function progress(bucket: R2Bucket, scope: SignalObjectScope) {
@@ -119,7 +126,7 @@ export async function legacyArchivePlan(env: ArchiveEnv, scope: SignalObjectScop
       }
     }
   }
-  return { ...plan, verified: receipt?.verified ?? 0, copiedBytes: receipt?.copiedBytes ?? 0,
+  return { ...plan, verified: receipt?.verified ?? 0, copiedBytes: receipt?.copiedBytes ?? 0, skipped: receipt?.skipped ?? 0,
     stagedObjects, stagedBytes, complete: !plan.otherObjects && (plan.objects === 0 || complete) };
 }
 
@@ -147,6 +154,16 @@ async function archivePage(env: ArchiveEnv, cursor: string, through: string): Pr
     bytes += size;
   }
   return page;
+}
+
+/** Whether a listed file belonged to a product whose history was erased. The
+ * erase deleted its report record and its bytes and left its name in the list.
+ * The product is told from the name, as the deletion of its files does it. A
+ * file that lost its record in any other way is not one of these. */
+async function erasedFiles(env: ArchiveEnv, rows: readonly ArchiveRow[]): Promise<(row: ArchiveRow) => boolean> {
+  if (rows.every(row => row.asset !== null)) return () => false;
+  const folders = (await env.STORE.read(tx => readErasedFiles(tx))).map(erased => `/${encodeURIComponent(erased.asset)}/`);
+  return row => row.asset === null && folders.some(folder => row.key.includes(folder));
 }
 
 async function digest(bytes: ArrayBuffer): Promise<string> {
@@ -240,7 +257,7 @@ export async function prepareLegacyArchives(env: ArchiveEnv, scope: SignalObject
       throw new LegacyArchiveRefusal('The archive inventory changed or includes unrecognized keys.');
     }
     current = { format: FORMAT, workspaceId: scope.workspaceId, through: plan.through, objects: plan.objects, bytes: plan.bytes,
-      cursor: '0', verified: 0, copiedBytes: 0, complete: false };
+      cursor: '0', verified: 0, copiedBytes: 0, skipped: 0, complete: false };
   }
   if (!sameInventory(current, expected)) {
     const plan = await estimateLegacyArchives(env, scope);
@@ -252,8 +269,10 @@ export async function prepareLegacyArchives(env: ArchiveEnv, scope: SignalObject
   if (current.complete) return current;
   const rows = await archivePage(env, current.cursor, current.through);
   const next = { ...current };
+  const erased = await erasedFiles(env, rows);
   for (const row of rows) {
-    await copyOne(bucket, scope, row);
+    if (erased(row)) next.skipped++;
+    else await copyOne(bucket, scope, row);
     next.cursor = row.seq;
     next.verified++;
     next.copiedBytes += Number(row.bytes);

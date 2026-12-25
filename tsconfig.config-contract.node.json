@@ -92,6 +92,7 @@
     "packages/postgres/src/platform-provisioning.mts",
     "packages/postgres/src/enrollment-reissue.mts",
     "packages/postgres/src/integration-oauth-custody.mts",
+    "packages/postgres/src/sign-in-records.mts",
     "packages/postgres/src/mutation-audit.mts",
     "packages/postgres/src/analysis-assignment.mts",
     "packages/postgres/src/notification-events.mts"

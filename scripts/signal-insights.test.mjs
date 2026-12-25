@@ -3219,6 +3219,47 @@ test('search findings name the asset’s own saved market, and a neutral one whe
   }
 });
 
+test('lists the terms competitors rank for and the questions where AI names one, from the newest report of each', () => {
+  const ranked = { report_date: '2026-07-30', result_type: 'organic', keyword: 'weekly meal plan', rank_group: 7, search_volume: 500 };
+  const term = (keyword, volume, competitor, position, reportDate = '2026-07-30') => ({
+    report_date: reportDate, keyword, search_volume: volume, keyword_difficulty: 20, competitor_domain: competitor,
+    competitor_rank: position, competitor_url: `https://${competitor}/page`,
+  });
+  const asked = (question, volume, page, platform = 'google') => ({
+    report_date: '2026-07-23', question, ai_search_volume: volume, ai_platform: platform, competitor_domain: 'recipes.example', competitor_url: page,
+  });
+  const read = (families) => buildExecutiveSnapshot({
+    asset: 'meadow.example', families: new Map([['dataforseo-ranked-keywords', [ranked]], ...families]), archives: [{}],
+  }).searchIntelligence;
+  const lists = read([
+    ['dataforseo-competitor-terms', [
+      term('old meal idea', 9000, 'recipes.example', 1, '2026-07-02'),
+      term('meal plan template', 1900, 'recipes.example', 5), term('meal plan template', 1900, 'plans.example', 2),
+      term('freezer meal ideas', 2400, 'recipes.example', 4),
+      // Shares no word with anything the site ranks for.
+      term('mortgage rates', 90000, 'plans.example', 1),
+    ]],
+    ['dataforseo-competitor-questions', [
+      asked('how many meals in a weekly plan', 480, 'https://recipes.example/weekly'),
+      asked('weekly plan how many meals', 90, 'https://recipes.example/weekly', 'chat_gpt'),
+      asked('soup or stew', 700, ''),
+    ]],
+  ]);
+  assert.equal(lists.competitorTermsReadOn, '2026-07-30');
+  assert.deepEqual(lists.competitorTerms, [
+    { keyword: 'freezer meal ideas', searchVolume: 2400, difficulty: 20, competitor: 'recipes.example', position: 4, url: 'https://recipes.example/page' },
+    { keyword: 'meal plan template', searchVolume: 1900, difficulty: 20, competitor: 'plans.example', position: 2, url: 'https://plans.example/page' },
+  ]);
+  assert.equal(lists.competitorQuestionsReadOn, '2026-07-23');
+  assert.deepEqual(lists.competitorQuestions, [
+    { question: 'soup or stew', searchVolume: 700, wordings: 1, competitor: 'recipes.example', url: null, platforms: ['google'] },
+    { question: 'how many meals in a weekly plan', searchVolume: 480, wordings: 2, competitor: 'recipes.example', url: 'https://recipes.example/weekly', platforms: ['chat_gpt', 'google'] },
+  ]);
+
+  const none = read([]);
+  assert.deepEqual([none.competitorTermsReadOn, none.competitorTerms, none.competitorQuestionsReadOn, none.competitorQuestions], [null, [], null, []]);
+});
+
 test('names where the asset sits among the domains each AI platform cites', () => {
   const platform = (mentions, aiSearchVolume) => ({
     report_date: '2026-07-30',

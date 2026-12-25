@@ -6,11 +6,12 @@
 import {
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
+  DATAFORSEO_COMPETITOR_REPORTS,
   DATAFORSEO_PERIODIC_REPORTS,
 } from './signal-families.mjs';
 import { MAX_REPORT_COST_USD, type SearchPanels } from './search-terms.mjs';
 
-export { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS };
+export { DATAFORSEO_BASE_REPORTS, DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_PANEL_REPORT, DATAFORSEO_PERIODIC_REPORTS };
 
 /**
  * What a tracked-query panel costs: the money facts the collector's budget

@@ -25,7 +25,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | `GET /api/panel-source` | Bearer, operator | Read-only: `?asset=&windowDays=` → the revision-resolved archive manifest **and** the normalized daily asset-level series for one asset. What the standing panel refresh runs on — see [Panel source](#panel-source-what-the-local-scripts-read). |
 | `GET /api/signal-archives` | Bearer, operator | Read-only: `?asset=&from=&to=&integration=&report=` → the same revision-resolved manifest, filtered as an operator asks and unwindowed by default. What `pnpm signals:download` runs on — see [The hand downloader's manifest](#the-hand-downloaders-manifest). |
 | `GET /api/panel-object` | Bearer, operator | Read-only: `?key=` → one archived provider response, gunzipped, as the JSON the flattener expects on disk. The key must appear in `signal_dump_runs`; nothing else in the bucket is reachable. |
-| `POST /api/erased-files` | Bearer, operator, no `Origin` | **Deletes files.** `{}` → deletes what is left in the raw archive of each asset whose history was erased, and answers `{folders: [{asset, triedAt}], unfinished}`: the assets whose data panel folders the runner deletes next. `{folders: [{asset, triedAt, deleted}]}` → records what became of them. The local runner sends both every five minutes — see [Erase history](../../db/postgres/README.md#erase-history). |
+| `POST /api/erased-files` | Bearer, operator, no `Origin` | **Deletes files.** `{}` → deletes what is left in the raw archive of each asset whose history was erased, and answers `{folders: [{asset, triedAt}], unfinished}`: the assets whose data panel folders the runner deletes next. `{folders: [{asset, triedAt, deleted, tables}]}` → records what became of them; `tables` says that archived tables with rows of every asset stay in a history folder. The local runner sends both every five minutes — see [Erase history](../../db/postgres/README.md#erase-history). |
 | `GET /healthz` | none | Liveness. |
 
 Several methods on the WorkerEntrypoint are not routes and carry no bearer,
@@ -2797,8 +2797,8 @@ at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
 results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
 the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
 Those numbers live in
-`packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
-Growth tab edits the panel and has to state what a term costs before an
+`packages/contract/src/search-terms.mts` and are re-exported here: the asset's
+Settings tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
 what refuses an oversized panel, and raising the limit is argued in

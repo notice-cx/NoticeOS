@@ -8,15 +8,15 @@ export async function heldHistory(installation) {
   await fs.mkdir(output, { recursive: true });
   const instance = await DuckDBInstance.create(':memory:');
   const connection = await instance.connect();
-  const schema = schemaOf([['id', 'VARCHAR'], ['report_date', 'VARCHAR'], ['value', 'VARCHAR'], ['fingerprint', 'VARCHAR']]);
+  const schema = schemaOf([['id', 'VARCHAR'], ['asset', 'VARCHAR'], ['report_date', 'VARCHAR'], ['value', 'VARCHAR'], ['fingerprint', 'VARCHAR']]);
   const derivation = { id: 'synthetic-held-tables' };
   const rows = [
-    { id: 'held-1', report_date: '2024-01-01', value: 'retained observation' },
-    { id: 'held-2', report_date: '2024-02-01', value: 'retained insight' },
+    { id: 'held-1', asset: 'meadow.example', report_date: '2024-01-01', value: 'retained observation' },
+    { id: 'held-2', asset: 'northwind.example', report_date: '2024-02-01', value: 'retained insight' },
   ].map(row => ({ ...row, fingerprint: sha256(JSON.stringify([row.id, row.report_date, row.value])) }));
   const files = [];
   const manifests = [];
-  const insightRows = [{ id: 'held-insight-1', report_date: '2024-01-15', value: 'held insight snapshot' }]
+  const insightRows = [{ id: 'held-insight-1', asset: 'northwind.example', report_date: '2024-01-15', value: 'held insight snapshot' }]
     .map(row => ({ ...row, fingerprint: sha256(JSON.stringify([row.id, row.report_date, row.value])) }));
   try {
     const context = { connection, output, derivation, writeFile: copyToParquet, written: { tables: 0, files: [] } };

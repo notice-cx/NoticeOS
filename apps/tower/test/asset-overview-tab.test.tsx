@@ -391,6 +391,7 @@ const WEEKLY_RANKINGS = {
   rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
   backlinks: null, ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
   referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
+  competitorTermsReadOn: null, competitorQuestionsReadOn: null, competitorTerms: [], competitorQuestions: [],
 };
 
 /** Thirty days of ad revenue estimates ending on the fixture's last day,

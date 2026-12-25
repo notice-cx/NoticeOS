@@ -37,14 +37,18 @@ export function customerBackupBearer(header, token) {
   return actual.length === wanted.length && timingSafeEqual(actual, wanted);
 }
 
-export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging,
+/** `connections` is false when the workspace only stands in for a deleted one:
+ * its tasks and databases were never part of this server's backup. */
+export function createCustomerBackup({ address, workspaceId, credentialsKey, ntasksOrigin, client, staging, connections = true,
   fetchImpl = fetch, requestBackup = requestContainerBackup, backupStatus = containerBackupStatus, wait = delay }) {
   let active = false, healthy = false, runs = 0;
   let revision;
 
+  const connection = async provider => connections ? readCustomerConnection({ address, workspaceId }, provider) : null;
+
   async function taskSource(signal) {
-    const row = await readCustomerConnection({ address, workspaceId }, 'ntasks');
-    if (!row && !ntasksOrigin) return { row: null, service: null };
+    const row = await connection('ntasks');
+    if (!connections || !row && !ntasksOrigin) return { row: null, service: null };
     const held = await customerCredentialFields(row, credentialsKey);
     const credential = ntasksBackupCredential(held);
     if (!credential || !ntasksOrigin || ntasksEndpoint(held.NTASKS_URL)?.origin !== ntasksOrigin) throw new Error('Missing independent backup scope.');
@@ -69,7 +73,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
   }
 
   async function inventory() {
-    const row = await readCustomerConnection({ address, workspaceId }, 'cloudflare');
+    const row = await connection('cloudflare');
     if (!row) return null;
     const held = await customerCredentialFields(row, credentialsKey);
     const accountId = held.CLOUDFLARE_ACCOUNT_ID;
@@ -117,7 +121,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
     async sameTaskRevision() {
       // Inventory is checked twice by the worker. The late check keeps a
       // reconnected task store out of a set whose Postgres dump may name it.
-      try { return revision !== undefined && revision === taskRevision(await readCustomerConnection({ address, workspaceId }, 'ntasks')); }
+      try { return revision !== undefined && revision === taskRevision(await connection('ntasks')); }
       catch { return false; }
     },
     async run(signal) {
@@ -135,7 +139,7 @@ export function createCustomerBackup({ address, workspaceId, credentialsKey, nta
             exported = await takeNtasksExport(source.service, staging);
             if (!exported.file) throw new Error('Incomplete Ntasks export.');
           }
-          const latest = await readCustomerConnection({ address, workspaceId }, 'ntasks');
+          const latest = await connection('ntasks');
           if (taskRevision(latest) !== taskRevision(source.row)) {
             throw new Error('Connection changed during export.');
           }

@@ -361,7 +361,11 @@ two together hold about a month for six sites.
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
 `connectionId` and its `secretVersion`. In `assets`, list each approved asset
-as an object with its `asset` ID and its own `families` array. Set `weekly`
+as an object with its `asset` ID and its own `families` array. Only the reports
+named there are collected. A release refuses the whole entry when it names a
+report that release does not have, so add a new report's name, such as
+`competitor-terms` or `competitor-questions`, after the update that brings it,
+and remove it before going back to an earlier release. Set `weekly`
 and `recovery` independently to approve the regular collection and daily
 recovery of reports missed during an internet outage. The same
 `approvedMonthlyCapUsd` covers all approved assets and both jobs. Each
@@ -454,6 +458,8 @@ NOTICEOS_TEST_CONTAINER=1 NOTICEOS_TEST_CONTAINER_CUSTOMER=1 \
 Add `NOTICEOS_TEST_CONTAINER_CUSTOMER_RESTORE=1` to rehearse
 [bringing back one customer](../cloud/restore-one-customer.md) on that stack
 instead of its other customer checks. It prints how long each step took.
+`NOTICEOS_TEST_CONTAINER_CUSTOMER_DELETE=1` rehearses
+[deleting one](../cloud/delete-a-customer.md) in the same way.
 
 To exercise source edits on the same disposable stack, use
 `NOTICEOS_TEST_CONTAINER_CUSTOMER_DEVELOPMENT=1` and set
