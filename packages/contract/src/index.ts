@@ -19,6 +19,7 @@ export * from './rule-backtest.js';
 export * from './poisson.js';
 export * from './count-forecast.js';
 export * from './count-history.js';
+export * from './count-period.js';
 export * from './legacy-count-warning.js';
 export * from './reporting.js';
 export * from './os-time-zone.js';

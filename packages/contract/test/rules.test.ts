@@ -171,6 +171,34 @@ describe('evaluatePulse (per-metric regime routing)', () => {
     expect(byMetric.newsletter?.inputs.windowDays).toBe(4);
   });
 
+  it('judges a count by what its report says it covers', () => {
+    const judge = (period?: { start: string; end: string; complete: boolean }) => evaluatePulse({
+      ...envelope, metrics: { plansSaved: { last24h: 0, avg7d: 6.2, total: 1880, period } },
+    })[0]!;
+    const day = { start: '2026-07-04T00:00:00Z', end: '2026-07-05T00:00:00Z' };
+
+    // A measured zero is a real zero, and a report that states nothing is
+    // judged as before, with the doubt on record.
+    expect(judge({ ...day, complete: true })).toMatchObject({ outcome: 'fired', inputs: { countCoverage: 'whole-day' } });
+    expect(judge()).toMatchObject({ outcome: 'fired', inputs: { countCoverage: 'not-stated' } });
+
+    expect(judge({ ...day, complete: false })).toMatchObject({ outcome: 'not-applicable',
+      inputs: { reason: 'incomplete-count', observed: null, reported: 0, countCoverage: 'incomplete' } });
+    expect(judge({ start: '2026-07-05T00:00:00Z', end: '2026-07-05T03:00:00Z', complete: true })).toMatchObject({
+      outcome: 'not-applicable', inputs: { reason: 'incomplete-count', countCoverage: 'other-period' } });
+  });
+
+  it('never judges the count of open alerts, whose fall is work done', () => {
+    const gauge = { last24h: 0, avg7d: 40, total: 0 };
+    const metrics = { openFlagsError: gauge, openFlagsWarn: gauge, openFlagsInfo: gauge, pulsesReceived: gauge };
+    const baseline = { perDay: 40, source: 'same-weekday-4w' as const, windowHours: 24, comparisonDates: [], sampleSize: 4 };
+    for (const options of [{}, { requireHistoricalBaseline: true, baselineByMetric: Object.fromEntries(Object.keys(metrics).map((name) => [name, baseline])) }]) {
+      const verdicts = evaluatePulse({ ...envelope, capabilities: Object.keys(metrics), metrics }, options);
+      expect(firedFlags(verdicts).map((verdict) => verdict.inputs.metric)).toEqual(['pulsesReceived']);
+      expect(verdicts.filter((verdict) => verdict.inputs.reason === 'not-an-activity-count')).toHaveLength(3);
+    }
+  });
+
   it('leaves the low-volume metric quiet when no window data is supplied', () => {
     const verdicts = evaluatePulse(envelope);
     const leads = verdicts.find((v) => v.inputs.metric === 'leads');

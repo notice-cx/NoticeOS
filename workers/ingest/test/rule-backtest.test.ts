@@ -3,7 +3,7 @@ import { createExecutionContext, env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RuleBacktest, RuleBacktestInput, RuleConfig } from '@noticeos/contract';
 import IngestWorker from '../src/index.js';
-import { insertFlag, pgCount, reset } from './helpers.js';
+import { insertFlag, insertPulse, pgCount, reset } from './helpers.js';
 
 const ASSET = 'meadow.example';
 const QUIET_ASSET = 'northwind.example';
@@ -198,6 +198,16 @@ describe('backtestRule — what it will not claim', () => {
     expect(reported).toHaveLength(10);
     expect(reported.every((day) => day.state === 'unjudged')).toBe(true);
     expect(reported[0]!.reason).toBe('no-baseline');
+  });
+
+  it('says that a count did not cover its day, instead of replaying it as a drop', async () => {
+    await seedPulses(ASSET, FIRST_SEEDED, shift(THROUGH, -1));
+    const body = envelope(ASSET, THROUGH, 0);
+    await insertPulse({ asset: ASSET, date: THROUGH, generatedAt: body.generatedAt, receivedAt: body.generatedAt, capabilities: body.capabilities,
+      envelope: { ...body, metrics: { ...body.metrics, [METRIC]: { ...body.metrics[METRIC],
+        period: { start: `${shift(THROUGH, -1)}T00:00:00.000Z`, end: `${THROUGH}T00:00:00.000Z`, complete: false } } } } });
+    const { days } = await backtest();
+    expect(days.at(-1)).toMatchObject({ date: THROUGH, state: 'unjudged', reason: 'incomplete-count' });
   });
 
   it('refuses a rule a pulse replay cannot honestly serve', async () => {

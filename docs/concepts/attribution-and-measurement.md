@@ -35,7 +35,7 @@ On the final check day, Notice compares the days after the change with the basel
 
 - **Improvement confirmed**: the improvement threshold was met.
 - **Decline confirmed**: the decline threshold was met. This one raises a warning alert.
-- **No clear change**: neither threshold was met, or no thresholds were set. The numbers are shown.
+- **No clear result**: neither threshold was met, or no thresholds were set. The numbers are shown.
 - **Could not be measured**: the baseline was empty, too many days were missing, or the archive has no data for the scope.
 
 The checks before the final one are interim readings. They show the numbers and close nothing.

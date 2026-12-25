@@ -3687,7 +3687,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     expect(container.textContent).toContain("Jul 4, 2026");
     expect(container.querySelector('[data-results="pending"]')).toBeInTheDocument();
     expect(container.textContent).toContain("Analytics active users");
-    expect(container.textContent).toContain("No clear change");
+    expect(container.textContent).toContain("No clear result");
     const ring = container.querySelector("[data-watch-progress] [data-progress-ring]");
     expect(ring?.getAttribute("data-done")).toBe("1");
     expect(ring?.getAttribute("data-total")).toBe("3");
@@ -3796,7 +3796,7 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     expect(badge?.getAttribute("title")).toContain("not proof of shipment or outcome");
     expect(row?.querySelector("[data-watch-ref-unresolved]")).toBeNull();
     expect(row?.textContent).not.toMatch(
-      /Improvement confirmed|Decline confirmed|No clear change|Could not be measured/,
+      /Improvement confirmed|Decline confirmed|No clear result|Could not be measured/,
     );
   });
 

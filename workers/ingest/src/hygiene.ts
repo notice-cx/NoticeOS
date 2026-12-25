@@ -5,16 +5,17 @@
 // past the byte ceiling records `unsupported`, and a fetch with no status asks
 // src/egress.ts whether the OS could reach the network at all.
 
-import { type IntendedChangeKind, intendedChange, mediavineSyncOn, pagePath } from '@noticeos/contract';
+import { type IntendedChange, intendedChange, mediavineSyncOn, pagePath } from '@noticeos/contract';
 import { adSenseAssignments } from '@noticeos/contract/configuration';
-import { javascriptInstant } from '@noticeos/postgres';
-import { tokenizer, tokTypes } from 'acorn';
+import { javascriptInstant, type Transaction } from '@noticeos/postgres';
+import { tokenizer, type TokenType, tokTypes } from 'acorn';
 import { defaultTreeAdapter, type DefaultTreeAdapterMap, Parser, Token, Tokenizer, type TreeAdapter } from 'parse5';
-import { readOpenAlert } from './alert-store.js';
+import { holdOpenAlerts, readOpenAlert } from './alert-store.js';
 import { closeCodebaseAlerts } from './codebase.js';
 import {
   type ConditionChange,
   type ConditionInputs,
+  type OngoingCondition,
   observeCondition,
   parseInputs,
   priorCount,
@@ -141,6 +142,12 @@ const SITEMAP_MIN_PREV_URLS = 50;
  * constant cap keeps the collapse comparison floor-to-floor.
  */
 const SITEMAP_INDEX_CHILD_CAP = 10;
+/**
+ * How many of the files past that cap are read as well, one after another, on a
+ * night when a missing or hidden page is in none of the first ones. A site has
+ * 90 seconds for all of its checks.
+ */
+const SITEMAP_SEARCH_FILE_CAP = 30;
 
 /**
  * Real pages sampled per property per night from the sitemap when neither GA4
@@ -636,6 +643,8 @@ const AD_SCRIPT_URL = new RegExp(
     ')$',
   'i',
 );
+/** A copy of AdSense's loader that a site serves itself, by its file name. */
+const OWN_AD_SCRIPT = /\/adsbygoogle[^/]*\.js$/i;
 /** The objects those scripts share with the page, named in its own code. */
 const AD_SCRIPT_GLOBAL = /mediavine|adsbygoogle/i;
 /** An inline script without one of these words is not read any further. */
@@ -720,40 +729,120 @@ function isJavaScript(attrs: Token.Attribute[]): boolean {
     (trimAscii(target).toLowerCase() === 'window' && /^onload(?:\(\))?$/i.test(trimAscii(event)));
 }
 
+/** Whether a page at `pageUrl` that loads `address` shows ads with it. */
+function isAdScript(address: string, pageUrl: string): boolean {
+  const src = trimAscii(address);
+  if (AD_SCRIPT_URL.test(src)) return true;
+  if (!/adsbygoogle/i.test(src)) return false;
+  try {
+    const page = new URL(pageUrl);
+    const script = new URL(src, page);
+    const bareHost = (url: URL) => url.host.replace(/^www\./, '');
+    return bareHost(script) === bareHost(page) && OWN_AD_SCRIPT.test(script.pathname);
+  } catch {
+    return false;
+  }
+}
+
+interface ScriptToken {
+  type: TokenType;
+  /** As written in the source. */
+  text: string;
+  /** What a name, string or template piece reads as; null for any other token. */
+  value: string | null;
+}
+
+/** The conditions that switch a block off for good, as their tokens. */
+const NEVER_TRUE = [['if', '(', 'false', ')'], ['if', '(', '0', ')'], ['if', '(', '!', '1', ')']];
+
+/** A script's tokens without the blocks that never run, or null when it is too
+ * long to read. Throws on what a browser cannot read either. */
+function runnableTokens(source: string): ScriptToken[] | null {
+  const tokens: ScriptToken[] = [];
+  let read = 0;
+  // How many braces are open inside a block that never runs.
+  let skipping = 0;
+  for (const token of tokenizer(source, { ecmaVersion: 'latest' })) {
+    if (++read > HTML_PARSE_LIMIT) return null;
+    // acorn's types leave the value out.
+    const { type, value, start, end } = token as typeof token & { value: unknown };
+    if (skipping > 0) {
+      if (type === tokTypes.braceL || type === tokTypes.dollarBraceL) skipping += 1;
+      else if (type === tokTypes.braceR) skipping -= 1;
+      if (skipping > 0) continue;
+    } else if (type === tokTypes.braceL &&
+      NEVER_TRUE.some((test) => test.every((text, i) => tokens.at(i - test.length)?.text === text))) {
+      skipping = 1;
+      continue;
+    }
+    tokens.push({ type, text: source.slice(start, end), value: typeof value === 'string' ? value : null });
+  }
+  return tokens;
+}
+
+/** The scripts in the markup a script writes, by their addresses. */
+const WRITTEN_SCRIPT_SRC = /<script\b[^<>]*?\ssrc\s*=\s*["']?([^"'\s<>]+)/gi;
+
 /**
  * Whether an inline script loads ads, or null when it is too long to tell. Its
  * tokens are read and nothing runs: a comment is no token, and an ad address
- * counts only in a script that also adds a script to the page.
+ * counts only in a script that also adds a script to the page. An address kept
+ * under a name the script never uses again counts for nothing, nor does that
+ * name.
  */
-function loadsAds(source: string): boolean | null {
+function loadsAds(source: string, pageUrl: string): boolean | null {
   if (!AD_SCRIPT_HINT.test(source)) return false;
-  const names = new Set<string>();
-  const texts: string[] = [];
-  let remaining = HTML_PARSE_LIMIT;
+  let tokens: ScriptToken[] | null;
   try {
-    for (const token of tokenizer(source, { ecmaVersion: 'latest' })) {
-      if (--remaining < 0) return null;
-      // acorn's types leave the value out.
-      const { type, value } = token as typeof token & { value: unknown };
-      if (typeof value !== 'string') continue;
-      if (type === tokTypes.name) names.add(value);
-      else if (type === tokTypes.string || type === tokTypes.template) texts.push(value);
-    }
+    tokens = runnableTokens(source);
   } catch {
     // A browser runs no part of a script it cannot read.
     return false;
   }
-  if ([...names].some((name) => AD_SCRIPT_GLOBAL.test(name)) || texts.includes('adsbygoogle')) return true;
+  if (tokens === null) return null;
+
+  const names = new Map<string, number>();
+  for (const { type, value } of tokens) {
+    if (type === tokTypes.name && value !== null) names.set(value, (names.get(value) ?? 0) + 1);
+  }
+  const texts: string[] = [];
+  const unused = new Set<string>();
+  // The markup given to document.write, whose calls join it from pieces.
+  let written = '';
+  let parens = 0;
+  tokens.forEach(({ type, value }, i) => {
+    const before = (n: number) => tokens[i - n];
+    if (type === tokTypes.parenL) {
+      if (parens > 0 || (/^write(ln)?$/.test(before(1)?.text ?? '') && before(3)?.text === 'document')) parens += 1;
+    } else if (type === tokTypes.parenR && parens > 0 && --parens === 0) written += '\n';
+    if (value === null || (type !== tokTypes.string && type !== tokTypes.template)) return;
+    const holder = before(1)?.text === '=' && before(2)?.type === tokTypes.name && before(3)?.text !== '.'
+      ? before(2)!.value
+      : null;
+    if (holder !== null && names.get(holder) === 1 && isAdScript(value, pageUrl)) {
+      unused.add(holder);
+      return;
+    }
+    texts.push(value);
+    if (parens > 0) written += value;
+  });
+
+  if ([...names.keys()].some((name) => AD_SCRIPT_GLOBAL.test(name) && !unused.has(name)) || texts.includes('adsbygoogle')) return true;
+  if ([...written.matchAll(WRITTEN_SCRIPT_SRC)].some(([, src]) => isAdScript(src!, pageUrl))) return true;
   // Next.js lists the scripts it will add in one of these two queues.
-  const addsScript = names.has('__next_s') ||
+  const addsScript = names.has('__next_s') || /<script[\s/>]/i.test(written) ||
     (names.has('createElement') && texts.some((text) => text.toLowerCase() === 'script'));
-  if (addsScript && texts.some((text) => AD_SCRIPT_URL.test(trimAscii(text)))) return true;
+  if (addsScript && texts.some((text) => isAdScript(text, pageUrl))) return true;
   return names.has('__next_f') && texts.some((text) =>
-    [...text.matchAll(/"src":"([^"]*)"/g)].some(([, src]) => AD_SCRIPT_URL.test(src!)));
+    [...text.matchAll(/"src":"([^"]*)"/g)].some(([, src]) => isAdScript(src!, pageUrl)));
 }
 
-/** Only complete HTML scripts outside inert templates can provide a loader. */
-export function hasAdScript(html: string): boolean | null {
+/**
+ * Whether the page at `pageUrl` loads a script that shows ads, or null when it
+ * is too long to tell. Only complete HTML scripts outside inert templates can
+ * provide a loader.
+ */
+export function hasAdScript(html: string, pageUrl: string): boolean | null {
   if (!/<script[\s/>]/i.test(html)) return false;
   let found = false;
   let unread = false;
@@ -764,8 +853,8 @@ export function hasAdScript(html: string): boolean | null {
     // A script with a source runs that source and never its own text.
     const src = script.attrs.find(({ name }) => name === 'src')?.value;
     const loads = src !== undefined
-      ? AD_SCRIPT_URL.test(trimAscii(src))
-      : loadsAds(script.childNodes.map((node) => defaultTreeAdapter.isTextNode(node) ? node.value : '').join(''));
+      ? isAdScript(src, pageUrl)
+      : loadsAds(script.childNodes.map((node) => defaultTreeAdapter.isTextNode(node) ? node.value : '').join(''), pageUrl);
     if (loads === null) unread = true;
     found = loads === true;
     if (found) parser.tokenizer.pause();
@@ -962,8 +1051,7 @@ async function priorReadings(
 }
 
 /** A change an operator accepted by pressing "This was intended" on its alert. */
-interface AcceptedChange {
-  kind: IntendedChangeKind;
+interface AcceptedChange extends IntendedChange {
   metric: string | null;
   /** The alert's inputs as last displayed: what was accepted. */
   inputs: Record<string, unknown>;
@@ -973,38 +1061,37 @@ interface AcceptedChange {
 }
 
 /**
- * The changes an operator accepted under one rule, newest first. Only "This was
- * intended" marks its audit record as accepted: a Resolve and an alert that
- * closed by itself accept nothing. A caller lets newer readings supersede an
- * acceptance.
+ * The changes an operator accepted under one rule, newest first, or only those
+ * accepted after `since`. Only "This was intended" marks its audit record as
+ * accepted: a Resolve and an alert that closed by itself accept nothing. A
+ * caller lets newer readings supersede an acceptance. One made while the check
+ * runs counts too, or the check would raise what was just accepted.
  */
-async function acceptedChanges(
-  env: IngestEnv,
+async function readAcceptedChanges(
+  tx: Transaction,
   asset: string,
   ruleId: string,
-  at: string,
+  since = '-infinity',
 ): Promise<AcceptedChange[]> {
-  const rows = await env.STORE.read((tx) =>
-    tx.query<{ metric: string | null; inputs: string | null; accepted_at: string; observed_at: string }>(
-      `SELECT f.metric, f.rule_inputs::text AS inputs, f.resolved_at AS accepted_at,
-              coalesce((SELECT max(e.observed_at) FROM noticeos.flag_evidence e
-                         WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id),
-                       f.fired_at) AS observed_at
-         FROM noticeos.current_flags f
-        WHERE f.asset_id = $1 AND f.rule_id = $2 AND f.resolved_at <= $3::timestamptz
-          AND EXISTS (SELECT 1 FROM noticeos.workspace_mutation_audit a
-                       WHERE a.workspace_id = f.workspace_id AND a.asset_id = f.asset_id
-                         AND a.event = 'flag.resolve' AND a.subject ->> 'accepted' = 'true'
-                         AND a.subject ->> 'flagNumber' = f.flag_number::text)
-        ORDER BY f.resolved_at DESC, f.flag_number DESC`,
-      [asset, ruleId, at],
-    ),
+  const rows = await tx.query<{ metric: string | null; inputs: string | null; accepted_at: string; observed_at: string }>(
+    `SELECT f.metric, f.rule_inputs::text AS inputs, f.resolved_at AS accepted_at,
+            coalesce((SELECT max(e.observed_at) FROM noticeos.flag_evidence e
+                       WHERE e.workspace_id = f.workspace_id AND e.flag_id = f.flag_id),
+                     f.fired_at) AS observed_at
+       FROM noticeos.current_flags f
+      WHERE f.asset_id = $1 AND f.rule_id = $2 AND f.resolved_at > $3::timestamptz
+        AND EXISTS (SELECT 1 FROM noticeos.workspace_mutation_audit a
+                     WHERE a.workspace_id = f.workspace_id AND a.asset_id = f.asset_id
+                       AND a.event = 'flag.resolve' AND a.subject ->> 'accepted' = 'true'
+                       AND a.subject ->> 'flagNumber' = f.flag_number::text)
+      ORDER BY f.resolved_at DESC, f.flag_number DESC`,
+    [asset, ruleId, since],
   );
   return rows.flatMap((row) => {
     const inputs = parseInputs(row.inputs) ?? {};
     const change = intendedChange(ruleId, inputs);
     return change === null ? [] : [{
-      kind: change.kind,
+      ...change,
       metric: row.metric,
       inputs,
       acceptedAt: javascriptInstant(row.accepted_at),
@@ -1013,16 +1100,19 @@ async function acceptedChanges(
   });
 }
 
+function acceptedChanges(env: IngestEnv, asset: string, ruleId: string): Promise<AcceptedChange[]> {
+  return env.STORE.read((tx) => readAcceptedChanges(tx, asset, ruleId));
+}
+
 /** The count a sitemap is compared with: the last healthy one, or the reduced
  * one an operator accepted since. */
 async function sitemapBaseline(
   env: IngestEnv,
   asset: string,
   today: string,
-  at: string,
 ): Promise<{ urls: number; observedOn: string } | null> {
   const [healthy] = await priorReadings(env, asset, 'sitemap', today, 1, true);
-  const [accepted] = await acceptedChanges(env, asset, SITEMAP_RULE_ID, at);
+  const [accepted] = await acceptedChanges(env, asset, SITEMAP_RULE_ID);
   if (accepted && (!healthy || accepted.acceptedAt > healthy.observed_at)) {
     return { urls: accepted.inputs.urls as number, observedOn: accepted.observedAt.slice(0, 10) };
   }
@@ -1033,18 +1123,19 @@ async function sitemapBaseline(
 
 /**
  * The word count a home page is compared with: the median of its healthy
- * readings, or the count an operator accepted until enough readings follow it
- * to make a median of their own. Null while there is too little to judge by.
+ * readings. After an operator accepts a count only the readings since then
+ * describe the page, and the accepted count stands in for those still to come,
+ * so a page that has grown since is compared with its new length once most of
+ * the readings agree. Null while there is too little to judge by.
  */
 async function depthBaseline(
   env: IngestEnv,
   asset: string,
   today: string,
-  at: string,
 ): Promise<{ words: number | null; readings: number; acceptedOn: string | null }> {
   const [history, [accepted]] = await Promise.all([
     priorReadings(env, asset, 'html-depth', today, DEPTH_BASELINE_WINDOW, true),
-    acceptedChanges(env, asset, HTML_DEPTH_RULE_ID, at),
+    acceptedChanges(env, asset, HTML_DEPTH_RULE_ID),
   ]);
   const values = history
     .filter((reading) => !accepted || reading.observed_at > accepted.acceptedAt)
@@ -1053,9 +1144,11 @@ async function depthBaseline(
   if (values.length >= DEPTH_MIN_READINGS) {
     return { words: median(values), readings: values.length, acceptedOn: null };
   }
-  return accepted
-    ? { words: accepted.inputs.words as number, readings: values.length, acceptedOn: accepted.acceptedAt.slice(0, 10) }
-    : { words: null, readings: values.length, acceptedOn: null };
+  if (!accepted) return { words: null, readings: values.length, acceptedOn: null };
+  const acceptedWords = accepted.inputs.words as number;
+  const stillToCome = Array<number>(DEPTH_MIN_READINGS - values.length).fill(acceptedWords);
+  const words = median([...values, ...stillToCome]);
+  return { words, readings: values.length, acceptedOn: words === acceptedWords ? accepted.acceptedAt.slice(0, 10) : null };
 }
 
 /** Upsert today's reading; a same-day re-run replaces it. */
@@ -1096,6 +1189,13 @@ interface HygieneFlagBookkeeping {
   evaluatedAt: string;
 }
 
+const hygieneCondition = (asset: string, ruleId: string, metric?: string | null): OngoingCondition => ({
+  asset,
+  ruleId,
+  metric,
+  runInstant: 'lastObservedAt' satisfies keyof HygieneFlagBookkeeping,
+});
+
 /**
  * File a hygiene flag as an ongoing condition observed once a night: the first
  * night inserts, every night after becomes the open alert's newest reading
@@ -1104,6 +1204,9 @@ interface HygieneFlagBookkeeping {
  * long it has run. Served-layer guards file at `warn`; a home page that does not
  * answer files at `error`, and an open flag takes the severity of the check
  * that refreshes it.
+ *
+ * Nothing is raised for a change accepted since the run began: the operator
+ * answered it while the check was reading the page.
  */
 async function fireHygieneFlag(
   env: IngestEnv,
@@ -1116,7 +1219,14 @@ async function fireHygieneFlag(
   severity: 'warn' | 'error' = 'warn',
   flagMetric?: string | null,
 ): Promise<ConditionChange> {
-  return observeCondition(env, { asset, ruleId, metric: flagMetric }, at, (prior) => {
+  const change = intendedChange(ruleId, inputs);
+  const stillUnanswered = async (tx: Transaction): Promise<boolean> => {
+    // A press already on its way is waited for before asking.
+    await holdOpenAlerts(tx, asset, ruleId, flagMetric);
+    const accepted = await readAcceptedChanges(tx, asset, ruleId, at);
+    return !accepted.some(({ shown, metric }) => shown === change!.shown && (flagMetric === undefined || metric === flagMetric));
+  };
+  return observeCondition(env, hygieneCondition(asset, ruleId, flagMetric), at, (prior) => {
     const bookkeeping: HygieneFlagBookkeeping = {
       rule: ruleId,
       check,
@@ -1125,7 +1235,7 @@ async function fireHygieneFlag(
       evaluatedAt: at,
     };
     return { state: 'firing', severity, message, inputs: { ...bookkeeping, ...inputs }, metric: check };
-  });
+  }, change === null ? undefined : stillUnanswered);
 }
 
 /**
@@ -1139,7 +1249,7 @@ async function resolveHygieneFlag(
   at: string,
   flagMetric?: string | null,
 ): Promise<number> {
-  return (await observeCondition(env, { asset, ruleId, metric: flagMetric }, at, () => ({ state: 'clear' }))).resolved;
+  return (await observeCondition(env, hygieneCondition(asset, ruleId, flagMetric), at, () => ({ state: 'clear' }))).resolved;
 }
 
 // --- the sweep --------------------------------------------------------------
@@ -1371,7 +1481,7 @@ async function checkHtmlDepth(
   }
 
   const words = countVisibleWords(response.body);
-  const { words: baseline, readings, acceptedOn } = await depthBaseline(env, entry.asset, today, at);
+  const { words: baseline, readings, acceptedOn } = await depthBaseline(env, entry.asset, today);
   const armed = baseline !== null;
   const collapsed = baseline !== null && baseline > 0 && words <= baseline * DEPTH_COLLAPSE_RATIO;
 
@@ -1510,7 +1620,7 @@ async function checkSecurityHeaders(
     : [];
   // Usually the reading before this one already lacks an accepted header. It
   // does not when the check runs again on the day the change was accepted.
-  const [accepted] = await acceptedChanges(env, entry.asset, SECURITY_HEADERS_RULE_ID, at);
+  const [accepted] = await acceptedChanges(env, entry.asset, SECURITY_HEADERS_RULE_ID);
   const acceptedMissing = accepted && previous && accepted.acceptedAt > previous.observedAt
     ? (accepted.inputs.missing_headers as unknown[])
     : [];
@@ -1518,7 +1628,7 @@ async function checkSecurityHeaders(
     ? []
     : SECURITY_HEADERS.filter((name) =>
         typeof previous.headers[name] === 'string' && headers[name] === null && !acceptedMissing.includes(name));
-  const stillMissing = alreadyMissing.filter((name) => headers[name] === null);
+  const stillMissing = alreadyMissing.filter((name) => headers[name] === null && !acceptedMissing.includes(name));
   const missing = SECURITY_HEADERS.filter((name) => newlyMissing.includes(name) || stillMissing.includes(name));
   const regression = missing.length > 0;
 
@@ -1615,7 +1725,7 @@ async function readPage(fetchImpl: typeof fetch, url: string): Promise<PageReadi
     sources: parsed.sources,
     read: true,
     noindex: hasNoindexDirective(parsed),
-    adScriptPresent: hasAdScript(response.body),
+    adScriptPresent: hasAdScript(response.body, url),
     structure,
     faults: structureFaults(structure),
   };
@@ -1826,6 +1936,8 @@ interface SitemapCount {
   children_failed: string[];
   /** Every page URL this traversal saw — the roster the directive check samples. */
   pageUrls: string[];
+  /** The files past the cap, which it left unread. */
+  unread: string[];
 }
 
 /** Count a fetched sitemap, following one level of <sitemapindex> under the cap. */
@@ -1844,6 +1956,7 @@ async function countSitemapUrls(
       children_capped: false,
       children_failed: [],
       pageUrls: entries,
+      unread: [],
     };
   }
 
@@ -1863,6 +1976,7 @@ async function countSitemapUrls(
   }
   return {
     pageUrls,
+    unread: entries.slice(SITEMAP_INDEX_CHILD_CAP),
     // A child we could not read makes the total an undercount, which is exactly
     // the shape of a collapse: report no number rather than accuse the property.
     urls: failed.length > 0 ? null : total,
@@ -1967,12 +2081,13 @@ async function checkSitemap(
     });
   }
 
-  // `pageUrls` is the roster and never the reading: detail_json must not carry a
-  // copy of a 4,000-page sitemap.
-  const { pageUrls, ...counted } = await countSitemapUrls(fetchImpl, response.body, root);
+  // `pageUrls` and `unread` are the roster and never the reading: detail_json
+  // must not carry a copy of a 4,000-page sitemap.
+  const { pageUrls, unread, ...counted } = await countSitemapUrls(fetchImpl, response.body, root);
   roster.urls = pageUrls;
+  roster.unread = unread;
   roster.source = 'sitemap';
-  roster.complete = counted.urls !== null && !counted.children_capped;
+  roster.failed = counted.urls === null;
 
   if (counted.urls === null) {
     // Not egress-gated: the parent fetch succeeded moments ago, which is proof
@@ -1987,7 +2102,7 @@ async function checkSitemap(
 
   // A standing collapse cannot normalize itself. Only recovery or an explicit
   // operator resolution changes the count subsequent checks compare against.
-  const previous = await sitemapBaseline(env, entry.asset, today, at);
+  const previous = await sitemapBaseline(env, entry.asset, today);
   const previousCount = previous?.urls ?? null;
   const comparable = previousCount !== null && previousCount >= SITEMAP_MIN_PREV_URLS;
   const collapsed = comparable && counted.urls <= previousCount * SITEMAP_COLLAPSE_RATIO;
@@ -2026,8 +2141,36 @@ async function checkSitemap(
 interface PageRoster {
   urls: string[];
   source: 'sitemap' | 'none';
-  /** Every sitemap file was read, so a page missing from `urls` is not listed. */
-  complete: boolean;
+  /** Sitemap files that were not asked for, because there are so many. */
+  unread: string[];
+  /** A sitemap file could not be read, so a page missing from `urls` may be in it. */
+  failed: boolean;
+}
+
+/** Which of these paths the sitemap lists, and whether that is all of them:
+ * false when a file that could list the rest was not read. */
+async function listedInSitemap(
+  fetchImpl: typeof fetch,
+  roster: PageRoster,
+  paths: ReadonlySet<string>,
+): Promise<{ listed: Set<string>; complete: boolean }> {
+  const listed = new Set<string>();
+  const look = (urls: string[]) => {
+    for (const url of urls) {
+      const path = listedPath(url);
+      if (paths.has(path)) listed.add(path);
+    }
+  };
+  look(roster.urls);
+  for (const [i, file] of roster.unread.entries()) {
+    if (listed.size === paths.size) break;
+    const response = i < SITEMAP_SEARCH_FILE_CAP ? await fetchDoc(fetchImpl, file, 'application/xml') : null;
+    // One failure ends the search: a host that stopped answering would cost the
+    // full wait for every file left.
+    if (!response?.ok || sitemapRoot(response.body) === null) return { listed, complete: false };
+    look(locValues(response.body));
+  }
+  return { listed, complete: roster.source === 'sitemap' && !roster.failed };
 }
 
 type PageSelectionSource = 'ga4' | 'gsc' | 'sitemap' | 'none';
@@ -2116,17 +2259,22 @@ async function readArchivedDays(
   const days = manifest.slice(-TRAFFIC_LOOKBACK_DAYS);
   if (days.length === 0) return [];
   const documents: unknown[] = [];
+  let unreadable = 0;
   for (let i = 0; i < days.length; i += PANEL_READ_BATCH_SIZE) {
     const batch = days.slice(i, i + PANEL_READ_BATCH_SIZE);
-    const loaded = await Promise.all(batch.map((day) => readPanelObject(env, day.objectKey)));
-    for (const raw of loaded) {
-      if (raw === null) continue;
-      try {
-        documents.push(JSON.parse(raw) as unknown);
-      } catch {
-        // Ignore corrupt archive object rather than crashing the hygiene sweep.
-      }
+    // A damaged file fails while it is unpacked or parsed. The other days still
+    // say which pages people use, so one bad file does not stop the check.
+    const loaded = await Promise.allSettled(batch.map(async (day) => {
+      const raw = await readPanelObject(env, day.objectKey);
+      return raw === null ? null : (JSON.parse(raw) as unknown);
+    }));
+    for (const day of loaded) {
+      if (day.status === 'rejected') unreadable += 1;
+      else if (day.value !== null) documents.push(day.value);
     }
+  }
+  if (unreadable > 0) {
+    console.warn(JSON.stringify({ event: 'hygiene_archive_unreadable', asset, integration, report, files: unreadable }));
   }
   return documents;
 }
@@ -2437,11 +2585,10 @@ async function pageHistory(env: IngestEnv, asset: string, at: string): Promise<M
 async function acceptedPages(
   env: IngestEnv,
   asset: string,
-  at: string,
 ): Promise<{ removed: Map<string, string>; hidden: Map<string, string>; closed: Map<string, string> }> {
   const [pages, directives] = await Promise.all([
-    acceptedChanges(env, asset, PAGE_STRUCTURE_RULE_ID, at),
-    acceptedChanges(env, asset, PAGE_DIRECTIVES_RULE_ID, at),
+    acceptedChanges(env, asset, PAGE_STRUCTURE_RULE_ID),
+    acceptedChanges(env, asset, PAGE_DIRECTIVES_RULE_ID),
   ]);
   const accepted = { removed: new Map<string, string>(), hidden: new Map<string, string>(), closed: new Map<string, string>() };
   // Newest first, so the first acceptance of a path is the one that stands.
@@ -2463,7 +2610,7 @@ async function acceptedPages(
  * removed, with no reading since that found them open. */
 async function acceptedAsClosed(env: IngestEnv, asset: string, urls: string[], at: string): Promise<Set<string>> {
   if (urls.length === 0) return new Set();
-  const { removed, hidden, closed } = await acceptedPages(env, asset, at);
+  const { removed, hidden, closed } = await acceptedPages(env, asset);
   const acceptedAt = (url: string) =>
     [removed, hidden, closed].map((map) => map.get(pagePath(url)) ?? '').sort().at(-1)!;
   const candidates = urls.filter((url) => acceptedAt(url) !== '');
@@ -2482,10 +2629,39 @@ function keptEvidence(alert: ConditionInputs | undefined, missing: boolean): Exp
   return { by, visits: priorCount(alert!, 'expected_visits_28d') };
 }
 
+/** The same address with a final slash added or taken off; null for a home page. */
+function slashTwin(url: string): string | null {
+  const twin = new URL(url);
+  if (twin.pathname === '/') return null;
+  twin.pathname = twin.pathname.endsWith('/') ? twin.pathname.slice(0, -1) : `${twin.pathname}/`;
+  return twin.href;
+}
+
+/**
+ * The visits that count for a page, by the address the check read. Google
+ * Analytics and Google search can file one page under two addresses, with and
+ * without a final slash. They can also be two pages, one working and one not,
+ * so the visits of the other address count only when it has the same fault.
+ */
+async function visitsWithTwin(
+  fetchImpl: typeof fetch,
+  page: PageReading,
+  counts: ReadonlyMap<string, number>,
+): Promise<number> {
+  const own = counts.get(page.url) ?? 0;
+  if (own >= BUSY_PAGE_VISITS) return own;
+  const twin = slashTwin(page.url);
+  const both = own + (twin === null ? 0 : counts.get(twin) ?? 0);
+  if (twin === null || both < BUSY_PAGE_VISITS) return own;
+  const other = await readPage(fetchImpl, twin);
+  return (isMissing(page) ? isMissing(other) : other.noindex === true) ? both : own;
+}
+
 /** Each missing or hidden page of the sample, with the evidence that it should
  * be neither. Nothing from before an operator accepted the change is evidence. */
 async function expectedPages(
   env: IngestEnv,
+  fetchImpl: typeof fetch,
   entry: HygieneAsset,
   host: string,
   pages: PageReading[],
@@ -2497,15 +2673,11 @@ async function expectedPages(
 ): Promise<Map<string, PageExpectation>> {
   const doubted = pages.filter((page) => isMissing(page) || page.noindex === true);
   if (doubted.length === 0) return new Map();
-  const wanted = new Set(doubted.map((page) => listedPath(page.url)));
-  const listed = new Set<string>();
-  for (const url of roster.urls) {
-    const path = listedPath(url);
-    if (wanted.has(path)) listed.add(path);
-  }
+  const { listed, complete } = await listedInSitemap(
+    fetchImpl, roster, new Set(doubted.map((page) => listedPath(page.url))));
   const [history, { removed, hidden }] = await Promise.all([
     pageHistory(env, entry.asset, at),
-    acceptedPages(env, entry.asset, at),
+    acceptedPages(env, entry.asset),
   ]);
   const expected = new Map<string, PageExpectation>();
   const unproven: { page: PageReading; path: string }[] = [];
@@ -2515,7 +2687,8 @@ async function expectedPages(
     const removedAt = removed.get(path) ?? '';
     const hiddenAt = hidden.get(path) ?? '';
     const { foundAt, indexableAt } = history.get(path) ?? { foundAt: '', indexableAt: '' };
-    const kept = keptEvidence(open.get(path), missing);
+    // An alert accepted since the run began is no longer open.
+    const kept = removedAt > at || hiddenAt > at ? null : keptEvidence(open.get(path), missing);
     if (listed.has(listedPath(page.url))) expected.set(path, { by: 'sitemap' });
     else if (missing ? foundAt > removedAt : indexableAt > removedAt && indexableAt > hiddenAt) {
       expected.set(path, { by: 'earlier-check' });
@@ -2528,16 +2701,22 @@ async function expectedPages(
     ? new Map<string, number>()
     : selection.searchClicks28d ?? await readSearchClicks(env, entry, host, today);
   for (const { page, path } of countable) {
-    const visits = isMissing(page) ? selection.pageSessions28d.get(page.url) ?? 0 : 0;
-    const fromSearch = clicks.get(page.url) ?? 0;
-    if (visits >= BUSY_PAGE_VISITS) expected.set(path, { by: 'visits', visits });
-    else if (fromSearch >= BUSY_PAGE_VISITS) expected.set(path, { by: 'search-visits', visits: fromSearch });
+    const visits = isMissing(page) ? await visitsWithTwin(fetchImpl, page, selection.pageSessions28d) : 0;
+    if (visits >= BUSY_PAGE_VISITS) {
+      expected.set(path, { by: 'visits', visits });
+      continue;
+    }
+    const fromSearch = await visitsWithTwin(fetchImpl, page, clicks);
+    if (fromSearch >= BUSY_PAGE_VISITS) expected.set(path, { by: 'search-visits', visits: fromSearch });
   }
   for (const { path } of unproven) {
     if (expected.has(path)) continue;
     const alert = open.get(path);
-    const cannotTell = alert !== undefined
-      && (roster.source === 'none' || (alert.expected_by === 'sitemap' && !roster.complete));
+    // An alert that does not say what it was raised on may rest on a sitemap
+    // file nobody read tonight, when it is about a missing or hidden page.
+    const restsOnSitemap = alert?.expected_by === 'sitemap' || (alert?.expected_by === undefined &&
+      arrayField(alert ?? {}, 'failures').some((failure) => failure === 'http-404' || failure === 'http-410' || failure === 'noindex'));
+    const cannotTell = alert !== undefined && (roster.source === 'none' || (restsOnSitemap && !complete));
     expected.set(path, cannotTell ? 'unknown' : null);
   }
   return expected;
@@ -2620,6 +2799,7 @@ function estimateDailyUsdAtRisk(
  */
 async function checkPageStructure(
   env: IngestEnv,
+  fetchImpl: typeof fetch,
   entry: HygieneAsset,
   host: string,
   sample: PageSample,
@@ -2655,7 +2835,7 @@ async function checkPageStructure(
     estimatedDailyUsdAtRisk: number | null;
   }[] = [];
   const expectations = measurable
-    ? await expectedPages(env, entry, host, pages, selection, roster, openAlerts, at, today)
+    ? await expectedPages(env, fetchImpl, entry, host, pages, selection, roster, openAlerts, at, today)
     : new Map<string, PageExpectation>();
 
   if (measurable) {
@@ -2812,7 +2992,7 @@ export async function runHygieneChecks(
     const home = await fetchHome(fetchImpl, entry.domain);
     const robots = await fetchDoc(fetchImpl, `https://${home.host}/robots.txt`, 'text/plain');
 
-    const roster: PageRoster = { urls: [], source: 'none', complete: false };
+    const roster: PageRoster = { urls: [], source: 'none', unread: [], failed: false };
     // Filled by the directive check and read by the structure check, so the
     // order below is load-bearing.
     const sample: PageSample = { pages: [], source: 'none', egressDown: false };
@@ -2849,6 +3029,7 @@ export async function runHygieneChecks(
         () =>
           checkPageStructure(
             env,
+            fetchImpl,
             entry,
             home.host,
             sample,

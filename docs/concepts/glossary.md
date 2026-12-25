@@ -118,7 +118,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 **Nightly report**
 : The counts an asset's own servers recorded, sent to Notice once a day. An asset never queries outside analytics about itself.
 
-**No clear change**
+**No clear result**
 : An outcome check verdict: neither threshold was met, or none was set. The numbers are shown.
 
 **Ntasks**
@@ -200,7 +200,7 @@ This page defines the words used on Notice screens and in these docs, so other p
 : Shipped, with no value claimed, because the effect could not be told apart from noise. The normal state of most small changes.
 
 **Verdict**
-: The result an outcome check closes with: improvement confirmed, decline confirmed, no clear change, or could not be measured.
+: The result an outcome check closes with: improvement confirmed, decline confirmed, no clear result, or could not be measured.
 
 **Wall**
 : The TV view: statuses and trends for every asset on one screen, meant to be read from across a room. The sidebar labels it **TV dashboard**.

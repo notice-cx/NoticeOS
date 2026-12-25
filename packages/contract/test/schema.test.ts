@@ -42,6 +42,17 @@ describe('PulseEnvelope', () => {
     expect(parsed.success).toBe(true);
   });
 
+  it('takes a count with or without its period, and keeps a stated one', () => {
+    const withPeriod = (period: unknown) => PulseEnvelope.safeParse({ ...validEnvelope,
+      metrics: { signups: { last24h: 12, avg7d: 9.3, total: 4210, period } } });
+    const stated = { start: '2026-07-04T00:00:00+02:00', end: '2026-07-05T00:00:00+02:00', complete: false };
+    expect(withPeriod(stated).data?.metrics.signups?.period).toEqual(stated);
+    expect(withPeriod(undefined).success).toBe(true);
+    for (const bad of [{ ...stated, end: stated.start }, { ...stated, complete: undefined }, { ...stated, start: 'yesterday' }]) {
+      expect(withPeriod(bad).success).toBe(false);
+    }
+  });
+
   it('rejects a missing generatedAt', () => {
     const { generatedAt: _omit, ...rest } = validEnvelope;
     expect(PulseEnvelope.safeParse(rest).success).toBe(false);

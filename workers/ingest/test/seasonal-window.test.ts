@@ -109,6 +109,55 @@ describe('seasonalInputsFrom — stored counts and prediction evidence', () => {
   });
 });
 
+describe('seasonalInputsFrom — counts that state their period', () => {
+  const config = DEFAULT_RULE_CONFIG;
+  /** The report of `date` about the 24 hours before its midnight, moved by
+   * `shiftHours`. */
+  function stated(date: string, signups: number, { complete = true, shiftHours = 0 } = {}): PulseEnvelope {
+    const end = Date.parse(`${date}T00:00:00.000Z`) + shiftHours * 3_600_000;
+    const body = report(date, { signups });
+    body.metrics.signups!.period = { start: new Date(end - 86_400_000).toISOString(), end: new Date(end).toISOString(), complete };
+    return body;
+  }
+  function statedHistory(value: number): Map<string, PulseEnvelope> {
+    const reports = new Map<string, PulseEnvelope>();
+    for (let back = 1; back <= seasonalHistorySpanDays(config); back++) reports.set(ago(back), stated(ago(back), value));
+    return reports;
+  }
+  const evaluate = (reports: Map<string, PulseEnvelope>, current: PulseEnvelope) => evaluatePulse(current, {
+    config, ...seasonalInputsFrom(reports, current, config), requireHistoricalBaseline: true,
+  })[0]!;
+
+  it('raises an alert for a whole day measured at zero, and none for the same zero from a failed query', () => {
+    expect(evaluate(statedHistory(50), stated(TODAY, 0))).toMatchObject({ outcome: 'fired', inputs: { countCoverage: 'whole-day' } });
+    expect(evaluate(statedHistory(50), stated(TODAY, 0, { complete: false }))).toMatchObject({
+      outcome: 'not-applicable', inputs: { reason: 'incomplete-count', observed: null } });
+  });
+
+  it('gives the same evidence with stated whole days as without a period', () => {
+    const plain = history(seasonalHistorySpanDays(config), () => ({ signups: 50 }));
+    expect(seasonalInputsFrom(statedHistory(50), stated(TODAY, 0), config))
+      .toEqual(seasonalInputsFrom(plain, report(TODAY, { signups: 0 }), config));
+  });
+
+  it('takes an incomplete day of history as missing, never as a low day', () => {
+    const reports = statedHistory(50);
+    reports.set(ago(7), stated(ago(7), 0, { complete: false }));
+    const gap = new Map(reports);
+    gap.delete(ago(7));
+    expect(seasonalInputsFrom(reports, stated(TODAY, 0), config)).toEqual(seasonalInputsFrom(gap, stated(TODAY, 0), config));
+  });
+
+  it('adds days only where their periods meet', () => {
+    const reports = statedHistory(2);
+    for (let back = 1; back <= 13; back++) reports.set(ago(back), stated(ago(back), 0));
+    expect(evaluate(reports, stated(TODAY, 0)).outcome).toBe('fired');
+    // Yesterday's count now shares half its hours with the day before it.
+    reports.set(ago(1), stated(ago(1), 0, { shiftHours: -12 }));
+    expect(evaluate(reports, stated(TODAY, 0)).outcome).not.toBe('fired');
+  });
+});
+
 describe('seasonalHistorySpanDays', () => {
   it.each([[1,62],[3,64],[7,68],[8,125],[14,131],[28,257]])('bounds a %d-day model at %d prior days', (maxWindowDays, span) => {
     expect(seasonalHistorySpanDays({ ...DEFAULT_RULE_CONFIG, maxWindowDays })).toBe(span);

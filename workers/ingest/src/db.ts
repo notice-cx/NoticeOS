@@ -5,13 +5,18 @@
 import {
   COUNT_HISTORY_PERIODS,
   countHistorySpanDays,
+  countsItsDay,
   countWindowsFrom,
   DEFAULT_RULE_CONFIG,
   evaluatePulse,
   expectsNightlyReport,
   firedFlags,
+  INCOMPLETE_COUNT_REASON,
   isLegacyEnvelopeCountWarning,
   MAX_WINDOW_DAYS_LIMIT,
+  NOT_ACTIVITY_REASON,
+  OPEN_ALERT_METRICS,
+  periodsMeet,
   PulseEnvelope,
   REPORT_FRESHNESS_RULE_ID,
   REPORT_MAX_AGE_HOURS,
@@ -20,6 +25,7 @@ import {
   type MetricBaseline,
   type ReportingState,
   type RuleConfig,
+  type RuleVerdict,
 } from '@noticeos/contract';
 import { noNightlyReportAssets } from '@noticeos/contract/configuration';
 import { javascriptInstant, type Transaction, type WorkspaceStore } from '@noticeos/postgres';
@@ -207,7 +213,12 @@ function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx
       requireHistoricalBaseline: true,
     });
     const central = firedFlags(verdicts);
-    const recoveredMetrics = new Set(verdicts.filter((v) => v.outcome === 'ok').map((v) => String(v.inputs.metric)));
+    const metricsWhere = (holds: (v: RuleVerdict) => boolean) => verdicts.filter(holds).map((v) => String(v.inputs.metric));
+    // A metric the rules no longer judge has no alert left to hold open.
+    const recoveredMetrics = new Set(metricsWhere((v) => v.outcome === 'ok' || v.inputs.reason === NOT_ACTIVITY_REASON));
+    // A count that does not cover its day says nothing about the metric, so its
+    // alerts stay as the last whole count left them.
+    const unmeasured = metricsWhere((v) => v.inputs.reason === INCOMPLETE_COUNT_REASON);
 
     // Re-derive only flags the operator has not touched. Dispositioned/resolved
     // rows are event history and must survive a corrected same-day report.
@@ -215,8 +226,9 @@ function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx
       `UPDATE noticeos.flags SET replaced_by_pulse_id = $1
         WHERE pulse_id IN (SELECT pulse_id FROM noticeos.pulses
                             WHERE asset_id = $2 AND pulse_date = $3::date AND pulse_id <> $1)
+          AND NOT (rule_id IN ('flow-poisson-low','flow-lowvol-window') AND coalesce(metric = ANY($4::text[]), false))
           AND disposition IS NULL AND resolved_at IS NULL AND replaced_by_pulse_id IS NULL`,
-      [pulseId, envelope.asset, date],
+      [pulseId, envelope.asset, date, unmeasured],
     );
 
     const insertFlag = (
@@ -307,7 +319,7 @@ function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx
         WHERE f.asset_id = $1 AND f.rule_id = 'asset-declared'
           AND f.metric = ANY($2::text[]) AND f.resolved_at IS NULL
           AND f.replaced_by_pulse_id IS NULL AND (f.disposition IS NULL OR f.disposition = 'snooze')`,
-      [envelope.asset, envelope.capabilities.filter((metric) => metric in envelope.metrics), receivedAt],
+      [envelope.asset, envelope.capabilities.filter((metric) => metric in envelope.metrics && !unmeasured.includes(metric)), receivedAt],
     );
     const recognized = priorDeclared.filter((row) => {
       try {
@@ -326,6 +338,7 @@ function pulseTransaction(envelope: PulseEnvelope, ruleConfig?: RuleConfig): (tx
       [receivedAt, envelope.asset, superseded],
     );
     for (const metric of Object.keys(envelope.metrics)) {
+      if (unmeasured.includes(metric)) continue;
       resolvedAnomalies += await tx.execute(
         // A snoozed flow alert is closed by its own recovery, and only by that:
         // ack and resolve are the operator saying "done", which a lane may not
@@ -385,9 +398,9 @@ async function assembleSeasonalInputs(
 }
 
 /**
- * A site's reports from `from` up to, not including, `before`, oldest first:
- * each day's newest revision. Shared by the nightly rules and the rule
- * backtest, so a preview and the lane read one history.
+ * A site's reports from `from` up to, not including, `before`, oldest first,
+ * each day's revisions in the order they arrived. Shared by the nightly rules
+ * and the rule backtest, so a preview and the lane read one history.
  */
 export async function readReportHistory(
   env: Pick<IngestEnv, 'STORE'>,
@@ -401,9 +414,9 @@ export async function readReportHistory(
 function readReportHistoryIn(tx: Transaction, asset: string, from: string, before: string) {
   return tx.query<{ date: string; envelope: string }>(
     `SELECT pulse_date AS date, envelope::text AS envelope
-       FROM noticeos.current_pulses
+       FROM noticeos.pulses
       WHERE asset_id = $1 AND pulse_date >= $2::date AND pulse_date < $3::date
-      ORDER BY pulse_date ASC`, [asset, from, before]);
+      ORDER BY pulse_date ASC, revision ASC`, [asset, from, before]);
 }
 
 /** Includes eight aligned windows and the weekday residual fits that can
@@ -412,21 +425,32 @@ export function seasonalHistorySpanDays(config: RuleConfig): number {
   return countHistorySpanDays(Math.max(1, config.maxWindowDays));
 }
 
-/** Stored `pulses` rows → the date-keyed history the baseline reads. An
- * unreadable envelope is dropped, not defaulted: a missing cohort day keeps its
- * metric quiet by design. */
+/** Stored `pulses` rows → the date-keyed history the baseline reads: each day's
+ * newest report. An unreadable envelope is dropped, not defaulted: a missing
+ * cohort day keeps its metric quiet by design. */
 export function parsePulseHistory(
   rows: readonly { date: string; envelope: string }[],
 ): Map<string, PulseEnvelope> {
   const history = new Map<string, PulseEnvelope>();
   for (const row of rows) {
     try {
-      history.set(row.date, JSON.parse(row.envelope) as PulseEnvelope);
+      history.set(row.date, correctedReport(history.get(row.date), JSON.parse(row.envelope) as PulseEnvelope));
     } catch {
       // An unreadable historical envelope cannot be a trustworthy baseline.
     }
   }
   return history;
+}
+
+/** A day's report after a later one for the same day. A count that covers the
+ * day is not lost to a later one that does not. */
+export function correctedReport(earlier: PulseEnvelope | undefined, later: PulseEnvelope): PulseEnvelope {
+  if (!earlier) return later;
+  const kept = Object.entries(earlier.metrics).filter(([name, metric]) => {
+    const correction = later.metrics[name];
+    return correction !== undefined && !countsItsDay(correction, later.generatedAt) && countsItsDay(metric, earlier.generatedAt);
+  });
+  return kept.length === 0 ? later : { ...later, metrics: { ...later.metrics, ...Object.fromEntries(kept) } };
 }
 
 export interface SeasonalInputs {
@@ -439,7 +463,9 @@ export interface SeasonalInputs {
  * for the rule backtest, so there is one implementation and a preview is
  * computed against the same ruler as the nightly lane. It reads only dates
  * strictly before the envelope's own day, so a history that also contains
- * later days cannot leak the future into a baseline.
+ * later days cannot leak the future into a baseline. A count known not to cover
+ * its day is missing, never a low count, and days are added together only
+ * where their periods meet.
  */
 export function seasonalInputsFrom(
   history: ReadonlyMap<string, PulseEnvelope>,
@@ -451,8 +477,18 @@ export function seasonalInputsFrom(
   const windowObservedByMetric: Record<string, number> = {};
 
   for (const [metric, current] of Object.entries(envelope.metrics)) {
-    const daily = (date: string) => history.get(date)?.metrics[metric]?.last24h;
-    const candidates = countBaselinesFrom(daily, currentDate, current.last24h, config);
+    if (!countsItsDay(current, envelope.generatedAt)) continue;
+    const daily = (date: string) => {
+      const report = history.get(date);
+      const count = report?.metrics[metric];
+      return count && countsItsDay(count, report!.generatedAt) ? count.last24h : undefined;
+    };
+    const meetsDayBefore = (date: string) => {
+      const later = date === currentDate ? current : history.get(date)?.metrics[metric];
+      const earlier = history.get(shiftDate(date, -1))?.metrics[metric];
+      return !earlier || !later || periodsMeet(earlier, later);
+    };
+    const candidates = countBaselinesFrom(daily, currentDate, current.last24h, config, meetsDayBefore);
     const preferred = candidates.find((candidate) => candidate.eligible) ?? candidates.at(-1);
     if (!preferred) continue;
     baselineByMetric[metric] = { ...preferred, candidates };
@@ -467,10 +503,12 @@ export function countBaselinesFrom(
   date: string,
   observed: number,
   config: RuleConfig,
+  meetsDayBefore: (date: string) => boolean = () => true,
 ): MetricBaseline[] {
-  const windows = countWindowsFrom((back) => daily(shiftDate(date, -back)), config.maxWindowDays, config.alpha);
+  const windows = countWindowsFrom((back) => daily(shiftDate(date, -back)), config.maxWindowDays, config.alpha,
+    (back) => meetsDayBefore(shiftDate(date, -back)));
   return windows.map((window) => {
-    const earlier = windowTotal(daily, shiftDate(date, -1), window.days - 1);
+    const earlier = totalBefore(daily, date, window.days - 1, meetsDayBefore);
     return {
       perDay: window.forecast.historicalMean / window.days,
       source: 'same-weekday-8-periods', forecast: window.forecast,
@@ -483,17 +521,19 @@ export function countBaselinesFrom(
   });
 }
 
-/** The sum of `days` daily counts ending on `end`, or undefined when one is
- * missing. */
-function windowTotal(
+/** The sum of the `days` daily counts before `date`, or undefined when one is
+ * missing or does not meet the day after it. */
+function totalBefore(
   daily: (date: string) => number | undefined,
-  end: string,
+  date: string,
   days: number,
+  meetsDayBefore: (date: string) => boolean,
 ): number | undefined {
   let total = 0;
-  for (let offset = 0; offset < days; offset++) {
-    const value = daily(shiftDate(end, -offset));
+  for (let back = 1; back <= days; back++) {
+    const value = daily(shiftDate(date, -back));
     if (value === undefined || !Number.isSafeInteger(value) || value < 0) return undefined;
+    if (!meetsDayBefore(shiftDate(date, 1 - back))) return undefined;
     total += value;
   }
   return Number.isSafeInteger(total) ? total : undefined;
@@ -792,8 +832,9 @@ export async function runAssetZeroPulse(env: Pick<IngestEnv, 'STORE'>, nowMs: nu
   const open: Record<string, number> = { error: 0, warn: 0, info: 0 };
   for (const r of bySeverity) open[r.severity] = r.n;
 
-  // Flow metrics carry a real 7-day mean; gauges set avg7d == last24h so the
-  // volume-aware drop rule can never fire on a point-in-time count.
+  // Flow metrics carry a real 7-day mean; a gauge is a point-in-time value and
+  // repeats itself. The count rules leave the open-alert gauges alone by name
+  // (OPEN_ALERT_METRICS): clearing alerts is not a fall in activity.
   const flow = (last24h: number, week: number, total: number) => ({ last24h, avg7d: week / 7, total });
   const gauge = (n: number) => ({ last24h: n, avg7d: n, total: n });
 
@@ -817,17 +858,15 @@ export async function runAssetZeroPulse(env: Pick<IngestEnv, 'STORE'>, nowMs: nu
     capabilities: [
       'pulsesReceived',
       'ledgerRows',
-      'openFlagsError',
-      'openFlagsWarn',
-      'openFlagsInfo',
+      ...Object.values(OPEN_ALERT_METRICS),
       ...(cronRunSuccess === null ? [] : ['cronRunSuccess']),
     ],
     metrics: {
       pulsesReceived: flow(pulses24, pulses7, pulsesTotal),
       ledgerRows: flow(ledger24, ledger7, ledgerTotal),
-      openFlagsError: gauge(open.error ?? 0),
-      openFlagsWarn: gauge(open.warn ?? 0),
-      openFlagsInfo: gauge(open.info ?? 0),
+      [OPEN_ALERT_METRICS.error]: gauge(open.error ?? 0),
+      [OPEN_ALERT_METRICS.warn]: gauge(open.warn ?? 0),
+      [OPEN_ALERT_METRICS.info]: gauge(open.info ?? 0),
       ...(cronRunSuccess === null ? {} : { cronRunSuccess: gauge(cronRunSuccess) }),
     },
   };
