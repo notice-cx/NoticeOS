@@ -284,6 +284,33 @@ not a NoticeOS runtime dependency. The tables are included in the
 follow the operator-only maintenance sequence in
 [AGENTS.md](../AGENTS.md#local-os-health-and-recovery).
 
+### Why Notice reads earnings only
+
+Mediavine's dashboard also shows session RPM, page RPM, sessions and page views.
+Notice does not collect them, because they would not explain a change in ad
+revenue better than the data it already has:
+
+- **RPM is a division Notice can already make.** Mediavine defines session RPM
+  as earnings per 1,000 sessions and page RPM as earnings per 1,000 page views.
+  With GA4 connected in Mediavine, its sessions are GA4's sessions. Notice
+  stores the same earnings and reads the same GA4 property.
+- **It arrives later.** Mediavine's help pages say RPM and traffic generally
+  appear a day after earnings.
+- **It says that the rate moved, not why.** Mediavine's own explanations are the
+  price advertisers pay, how many ads a visit is shown, the season, and visits
+  that see no ad at all.
+
+**Monetizable sessions** are the one figure Notice cannot compute: sessions in
+which at least one ad was served. Compared with all sessions, they show whether
+more visits see no ad, for example because of ad blockers, a consent choice or
+bots. Collecting them needs a separate approval, because no response saved so
+far proves that the figure is filled in for every asset.
+
+Definitions:
+[monetizable metrics](https://help.mediavine.com/understanding-monetizable-metrics-in-your-dashboard),
+[GA4 reporting in the Mediavine dashboard](https://help.mediavine.com/ga4-reporting-mediavine-dashboard) and
+[why RPM changes](https://www.mediavine.com/blog/why-does-my-rpm-change/).
+
 ### Wall revenue outlook
 
 The Wall replaces its daily-users headline with **Projected ad revenue**

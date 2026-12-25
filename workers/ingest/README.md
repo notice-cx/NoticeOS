@@ -2585,7 +2585,7 @@ them, so the archive never labels them as AI citations.
 
 `src/dataforseo-dumps.ts` runs separately on the Monday cron. It discovers
 eligible canonical domains from Postgres and calls five bounded current endpoints:
-`ranked-keywords` (top 200 rows in the asset's saved market; United States · English
+`ranked-keywords` (up to 1,000 rows in the asset's saved market; United States · English
 by default), `backlinks-summary`,
 `backlinks-new-lost` (90 days grouped weekly), and LLM target metrics for
 Google and ChatGPT. OS, pre-launch, and retired assets are skipped. Each report
