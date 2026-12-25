@@ -99,6 +99,8 @@ jobs:
       pull-requests: read
     outputs:
       review: ${{ steps.review.outputs.structured_output }}
+      main: ${{ steps.change.outputs.main }}
+      conflict: ${{ steps.change.outputs.conflict }}
       files: ${{ steps.change.outputs.files }}
       unreadable: ${{ steps.change.outputs.unreadable }}
     steps:
@@ -108,6 +110,12 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
+      # Claude reads what main will be after the merge. The branch alone can still hold
+      # code that main has dropped, and lacks what main got since. The merge is made
+      # here from the two commits, because GitHub's own can be missing or older.
+      # Nothing that the pull request names may run or change a text: no git settings
+      # of the runner apply, which has Git LFS as a filter, and info/attributes wins
+      # over every .gitattributes, so there is no filter, merge driver or re-encoding.
       # The pull request is only files to read. A symbolic link becomes a text file,
       # so it cannot lead out of the folder, and a renamed file counts at both paths.
       # Git prints no content for a file that it calls binary, which one NUL character
@@ -121,18 +129,31 @@ jobs:
           HEAD_SHA: ${{ needs.pick.outputs.head }}
           EARLIER: ${{ needs.pick.outputs.earlier }}
         run: |
+          export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
           mkdir "$RUNNER_TEMP/review"
           if [ -n "$EARLIER" ]; then printf '%s\n' "$EARLIER" > "$RUNNER_TEMP/review/earlier.md"; fi
-          git fetch --quiet --no-tags origin "$HEAD_SHA"
-          git -c core.symlinks=false worktree add --quiet --detach pr-head "$HEAD_SHA"
-          git diff --ignore-submodules=none --no-ext-diff --no-textconv "origin/main...$HEAD_SHA" |
+          git fetch --quiet --no-tags --no-recurse-submodules origin "$HEAD_SHA"
+          echo '* !merge -text !eol -ident -filter !working-tree-encoding' > "$(git rev-parse --git-path info/attributes)"
+          main=$(git rev-parse origin/main)
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          status=0
+          tree=$(git merge-tree --write-tree --no-messages "$main" "$HEAD_SHA") || status=$?
+          if [ "$status" -eq 1 ]; then
+            printf 'conflict=true\nfiles=[]\nunreadable=[]\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$status" -eq 0 ]
+          merged=$(git -c user.name=review -c user.email=review@localhost commit-tree "$tree" -p "$main" -p "$HEAD_SHA" -m merged)
+          git -c core.symlinks=false -c core.hooksPath=/dev/null worktree add --quiet --detach merged "$merged"
+          git diff --ignore-submodules=none --no-ext-diff --no-textconv "$main" "$merged" |
             perl -MEncode -pe '$_ = decode("UTF-8", $_); s/([^\P{C}\n\t]|\p{Default_Ignorable_Code_Point})/sprintf "<U+%04X>", ord $1/ge; $_ = encode("UTF-8", $_)' > "$RUNNER_TEMP/review/changes.diff"
-          git diff --ignore-submodules=none --no-renames --name-only -z "origin/main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))' > "$RUNNER_TEMP/review/files.json"
-          unreadable=$(git diff --ignore-submodules=none --no-renames --numstat -z "origin/main...$HEAD_SHA" |
+          git diff --ignore-submodules=none --no-renames --name-only -z "$main" "$merged" | jq -Rsc 'split("\u0000") | map(select(length > 0))' > "$RUNNER_TEMP/review/files.json"
+          unreadable=$(git diff --ignore-submodules=none --no-renames --numstat -z "$main" "$merged" |
             jq -Rsc 'split("\u0000") | map(select(startswith("-\t-\t")) | ltrimstr("-\t-\t") | select(test("\\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$"; "i") | not))')
           printf 'files=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$unreadable" >> "$GITHUB_OUTPUT"
       - name: Review this commit
         id: review
+        if: steps.change.outputs.conflict != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -143,9 +164,9 @@ jobs:
           prompt: |
             Review the change at commit ${{ needs.pick.outputs.head }}, even if it was
             reviewed before. Read files.json and changes.diff in ${{ runner.temp }}/review.
-            Read the entire diff in sections as needed. The folder pr-head holds every
-            file as it is after the change. The working folder holds main, without the
-            change; its AGENTS.md has the repository conventions.
+            Read the entire diff in sections as needed. The folder merged holds every
+            file as main will have it after the merge. The working folder holds main as it
+            is now, without the change; its AGENTS.md has the repository conventions.
             If the review folder has earlier.md, it lists the blockers found at an earlier
             commit. Check each one, and return changes again while one still applies.
             changes.diff names a changed picture or font without its content. If anything
@@ -219,6 +240,8 @@ jobs:
         env:
           PULL: ${{ github.event.pull_request.number || inputs.pull }}
           HEAD_SHA: ${{ needs.pick.outputs.head }}
+          MAIN_SHA: ${{ needs.review.outputs.main }}
+          CONFLICT: ${{ needs.review.outputs.conflict }}
           FILES: ${{ needs.review.outputs.files }}
           UNREADABLE: ${{ needs.review.outputs.unreadable }}
           REVIEW: ${{ needs.review.outputs.review }}
@@ -245,7 +268,9 @@ jobs:
             let event = 'COMMENT';
             let title = 'Claude review incomplete';
             let clearsOwnRequests = false;
-            if (!evidence) {
+            if (process.env.CONFLICT === 'true') {
+              evidence = 'This pull request conflicts with main, so Claude has nothing to read yet. Solve the conflict and push. The review then starts again.';
+            } else if (!evidence) {
               evidence = 'Claude returned no explanation, so this review cannot approve the change. Run the review again.';
             } else if (review.verdict === 'changes') {
               event = 'REQUEST_CHANGES';
@@ -275,11 +300,11 @@ jobs:
             const details = evidence
               .replace(/@|#(?=\d)|:(?=\/\/)|www(?=\.)|GH(?=-\d)/gi, '$&\u200b')
               .replace(/(?<![\\`])`[^`|\n]+`(?!`)|[&`<\[]/g, part => names[part] ?? part);
-            const commit = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${head}`;
+            const link = sha => `[\`${sha.slice(0, 7)}\`](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${sha})`;
             core.info(title);
             const { data: published } = await github.rest.pulls.createReview({
               ...target, commit_id: head, event,
-              body: `### ${title} · [\`${head.slice(0, 7)}\`](${commit})\n\n${details}`,
+              body: `### ${title} · ${link(head)}\n\n${details}\n\nThis review used main at ${link(process.env.MAIN_SHA)}.`,
             });
             // A comment does not clear Claude's own earlier change request, and
             // nobody else's approval does either, so it would block for good.

@@ -73,15 +73,16 @@ looks like an exception.
 ### When CodeRabbit did not review the final commit
 
 A rate-limited CodeRabbit check ends as neutral, with the title
-`Review rate limited`. GitHub counts neutral as passed. Claude then reads the
-commit (`.github/workflows/claude-review.yml`) and publishes one of these on the
-pull request, as `github-actions`:
+`Review rate limited`. GitHub counts neutral as passed. Claude then reads what
+`main` will be after the merge (`.github/workflows/claude-review.yml`). It
+publishes one of these on the pull request, as `github-actions`, and names the
+commit of `main` that it used:
 
 | Title | What it does | What to do next |
 |---|---|---|
 | `Claude approved` | Approves that commit | Nothing |
 | `Claude requested changes` | Blocks the merge until Claude finds these faults fixed in a later commit | Fix the findings and push once |
-| `Claude review incomplete` | Neither approves nor blocks | Run the review again |
+| `Claude review incomplete` | Neither approves nor blocks | When it names a conflict with `main`, solve it and push. Otherwise run the review again |
 | `Claude found no blocker, but cannot approve this change` | Dismisses Claude's earlier change requests and does not approve | Request a CodeRabbit review |
 
 Claude never approves two kinds of change:
@@ -99,10 +100,12 @@ Claude gives one verdict per commit. Run the review again in two cases only:
 - GitHub removed its approval without a push, for example because a related pull
   request merged and changed what this one still adds.
 
-
 ```sh
 gh workflow run claude-review.yml -f pull=<number>
 ```
+
+When another merge has settled a finding, merge `main` into the branch and push.
+Claude then reads the new commit.
 
 Claude reads neither pull requests from forks nor those that a bot opened, such
 as Dependabot's. A maintainer reviews those.
@@ -114,6 +117,11 @@ setting **Allow GitHub Actions to create and approve pull requests** must be on,
 or GitHub refuses the approval. With it on, any workflow of this repository can
 approve as `github-actions`, so `pnpm prs:unreviewed` does not count that
 approval on a change to the rules above.
+
+GitHub blocks the event that starts the review, `pull_request_target`, in public
+repositories. An Actions policy of this repository (**Settings** → **Actions** →
+**Policies**) allows it for this one workflow file. Without the policy no review
+starts by itself.
 
 `pnpm prs:unreviewed` lists the open pull requests, and those merged in the last
 seven days, whose final commit nobody but the author has reviewed. The session
