@@ -12,6 +12,10 @@ export interface ProviderReadCache {
   /** Changes the cached value without resetting the shared request cooldown. */
   version?: string;
   clock?: () => number;
+  /** Set by a caller that must not wait for the provider. It gets the last
+   * completed read however old, or `in_progress` when there is none, and this
+   * is called when a read is due, for the caller to make one later. */
+  whenDue?: () => void;
 }
 export interface ProviderReadFailure { ok: false; code: string; observedAt: string; refreshAt: string }
 export type StoredProviderRead<T, Failure extends ProviderReadFailure> =
@@ -65,6 +69,11 @@ export async function cachedProviderRead<T, Failure extends ProviderReadFailure>
   }
   nowMs = clock();
   if (prior && Date.parse(prior.refreshAt) > nowMs) return prior;
+  if (context.whenDue) {
+    context.whenDue();
+    if (prior) return prior;
+    throw new ProviderReadCacheError('in_progress', at, new Date(nowMs + 1_000).toISOString());
+  }
   const owner = crypto.randomUUID();
   // One owner at a time; a refusal's cooldown blocks everyone, a success's
   // blocks only callers with something to show. A claim never changes the
