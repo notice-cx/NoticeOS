@@ -52,6 +52,30 @@ test('a collection longer than one run may take finishes in parts, past a failed
   });
 });
 
+test('past days and a briefing a person asks for during a collection run after its current search', { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 12, 'beta.example': 12 }, asked = [];
+  let server;
+  await monday({ sites, googleArchives: 1, briefings: true, before: opened => { server = opened; }, answer(call) {
+    // Each is asked for while a search runs, early in a part.
+    if (call.index === 12) asked.push({ at: call.at, job: 'signal-dumps', answer: server.schedules.pastDays({ asset: 'alpha.example',
+      families: ['visitor-devices'], start: '2026-11-18', end: '2026-12-16' }) });
+    if (call.index === 25) asked.push({ at: call.at, job: 'portfolio-brief', answer: server.schedules.start(server.binding.workspaceId, 'portfolio-brief',
+      undefined, { evidence: { asOf: new Date(server.clock.now()).toISOString(), facts: [] } }) });
+  } }, async () => {
+    await server.running(at('28T16:00'));
+    assert.deepEqual(await Promise.all(asked.map(({ answer }) => answer)).then(([days, briefing]) => [days.missing, briefing.error]), [[], undefined]);
+    const runs = server.runs.filter(run => run.asked);
+    assert.deepEqual(runs.map(run => run.job), asked.map(({ job }) => job));
+    // One search takes 81 seconds.
+    runs.forEach((run, index) => assert.ok(run.at - asked[index].at <= 2 * 81_000, `${run.job}: ${run.at - asked[index].at}`));
+    assert.equal(server.purchases.length, 48);
+    assert.deepEqual(server.repeated(), []);
+    assert.deepEqual(saved(server), Object.keys(sites).map(site => [site, 'success', 24, '2026-12-28']));
+    const waits = longestWaits(server.runs, DUE);
+    assert.ok(waits.counters !== undefined && Math.max(...Object.values(waits)) <= 15, JSON.stringify(waits));
+  });
+});
+
 test('a collection cut off by an update, then by a crash, goes on that day and buys nothing twice', { timeout: 120_000 }, async () => {
   const sites = { 'alpha.example': 3, 'beta.example': 6, 'gamma.example': 6 };
   let server;

@@ -14,5 +14,5 @@ export async function startLocalCustomerSchedules(options) {
       clearInterval(timer);
       await schedules.close();
     },
-    planFrom: schedules.planFrom };
+    planFrom: schedules.planFrom, personWaiting: schedules.personWaiting };
 }

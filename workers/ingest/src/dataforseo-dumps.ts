@@ -345,6 +345,9 @@ export interface DataForSeoCollection {
   /** The time for the whole collection is over: this part buys nothing and
    * records each report still owed as failed, with the answers it has. */
   closing: boolean;
+  /** Whether a person waits for this part to end. Asked between two provider
+   * calls, so the part ends on an answer it has paid for and saved. */
+  personWaiting?: () => Promise<boolean>;
 }
 
 export interface DataForSeoDumpsOptions {
@@ -986,7 +989,7 @@ async function collectDueReports(
   const authorization = basicAuthorization(login, password);
   const outcomes: DataForSeoDumpOutcome[] = [];
   const requestClock = options.requestClock ?? (options.nowMs === undefined ? Date.now : () => nowMs);
-  const sent = { lost: 0 };
+  const sent = { calls: 0, lost: 0 };
   for (const { target, report } of offline ? [] : plan) {
     lane.assertHeld();
     options.signal?.throwIfAborted();
@@ -1586,8 +1589,8 @@ async function collectReport(
  * on, and gives no further search retries of its own. */
 const PART_LOST_LIMIT = 3;
 
-/** A collection's part has no time left for another provider call, or has lost
- * too many. */
+/** A collection's part has no time left for another provider call, has lost too
+ * many, or gives way to what a person asked for. */
 class PartOver extends Error {}
 
 const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
@@ -1916,6 +1919,8 @@ async function callProvider(
   for (;;) {
     budget.signal?.throwIfAborted();
     if (budget.collection && (budget.requestClock() >= budget.collection.stopAtMs || budget.sent.lost >= PART_LOST_LIMIT)) throw new PartOver();
+    // A part gives way only after a call of its own, so the collection always moves on.
+    if (budget.sent.calls > 0 && await budget.collection?.personWaiting?.()) throw new PartOver();
     const reservation = await reserveDataForSeo(budget.store, { asset, requestKey, reserveUsd, capUsd: budget.monthlyCapUsd,
       requestClock: budget.requestClock, fenceUnsettled: budget.fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
       approvedCredential: budget.approvedCredential });
@@ -1942,6 +1947,7 @@ async function callProvider(
       continue;
     }
     attempts += 1;
+    budget.sent.calls += 1;
     let answer: { status: number; body: unknown; askedForMs: number | null };
     try {
       const response = await egress.transport.fetch(`${API_BASE}${spec.path}`, {
@@ -2074,9 +2080,9 @@ interface RetryBudget {
   /** The last request ended with no answer, for a reason of its own rather than
    * the account's, the budget's or this server's. */
   requestLost: boolean;
-  /** Shared by every report of the run. Counts the requests it sent and lost
-   * itself, not those an earlier run lost. */
-  readonly sent: { lost: number };
+  /** Shared by every report of the run. Counts the requests it sent, and those
+   * it lost itself, not those an earlier run lost. */
+  readonly sent: { calls: number; lost: number };
   /** The connection went down during this report of a collection. */
   offline: boolean;
   /** Retries already spent from the family's allowance. */

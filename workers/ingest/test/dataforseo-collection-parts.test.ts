@@ -49,8 +49,9 @@ async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answ
     get now() { return now; },
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
-    run: ({ calls = Infinity, closing = false } = {}) => runDataForSeoDumps(env, { ...options(),
-      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs: now + calls * SEARCH_MS, closing } }),
+    run: ({ calls = Infinity, closing = false, personWaiting }: { calls?: number; closing?: boolean; personWaiting?: () => Promise<boolean> } = {}) =>
+      runDataForSeoDumps(env, { ...options(),
+        collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs: now + calls * SEARCH_MS, closing, personWaiting } }),
     recover: () => runDataForSeoRecovery(env, { ...options(),
       collection: { dueAt: new Date(now).toISOString(), part: 1, stopAtMs: Infinity, closing: false } }),
   };
@@ -58,6 +59,23 @@ async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answ
 
 const archives = () => pgRows(`SELECT asset_id AS site, status, error_code AS code, error_message AS message, provider_rows::int AS rows,
   report_date::text AS date, cost_usd::float AS cost FROM noticeos.archive_runs WHERE integration='dataforseo' ORDER BY run_seq`);
+
+it('ends a part after its current search when a person waits, and always buys one search first', async () => {
+  const monday = await collection();
+  let asked = false;
+  const personWaiting = async () => asked || monday.searches.length === 3;
+  expect(await monday.run({ personWaiting })).toMatchObject({ attempted: 0, unfinished: 2 });
+  expect(monday.searches).toHaveLength(3);
+  // A person who asks again and again slows the collection down, and never stops it.
+  asked = true;
+  for (let part = 0; part < 5; part++) await monday.run({ personWaiting });
+  expect(monday.searches).toHaveLength(8);
+  asked = false;
+  expect(await monday.run({ personWaiting })).toMatchObject({ unfinished: 0 });
+  expect(monday.searches).toHaveLength(16);
+  expect(new Set(monday.searches).size).toBe(16);
+  expect((await archives()).map(({ site, status, rows }) => [site, status, rows])).toEqual(SITES.map(site => [site, 'success', 8]));
+});
 
 it('finishes every site in parts, across midnight, and buys no search twice', async () => {
   const monday = await collection();

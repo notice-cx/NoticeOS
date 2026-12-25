@@ -73,7 +73,8 @@ function movedClock(startAt) {
 /** One customer server from `startAt`. `sites` maps each site to how many
  * searches it tracks; each search is bought once on a phone and once on a
  * desktop. `answer` may replace the provider's answer to one paid call, and
- * `part` the paid Worker's answer to one part of a collection. */
+ * `part` the paid Worker's answer to one part of a collection. `briefings`
+ * connects a model, so that a person may ask for a briefing. */
 export async function openPaidSchedule(root, options) {
   const db = await openDevelopmentStart(startPlan({ dir: path.join(root, 'customer'), port: await availableCustomerPort() }), { profile: 'hosted' });
   const clock = movedClock(options.startAt), globalFetch = globalThis.fetch;
@@ -87,7 +88,7 @@ export async function openPaidSchedule(root, options) {
 }
 
 async function paidSchedule(root, db, clock, release, { startAt, sites, families = ['serp-panel'], cap = 25, searchMs = 81_000, otherMs = 5_000,
-  schedules = {}, answer = () => undefined, part = () => undefined, googleArchives = 0 }) {
+  schedules = {}, answer = () => undefined, part = () => undefined, googleArchives = 0, briefings = false }) {
   const binding = { workspaceId: randomUUID(), serviceId: randomUUID() }, ws = binding.workspaceId;
   const credentialsKey = randomBytes(32).toString('base64'), connectionId = randomUUID();
   const names = Object.keys(sites), objects = new Map(), purchases = [], runs = [], log = [];
@@ -110,7 +111,9 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
   saveDocument('ga4-custom-dimensions', { assets: {} });
   db.cluster.run(sealedProviderSql(ws, credentialsKey, 'dataforseo', { DATAFORSEO_LOGIN: 'fixture', DATAFORSEO_PASSWORD: 'fixture' }, connectionId));
   if (googleArchives) db.cluster.run(sealedProviderSql(ws, credentialsKey, 'google', { GOOGLE_REFRESH_TOKEN: 'fixture' }));
-  const policy = customerCollectionPolicy({ googleDaily: googleArchives > 0, extendedArchives: googleArchives > 0, paidDataForSeo: [{ workspaceId: ws, connectionId,
+  if (briefings) db.cluster.run(sealedProviderSql(ws, credentialsKey, 'local-model', { LOCAL_MODEL_API_KEY: 'fixture' }));
+  const policy = customerCollectionPolicy({ googleDaily: googleArchives > 0, extendedArchives: googleArchives > 0,
+    models: briefings ? [{ workspaceId: ws, baseUrl: 'https://model.example.com/v1/' }] : [], paidDataForSeo: [{ workspaceId: ws, connectionId,
     secretVersion: 1, approvedMonthlyCapUsd: cap, weekly: true, recovery: true, assets: names.map(asset => ({ asset, families })) }] });
   const bucket = {
     async put(key, value, options = {}) {
@@ -154,15 +157,16 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
   };
   const env = { NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_SCHEDULE_GRANT_DB: { connectionString: db.grantConnectionString },
     NOTICEOS_WORKSPACE_DATABASE_URL: db.address, NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify(policy), NOTICEOS_CUSTOMER_PAID_SCHEDULE: true,
-    CREDENTIALS_KEY: credentialsKey, RAW_SIGNALS: bucket };
+    CREDENTIALS_KEY: credentialsKey, RAW_SIGNALS: bucket,
+    NOTICEOS_PERSON_WAITING: { fetch: async url => Response.json({ waiting: current?.personWaiting(new URL(url).pathname.slice(1)) === true }) } };
   const paidWorker = { fetch: async request => await part(++parts) ?? new CustomerSchedule({}, env).fetch(request) };
   // Every other job is an invented one that takes a few seconds.
   const worker = { async fetch(request) {
     if (request.url.endsWith('google-archive-targets')) return Response.json(names.map(asset => ({ asset, provider: 'ga4' })));
-    const { job, occurrence } = await request.json();
-    runs.push({ job, due: Date.parse(occurrence.split('/')[0]), at: clock.now() });
+    const { job, occurrence } = await request.json(), asked = occurrence.startsWith('manual/');
+    runs.push({ job, due: asked ? null : Date.parse(occurrence.split('/')[0]), at: clock.now(), ...(asked ? { asked } : {}) });
     await spend(otherMs);
-    return Response.json({ outcome: 'ran' });
+    return Response.json({ outcome: 'ran', ...(asked ? { missing: [] } : {}) });
   } };
   const own = (job, extra = {}) => ({ async run({ scheduledAt } = {}) {
     runs.push({ job, due: scheduledAt ? Date.parse(scheduledAt) : null, at: clock.now() });

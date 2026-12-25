@@ -233,6 +233,13 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   // gives up on a day that is only half collected.
   const behindCollection = (call, queued) => isCustomerDataForSeoJob(call.job) && queued.values().some(other =>
     other.job === 'dataforseo' && (call.job !== 'dataforseo' || other.scheduledAt < call.scheduledAt));
+  /** The waiting work of one workspace that may start at `at`, in its order. */
+  const startable = (entry, at) => entry.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
+    && (!entry.analysisPending || scheduledAnalysisId(call.job) === null)
+    && !behindCollection(call, entry.queued)
+    && (busy.get(provider(call)) ?? 0) < limits.perProvider).toArray();
+  // What a person asked for, but not each further part of it.
+  const askedFor = ([, call]) => call.manual && call.attempt === undefined;
   function launch() {
     while (!stopped && entries.length && running.size < limits.total) {
       let entry, ready;
@@ -241,12 +248,9 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         const candidate = entries[turn % entries.length];
         turn = (turn + 1) % entries.length;
         if (!candidate.planned || candidate.asking || candidate.load.running >= limits.perWorkspace) continue;
-        const waiting = candidate.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
-          && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
-          && !behindCollection(call, candidate.queued)
-          && (busy.get(provider(call)) ?? 0) < limits.perProvider).toArray();
-        // What a person asked for runs before the rest of the workspace's waiting work, though not each part of it.
-        ready = waiting.find(([, call]) => call.manual && call.attempt === undefined) ?? waiting[0];
+        const waiting = startable(candidate, at);
+        // What a person asked for runs before the rest of the workspace's waiting work.
+        ready = waiting.find(askedFor) ?? waiting[0];
         if (ready) { entry = candidate; break; }
       }
       if (!entry) return;
@@ -388,6 +392,15 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         updatedAt: new Date(now()).toISOString(), error: entry.planned ? null : 'waiting', overrides: null,
         jobs: operations.map(({ job, schedule, due }) => ({ id: job, ...schedule,
           nextRun: Number.isFinite(due) ? new Date(due).toISOString() : null })) };
+    },
+    /** Whether something a person asked for could start in this workspace as soon
+     * as the job now running there ends. A paid collection ends its part on it,
+     * because a part may take 15 minutes and a person's request does not wait that
+     * long. Another paid run waits for the whole collection, so it ends no part. */
+    personWaiting(workspaceId) {
+      const entry = entries.find(item => item.binding.workspaceId === workspaceId);
+      return !stopped && Boolean(entry?.planned)
+        && startable(entry, now()).some(item => askedFor(item) && !isCustomerDataForSeoJob(item[1].job));
     },
     /** Plans a workspace again when `inputs` differ from the last ones named for
      * it: a reader's fingerprint of the connections, settings and sites its jobs
@@ -687,6 +700,6 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     } : undefined,
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
-    planFrom: clock.planFrom,
+    planFrom: clock.planFrom, personWaiting: clock.personWaiting,
     async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };
 }
