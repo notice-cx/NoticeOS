@@ -243,6 +243,8 @@ const FIRST_START = 'scripts/start-postgres.mjs';
 const DEVELOPMENT_START = 'scripts/start-development.mjs';
 const SHADOW_TARGET = 'scripts/customer-shadow-target.mjs';
 const PREVIEW_INSTALL = 'scripts/cloud-install.mjs';
+/** The operator's restore of one customer updates only its own copy of the backup. No other script may load it. */
+const CUSTOMER_RESTORE = 'scripts/workspace-restore.mjs';
 const HOSTED_DEMO_SETUP = new Set(['scripts/hosted-demo-setup.mts', 'scripts/hosted-demo-setup.mjs']);
 /** The config guard's allow-list key for the demo setup test: it names the test and loads nothing. Any other mention, there or elsewhere, still counts. */
 const CONFIG_GUARD = new Set(['scripts/test-config-isolation.mts', 'scripts/test-config-isolation.mjs']);
@@ -272,6 +274,7 @@ function operatorOnlyReach(root) {
     // Exact operator-only fresh synthetic demo setup; never a runtime loader.
     ...HOSTED_DEMO_SETUP,
     PREVIEW_INSTALL,
+    CUSTOMER_RESTORE,
   ]);
   // A test is never runtime; every other file may not even mention the runner.
   const isTest = (relative) => /(^|\/)(test|e2e)\//u.test(relative) || /\.(test|spec)\.[a-z]+$/u.test(relative);
@@ -301,6 +304,7 @@ function operatorOnlyReach(root) {
         if (!HOSTED_DEMO_SETUP.has(relative) && /hosted-demo-setup/u.test(demoSetupText)) found.freshLoaders.push(relative);
         if (relative !== PREVIEW_INSTALL && /cloud-install/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== SHADOW_TARGET && /customer-shadow-target\.mjs|db:shadow-target/u.test(codeOnly(text))) found.freshLoaders.push(relative);
+        if (relative !== CUSTOMER_RESTORE && /workspace-restore/u.test(codeOnly(text))) found.freshLoaders.push(relative);
         if (relative !== OPERATOR_COMMAND && !COMMAND_USERS.has(relative) && reachesCommand(relative, text)) found.commandLoaders.push(relative);
         if (/postgres-import/u.test(text)) found.importerLoaders.push(relative);
         if (allowed.has(relative)) continue;
@@ -318,7 +322,7 @@ function operatorOnlyReach(root) {
     for (const name of readdirSync(dir)) {
       const hook = readFileSync(path.join(dir, name), 'utf8');
       if (/postgres-apply|(?<![a-z-])os-migrate|os:migrate/u.test(hook)) found.commandLoaders.push(path.join(hooks, name));
-      if (/cloud-install|hosted-demo-setup|customer-shadow-target\.mjs|db:shadow-target/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
+      if (/cloud-install|hosted-demo-setup|customer-shadow-target\.mjs|db:shadow-target|workspace-restore/u.test(hook)) found.freshLoaders.push(path.join(hooks, name));
     }
   }
   const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
@@ -330,7 +334,7 @@ function operatorOnlyReach(root) {
     for (const [pattern, only] of runs) if (pattern.test(command) && !only.includes(name)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-apply/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/postgres-import/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
-    if (/cloud-install|hosted-demo-setup/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
+    if (/cloud-install|hosted-demo-setup|workspace-restore/u.test(command)) found.packageScripts.push(`${name}: ${command}`);
     if (/customer-shadow-target|db:shadow-target/u.test(command) && (name !== 'db:shadow-target' || command !== `node ${SHADOW_TARGET}`)) {
       found.packageScripts.push(`${name}: ${command}`);
     }
@@ -388,6 +392,21 @@ test('only the explicit shadow preparation command can reach fresh target creati
   assert.deepEqual(operatorOnlyReach(root).packageScripts, [`os:restart: ${alias}`]);
   writeFileSync(path.join(root, 'scripts/local-customer-shadow.mjs'), "import './customer-shadow-target.mjs';\n");
   assert.deepEqual(operatorOnlyReach(root).freshLoaders, ['scripts/local-customer-shadow.mjs']);
+});
+
+test('nothing else can load the restore of one customer', () => {
+  const root = tempDir('nos-restore-reach-');
+  mkdirSync(path.join(root, 'scripts'));
+  const scripts = { 'os:migrate': `node ${OPERATOR_COMMAND}` };
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts }));
+  writeFileSync(path.join(root, CUSTOMER_RESTORE), "import { applyMigrations } from './postgres-migrate.mjs';\n");
+  assert.deepEqual(operatorOnlyReach(root), { offenders: [], clusterLoaders: [], importerLoaders: [], commandLoaders: [], freshLoaders: [], packageScripts: [] });
+  writeFileSync(path.join(root, 'scripts/os-restart.mjs'), "import { loadCopy } from './workspace-restore.mjs';\n");
+  const command = `node ${CUSTOMER_RESTORE}`;
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({ scripts: { ...scripts, restore: command } }));
+  const found = operatorOnlyReach(root);
+  assert.deepEqual(found.freshLoaders, ['scripts/os-restart.mjs']);
+  assert.deepEqual(found.packageScripts, [`restore: ${command}`]);
 });
 
 test('the guard catches runtime migration reach and retired importer commands in a planted checkout', () => {
