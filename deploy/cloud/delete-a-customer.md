@@ -117,10 +117,26 @@ WORKSPACE=<workspace id>
    ~/noticeos/noticeos backup
    ```
 
-3. With approval, delete the copies that no cleanup removes and that are older
-   than the deletion: backup folders you renamed, such as `keep-<date>`, on the
-   server and in the offsite folder, and the sets in the offsite folder that
-   were made before the server was last restored onto another machine.
+3. Find the copies that no cleanup removes. Delete those older than the
+   deletion, with approval:
+
+   - Backup folders you renamed, such as `keep-<date>`, on the server and in the
+     offsite folder.
+   - Sets in the offsite folder that the server does not know as its own. It made
+     them before it was last restored onto another machine, or they had no local
+     copy when the server was updated to the version that keeps a list of its
+     sets. This prints them:
+
+     ```sh
+     OFFSITE=<offsite folder>
+     for set in "$OFFSITE"/*/; do
+       mark=$(sha256sum < "${set}RESTORE.md" | cut -c1-64)
+       grep -q "${mark:-none}" ~/noticeos/state/.local/backup-offsite-sets.json || echo "$set"
+     done
+     ```
+
+     When another installation uses the same folder, its sets are printed too.
+     Leave those.
 4. Tell the customer that it is done, and the day the backups are clean.
 
 ## When the backups are clean
@@ -129,7 +145,8 @@ With the backup settings from
 [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server), the last nightly backup that has the
 data is removed at most 7 days after the deletion, on the server and in the
 offsite folder. This assumes that each nightly backup completes, because a
-failed one removes no older copy.
+failed one removes no older copy. It also assumes that step 3 above is done: the
+copies it finds stay until you delete them.
 
 An installation that sets `analyticalHistoryDirectory` in `host-backup.json`
 also keeps the deleted workspace's archived rows in that folder and in its

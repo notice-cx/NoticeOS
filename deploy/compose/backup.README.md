@@ -144,7 +144,8 @@ its own installation made. It knows them from `/state/.local/backup-offsite-sets
 which holds the SHA-256 of each set's `RESTORE.md`; that file names its set, and
 both copies of a set have the same one. Every backup adds the new set and all local
 sets, so the first one after an update recognizes the offsite sets that still
-have a local copy, and a lost or damaged list is made again from the local sets.
+have a local copy, also one in a folder you renamed, and a lost or damaged list is
+made again from the local sets.
 Any other set there stays until you remove it: one of another installation, one
 from before this installation was restored, or one without a local copy at the
 update. A version without this list counts and removes every set in the folder,

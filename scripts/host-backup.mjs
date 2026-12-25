@@ -445,7 +445,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
    * that is not on the list is never counted, replaced or removed: another
    * installation made it, or this one did before it was restored. The list holds
    * sets and not a name for the installation, because a clone has the name too.
-   * A set of a version without the list joins it here.
+   * A set of a version without the list joins it here, also from a local folder
+   * that a person renamed: its offsite copy still has the date.
    */
   async function listOwnSets() {
     const file = path.join(path.dirname(root), OFFSITE_SETS_FILE);
@@ -453,9 +454,8 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       try { for (const mark of JSON.parse(await io.readFile(file, 'utf8')).sets) madeHere.add(mark); }
       // A damaged list starts again from the local sets.
       catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-      const sets = (await io.readdir(root)).filter(name => backupSetDay(name) !== null || isBackupRetry(name));
-      for (const set of [working, ...sets.map(name => path.join(root, name))]) {
-        const mark = await setMark(set);
+      for (const name of await io.readdir(root)) {
+        const mark = await setMark(path.join(root, name));
         if (mark) madeHere.add(mark);
       }
       await writeOwnFile(io, file, { format: 'noticeos-offsite-sets-v1', sets: [...madeHere] }, containerMode ? worker : null);

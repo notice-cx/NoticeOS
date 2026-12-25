@@ -1673,6 +1673,18 @@ test('the first run with a list replaces the incomplete set of an earlier versio
   }
 });
 
+test('the first run with a list knows a set whose local folder was renamed, and its offsite copy is cleaned up', async (t) => {
+  const f = await fixture(t);
+  await setRetention(f, { daily: 1, weekly: 1 });
+  await previousSets(f, ['2026-09-07']);
+  const kept = path.join(f.backupRoot, 'before-update-2026-09-07');
+  await fs.rename(path.join(f.backupRoot, '2026-09-07'), kept);
+  const result = await f.run();
+  assert.equal(result.ok, true, result.detail);
+  assert.deepEqual(await fs.readdir(f.offsite), [DAY]);
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), [DAY, path.basename(kept)]);
+});
+
 test('an installation keeps removing its own old offsite sets after its local copies are gone or it moved', async (t) => {
   const f = await fixture(t), moved = await fixture(t);
   await setRetention(f, { daily: 1, weekly: 1 });
