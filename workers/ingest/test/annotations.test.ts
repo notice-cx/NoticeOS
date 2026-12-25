@@ -605,7 +605,7 @@ describe('a deploy that names a task', () => {
       const [before] = await checks();
       await env.STORE.write((tx) => tx.execute(
         `INSERT INTO noticeos.watch_window_readings (workspace_id, window_id, offset_days, check_date, checked_at, final, pre_change_days)
-         VALUES ($1::uuid, $2, 7, current_date, now(), false, 0)`, [tx.workspaceId, before!.window_id]));
+         VALUES ($1::uuid, $2, 7, current_date, now(), false, 0)`, [tx.workspaceId, String(before!.window_id)]));
       await recordAll([12, 40]);
       expect(await checks()).toEqual([before]);
     });
