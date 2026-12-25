@@ -1,12 +1,14 @@
 import { createExecutionContext, env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { CreateAnnotationInput, CreateWatchWindowInput } from '@noticeos/contract';
+import { replacedCheckSql } from '@noticeos/contract/deploy-checks';
 import IngestWorker from '../src/index.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { writeAnnotation } from '../src/annotations.js';
 import { recordAnnotation } from '../src/deploy-checks.js';
 import { writeWatchWindow } from '../src/routes/watch-windows.js';
 import { writeTaskSnapshot, type BeadsHandoffInput } from '../src/task-snapshots.js';
+import { readPendingWatchReadbacks } from '../src/watch-readbacks.js';
 import { asOwner, call, pgCount, pgRows, reset, storeArchiveRun } from './helpers.js';
 
 beforeEach(reset);
@@ -407,11 +409,13 @@ describe('a deploy that names a task', () => {
     return (await res.json()) as AnnotationBody;
   }
 
+  /** The checks that count: every one but those replaced before a reading. */
   const checks = () => pgRows<Record<string, unknown>>(
-    `SELECT asset_id, ref_kind, ref, metric_integration, metric, scope::text AS scope, baseline_start, baseline_end,
+    `SELECT window_id, asset_id, ref_kind, ref, metric_integration, metric, scope::text AS scope, baseline_start, baseline_end,
             check_offsets, thresholds::text AS thresholds, note, readback_bead, status
-       FROM noticeos.watch_windows ORDER BY created_at, window_id`,
+       FROM noticeos.watch_windows w WHERE NOT ${replacedCheckSql('w')} ORDER BY created_at, window_id`,
   );
+  const replaced = () => pgCount(`SELECT COUNT(*) AS n FROM noticeos.watch_windows w WHERE ${replacedCheckSql('w')}`);
 
   it("opens one check on the page's Search Console clicks, linked to the task, the event and the commit", async () => {
     await snapshot({ 'meadow.example': [pageTask] });
@@ -533,7 +537,103 @@ describe('a deploy that names a task', () => {
       recordAnnotation(env, deploy({ at: daysAgo(12 - index) }) as CreateAnnotationInput)));
     expect(results.every((result) => result.ok && result.created)).toBe(true);
     expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(6);
-    expect(await checks()).toHaveLength(1);
+    const stored = await checks();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ status: 'open', baseline_end: dayBefore(daysAgo(12)) });
+  });
+
+  describe('when an earlier deploy is recorded after the check has opened', () => {
+    beforeEach(() => snapshot({ 'meadow.example': [pageTask] }));
+    const recordAll = async (days: number[]) => { for (const day of days) await record({ at: daysAgo(day) }); };
+
+    it.each([
+      ['oldest first', [20, 9, 3], 0],
+      ['newest first', [3, 9, 20], 2],
+      ['mixed', [9, 20, 3], 1],
+    ])('ends with one check, from the first deploy, for deploys recorded %s', async (_name, days, closed) => {
+      await recordAll(days);
+      const [first] = await pgRows<{ n: number }>(`SELECT annotation_number::int AS n FROM noticeos.annotations ORDER BY at LIMIT 1`);
+      const stored = await checks();
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({
+        status: 'open', ref: String(first!.n), readback_bead: 'md-w1n.2',
+        baseline_start: dayBefore(daysAgo(20), 28), baseline_end: dayBefore(daysAgo(20)),
+      });
+      expect(JSON.parse(String(stored[0]!.scope))).toEqual({ page: PAGE });
+      expect(await replaced()).toBe(closed);
+      // A replaced check is no result: nothing goes to the task and no alert opens.
+      expect(await readPendingWatchReadbacks(env)).toEqual([]);
+      expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.flags`)).toBe(0);
+    });
+
+    it.each([['oldest first', [40, 20, 9, 3]], ['newest first', [3, 9, 20, 40]]])(
+      'ends with none when the first deploy is more than 28 days old, for deploys recorded %s', async (_name, days) => {
+        await recordAll(days);
+        expect(await checks()).toEqual([]);
+        await record({ at: daysAgo(1) });
+        expect(await checks()).toEqual([]);
+      });
+
+    it('starts from an earlier deploy that names several tasks', async () => {
+      await recordAll([3]);
+      const { annotation } = await record({ at: daysAgo(12), ref: COMMIT, note: 'Titles\nRefs: md-7, md-w1n.2' });
+      const stored = await checks();
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ ref: String(annotation.id), baseline_end: dayBefore(daysAgo(12)) });
+    });
+
+    it("keeps the check's page when the task has left the snapshot", async () => {
+      await recordAll([3]);
+      await snapshot({ 'meadow.example': [] });
+      await recordAll([12]);
+      const stored = await checks();
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ baseline_end: dayBefore(daysAgo(12)) });
+      expect(JSON.parse(String(stored[0]!.scope))).toEqual({ page: PAGE });
+    });
+
+    it('keeps the check when the earlier deploy is of the same day', async () => {
+      await recordAll([3]);
+      const [before] = await checks();
+      await record({ at: daysAgo(3).replace('T18:04', 'T09:00') });
+      expect(await checks()).toEqual([before]);
+      expect(await replaced()).toBe(0);
+    });
+
+    it('leaves a check that has a reading as it is', async () => {
+      await recordAll([3]);
+      const [before] = await checks();
+      await env.STORE.write((tx) => tx.execute(
+        `INSERT INTO noticeos.watch_window_readings (workspace_id, window_id, offset_days, check_date, checked_at, final, pre_change_days)
+         VALUES ($1::uuid, $2, 7, current_date, now(), false, 0)`, [tx.workspaceId, before!.window_id]));
+      await recordAll([12, 40]);
+      expect(await checks()).toEqual([before]);
+    });
+
+    it('leaves a check a person registered for the deploy as it is', async () => {
+      await snapshot({ 'meadow.example': [] });
+      const { annotation } = await record({ at: daysAgo(3) });
+      const byHand = await writeWatchWindow(env, {
+        asset: 'meadow.example', ref_kind: 'annotation', ref: String(annotation.id), metric_integration: 'gsc', metric: 'clicks',
+        baseline_start: dayBefore(daysAgo(3), 28), baseline_end: dayBefore(daysAgo(3)), check_offsets: [7, 14, 28],
+        scope: { page: PAGE }, readback_bead: 'md-w1n.2',
+      });
+      expect(byHand.ok && byHand.created).toBe(true);
+      await snapshot({ 'meadow.example': [pageTask] });
+      const before = await checks();
+      await recordAll([12, 40]);
+      expect(await checks()).toEqual(before);
+    });
+
+    it('lets a person register the comparison a replaced check had', async () => {
+      const { annotation } = await record({ at: daysAgo(3) });
+      await recordAll([40]);
+      const byHand = await writeWatchWindow(env, {
+        asset: 'meadow.example', ref_kind: 'annotation', ref: String(annotation.id), metric_integration: 'gsc', metric: 'clicks',
+        baseline_start: dayBefore(daysAgo(3), 28), baseline_end: dayBefore(daysAgo(3)), check_offsets: [28], scope: { page: PAGE },
+      });
+      expect(byHand.ok && byHand.created).toBe(true);
+    });
   });
 
   it('opens no second check once the closed result has moved to a new review task', async () => {
