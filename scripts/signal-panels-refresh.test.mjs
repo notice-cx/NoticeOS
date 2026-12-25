@@ -814,3 +814,23 @@ test('versioned journey requests publish one bounded family instead of per-reque
   assert.equal(report.families[0].archives,3);
   assert.deepEqual(report.sources[0].reports,[{report:'journeys',newestReportDate:'2026-10-20'}]);
 });
+
+test('the journeys family is failing while any saved journey is, names it, and counts reports without counts', () => {
+  const asset = 'example.com';
+  const line = (id, fields) => ({ capability: 'ga4-archive', asset, report: `journeys-${id}`, reportDate: '2026-10-20', state: 'healthy',
+    lastSuccessAt: '2026-10-22T12:15:00.000Z', failure: null, code: null, ...fields });
+  const read = (items) => freshnessReport({ asset, refreshedAt: '2026-10-22T13:10:00.000Z', maxAgeDays: 7,
+    manifest: [{ integration: 'ga4', report: 'journeys-abc', reportDate: '2026-10-20' }],
+    collection: { readAt: '2026-10-22T13:09:00.000Z', available: true, items } }).families;
+
+  const [collected, ...others] = read([line('signup', {}), line('save', { withoutCounts: 2 })]);
+  assert.deepEqual(others, []);
+  assert.equal(collected.family, 'ga4-journeys');
+  assert.deepEqual(collected.collection, { state: 'healthy', reportDate: '2026-10-20', failure: null, code: null,
+    lastSuccessAt: '2026-10-22T12:15:00.000Z', failing: [], withoutCounts: 2 });
+
+  // The failing journey's last answer is older than the collected one's.
+  const [failing] = read([line('signup', {}), line('buy', { reportDate: '2026-10-18', state: 'failing', failure: 'provider', code: 'provider', lastSuccessAt: null })]);
+  assert.deepEqual(failing.collection, { state: 'failing', reportDate: '2026-10-18', failure: 'provider', code: 'provider',
+    lastSuccessAt: '2026-10-22T12:15:00.000Z', failing: [{ report: 'journeys-buy', reportDate: '2026-10-18', failure: 'provider', code: 'provider' }] });
+});
