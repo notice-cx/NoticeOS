@@ -33,6 +33,10 @@ test('a demo build leaves the name of the build to preview as another build wrot
     const demo = begin(first); demo.write(); demo.putBack();
     assert.equal(now(), null);
   });
+  await t.test('its folder was given with a slash at the end', () => {
+    const demo = begin(first + path.sep); demo.write(); demo.putBack();
+    assert.equal(now(), null);
+  });
   await t.test('the Tower was built before it', () => {
     writeFileSync(file, tower);
     const demo = begin(first); demo.write(); demo.putBack();

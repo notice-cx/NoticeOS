@@ -34,7 +34,7 @@ export function keepPreviewBuild(file, { project, out }) {
   const names = (text, folder) => {
     let build;
     try { build = JSON.parse(text).configPath; } catch { return false; }
-    return typeof build === 'string' && path.resolve(path.dirname(file), build).startsWith(folder + path.sep);
+    return typeof build === 'string' && path.resolve(path.dirname(file), build).startsWith(path.resolve(folder) + path.sep);
   };
   const before = read();
   return () => {
