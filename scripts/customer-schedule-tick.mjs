@@ -240,7 +240,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       for (let tried = 0; tried < entries.length; tried++) {
         const candidate = entries[turn % entries.length];
         turn = (turn + 1) % entries.length;
-        if (!candidate.planned || candidate.load.running >= limits.perWorkspace) continue;
+        if (!candidate.planned || candidate.asking || candidate.load.running >= limits.perWorkspace) continue;
         const waiting = candidate.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
           && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
           && !behindCollection(call, candidate.queued)
@@ -407,13 +407,16 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     async start(workspaceId, job, waitMs = START_WAIT_MS, briefing) {
       const entry = entries.find(item => item.binding.workspaceId === workspaceId);
       if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
-      await recheck(entry);
+      // Work that falls due while the plan is read waits, so what this person asked for still runs first.
+      entry.asking = (entry.asking ?? 0) + 1;
+      try { await recheck(entry); } finally { entry.asking--; }
       if (stopped || !entry.planned || !entries.includes(entry)) return { error: 'runner_unavailable' };
       const item = entry.jobs.find(item => item.job === job && runsOnRequest(job));
       const targets = item?.archives ?? item?.assets.map(asset => ({ asset }));
-      if (!targets?.length || (job === 'portfolio-brief') !== isBriefing(briefing)) return { error: 'local_job_not_allowed' };
-      if (!item.schedule.enabled) return { error: 'job_paused' };
-      if ([...entry.load.calls, ...entry.queued.values()].some(call => call.job === job)) return { error: 'job_busy' };
+      const refusal = !targets?.length || (job === 'portfolio-brief') !== isBriefing(briefing) ? 'local_job_not_allowed'
+        : !item.schedule.enabled ? 'job_paused'
+        : [...entry.load.calls, ...entry.queued.values()].some(call => call.job === job) ? 'job_busy' : null;
+      if (refusal !== null) { launch(); return { error: refusal }; }
       const scheduledAt = new Date(now()).toISOString(), first = Promise.withResolvers();
       targets.forEach((target, index) => entry.queued.set(JSON.stringify(['manual', job, index]),
         { binding: entry.binding, job, ...target, scheduledAt, manual: true, ...(briefing ? { briefing } : {}),

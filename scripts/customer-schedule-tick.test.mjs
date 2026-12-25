@@ -633,6 +633,17 @@ test('a connection added or removed within the hour changes what a person may ru
     assert.deepEqual([reads, clock.status('east').manualJobs], [known + 1, ['hygiene', 'stripe']]);
     await clock.planFrom('elsewhere', 'after');
 
+    // Work due at the moment a person asks waits for theirs, and still runs when theirs is refused.
+    runs.length = 0;
+    now = Date.parse('2026-11-17T10:30:00Z');
+    assert.equal((await clock.start('east', 'stripe')).outcome, 'running');
+    await clock.whenIdle();
+    assert.deepEqual(runs.map(([job]) => job), ['stripe', 'hygiene']);
+    now = Date.parse('2026-11-17T11:30:00Z');
+    assert.deepEqual(await clock.start('east', 'pull'), { error: 'local_job_not_allowed' });
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(2), [['hygiene', false, '2026-11-17T11:30:00.000Z']]);
+
     // A workspace that cannot be read runs nothing, and is planned again within minutes.
     offline = true;
     assert.deepEqual(await clock.start('east', 'stripe'), { error: 'runner_unavailable' });
