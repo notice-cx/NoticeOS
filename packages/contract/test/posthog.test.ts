@@ -45,7 +45,7 @@ describe('PostHog archive contract', () => {
   });
 
   it('counts the row limit as intended depth only for the ranked top lists', () => {
-    expect([...POSTHOG_DEPTH_BOUNDED_REPORTS].sort()).toEqual(['exceptions', 'inp-targets', 'rageclicks']);
+    expect([...POSTHOG_DEPTH_BOUNDED_REPORTS].sort()).toEqual(['events', 'exceptions', 'inp-targets', 'rageclicks']);
   });
 
   it('accepts a body per family and rejects rows of another family', () => {

@@ -938,7 +938,7 @@ function watchWindowClosed(facts: AlertFacts): AlertLanguage {
     return { headline: `Outcome could not be measured${measured}`, evidence };
   }
   if (outcome === "inconclusive") {
-    return { headline: `Outcome remains inconclusive${measured}`, evidence };
+    return { headline: `No clear result${measured}`, evidence };
   }
   return { headline: rawFallback(facts), evidence };
 }

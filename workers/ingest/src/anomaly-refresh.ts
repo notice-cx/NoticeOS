@@ -1,4 +1,4 @@
-import { COUNT_FORECAST_MODEL, PulseEnvelope, REPORT_MAX_AGE_HOURS, evaluatePulse, isLegacyEnvelopeCountWarning } from '@noticeos/contract';
+import { COUNT_FORECAST_MODEL, INCOMPLETE_COUNT_REASON, PulseEnvelope, REPORT_MAX_AGE_HOURS, evaluatePulse, isLegacyEnvelopeCountWarning } from '@noticeos/contract';
 import type { RuleVerdict } from '@noticeos/contract';
 import type { Transaction, WorkspaceStore } from '@noticeos/postgres';
 import { StoredAnomalyRefreshReceipt, StoredCountWarningInputs, type StoredAnomalyRefreshPlan, type StoredAnomalyRefreshResult } from '@noticeos/contract';
@@ -146,6 +146,7 @@ function changes(snapshot: Snapshot, nowMs: number) {
     else if (flag.resolved !== null || flag.disposition !== null
       && !(flag.disposition === 'snooze' && flag.snooze !== null && Date.parse(flag.snooze) <= nowMs)) reason = 'operator-or-settled-history';
     else if (!decision) reason = 'metric-not-reported';
+    else if (decision.inputs.reason === INCOMPLETE_COUNT_REASON) reason = 'count-incomplete';
     else if (decision.outcome === 'fired' && flag.pulse === snapshot.report.id && flag.rule === decision.ruleId
       && [canonical(decision.inputs), canonical(refreshInputs(decision.inputs, snapshot.report))].includes(canonical(parsed(flag.inputs)))) reason = 'already-current';
     else {

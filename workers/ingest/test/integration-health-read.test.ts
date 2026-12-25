@@ -231,7 +231,7 @@ it('treats a stored PostHog top-results cap as complete while preserving a later
     report_date: earlierDate, property_ref: target.propertyRef, finished_at: requestedAt, provider_truncated: true });
   await recordCollectedHealth({ target, monitoring, attempt: { id: 'previous-slow-taps', startedAt: requestedAt, finishedAt: requestedAt,
     source: 'signal_dump_runs', ok: false, code: 'incomplete-report', report: 'inp-targets', reportDate: earlierDate } });
-  for (const [report, providerRows] of [['rageclicks', 100], ['inp-targets', 300], ['web-vitals', 300]] as const) {
+  for (const [report, providerRows] of [['events', 500], ['rageclicks', 100], ['inp-targets', 300], ['web-vitals', 300]] as const) {
     await archiveCollectedDump(env, { monitoring, provider: 'posthog', target, report, reportDate, requestedAt,
       dataState: 'provider-snapshot', collected: { pages: [{ request: {}, response: {} }], providerRows, providerTruncated: true } });
   }
@@ -240,6 +240,7 @@ it('treats a stored PostHog top-results cap as complete while preserving a later
   const reports = async () => (await archived()).filter(item => item.reportDate === reportDate);
   expect(await reports()).toEqual(expect.arrayContaining([
     expect.objectContaining({ report: 'exceptions', state: 'healthy', failure: null }),
+    expect.objectContaining({ report: 'events', state: 'healthy', failure: null }),
     expect.objectContaining({ report: 'rageclicks', state: 'healthy', failure: null }),
     expect.objectContaining({ report: 'inp-targets', state: 'healthy', failure: null }),
     // Its rows are every segment of the top pages, so its cap cuts the report short.
@@ -500,10 +501,20 @@ const BING_WEEKLY_REPORTS = ['pages', 'queries'];
 async function bingSite() {
   await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: 'synthetic-bing-key' } });
   await setConnection('bing-webmaster', { updated_at: new Date(NOW - 90 * 86_400_000).toISOString() });
-  const monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
+  let monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
   const target = (propertyRef: string) => ({ asset: 'meadow.example', integration: 'bing-webmaster' as const, credentialRef: 'store:BING_WEBMASTER_API_KEY', propertyRef });
   const at = (daysAgo: number) => new Date(NOW - daysAgo * 86_400_000).toISOString();
   return {
+    async replaceKey(daysAgo: number) {
+      await putCredential(env, { provider: 'bing-webmaster', fields: { BING_WEBMASTER_API_KEY: 'synthetic-replacement-key' } });
+      await setConnection('bing-webmaster', { updated_at: at(daysAgo) });
+      monitoring = beginCollection(env.STORE, await healthConnection(env, 'bing-webmaster'));
+    },
+    /** One run of both jobs on one address. */
+    async collect(ref: string, daysAgo: number, code?: string) {
+      await this.daily(ref, daysAgo, code);
+      await this.archive(ref, daysAgo, [...BING_DAILY_REPORTS, ...BING_WEEKLY_REPORTS], code);
+    },
     async daily(ref: string, daysAgo: number, code?: string) {
       const window = { start: at(daysAgo).slice(0, 10), end: at(daysAgo).slice(0, 10) };
       if (code) await recordSignalFailure(env, target(ref), window, Date.parse(at(daysAgo)), new SignalError(code, 'Synthetic failure'), monitoring);
@@ -573,6 +584,44 @@ it('shows only the newest bare-domain Bing failure, not one an earlier collectio
   await bing.daily(BING_FULL, 0.5);
   await bing.archive(BING_BARE, 0.4, ['feeds'], 'bwt_http_401');
   expect((await bing.health()).filter(item => item.includes(` ${BING_BARE} `))).toEqual(bingStates(BING_BARE, 'failing', ['feeds']));
+});
+const BING_WWW = 'https://www.meadow.example/';
+it('lists only the new Bing address once the key was replaced and another address collected with it', async () => {
+  const bing = await bingSite();
+  await bing.collect(BING_WWW, 1.2);
+  await bing.replaceKey(1);
+  // Until something is collected with the new key, the old address is the only one known.
+  expect(await bing.health()).toEqual(bingStates(BING_WWW, 'never-run', ALL_BING).sort());
+  await bing.collect(BING_FULL, 0.5);
+  expect(await bing.health()).toEqual(bingStates(BING_FULL, 'healthy', ALL_BING).sort());
+});
+it('lists only the new Bing address once the old one has been left alone long enough to be overdue', async () => {
+  const bing = await bingSite();
+  await bing.collect(BING_WWW, 4);
+  await bing.collect(BING_FULL, 2.5);
+  // One missed run is not a move yet.
+  expect((await bing.health()).filter(item => item.includes(BING_WWW))).toHaveLength(ALL_BING.length);
+  await bing.collect(BING_FULL, 0.5);
+  expect(await bing.health()).toEqual(bingStates(BING_FULL, 'healthy', ALL_BING).sort());
+});
+it('lists two Bing addresses that are both still collected, also after a new key', async () => {
+  const bing = await bingSite();
+  for (const daysAgo of [4, 0.9]) for (const ref of [BING_WWW, BING_FULL]) await bing.collect(ref, daysAgo);
+  const both = [...bingStates(BING_FULL, 'healthy', ALL_BING), ...bingStates(BING_WWW, 'healthy', ALL_BING)].sort();
+  expect(await bing.health()).toEqual(both);
+  await bing.replaceKey(0.8);
+  await bing.collect(BING_WWW, 0.5);
+  await bing.collect(BING_FULL, 0.4);
+  expect(await bing.health()).toEqual(both);
+});
+it.each([[BING_WWW, BING_FULL], [BING_FULL, BING_WWW]])('keeps a current failure under %s visible while %s collects', async (failing, healthy) => {
+  const bing = await bingSite();
+  await bing.collect(healthy, 1.5);
+  await bing.replaceKey(1);
+  await bing.collect(failing, 0.6, 'bwt_http_401');
+  await bing.collect(healthy, 0.5);
+  expect(await bing.health()).toEqual([
+    ...bingStates(failing, 'failing', ALL_BING), ...bingStates(healthy, 'healthy', ALL_BING)].sort());
 });
 it('lists no bare-domain Bing item for an AI report imported by hand', async () => {
   const bing = await bingSite();

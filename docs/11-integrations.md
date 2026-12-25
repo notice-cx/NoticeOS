@@ -870,6 +870,13 @@ a time, each ending on the last complete day in that timezone:
 | `inp-targets` | trailing 14 days | one page × device × OS × the element behind each page view's slowest interaction (its CSS selector, first 200 characters) × pointer or keyboard: page views, 75th-percentile INP and its three parts (input delay, processing, presentation delay) | the same top 20 pages, at most 300 rows by page views |
 | `funnels` | trailing 7 days | one step of a declared funnel: people who reached it in order within the window | the declared steps |
 
+**Top lists.** `events`, `exceptions`, `rageclicks` and `inp-targets` are ranked
+top lists, not full inventories. A product with more than 500 event names has
+its 500 most frequent ones in `events`, and the rarest names are in no archive.
+Reaching the bound is therefore a healthy collection: the archive is marked
+`truncated` and no alert is raised. `web-vitals` at its 300 rows is reported as
+incomplete, because segments of its top pages are missing.
+
 **Window grain, not day grain.** Unique people and percentiles cannot be
 added across days, so a 14-day total built from daily rows would be wrong. So `events`, `exceptions`, `rageclicks`, `web-vitals`,
 `inp-targets` and `funnels` are one row per item over the whole window. Only `web-daily` has one

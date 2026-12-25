@@ -28,6 +28,15 @@ describe('GA4 quota reserves', () => {
     expect((await recordGa4Quota(env, { ...input, lane: 'ga4-comparison', quota: answer(14_000) })).resolved).toBe(1);
   });
 
+  it('stays open when a run older than the last low reading reports a refill last', async () => {
+    const record = (minute: number, left: number) => recordGa4Quota(env, { ...input, lane: 'google-signals',
+      at: new Date(Date.parse(at) + minute * 60_000).toISOString(), quota: { tokensPerDay: bucket(left), tokensPerHour: null } });
+    expect((await record(0, 10_000)).fired).toBe(1);
+    expect((await record(5, 9_000)).refreshed).toBe(1);
+    expect((await record(3, 199_000)).resolved).toBe(0);
+    expect((await record(10, 199_000)).resolved).toBe(1);
+  });
+
   it('keeps Core and Realtime alerts independent, including their recoveries', async () => {
     const quota = { tokensPerDay: bucket(10_000), tokensPerHour: null };
     await recordGa4Quota(env, { ...input, lane: 'google-signals', quota });

@@ -3,8 +3,9 @@
 // Every verdict preserves the exact decision inputs for storage and replay.
 
 import { COUNT_HISTORY_PERIODS, forecastLowerTail, type CountForecast } from './count-forecast.js';
+import { countCoverage, countsItsDay } from './count-period.js';
 import { poissonLowerTail } from './poisson.js';
-import type { FlagKind, FlagSeverity, PulseEnvelope } from './schema.js';
+import type { FlagKind, FlagSeverity, Metric, PulseEnvelope } from './schema.js';
 
 export interface RuleConfig {
   /** Sensitivity budget allocated across candidate windows and tails. Default 0.01. */
@@ -210,6 +211,22 @@ export function flowPredictiveAnomaly(
   return { ruleId, outcome: 'ok', inputs };
 }
 
+/** The System's report of how many alerts are open, by severity. */
+export const OPEN_ALERT_METRICS = {
+  error: 'openFlagsError',
+  warn: 'openFlagsWarn',
+  info: 'openFlagsInfo',
+} as const;
+
+/** Counts of what is left to do, not of activity. A fall in one is work done,
+ * so the count rules never judge them. */
+const NOT_ACTIVITY: ReadonlySet<string> = new Set(Object.values(OPEN_ALERT_METRICS));
+
+/** Why a metric was not judged, for the two reasons that hold whatever its
+ * history says. */
+export const NOT_ACTIVITY_REASON = 'not-an-activity-count';
+export const INCOMPLETE_COUNT_REASON = 'incomplete-count';
+
 export interface EvaluateOptions {
   config?: RuleConfig;
   /**
@@ -283,60 +300,73 @@ export function evaluatePredictiveCounts(
  * needs — run the one-day rule or the multi-day rule on it, and return every
  * verdict (fired and not). Callers persist the ones whose outcome is 'fired',
  * carrying `rule_id` + `rule_inputs` onto each flag row.
+ *
+ * Every judged verdict records under `countCoverage` whether the report stated
+ * that its count covers the whole day; `not-stated` means nobody knows.
  */
 export function evaluatePulse(
   envelope: PulseEnvelope,
   options: EvaluateOptions = {},
 ): RuleVerdict[] {
-  const config = options.config ?? DEFAULT_RULE_CONFIG;
-  const verdicts: RuleVerdict[] = [];
-  for (const [metric, series] of Object.entries(envelope.metrics)) {
-    const historical = options.baselineByMetric?.[metric];
-    if (options.requireHistoricalBaseline && !historical) {
-      verdicts.push({
-        ruleId: 'flow-seasonal-baseline',
-        outcome: 'not-applicable',
-        inputs: {
-          metric,
-          observed: series.last24h,
-          reason: 'insufficient-same-weekday-history',
-          requiredWeeks: COUNT_HISTORY_PERIODS,
-        },
+  return Object.entries(envelope.metrics).map(([metric, series]) => {
+    const notJudged = (inputs: Record<string, unknown>): RuleVerdict =>
+      ({ ruleId: 'flow-poisson-low', outcome: 'not-applicable', inputs: { metric, ...inputs } });
+    if (NOT_ACTIVITY.has(metric)) return notJudged({ observed: series.last24h, reason: NOT_ACTIVITY_REASON });
+    const coverage = countCoverage(series, envelope.generatedAt);
+    if (!countsItsDay(series, envelope.generatedAt)) {
+      return notJudged({
+        observed: null, reported: series.last24h, reason: INCOMPLETE_COUNT_REASON,
+        countCoverage: coverage, countPeriod: series.period,
       });
-      continue;
     }
-    const predictive = historical?.candidates && evaluatePredictiveCounts(metric, historical.candidates, config);
-    if (predictive) {
-      verdicts.push(predictive);
-      continue;
-    }
-    const baselinePerDay = historical?.perDay ?? series.avg7d;
-    const windowDays = historical
-      ? historical.windowHours / 24
-      : (windowDaysFor(baselinePerDay, config) ?? config.maxWindowDays);
-    const verdict = historical?.forecast
-      ? flowPredictiveAnomaly(metric, windowDays <= 1 ? series.last24h : options.windowObservedByMetric?.[metric], historical, config)
-      : windowDays <= 1
-        ? flowPoissonAnomaly(metric, series.last24h, baselinePerDay, config)
-        : flowLowVolumeAnomaly(
-            metric,
-            options.windowObservedByMetric?.[metric],
-            baselinePerDay,
-            windowDays,
-            config,
-          );
-    if (historical) {
-      recordBaseline(verdict, historical);
-      if (verdict.flag && verdict.ruleId === 'flow-poisson-low') {
-        verdict.flag.message = verdict.flag.message.replace(
-          'avg7d',
-          'same-weekday baseline',
-        );
-      }
-    }
-    verdicts.push(verdict);
+    const verdict = evaluateMetric(metric, series, options);
+    verdict.inputs.countCoverage = coverage;
+    return verdict;
+  });
+}
+
+function evaluateMetric(metric: string, series: Metric, options: EvaluateOptions): RuleVerdict {
+  const config = options.config ?? DEFAULT_RULE_CONFIG;
+  const historical = options.baselineByMetric?.[metric];
+  if (options.requireHistoricalBaseline && !historical) {
+    return {
+      ruleId: 'flow-seasonal-baseline',
+      outcome: 'not-applicable',
+      inputs: {
+        metric,
+        observed: series.last24h,
+        reason: 'insufficient-same-weekday-history',
+        requiredWeeks: COUNT_HISTORY_PERIODS,
+      },
+    };
   }
-  return verdicts;
+  const predictive = historical?.candidates && evaluatePredictiveCounts(metric, historical.candidates, config);
+  if (predictive) return predictive;
+  const baselinePerDay = historical?.perDay ?? series.avg7d;
+  const windowDays = historical
+    ? historical.windowHours / 24
+    : (windowDaysFor(baselinePerDay, config) ?? config.maxWindowDays);
+  const verdict = historical?.forecast
+    ? flowPredictiveAnomaly(metric, windowDays <= 1 ? series.last24h : options.windowObservedByMetric?.[metric], historical, config)
+    : windowDays <= 1
+      ? flowPoissonAnomaly(metric, series.last24h, baselinePerDay, config)
+      : flowLowVolumeAnomaly(
+          metric,
+          options.windowObservedByMetric?.[metric],
+          baselinePerDay,
+          windowDays,
+          config,
+        );
+  if (historical) {
+    recordBaseline(verdict, historical);
+    if (verdict.flag && verdict.ruleId === 'flow-poisson-low') {
+      verdict.flag.message = verdict.flag.message.replace(
+        'avg7d',
+        'same-weekday baseline',
+      );
+    }
+  }
+  return verdict;
 }
 
 /** Convenience: just the flags that fired, ready to persist. */
