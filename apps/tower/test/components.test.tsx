@@ -322,7 +322,7 @@ describe("ExecutiveInsightRow ranked interaction and Markdown handoff", () => {
     expect(markdown).toContain(
       "# Recommendation: Expand pages already earning search demand",
     );
-    expect(markdown).toContain("- **Asset:** `meadow.example`");
+    expect(markdown).toContain("- **Product:** `meadow.example`");
     expect(markdown).toContain("- **Captured impressions:** 1,003");
     expect(markdown).toContain("- **High-impression pages:** 12");
     expect(markdown).toContain(

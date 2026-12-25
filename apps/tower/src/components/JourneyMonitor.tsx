@@ -252,7 +252,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
             setWeekKey(week.startDate);
           }}/>
         </section> : null}
-        <div className="journey-scope">{definition.kind === "exploration" ? "Session exploration · not an ordered user funnel" : journeyWindow(definition)}{result ? ` · ${result.timeZone} · ${result.identity === "first-party" ? `${unit} reported by the asset` : "GA4 active users"}` : ""}{result ? ` · ${result.identity === "first-party" ? "received" : "collected"} ${formatTimestamp(result.collectedAt, result.timeZone)}` : snapshot?.generatedAt ? ` · snapshot ${formatTimestamp(snapshot.generatedAt)}` : ""}{illustrative ? " · synthetic fixture" : ""}</div>
+        <div className="journey-scope">{definition.kind === "exploration" ? "Session exploration · not an ordered user funnel" : journeyWindow(definition)}{result ? ` · ${result.timeZone} · ${result.identity === "first-party" ? `${unit} reported by the product` : "GA4 active users"}` : ""}{result ? ` · ${result.identity === "first-party" ? "received" : "collected"} ${formatTimestamp(result.collectedAt, result.timeZone)}` : snapshot?.generatedAt ? ` · snapshot ${formatTimestamp(snapshot.generatedAt)}` : ""}{illustrative ? " · synthetic fixture" : ""}</div>
       </>}
       {definition?.kind === "funnel" ? <details className="journey-coverage">
         <summary>Data coverage</summary>
@@ -276,7 +276,7 @@ function StepMapping({ definition, period, index, unit }: {
 }) {
     const step = definition.steps[index]!;
     if (unit !== null) return <details className="journey-mapping">
-    <summary>Step and scope</summary><p>Counted by the asset as <code>{step.id}</code></p><p>{formatCalendarRange(period.startDate, period.endDate)} · {unit}</p>
+    <summary>Step and scope</summary><p>Counted by the product as <code>{step.id}</code></p><p>{formatCalendarRange(period.startDate, period.endDate)} · {unit}</p>
     </details>;
     return <details className="journey-mapping">
     <summary>Event mapping and scope</summary>{step.alternatives.map((alternative, i) => <p key={i}>

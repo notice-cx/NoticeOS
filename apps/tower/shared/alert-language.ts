@@ -12,7 +12,7 @@ import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { pagePath } from "@noticeos/contract/page-path";
 import { ageMs, formatAge } from "./freshness";
 import type { AnnotationItem, AnnotationKind } from "./annotations";
-import { siteNoun } from "./site-noun";
+import { productNoun } from "./site-noun";
 import { isTaskId } from "./tasks";
 
 /** How far before an alert fired a change still counts as correlated: two
@@ -445,7 +445,7 @@ function ingestFreshness(facts: AlertFacts): AlertLanguage {
   if (group) {
     evidence.push({
       polarity: "supporting",
-      source: "Assets with no nightly reports",
+      source: "Products with no nightly reports",
       detail: group.map((member) => member.assetDisplayName).join(", "),
       at: null,
     });
@@ -471,7 +471,7 @@ function ingestFreshness(facts: AlertFacts): AlertLanguage {
     // recurrence chip beside it.
     if (group) {
       return {
-        headline: `${spellCount(group.length)} assets have no nightly reports`,
+        headline: `${spellCount(group.length)} products have no nightly reports`,
         hint: "their nightly reporting may never have been wired up",
         evidence,
       };
@@ -498,8 +498,8 @@ function pullFailureHint(status: number | null): string | undefined {
   if (status === null) return "the endpoint may be unreachable";
   if (status === 401 || status === 403) return "the fetch credentials may have expired";
   if (status === 404) return "the fetch URL may have moved";
-  if (status === 429) return "the asset is rate-limiting the fetch";
-  if (status >= 500) return "the asset's endpoint is erroring";
+  if (status === 429) return "the product is rate-limiting the fetch";
+  if (status >= 500) return "the product's endpoint is erroring";
   return undefined;
 }
 
@@ -612,13 +612,13 @@ function assetDeclared(facts: AlertFacts): AlertLanguage {
           },
           {
             polarity: "supporting",
-            source: "Normal · asset's 7-day average",
+            source: "Normal · product's 7-day average",
             detail: `${baseline.toFixed(1)}/day`,
             at: null,
           },
           {
             polarity: "supporting",
-            source: "Asset's own rule · poisson-24h",
+            source: "Product's own rule · poisson-24h",
             detail: `P≤${probability} (${declaredProbability(probability)})`,
             at: null,
           },
@@ -634,7 +634,7 @@ function assetDeclared(facts: AlertFacts): AlertLanguage {
       {
         polarity: "supporting",
         source: "Raised by",
-        detail: "the asset's own nightly report · no statistics attached",
+        detail: "the product's own nightly report · no statistics attached",
         at: null,
       },
     ],
@@ -705,7 +705,7 @@ function hygieneFailure(
         : subject === "Sitemap" && status === 404
           ? "the sitemap may be missing or moved"
           : subject === "Home page" && (status === 401 || status === 403)
-            ? "the asset may be blocking the checker"
+            ? "the product may be blocking the checker"
             : subject === "Home page" && status === 404
               ? "the configured home URL may be wrong"
               : undefined;
@@ -820,13 +820,13 @@ function egressDown(facts: AlertFacts): AlertLanguage {
   if (unmeasured === null) return { headline: rawFallback(facts), evidence };
   if (backAt !== null) {
     return {
-      headline: `OS connection back — ${count(unmeasured.length)} ${siteNoun(unmeasured.length)} not yet re-checked`,
+      headline: `OS connection back — ${count(unmeasured.length)} ${productNoun(unmeasured.length)} not yet re-checked`,
       hint: "no action needed",
       evidence,
     };
   }
   return {
-    headline: `OS is offline — ${count(unmeasured.length)} ${siteNoun(unmeasured.length)} not checked`,
+    headline: `OS is offline — ${count(unmeasured.length)} ${productNoun(unmeasured.length)} not checked`,
     hint: "check this machine's internet connection",
     evidence,
   };

@@ -634,7 +634,7 @@ describe("Home — an asset still being set up", () => {
       items: startedFor === null ? [] : [{
         id: "bing-daily", provider: "bing-webmaster", capability: "bing-daily", label: "Bing daily reports", asset: startedFor,
         detail: null, report: null, reportDate: null, state: "never-run", lastAttemptAt: null, lastSuccessAt: null, nextAttemptAt: null, failure: null, code: null,
-        action: "Review the verified asset and Bing connection.", coverage: "monitored",
+        action: "Review the verified product and Bing connection.", coverage: "monitored",
       }],
     };
   }
@@ -1037,7 +1037,7 @@ describe("Home — the answer, the money and what is broken", () => {
     const list = container.querySelector<HTMLElement>("[data-incident-list]")!;
     const rows = list.querySelectorAll<HTMLElement>("[data-incident]");
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toHaveTextContent("Four assets have no nightly reports");
+    expect(rows[0]).toHaveTextContent("Four products have no nightly reports");
     expect(rows[0]!.textContent).not.toContain("recurred");
     expect(rows[0]!.querySelector("a")).toHaveAttribute("href", "/alerts");
   });

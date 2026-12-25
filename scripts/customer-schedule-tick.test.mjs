@@ -695,10 +695,10 @@ test('a briefing runs only when a person asks, with the evidence the Tower gathe
     }
     assert.equal((await clock.start('east', 'portfolio-brief', undefined, { evidence })).outcome, 'running');
     await clock.whenIdle();
-    assert.equal((await clock.start('east', 'portfolio-brief', undefined, { skipped: 'No assets are selected for AI portfolio review' })).outcome, 'running');
+    assert.equal((await clock.start('east', 'portfolio-brief', undefined, { skipped: 'No products are selected for AI portfolio review' })).outcome, 'running');
     await clock.whenIdle();
     assert.deepEqual(runs.slice(3), [['portfolio-brief', true, { evidence }],
-      ['portfolio-brief', true, { skipped: 'No assets are selected for AI portfolio review' }]]);
+      ['portfolio-brief', true, { skipped: 'No products are selected for AI portfolio review' }]]);
   } finally { await clock.close(); }
 });
 

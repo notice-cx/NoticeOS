@@ -3018,7 +3018,7 @@ test("Home first-run actions keep their destinations and phone touch targets in 
     generatedAt: new Date().toISOString(), available: true, events: [], items: [{
       id: "bing-daily", provider: "bing-webmaster", capability: "bing-daily", label: "Bing daily reports", asset: JOURNEY_ASSET,
       detail: null, report: null, reportDate: null, state: "never-run", lastAttemptAt: null, lastSuccessAt: null,
-      nextAttemptAt: null, failure: null, code: null, action: "Review the verified asset and Bing connection.", coverage: "monitored",
+      nextAttemptAt: null, failure: null, code: null, action: "Review the verified product and Bing connection.", coverage: "monitored",
     }],
   } }));
   await page.goto("/");

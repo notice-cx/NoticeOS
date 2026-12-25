@@ -51,7 +51,7 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
       ORDER BY generated_at DESC, created_at DESC, snapshot_id DESC LIMIT 1
     ) s ON true WHERE a.workspace_id=$1::uuid AND a.asset_id=ANY($2::text[]) AND a.status<>'retired' AND NOT a.is_os
     ORDER BY a.asset_id COLLATE "C"`, [tx.workspaceId, assetIds, asOf, seo]));
-  if (rows.length !== assetIds.length) throw new Error("An asset is unavailable in this workspace.");
+  if (rows.length !== assetIds.length) throw new Error("A product is unavailable in this workspace.");
   const { facts } = await loadPortfolioBriefAcquisition(store, { assets: rows, now, collectedThrough: asOf });
   const evidence: AnalysisEvidence = { asOf, coverage: [], citations: [] };
   const cutoff = now.toISOString().slice(0, 10);
@@ -113,7 +113,7 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
         best_rank: term.providerStatus ? null : term.bestRank, top3_domains: term.providerStatus ? null : term.composition?.top3Domains.join("|") ?? null })));
       const readable = terms.filter(term => !term.providerStatus && (term.aioPresent !== null || term.aioCitesUs !== null || (quality?.status === "clear" && term.bestRank !== null)));
       for (const [index, term] of readable.slice(0, 6).entries()) {
-        const readings = [reading("AI Overview observed", term.aioPresent), reading("Asset cited", term.aioCitesUs)];
+        const readings = [reading("AI Overview observed", term.aioPresent), reading("Product cited", term.aioCitesUs)];
         if (panel.market) readings.push(reading("Search market", marketLabel(panel.market)));
         if (quality?.status === "clear") readings.push(reading("Best organic rank in sample", term.bestRank));
         cite(`tracking-${index}`, "Tracked Google results", `${term.query} · ${term.device}`, panel.reportDate, "search#serp-panel", readings,
@@ -144,7 +144,7 @@ export async function buildAnalysisEvidence(store: WorkspaceStore, input: {
       cover("Product events", outcomes.length ? "limited" : "unavailable", outcomes.length ? "Measured across all sources. Search attribution is unavailable." : "No measured product event was available.");
     }
     cite("windows", "Measurement periods", "Open measurement periods", asOf, "activity", [reading("Open periods", row.watches)],
-      "Open the asset’s activity to review the affected surfaces before proposing a change.", false);
+      "Open the product’s activity to review the affected surfaces before proposing a change.", false);
   }
   return evidence;
 }

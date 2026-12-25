@@ -102,7 +102,7 @@ function ProductForm({ accountId, saved, assets, products, legacy, onClose }: {
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      {legacy ? <p className="text-sm text-muted-foreground">Saving switches this account to product mapping. Previously recorded revenue stays with its asset.</p> : null}
+      {legacy ? <p className="text-sm text-muted-foreground">Saving switches this account to product mapping. Previously recorded revenue stays with its product.</p> : null}
       {products.length === 0 ? <p className="text-sm text-muted-foreground">There are no products in this Stripe account.</p> : <>
         <div className="grid gap-1">
           <h3 className="text-sm font-medium">Products</h3>
