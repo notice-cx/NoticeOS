@@ -212,38 +212,57 @@ function unknownRate(currency: string | null, days: number, revenueMissing: numb
     .filter((reason) => reason !== null).join(" · ") || `No ${traffic}`;
 }
 
-/** What moved revenue since the 28 days before: a bar split into what the
- * change in visits is worth and what the change in revenue per visit is, each
- * amount and its cause under its own end of the bar. */
+/** The change as it is printed: whole units of the currency, or cents where it
+ * is under ten of them. Revenue per visit takes up the rounding, so the two
+ * printed parts still add up to the printed change. */
+function printedChange(amounts: NonNullable<RevenueChange["amounts"]>, currency: string) {
+  const exact = { total: minorToMajorUnits(amounts.total, currency), visits: minorToMajorUnits(amounts.visits, currency),
+    perVisit: minorToMajorUnits(amounts.perVisit, currency) };
+  if (Math.abs(exact.total) < 10) return { ...exact, cents: true };
+  const [total, visits] = [Math.round(exact.total), Math.round(exact.visits)];
+  return { total, visits, perVisit: total - visits, cents: false };
+}
+
+/** What moved revenue since the 28 days before: what the change in visits is
+ * worth and what the change in revenue per visit is. They split one bar while
+ * they point the same way. Where one eats up the other, the loss runs left
+ * from a middle line and the gain right, on one scale. Each amount and its
+ * cause stand under its own side. */
 function RevenueChangeTile({ change, currency, noun }: { change: RevenueChange; currency: string | null; noun: string }) {
   const { amounts, percent, missingDays } = change;
-  const money = (minor: number) => formatSignedMoney(minorToMajorUnits(minor, currency!), currency, { cents: true });
-  const parts = amounts && [
-    { key: "visits", name: "Visits", Icon: Users, minor: amounts.visits, moved: percent.visits, fill: "bg-traffic", ink: "text-traffic" },
-    { key: "per-visit", name: "Per visit", Icon: Banknote, minor: amounts.perVisit, moved: percent.perVisit, fill: "bg-financial-revenue", ink: "text-financial-revenue" },
+  const printed = amounts && printedChange(amounts, currency!);
+  const money = (amount: number) => formatSignedMoney(amount, currency, { cents: printed?.cents });
+  const parts = amounts && printed && [
+    { key: "visits", name: "Visits", Icon: Users, size: amounts.visits, amount: printed.visits, moved: percent.visits, fill: "bg-traffic", ink: "text-traffic" },
+    { key: "per-visit", name: "Per visit", Icon: Banknote, size: amounts.perVisit, amount: printed.perVisit, moved: percent.perVisit, fill: "bg-financial-revenue", ink: "text-financial-revenue" },
   ];
+  const opposed = amounts !== null && amounts.visits * amounts.perVisit < 0;
+  const ariaLabel = printed ? `${money(printed.visits)} from the change in visits, ${money(printed.perVisit)} from the change in revenue per visit` : "";
+  if (opposed) parts?.sort((a, b) => a.size - b.size);
   return (
     <div data-revenue-change="">
       <StatTile
         label={`${noun} change, ${RATE_DAYS} days`}
-        value={amounts && minorToMajorUnits(amounts.total, currency!)}
-        format={(amount) => formatSignedMoney(amount, currency, { cents: true })}
+        value={printed && printed.total}
+        format={money}
         absent="—"
         note="est."
-        comparison={amounts && percent.total !== null ? { percent: percent.total,
-          change: minorToMajorUnits(amounts.total, currency!), against: `vs ${dateRange(change.from, change.to)}` } : null}
-        history={parts && (
+        comparison={printed && percent.total !== null ? { percent: percent.total,
+          change: printed.total, against: `vs ${dateRange(change.from, change.to)}` } : null}
+        history={parts && (opposed ? (
+          <OpposedBar ariaLabel={ariaLabel} loss={parts[0]!} gain={parts[1]!} />
+        ) : (
           <SegmentBar
             className="h-2.5 gap-0.5 rounded-sm bg-transparent"
-            ariaLabel={`${money(parts[0]!.minor)} from the change in visits, ${money(parts[1]!.minor)} from the change in revenue per visit`}
-            segments={parts.map(({ key, minor, fill }) => ({ name: key, value: Math.abs(minor), fill }))}
+            ariaLabel={ariaLabel}
+            segments={parts.map(({ key, size, fill }) => ({ name: key, value: Math.abs(size), fill }))}
           />
-        )}
+        ))}
         context={parts ? (
           <span className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-            {parts.map(({ key, name, Icon, minor, moved, ink }) => (
+            {parts.map(({ key, name, Icon, amount, moved, ink }) => (
               <span key={key} data-change-part={key} className="flex flex-col gap-0.5 last:items-end">
-                <b className="text-sm tabular-nums">{money(minor)}</b>
+                <b className="text-sm tabular-nums">{money(amount)}</b>
                 <span className="inline-flex flex-wrap items-center gap-x-1">
                   <Icon className={cn("size-3.5", ink)} aria-hidden />
                   {name}
@@ -255,6 +274,21 @@ function RevenueChangeTile({ change, currency, noun }: { change: RevenueChange; 
         ) : unknownRate(currency, 2 * RATE_DAYS, missingDays.revenue, missingDays.sessions, "sessions")}
         className="h-full gap-2 before:hidden"
       />
+    </div>
+  );
+}
+
+interface BarPart { key: string; size: number; fill: string }
+
+/** A loss and a gain on one scale, left and right of a middle line. */
+function OpposedBar({ loss, gain, ariaLabel }: { loss: BarPart; gain: BarPart; ariaLabel: string }) {
+  const longest = Math.max(-loss.size, gain.size);
+  const width = (part: BarPart) => ({ width: `${(Math.abs(part.size) / longest) * 100}%`, minWidth: "3px" });
+  return (
+    <div role="img" aria-label={ariaLabel} data-opposed-bar="" className="relative my-1 grid h-2.5 grid-cols-2">
+      <span data-segment={loss.key} className={cn("h-full justify-self-end rounded-s-sm", loss.fill)} style={width(loss)} />
+      <span data-segment={gain.key} className={cn("h-full rounded-e-sm", gain.fill)} style={width(gain)} />
+      <span aria-hidden className="absolute -inset-y-1 start-1/2 w-0.5 -translate-x-1/2 rounded-full bg-foreground" />
     </div>
   );
 }
