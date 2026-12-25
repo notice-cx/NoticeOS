@@ -547,14 +547,19 @@ it('files a task only for a person who can write, into a project the connection 
     expect(await send('owner', '/api/tasks', { body: filing, key })).toMatchObject({ status: 200 });
     expect(writes).toEqual([{ path: '/api/tasks', key, from: `tower:${PERSON}`, body: filing }]);
 
-    ntasks.answerWrite = () => { throw new TypeError('fetch failed'); };
     const lost = async (sent: { body: unknown; key?: string }) => {
       const reply = await send('owner', '/api/tasks', sent);
       expect(reply.status).toBe(503);
       return (JSON.parse(reply.text) as { detail: string }).detail;
     };
-    expect(await lost({ body: filing, key })).toBe('Ntasks did not answer. The change may have been saved. Send it again unchanged; Ntasks saves it only once.');
-    expect(await lost({ body: filing })).toBe('Ntasks did not answer. The change may have been saved. Reload before sending it again.');
+    for (const failure of [() => { throw new TypeError('fetch failed'); }, () => new Response(null, { status: 502 }), () => new Response('<html>Bad gateway</html>', { status: 502 })]) {
+      ntasks.answerWrite = failure;
+      expect(await lost({ body: filing, key })).toBe('Ntasks did not answer. The change may have been saved. Send it again unchanged; Ntasks saves it only once.');
+      expect(await lost({ body: filing })).toBe('Ntasks did not answer. The change may have been saved. Reload before sending it again.');
+    }
+    // Ntasks's own refusal keeps its words.
+    ntasks.answerWrite = () => Response.json({ error: 'task_refused', detail: 'The project is archived.' }, { status: 409 });
+    expect(await send('owner', '/api/tasks', { body: filing, key })).toEqual({ status: 409, text: JSON.stringify({ error: 'task_refused', detail: 'The project is archived.' }) });
   } finally { await store.close(); }
 });
 

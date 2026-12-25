@@ -17,8 +17,10 @@ const TRAIL = "55555555-5555-4555-8555-555555555555";
 const PROJECT = { projectId: TRAIL, logicalKey: "trail.example", displayName: "Trail Notes", prefix: "tn",
   deploys: false, disabled: false, websiteUrl: null, icon: null, darkIcon: null };
 
+const LOST = "Ntasks did not answer. The change may have been saved.";
+
 /** The page of a person with `role`, over a server whose Ntasks key can write when `keyWrites`. */
-function openPage(role: "owner" | "viewer", { keyWrites = true, live = true } = {}) {
+function openPage(role: "owner" | "viewer", { keyWrites = true, live = true, losesFirstAnswer = false } = {}) {
   const filed: { key: string | null; body: unknown }[] = [];
   const answer = async (request: Request) => {
     const { pathname } = new URL(request.url);
@@ -34,6 +36,7 @@ function openPage(role: "owner" | "viewer", { keyWrites = true, live = true } = 
     if (pathname === "/api/tasks/projects") return Response.json({ projects: [PROJECT] });
     if (pathname === "/api/tasks" && request.method === "POST") {
       filed.push({ key: request.headers.get("idempotency-key"), body: await request.json() });
+      if (losesFirstAnswer && filed.length === 1) return Response.json({ error: "task_service_unavailable", detail: LOST }, { status: 503 });
       return Response.json({ id: "tn-1a2b3c", project: PROJECT.logicalKey });
     }
     return Response.json({ error: "not_found" }, { status: 404 });
@@ -50,17 +53,20 @@ function openPage(role: "owner" | "viewer", { keyWrites = true, live = true } = 
 let close = () => {};
 afterEach(() => close());
 
-it("lists the workspace's projects and files the task into the chosen one", async () => {
-  const page = openPage("owner");
+it("lists the workspace's projects, files into the chosen one and sends a lost filing again as the same one", async () => {
+  const page = openPage("owner", { losesFirstAnswer: true });
   await waitFor(() => expect(page.button).toBeEnabled());
   fireEvent.click(page.button);
   await screen.findByRole("option", { name: "Trail Notes (tn-)" });
   fireEvent.change(screen.getByLabelText("Project"), { target: { value: PROJECT.logicalKey } });
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Refresh the trail guides" } });
-  const dialog = screen.getByRole("dialog");
-  fireEvent.click(dialog.querySelector("[data-composer-submit]")!);
-  await waitFor(() => expect(page.filed).toHaveLength(1));
-  expect(page.filed[0]!.body).toEqual({ projectId: TRAIL, title: "Refresh the trail guides", type: "task", priority: 2 });
+  const submit = screen.getByRole("dialog").querySelector("[data-composer-submit]")!;
+  fireEvent.click(submit);
+  await screen.findByText(LOST);
+  expect(page.filed).toEqual([{ key: expect.any(String), body: { projectId: TRAIL, title: "Refresh the trail guides", type: "task", priority: 2 } }]);
+  fireEvent.click(submit);
+  await waitFor(() => expect(page.filed).toHaveLength(2));
+  expect(page.filed[1]).toEqual(page.filed[0]);
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 

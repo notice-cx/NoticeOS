@@ -204,6 +204,8 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       ...(key === null ? {} : { idempotencyKey: key }),
       ...(selected.kind === 'write' ? { onBehalfOf: `tower:${context.principalId}` } : {}),
     }, fetchImpl);
+    // A customer server's outbound proxy answers a failed connection this way. Ntasks's own refusals say why.
+    if (code >= 500 && answered === null) throw new TaskServiceError({ kind: 'http', status: code });
     const sees = taskIn(view.prefixes);
     const reply = view.everyProject ? answered : withoutHiddenLinks(answered, sees);
     if (!view.everyProject && (taskPrefix || bounded)) {
