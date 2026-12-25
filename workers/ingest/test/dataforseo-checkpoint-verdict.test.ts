@@ -335,16 +335,21 @@ it('does not buy that panel in a later part of the same recovery either', async 
 
 it.each([
   ['2026-12-31', 'its failure is on record', 1],
-  ['2026-12-30', 'nothing is on record', 1],
-  ['2026-12-31', 'nothing is on record', 2],
+  ['2026-12-29', 'nothing is on record', 1],
+  ['2026-12-30', 'nothing is on record', 2],
+  ['2026-12-30', 'nothing is on record and it was paid for after midnight', 1],
 ] as const)('holds a monthly report paid for on Dec 22 back only while a repair can still find it: on %s, when %s, it attempts %i',
   async (day, record, attempted) => {
     const network = offline();
     try {
       const run = await hostedRunner('serp-competitors');
-      await paidButNotArchived(run, 'serp-competitors', record === 'nothing is on record');
+      const recorded = record === 'its failure is on record';
+      await paidButNotArchived(run, 'serp-competitors', !recorded);
       expect(await pgRows(`SELECT error_code FROM noticeos.archive_runs WHERE asset_id='${CUT}' AND report_date='2026-12-22'`))
-        .toHaveLength(record === 'nothing is on record' ? 0 : 1);
+        .toHaveLength(recorded ? 1 : 0);
+      if (record.endsWith('after midnight')) {
+        await asOwner("UPDATE noticeos.dataforseo_request_charges SET reserved_at = reserved_at + interval '13 hours'");
+      }
       const recovery = connected();
       // The search for repairs fails, so only the purchase check knows of Dec 22.
       expect(await run('dataforseo-recovery', `${day}T12:15:00Z`, recovery.fetchImpl, rejectingQueries(repairDates)))

@@ -1273,7 +1273,8 @@ async function fullyPaidDates(store: WorkspaceStore, { target, report }: Planned
 
 /** The reports among these whose every request was already paid for under one
  * past date within the report's cadence that `repairCandidates` can still
- * offer: a recent one, or one with a failure on record that a repair can clear.
+ * offer: one with a failure on record that a repair can clear, or one the site
+ * bought something for in the last days.
  * Repairing such a date makes the report fresh, so a run that could not look for
  * repairs must not buy it again: the new report date gives the request a new
  * key, and the purchase fence misses it. Any other date is never repaired, so
@@ -1295,11 +1296,14 @@ async function paidPastReports(
         GROUP BY report_date`,
       [target.asset, target.propertyRef, report.name, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
     ))).map((row) => [row.date, row.final]));
-    const past = Array.from({ length: report.cadenceDays - 1 }, (_, index) => index + 1)
-      .map((days) => ({ days, date: reportDateOffset(today, -days) }))
+    const bought = new Set((await store.read((tx) => tx.query<{ date: string }>(
+      `SELECT DISTINCT (reserved_at AT TIME ZONE 'UTC')::date::text AS date FROM noticeos.dataforseo_request_charges
+        WHERE asset_id = $1 AND provider_completed AND reserved_at >= $2::date - $3::int`,
+      [target.asset, today, CHECKPOINT_ORPHAN_LOOKBACK_DAYS],
+    ))).map((row) => row.date));
+    const past = Array.from({ length: report.cadenceDays - 1 }, (_, index) => reportDateOffset(today, -index - 1))
       // A request paid for after midnight belongs to the day before.
-      .filter(({ days, date }) => !(failures.get(date) ?? days > CHECKPOINT_ORPHAN_LOOKBACK_DAYS + 1))
-      .map(({ date }) => date);
+      .filter((date) => !(failures.get(date) ?? !(bought.has(date) || bought.has(reportDateOffset(date, 1)))));
     if ((await fullyPaidDates(store, item, panel, past, customerDataForSeoRequestKey)).length > 0) paid.push(item);
   }
   return paid;

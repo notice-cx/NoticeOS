@@ -174,7 +174,8 @@ export async function newestBackup(backupsDir, { fsp = fs } = {}) {
   const day = dated.at(-1)?.slice(0, 10);
   if (day === undefined) return null;
   // The names of a day's sets sort by age. An incomplete retry's name holds no
-  // time, so it is the newest only when it was written after every set.
+  // time, so its file time decides: it is the newest when that is after every
+  // set's. That can be wrong on a day when the clock went back.
   const folders = dated.filter((entry) => entry.startsWith(day));
   const sets = folders.filter((name) => backupSetDay(name) !== null);
   const writtenAt = async (name) => (await fsp.stat(path.join(backupsDir, name))).mtimeMs;
