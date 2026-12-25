@@ -43,7 +43,8 @@ async function store(asset: string, day: number, prefix = 'raw/google/gsc', reco
   const hash = await sha256Hex(JSON.stringify(canonical));
   const bytes = await new Response(new Blob([JSON.stringify(canonical)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
   const key = `${prefix}/${asset}/query/${date}/${hash}.json.gz`;
-  await env.RAW_SIGNALS.put(key, bytes);
+  // Every saved file has its product in its label.
+  await env.RAW_SIGNALS.put(key, bytes, { customMetadata: { asset } });
   if (!recorded) {
     await env.STORE.write(tx => tx.execute(
       `INSERT INTO noticeos.archive_objects (workspace_id, object_key, content_sha256, object_bytes, first_stored_at)
