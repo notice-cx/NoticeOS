@@ -273,7 +273,7 @@ No update has run since setup.
 The previous version would run older code on the newer schema. Restoring a backup is a separate procedure with its own approval.
 
 **"Another app operation holds the stack lock."**
-An apply, update or rollback is running. Let it finish, then try again. When the message also names a lock file, the machine restarted during that command and nothing proves that it has stopped, which can happen on a Mac. Check that no other command of this installation runs, delete that file, then run the command again.
+An apply, update or rollback is running. Let it finish, then try again. If none is running, run `~/noticeos/noticeos update`: it puts back an update that was cut off, also when the version you came from cannot. When the message also names a lock file, the machine restarted during that command and nothing proves that it has stopped, which can happen on a Mac. Check that no other command of this installation runs, delete that file, then run the command again.
 
 **"Starting … failed; Docker's output above says why. The stack runs … again, as it did before."**
 A service did not become healthy on the new version, so the definition, the image line and the services returned to the version before. Read Docker's output and `~/noticeos/noticeos logs <service>`.
