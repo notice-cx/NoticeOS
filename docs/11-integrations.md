@@ -1145,11 +1145,19 @@ next part, which starts after the other jobs that are due. Parts follow each
 other until every asset is done, also after a restart: a search that was paid for
 is read from its saved answer, and one whose price DataForSEO never confirmed is
 not sent again. A panel with such a search is archived with the answers it has and
-recorded as an incomplete report; after three in one panel the rest of that panel
-is not bought. Every part files its reports under the day the collection was due,
-and **Workflows** shows each part with the number of reports **Still to
-collect**. Twenty-three hours after the due time the collection ends: each report
-still missing is recorded as failed, with the interruption as its reason.
+recorded as an incomplete report. A part ends early when the server has no
+connection, or after three requests without a usable answer; the next part then
+waits 1, 2, 4, 8 and at most 15 minutes. While the job is paused nothing is
+bought, and the collection goes on once the job is on again. A second collection
+starts only when the one before it has ended.
+
+Every part files its reports under the day the collection was due, and
+**Workflows** shows each part with the number of reports **Still to collect**. The
+last part also counts the reports that earlier parts recorded as failed.
+Twenty-three hours after the due time the collection ends: each report still
+missing is recorded as failed, with the interruption as its reason. If the app is
+down at that time, its next start records them. A run that an app version without
+parts left unfinished is not continued.
 
 The analyzer reads locally retained weekly snapshots. Current executive facts
 use the newest snapshot; ranking-movement findings compare the newest two;

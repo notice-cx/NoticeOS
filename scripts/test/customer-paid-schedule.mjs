@@ -102,7 +102,9 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
       VALUES (:'service'::uuid,:'ws'::uuid,'{workflows.run}',now(),now()+interval '30 days');`, { vars: { ws, service: binding.serviceId } });
   names.forEach((site, index) => db.cluster.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,domain,status,list_position)
     VALUES (:'ws'::uuid,:'site',:'site',:'site','live',:'position'::int)`, { vars: { ws, site, position: index + 1 } }));
-  saveDocument('constants', { os_time_zone: 'UTC', monthly_caps: { data_usd: cap }, flag_defaults: { alpha: 0.01, max_window_days: 14 }, schedules });
+  const setSchedules = value => saveDocument('constants', { os_time_zone: 'UTC', monthly_caps: { data_usd: cap },
+    flag_defaults: { alpha: 0.01, max_window_days: 14 }, schedules: value });
+  setSchedules(schedules);
   saveDocument('integrations', { catalog: [], assets: {} });
   saveDocument('serp-panel', panel);
   saveDocument('ga4-custom-dimensions', { assets: {} });
@@ -186,7 +188,7 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
     }
     await idle();
   };
-  return { db, clock, binding, purchases, runs, log, objects, env, start, running, saveDocument, panel,
+  return { db, clock, binding, purchases, runs, log, objects, env, start, running, saveDocument, setSchedules, panel,
     get schedules() { return current; },
     /** The app is told to stop, as an update does. */
     stop: () => current.close(),
@@ -197,6 +199,19 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
       current = undefined;
       died.resolve();
       return gone.promise;
+    },
+    /** One run as another process left it in the journal. */
+    record: (job, occurrence, state, { version = '0'.repeat(64), attempt = 1, step = null } = {}) => db.cluster.run(`INSERT INTO noticeos.hosted_job_occurrences
+        (workspace_id,lane,occurrence,service_id,definition_hash,input_hash,state,attempt,lease_id,lease_expires_at,effect_step)
+      VALUES (:'ws'::uuid,:'job',:'occurrence',:'service'::uuid,:'version',repeat('0',64),:'state',:'attempt'::int,gen_random_uuid(),
+        clock_timestamp()+interval '10 minutes',NULLIF(:'step',''))`,
+    { vars: { ws, job, occurrence, service: binding.serviceId, version, state, attempt, step: step ?? '' } }),
+    /** The Worker's own answer to a run of that name. */
+    async ask(job, occurrence) {
+      const own = job.startsWith('dataforseo') ? env : { ...env, NOTICEOS_CUSTOMER_PAID_SCHEDULE: undefined };
+      const response = await new CustomerSchedule({}, own).fetch(new Request('https://scheduler.internal/collect', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...binding, job, asset: null, occurrence }) }));
+      return response.status;
     },
     /** How each source's collection stands, as a report reads it. */
     async health() {

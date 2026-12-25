@@ -3,7 +3,8 @@ import { env } from 'cloudflare:test';
 import { loadMeteredDataSpend } from '@noticeos/contract';
 import { beforeEach, expect, it } from 'vitest';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
+import { openEgressLaneRecord } from '../src/egress.js';
 import { emptyTables, pgRows, reset } from './helpers.js';
 
 const DUE = Date.parse('2026-08-03T23:50:00.000Z');
@@ -17,35 +18,41 @@ beforeEach(async () => {
 });
 
 /** One Monday's collection of two sites, `terms` searched on two devices each. */
-async function collection({ terms = 4, cap = 25, answer = () => undefined }: {
-  terms?: number; cap?: number; answer?: (keyword: string) => Response | Error | undefined;
+async function collection({ terms = 4, families = ['serp-panel'], cap = 25, answer = () => undefined }: {
+  terms?: number; families?: string[]; cap?: number; answer?: (search: string) => Response | Error | undefined;
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
-  let now = DUE;
+  let now = DUE, online = true;
   const searches: string[] = [];
-  const fetchImpl: typeof fetch = async (_input, init) => {
-    if (init?.method !== 'POST') return new Response(null, { status: 204 });
-    const [task] = JSON.parse(String(init.body)) as { keyword: string; device: string }[];
-    searches.push(`${task!.keyword} ${task!.device}`);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    if (init?.method !== 'POST') {
+      if (!online) throw new TypeError('fixture has no connection');
+      return new Response(null, { status: 204 });
+    }
+    const [task] = JSON.parse(String(init.body)) as { keyword?: string; device?: string; target?: string }[];
+    const search = task!.keyword ? `${task!.keyword} ${task!.device}` : `${String(input)} ${task!.target}`;
+    searches.push(search);
     now += SEARCH_MS;
-    const other = answer(`${task!.keyword} ${task!.device}`);
+    const other = online ? answer(search) : new TypeError('fixture has no connection');
     if (other instanceof Error) throw other;
     return other ?? Response.json({ status_code: 20000, cost: 0.004, tasks: [{ status_code: 20000, cost: 0.004,
       result: [{ items_count: 1, items: [{ type: 'organic', rank_absolute: 1 }] }] }] });
   };
   let part = 0;
+  const options = () => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0], monthlyCapUsd: cap,
+    fenceUnsettled: true as const, scheduledAssets: new Map(SITES.map(site => [site, families])),
+    serpPanelConfig: { assets: Object.fromEntries(SITES.map(site => [site,
+      { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
   return {
     searches,
     get now() { return now; },
     wait(ms: number) { now += ms; },
-    run: ({ calls = Infinity, closing = false } = {}) => runDataForSeoDumps(env, {
-      nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0], monthlyCapUsd: cap,
-      fenceUnsettled: true, scheduledAssets: new Map(SITES.map(site => [site, ['serp-panel']])),
-      serpPanelConfig: { assets: Object.fromEntries(SITES.map(site => [site,
-        { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) },
-      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs: now + calls * SEARCH_MS, closing },
-    }),
+    connect(up: boolean) { online = up; },
+    run: ({ calls = Infinity, closing = false } = {}) => runDataForSeoDumps(env, { ...options(),
+      collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs: now + calls * SEARCH_MS, closing } }),
+    recover: () => runDataForSeoRecovery(env, { ...options(),
+      collection: { dueAt: new Date(now).toISOString(), part: 1, stopAtMs: Infinity, closing: false } }),
   };
 }
 
@@ -85,20 +92,72 @@ it('keeps a panel whose search was lost, marks it partial, and never sends that 
   expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 0 });
 });
 
-it('stops buying a panel after three lost searches and still collects the next site', async () => {
+it('waits out a lost connection, then finishes the same collection', async () => {
+  const monday = await collection();
+  await monday.run({ calls: 3 });
+  monday.connect(false);
+  expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+  expect(await openEgressLaneRecord(env, 'dataforseo')).toMatchObject({ unmeasuredAssets: SITES });
+  // The search the outage cut off may have been billed. No other one is sent until the connection is back.
+  expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+  expect(monday.searches).toHaveLength(4);
+  expect(await archives()).toEqual([]);
+  monday.wait(2 * 3_600_000);
+  monday.connect(true);
+  const back = await monday.run();
+  expect(back).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect(back.backOff).toBeUndefined();
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 7 }, { site: SITES[0], status: 'error', code: 'dataforseo_partial_uncertain' },
+    { site: SITES[1], status: 'success', rows: 8 }]);
+  // The next day's outage recovery has nothing left to buy.
+  expect(await openEgressLaneRecord(env, 'dataforseo')).toBeNull();
+  monday.wait(12 * 3_600_000);
+  expect(await monday.recover()).toMatchObject({ attempted: 0 });
+  expect(monday.searches).toHaveLength(16);
+  expect(new Set(monday.searches).size).toBe(16);
+});
+
+it('does not count the searches a part had no time for as lost', async () => {
+  const monday = await collection({ answer: search => search === `${SITES[0]} 2 desktop` ? new TypeError('fixture connection lost') : undefined });
+  // The part's last search is the lost one.
+  expect(await monday.run({ calls: 4 })).toMatchObject({ attempted: 0, unfinished: 2 });
+  expect(await monday.run()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 7 },
+    { site: SITES[0], status: 'error', message: expect.stringMatching(/^1 of 8 calls unanswered/u) }, { site: SITES[1], status: 'success', rows: 8 }]);
+});
+
+it('ends a part after three lost searches, and later parts go on with the same site', async () => {
   const monday = await collection({ answer: search => search.startsWith(`${SITES[0]} `) && !search.startsWith(`${SITES[0]} 1 `)
     ? new TypeError('fixture connection lost') : undefined });
-  expect(await monday.run()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
-  // Two answered, three lost, three not bought.
-  expect(monday.searches.filter(search => search.startsWith(SITES[0]!))).toHaveLength(5);
-  expect((await archives())[1]).toMatchObject({ site: SITES[0], status: 'error', message: expect.stringMatching(/^6 of 8 calls unanswered/u) });
+  expect(await monday.run()).toMatchObject({ attempted: 0, unfinished: 2, backOff: true });
+  expect(monday.searches).toHaveLength(5);
+  // The three lost before do not count again, and the last three end the site.
+  expect(await monday.run()).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 1, backOff: true });
+  expect(monday.searches).toHaveLength(8);
+  expect(await monday.run()).toMatchObject({ attempted: 1, succeeded: 1, unfinished: 0 });
+  expect(monday.searches).toHaveLength(16);
+  expect(new Set(monday.searches).size).toBe(16);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 2 },
+    { site: SITES[0], status: 'error', message: expect.stringMatching(/^6 of 8 calls unanswered/u) }, { site: SITES[1], status: 'success', rows: 8 }]);
+});
+
+it('gives up three reports, not all of them, when the provider fails for a while', async () => {
+  let failing = true;
+  const monday = await collection({ families: ['backlinks-summary', 'backlinks-anchors', 'backlinks-referring-domains'],
+    answer: () => failing ? new Response(null, { status: 500 }) : undefined });
+  expect(await monday.run()).toMatchObject({ attempted: 3, failed: 3, unfinished: 3, backOff: true });
+  failing = false;
+  expect(await monday.run()).toMatchObject({ attempted: 3, succeeded: 3, unfinished: 0, failedBefore: 3 });
+  expect(monday.searches).toHaveLength(6);
+  expect(new Set(monday.searches).size).toBe(6);
 });
 
 it('holds the cap across parts, counting a search whose price never came', async () => {
   const lost = `${SITES[0]} 1 mobile`;
   // Room for one panel, but not for the whole of a second one.
   const monday = await collection({ cap: 0.28, answer: search => search === lost ? new TypeError('fixture connection lost') : undefined });
-  while ((await monday.run({ calls: 3 })).unfinished) { /* the next part goes on */ }
+  let last;
+  do last = await monday.run({ calls: 3 }); while (last.unfinished);
   expect(monday.searches).toHaveLength(8);
   expect(await archives()).toMatchObject([{ status: 'success', rows: 7 }, { status: 'error', code: 'dataforseo_partial_uncertain' },
     { site: SITES[1], status: 'error', code: 'budget_exhausted' }]);

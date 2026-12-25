@@ -206,6 +206,11 @@ export interface DataForSeoDumpsResult {
   refused?: DataForSeoRunInFlight;
   /** Reports a collection in parts still owes: its time was up before they were done. */
   unfinished?: number;
+  /** Set when this part of a collection stopped early, without a connection or
+   * after {@link PART_LOST_LIMIT} lost requests. The next part should wait. */
+  backOff?: true;
+  /** Reports earlier parts of this collection recorded as failed. */
+  failedBefore?: number;
 }
 
 // The collector lane avoids redundant work within one isolate. The database
@@ -931,6 +936,12 @@ async function collectDueReports(
   // re-collection never retries a failure it cannot fix. One this part had no
   // time for was not attempted and stays.
   let unreached: PlannedReport[] = [];
+  // A search sent into a dead connection may have been billed and is never sent
+  // again, so after an outage a part first asks whether the connection is back.
+  // It asks through a gate of its own: a good answer kept in the run's gate
+  // would explain away the next failure.
+  let offline = collection !== undefined && !collection.closing && plan.length > 0 && await lastSeenOffline(env.STORE)
+    && await new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt }).isDown() && await egress.gate.isDown();
   const egressCoverage = scope || approved ? {
     covers: (asset: string, family: string | null) => {
       const families = familiesFor(asset);
@@ -973,7 +984,8 @@ async function collectDueReports(
   const authorization = basicAuthorization(login, password);
   const outcomes: DataForSeoDumpOutcome[] = [];
   const requestClock = options.requestClock ?? (options.nowMs === undefined ? Date.now : () => nowMs);
-  for (const { target, report } of plan) {
+  const sent = { lost: 0 };
+  for (const { target, report } of offline ? [] : plan) {
     lane.assertHeld();
     options.signal?.throwIfAborted();
     if (collection && requestClock() >= collection.stopAtMs) break;
@@ -994,7 +1006,7 @@ async function collectDueReports(
     }
     const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
       signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-      authorizePurchase: options.authorizePurchase, lane, collection, used: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false };
+      authorizePurchase: options.authorizePurchase, lane, collection, used: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
     const outcome = await collectReport(
       env,
       target,
@@ -1007,12 +1019,18 @@ async function collectDueReports(
       budget,
       monitoring,
     );
-    if (outcome === null) break;
+    if (outcome === null) {
+      offline = budget.offline;
+      break;
+    }
     outcomes.push(budget.costUnconfirmed ? { ...outcome, unconfirmedCost: true } : outcome);
   }
   options.signal?.throwIfAborted();
   unreached = plan.slice(outcomes.length);
-  const parts = collection ? { unfinished: unreached.length } : {};
+  if (offline) for (const { target, report } of unreached) egress.gate.recordUnmeasured(target.asset, report.name);
+  const parts = collection ? { unfinished: unreached.length,
+    ...(unreached.length > 0 && (offline || sent.lost >= PART_LOST_LIMIT) ? { backOff: true as const } : {}),
+    ...(due.length > plan.length ? { failedBefore: due.length - plan.length } : {}) } : {};
   // A closing part asked the provider nothing, so it has nothing to say about
   // the connection, the login or the credit.
   if (collection?.closing) {
@@ -1179,8 +1197,14 @@ async function dueDataForSeoPlan(
   return { due, skippedFresh };
 }
 
-/** Leaves out the reports an earlier part of this collection recorded as failed.
- * An outage's record is no verdict on the report, so that one is asked again. */
+/** Did the last check of this server's own connection, by any collector, find it down? */
+async function lastSeenOffline(store: WorkspaceStore): Promise<boolean> {
+  const [last] = await store.read((tx) => tx.query<{ up: boolean }>(
+    'SELECT up FROM noticeos.egress_checks ORDER BY observed_at DESC, egress_check_id DESC LIMIT 1'));
+  return last?.up === false;
+}
+
+/** Leaves out the reports an earlier part of this collection recorded as failed. */
 async function withoutRecordedFailures(
   store: WorkspaceStore,
   due: PlannedReport[],
@@ -1193,8 +1217,8 @@ async function withoutRecordedFailures(
       `SELECT DISTINCT asset_id AS asset, report
          FROM noticeos.archive_runs
         WHERE integration = 'dataforseo' AND report_date = $1::date
-          AND requested_at >= $2::timestamptz AND status = 'error' AND error_code <> $3`,
-      [reportDate, dueAt, EGRESS_DOWN_CODE],
+          AND requested_at >= $2::timestamptz AND status = 'error'`,
+      [reportDate, dueAt],
     ),
   );
   const recorded = new Set(rows.map((row) => planKey(row.asset, row.report)));
@@ -1258,8 +1282,8 @@ export function dataForSeoTarget(
   };
 }
 
-/** Null when the collection's part ran out of time first: what was paid for is
- * saved, and nothing is recorded until a later part finishes the report. */
+/** Null when the collection's part had to end first: what was paid for is saved,
+ * and nothing is recorded until a later part finishes the report. */
 async function collectReport(
   env: IngestEnv,
   target: DataForSeoTarget,
@@ -1283,7 +1307,6 @@ async function collectReport(
   let resumedRequests = 0;
   // Requests with no answer to archive: bought but never confirmed, or not sent.
   let unanswered = 0;
-  let lostRequests = 0;
   let lastTaskError: SignalError | null = null;
   let priceConfirmed = budget.fenceUnsettled;
   const temporaryCheckpoints = budget.fenceUnsettled && spec.independentRequests !== true;
@@ -1334,7 +1357,7 @@ async function collectReport(
         }
         continue;
       }
-      if (collection?.closing || lostRequests >= PANEL_LOST_LIMIT) {
+      if (collection?.closing) {
         unanswered += 1;
         continue;
       }
@@ -1364,9 +1387,7 @@ async function collectReport(
         // One lost search says nothing about the next, so a panel keeps the rest.
         if (!collection || spec.independentRequests !== true || !budget.requestLost || budget.signal?.aborted
           || await egressExplains(egress.gate, egress.transport, error)) throw error;
-        budget.requestLost = false;
         unanswered += 1;
-        lostRequests += 1;
         lastTaskError = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
         continue;
       }
@@ -1506,6 +1527,10 @@ async function collectReport(
     // The uplink, not DataForSEO: `callProvider` already asked the gate, so this
     // is the cached verdict. The family is unmeasured and still due.
     if (await egressExplains(egress.gate, egress.transport, error)) {
+      if (collection) {
+        budget.offline = true;
+        return null;
+      }
       if (spent <= 0) {
         return {
           ...unmeasuredDumpOutcome(egress.gate, target, spec.name, reportDate),
@@ -1554,11 +1579,12 @@ async function collectReport(
   }
 }
 
-/** After this many searches lost in one panel the rest are not bought: the
- * provider is failing, and each one may have been billed. */
-const PANEL_LOST_LIMIT = 3;
+/** After this many requests lost in one part it sends no more: the provider is
+ * failing, and each one may have been billed. */
+const PART_LOST_LIMIT = 3;
 
-/** A collection's part has no time left for another provider call. */
+/** A collection's part has no time left for another provider call, or has lost
+ * too many. */
 class PartOver extends Error {}
 
 const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
@@ -1882,9 +1908,10 @@ async function callProvider(
   const reserveUsd = spec.name === 'serp-panel' ? SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
   let costUsd = 0;
   let attempts = 0;
+  budget.requestLost = false;
   for (;;) {
     budget.signal?.throwIfAborted();
-    if (budget.collection && budget.requestClock() >= budget.collection.stopAtMs) throw new PartOver();
+    if (budget.collection && (budget.requestClock() >= budget.collection.stopAtMs || budget.sent.lost >= PART_LOST_LIMIT)) throw new PartOver();
     const reservation = await reserveDataForSeo(budget.store, { asset, requestKey, reserveUsd, capUsd: budget.monthlyCapUsd,
       requestClock: budget.requestClock, fenceUnsettled: budget.fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
       approvedCredential: budget.approvedCredential });
@@ -1942,6 +1969,7 @@ async function callProvider(
       if (delayMs === null) {
         Object.assign(error as object, { attempts });
         budget.requestLost = true;
+        budget.sent.lost += 1;
         throw error;
       }
       budget.used += 1;
@@ -1961,6 +1989,7 @@ async function callProvider(
       budget.costUnconfirmed = true;
       if (budget.fenceUnsettled) {
         budget.requestLost = true;
+        budget.sent.lost += 1;
         throw new SignalError('dataforseo_uncertain', providerStatus === 'ambiguous'
           ? 'DataForSEO did not confirm whether this request completed.'
           : 'DataForSEO did not confirm this request’s cost.');
@@ -1969,8 +1998,11 @@ async function callProvider(
     const transient = providerStatus !== 'completed' && isTransientResponse(answer.status, answer.body);
     const delayMs = transient ? await nextRetryDelay(budget, reserveUsd, answer.askedForMs) : null;
     if (delayMs === null) {
-      budget.requestLost = transient;
-      if (parsed instanceof SignalError) throw parsed;
+      if (parsed instanceof SignalError) {
+        budget.requestLost = transient;
+        if (transient) budget.sent.lost += 1;
+        throw parsed;
+      }
       return { body: answer.body, parsed, attempts, costUsd };
     }
     budget.used += 1;
@@ -2034,6 +2066,11 @@ interface RetryBudget {
   /** The last request ended with no answer, for a reason of its own rather than
    * the account's, the budget's or this server's. */
   requestLost: boolean;
+  /** Shared by every report of the run. Counts the requests it sent and lost
+   * itself, not those an earlier run lost. */
+  readonly sent: { lost: number };
+  /** The connection went down during this report of a collection. */
+  offline: boolean;
   /** Retries already spent by this family. */
   used: number;
 }

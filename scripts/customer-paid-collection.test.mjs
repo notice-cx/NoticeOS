@@ -13,6 +13,7 @@ async function monday(options, work) {
   let server;
   try {
     server = await openPaidSchedule(root, { startAt: DUE - 45 * MINUTE, ...options });
+    options.before?.(server);
     await server.start();
     await work(server);
   } finally {
@@ -87,8 +88,8 @@ test('sites an interrupted collection never reached are shown as failing, with t
   let server;
   await monday({ sites, answer: call => { if (call.index === 5) void server.stop(); } }, async opened => {
     server = opened;
-    await server.running(DUE + 23 * HOUR);
-    await server.start();
+    await server.running(DUE + 30 * HOUR);
+    await server.start({ resumeSince: server.clock.now() });
     await server.running(server.clock.now() + 5 * MINUTE);
     assert.equal(server.purchases.length, 6);
     const failures = server.archives().filter(row => row.status === 'error');
@@ -98,6 +99,97 @@ test('sites an interrupted collection never reached are shown as failing, with t
     const health = (await server.health()).filter(item => item.provider === 'dataforseo' && item.report === 'serp-panel');
     assert.deepEqual(health.map(item => [item.asset, item.state, item.failure]).sort(),
       [['alpha.example', 'healthy', null], ['beta.example', 'failing', 'incomplete-report'], ['gamma.example', 'failing', 'incomplete-report']]);
+  });
+});
+
+test('a provider that fails for some minutes costs the collection a few searches, not its sites', { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 9, 'beta.example': 9, 'gamma.example': 9 }, back = DUE + 7 * MINUTE;
+  await monday({ sites, searchMs: 2_000, answer: call => call.at < back ? new Response(null, { status: 500 }) : undefined }, async server => {
+    await server.running(DUE + HOUR);
+    // Three searches a part, and a longer wait before each next one: 1, 2 and 4 minutes.
+    assert.equal(server.purchases.filter(call => call.at < back).length, 9);
+    assert.equal(server.purchases.length, 54);
+    assert.deepEqual(server.repeated(), []);
+    assert.deepEqual(saved(server), [['alpha.example', 'success', 9, '2026-12-28'], ['alpha.example', 'error', 0, '2026-12-28'],
+      ['beta.example', 'success', 18, '2026-12-28'], ['gamma.example', 'success', 18, '2026-12-28']]);
+  });
+});
+
+test('a schedule paused during a collection buys nothing more, and the collection ends once it is on again', { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 1, 'beta.example': 7, 'gamma.example': 6 };
+  const weekly = enabled => server.setSchedules({ dataforseo: { enabled, cron: '45 12 * * 1' } });
+  let server;
+  await monday({ sites, before: opened => { server = opened; }, answer(call) {
+    if (call.index === 5) weekly(false);
+    // The first site's searches are refused, without a bill.
+    if (call.site === 'alpha.example') return Response.json({ status_code: 20000, cost: 0,
+      tasks: [{ status_code: 40501, status_message: 'Fixture refusal.', cost: 0, result: null }] });
+  } }, async () => {
+    await server.running(at('28T13:30'));
+    assert.equal(server.purchases.length, 8);
+    weekly(true);
+    await server.running(at('28T16:00'));
+    assert.equal(server.purchases.length, 28);
+    assert.deepEqual(server.repeated(), []);
+    assert.deepEqual(saved(server), [['alpha.example', 'error', 0, '2026-12-28'], ['beta.example', 'success', 14, '2026-12-28'],
+      ['gamma.example', 'success', 12, '2026-12-28']]);
+    // The first part recorded the failure. The last one still shows it, and ends the collection.
+    const last = server.log.filter(line => line.job === 'dataforseo' && line.event === 'job').at(-1);
+    assert.deepEqual([last.state, last.failed, last.unfinished], ['exhausted', 1, 0]);
+  });
+});
+
+test('a collection whose first part never got to start is still collected, and only under the names the clock writes', { timeout: 120_000 }, async () => {
+  const due = new Date(DUE).toISOString();
+  await monday({ sites: { 'alpha.example': 1 }, startAt: DUE + 10 * MINUTE,
+    before: server => server.record('dataforseo', due + '/workspace', 'exhausted', { attempt: 5 }) }, async server => {
+    await server.running(DUE + 30 * MINUTE);
+    assert.deepEqual(parts(server), [{ part: 2, state: 'succeeded' }]);
+    assert.equal(server.purchases.length, 2);
+    // Each name is claimed in the journal, so only the name itself can be refused.
+    const status = async (job, name, step) => { server.record(job, name, 'running', { step }); return server.ask(job, name); };
+    for (const name of ['/', '/1', '/02', '/2e0', '/3/3', '/-2', '/x']) assert.equal(await status('dataforseo', due + '/workspace' + name, 'search'), 403, name);
+    assert.equal(await status('dataforseo', due + '/workspace/3', 'search'), 200);
+    assert.equal(await status('counters', due + '/workspace/2', 'collect'), 403);
+    assert.equal(await status('counters', due + '/workspace', 'collect'), 200);
+    assert.equal(server.purchases.length, 2);
+  });
+});
+
+test('an update in the middle of the week buys nothing for a run the older version left, and the next Mondays are collected', { timeout: 120_000 }, async () => {
+  const sites = { 'alpha.example': 2, 'beta.example': 2, 'gamma.example': 2 }, names = Object.keys(sites), WEEK = 7 * 24 * HOUR;
+  // What the journal calls a paid run from before collections had parts.
+  const version = 'd936df91375181e41fb699165ef619fb756756fa15ee05bd166d127ecad9d347';
+  const successes = (server, date) => saved(server).filter(([, status, rows, day]) => status === 'success' && rows === 4 && day === date).map(([site]) => site);
+  let server;
+  await monday({ sites, startAt: DUE - WEEK - 45 * MINUTE, answer: call => { if (call.index === 5) void server.stop(); } }, async opened => {
+    server = opened;
+    // The older version is cut off after the first site, and so is the collection a person starts on Saturday.
+    await server.running(DUE - WEEK + HOUR);
+    assert.deepEqual(successes(server, '2026-12-21'), ['alpha.example']);
+    assert.equal(server.purchases.length, 6);
+    server.db.cluster.run(`UPDATE noticeos.hosted_job_occurrences SET definition_hash=:'version' WHERE lane LIKE 'dataforseo%'`, { vars: { version } });
+    server.record('dataforseo-recovery', '2026-12-26T12:15:00.000Z/workspace', 'uncertain', { version });
+    server.record('dataforseo', 'manual/2026-12-26T20:00:00.000Z/workspace', 'uncertain', { version });
+    const update = at('27T10:00');
+    await server.running(update);
+    await server.start({ resumeSince: update });
+    // The day's recovery runs too.
+    await server.running(at('27T13:30'));
+    assert.equal(server.purchases.length, 6);
+    await server.stop();
+    await server.running(DUE - 5 * MINUTE);
+    await server.start({ resumeSince: update });
+    await server.running(DUE + HOUR);
+    assert.equal(server.purchases.length, 18);
+    assert.deepEqual(successes(server, '2026-12-28'), names);
+    // The Monday after is missed on the new version, and collected when the app is back.
+    await server.stop();
+    await server.running(DUE + WEEK + HOUR);
+    await server.start({ resumeSince: update });
+    await server.running(DUE + WEEK + 2 * HOUR);
+    assert.equal(server.purchases.length, 30);
+    assert.deepEqual(successes(server, '2027-01-04'), names);
   });
 });
 
