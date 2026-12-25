@@ -565,6 +565,8 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
             ...(credentialsKey ? { CREDENTIALS_KEY: credentialsKey } : {}),
             NOTICEOS_CUSTOMER_PAID_SCHEDULE: true,
             NOTICEOS_CUSTOMER_COLLECTION: JSON.stringify({ paidDataForSeo }) },
+          serviceBindings: { NOTICEOS_PERSON_WAITING: request =>
+            Response.json({ waiting: schedules?.personWaiting?.(new URL(request.url).pathname.slice(1)) === true }) },
         }, scheduleTrigger('customer-paid-trigger', 'customer-paid-ingest', paidScheduleProof)] : []),
         ...(backup ? [{ ...worker('customer-backup-ingest', artifact.ingest, localD1BackupOutbound({ signal: operating.signal,
           transport: deployment.backupD1Transport })), ...archive, ...scheduleTransport, bindings: { ...ingestBindings,

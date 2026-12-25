@@ -234,6 +234,24 @@ test('a compressed pinned panel can have complete collection and suspect organic
   assert.deepEqual(query.rows, [[16]]);
 });
 
+test('get_panel names the tracked searches that got no answer beside the incomplete collection', async (t) => {
+  const reportDate = '2026-10-11';
+  const root = await panelRoot(t, { freshness: {
+    asset: ASSET, collection: { available: true },
+    families: [{ family: 'dataforseo-serp-panel', newestReportDate: reportDate, role: 'collected',
+      collection: { ...healthy, state: 'failing', failure: 'incomplete-report', code: 'incomplete-report', failing: [{ reportDate, failure: 'incomplete-report', code: 'incomplete-report' }] } }],
+  } });
+  const file = path.join(root, `${ASSET}.reports`, LATEST, 'report.json');
+  const report = JSON.parse(await fs.readFile(file, 'utf8'));
+  await fs.writeFile(file, JSON.stringify({ ...report, serpUnanswered: { reportDate, rows: 30, unanswered: [{ query: 'example term', device: 'mobile' }] } }));
+  const { call } = await endpoint(root);
+  const { attention } = await call('get_panel', { asset: ASSET, version: LATEST });
+  const ofPanel = attention.filter(({ family }) => family === 'dataforseo-serp-panel');
+  assert.deepEqual(ofPanel.map(({ status }) => status), ['unanswered-searches', 'failing']);
+  assert.match(ofPanel[0].detail, /^1 of 30 searches got no answer on 2026-10-11.*example term \(mobile\)/u);
+  assert.match(ofPanel[1].detail, /incomplete-report/u);
+});
+
 test('a legacy organic assessment distinguishes incomplete scans from missing data', async (t) => {
   const root = await panelRoot(t);
   const file = path.join(root, `${ASSET}.reports`, LATEST, 'dataforseo-serp-panel.csv');
