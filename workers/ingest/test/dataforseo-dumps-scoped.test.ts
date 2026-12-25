@@ -17,6 +17,8 @@ import {
   panelEntries,
   panelCallCount,
   SERP_PATH,
+  firstFamilies,
+  firstSingleCalls,
   providerFetch,
   resetWithFernsLaunched,
 } from './dataforseo-dumps-fixture';
@@ -92,7 +94,7 @@ describe('a scoped run — the same run, narrowed', () => {
 
     // Everything northwind.example is due, and nothing else at all.
     expect(result.outcomes.map((outcome) => outcome.report)).toEqual(
-      dataForSeoFamiliesFor('northwind.example', TODAY),
+      firstFamilies('northwind.example'),
     );
     expect(calls.every((call) => String(call.task.tag ?? '').startsWith('northwind.example:'))).toBe(
       true,
@@ -105,9 +107,7 @@ describe('a scoped run — the same run, narrowed', () => {
     // Every single-call family this property is due, at the stub's $0.011,
     // plus the panel's per-call price. Derived, so a family added to the
     // registry shows up here as spend rather than as a red test.
-    const singleCall = dataForSeoFamiliesFor('northwind.example', TODAY).filter(
-      (family) => family !== 'serp-panel',
-    ).length;
+    const singleCall = firstSingleCalls('northwind.example');
     expect(result.costUsd).toBeCloseTo(
       singleCall * 0.011 + panelCallCount(NOM_QUERIES) * 0.004,
     );
@@ -127,7 +127,7 @@ describe('a scoped run — the same run, narrowed', () => {
     // cannot take the cheap families with it.
     const firstPanelCall = calls.findIndex((call) => call.url.endsWith(SERP_PATH));
     expect(firstPanelCall).toBe(
-      dataForSeoFamiliesFor('northwind.example', TODAY).filter((f) => f !== 'serp-panel').length,
+      firstSingleCalls('northwind.example'),
     );
     expect(calls.slice(firstPanelCall).every((call) => call.url.endsWith(SERP_PATH))).toBe(
       true,

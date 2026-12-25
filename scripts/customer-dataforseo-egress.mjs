@@ -10,8 +10,10 @@ export const DATAFORSEO_REPORT_PATHS = {
     anchors: '/backlinks/anchors/live',
     keywordIdeas: '/dataforseo_labs/google/keyword_ideas/live',
     competitors: '/dataforseo_labs/google/competitors_domain/live',
+    domainIntersection: '/dataforseo_labs/google/domain_intersection/live',
     panel: '/serp/google/organic/live/advanced',
     llmMentions: '/ai_optimization/llm_mentions/target_metrics/live',
+    searchMentions: '/ai_optimization/llm_mentions/search_mentions/live',
 };
 const API_VERSION = '/v3';
 const paidPaths = new Set(Object.values(DATAFORSEO_REPORT_PATHS).map(path => `${API_VERSION}${path}`));

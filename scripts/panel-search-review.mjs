@@ -3,6 +3,7 @@
  * one published version. Daily totals, top rows and revisions stay separate. */
 import { PanelReadError } from './panel-store.mjs';
 import { PanelQueryError, queryPanel } from './panel-query.mjs';
+import { searchTopics } from '../packages/contract/src/search-competitors.mjs';
 const DAY = 86_400_000;
 const DAYS = 7;
 const WEEKS = 4;
@@ -10,6 +11,8 @@ const MOVEMENTS = 5;
 const LONG_MOVEMENTS = 10;
 const ABSENT = 10;
 const SERP_ROWS = 200;
+const COMPETITOR_ROWS = 20;
+const QUESTION_ROWS = 100;
 const TABLES_PER_QUERY = 2;
 const BING_REPORTS = ['bing_webmaster_pages', 'bing_webmaster_queries', 'bing_webmaster_ai_overview',
     'bing_webmaster_ai_pages', 'bing_webmaster_ai_queries', 'bing_webmaster_ai_topics', 'bing_webmaster_ai_opportunity_queries'];
@@ -174,6 +177,30 @@ function trackedRows(anchor, table) {
   )
   SELECT json_object('reportDate', report_day, 'rows', (SELECT list(pairs ORDER BY query, device) FROM pairs),
     'totalRows', (SELECT COUNT(*) FROM dataforseo_serp_panel WHERE ${date('report_date')} = report_day)) AS result FROM latest`;
+}
+/** The newest eligible report of one list about competitors, its rows already picked and ordered by `rows`. */
+function competitorList(anchor, table, rows, order, limit) {
+    return `WITH latest AS (SELECT MAX(${date('report_date')}) AS report_day FROM ${table.table} WHERE ${date('report_date')} <= DATE '${anchor}'),
+  picked AS (${rows} ORDER BY ${order} LIMIT ${limit})
+  SELECT json_object('reportDate', report_day, 'rows', (SELECT list(picked ORDER BY ${order}) FROM picked)) AS result FROM latest`;
+}
+/** The terms competitors rank for and the site does not, each with the best placed competitor. */
+const competitorTerms = (anchor, table) => competitorList(anchor, table, `
+    SELECT CAST(keyword AS VARCHAR) AS keyword, ${count('search_volume')} AS "searchVolume", ${count('keyword_difficulty')} AS difficulty,
+      CAST(competitor_domain AS VARCHAR) AS competitor, ${count('competitor_rank')} AS position, CAST(competitor_url AS VARCHAR) AS url
+    FROM ${table.table}, latest WHERE ${date('report_date')} = report_day
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY keyword ORDER BY ${count('competitor_rank')}, competitor_domain) = 1`, '"searchVolume" DESC, keyword', COMPETITOR_ROWS);
+/** Every wording asked where the AI answer names the competitor and not the site. */
+const competitorQuestions = (anchor, table) => competitorList(anchor, table, `
+    SELECT CAST(question AS VARCHAR) AS question, ${count('ai_search_volume')} AS "searchVolume", CAST(ai_platform AS VARCHAR) AS platform,
+      CAST(competitor_domain AS VARCHAR) AS competitor, CAST(competitor_url AS VARCHAR) AS url
+    FROM ${table.table}, latest WHERE ${date('report_date')} = report_day AND question IS NOT NULL`, '"searchVolume" DESC, question, platform', QUESTION_ROWS);
+/** Wordings of one question as one topic, in its most searched wording. */
+function questionTopics(rows) {
+    return searchTopics(rows.map(row => ({ text: row.question, volume: row.searchVolume ?? 0, page: row.url ?? '', row })))
+        .slice(0, COMPETITOR_ROWS).map(topic => ({ question: topic[0].text, searchVolume: topic[0].row.searchVolume,
+        wordings: new Set(topic.map(wording => wording.text)).size, competitor: topic[0].row.competitor, url: topic[0].row.url,
+        platforms: [...new Set(topic.map(wording => wording.row.platform))].sort() }));
 }
 /** Compare two consecutive weeks ending on the latest complete day and expose gaps. */
 function matchedWeeks(data, metrics, latestObserved = data?.measuredThrough ?? null) {
@@ -345,10 +372,15 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
     for (const [name, key, section] of [['bing_webmaster_pages', 'page', 'bingPages'], ['bing_webmaster_queries', 'query', 'bingQueries']]) {
         add(name, ['report_date', 'provider_date', key, 'clicks', 'impressions'], table => bingDetail(reportDate, table, key), section);
     }
+    add('dataforseo_competitor_terms', ['report_date', 'keyword', 'search_volume', 'keyword_difficulty', 'competitor_domain', 'competitor_rank',
+        'competitor_url'], table => competitorTerms(reportDate, table));
+    add('dataforseo_competitor_questions', ['report_date', 'question', 'ai_platform', 'ai_search_volume', 'competitor_domain', 'competitor_url'], table => competitorQuestions(reportDate, table));
     for (const name of BING_REPORTS)
         add(name, ['report_date'], table => bingReport(reportDate, table));
     const { data, unavailable } = await readSources(ref.folder, reads);
     const tracked = data.get('dataforseo_serp_panel');
+    const terms = data.get('dataforseo_competitor_terms');
+    const questions = data.get('dataforseo_competitor_questions');
     const gsc = matchedWeeks(data.get('signal_trend_daily'), ['clicks', 'impressions']);
     const ga4 = matchedWeeks(data.get('ga4_traffic_acquisition'), ['sessions', 'engagedSessions', 'keyEvents']);
     const bing = matchedWeeks(data.get('bing_webmaster_rank_traffic'), ['clicks', 'impressions']);
@@ -373,7 +405,7 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
             movements: week?.status === 'comparable' ? source?.movements ?? [] : null,
             ...section === 'bingPages' && { fourWeeks: fourWeeks(source, source?.weeks ?? [], end, DAYS, 'missingWeeks') } };
     }
-    const searchFamily = (name) => /^(dataforseo-serp-panel|gsc-(page|query)$|ga4-traffic-acquisition|bing-webmaster-)/u.test(name);
+    const searchFamily = (name) => /^(dataforseo-serp-panel|dataforseo-competitor-|gsc-(page|query)$|ga4-traffic-acquisition|bing-webmaster-)/u.test(name);
     const attention = panel.attention.filter(note => note.family === null || searchFamily(note.family));
     const sources = panel.families.filter(source => searchFamily(source.family)).map(source => ({
         family: source.family, table: source.table, status: source.status, newestReportDate: source.newestReportDate, ageDays: source.ageDays,
@@ -382,6 +414,11 @@ export async function readSearchReview(store, ref, asOf, requestedDate) {
         evidenceVersion: 2, asset: ref.asset, version: ref.version, latest: panel.latest, builtAt: panel.builtAt, reportDate,
         attention, sources, unavailableSources: [...incompatible, ...unavailable],
         trackedSearch: coverage(tracked, await readRosters(store, ref), record(panel)?.serpOrganicQuality, reportDate),
+        // Null when the site has no such report: not collected is not an empty list.
+        competitors: {
+            terms: terms?.reportDate ? { reportDate: terms.reportDate, rows: terms.rows ?? [] } : null,
+            questions: questions?.reportDate ? { reportDate: questions.reportDate, topics: questionTopics(questions.rows ?? []) } : null,
+        },
         comparisons: {
             gscProperty: { ...gsc, grain: 'property-day' }, gscPages: detail('gsc_page'), gscQueries: detail('gsc_query'),
             ga4OrganicSearch: { ...ga4, grain: 'channel-day' },

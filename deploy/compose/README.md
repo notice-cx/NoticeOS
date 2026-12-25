@@ -361,7 +361,11 @@ two together hold about a month for six sites.
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
 `connectionId` and its `secretVersion`. In `assets`, list each approved asset
-as an object with its `asset` ID and its own `families` array. Set `weekly`
+as an object with its `asset` ID and its own `families` array. Only the reports
+named there are collected. A release refuses the whole entry when it names a
+report that release does not have, so add a new report's name, such as
+`competitor-terms` or `competitor-questions`, after the update that brings it,
+and remove it before going back to an earlier release. Set `weekly`
 and `recovery` independently to approve the regular collection and daily
 recovery of reports missed during an internet outage. The same
 `approvedMonthlyCapUsd` covers all approved assets and both jobs. Each

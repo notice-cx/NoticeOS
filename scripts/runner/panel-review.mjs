@@ -167,7 +167,7 @@ export function panelReviewDescription(landing, { osCheckout = OS_CHECKOUT } = {
   return [
     `WHAT: Review the ${landing.panelDate} ${scope} for ${landing.asset}. Check evidence and due readbacks, then recommend up to three material actions grouped by page or search intent. Zero actions is a valid outcome.`,
     'WHY: Use measured demand and user outcomes to decide where a small test could pay off and where to protect existing gains.',
-    `WHERE: ${panelSource(landing, osCheckout)} Start with signal_trend_daily and the gsc_*, ga4_* and bing_webmaster_* tables. Use ${table}dataforseo_ranked_keywords, dataforseo_backlinks_* and dataforseo_llm_mentions_* as context. Work from stored evidence.`,
+    `WHERE: ${panelSource(landing, osCheckout)} Start with signal_trend_daily and the gsc_*, ga4_* and bing_webmaster_* tables. Use ${table}dataforseo_ranked_keywords, dataforseo_competitor_*, dataforseo_backlinks_* and dataforseo_llm_mentions_* as context. Work from stored evidence.`,
     [
       'FIX: Follow the weekly search review workflow in the panel read contract.',
       `1. Check freshness and coverage for each source. Compare equal, complete measured periods at the same level of detail. Record provisional, stale, capped and suspect evidence and omit it from conclusions it cannot support.${roster} Route material collection defects to the NoticeOS tracker and continue with independent evidence.`,

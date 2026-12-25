@@ -9,8 +9,10 @@ export declare const DATAFORSEO_REPORT_PATHS: {
     readonly anchors: "/backlinks/anchors/live";
     readonly keywordIdeas: "/dataforseo_labs/google/keyword_ideas/live";
     readonly competitors: "/dataforseo_labs/google/competitors_domain/live";
+    readonly domainIntersection: "/dataforseo_labs/google/domain_intersection/live";
     readonly panel: "/serp/google/organic/live/advanced";
     readonly llmMentions: "/ai_optimization/llm_mentions/target_metrics/live";
+    readonly searchMentions: "/ai_optimization/llm_mentions/search_mentions/live";
 };
 /** How long a paid call may wait, by report path. The panel asks the provider
  * to resolve Google's redirect links, which the provider allows 260 seconds;
