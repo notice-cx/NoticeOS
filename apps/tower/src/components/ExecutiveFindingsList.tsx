@@ -101,7 +101,7 @@ export function ExecutiveFindingsList({
    * asked, which is why absence is never phrased as "nothing filed". */
   handoffTasks?: HandoffTask[] | null;
   /** Persist a decision. Optimistic: the list reorders at once and rolls back
-   * if the write fails. Omitted in the component gallery. */
+   * if the write fails. */
   onDecide?: FindingDecisionWriter;
   /** Open the asset page's outcome-check composer, seeded from one finding.
    * Absent, no action renders. */

@@ -4,7 +4,7 @@ import { collectComparison, updateComparison, type SharedComparisons } from './g
 import { timeZoneChangesFor, type TimeZoneChange } from './time-zone-change.js';
 import { dateInTimeZone } from './time-zone.js';
 import { getConfigDocuments } from './config-store.js';
-import { readGa4Reading, saveGa4Reading, realtimeReadDue, realtimeNextReadAt, nextRealtimeMinute, realtimeQuotaDelay } from './ga4-realtime-store.js';
+import { readGa4Reading, saveGa4Reading, sweepGa4Readings, realtimeReadDue, realtimeNextReadAt, nextRealtimeMinute, realtimeQuotaDelay } from './ga4-realtime-store.js';
 import { layLiveMinutes, liveMinutes, readLiveMinutes, saveLiveMinutes, sweepLiveMinutes, type LiveMinutes } from './live-traffic-store.js';
 import { hostAllows } from './host-approvals.js';
 import { type LaneRegister, laneDeclined } from './lane-mapping.js';
@@ -206,6 +206,9 @@ export async function runGa4Realtime(
       }
     }
   }
+
+  // A failed clean-up never fails the collection: the next run tries again.
+  await sweepGa4Readings(env.STORE, clock()).catch(() => console.warn('ga4_realtime_readings_unswept'));
 
   // Finish realtime for every site before the hourly Core reports start.
   if (comparisons.length > 0) {

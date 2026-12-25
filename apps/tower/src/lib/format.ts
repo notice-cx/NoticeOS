@@ -181,12 +181,6 @@ export function direction(n: number): Direction {
   return "flat";
 }
 
-/** A signed USD magnitude using a real minus glyph, e.g. "−$1,240" / "$1,240". */
-export function formatSignedUsd(n: number, opts?: { cents?: boolean }): string {
-  const body = formatUsd(Math.abs(n), opts);
-  return n < 0 ? `−${body}` : body;
-}
-
 
 /** Ledger amounts always carry their own currency. Null is unavailable, never USD zero. */
 export function formatMoney(amount: number | null, currency: string | null, opts?: { cents?: boolean }): string {
@@ -196,6 +190,20 @@ export function formatMoney(amount: number | null, currency: string | null, opts
   return new Intl.NumberFormat('en-US', { style: 'currency', currency,
     minimumFractionDigits: opts?.cents ? digits : 0,
     maximumFractionDigits: opts?.cents ? digits : 0 }).format(amount);
+}
+
+/** Money per unit of traffic, often under a cent: to the cent, or to two
+ * significant digits where cents would round the figure away. */
+export function formatMoneyRate(amount: number, currency: string): string {
+  const digits = currencyMinorDigits(currency);
+  if (digits === null) return 'Unavailable';
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, roundingPriority: 'morePrecision',
+    minimumFractionDigits: digits, maximumFractionDigits: digits, minimumSignificantDigits: 2, maximumSignificantDigits: 2 }).format(amount);
+}
+
+/** A chart axis's amount: "€1.2K". */
+export function formatCompactMoney(amount: number, currency: string): string {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 }).format(amount);
 }
 
 export function formatSignedMoney(amount: number | null, currency: string | null, opts?: { cents?: boolean }): string {

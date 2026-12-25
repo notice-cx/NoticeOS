@@ -107,6 +107,25 @@ describe('an ongoing condition', () => {
     expect(await alerts()).toMatchObject([{ firedAt: NIGHT[0], resolvedAt: NIGHT[3] }]);
   });
 
+  it('leaves open an alert that a newer run refreshed, when the store dates its readings', async () => {
+    const at = (time: string) => `2026-07-01T${time}:00.000Z`;
+    const dated = { ...CONDITION, runInstant: 'seenAt' };
+    const seen = (time: string) => (): Observation =>
+      ({ state: 'firing', severity: 'warn', message: 'it is down', inputs: { seenAt: at(time) } });
+    await observeCondition(env, dated, at('10:00'), seen('10:00'));
+    await observeCondition(env, dated, at('10:05'), seen('10:05'));
+    expect(await observeCondition(env, dated, at('10:03'), clear)).toMatchObject({ resolved: 0 });
+    expect(await alerts()).toMatchObject([{ firedAt: at('10:00'), resolvedAt: null, readings: 1 }]);
+    // The run that refreshed it may still close it: the store's stamp on the
+    // reading is later than the run, and is not what counts.
+    expect(await observeCondition(env, dated, at('10:05'), clear)).toMatchObject({ resolved: 1 });
+    expect(await alerts()).toMatchObject([{ resolvedAt: at('10:05') }]);
+
+    await observeCondition(env, dated, at('11:00'), seen('11:00'));
+    await observeCondition(env, dated, at('11:05'), seen('11:05'));
+    expect(await observeCondition(env, dated, at('11:10'), clear)).toMatchObject({ resolved: 1 });
+  });
+
   it('changes nothing on an unknown observation, or one that does not apply', async () => {
     const unchanged = { fired: 0, refreshed: 0, resolved: 0 };
     const refuse = async () => false;

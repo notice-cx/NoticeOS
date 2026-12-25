@@ -23,6 +23,7 @@ import {
   POSTHOG_INTERACTION_TARGET_MAX,
   POSTHOG_ELEMENT_TEXT_MAX,
   posthogArchiveBodySchema,
+  posthogFunnelDefinitionId,
   type PosthogArchiveBody,
   type PosthogAssetSettings,
   type PosthogFamily,
@@ -1052,7 +1053,7 @@ async function collectFamily(env: IngestEnv, run: FamilyRun): Promise<SignalDump
     if (!response.ok) throw posthogProviderError(response, payload, state);
 
     const results = queryResults(payload, query.columns);
-    const { rows, truncated } = parseFamilyRows(family, results, settings.funnels);
+    const { rows, truncated } = parseFamilyRows(family, results, { funnels: settings.funnels, window });
     const body: PosthogArchiveBody = {
       provider: 'posthog',
       family,
@@ -1238,13 +1239,15 @@ type AnyRow = PosthogArchiveBody['rows'][number];
 export function parseFamilyRows(
   family: PosthogFamily,
   results: unknown[][],
-  funnels: readonly PosthogFunnel[] = [],
+  asked?: { funnels: readonly PosthogFunnel[]; window: PosthogWindow },
 ): { rows: AnyRow[]; truncated: boolean } {
   if (family === 'funnels') {
+    const { funnels, window } = asked ?? { funnels: [], window: { start: '', end: '' } };
     const [only] = results;
     const rows: AnyRow[] = [];
     let column = 0;
     for (const funnel of funnels) {
+      const definitionId = posthogFunnelDefinitionId(funnel.steps, window);
       funnel.steps.forEach((step, index) => {
         rows.push({
           funnelId: funnel.id,
@@ -1255,6 +1258,7 @@ export function parseFamilyRows(
           // No person matched any step event: a counted zero, not a gap.
           people: only === undefined ? 0 : count(only[column]),
           sampledEvents: only === undefined ? 0 : count(only[funnelStepCount(funnels)]),
+          definitionId,
         });
         column += 1;
       });

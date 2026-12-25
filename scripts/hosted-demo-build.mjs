@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, realpathSync, existsSync, statfsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { stripJsonc } from './jsonc.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -144,7 +145,7 @@ export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 
   writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return manifest;
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     const args = process.argv.slice(2);
     const hosted = args[2] === '--profile' && args[3] === 'hosted';

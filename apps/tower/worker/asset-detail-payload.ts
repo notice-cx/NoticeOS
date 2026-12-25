@@ -9,6 +9,7 @@ import { loadWorkspaceGoal } from "./product-goal";
 import { loadDailyRevenue } from "./daily-revenue";
 import { SCHEDULED_JOBS, scheduleFor, type ScheduleOverrides } from "../../../scripts/scheduled-jobs.mjs";
 import { operatorRevenueClock, revenueCalendarDate } from "../shared/daily-revenue";
+import { revenueRates } from "../shared/revenue-rates";
 // AssetDetail payload assembly — the one read behind GET /api/assets/:id.
 // Every fact is paired with the file or store table that owns it. Config the
 // builder needs is passed in, never read from disk.
@@ -26,6 +27,7 @@ import type {
 import {
   countersCadenceHours,
   readCounterReadings,
+  reportedTotal,
   resolveCounterCards,
   type CounterReading,
   type CountersConfig,
@@ -33,6 +35,7 @@ import {
 import { FLAG_COLUMNS, type FlagDbRow, flagDbRow, flagInstant, parseRuleInputs, toFlagRecord } from "./flag-records";
 import { readFlagReadings, readingsOf, readSiteFetchFailures } from "./flag-evidence";
 import { loadNotifiedAt, openFlagsSql, settledAtSql, settledFlagsSql, snoozedFlagsSql } from "./flag-scope";
+import { readUncheckedDeploys } from "./unchecked-deploys";
 import { readWatchWindows } from "./watch-window-reader";
 import { readPulseCoverage } from "./pulse-history";
 import { readCodebaseSlice, readLatestChecks, summarizeChecks } from "./codebase-history";
@@ -109,7 +112,8 @@ import type { JsonValue } from "../shared/changeset";
 import { assetRemovalChange, assetRemoved, assetRestoreChange, assetSettingsDocuments, removalLeftovers } from "../shared/asset-removal";
 import type { WatchSeriesHistory } from "../shared/watch-windows";
 import { WATCH_CALIBRATION_DAYS } from "../shared/watch-windows";
-import { WATCH_SERIES, releasedFreshnessFlag } from "@noticeos/contract";
+import { WATCH_SERIES, releasedFreshnessFlag, type Metric } from "@noticeos/contract";
+import { countsItsDay } from "@noticeos/contract/count-period";
 import { CORRELATION_WINDOW_HOURS } from "../shared/alert-language";
 import { joinPageFaults, type OtherSearchPage, type OtherSearchPages, type PageFaults } from "../shared/page-faults";
 import { loadLatestTaskSnapshot, type TaskSnapshot } from "./task-snapshot";
@@ -120,7 +124,7 @@ import { loadDecisions } from "./decision-actions";
 import { loadIntegrationEvidence, recentSincePeriod, serpPanelAssets } from './integration-evidence';
 import { parseProductSnapshot } from '../shared/product-snapshot';
 import { cardPanelReviewsOf, loadLatestPanelLandings } from "./panel-review";
-import { emptySignalTrendSet, loadSignalTrends } from "./signal-trends";
+import { emptySignalTrendSet, loadSignalTrendsWithTraffic } from "./signal-trends";
 import { assetJourneys, readJourneyBinding } from './asset-journeys';
 import { readAssetSessionExploration } from './asset-session-exploration';
 import { readAssetFirstPartyFunnels } from './asset-first-party-funnels';
@@ -1055,13 +1059,21 @@ interface MetricEntry {
   last24h?: unknown;
   avg7d?: unknown;
   total?: unknown;
+  period?: Metric["period"];
 }
 
+/** Each metric of a report. A daily count known not to cover its day is left
+ * out: the screen shows it as missing, never as a quiet day. */
 function parseMetrics(envelope: string): Record<string, MetricEntry> {
   try {
-    const v = JSON.parse(envelope) as { metrics?: unknown };
+    const v = JSON.parse(envelope) as { generatedAt?: unknown; metrics?: unknown };
     const m = v?.metrics;
-    return m && typeof m === "object" ? (m as Record<string, MetricEntry>) : {};
+    if (!m || typeof m !== "object") return {};
+    return Object.fromEntries(Object.entries(m as Record<string, MetricEntry | null>)
+      .map(([name, metric]) => {
+        const { last24h, ...rest } = metric ?? {};
+        return [name, countsItsDay(rest, String(v.generatedAt)) ? { last24h, ...rest } : rest];
+      }));
   } catch {
     return {};
   }
@@ -1852,8 +1864,8 @@ async function assembleAssetDetail(
     // `asset` narrows the same query the Wall runs — one derivation, one
     // ordering, one set of window semantics.
     wants("performance")
-      ? loadSignalTrends(store, PROPERTY_SIGNAL_CHART_DAYS, { includeSecondarySeries: true, asset: id, nowMs, timeZone: view === 'codebase' ? 'UTC' : osTimeZone })
-          .then((map) => map.get(id) ?? emptySignalTrendSet())
+      ? loadSignalTrendsWithTraffic(store, PROPERTY_SIGNAL_CHART_DAYS, { includeSecondarySeries: true, asset: id, nowMs, timeZone: view === 'codebase' ? 'UTC' : osTimeZone })
+          .then(({ trends, traffic }) => ({ charted: trends.get(id) ?? emptySignalTrendSet(), traffic: traffic.get(id) }))
       : null,
     // Only the analyzer's bounded snapshot crosses into this read model: the
     // site's newest, by the order the store keeps two by
@@ -1887,7 +1899,7 @@ async function assembleAssetDetail(
         })()
       : null,
     wants("annotations") ? readAnnotationTimeline(store, id) : null,
-    readWatchWindows(store, id),
+    readWatchWindows(store, id, asset.status === "retired"),
     // The composer's threshold prefill, from this asset's own series. It rides
     // the watch slice because it is only ever read to open a watch.
     wants("watchHistory") ? readWatchSeriesHistory(store, id, nowMs) : null,
@@ -1971,7 +1983,7 @@ async function assembleAssetDetail(
         name,
         last24h: num(entry.last24h),
         avg7d: num(entry.avg7d),
-        total: num(entry.total),
+        total: num(reportedTotal(entry)),
         series,
       });
     }
@@ -1986,7 +1998,7 @@ async function assembleAssetDetail(
         heading: counters.assets[id]?.heading?.trim() || "All-time totals",
         cadenceHours: countersCadenceHours(schedules ?? null),
         cards: resolveCounterCards(counters.assets[id]?.cards, counterReadings, {
-          metrics: latestMetrics as Record<string, { total?: unknown } | undefined>,
+          metrics: latestMetrics,
           receivedAt: latest?.receivedAt ?? null,
         }),
       }
@@ -2089,6 +2101,11 @@ async function assembleAssetDetail(
   // only picks the noun the marker uses.
   const [taskSnapshot, panelLandings] = tasksRead ?? [null, null];
   const latestPanelDate = panelLandings?.get(id) ?? null;
+  // Drawn where a check is opened, so only a view that carries the form reads it.
+  const unchecked = annotations && wants("watchHistory")
+    ? await readUncheckedDeploys(store, id, annotations.items,
+      taskSnapshot?.projects.find((project) => project.asset === id)?.prefix ?? null, nowMs)
+    : [];
 
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
@@ -2128,7 +2145,7 @@ async function assembleAssetDetail(
         }),
     rules,
     portfolio,
-    ...(performance ? { performance } : {}),
+    ...(performance ? { performance: performance.charted } : {}),
     ...(executiveRead ? executiveRead : {}),
     ...(wants("metrics") ? {
       metrics,
@@ -2142,6 +2159,7 @@ async function assembleAssetDetail(
     flags,
     ...(ledgerRead.slice ? { ledger: ledgerRead.slice } : {}),
     ...(dailyRevenue ? { dailyRevenue } : {}),
+    ...(wants("revenueRates") ? { revenueRates: revenueRates(dailyRevenue, performance?.traffic ?? emptySignalTrendSet(), now, osTimeZone) } : {}),
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,
     ...(decisions ? { decisions } : {}),
@@ -2152,7 +2170,7 @@ async function assembleAssetDetail(
           operator: snapshotInbox(taskSnapshot, id),
         }
       : {}),
-    ...(annotations ? { annotations } : {}),
+    ...(annotations ? { annotations: unchecked.length > 0 ? { ...annotations, unchecked } : annotations } : {}),
     watches: watchHistory ? { ...watchList, history: watchHistory } : { open: watchList.open, closed: watchList.closed },
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),

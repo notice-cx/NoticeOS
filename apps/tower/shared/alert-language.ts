@@ -938,7 +938,7 @@ function watchWindowClosed(facts: AlertFacts): AlertLanguage {
     return { headline: `Outcome could not be measured${measured}`, evidence };
   }
   if (outcome === "inconclusive") {
-    return { headline: `Outcome remains inconclusive${measured}`, evidence };
+    return { headline: `No clear result${measured}`, evidence };
   }
   return { headline: rawFallback(facts), evidence };
 }
@@ -1221,6 +1221,32 @@ function dayLabel(iso: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toLocaleDateString("en-US", { month: "short", day: "numeric" }).replace(" ", "\u00a0");
 }
 
+/** `search-review-missing` — a search report was collected and the job that
+ * files its review task never did. A report's date is a UTC day, so it is
+ * written as stored and never moved to the reader's time zone. */
+function searchReviewMissing(facts: AlertFacts): AlertLanguage {
+  const i = facts.ruleInputs ?? {};
+  const report = reportDay(str(i.reportDate));
+  const reviewed = reportDay(str(i.newestReviewDate));
+  const evidence: AlertEvidence[] = [];
+  if (str(i.landedAt)) evidence.push({ polarity: "supporting", source: "Report collected", detail: "", at: str(i.landedAt) });
+  evidence.push({ polarity: "supporting", source: "Newest review", detail: reviewed ? `for the ${reviewed} report` : "none", at: null });
+  if (str(i.tasksReadAt)) evidence.push({ polarity: "supporting", source: "Tasks read", detail: "", at: str(i.tasksReadAt) });
+  if (report === null) return { headline: rawFallback(facts), evidence };
+  return {
+    headline: `No review task for the ${report} search report`,
+    hint: "run Search review tasks on Workflows",
+    evidence,
+  };
+}
+
+/** "Dec 14" for a stored UTC day. */
+function reportDay(day: string | null): string | null {
+  const at = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(at.getTime()) ? null
+    : at.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).replace(" ", "\u00a0");
+}
+
 /** `backup-failed` stores its cause as the message's first sentence, ahead of
  * the last complete backup and what was still copied. */
 function backupFailed(facts: AlertFacts): AlertLanguage {
@@ -1239,6 +1265,22 @@ function backupFailed(facts: AlertFacts): AlertLanguage {
   if (copy) evidence.push({ polarity: "supporting", source: "Copies", detail: copy, at: null });
   return {
     headline: `${cause} — ${lastGood ? `last complete backup ${lastGood}` : "no complete backup in the last 30 days"}`,
+    evidence,
+  };
+}
+
+/** `collection-permission-ending`: the yearly permission a workspace's
+ * scheduled jobs run under, from a month before it ends. */
+function collectionPermissionEnding(facts: AlertFacts): AlertLanguage {
+  const i = facts.ruleInputs ?? {};
+  const workspace = str(i.workspace), command = str(i.command), expiresAt = str(i.expiresAt);
+  const ends = expiresAt ? new Date(expiresAt) : null;
+  if (!workspace || !ends || Number.isNaN(ends.getTime())) return { headline: rawFallback(facts), evidence: [] };
+  const evidence: AlertEvidence[] = [{ polarity: "supporting", source: "Permission ends", detail: "", at: expiresAt }];
+  if (command) evidence.push({ polarity: "supporting", source: "Renew on the server", detail: command, at: null });
+  return {
+    headline: `Scheduled collection for ${workspace} stops on ${ends.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
+    hint: "renew its permission to keep it running",
     evidence,
   };
 }
@@ -1266,12 +1308,14 @@ const TRANSLATORS: Record<string, (facts: AlertFacts) => AlertLanguage> = {
   "hygiene-page-directives": pageDirectives,
   "hygiene-page-structure": pageStructure,
   "hygiene-security-headers": securityHeaders,
+  "search-review-missing": searchReviewMissing,
   "ga4-quota-pressure": ga4Quota,
   "ga4-realtime-quota-pressure": ga4Quota,
   "ga4-funnel-quota-pressure": ga4Quota,
   "os-egress-down": egressDown,
   "watch-window-closed": watchWindowClosed,
   "backup-failed": backupFailed,
+  "collection-permission-ending": collectionPermissionEnding,
   ...Object.fromEntries(CODEBASE_RULE_IDS.map((id) => [id, codebaseSentence])),
 };
 

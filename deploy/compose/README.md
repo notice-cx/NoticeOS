@@ -274,10 +274,14 @@ To connect or replace Google or AdSense sign-ins after the switch on a server wi
 To continue existing scheduled provider reads, include `mediavine`,
 `stripe`, `bing-webmaster`, `posthog` or `clarity` in `collectorProviders`.
 Set `extendedArchives: true` to include the additional archive reports for
-authorized Google and Bing connections. Configure Clarity project tokens
-in the encrypted workspace connection in standalone mode before switching
-if they are currently saved as environment bindings. The preflight checks for
-the saved Clarity connection when it is enabled in `collectorProviders`.
+authorized Google and Bing connections.
+
+To add Microsoft Clarity, list `clarity` in `collectorProviders` and restart
+the app. An owner or operator then pastes each project's token in
+**Integrations**, and the Clarity job joins the schedule within the hour. Until
+a token is saved, nothing is collected and the preflight says that Clarity
+waits for a connection. A token kept as an environment binding in standalone
+mode does not carry over, so paste it here.
 
 These settings also decide what the buttons in the app reach. An owner or
 operator can connect, test and collect from each provider listed in
@@ -319,6 +323,7 @@ provider as `request_failed`, each with the error it hit, such as
 
 `noticeos logs noticeos` shows one JSON line per event in customer mode:
 
+- `"event":"start"`: the app started, after an update or a restart.
 - `"event":"job"`: a run ended. It gives the job, the workspace ID, the
   occurrence (a site appears only as a hash), its `state`, the time it took in
   `ms`, its time limit in `limitMs`, and the counts it returned. A backup adds
@@ -326,11 +331,28 @@ provider as `request_failed`, each with the error it hit, such as
 - `"event":"egress_failure"`: a request that could not be sent or ran out of
   time, with the Worker, the provider (`other` for a site's own pages),
   `timeout` or `network`, and the same cause the job records.
+- `"event":"permission"`: a workspace's scheduled jobs stop within 30 days.
+  It gives the workspace ID, the date in `expiresAt` and the days left in
+  `daysLeft`, once a day until the
+  [permission is renewed](../../scripts/README.md#renew-a-workspaces-scheduler-grant).
 - `"event":"worker"`: a warning or error the app wrote, as its event name.
 
 The lines hold no addresses, keys, request or response bodies, email
-addresses or site names. `noticeos update` recreates the container, and the
-new container starts an empty log.
+addresses or site names. The hash that stands for a site is a plain SHA-256 of
+its asset ID and, for an archive job, the report. Someone who has the log and
+guesses a site can compute the same hash and confirm it, so share the log only
+with people who may know which sites the workspace has. `noticeos update`
+recreates the container, and the new container starts an empty log.
+
+The app keeps the same lines in the installation's folder, where an update
+leaves them. To read what it logged before an update:
+
+```sh
+tail -n 200 ~/noticeos/state/.local/compose-customer/app.log
+```
+
+Older lines are in `app.log.1` beside it. Each file holds up to 5 MB, and the
+two together hold about a month for six sites.
 
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
@@ -410,6 +432,8 @@ WHERE workspace_id = :'workspace_id'::uuid AND service_id = :'scheduler_id'::uui
   AND actions = ARRAY['workflows.run']::text[]
 RETURNING service_id, workspace_id, expires_at;
 ```
+
+Both grants expire. [Renew each one](../../scripts/README.md#renew-a-workspaces-scheduler-grant) before its date.
 
 Preflight checks that the selected webhook matches the saved Discord connection and that the automatic task grant is active. These two checks run against the local database. The search review job checks the published version against the collected reports before it creates a task. Outcome updates use saved measurements. The separate service grant and the selected Ntasks project's write access must both be active. To stop automatic filings, pause **Search review tasks** and **Outcome task updates** in the schedule editor, or revoke the dedicated service grant. Manual task editing uses the existing Tower connection.
 
@@ -630,8 +654,8 @@ application endpoints. Preparation budgets 4 GiB while retaining 8 GiB free;
 owned contexts are removed after completion, or retained if a build times out.
 
 After an update, `/wall` reloads when its next request detects the new release
-(normally within a minute, because it polls once a minute). `/wall/edit` and the
-Tower's other pages show an update prompt instead of reloading, so drafts stay
+(normally within a minute, because it polls once a minute). The Tower's
+other pages show an update prompt instead of reloading, so drafts stay
 open. Prepared images disable Vite's development reload
 channel so a server reconnect does not override that behavior. A browser
 running code from before this feature needs one manual refresh to install it.
@@ -664,6 +688,11 @@ In customer mode, the app builds saved Tower and Worker source changes into
 new files in its private installation state. It tracks shared modules imported
 by path. It checks the checkout every ten seconds while idle and every two and
 a half seconds after a change. A failed build leaves the previous app available.
+After each change it also loads the start-up files in a new Node process, as a
+restart does, because Vite accepts some imports that Node refuses, such as one
+without its file extension. If they do not load, the previous app stays open and
+`pnpm os:logs -- noticeos` names the file, so correct it before the next restart.
+Prepared images skip this check.
 A successful build briefly stops the previous runtime before reopening the same
 archive and schedule. The Wall refreshes when
 it sees the new version. Other open Tower pages offer the updated app in a new
@@ -688,14 +717,39 @@ nothing. Existing state mounts keep archives and runner records in the
 installation; generated Worker configs link to its existing secret file.
 The command replaces only the app, preserves the stores,
 backups and their volumes, and applies no migration. Its dependency check has
-no network or installation mounts. The backup worker runs its declared image
-in both modes. When the checkout's lockfile or package
+no network or installation mounts. When the checkout's lockfile or package
 manifests no longer match the app's image (after a pull, for example), the app
 does not start, so it never runs mismatched dependencies, and
 `pnpm os:logs -- noticeos` shows the reason. Once the database is current,
 `pnpm os:dev` builds the checkout's packages into a new
 development image and moves the app onto it, uncommitted edits included.
 `pnpm os:dev -- --image sha256:ID` selects an image you built yourself.
+
+Once the app is healthy, the command removes the dependency volumes that earlier
+images left in this project, then the development images they came from when no
+container and no other installation's volumes use them. Volumes without the
+`cx.noticeos.dependency-image` label are never removed, and a failed switch
+removes nothing.
+
+The app records the version of workerd, the Workers runtime, in
+`.wrangler/workerd-version` under its state folder each time it starts. When the
+checkout's packages bring an older one, `pnpm os:dev` stops before it changes
+the app and [names both versions](../../docs/operate/troubleshooting.md#older-worker-runtime).
+
+The backup worker runs its own image, so edits and pulls do not reach it. Move
+it to the checkout's code, uncommitted edits included, with:
+
+```sh
+pnpm os:dev -- --backup
+```
+
+The command builds an image of the checkout and replaces only the backup
+worker. If the worker does not become healthy, its earlier image returns and its
+last output is kept in `stack-development/failed-backup.log` beside the
+selector. `installation.env` does not change. Repeat the command after each
+change to backup code; `pnpm os:status` names the commit the worker runs. After
+`pnpm os:prod` the worker keeps that image until `pnpm os:apply` returns it to
+the one `installation.env` names.
 
 The whole checkout is mounted as a directory, so atomic editor saves and Git
 checkouts are detected too. Changes to Node runner code need

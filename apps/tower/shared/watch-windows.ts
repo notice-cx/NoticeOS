@@ -9,16 +9,34 @@ import {
   WATCH_SERIES,
   watchScopeRequired,
   type WatchQueryHistory,
-  type WatchQueryScope,
-  type WatchRecordedChangeCalendar,
   type WatchScopeInput,
   type WatchSeries,
 } from "@noticeos/contract/create-watch-window";
+import {
+  watchCheckOffsets,
+  watchDaySpan,
+  watchThresholdPair,
+  type WatchCalibration,
+} from "@noticeos/contract/watch-proposal";
 
 export type {
   WatchQueryHistory,
   WatchRecordedChangeCalendar,
 } from "@noticeos/contract";
+
+/** What a new check is proposed with, shared with ingest, which registers a
+ * deploy's check from the same values. */
+export {
+  WATCH_BASELINE_DAYS,
+  WATCH_DEFAULT_DELTA_PCT,
+  WATCH_VERDICT_DAYS,
+  watchBaselineFor,
+  watchCalibration,
+  watchCheckOffsets,
+  watchDaySpan,
+  type WatchCalibration,
+  type WatchSeriesHistory,
+} from "@noticeos/contract/watch-proposal";
 
 /** Signed percent changes from baseline, in the measured series' direction.
  * A goal to lower average search position has a negative goalPct. */
@@ -26,25 +44,6 @@ export interface GoalComparison {
   actualPct: number;
   goalPct: number;
 }
-
-/** The baseline the composer proposes: four whole weeks. Long enough to
- * survive one bad week, short enough that the final check is not a season
- * away. */
-export const WATCH_BASELINE_DAYS = 28;
-
-/** How long until the verdict, offered as whole windows rather than a free
- * number: the final check must be at least the baseline's length or its post
- * window reaches back over the change, so these are the honest choices for a
- * 28-day baseline and the composer re-checks the constraint after any edit. */
-export const WATCH_VERDICT_DAYS = [28, 56, 90] as const;
-
-/**
- * The predicate to fall back on when this asset's own archives cannot supply
- * one: symmetric, "call it a win at +10%, a loss at −10%". A last resort, used
- * when a series has no usable history, and the composer says which of the two
- * it is showing.
- */
-export const WATCH_DEFAULT_DELTA_PCT = 10;
 
 // ---------------------------------------------------------------------------
 // Per-asset threshold calibration
@@ -58,140 +57,6 @@ export { WATCH_CALIBRATION_DAYS } from "@noticeos/contract/create-watch-window";
 /** The share of a window that must carry observations before the calibration
  * will count it — the evaluator's rule, re-exported rather than restated. */
 export { WATCH_MIN_WINDOW_COVERAGE };
-
-/**
- * One asset's own daily values for one measurable series, as the calibration
- * reads them. Dense by calendar day, `null` where the asset has no
- * observation: the evaluator's per-day figure divides by the days it observed
- * and its coverage rule counts the holes.
- */
-export interface WatchSeriesHistory {
-  integration: string;
-  metric: string;
-  /** The calendar day `values[0]` belongs to. */
-  firstDay: string;
-  values: (number | null)[];
-  /** Present only when the full annotation-ledger range was queried. Older
-   * payloads omit it and therefore cannot claim a change-filtered floor. */
-  recordedChanges?: WatchRecordedChangeCalendar;
-}
-
-/**
- * What this asset's own numbers do outside pairs that cross recorded changes
- * — the floor a registered threshold has to clear to mean anything. An older
- * payload without the full annotation calendar remains measurable but is
- * labelled historical-only, never change-filtered.
- */
-export interface WatchCalibration {
-  /** The window length the floor was measured at: the baseline's own span,
-   * never a fixed number, because a floor measured at another length describes
-   * a different comparison. */
-  windowDays: number;
-  /** Adjacent window pairs the floor was measured over. They overlap, so this
-   * is a count of comparisons, not of independent samples. */
-  comparisons: number;
-  /** Median absolute percent change across those historical pairs. */
-  typicalPct: number;
-  /** The 90th percentile: nine in ten historical pairs moved less than this. */
-  floorPct: number;
-  /** The smallest whole percent above the floor — what the composer prefills. */
-  suggestedPct: number;
-  /** The observed span the floor was read from, for the sentence that says
-   * where the number came from. */
-  firstDay: string;
-  lastDay: string;
-  /** Bounds of the annotation-ledger query used to remove confounded pairs. */
-  changeCalendarFirstDay: string | null;
-  changeCalendarLastDay: string | null;
-  /** Distinct calendar days carrying at least one recorded change. */
-  recordedChangeDays: number;
-  /** Candidate pairs rejected because one of those days fell inside them. */
-  excludedComparisons: number;
-  /** True only when the calendar covers this history from first through last. */
-  changeCalendarComplete: boolean;
-}
-
-/**
- * Derive the noise floor for one series at one window length, using the
- * evaluator's own arithmetic (workers/ingest/src/watch-windows.ts): mean daily
- * value over the post window against mean daily value over the baseline, as a
- * percent of the baseline, made over every adjacent pair of `windowDays`-long
- * windows the history holds. Every pair crossing a day in the supplied
- * annotation calendar is excluded before the percentiles are taken; without a
- * complete calendar the result records that it is historical-only.
- *
- * Three rules are the evaluator's, not this function's: a window under
- * `WATCH_MIN_WINDOW_COVERAGE` is skipped, a zero baseline is skipped, and the
- * per-day figure is the mean over observed days. `null` when the history
- * cannot support even one comparison.
- */
-export function watchCalibration(
-  history: WatchSeriesHistory | null | undefined,
-  windowDays: number,
-): WatchCalibration | null {
-  if (!history || !Number.isFinite(windowDays) || windowDays < 2) return null;
-  const { values } = history;
-  const needed = windowDays * 2;
-  if (values.length < needed) return null;
-
-  const historyLastDay = shiftDay(history.firstDay, values.length - 1);
-  const calendar = history.recordedChanges;
-  const changeCalendarComplete = Boolean(
-    calendar?.complete &&
-      calendar.firstDay <= history.firstDay &&
-      calendar.lastDay >= historyLastDay,
-  );
-  const changeOffsets = new Set(
-    (calendar?.days ?? []).flatMap((day) => {
-      const offset = Math.round(
-        (Date.parse(`${day}T00:00:00.000Z`) -
-          Date.parse(`${history.firstDay}T00:00:00.000Z`)) /
-          86_400_000,
-      );
-      return Number.isInteger(offset) && offset >= 0 && offset < values.length
-        ? [offset]
-        : [];
-    }),
-  );
-  const changeOffsetList = [...changeOffsets];
-
-  const deltas: number[] = [];
-  let excludedComparisons = 0;
-  for (let end = values.length; end >= needed; end -= 1) {
-    const start = end - needed;
-    if (changeOffsetList.some((offset) => offset >= start && offset < end)) {
-      excludedComparisons += 1;
-      continue;
-    }
-    const baseline = values.slice(end - needed, end - windowDays);
-    const post = values.slice(end - windowDays, end);
-    const before = windowPerDay(baseline);
-    const after = windowPerDay(post);
-    if (before === null || after === null || before === 0) continue;
-    deltas.push(Math.abs(((after - before) / before) * 100));
-  }
-  if (deltas.length === 0) return null;
-
-  deltas.sort((a, b) => a - b);
-  const floorPct = percentile(deltas, 0.9);
-  return {
-    windowDays,
-    comparisons: deltas.length,
-    typicalPct: round1(percentile(deltas, 0.5)),
-    floorPct: round1(floorPct),
-    // Strictly above the floor: a threshold equal to it fires on the historical
-    // pair that produced it. `Math.floor(x) + 1` clears an exact integer floor
-    // too, which `Math.ceil` would not.
-    suggestedPct: Math.max(1, Math.floor(floorPct) + 1),
-    firstDay: shiftDay(history.firstDay, firstObserved(values)),
-    lastDay: shiftDay(history.firstDay, lastObserved(values)),
-    changeCalendarFirstDay: calendar?.firstDay ?? null,
-    changeCalendarLastDay: calendar?.lastDay ?? null,
-    recordedChangeDays: changeOffsets.size,
-    excludedComparisons,
-    changeCalendarComplete,
-  };
-}
 
 /**
  * What the composer's threshold stands on — a code and its evidence, never a
@@ -213,13 +78,16 @@ export type WatchCalibrationGap =
   /** The query archive exists, but too few of its days carry this query. */
   | "query-sparse"
   /** No retained daily Google query span at all. */
-  | "no-query-archive";
+  | "no-query-archive"
+  /** One page: the form reads no history at that grain. */
+  | "one-page";
 
 export function watchCalibrationBasis(
   calibration: WatchCalibration | null,
-  scope: WatchQueryScope | null = null,
+  scope: WatchScopeInput | null = null,
   queryHistory: WatchQueryHistory | null = null,
 ): WatchCalibrationBasis {
+  if (scope && "page" in scope) return { kind: "none", gap: "one-page" };
   if (scope) {
     if (calibration && queryHistory) {
       return { kind: "query", calibration, history: queryHistory };
@@ -237,42 +105,6 @@ export function watchCalibrationBasis(
  * as dates rather than as "read again 7 · 14 · 28 days from today". */
 export function watchCheckDates(today: string, verdictDays: number): string[] {
   return watchCheckOffsets(verdictDays).map((offset) => shiftDay(today, offset));
-}
-
-/** The evaluator's window figure: mean over the days actually observed, or null
- * when the window is too full of holes to judge. */
-function windowPerDay(window: (number | null)[]): number | null {
-  const observed = window.filter((value): value is number => value !== null);
-  if (window.length === 0) return null;
-  if (observed.length / window.length < WATCH_MIN_WINDOW_COVERAGE) return null;
-  if (observed.length === 0) return null;
-  return observed.reduce((sum, value) => sum + value, 0) / observed.length;
-}
-
-/** Nearest-rank on a sorted ascending array. No interpolation: the samples are
- * overlapping windows rather than independent draws, and a value between two
- * observed moves would be a precision this estimate has not earned. */
-function percentile(sorted: number[], fraction: number): number {
-  const index = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.ceil(fraction * sorted.length) - 1),
-  );
-  return sorted[index]!;
-}
-
-function firstObserved(values: (number | null)[]): number {
-  return values.findIndex((value) => value !== null);
-}
-
-function lastObserved(values: (number | null)[]): number {
-  for (let i = values.length - 1; i >= 0; i -= 1) {
-    if (values[i] !== null) return i;
-  }
-  return 0;
-}
-
-function round1(value: number): number {
-  return Math.round(value * 10) / 10;
 }
 
 /** A metric name alone does not identify a series, so the provider travels with
@@ -345,45 +177,86 @@ export function watchVerdictFigures(
   return figures.length > 0 ? figures : note;
 }
 
-/**
- * The baseline for a change that happened on `changeDay`: the whole
- * `WATCH_BASELINE_DAYS` ending the day BEFORE it.
- *
- * The day of the change is excluded on purpose. A change ships at some hour, so
- * its own day is part before and part after — including it puts a slice of the
- * thing being measured inside the window it is measured against.
- */
-export function watchBaselineFor(changeDay: string): {
-  start: string;
-  end: string;
-} {
-  const end = shiftDay(changeDay, -1);
-  return { start: shiftDay(end, -(WATCH_BASELINE_DAYS - 1)), end };
+// ---------------------------------------------------------------------------
+// When an open check is late
+// ---------------------------------------------------------------------------
+
+/** The stored dates an open check's lateness is read from. */
+export interface OpenCheckDates {
+  /** The earliest registered check with no reading; null when there is none. */
+  nextCheckDate: string | null;
+  /** The last registered check, whose reading closes the window. Absent on an
+   * older payload, which cannot say whether a late check is the final one. */
+  finalCheckDate?: string | null;
+  /** The site is archived: the daily job leaves its checks open and unread. */
+  archived?: boolean;
 }
 
+export type OpenCheckTiming =
+  | { state: "undated" }
+  | {
+      state: "timely" | "overdue" | "archived";
+      /** The check described: the final one once its own date has passed. */
+      date: string;
+      /** Whole UTC days from today to `date`; negative once it has passed. */
+      days: number;
+      check: "interim" | "final" | null;
+    };
+
 /**
- * The checks a verdict horizon implies: the final one, plus reads at a quarter
- * and a half of the way there.
+ * Whether an open check is late, the one rule every surface reads.
  *
- * The interim reads are not verdicts and the evaluator says so — an offset
- * shorter than the baseline necessarily reaches back over the change, and each
- * reading records how far. They exist so a window that is going badly is
- * visible before its final date, not so it can be closed early.
+ * The daily job (workers/ingest/src/watch-windows.ts) reads a check on its own
+ * UTC date and does not wait for the source to settle: days without data count
+ * against coverage instead. So a check with no reading is due through the end
+ * of that UTC day and overdue from the next one. The job skips an archived
+ * site, so its checks are never overdue.
  */
-export function watchCheckOffsets(verdictDays: number): number[] {
-  const interims = [Math.round(verdictDays / 4), Math.round(verdictDays / 2)];
-  const offsets = new Set<number>();
-  for (const day of interims) {
-    if (day >= 1 && day < verdictDays) offsets.add(day);
-  }
-  offsets.add(verdictDays);
-  return [...offsets].sort((a, b) => a - b);
+export function openCheckTiming(watch: OpenCheckDates, nowMs: number): OpenCheckTiming {
+  const today = watchDayOf(new Date(nowMs).toISOString());
+  const daysTo = (day: string) => watchDaySpan(today, day) - 1;
+  const { nextCheckDate: next, finalCheckDate: final } = watch;
+  if (next === null || !isDay(next)) return { state: "undated" };
+  const finalMissed = final != null && daysTo(final) < 0;
+  const date = finalMissed ? final : next;
+  const days = daysTo(date);
+  const check = final == null ? null : date === final ? "final" : "interim";
+  return { state: watch.archived ? "archived" : days < 0 ? "overdue" : "timely", date, days, check };
 }
 
-/** Whole days from `start` to `end` inclusive — the same span the ingest route
- * measures a baseline in, so the two agree about what "28 days" is. */
-export function watchDaySpan(start: string, end: string): number {
-  return Math.round((dayMs(end) - dayMs(start)) / 86_400_000) + 1;
+/** "final check 3 days overdue", "check due today", "check in 4 days". */
+export function openCheckText(timing: OpenCheckTiming): string {
+  if (timing.state === "undated") return "no check date";
+  if (timing.state === "archived") return "not read while archived";
+  const { days, check } = timing;
+  if (days === 0) return "check due today";
+  const duration = `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"}`;
+  return days > 0 ? `check in ${duration}` : `${check ? `${check} ` : ""}check ${duration} overdue`;
+}
+
+export interface OpenCheckCounts {
+  overdue: number;
+  /** Of the overdue ones. Together less than `overdue` when a payload cannot
+   * say which kind a check is. */
+  interim: number;
+  final: number;
+  undated: number;
+}
+
+export function countOpenChecks(timings: readonly OpenCheckTiming[]): OpenCheckCounts {
+  const overdue = timings.flatMap((timing) => (timing.state === "overdue" ? [timing.check] : []));
+  return {
+    overdue: overdue.length,
+    interim: overdue.filter((check) => check === "interim").length,
+    final: overdue.filter((check) => check === "final").length,
+    undated: timings.filter((timing) => timing.state === "undated").length,
+  };
+}
+
+/** "1 final · 2 interim checks overdue"; the plain count when a kind is unknown. */
+export function overdueChecksText({ overdue, interim, final }: OpenCheckCounts): string {
+  const kinds = [final > 0 ? `${final} final` : null, interim > 0 ? `${interim} interim` : null].filter(Boolean).join(" · ");
+  return `${interim + final === overdue ? kinds : overdue} ${overdue === 1 ? "check" : "checks"} overdue`;
 }
 
 // ---------------------------------------------------------------------------
@@ -403,6 +276,12 @@ export interface WatchSeed {
    * the composer to a provider without a query-grain archive visibly widens it
    * to the asset instead of silently carrying or dropping the selector. */
   query: string | null;
+  /** The one page the check is about, when it is a page and not a query; it
+   * widens the same way. */
+  page?: string | null;
+  /** The recorded change the check is opened on. The form then starts from it,
+   * and `taskId` is the task it shipped, which receives the result. */
+  changeId?: number;
   /**
    * The task somebody filed from this row or card, when one exists. It becomes
    * the window's `ref`; the task's closure never implies a verdict — closed
@@ -412,33 +291,40 @@ export interface WatchSeed {
   taskId: string | null;
 }
 
-/** The exact query selector a GSC series keeps from a seeded query, or null. */
+/** The one query or page a seeded check is about, whatever series it reads. */
+function seededScope(seed: WatchSeed | null): WatchScopeInput | null {
+  if (seed?.query) return { query: seed.query };
+  return seed?.page ? { page: seed.page } : null;
+}
+
+/** The exact selector a GSC series keeps from a seeded query or page, or null. */
 export function watchScopeFor(
   seed: WatchSeed | null,
   series: WatchSeries,
-): WatchQueryScope | null {
-  if (!seed?.query || series.integration !== "gsc") return null;
-  return { query: seed.query };
+): WatchScopeInput | null {
+  return series.integration === "gsc" ? seededScope(seed) : null;
 }
 
 /**
- * What a seeded query's check will actually judge, as a state the composer
- * draws before the operator registers. `query`: only that query's daily Google
- * row is compared. `widened`: the chosen provider keeps no query-grain series,
- * so the check is asset-wide. `null` when nothing was narrowed.
+ * What a seeded query's or page's check will actually judge, as a state the
+ * composer draws before the operator registers. `query` and `page`: only that
+ * query's or page's daily Google row is compared. `widened`: the chosen
+ * provider keeps no series that narrow, so the check is asset-wide. `null`
+ * when nothing was narrowed.
  */
 export type WatchScopeState =
   | { kind: "query"; query: string }
-  | { kind: "widened"; query: string };
+  | { kind: "page"; page: string }
+  | ({ kind: "widened" } & WatchScopeInput);
 
 export function watchScopeState(
   seed: WatchSeed | null,
   series: WatchSeries,
 ): WatchScopeState | null {
-  if (!seed?.query) return null;
-  return series.integration === "gsc"
-    ? { kind: "query", query: seed.query }
-    : { kind: "widened", query: seed.query };
+  const scope = seededScope(seed);
+  if (!scope) return null;
+  if (series.integration !== "gsc") return { kind: "widened", ...scope };
+  return "query" in scope ? { kind: "query", ...scope } : { kind: "page", ...scope };
 }
 
 /**
@@ -478,7 +364,9 @@ export interface WatchDraft {
   verdictDays: number;
   minDeltaPct: number;
   note: string;
-  scope: WatchQueryScope | null;
+  scope: WatchScopeInput | null;
+  /** The task that receives the result, or null. */
+  taskId?: string | null;
 }
 
 /** One reason a draft cannot be registered, in the operator's words. `field`
@@ -551,8 +439,8 @@ export function watchDraftIssues(
  * deliberately absent: the route allows backdating, but a window whose final
  * check has already passed would collect a verdict from numbers already seen,
  * so the baseline may be old and the checks always start now. `scope` is
- * present only when a seeded query and a query-grain GSC series make the
- * selector answerable.
+ * present only when a seeded query or page and a GSC series make the selector
+ * answerable, and `readback_bead` only when a task receives the result.
  */
 export function watchDraftBody(draft: WatchDraft): {
   ref_kind: string;
@@ -566,10 +454,10 @@ export function watchDraftBody(draft: WatchDraft): {
     ship: { direction: "up" | "down"; min_delta_pct: number };
     kill: { direction: "up" | "down"; min_delta_pct: number };
   };
-  scope?: WatchQueryScope;
+  scope?: WatchScopeInput;
   note: string | null;
+  readback_bead?: string;
 } {
-  const improve = draft.series.improvesWhen;
   return {
     ref_kind: draft.refKind,
     ref: draft.ref.trim(),
@@ -578,17 +466,10 @@ export function watchDraftBody(draft: WatchDraft): {
     baseline_start: draft.baselineStart,
     baseline_end: draft.baselineEnd,
     check_offsets: watchCheckOffsets(draft.verdictDays),
-    // Direction is literal on the metric's own value: an improvement in
-    // average search position is a decrease.
-    thresholds: {
-      ship: { direction: improve, min_delta_pct: draft.minDeltaPct },
-      kill: {
-        direction: improve === "up" ? "down" : "up",
-        min_delta_pct: draft.minDeltaPct,
-      },
-    },
+    thresholds: watchThresholdPair(draft.series, draft.minDeltaPct),
     ...(draft.scope ? { scope: draft.scope } : {}),
     note: draft.note.trim().length > 0 ? draft.note.trim() : null,
+    ...(draft.taskId ? { readback_bead: draft.taskId } : {}),
   };
 }
 
@@ -607,7 +488,7 @@ function dayMs(day: string): number {
 }
 
 /** Calendar-day arithmetic in UTC, so the viewer's timezone cannot move a
- * baseline edge by a day. */
+ * check's date by a day. */
 function shiftDay(day: string, delta: number): string {
   return new Date(dayMs(day) + delta * 86_400_000).toISOString().slice(0, 10);
 }

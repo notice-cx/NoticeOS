@@ -6,7 +6,8 @@ import type { ListRowTone } from "@/components/surface/ListPanel";
  * The evaluator's four verdicts, in the operator's words. A confirmed decline
  * is `warn`, not `error`: a bet that did not pay is a result, not an incident.
  * The two undecided verdicts stay muted, so "we could not tell" never looks
- * like news.
+ * like news. `inconclusive` says that there is no verdict, not that nothing
+ * moved: a check with no thresholds closes this way beside a large change.
  */
 export const WATCH_OUTCOME: Record<
   WatchOutcome,
@@ -14,7 +15,7 @@ export const WATCH_OUTCOME: Record<
 > = {
   ship_confirmed: { label: "Improvement confirmed", tone: "ok", chip: "affirmative", glyph: "▲" },
   kill_confirmed: { label: "Decline confirmed", tone: "warn", chip: "caution", glyph: "▼" },
-  inconclusive: { label: "No clear change", tone: "info", chip: "na", glyph: "=" },
+  inconclusive: { label: "No clear result", tone: "info", chip: "na", glyph: "=" },
   unmeasurable: { label: "Could not be measured", tone: "info", chip: "na", glyph: "?" },
 };
 

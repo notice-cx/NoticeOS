@@ -90,7 +90,7 @@ test('same-release Wall recovery resumes reads in place after a headerless outag
   await info.attach('wall-recovered-without-reload', { path: screenshot, contentType: 'image/png' });
 });
 
-for (const pathname of ['/health', '/wall/edit']) {
+for (const pathname of ['/health', '/settings/tv-dashboard']) {
   test(`same-release recovery leaves the update prompt on ${pathname}`, { tag: PHONE_NIGHTLY }, async ({ page }) => {
     const control = await scene(page);
     await page.goto(pathname);
@@ -101,7 +101,7 @@ for (const pathname of ['/health', '/wall/edit']) {
     await expect(prompt).toBeVisible();
     control.release = A;
     // Only the TV may recover automatically. Cross both 30s recovery ticks
-    // without rendering every intermediate animation frame in the editor.
+    // without rendering every intermediate animation frame.
     for (let tick = 0; tick < 2; tick++) {
       await page.clock.fastForward(30_000);
       await expect(prompt).toBeVisible();

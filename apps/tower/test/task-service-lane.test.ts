@@ -20,7 +20,7 @@ afterEach(async () => { await fs.rm(cacheDir, { recursive: true, force: true });
 
 /** A task service that answers `answer(call)`; `down` makes every call unanswered. */
 function ntasks(answer: (call: TaskServiceCall) => { status: number; body: unknown },
-  state: { down: boolean; connected: boolean; unknown?: boolean; appClientId?: string; register?: (redirectUri: string) => { clientId: string; held: boolean } } = { down: false, connected: true }) {
+  state: { down: boolean; reason?: string; connected: boolean; unknown?: boolean; appClientId?: string; register?: (redirectUri: string) => { clientId: string; held: boolean } } = { down: false, connected: true }) {
   const calls: TaskServiceCall[] = [];
   const registered: string[] = [];
   const service: TaskService = {
@@ -36,7 +36,7 @@ function ntasks(answer: (call: TaskServiceCall) => { status: number; body: unkno
     home: async () => ({ backend: await service.backend(), origin: state.connected ? "https://ntasks.example.com" : null }),
     async call(call) {
       calls.push(call);
-      if (state.down) throw new TaskServiceUnavailable("network");
+      if (state.down) throw new TaskServiceUnavailable(state.reason ?? "network");
       return answer(call);
     },
     async projects() {
@@ -88,7 +88,7 @@ it("shows the kept copy, with the time Ntasks read it, while Ntasks cannot be re
 });
 
 it("sends a change to Ntasks with the project's id and answers only what Ntasks answered", async () => {
-  const { service, calls, state } = ntasks(call => call.method === "POST" && call.path === "/api/tasks"
+  const { service, calls } = ntasks(call => call.method === "POST" && call.path === "/api/tasks"
     ? { status: 201, body: { id: "ex-2" } } : { status: 404, body: { error: "not_found" } });
   const send = lane(service);
   const created = await send(request("POST", "/api/tasks", { project: "example.com", title: "New", labels: [] }, { "idempotency-key": "create-12345678" }));
@@ -102,8 +102,23 @@ it("sends a change to Ntasks with the project's id and answers only what Ntasks 
   }
   expect(calls).toHaveLength(sent);
 
+});
+
+it("says a change may have been saved unless it never reached Ntasks", async () => {
+  const { service, state } = ntasks(() => ({ status: 201, body: { id: "ex-2" } }));
+  const file = (headers = {}) => lane(service)(request("POST", "/api/tasks", { project: "example.com", title: "New" }, headers));
+  await file(); // the project list is known from here on
   state.down = true;
-  expect((await send(request("POST", "/api/tasks", { project: "example.com", title: "Offline" }))).status).toBe(503);
+  for (const reason of ["network", "timeout", "invalid-response", "ingest"]) {
+    state.reason = reason;
+    expect(await file({ "idempotency-key": "create-12345678" }), reason).toMatchObject({ status: 503,
+      body: { detail: expect.stringMatching(/may have been saved\. Send it again unchanged; Ntasks saves it only once\.$/) } });
+    expect(await file(), reason).toMatchObject({ status: 503,
+      body: { detail: expect.stringMatching(/may have been saved; reload before sending it again\.$/) } });
+  }
+  state.reason = "not-connected";
+  expect(await file({ "idempotency-key": "create-12345678" })).toMatchObject({ status: 503,
+    body: { detail: expect.stringMatching(/Nothing was saved\.$/) } });
 });
 
 it("shows Ntasks's own sentence when a decision is refused for not coming from a person, and blames the credential otherwise", async () => {

@@ -41,6 +41,10 @@ test('ordinary Tower email-code entry preserves invitation, delivery and session
       NOTICEOS_IDENTITY_DATABASE_URL: identityUrl.href, NOTICEOS_IDENTITY_SESSION_SECRET: secret,
       NOTICEOS_IDENTITY_EDGE: 'cloudflare', NOTICEOS_IDENTITY_EMAIL_FROM: 'hello@example.test' };
     const messages = []; let outside = 0, failDelivery = false;
+    // A code is stored under the one thing it is for, then the mailbox.
+    const storedAs = (email, headers = {}) => `${headers[EMAIL_ENROLLMENT_HEADERS.id]
+      ? `${headers[EMAIL_ENROLLMENT_HEADERS.kind]}:${headers[EMAIL_ENROLLMENT_HEADERS.id]}` : 'sign-in'}:sign-in-otp-${email}`;
+    let requested;
     const outboundService = async () => { outside++; throw new Error('No outside HTTP in auth entry fixture'); };
     // The local runtime supplies fixed edge metadata. This tests the deployed
     // handler, not whether the real Cloudflare edge overwrites client headers.
@@ -64,7 +68,7 @@ test('ordinary Tower email-code entry preserves invitation, delivery and session
             if (failDelivery) return new Response(null, { status: 503 });
             messages.push({ ...message, invitationId: landing.enrollment.id }); return new Response(null, { status: 204 });
           }
-          const saved = (await admin.query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${message.to}`])).rows;
+          const saved = (await admin.query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [requested])).rows;
           assert.equal(saved.length, 1, 'mail is dispatched only after code commit');
           const code = message.text.match(/\b[0-9]{6}\b/u)?.[0]; assert.ok(code); assert.ok(!saved[0].value.includes(code));
           if (failDelivery) return new Response(null, { status: 503 });
@@ -73,10 +77,13 @@ test('ordinary Tower email-code entry preserves invitation, delivery and session
     ] });
     // A hang guard for one call, not a speed check: a cold call on a loaded
     // runner took over 10 s (as in workspace-oauth-worker.test.mjs).
-    const http = (action, body = {}, headers = {}, pathname = EMAIL_CODE_PATHS[action]) => runtime.dispatchFetch(origin + pathname, {
-      method: 'POST', headers: { origin, 'content-type': 'application/json', 'cf-connecting-ip': '192.0.2.24', ...headers },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
-    });
+    const http = (action, body = {}, headers = {}, pathname = EMAIL_CODE_PATHS[action]) => {
+      if (pathname === EMAIL_CODE_PATHS.request) requested = storedAs(body.email, headers);
+      return runtime.dispatchFetch(origin + pathname, {
+        method: 'POST', headers: { origin, 'content-type': 'application/json', 'cf-connecting-ip': '192.0.2.24', ...headers },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
+      });
+    };
     const selector = id => ({ [EMAIL_ENROLLMENT_HEADERS.kind]: 'platform', [EMAIL_ENROLLMENT_HEADERS.id]: id });
     const enroll = async email => {
       const workspace = randomUUID(), id = randomUUID();
@@ -142,7 +149,7 @@ test('ordinary Tower email-code entry preserves invitation, delivery and session
       const person = await enroll('delivery@example.test'); failDelivery = true;
       const response = await http('request', { email: person.email }, { ...selector(person.id), 'cf-connecting-ip': '192.0.2.25' });
       await assertReply(response, 503, false); assert.equal(response.headers.has('set-cookie'), false);
-      assert.equal((await admin.query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${person.email}`])).rows[0].n, 1);
+      assert.equal((await admin.query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [storedAs(person.email, selector(person.id))])).rows[0].n, 1);
       failDelivery = false;
     });
     await t.test('forged forwarded addresses cannot evade the durable edge-peer request limit', async () => {

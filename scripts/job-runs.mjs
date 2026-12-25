@@ -403,6 +403,13 @@ export const CRON_CATCHUP_POLICIES = Object.freeze([
   { job: 'cron */15 * * * *', expression: '*/15 * * * *', kind: 'cron', maxAgeMs: HOUR_MS },
 ]);
 
+/** Did a stop or a reload of the app cut this firing off, or keep it from
+ * starting (scripts/ingest-door.mjs fireScheduledTrigger,
+ * scripts/runner/door-ownership.mjs)? Its lane still owes the work. */
+export function unfinishedFiring(record) {
+  return record?.outcome === 'skipped' && /(?:^| · )(?:interrupted: |(?:ingest down\/restarting|shutting down)$)/u.test(record.detail ?? '');
+}
+
 /** Latest recorded firing per lane, irrespective of outcome. A failed firing
  * is still a firing; catch-up is downtime recovery, not an infinite retry loop. */
 function latestJobRunMap(records) {
@@ -418,7 +425,8 @@ function latestJobRunMap(records) {
 
 /**
  * Plan the one bounded startup pass. The plan has no side effects and names
- * exclusions, making the recovery policy directly testable.
+ * exclusions, making the recovery policy directly testable. A firing that never
+ * got to its end is still owed.
  */
 export function startupCatchupPlan(configuredCrons, records, nowMs = Date.now(), policies = CRON_CATCHUP_POLICIES) {
   const configured = new Set(configuredCrons);
@@ -453,7 +461,7 @@ export function startupCatchupPlan(configuredCrons, records, nowMs = Date.now(),
     if (!scheduledAt) continue;
     const scheduledAtMs = scheduledAt.getTime();
     const previous = latest.get(policy.job);
-    if (previous && Date.parse(previous.at) >= scheduledAtMs) continue;
+    if (previous !== undefined && Date.parse(previous.at) >= scheduledAtMs && !unfinishedFiring(previous)) continue;
     const ageMs = nowMs - scheduledAtMs;
     if (ageMs < 0 || ageMs > policy.maxAgeMs) {
       excluded.push({

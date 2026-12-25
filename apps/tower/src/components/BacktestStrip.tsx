@@ -50,6 +50,8 @@ export function BacktestStrip({ backtest, className }: BacktestStripProps) {
           <TriangleAlert className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           {days.some((day) => day.reason === "missing-observation")
             ? "Missing counts prevent evaluation"
+            : days.some((day) => day.reason === "incomplete-count")
+            ? "Incomplete counts prevent evaluation"
             : days.some((day) => day.reason === "insufficient-predictive-evidence")
               ? "Not enough evidence to judge a decline"
               : "Not enough history to replay"}
@@ -168,6 +170,8 @@ function dayTitle(day: RuleBacktestDay): string {
               : "not judged — the metric was outside this rule's volume range"
             : day.reason === "missing-observation"
               ? "not judged — a report count is missing from the observation window"
+              : day.reason === "incomplete-count"
+                ? "not judged — the report's count did not cover the whole day"
               : day.reason === "insufficient-predictive-evidence"
                 ? "not judged — history is too variable or sparse for a supported decline"
             : "not judged — too few earlier reports to compare with";

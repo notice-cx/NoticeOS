@@ -275,6 +275,16 @@ test('a firing at the latest obligation needs no catch-up, even when it failed',
   assert.equal(plan.due.length, 0, 'downtime recovery must not become an immediate failure retry loop');
 });
 
+test('a firing left to the runner that owns the door needs no catch-up', () => {
+  const expression = '45 12 * * 1';
+  const { outcome, detail } = cronFireDecision(
+    { running: true, ready: true, ownership: { owns: false, reason: 'another runner holds the port' } }, expression);
+  assert.equal(outcome, 'skipped');
+  const plan = startupCatchupPlan([expression], [{ at: '2026-12-28T12:45:00.005Z', job: `cron ${expression}`, outcome, detail, ms: 1 }],
+    Date.parse('2026-12-28T13:00:00.000Z'));
+  assert.deepEqual(plan.due.filter(({ job }) => job === `cron ${expression}`), []);
+});
+
 test('an expired obligation waits for its next schedule instead of running stale work', () => {
   const policies = [
     { job: 'backup', expression: '0 4 * * *', kind: 'backup', maxAgeMs: 2 * 60 * 60 * 1000 },
@@ -2354,6 +2364,7 @@ test('the board reports the open review, deadline and all', () => {
     dueAt: '2026-08-09T00:00:00.000Z',
     status: 'open',
     closedAt: null,
+    newestPanelDate: '2026-08-02',
   });
 });
 
@@ -2373,6 +2384,7 @@ test('a finished review still reports, so “done” cannot read as “never had
       dueAt: '2026-08-09T00:00:00.000Z',
       status: 'closed',
       closedAt: '2026-08-04T10:00:00.000Z',
+      newestPanelDate: '2026-08-02',
     },
   );
 });
@@ -2384,6 +2396,16 @@ test('an open review outranks every closed one, however recent', () => {
   ]);
   assert.equal(entry.beadId, 'nw-4q2');
   assert.equal(entry.status, 'open');
+});
+
+test('an older open review does not hide that a newer collection was reviewed', () => {
+  const entry = panelReviewEntry([
+    review(),
+    review({ id: 'nw-new', title: panelReviewTitle('northwind.example', '2026-08-09'), status: 'closed', closed_at: '2026-08-11T10:00:00Z', metadata: undefined }),
+    review({ id: 'nw-false', title: panelReviewTitle('northwind.example', '2026-08-16'), labels: [PANEL_REVIEW_LABEL, INVALID_PANEL_REVIEW_LABEL], metadata: undefined }),
+  ]);
+  assert.equal(entry.panelDate, '2026-08-02');
+  assert.equal(entry.newestPanelDate, '2026-08-09');
 });
 
 test('with nothing open, the newest close is what the card shows', () => {
@@ -2421,6 +2443,7 @@ test('triage state rides the snapshot alongside the work', () => {
     dueAt: '2026-08-09T00:00:00.000Z',
     status: 'open',
     closedAt: null,
+    newestPanelDate: '2026-08-02',
   });
 });
 

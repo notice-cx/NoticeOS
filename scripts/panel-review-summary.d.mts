@@ -53,5 +53,7 @@ export declare function panelReviewAlreadyFiled(rows: unknown, panelDate: string
  * else the most recently closed, so a card can tell a property that finished
  * its triage from one that never had a panel. A task's richer statuses collapse
  * to open/closed: in_progress, blocked and deferred are all not triaged yet.
+ * `newestPanelDate` is the newest day over all of them, because the reported one
+ * can be an older review still open.
  */
 export declare function panelReviewEntry(rows: unknown): BeadsPanelReviewInput | null;

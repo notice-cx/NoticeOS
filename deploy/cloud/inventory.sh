@@ -213,10 +213,14 @@ server() {
   docker system df -v --format '{{range .Volumes}}{{.Name}}, {{.Size}}, containers {{.Links}}{{println}}{{end}}' 2>/dev/null | sed '/^$/d; s/^/  /'
 
   section 'Containers'
+  # `index` reads a part that a container may lack, such as a health check:
+  # once Docker reads a template from the raw answer, naming one is an error.
   for name in $(docker ps -a --format '{{.Names}}'); do
-    docker inspect --format '{{.Name}}, {{.State.Status}}{{if .State.Health}} ({{.State.Health.Status}}){{end}}, restarts {{.RestartCount}}, stopped by low memory {{.State.OOMKilled}}, memory limit {{.HostConfig.Memory}}
-  image {{printf "%.40s" .Config.Image}}, version {{with index .Config.Labels "org.opencontainers.image.revision"}}{{.}}{{else}}not labelled{{end}}
-  ports {{range $port, $hosts := .HostConfig.PortBindings}}{{range $hosts}}{{.HostIp}}:{{.HostPort}} {{end}}{{else}}none{{end}}' "$name" 2>/dev/null | sed 's#^/##; s/^/  /'
+    if entry=$(docker inspect --format '{{.Name}}, {{.State.Status}}{{with index .State "Health"}} ({{.Status}}){{end}}, restarts {{.RestartCount}}, stopped by low memory {{.State.OOMKilled}}, memory limit {{.HostConfig.Memory}}
+  image {{printf "%.40s" .Config.Image}}, version {{with index .Config "Labels"}}{{with index . "org.opencontainers.image.revision"}}{{.}}{{else}}not labelled{{end}}{{else}}not labelled{{end}}
+  ports {{range $port, $hosts := index .HostConfig "PortBindings"}}{{range $hosts}}{{.HostIp}}:{{.HostPort}} {{end}}{{else}}none{{end}}' "$name" 2>/dev/null); then
+      printf '%s\n' "$entry" | sed 's#^/##; s/^/  /'
+    else problem "container $name"; fi
   done
   docker stats --no-stream --format '{{.Name}} memory {{.MemUsage}}, processor {{.CPUPerc}}' 2>/dev/null | sed 's/^/  /'
   section 'Ports already in use on this machine'

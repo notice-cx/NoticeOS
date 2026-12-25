@@ -29,6 +29,16 @@ describe("Sparkline plotted-value contract", () => {
     expect(input).toHaveLength(3);
   });
 
+  it("draws a stepped line on a stated scale, and marks a reading that stands alone between gaps", () => {
+    const { container } = render(<Sparkline stepped scaleTop={40} average={false} data={[
+      { t: "2026-09-01", v: 10 }, { t: "2026-09-02", v: 20 }, { t: "2026-09-03", v: null },
+      { t: "2026-09-04", v: 0 }, { t: "2026-09-05", v: null }, { t: "2026-09-06", v: 40 },
+    ]} />);
+    // The kpi size's plot is 60 by 18 inside a 2px pad: zero is y 20, 40 is y 2.
+    expect(container.querySelector("[data-chart-line]")!.getAttribute("d")).toBe("M2 15.5 H14 V11 M38 20 M62 2");
+    expect([...container.querySelectorAll<SVGGElement>("[data-chart-dot]")].map((dot) => [dot.dataset.x, dot.dataset.y])).toEqual([["38", "20"], ["62", "2"]]);
+  });
+
   it("preserves missing months and exact money rather than joining distant ledger periods", () => {
     const { container } = render(<Sparkline data={[
       { t: "2026-01", v: 10.25 }, { t: "2026-03", v: 30.75 },

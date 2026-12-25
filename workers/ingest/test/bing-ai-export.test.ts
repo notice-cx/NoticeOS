@@ -1,5 +1,5 @@
 import { createExecutionContext, env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { BING_AI_EXPORTS_PATH, type BingAiExportResult, type BingAiExportsHeld } from '@noticeos/contract/bing-ai-export-files';
 import { BING_AI_REPORTS } from '@noticeos/contract/signal-families';
 import IngestWorker from '../src/index.js';
@@ -10,7 +10,7 @@ import {
   bingAiRange,
 } from '../src/bing-ai-exports.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
-import { ARCHIVE_RUNS, call, pgAll, pgCount, pgFirst, reset } from './helpers.js';
+import { ARCHIVE_RUNS, archiveAsset, call, pgAll, pgCount, pgFirst, reset } from './helpers.js';
 
 beforeEach(reset);
 
@@ -537,6 +537,12 @@ describe('the Tower file drop', () => {
     const mismatched = await drop('meadow.example_AIPageStatsReport_8_4_2026.csv', OVERVIEW);
     expect(mismatched.body).toMatchObject({ outcome: 'refused', error: 'bing_ai_export_filename_mismatch' });
     expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS}`)).toBe(2);
+  });
+
+  it('says when an imported file belongs to an archived asset, whose panels are not rebuilt', async () => {
+    onTestFinished(await archiveAsset('meadow.example'));
+    expect((await drop('meadow.example_AIPageStatsReport_8_4_2026.csv', PAGES)).body)
+      .toMatchObject({ outcome: 'imported', asset: 'meadow.example', archived: true });
   });
 
   it('lists the newest export held for each report', async () => {

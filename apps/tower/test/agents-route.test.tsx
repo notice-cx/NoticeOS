@@ -50,13 +50,18 @@ it('qualifies partial figures and a failed refresh', () => {
   state.read.mockReturnValue(stats);
   const page = render(<MemoryRouter><AgentsRoute /></MemoryRouter>);
   const chart = () => screen.getByRole('region', { name: 'Velocity' });
+  // By role: a message that screen readers are not told about is not found here.
+  const statuses = () => screen.queryAllByRole('status').flatMap(status => status.getAttribute('data-status-for') ?? []);
   expect(chart()).not.toHaveTextContent('projects are missing');
-  expect(document.querySelector('[data-status-for="agents:refresh"]')).toBeVisible();
+  expect(statuses()).toEqual(['agents:refresh']);
   state.read.mockReturnValue({ ...stats, broken: ['Example'] });
   page.rerender(<MemoryRouter><AgentsRoute /></MemoryRouter>);
   expect(chart()).toHaveTextContent('projects are missing');
+  expect(statuses()).toEqual(['agents:projects', 'agents:refresh']);
   expect(document.querySelector('[data-status-for="agents:projects"]')).toHaveTextContent('Example');
-  expect(document.querySelector('[data-status-for="agents:refresh"]')).toBeVisible();
+  state.read.mockReturnValue({ ...stats, failed: false });
+  page.rerender(<MemoryRouter><AgentsRoute /></MemoryRouter>);
+  expect(statuses()).toEqual([]);
 });
 
 it('says how many of the weeks’ closes were tasks created and closed the same day, where Ntasks counts them', () => {

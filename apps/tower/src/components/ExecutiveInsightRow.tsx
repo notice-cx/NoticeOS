@@ -502,8 +502,7 @@ export function executiveInsightMarkdown(
 /**
  * The task this finding becomes, in the asset's own repo: the one description
  * both the copied Markdown and the File task composer read.
- * `null` when the row cannot name a real repo or key (an older snapshot, or the
- * gallery), so neither surface files against nothing.
+ * `null` when the row cannot name a real repo or key (an older snapshot), so neither surface files against nothing.
  *
  * Built from the finding's fields, never its prose: the subject, the primary
  * figure and evidence rows, the window and sources, then the page. The

@@ -17,8 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 
 // The countdown on the desk: its face with the Configure button, and its
-// settings form, which Settings and the Wall editor both render. The face
-// itself is `TimeFaces.tsx`.
+// settings form. The face itself is `TimeFaces.tsx`.
 
 const OWNER = "config/tower.json";
 /** The whole countdown at one pointer: the emoji, the words and the moment are
@@ -107,15 +106,13 @@ export function CountdownWidget({
  * The countdown's three settings, saved as one guarded write: the emoji, words
  * and moment describe one landmark, so the set applies whole and Undo restores
  * all three. The fields hold drafts; the widget shows what is configured until
- * the save lands. Exported for the Wall editor's settings pane, so one form
- * owns the three values. A saved countdown the Tower refused starts the form
+ * the save lands. A saved countdown the Tower refused starts the form
  * from whatever still reads, and Save replaces it guarded by the stored value.
  */
 export function CountdownEditor({
   config,
   refused = null,
   nowMs,
-  embedded = false,
   statesReadOnly = true,
 }: {
   /** Absent = there is no countdown yet, and this form makes the first one. */
@@ -124,11 +121,6 @@ export function CountdownEditor({
    * reason rather than because nothing is saved. */
   refused?: DashboardRefusal | null;
   nowMs: number;
-  /**
-   * The frame is already drawn: the Wall editor heads every widget with its
-   * name and owning file, so the form omits its own copy of that heading.
-   */
-  embedded?: boolean;
   /** Whether the form also says why it cannot be saved while saves are paused.
    * A page that says it once passes `false`; Save is dark either way. */
   statesReadOnly?: boolean;
@@ -221,13 +213,11 @@ export function CountdownEditor({
   }
 
   return (
-    <div className={cn("flex flex-col gap-2", embedded ? null : "border-t border-border pt-2")}>
-      {embedded ? null : (
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-foreground">Countdown settings</span>
-          <OwnerChip path={OWNER} />
-        </div>
-      )}
+    <div className="flex flex-col gap-2 border-t border-border pt-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-foreground">Countdown settings</span>
+        <OwnerChip path={OWNER} />
+      </div>
       <div className="grid gap-2 sm:grid-cols-[6rem_minmax(0,1fr)]">
         <label className="flex flex-col gap-0.5 text-xs text-muted-foreground">
           Countdown emoji

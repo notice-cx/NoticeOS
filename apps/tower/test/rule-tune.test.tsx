@@ -224,6 +224,14 @@ describe("BacktestStrip", () => {
     expect(cells[1]!.getAttribute("title")).toContain("report count is missing");
     expect(cells[2]!.getAttribute("title")).toContain("another observation window was selected");
   });
+
+  it("says that a count did not cover the whole day", () => {
+    const result = backtest(() => ({ state: "unjudged" }));
+    result.days[0]!.reason = "incomplete-count";
+    const { container } = render(<BacktestStrip backtest={result} />);
+    expect(container.querySelector('[data-backtest-note="unjudged"]')).toHaveTextContent("Incomplete counts prevent evaluation");
+    expect(container.querySelector("[data-backtest-day]")!.getAttribute("title")).toContain("did not cover the whole day");
+  });
 });
 
 describe("TuneRuleAction", () => {
@@ -322,6 +330,11 @@ describe("RuleTunePanel", () => {
     onDraftChange = vi.fn(),
   ) {
     const saved: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET") return Response.json({ writable: true, reason: null });
+      saved.push(...(JSON.parse(String(init!.body)) as { ops: unknown[] }).ops);
+      return Response.json(configSaveReply(init));
+    }));
     render(
       wrap(
         <RuleTunePanel
@@ -331,9 +344,6 @@ describe("RuleTunePanel", () => {
           knobs={KNOBS}
           preview={preview}
           onDraftChange={onDraftChange}
-          onSave={async (op) => {
-            saved.push(op);
-          }}
         />,
       ),
     );
@@ -402,7 +412,6 @@ describe("RuleTunePanel", () => {
           knobs={KNOBS}
           preview={{ state: "invalid" }}
           onDraftChange={vi.fn()}
-          onSave={async () => {}}
         />,
       ),
     );
@@ -418,7 +427,6 @@ describe("RuleTunePanel", () => {
           knobs={KNOBS}
           preview={{ state: "failed", message: "No preview for this rule — it is not judged by these settings." }}
           onDraftChange={vi.fn()}
-          onSave={async () => {}}
         />,
       ),
     );
@@ -720,7 +728,6 @@ describe("a tuned alert stays open and says it was tuned", () => {
             ],
           }}
           onDraftChange={() => {}}
-          onSave={async () => {}}
         />,
       ),
     );
@@ -738,7 +745,7 @@ describe("a tuned alert stays open and says it was tuned", () => {
   });
 
   it("draws no figure at all when no counts reached the panel", () => {
-    // The gallery, a test, or a deployment whose read failed: a panel that
+    // A deployment whose read failed: a panel that
     // said "no firings yet" on the strength of a fetch that never answered
     // would be inventing evidence.
     const { container } = render(
@@ -750,7 +757,6 @@ describe("a tuned alert stays open and says it was tuned", () => {
           knobs={KNOBS}
           preview={{ state: "loading" }}
           onDraftChange={() => {}}
-          onSave={async () => {}}
         />,
       ),
     );

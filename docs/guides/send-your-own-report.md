@@ -29,7 +29,8 @@ Each metric is one name with three numbers: how many in the last 24 hours, the a
   "generatedAt": "2026-10-10T02:00:00.000Z",
   "capabilities": ["signups", "plansSaved"],
   "metrics": {
-    "signups":    { "last24h": 10, "avg7d": 9.4, "total": 4210 },
+    "signups":    { "last24h": 10, "avg7d": 9.4, "total": 4210,
+                    "period": { "start": "2026-10-09T00:00:00.000Z", "end": "2026-10-10T00:00:00.000Z", "complete": true } },
     "plansSaved": { "last24h": 0,  "avg7d": 6.5, "total": 1900 },
     "catalogItems": { "last24h": 0, "avg7d": 0, "total": 2402 }
   },
@@ -44,7 +45,14 @@ Each metric is one name with three numbers: how many in the last 24 hours, the a
 - `generatedAt` is a date-time with a time-zone offset.
 - `capabilities` lists the metric names that count as activity.
 - `metrics` maps each name to `last24h` (whole number), `avg7d` (number) and `total` (whole number), none negative.
+- `period`, inside a metric, states the 24 hours that `last24h` covers: `start` and `end` are date-times with an offset, and `complete` is `true` when your product measured all of them. Send it with every count, so that Notice can tell a quiet day from a failed query.
 - `negativeByPage` and `flags` are optional. A flag has a `severity` of `info`, `warn` or `error` and a `kind` of `anomaly`, `opportunity` or `milestone`; a milestone is always `info`.
+
+### When a count is incomplete
+
+If a query fails or covers only part of the day, send the metric with `"complete": false`, or leave the metric out. Notice then treats that day's count as unknown: it is no drop, no recovery and no zero. An incomplete metric still needs its three numbers: send `0` for any you do not have, because Notice does not use them. A zero sent with `"complete": true` is a real zero and can raise an alert.
+
+Without `period`, Notice uses the count as you send it, so a zero from a failed query looks like a day with no activity.
 
 ## Push the report each night
 
@@ -79,7 +87,7 @@ The same panel shows **Report endpoint** and **Auth source** for push, **Schedul
 - Use the original date to correct a report. Repeated submissions keep the same daily report number and add a revision. The current metrics use the latest revision, and the daily counter counts the date once.
 - The asset's **Data sources** tab has a **Daily metrics** table: **Metric**, **Latest report · 24h** with its date, **Prior reports · avg / day**, and **History · daily counts** as a small chart. Before the first report it shows **Nothing yet — metrics appear with this asset's first nightly report.** Missing days are counted and shown, never drawn as zero.
 - The asset's **Overview** can show a totals row from `total`, once you add the cards on the asset's **Settings** tab under **Card totals**.
-- **Alerts** fire on a metric only after four matching prior weekdays exist, so Notice raises no alerts on a new metric for at least 28 days. A metric averaging 4.6 or more a day is tested one day at a time and a quieter one over several days, up to 14; a count is flagged when it is improbable against that baseline. Thresholds are in **Settings** > **Alert rules**.
+- **Alerts** compare a metric with eight earlier periods that end on the same weekday, so Notice raises no alerts on a new metric for at least 59 days. A busy metric is tested one day at a time and a quieter one over several days, up to 14; a count is flagged when it is improbable against that history. Thresholds are in **Settings** > **Alert rules**.
 
 ## If it didn't work
 

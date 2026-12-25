@@ -9,6 +9,12 @@
 
 import type { PosthogFunnel } from './configuration.mjs';
 
+/** A saved funnel that is not picked up, and why, as one sentence. */
+export interface SkippedFunnel {
+  name: string;
+  reason: string;
+}
+
 /**
  * One site, property or project a connected account lists, or — for a
  * provider that covers the portfolio's own sites rather than an account's
@@ -35,6 +41,9 @@ export interface DiscoveredSite {
   /** PostHog: the project's saved funnel insights, as the register's funnels.
    * Start writes them only where the site's entry holds none. */
   funnels?: PosthogFunnel[];
+  /** PostHog: the project's saved funnels its reports would count differently,
+   * each with why. */
+  skippedFunnels?: SkippedFunnel[];
   /** False when the provider lists the site but will not serve it yet — a
    * Bing site whose ownership was never verified. Such a site is listed, never
    * dropped, and never pre-ticked. */
@@ -66,7 +75,23 @@ export type SiteDiscovery =
        * missing site needs (a grant at Google, or another sign-in). */
       auth?: 'oauth' | 'service-account';
     }
-  | { ok: false; provider: string; checkedAt: string; reason: SiteDiscoveryFailure };
+  | {
+      ok: false;
+      provider: string;
+      checkedAt: string;
+      reason: SiteDiscoveryFailure;
+      /** Stripe: the read that stopped the listing. */
+      blockedRead?: StripeBlockedRead;
+    };
+
+/** One Stripe read that failed. It never carries Stripe's error text or the key. */
+export interface StripeBlockedRead {
+  read: 'account' | 'balance' | 'products';
+  /** Absent when Stripe sent no error status: no answer, or one Notice could not read. */
+  status?: number;
+  /** Stripe's ID for the request (`req_…`), which finds it in Stripe's request logs. */
+  requestId?: string;
+}
 
 /** `not-connected` — no credential is stored; `refused` — the provider said
  * no; `unreachable` — it did not answer; `not-supported` — this provider does

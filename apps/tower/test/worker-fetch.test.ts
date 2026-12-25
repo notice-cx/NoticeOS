@@ -47,6 +47,7 @@ const INJECTED: Record<string, unknown> = {
   // A build substitutes `false` here, so the runner lane is dead code in every
   // deployed bundle.
   __RUNNER_LANE__: false,
+  __RUNNER_DOOR__: null,
 };
 
 /**
@@ -193,9 +194,8 @@ async function call(
   };
 }
 
-beforeAll(() => {
-  for (const [name, value] of Object.entries(INJECTED)) vi.stubGlobal(name, value);
-});
+const stubInjected = () => { for (const [name, value] of Object.entries(INJECTED)) vi.stubGlobal(name, value); };
+beforeAll(stubInjected);
 
 afterAll(async () => {
   vi.unstubAllGlobals();
@@ -264,6 +264,50 @@ describe("the Worker's fetch switch", () => {
     oversized.headers.set('content-length', String(BING_AI_EXPORT_BODY_MAX + 1));
     expect((await call(oversized)).status).toBe(413);
     expect(rpc).toHaveBeenCalledTimes(1);
+  });
+  it('asks the runner to rebuild an imported asset after the file is archived, even when the browser has gone', async () => {
+    const path = '/api/integrations/bing-webmaster/ai-exports', batch = crypto.randomUUID();
+    const asks: unknown[] = [], kept: Promise<unknown>[] = [];
+    vi.stubGlobal('__RUNNER_DOOR__', 'http://127.0.0.1:4999');
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (init.method === undefined) return Response.json({ rebuilds: [{ asset: 'example.com', state: 'running' }], url });
+      asks.push([url, JSON.parse(String(init.body))]);
+      return Response.json({ rebuilds: [] });
+    });
+    try {
+      const results = [{ outcome: 'imported', asset: 'example.com' }, { outcome: 'unchanged', asset: 'example.com' },
+        { outcome: 'refused', error: 'unknown_asset' }, { outcome: 'imported', asset: 'old.example', archived: true }];
+      let archive!: () => void;
+      const archived = new Promise<void>(resolve => { archive = resolve; });
+      env.INGEST.bingAiExports = async () => { await archived; return Response.json(results.shift()); };
+      const body = (more: boolean) => JSON.stringify({ file: 'example.com_AIPageStatsReport_8_4_2026.csv', contentBase64: btoa('x'), batch, more });
+      const post = (more: boolean) => worker.fetch(sameOrigin(path, 'POST', body(more)), env, { waitUntil: work => void kept.push(work) });
+      const first = post(true);
+      await vi.waitFor(() => expect(kept).toHaveLength(1));
+      expect(asks).toEqual([]);
+      archive();
+      // The work the runtime keeps alive past the connection includes the request to the runner.
+      await kept[0];
+      const door = 'http://127.0.0.1:4999/api/runner/panel-rebuilds';
+      expect(asks).toEqual([[door, { batch, asset: 'example.com', more: true }]]);
+      expect(await (await first).json()).toEqual({ outcome: 'imported', asset: 'example.com' });
+      for (const more of [true, true, false]) await post(more);
+      expect(asks.slice(1)).toEqual([[door, { batch, asset: null, more: true }], [door, { batch, asset: null, more: true }],
+        [door, { batch, asset: null, more: false }]]);
+      // An import ingest could not answer still ends the batch it was the last file of.
+      env.INGEST.bingAiExports = async () => { throw new Error('ingest stopped'); };
+      expect((await post(false)).status).toBe(403);
+      expect(asks).toHaveLength(5);
+      expect(await call(get(`${path}?batch=${batch}`))).toEqual({ status: 200, body: { rebuilds: [{ asset: 'example.com', state: 'running' }] } });
+      // An unreachable runner is an unknown rebuild and leaves the import as it was.
+      vi.stubGlobal('fetch', async () => { throw new TypeError('connection refused'); });
+      env.INGEST.bingAiExports = async () => Response.json({ outcome: 'imported', asset: 'example.com' }, { status: 201 });
+      expect((await post(false)).status).toBe(201);
+      expect(await call(get(`${path}?batch=${batch}`))).toEqual({ status: 200, body: { rebuilds: null } });
+    } finally {
+      vi.unstubAllGlobals();
+      stubInjected();
+    }
   });
   describe("/api/financials", () => {
     it("answers 200 with the payload for a month the ledger holds", async () => {

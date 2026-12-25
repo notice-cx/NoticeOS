@@ -36,6 +36,31 @@ esac
 const run = (bin, args) => spawnSync('sh', ['-s', '--', ...args], { input: readFileSync(SCRIPT), encoding: 'utf8',
   env: { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: path.dirname(bin) } });
 
+test('the server inventory lists a container without a health check and counts one it cannot read', () => {
+  const root = testFixtureRoot('n-inventory-');
+  try {
+    const bin = path.join(root, 'bin');
+    mkdirSync(bin);
+    // Docker answers a template that reads published ports from the raw record,
+    // where a part the container lacks is an error when named and empty through `index`.
+    writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+case "$*" in
+  'ps -a --format {{.Names}}') printf '%s\\n' example-app-1 example-redirect-1 example-gone-1;;
+  inspect*example-app-1) echo '/example-app-1, running (healthy)';;
+  inspect*.State.Health*example-redirect-1) echo 'map has no entry for key "Health"' >&2; exit 1;;
+  inspect*example-redirect-1) echo '/example-redirect-1, running';;
+  inspect*example-gone-1) echo 'no such object' >&2; exit 1;;
+esac
+`, { mode: 0o755 });
+    const result = run(bin, ['server']);
+    assert.equal(result.status, 0, result.stderr);
+    const containers = /\nContainers\n([\s\S]*?)\nPorts already in use/u.exec(result.stdout)[1];
+    assert.equal(containers, '  example-app-1, running (healthy)\n  example-redirect-1, running\n  NOT READ: container example-gone-1\n');
+    const unread = result.stdout.match(/NOT READ/gu).length;
+    assert.match(result.stdout, new RegExp(`could not be read: ${unread}\n`, 'u'));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('the move inventory only reads, keeps secrets out and judges each saved address as the app does', () => {
   const root = testFixtureRoot('n-inventory-');
   try {

@@ -331,7 +331,8 @@ export function taskWork(activeRows, closedRows) {
                     model: taskModel(row, true), at, evidence: evidence(row), ...(resolution === undefined ? {} : { resolution }) }];
         }),
         ...[...held, ...closed].flatMap((row) => {
-            const at = taskInstant(row.started_at), by = taskText(row.assignee);
+            // `started_at` is the first start, often an earlier holder's.
+            const at = taskInstant(row.claimed_at), by = taskText(row.assignee);
             return at === null || by === '' ? [] : [{ kind: 'claimed', taskId: taskText(row.id), title: taskText(row.title, taskText(row.id)), by,
                     model: taskModel(row, false), at, evidence: null }];
         }),

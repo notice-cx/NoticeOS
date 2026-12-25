@@ -36,15 +36,30 @@ export declare function describeBingAiExportFile(basename: string): BingAiExport
 /** The refusal for a file over the limit, shared by the route and the Tower
  * so a body too large to forward reads the same as one the route refused. */
 export declare function bingAiExportTooLarge(file: string, bytes: number): string;
+/**
+ * The files of one drop share a batch id and arrive one request at a time;
+ * `more` is true while another file of the batch is still to be sent. Each
+ * asset's panels are rebuilt once, after the batch's last file.
+ */
+export interface BingAiExportBatch {
+    id: string;
+    more: boolean;
+}
+export declare const isBingAiExportBatchId: (value: unknown) => value is string;
 /** A Tower request to the route, as the shared request check reads it. */
 export type BingAiExportRequest = {
     kind: 'held';
 } | {
+    kind: 'rebuilds';
+    batch: string;
+} | {
     kind: 'import';
     file: string;
     contentBase64: string;
+    batch: BingAiExportBatch | null;
 };
-/** One file's outcome from the Tower route. */
+/** One file's outcome from the Tower route. `archived` marks an asset whose
+ * panels are not rebuilt until it is restored. */
 export type BingAiExportResult = {
     file: string;
     outcome: 'imported' | 'unchanged';
@@ -52,6 +67,7 @@ export type BingAiExportResult = {
     report: BingAiReport;
     exportDate: string;
     rows: number;
+    archived?: true;
 } | {
     file: string;
     outcome: 'refused';
@@ -64,5 +80,17 @@ export interface BingAiExportsHeld {
         report: BingAiReport;
         newest: string | null;
     }[];
+}
+/** What a panel rebuild asked for by an import has come to. `skipped` is a
+ * rebuild that ended without building anything, such as while the job is paused. */
+export type PanelRebuildState = 'waiting' | 'running' | 'finished' | 'failed' | 'skipped';
+export interface PanelRebuild {
+    asset: string;
+    state: PanelRebuildState;
+}
+/** The rebuilds one batch asked for, one per asset; null when the scheduler
+ * holds no record of the batch. */
+export interface BingAiExportRebuilds {
+    rebuilds: PanelRebuild[] | null;
 }
 export { BING_AI_REPORTS };

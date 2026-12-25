@@ -39,6 +39,26 @@ function realtimeFetch(status = 200, quota: QuotaFixture = {}, _unused = {}, min
 beforeEach(reset);
 
 describe('scheduled GA4 realtime collection', () => {
+  it('removes readings older than nine days as it adds new ones, and still collects when it may not', async () => {
+    const run = (nowMs: number, over: Partial<typeof env> = {}) => runGa4Realtime({ ...env, ...over }, { nowMs, fetchImpl: realtimeFetch().fetchImpl, tokenCache: null });
+    const kept = async () => (await pgRows<{ at: string }>('SELECT DISTINCT observed_at AS at FROM noticeos.realtime_traffic_readings ORDER BY 1'))
+      .map(row => (Date.parse(javascriptInstant(row.at)) - NOW) / 86_400_000);
+    for (const day of [-10, -8]) await run(NOW + day * 86_400_000);
+    expect(await kept()).toEqual([-10, -8]);
+    // An installation whose migration has not run refuses the delete.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const refusing: typeof env.STORE = { ...env.STORE, write: work => env.STORE.write(tx => work({ ...tx,
+      execute: (sql, params) => sql.startsWith('DELETE FROM noticeos.realtime_traffic_readings') ? Promise.reject(new Error('permission denied')) : tx.execute(sql, params) })) };
+    const refused = await run(NOW - 60_000, { STORE: refusing });
+    expect(refused.assets.map(asset => asset.status)).toEqual(['success', 'success']);
+    expect(refused).toMatchObject({ unrecordedFailure: false });
+    expect(warn).toHaveBeenCalledWith('ga4_realtime_readings_unswept');
+    expect(await kept()).toHaveLength(3);
+    expect((await run(NOW)).assets.map(asset => asset.status)).toEqual(['success', 'success']);
+    expect(await kept()).toEqual([-8, -60_000 / 86_400_000, 0]);
+  });
+
   it('adds no rows from hosted collection or a manual refresh', async () => {
     await putCredential(env, { provider: 'google', fields: { GOOGLE_SIGNAL_ACCOUNTS: env.GOOGLE_SIGNAL_ACCOUNTS! } });
     const legacy = realtimeFetch();
@@ -636,9 +656,8 @@ describe('live counts on a customer server', () => {
     // A kept reading deletes the older ones as it is written.
     await runHostedLiveTraffic(hosted(), { ...(await options(fixture.fetchImpl)), nowMs: NOW + 86_400_000 + 5 * 60_000 });
     expect(await kept()).toEqual([NOW + 86_400_000 + 5 * 60_000, NOW + 86_400_000 + 5 * 60_000]);
-    expect(await home()).toEqual(before);
-    // The application may not delete from the home history at all.
-    await expect(env.STORE.write(tx => tx.execute('DELETE FROM noticeos.realtime_traffic_readings'))).rejects.toThrow(/permission denied/);
+    // The job that sweeps the home history at home does nothing here.
+    await runGa4Realtime(hosted(), { nowMs: NOW, fetchImpl: fixture.fetchImpl, tokenCache: null });
     expect(await home()).toEqual(before);
   });
 

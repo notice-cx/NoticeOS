@@ -81,7 +81,7 @@ export function switchKey(site: string, surface: ShownOnSurface): string {
  * The sites in their order, to drag into a new one, with each site's three
  * switches for where it shows. A row is dragged by its grip; a line and a
  * label ("Above Northwind") show where it lands before the drop, and only
- * where a drop moves it, as the TV editor draws them. Move up and Move down on
+ * where a drop moves it. Move up and Move down on
  * every row are the same move for a keyboard and a phone. Each move and each
  * switch saves at once, with Undo in its toast.
  */
@@ -142,7 +142,9 @@ export function SiteArrange({
           {disabledReason ?? CONFIG_READ_ONLY_FALLBACK}
         </p>
       ) : null}
-      <ol aria-label="Your order" className="m-0 flex list-none flex-col p-0">
+      {/* The rows answer to the list's own width: Settings gives it far less of
+          a tablet than the Portfolio page does. */}
+      <ol aria-label="Your order" className="@container/arrange m-0 flex list-none flex-col p-0">
         {sites.map((site, index) => (
           <SiteArrangeRow
             key={site.id}
@@ -216,7 +218,7 @@ function SiteArrangeRow({
       ref={rowRef}
       data-site-arrange-row={site.id}
       className={cn(
-        "relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-2 py-2 last:border-b-0 sm:flex-nowrap",
+        "relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-2 py-2 last:border-b-0 @xl/arrange:flex-nowrap",
         lifted && "opacity-40",
       )}
     >
@@ -246,7 +248,7 @@ function SiteArrangeRow({
         disabled={disabled}
         busy={busy}
         onSwitch={onSwitch}
-        className="max-sm:order-last max-sm:w-full"
+        className="@max-xl/arrange:order-last @max-xl/arrange:w-full"
       />
       <div className="flex shrink-0 gap-1">
         <Button

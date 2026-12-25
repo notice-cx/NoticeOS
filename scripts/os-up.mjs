@@ -27,6 +27,7 @@ import { invokedDirectly } from './invoked-directly.mjs';
 import { runtimeChildEnv, samePath } from './os-runtime.mjs';
 import { SCHEDULED_JOBS, jobRunName, manualLocalJob } from './scheduled-jobs.mjs';
 import { requestLocalJob, startLocalJobControl } from './local-job-control.mjs';
+import { createPanelRebuilds } from './panel-rebuilds.mjs';
 import { startNotificationEvents } from '../packages/postgres/src/notification-events.mjs';
 import { runtimeDoorOwnership } from './runner/door-ownership.mjs';
 // One responsibility per module under scripts/runner/; the port map and every
@@ -59,7 +60,7 @@ import { closeLog, log, openLog, ts, writeLine } from './runner/log.mjs';
 import { runLocalLaneWithDiagnostics } from './runner/diagnostics.mjs';
 import { runPanelRefresh } from './runner/panel-refresh.mjs';
 import { runPanelReviewFiler } from './runner/panel-review.mjs';
-import { scheduledUrl, startScheduler, stopScheduler, trackTimer, waitForRuntime } from './runner/scheduler.mjs';
+import { runImportedPanelRebuild, scheduledUrl, startScheduler, stopScheduler, trackTimer, waitForRuntime } from './runner/scheduler.mjs';
 import { reportConfigStore, reportLegacyEnvCredentials } from './runner/startup-report.mjs';
 import { runTaskPoll, runnerTaskService } from './runner/task-snapshot.mjs';
 import { BACKUP_TASKS_UNKNOWN, backupTaskHub, taskServiceCheck } from './runner/task-service-poll.mjs';
@@ -332,13 +333,13 @@ export async function runBackup({ service = runnerTaskService(), container = req
 // (scripts/runner/scheduler.mjs), which decides only when. `outcomeOf` turns
 // a lane's result into its job-run outcome; without one, null is a skip.
 export function hostLanes(runtime) {
-  const traced = (id, run, adapters) => ({ run: capture => runLocalLaneWithDiagnostics(capture, id, run, adapters) });
+  const traced = (id, run, adapters) => ({ run: (capture, ...input) => runLocalLaneWithDiagnostics(capture, id, observed => run(observed, ...input), adapters) });
   return {
     'beads-hub': { run: () => taskServiceCheck(runnerTaskService()), outcomeOf: (check) => check },
     'beads-snapshot': traced('beads-snapshot', observed => runTaskPoll(runtime, { taskService: runnerTaskService(), emit: observed.emit }), { resultMetadata: result => result?.response ?? result?.error ?? {} }),
     'panel-review': traced('panel-review', observed => runPanelReviewFiler(runtime, { taskService: runnerTaskService(), emit: observed.emit })),
     'watch-readbacks': traced('watch-readbacks', observed => runWatchReadbackFiler({ taskService: runnerTaskService(), emit: observed.emit })),
-    'panel-refresh': traced('panel-refresh', observed => runPanelRefresh(runtime, { run: observed.runCommand, emit: observed.emit })),
+    'panel-refresh': traced('panel-refresh', (observed, asset) => runPanelRefresh(runtime, { run: observed.runCommand, emit: observed.emit, asset })),
     backup: { run: () => runBackup(), outcomeOf: backupRunOutcome },
   };
 }
@@ -503,8 +504,9 @@ async function supervise({ exposeTowerToLan }) {
   // reach `job_runs` on the first tick that finds the door open.
   const queued = armJobRunShipping(tower, recorded);
   log('INFO', `  job-run shipping → ${jobRunsUrl(CONFIG)} (${queued} record(s) queued to catch up)`);
+  const lanes = hostLanes(tower);
   const scheduler = await startScheduler(tower, recorded, {
-    lanes: hostLanes(tower),
+    lanes,
     onPublished: (status) =>
       writeRunnerState({
         schedulerArmed: status.jobs.length > 0,
@@ -514,7 +516,10 @@ async function supervise({ exposeTowerToLan }) {
 
   try {
     jobControl = await startLocalJobControl({ root: HOME_ROOT, scheduler,
-      ready: () => tower.running && tower.ready, stopped: isShuttingDown });
+      ready: () => tower.running && tower.ready, stopped: isShuttingDown,
+      rebuilds: createPanelRebuilds({
+        rebuild: (asset, begun) => runImportedPanelRebuild(scheduler, lanes['panel-refresh'], asset, begun),
+      }) });
   } catch (error) {
     log('ERROR', `local job control unavailable: ${error.message}`);
     await shutdown('local job control startup failure', 1);

@@ -109,8 +109,7 @@ the enclosed results when reviewing a new use.
 ### Layout fits the content
 
 Use `workspace-page` for shared margins, content width and spacing between
-sections. Keep wide tables and charts directly on the page. The TV layout
-editor allows extra space for its preview.
+sections. Keep wide tables and charts directly on the page.
 
 Use `ReadingColumn` from `components/surface/SectionLayout.tsx` for short
 lists and forms. It limits the distance between a label and its action to
@@ -137,8 +136,9 @@ the fonts load. Include new screens and tabs in its route list.
   the screen's subject using the existing kit across `components/surface/`
   (`HeroChart`, `Sparkline`, `KpiStrip`, `PageAnswer`, `FinishLine`),
   `components/viz/` (`BarStrip`, `PaceBar`, `NormalBand`, `PortfolioRows`,
-  `HealthGrid`, `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
-  `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`), and
+  `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
+  `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`,
+  `SourceFreshness`), and
   `components/` (`SegmentBar`, `SessionExploration`, `JourneyMonitor`). Search
   `apps/tower/src/components/` before adding a component; replace an inferior
   component rather than keeping both.
@@ -216,7 +216,7 @@ redirect intact.
 ## The Wall
 
 `/wall` is a fixed-height, pure-black (`#000`) display with no layout-editing
-controls (arrangement lives at `/wall/edit`). `WallCanvas` renders a saved
+controls (the layout is chosen on `/settings/tv-dashboard`). `WallCanvas` renders a saved
 layout document or one of `WALL_PRESETS` in `scripts/wall-layout.mts`
 (`DEFAULT_WALL_LAYOUT` "Portfolio overview", "Health and decisions", "Revenue
 and visitors") inside `.wall-root`, scaling on landscape displays and stacking
@@ -234,8 +234,8 @@ outcome checks and verdicts. **Operational** pages such as **Alerts**,
 (`bead` → `task`, `bd` → labelled command, `spoke` → `project`, `task hub` →
 `the task database` or `Tasks`, `lane` → `data source` / `scheduled job` /
 `write path`, `pulse` → `nightly report`, `asset #0` → `the System`, `poller` →
-`the OS`, `knob` → `setting`, `register` → `the catalog`, `tile` → `widget`
-outside Wall editor tile controls, `Observe only` → `Monitor only`,
+`the OS`, `knob` → `setting`, `register` → `the catalog`, `tile` → `widget`,
+`Observe only` → `Monitor only`,
 `Automation on` → `Automation enabled`), and use **Asset** / **Portfolio**
 (*property* only for GA4/Search Console objects). Enforced by
 `scripts/ui-lexicon.test.mjs` and `scripts/ui-noun.test.mjs`.

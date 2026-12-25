@@ -7,7 +7,7 @@
 
 import type { Ga4PropertyQuota, Ga4QuotaStatus } from '@noticeos/contract';
 import { javascriptInstant } from '@noticeos/postgres';
-import { type ConditionChange, type ConditionInputs, observeCondition, priorCount } from './ongoing-condition.js';
+import { type ConditionChange, type ConditionInputs, type OngoingCondition, observeCondition, priorCount } from './ongoing-condition.js';
 import { arrayField, asRecord } from './shared.js';
 
 /**
@@ -253,8 +253,9 @@ export async function recordGa4Quota(
 
   // A run that reported no quota has observed nothing.
   if (quota === null) return { fired: 0, refreshed: 0, resolved: 0 };
+  const condition: OngoingCondition = { asset, ruleId, runInstant: 'lastObservedAt' };
   if (pressured.length === 0) {
-    return observeCondition(env, { asset, ruleId }, at, (prior) =>
+    return observeCondition(env, condition, at, (prior) =>
       ({ state: refilled(prior, quota) ? 'clear' : 'unknown' }));
   }
 
@@ -264,7 +265,7 @@ export async function recordGa4Quota(
     `GA4 ${tightest.bucket === 'tokensPerDay' ? 'daily' : 'hourly'} quota low: ` +
     `${tightest.remaining} tokens remaining for ${propertyRef}`;
 
-  return observeCondition(env, { asset, ruleId }, at, (prior) => ({
+  return observeCondition(env, condition, at, (prior) => ({
     state: 'firing',
     severity: 'warn',
     message,

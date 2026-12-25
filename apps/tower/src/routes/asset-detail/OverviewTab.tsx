@@ -21,11 +21,12 @@ import { sourceReadings } from "@shared/connection-status";
 import { revenueCalendarDate } from "@shared/daily-revenue";
 import { ageMs, formatAge, isAmber, pulseAmber } from "@shared/freshness";
 import { productReportSummary } from "@shared/product-reports";
-import { watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
+import { countOpenChecks, openCheckTiming, overdueChecksText, watchScopeText, watchSeriesForSources, watchSeriesLabel, watchVerdictFigures, type WatchSeed } from "@shared/watch-windows";
 import { WATCH_SERIES } from "@noticeos/contract/create-watch-window";
 import { WORK_POLL_CADENCE_HOURS } from "@shared/work";
 import { AgeBadge } from "@/components/AgeBadge";
-import { openCheck } from "@/routes/asset-detail/shared";
+import { OverdueMark } from "@/components/OverdueMark";
+import { CheckLabel, openCheck } from "@/routes/asset-detail/shared";
 import { ExecutiveFindingsList } from "@/components/ExecutiveFindingsList";
 import { AnalysisEvidence, RecommendationReview, useRecommendationAssessor, useRecommendationValidity } from "@/components/AnalysisEvidence";
 import { findingBasis } from "@shared/recommendation-validity";
@@ -187,11 +188,12 @@ export function OverviewTab({
         </div>
       ) : null}
 
-      {measures.length > 0 || (report.kind !== "clarity" && report.kind !== "rankings") ? (
+      {measures.length > 0 || data.revenueRates || (report.kind !== "clarity" && report.kind !== "rankings") ? (
         <OverviewNumbers
           selectable
           data={data}
           measures={measures}
+          rates={data.revenueRates}
           days={days}
           nowMs={nowMs}
         />
@@ -295,10 +297,13 @@ function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
     ...watches.open.map((watch) => ({ watch, open: true })),
     ...watches.closed.map((watch) => ({ watch, open: false })),
   ];
+  const counts = countOpenChecks(watches.open.map((watch) => openCheckTiming(watch, nowMs)));
   return (
     <ListPanel
       title="Outcome checks"
-      count={watches.open.length > 0 ? `${watches.open.length} open` : undefined}
+      count={watches.open.length > 0 ? <>
+        {watches.open.length} open{counts.overdue > 0 ? <> · <OverdueMark className="font-medium">{overdueChecksText(counts)}</OverdueMark></> : null}
+      </> : undefined}
       action={{ label: "Results", to: assetTabPath(assetId, "activity") }}
       empty="No outcome checks yet"
     >
@@ -311,12 +316,12 @@ function OutcomeChecks({ watches, handoffs, assetId, nowMs }: {
           <ListRow
             key={watch.id}
             marks={{ "data-subject": `watch:${watch.id}`, "data-bet": open ? "open" : "closed" }}
-            tone={open ? "info" : (outcome?.tone ?? "info")}
-            glyph={open ? "◦" : watch.goalComparison ? "✓" : (outcome?.glyph ?? "?")}
+            tone={check?.state === "overdue" ? "warn" : open ? "info" : (outcome?.tone ?? "info")}
+            glyph={check?.state === "overdue" ? "!" : open ? "◦" : watch.goalComparison ? "✓" : (outcome?.glyph ?? "?")}
             title={watch.note ?? `${series}${scope}`}
             caption={watch.note ? `${series}${scope}` : `registered ${formatCalendarDate(watch.registeredAt.slice(0, 10))}`}
             value={!open && watch.goalComparison ? <GoalResult comparison={watch.goalComparison} /> : check?.value ?? outcome?.label ?? "Check closed"}
-            valueLabel={check?.label ?? (watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : undefined)}
+            valueLabel={check ? <CheckLabel check={check} /> : (watch.closedAt ? formatCalendarDate(watch.closedAt.slice(0, 10)) : undefined)}
           >
             <span className="flex flex-wrap items-center gap-2" data-watch-id={watch.id}>{watchRef(watch, byId)}</span>
             {!open && watch.goalComparison && outcome && <span className="font-medium">{outcome.label}</span>}

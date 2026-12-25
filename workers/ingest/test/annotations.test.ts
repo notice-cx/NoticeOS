@@ -1,10 +1,13 @@
 import { createExecutionContext, env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { CreateAnnotationInput } from '@noticeos/contract';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import type { CreateAnnotationInput, CreateWatchWindowInput } from '@noticeos/contract';
 import IngestWorker from '../src/index.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { writeAnnotation } from '../src/annotations.js';
-import { call, pgCount, reset } from './helpers.js';
+import { recordAnnotation } from '../src/deploy-checks.js';
+import { writeWatchWindow } from '../src/routes/watch-windows.js';
+import { writeTaskSnapshot, type BeadsHandoffInput } from '../src/task-snapshots.js';
+import { asOwner, call, pgCount, pgRows, reset, storeArchiveRun } from './helpers.js';
 
 beforeEach(reset);
 
@@ -362,4 +365,234 @@ describe('createAnnotation() RPC', () => {
     expect(body.annotation.id).toBe(written.annotation.id);
     expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(1);
   });
+});
+
+// A deploy that names a task filed from a page or a query opens that task's
+// outcome check. What the task was filed about comes from the newest task
+// snapshot, which is all ingest knows of a task.
+describe('a deploy that names a task', () => {
+  const DEPLOYED_AT = '2026-07-12T18:04:00.000Z';
+  const COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334';
+  const PAGE = 'https://meadow.example/meal-plans';
+  const pageTask: BeadsHandoffInput = { kind: 'page', key: PAGE, beadId: 'md-w1n.2', status: 'open', closedAt: null };
+
+  async function snapshot(handoffs: Record<string, BeadsHandoffInput[]>): Promise<void> {
+    const result = await writeTaskSnapshot(env, {
+      projects: Object.entries(handoffs).map(([asset, tasks]) => ({
+        asset, prefix: asset.slice(0, 2), ok: true, error: null,
+        counts: { open: 1, highPriority: 0, ready: 1, inProgress: 0, blocked: 0, closedRecent: 0 },
+        priorities: [0, 1, 0, 0, 0], ready: [], inProgress: [], recentlyClosed: [], handoffs: tasks,
+      })),
+    });
+    expect(result.ok).toBe(true);
+  }
+
+  const deploy = (overrides: Record<string, unknown> = {}) => ({
+    asset: 'meadow.example', kind: 'deploy', at: DEPLOYED_AT, ref: 'md-w1n.2', note: `Meal plan titles, commit ${COMMIT}`, ...overrides,
+  });
+
+  async function record(overrides: Record<string, unknown> = {}): Promise<AnnotationBody> {
+    const res = await call(annotationRequest(deploy(overrides), { token: OPERATOR_TOKEN }));
+    expect([200, 201]).toContain(res.status);
+    return (await res.json()) as AnnotationBody;
+  }
+
+  const checks = () => pgRows<Record<string, unknown>>(
+    `SELECT asset_id, ref_kind, ref, metric_integration, metric, scope::text AS scope, baseline_start, baseline_end,
+            check_offsets, thresholds::text AS thresholds, note, readback_bead, status
+       FROM noticeos.watch_windows ORDER BY created_at, window_id`,
+  );
+
+  it("opens one check on the page's Search Console clicks, linked to the task, the event and the commit", async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const { annotation } = await record();
+    const stored = await checks();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      asset_id: 'meadow.example', ref_kind: 'annotation', ref: String(annotation.id),
+      metric_integration: 'gsc', metric: 'clicks', baseline_start: '2026-06-14', baseline_end: '2026-07-11',
+      check_offsets: [7, 14, 28], readback_bead: 'md-w1n.2', status: 'open',
+    });
+    expect(JSON.parse(String(stored[0]!.scope))).toEqual({ page: PAGE });
+    expect(JSON.parse(String(stored[0]!.thresholds))).toEqual({
+      ship: { direction: 'up', min_delta_pct: 10 }, kill: { direction: 'down', min_delta_pct: 10 },
+    });
+    expect(stored[0]!.note).toContain(COMMIT);
+  });
+
+  it('reads the task from a Refs line when the event names its commit, and keeps that commit', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const { annotation } = await record({ ref: COMMIT, note: 'Meal plan titles\nRefs: md-w1n.2' });
+    const [check] = await checks();
+    expect(check).toMatchObject({ ref: String(annotation.id), readback_bead: 'md-w1n.2' });
+    expect(check!.note).toContain(COMMIT);
+  });
+
+  it.each([
+    ['a note naming two tasks', { ref: COMMIT, note: 'Refs: md-w1n.2, md-w1n.3' }],
+    ['a change that is not a deploy', { kind: 'config' }],
+    ['a deploy that names no task', { ref: COMMIT, note: 'Meal plan titles' }],
+  ])('opens nothing for %s', async (_name, overrides) => {
+    await snapshot({ 'meadow.example': [pageTask, { ...pageTask, key: 'https://meadow.example/recipes', beadId: 'md-w1n.3' }] });
+    await record(overrides);
+    expect(await checks()).toEqual([]);
+    expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(1);
+  });
+
+  it('opens no second check for later deploys of the same task', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const first = await record();
+    await record({ at: '2026-07-15T09:00:00.000Z' });
+    await record({ at: '2026-07-20T09:00:00.000Z', ref: COMMIT, note: 'Refs: md-w1n.2' });
+    await record();
+    expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(3);
+    const stored = await checks();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ ref: String(first.annotation.id), baseline_end: '2026-07-11' });
+  });
+
+  it('keeps the page of the first deploy when the task is filed about another page later', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    await record();
+    await snapshot({ 'meadow.example': [{ ...pageTask, key: 'https://meadow.example/recipes' }] });
+    await record({ at: '2026-07-15T09:00:00.000Z' });
+    const stored = await checks();
+    expect(stored).toHaveLength(1);
+    expect(JSON.parse(String(stored[0]!.scope))).toEqual({ page: PAGE });
+  });
+
+  // Each writer's read, decision and insert hold the task, so two deploys of it
+  // recorded at once on separate connections still open one check.
+  it('opens one check when several deploys of one task are recorded at once', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const results = await Promise.all(Array.from({ length: 6 }, (_, index) =>
+      recordAnnotation(env, deploy({ at: `2026-07-1${index}T18:04:00.000Z` }) as CreateAnnotationInput)));
+    expect(results.every((result) => result.ok && result.created)).toBe(true);
+    expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(6);
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it('opens no second check once the closed result has moved to a new review task', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    await record({ ref: COMMIT, note: 'Meal plan titles\nRefs: md-w1n.2' });
+    await env.STORE.write((tx) => tx.execute(
+      `UPDATE noticeos.watch_windows SET status = 'closed', outcome = 'inconclusive', closed_at = now(), readback_bead = 'md-review'`,
+    ));
+    await record({ at: '2026-07-15T09:00:00.000Z' });
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it("leaves a check somebody already registered for the task as the task's check", async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const byHand = await writeWatchWindow(env, {
+      asset: 'meadow.example', ref_kind: 'manual', ref: 'md-w1n.2', metric_integration: 'ga4', metric: 'sessions',
+      baseline_start: '2026-06-14', baseline_end: '2026-07-11', check_offsets: [28],
+    } satisfies CreateWatchWindowInput);
+    expect(byHand.ok).toBe(true);
+    await record();
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it.each([
+    ["another asset's task", { 'northwind.example': [pageTask], 'meadow.example': [] }],
+    ['a task filed from a finding that names a rule', { 'meadow.example': [{ ...pageTask, kind: 'finding' as const, key: 'page-movers' }] }],
+    ['a task filed from an alert', { 'meadow.example': [{ ...pageTask, kind: 'alert' as const, key: '41' }] }],
+    ['a page finding whose key is no address', { 'meadow.example': [{ ...pageTask, key: 'meal plans' }] }],
+    ['a task the snapshot does not hold', { 'meadow.example': [] }],
+  ])('records the event and opens nothing for %s', async (_name, handoffs) => {
+    await snapshot(handoffs);
+    expect((await record()).created).toBe(true);
+    expect(await checks()).toEqual([]);
+  });
+
+  it('records the event and opens nothing before any task snapshot', async () => {
+    expect((await record()).created).toBe(true);
+    expect(await checks()).toEqual([]);
+  });
+
+  it('opens the check on a replay once the snapshot holds the task', async () => {
+    await record();
+    await snapshot({ 'meadow.example': [pageTask] });
+    expect((await record()).duplicate).toBe(true);
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it('keeps the event when the registration rules refuse the check', async () => {
+    // Longer than a stored scope may be; written straight to the store,
+    // because the snapshot writer bounds a key more tightly than that.
+    await env.STORE.write((tx) => tx.execute(
+      `INSERT INTO noticeos.task_snapshots (workspace_id, captured_at, payload) VALUES ($1::uuid, now(), $2::jsonb)`,
+      [tx.workspaceId, JSON.stringify({ projects: [{ asset: 'meadow.example', ok: true,
+        handoffs: [{ ...pageTask, key: `/${'x'.repeat(2_000)}` }] }] })],
+    ));
+    expect((await record()).created).toBe(true);
+    expect(await checks()).toEqual([]);
+  });
+
+  it('keeps the event when the check cannot be stored, and opens it on a replay', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    await asOwner('REVOKE INSERT ON noticeos.watch_windows FROM noticeos_app;');
+    const restore = () => asOwner('GRANT INSERT ON noticeos.watch_windows TO noticeos_app;');
+    onTestFinished(restore);
+    expect((await record()).created).toBe(true);
+    expect(await pgCount(`SELECT COUNT(*) AS n FROM noticeos.annotations`)).toBe(1);
+    expect(await checks()).toEqual([]);
+    await restore();
+    expect((await record()).duplicate).toBe(true);
+    expect(await checks()).toHaveLength(1);
+  });
+
+  it('opens nothing for a caller that may not register measurements', async () => {
+    await snapshot({ 'meadow.example': [pageTask] });
+    const result = await recordAnnotation(env, deploy() as CreateAnnotationInput, Date.now(), null, { mayRegister: false });
+    expect(result).toMatchObject({ ok: true, created: true });
+    expect(await checks()).toEqual([]);
+  });
+
+  it("opens a query's check at the smallest move its own history supports", async () => {
+    await snapshot({ 'meadow.example': [{ ...pageTask, kind: 'query', key: 'high protein meal plan' }] });
+    // The same clicks every day: no pair of months differed, so the smallest
+    // whole percent above that history is 1.
+    const today = Date.now();
+    for (let back = 70; back >= 1; back -= 1) {
+      await archiveQueryDay(new Date(today - back * 86_400_000).toISOString().slice(0, 10), 'high protein meal plan', 12);
+    }
+    await record({ at: new Date(today).toISOString() });
+    const [check] = await checks();
+    expect(JSON.parse(String(check!.scope))).toEqual({ query: 'high protein meal plan' });
+    expect(check).toMatchObject({ metric_integration: 'gsc', metric: 'clicks' });
+    expect(JSON.parse(String(check!.thresholds))).toEqual({
+      ship: { direction: 'up', min_delta_pct: 1 }, kill: { direction: 'down', min_delta_pct: 1 },
+    });
+  });
+
+  it("opens a query's check at the form's starting point without a usable history", async () => {
+    await snapshot({ 'meadow.example': [{ ...pageTask, kind: 'query', key: 'high protein meal plan' }] });
+    await record();
+    const [check] = await checks();
+    expect(JSON.parse(String(check!.thresholds))).toMatchObject({ ship: { min_delta_pct: 10 }, kill: { min_delta_pct: 10 } });
+  });
+
+  async function archiveQueryDay(date: string, query: string, clicks: number): Promise<void> {
+    const envelope = {
+      schemaVersion: 1, provider: 'google', integration: 'gsc', report: 'query', asset: 'meadow.example',
+      credentialRef: 'test-account', propertyRef: 'sc-domain:meadow.example', reportDate: date,
+      collectedAt: `${date}T12:15:00.000Z`, dataState: 'provider-final', providerRows: 1, providerTruncated: false,
+      pages: [{
+        request: { startDate: date, endDate: date, dimensions: ['query'], dataState: 'final' },
+        response: { rows: [{ keys: [query], clicks, impressions: clicks * 10, ctr: 0.1, position: 8 }] },
+      }],
+    };
+    const compressed = await new Response(
+      new Blob([JSON.stringify(envelope)]).stream().pipeThrough(new CompressionStream('gzip')),
+    ).arrayBuffer();
+    const objectKey = `raw/google/gsc/meadow.example/query/${date}/test.json.gz`;
+    await env.RAW_SIGNALS.put(objectKey, compressed);
+    await storeArchiveRun({
+      id: crypto.randomUUID(), asset: 'meadow.example', integration: 'gsc', report: 'query', credential_ref: 'test-account',
+      property_ref: 'sc-domain:meadow.example', report_date: date, finished_at: `${date}T12:15:00.000Z`,
+      data_state: 'provider-final', provider_rows: 1, request_count: 1, object_key: objectKey,
+      content_sha256: 'b'.repeat(64), object_bytes: compressed.byteLength,
+    });
+  }
 });

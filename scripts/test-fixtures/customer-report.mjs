@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { openWorkspaceStore } from '../../packages/postgres/src/store.mjs';
 import { readCustomerCollectionHealth } from '../customer-schedule-tick.mjs';
+import { agentToken } from './customer-analysis-assignment.mjs';
 
 const asset = 'fixture-app';
 const reportMs = 60_000 * Math.floor(Date.now() / 60_000);
@@ -106,4 +107,64 @@ export async function verifyCustomerReports({ db, app, resources, cold, t }) {
     const costs = ({ elapsedMs, objectReads, objectBytes, cost }) => ({ elapsedMs, objectReads, objectBytes, ...cost });
     t.diagnostic(`Report cold ${JSON.stringify(costs(cold))}. Warm ${JSON.stringify(costs(warm))}.`);
   } finally { await Promise.all([eastStore.close(), westStore.close()]); }
+}
+
+/** One drop of Bing AI exports on the running server, read back through the
+ * agent panel tools. `eastOwner` may also read `west` as a viewer. */
+export async function verifyImportRebuild({ origin, db, app, eastOwner, eastInWest, westOwner, westInEast }) {
+  const [east] = app.workspaces, route = '/api/integrations/bing-webmaster/ai-exports';
+  const day = offset => new Date(reportMs - offset * 86400_000).toISOString().slice(0, 10);
+  const call = (headers, target, body) => fetch(origin + target, { signal: AbortSignal.timeout(60_000),
+    ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), headers: { origin, 'content-type': 'application/json', ...headers } });
+  const drop = async (exported, date, batch, more) => {
+    const [year, month, number] = date.split('-').map(Number);
+    const csv = exported === 'AIPageStatsReport' ? '"Page","Citations"\r\n"https://fixture.example/a","12"\r\n'
+      : '"Grounding Query","Intent","Topic","Citations","Citation Share"\r\n"vegetable soup","Learn and Solve","Cooking","3","0.10%"\r\n';
+    const response = await call(eastOwner, route, { file: `${asset}_${exported}_${month}_${number}_${year}.csv`,
+      contentBase64: Buffer.from('\ufeff' + csv).toString('base64'), batch, more });
+    return (await response.json()).outcome;
+  };
+  const read = async (headers, batch) => (await (await call(headers, `${route}?batch=${batch}`)).json()).rebuilds;
+  const ended = async batch => {
+    for (const deadline = Date.now() + 90_000; ;) {
+      const rows = await read(eastOwner, batch);
+      if (rows.every(row => !['waiting', 'running'].includes(row.state))) return rows;
+      assert.ok(Date.now() < deadline, JSON.stringify(rows));
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  };
+  const requested = () => db.cluster.sql(`SELECT workspace_id FROM noticeos.hosted_job_occurrences
+    WHERE lane='panel-refresh' AND occurrence LIKE 'manual/%'`);
+  const token = await agentToken(origin, eastOwner, 'evidence:read');
+  const newest = async table => {
+    const { result } = await (await call({ authorization: `Bearer ${token}` }, '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'query_panel', arguments: { workspace: east.workspaceId, asset, sql: `SELECT max(report_date)::text AS newest FROM ${table}` } } })).json();
+    return result.isError ? null : result.structuredContent.rows[0][0];
+  };
+
+  assert.equal(await newest('bing_webmaster_ai_pages'), null);
+  const batch = randomUUID();
+  assert.equal(await drop('AIPageStatsReport', day(2), batch, true), 'imported');
+  assert.equal(await drop('AISearchQueriesReport', day(2), batch, false), 'imported');
+  assert.deepEqual(await ended(batch), [{ asset, state: 'finished' }]);
+  assert.deepEqual([await newest('bing_webmaster_ai_pages'), await newest('bing_webmaster_ai_queries')], [day(2), day(2)]);
+  assert.deepEqual(requested(), [{ workspace_id: east.workspaceId }], 'one rebuild for both files');
+  // The batch belongs to its workspace, whoever asks from another one.
+  assert.deepEqual([await read(eastInWest, batch), await read(westOwner, batch)], [null, null]);
+  assert.equal((await call(westInEast, `${route}?batch=${batch}`)).status, 403);
+
+  const again = randomUUID();
+  assert.equal(await drop('AIPageStatsReport', day(2), again, true), 'unchanged');
+  assert.equal(await drop('AISearchQueriesReport', day(2), again, false), 'unchanged');
+  assert.equal(await read(eastOwner, again), null);
+  assert.equal(requested().length, 1, 'files already imported rebuild nothing');
+
+  // An archived report whose object is missing makes the rebuild fail.
+  storeArchiveManifest(db, east.workspaceId, archives(east.workspaceId, 2, true).slice(1));
+  const failing = randomUUID();
+  assert.equal(await drop('AIPageStatsReport', day(1), failing, false), 'imported');
+  assert.deepEqual(await ended(failing), [{ asset, state: 'failed' }]);
+  assert.equal(await newest('bing_webmaster_ai_pages'), day(2), 'the last complete panel stays');
+  const held = await (await call(eastOwner, route)).json();
+  assert.equal(held.reports.find(row => row.report === 'ai-pages').newest, day(1), 'the imported file stays archived');
 }

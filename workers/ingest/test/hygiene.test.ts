@@ -8,7 +8,7 @@ import {
   blockingDirectives,
   BUSY_PAGE_VISITS,
   countVisibleWords,
-  hasAdScript,
+  hasAdScript as pageHasAdScript,
   HOME_CONFIRM_WAIT_MS,
   HOME_UNREACHABLE_RULE_ID,
   HYGIENE_CHECKS,
@@ -336,6 +336,7 @@ describe('countVisibleWords', () => {
 });
 
 describe('hasAdScript', () => {
+  const hasAdScript = (markup: string) => pageHasAdScript(markup, HOME);
   const src = '//scripts.scriptwrapper.com/tags/test.js';
   const tag = `<script src="${src}"></script>`;
 
@@ -446,6 +447,30 @@ describe('hasAdScript', () => {
       expect(inline(`${loader(src)}var broken="`)).toBe(false);
     });
 
+    it('does not count a loader in a block that never runs', () => {
+      for (const test of ['false', '0', '!1', ' false ']) {
+        expect(inline(`if(${test}){${loader(src)}var t=\`${'$'}{{a:1}.a}\`}${loader(grow)}`), test).toBe(false);
+        expect(inline(`if(${test}){${loader(grow)}}else{${loader(src)}}`), test).toBe(true);
+      }
+      expect(inline(`if(window.ads!==false){${loader(src)}}`)).toBe(true);
+    });
+
+    it('does not count an ad address the script keeps and never uses', () => {
+      for (const name of ['u', 'mediavineUrl']) {
+        expect(inline(`var ${name}="${mediavine}";${loader(grow)}`), name).toBe(false);
+        expect(inline(`var ${name}="${mediavine}";${loader(grow).replace(`"${grow}"`, name)}`), name).toBe(true);
+      }
+    });
+
+    it('counts AdSense written into the page while it loads', () => {
+      const written = `<script async src="${adsense}"><\\/script>`;
+      expect(inline(`document.write('${written}')`)).toBe(true);
+      expect(inline(`document.write('<scr'+'ipt src="${adsense}"></scr'+'ipt>')`)).toBe(true);
+      expect(inline(`var u="${adsense}";document.writeln('<script src="'+u+'"><\\/script>')`)).toBe(true);
+      expect(inline(`document.write('<p>Ads come from ${adsense}</p>')`)).toBe(false);
+      expect(inline(`log.write('${written}')`)).toBe(false);
+    });
+
     it('does not count Grow alone or an address on a lookalike host', () => {
       const lookalikes = [
         'https://scripts.scriptwrapper.com.example.com/tags/test.js',
@@ -464,6 +489,17 @@ describe('hasAdScript', () => {
       expect(hasAdScript(long)).toBeNull();
       expect(hasAdScript(long + tag)).toBe(true);
     });
+  });
+
+  it('counts an AdSense loader the site serves itself, and not one on another host', () => {
+    const own = ['/js/adsbygoogle-loader.js', 'adsbygoogle-loader.js?v=2', `https://www.${DOMAIN}/adsbygoogle-loader.js`];
+    for (const address of own) {
+      expect(hasAdScript(`<script src="${address}"></script>`), address).toBe(true);
+      expect(hasAdScript(`<script>var s=document.createElement("script");s.src="${address}"</script>`), address).toBe(true);
+    }
+    for (const address of ['https://cdn.example.com/adsbygoogle-loader.js', '/js/adsbygoogle/readme.js', '/js/ads.js']) {
+      expect(hasAdScript(`<script src="${address}"></script>`), address).toBe(false);
+    }
   });
 
   it('uses the legacy language only when no explicit script type is present', () => {
@@ -2637,6 +2673,111 @@ describe('hygiene: page-structure', () => {
       await night(1, { ...gone, ...routes }, { sitemap });
       expect(detailOf(await readingFor('sitemap', day(1)))).toMatchObject({ children_capped: true });
       expect(await openPaths()).toEqual(['/p/0']);
+    });
+
+    it('alerts on a missing page that only a later sitemap file lists, and keeps an older alert while a file fails', async () => {
+      const gone = { [P(0)]: () => status(404) };
+      const { sitemap, routes } = files(...Array.from({ length: 12 }, (_, i) => [i === 10 ? P(0) : P(200 + i)]));
+      const first = await night(0, { ...gone, ...routes }, { sitemap });
+      expect(await openInputs('/p/0')).toMatchObject({ failures: ['http-404'], expected_by: 'sitemap' });
+      // It stops at the file that lists the page.
+      expect(first.read).toContain(`https://${DOMAIN}/map-10.xml`);
+      expect(first.read).not.toContain(`https://${DOMAIN}/map-11.xml`);
+      // The count stays the one the first files gave.
+      expect(detailOf(await readingFor('sitemap'))).toMatchObject({ urls: 10, children_capped: true });
+
+      await night(1, { ...gone, ...routes, [`https://${DOMAIN}/map-10.xml`]: () => status(503) }, { sitemap });
+      expect(await openPaths()).toEqual(['/p/0']);
+      const without = files(...Array.from({ length: 12 }, (_, i) => [P(200 + i)]));
+      await night(2, { ...gone, ...without.routes }, { sitemap: without.sitemap });
+      expect(await openPaths()).toEqual([]);
+    });
+
+    it('ends the sitemap search of a slow site in time to save the page result, and counts the files left as unread', async () => {
+      const gone = { [P(0)]: () => status(404), [P(1)]: () => status(404) };
+      const { sitemap, routes } = files(...Array.from({ length: 40 }, (_, i) => [i === 12 ? P(0) : i === 39 ? P(1) : P(200 + i)]));
+      await night(0, { ...gone, ...routes }, { sitemap });
+      expect(await openPaths()).toEqual(['/p/0', '/p/1']);
+
+      // Four seconds a file: the first ten take 40 of the site's 90 seconds.
+      const now = Date.now;
+      let waited = 0;
+      vi.spyOn(Date, 'now').mockImplementation(() => now() + waited);
+      const limits = vi.spyOn(AbortSignal, 'timeout');
+      const slow = Object.fromEntries(Object.entries(routes).map(([url, answer]) => [url, () => {
+        waited += 4_000;
+        return answer();
+      }]));
+      const { read, result } = await night(1, { ...gone, ...slow }, { sitemap });
+      const shortest = Math.min(...limits.mock.calls.map(([ms]) => ms));
+      vi.restoreAllMocks();
+
+      expect(read).toContain(`https://${DOMAIN}/map-11.xml`);
+      expect(read).not.toContain(`https://${DOMAIN}/map-12.xml`);
+      // The last file is waited for no longer than the search has left.
+      expect(shortest).toBeLessThanOrEqual(1_000);
+      expect(result.failed).toEqual([]);
+      expect(detailOf(await readingFor('page-structure', day(1))).pages).toHaveLength(2);
+      expect(await openPaths()).toEqual(['/p/0', '/p/1']);
+    });
+
+    it('reads no further sitemap file on a night when every page works', async () => {
+      const { sitemap, routes } = files(...Array.from({ length: 11 }, (_, i) => [P(200 + i)]));
+      const { read } = await night(0, { [P(0)]: working(P(0)), ...routes }, { sitemap });
+      expect(read).not.toContain(`https://${DOMAIN}/map-10.xml`);
+    });
+
+    it('keeps an alert that names no evidence while a sitemap file cannot be read', async () => {
+      const older = async (path: string, failure: string) => insertFlag({
+        asset: DOMAIN, kind: 'anomaly', severity: 'error', metric: path, message: 'page check failed',
+        firedAt: `${day(-7)}T04:00:00.000Z`, ruleId: PAGE_STRUCTURE_RULE_ID, ruleInputs: JSON.stringify({ failures: [failure] }),
+      });
+      await older('/p/0', 'http-404');
+      await older('/p/1', 'no-title');
+      const gone = { [P(0)]: () => status(404), [P(1)]: () => status(404) };
+      const { sitemap, routes } = files([LISTED], [P(0)]);
+      await night(0, { ...gone, ...routes, [`https://${DOMAIN}/map-1.xml`]: () => status(503) }, { sitemap });
+      expect(await openPaths()).toEqual(['/p/0']);
+      const [flag] = await flagRows('asset_id = $1 AND metric = $2', [DOMAIN, '/p/0']);
+      expect(flag).toMatchObject({ fired_at: `${day(-7)}T04:00:00.000Z`, resolved_at: null });
+    });
+
+    it('counts the visits a page has under the same address with a final slash', async () => {
+      const guide = `https://${DOMAIN}/guide`;
+      const searched = { [`${guide}/`]: 3000 };
+      await night(0, { [guide]: hidden(guide), [`${guide}/`]: hidden(guide) }, { busiest: [guide], searched });
+      expect(await openInputs('/guide')).toMatchObject({
+        failures: ['noindex'], expected_by: 'search-visits', expected_visits_28d: 3000,
+      });
+    });
+
+    it('does not count the visits of the address with a final slash when that page works', async () => {
+      const guide = `https://${DOMAIN}/guide`;
+      const working404 = { [guide]: () => status(404), [`${guide}/`]: working(`${guide}/`) };
+      await night(0, working404, { busiest: [guide], searched: { [`${guide}/`]: 3000 } });
+      await night(1, { ...working404, [guide]: hidden(guide) }, { busiest: [guide], searched: { [`${guide}/`]: 3000 } });
+      expect(await openPaths()).toEqual([]);
+    });
+
+    it.each(['gsc/meadow.example/page', 'ga4/meadow.example/landing-pages'])('checks the pages when a stored %s file is damaged', async (report) => {
+      const get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+      const damaged = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation((async (key: string) => {
+        const object = await get(key);
+        return key.startsWith(`raw/google/${report}/`) && object
+          ? { ...object, body: new Response('not a gzip file').body }
+          : object;
+      }) as never);
+      try {
+        const { result } = await night(0, { [P(0)]: () => status(404), [LISTED]: () => status(500) }, {
+          busiest: [P(0), LISTED], searched: { [P(0)]: 3000 },
+        });
+        expect(damaged).toHaveBeenCalledWith(expect.stringContaining(`raw/google/${report}/`));
+        expect(result.failed).toEqual([]);
+        expect(result.outcomes.map((outcome) => outcome.check)).toContain('page-structure');
+        expect(await openPaths()).toContain(report.startsWith('gsc') ? '/p/50' : '/p/0');
+      } finally {
+        damaged.mockRestore();
+      }
     });
 
     it('closes alerts raised before the check asked for evidence, whether or not the page is still busy', async () => {

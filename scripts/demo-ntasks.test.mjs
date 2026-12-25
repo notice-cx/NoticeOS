@@ -175,6 +175,11 @@ describe('the demo\'s own Ntasks', { skip }, () => {
       const kept = last.projects.find(project => project.asset === entry.asset);
       assert.deepEqual({ counts: kept.counts, epics: kept.epics }, { counts: entry.counts, epics: entry.epics }, entry.asset);
     }
+    const claims = projects => projects.flatMap(project => project.recentWork.filter(event => event.kind === 'claimed'))
+      .map(event => [event.taskId, event.by, event.at]);
+    const liveClaims = claims(snapshot.projects);
+    assert.ok(liveClaims.length > 0);
+    assert.deepEqual(claims(snapshot.projects.map(entry => last.projects.find(project => project.asset === entry.asset))), liveClaims);
   });
 
   test('a seeded checklist stays open until its last owner tick and then unblocks the linked task', async () => {

@@ -241,7 +241,10 @@ was built:
   family's collection health when the version was built (state, reason code,
   last success and failing days). `collection` (top level) records when health
   was read and whether the read succeeded. `get_panel` derives each family's
-  `status` from these.
+  `status` from these. `ga4-journeys` is one row for all of the asset's active
+  journeys: it is failing while any of them is, each failing day names its
+  journey, and `withoutCounts` is how many of the newest reports Google answered
+  without usable counts.
 - **`freshness.json` missing means the refresh has never run for this asset.**
   Check the asset's row in the stored `signal-panels` roster: the asset
   may be deliberately off the roster, and the entry records why. The operator can
@@ -278,12 +281,12 @@ three files that are not raw families:
 | `index-coverage.csv` | **How many of our pages are indexed, and is that number moving?** Bing's own count, one row per measured day, plus the sitemap URL counts we submitted. **Derived** from families already archived — no collector, no quota. See the contract below: it is Bing's index, it is asset-level, and it has no data about any single URL. |
 | `clarity-url-3d.csv` | Behavior rankings from Microsoft Clarity. Configured projects only; an asset that moved to PostHog keeps it as history. |
 | `posthog-web-daily.csv` | **How many people used the asset each day?** One row per `date`: `pageviews`, `people` (unique within that day), `sessions`. Trailing 28 days per read; a repeated day resolves to the newest read. PostHog projects only — see [the PostHog families](#the-posthog-families-product-data) below. |
-| `posthog-events.csv` | **Which actions happen, and by how many people?** One row per `event` over the read's window: `count`, `people`, `first_seen`, `last_seen`. Top 500 by count, trailing 14 days. |
+| `posthog-events.csv` | **Which actions happen, and by how many people?** One row per `event` over the read's window: `count`, `people`, `first_seen`, `last_seen`. Top 500 by count, trailing 14 days; the rarest names of a product with more are left out. |
 | `posthog-exceptions.csv` | **What breaks in the browser, and for how many people?** One row per exception `message` (200 characters at most): `count`, `people`, `sessions`, `max_per_session`, `has_source_file`, `top_path`, `top_browser`. Top 100 by count, trailing 14 days. |
 | `posthog-rageclicks.csv` | **Which controls frustrate people?** One row per page + element (`path`, `tag`, `text`, `attr`): `clicks`, `people`, clicks by device, and `page_people` — the people who viewed that page in the window, the denominator. Top 100 by people, trailing 14 days. |
 | `posthog-web-vitals.csv` | **How fast is the asset for real visitors?** One row per page + `device` + `os`: 75th-percentile `lcp_p75`, `inp_p75`, `fcp_p75` (ms) and `cls_p75`, plus `measurements`. The 20 most-measured pages, trailing 14 days. |
 | `posthog-inp-targets.csv` | **Which control makes a tap slow, and where does the time go?** One row per page + `device` + `os` + `target` (the CSS selector of the element behind each page view's slowest interaction) + `interaction_type` (`pointer` or `keyboard`): `measurements` (page views), `inp_p75` and its parts `input_delay_p75`, `processing_p75`, `presentation_delay_p75` (ms). The same 20 pages as `posthog-web-vitals.csv`, trailing 14 days. An empty `target` means the event carried no element: unknown. |
-| `posthog-funnels.csv` | **Where do people drop out of a journey?** One row per configured funnel step: `funnel_id`, `name`, `step`, `event`, `path`, `people`, ordered-step conversion inside a trailing 7-day window. Each read is kept beside the one before it for the week-over-week comparison. |
+| `posthog-funnels.csv` | **Where do people drop out of a journey?** One row per configured funnel step: `funnel_id`, `name`, `step`, `event`, `path`, `people`, ordered-step conversion inside a trailing 7-day window. `definition_id` is what the row measured, as JSON: the counting rule, the window's length in days and the ordered steps. It is empty in archives written before it was kept. Each read is kept beside the one before it for the week-over-week comparison. |
 | `executive.json` | A **deterministic** reading of the above by fixed rules — findings with source, evidence window, exact facts, confidence, and limitation. Not an LLM summary. |
 | `summary.json` | Row counts per family, the archive manifest behind them, and the collection caveats. |
 
@@ -379,11 +382,11 @@ connected on the Tower's Integrations page) and is written here as seven
 | **Grain** | Every family except `web-daily` is a **window aggregate**: one row per event, message, page element, page segment or funnel step, over the read's own window. `web-daily` is one row per day. `row_grain` records which. |
 | **Its dates** | `window_start`–`window_end` (inclusive, in the PostHog project's timezone, `project_time_zone`) is what a row measures. `report_date` is the window's end. **Read the window from the row**, never from `report_date`: a manual collection can end on the same day as the daily read over a different window. |
 | **Windows on the daily read** | `web-daily` 28 days; `events`, `exceptions`, `rageclicks`, `web-vitals`, `inp-targets` 14 days; `funnels` 7 days. |
-| **Repeat reads** | Consecutive daily reads overlap almost completely. **Read one `report_date` at a time** and never add rows across report dates. `web-daily` is resolved for you: a day re-sent by a later read keeps only the newest read's row. `funnels` keeps every read, so a funnel can be compared with the read that ended seven days earlier. |
+| **Repeat reads** | Consecutive daily reads overlap almost completely. **Read one `report_date` at a time** and never add rows across report dates. `web-daily` is resolved for you: a day re-sent by a later read keeps only the newest read's row. `funnels` keeps every read, so a funnel can be compared with the read that ended seven days earlier. **Compare two reads only when their `definition_id` is the same**: a funnel's steps can be edited under the same `funnel_id`. For a row without one, compare the steps and the window. `executive.json` sets `changedSincePrior` and gives no earlier figures when they differ. |
 | **People counts do not add** | `people` is PostHog's unique-person count over that row's window. It does not add across rows (one person can hit three errors), across days, or across report dates. |
 | **Row limits** | Each family is cut at a row limit (above). `provider_truncated=true` means the limit was reached, so the file is a top-N read and any total built from it is a floor. `row_limit` records the limit. |
 | **What absence means** | An **empty** file (header only) means PostHog returned no rows for that window — for example, no rage clicks captured. A **missing** file is a family nobody collected for this asset. Neither is a measured zero for the asset: see the honesty rules below. |
-| **Rules applied to it** | `executive.json` contains five deterministic PostHog rules — rage-click clusters, error concentration with noise set aside, once-only events that repeat, real-visitor speed against Google's thresholds, and each funnel's largest drop — plus a `product` block the Tower's Growth tab reads. Each rule reports *fired*, *clear*, *not enough data* (naming the floor it missed) or *not collected*. |
+| **Rules applied to it** | `executive.json` contains five deterministic PostHog rules — rage-click clusters, error concentration with noise set aside, once-only events that repeat, real-visitor speed against Google's thresholds, and each funnel's largest drop (the step where the most people stop) — plus a `product` block the Tower's Growth tab reads. Each rule reports *fired*, *clear*, *not enough data* (naming the floor it missed) or *not collected*. |
 
 ## The GA4 visitor reports: telling bots from people
 
@@ -397,7 +400,7 @@ A combination found here can become a rule in the asset's own filter.
 |---|---|
 | **Collected** | Daily with the other GA4 reports: the newest completed day, and once more on day four. In customer mode, where `customer-runtime.json` has `googleDaily` and `extendedArchives` set to `true`. |
 | **Size** | At most 151 and 251 rows a day per asset. `row_grain=detail` rows are the day's rows with the most sessions. One `row_grain=remainder` row sums all the others: every dimension reads `(remaining rows)`, and `combinations` is how many rows it stands for. It is absent on a day with nothing left out. A day is read up to 250,000 rows; past that, `provider_truncated=true` and the `remainder` row leaves out the rows that were not read. |
-| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. A total that includes a `provider_truncated=true` day is a floor. The two files count the same sessions, so never add one to the other. |
+| **Adding up** | Each `report_date` holds that one day, and all four metrics add up across rows and days. Keep the `remainder` row in a total. A total that includes a `provider_truncated=true` day is a floor. The two files count the same sessions, so never add one to the other. The `sessions` total is the sum of GA4's own rows, which can differ from the total GA4 shows for the property: a session recorded with two values, such as two screen sizes, can be in two rows. |
 | **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. Leave `provider_truncated=true` days out of a share: their total is too low, so the share is not a minimum. |
 | **Average engagement** | `sum(userEngagementDuration) / sum(sessions)` is seconds per session. Never average the rows. |
 | **Direct visits** | Both files have the channel: filter to `sessionDefaultChannelGroup = 'Direct'`. A remainder row has no channel, so this filter leaves it out. |
@@ -428,6 +431,26 @@ report, for one asset and at most 31 days at a time:
 ```bash
 pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
+
+### Direct visits beside other channels
+
+`executive.json` holds `directTraffic`, one comparison of direct sessions with
+every other attributed channel's sessions on the same landing pages, over up to
+28 settled days. Each landing page counts by the smaller of its two session
+counts. Read `state` first:
+
+| `state` | Meaning |
+|---|---|
+| `fired` | Direct sessions were engaged at least 30 percentage points less often. The `direct-engagement-gap` finding carries the figures. |
+| `clear` | The two were compared and the difference is smaller. |
+| `not-enough-data` | Fewer than 100 matched sessions, or no settled day yet. `detail` says which. |
+| `not-collected` | No landing pages by channel, or none that state engaged sessions. |
+
+`detail` states both rates, the matched sessions and the window. `missing` lists
+what the comparison leaves out, such as direct sessions on pages no other channel
+reached. The finding measures a difference in behavior. It does not establish
+its cause, so confirm one, for example with the two visitor reports above,
+before you act on it.
 
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
@@ -701,15 +724,19 @@ add a collector here.
 - **A file the operator imports goes through the same path.** `pnpm bing-ai:import <path>`
   reads Bing's own filename for the asset and the export date, POSTs the file
   through the ingest's operator-authed `POST /api/bing-ai-export`, and refreshes
-  that asset's panel dir in the same run. The archive is content-addressed
+  that asset's panel dir in the same run. Files dropped on the Tower's
+  **Integrations** page rebuild each imported asset's panel dir once, after the
+  last file ([doc 11](11-integrations.md#bing-ai-performance-boundary)). The archive is content-addressed
   over the file, so re-running it returns `unchanged` instead of double-counting;
   to check whether an import succeeded, run it again. A file with an
   unrecognized header is rejected with an error that lists the three supported
   exports. The parser accepts only the exact header rows of real exports,
   because guessing which column is which could corrupt data without any error.
 - **The refresh** — the part this doc is about — runs at 13:10 UTC daily
-  (`scripts/os-up.mjs` `CONFIG.panelRefreshCron`), after both archive collections
-  have finished. It goes through each asset in the stored `signal-panels`
+  (`scripts/os-up.mjs` `CONFIG.panelRefreshCron`), after the daily archive
+  collections have started. The weekly search collection can end hours later. When
+  it ends, the refresh runs once more, unless the next one is due within the
+  hour. It goes through each asset in the stored `signal-panels`
   roster, fetches only
   archives this machine does not already hold, publishes Parquet history and
   analyzes that exact generation in a bounded DuckDB child. Reports,

@@ -23,6 +23,7 @@ import {
 import {
   POSTHOG_FAMILIES,
   POSTHOG_FAMILY_ROWS,
+  posthogFunnelDefinitionId,
   type PosthogFamily,
   type PosthogFamilyField,
 } from './posthog-families.mjs';
@@ -33,6 +34,7 @@ export {
   POSTHOG_FUNNEL_LIMITS,
   POSTHOG_HOSTS,
   POSTHOG_PROJECT_ID_SOURCE,
+  posthogFunnelDefinitionId,
   posthogFunnelsRefusal,
   type PosthogFamily,
   type PosthogFamilyField,
@@ -67,12 +69,12 @@ export const POSTHOG_ROW_LIMITS: Readonly<Record<PosthogFamily, number>> = {
   funnels: POSTHOG_FUNNEL_LIMITS.maxFunnels * POSTHOG_FUNNEL_LIMITS.maxSteps,
 };
 
-/** Reports that are a ranked top list by design: exceptions by count, rage
- * clicks by people, slow-tap elements by measurement count. Reaching the row
- * limit is their intended depth, not an incomplete report; the archive is still
- * marked truncated. `web-vitals` is absent: it is every segment of its top
+/** Reports that are a ranked top list by design: events and exceptions by
+ * count, rage clicks by people, slow-tap elements by measurement count.
+ * Reaching the row limit is their intended depth, not an incomplete report; the
+ * archive is still marked truncated. `web-vitals` is absent: it is every segment of its top
  * paths, so reaching its limit drops segments that belong in the report. */
-export const POSTHOG_DEPTH_BOUNDED_REPORTS: readonly PosthogFamily[] = ['exceptions', 'rageclicks', 'inp-targets'];
+export const POSTHOG_DEPTH_BOUNDED_REPORTS: readonly PosthogFamily[] = ['events', 'exceptions', 'rageclicks', 'inp-targets'];
 
 /** Web vitals keep the top paths by measurement count, then every device and
  * OS segment of those paths. */
@@ -209,6 +211,9 @@ export const posthogFunnelsRowSchema = z.strictObject({
   /** Unique people who reached this step in order within the window. */
   people: count,
   sampledEvents: count.optional(),
+  /** What the funnel measured (`posthogFunnelDefinitionId`), the same on each
+   * of its steps. Absent from archives written before it was kept. */
+  definitionId: z.string().min(1).optional(),
 } satisfies PosthogRowShape<'funnels'>);
 
 export type PosthogWebDailyRow = z.infer<typeof posthogWebDailyRowSchema>;

@@ -39,6 +39,17 @@ describe('reporting days on the selected display calendar', () => {
     expect(adjusted.series.some(point => point.t === '2026-09-06')).toBe(false);
   });
 
+  it('names the days that average in an unreported day, through a second conversion too', () => {
+    const reported = Array.from({ length: 21 }, (_, index) => ({ t: `2026-09-${String(index + 1).padStart(2, '0')}`, v: 240 }));
+    const inside = (dates: string[] | undefined) => dates?.filter(date => date > '2026-09-03' && date < '2026-09-18');
+    const whole = reportingCalendarTrend(trend(reported), 'UTC');
+    expect(inside(whole.gapDates)).toEqual([]);
+    const adjusted = reportingCalendarTrend(trend(reported.filter(point => point.t !== '2026-09-10')), 'UTC');
+    expect(inside(adjusted.gapDates)).toEqual(['2026-09-10', '2026-09-11']);
+    expect(adjusted.series.find(point => point.t === '2026-09-10')!.v).toBe(240);
+    expect(inside(reportingCalendarTrend(adjusted, 'America/New_York').gapDates)).toEqual(['2026-09-09', '2026-09-10', '2026-09-11']);
+  });
+
   it('uses the actual 23- and 25-hour calendar day lengths', () => {
     const zone = 'America/Los_Angeles';
     expect((calendarDayStart('2026-03-09', zone) - calendarDayStart('2026-03-08', zone)) / 3_600_000).toBe(23);

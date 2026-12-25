@@ -2,12 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { attachDeskSheet, deskIssues, sectionFrames } from "./desk-layout";
 import { mockHostedOwner } from "./hosted-owner";
 import { formatSeriesDate, formatUsd } from "../src/lib/format";
-import { WALL_WIDGET_MIN_PX, wallWidgetHeightIsGiven } from "../src/lib/wall-editor";
 import type { Locator, Page } from "@playwright/test";
 import { BUILT_APP, test, expect } from "./journey-test";
 import { DESKTOP_ONLY, DEV_SERVER, JOURNEY_ASSET, JOURNEY_FINDING_KEY, JOURNEY_KEY, JOURNEY_NOW, JOURNEY_SITE, JOURNEY_TIME_ZONE, LAYOUT_REVIEW, PHONE_NIGHTLY, PR_SMOKE, journeyFindingSnapshot } from "./fixtures";
 import { measureWallFit, wallFitVerdict } from "../../../scripts/wall-fit-measure.mjs";
-import { WALL_PRESETS, wallLayoutWidgets, type WallConfig } from "../../../scripts/wall-layout.mjs";
+import { WALL_PRESETS, wallLayoutWidgets, type WallConfig, type WallWidgetType } from "../../../scripts/wall-layout.mjs";
 import { WALL_FEED_POLL_MS, WALL_FEED_TV_ROWS, type WallFeedPayload } from "@shared/wall-feed";
 import { WALL_FIXTURE_NOW, WALL_FIXTURE_TIME_ZONE, WALL_FIXTURE_VARIANTS, wallFixturePayload, wallFixtureRealtime } from "./wall-fixture";
 import { WALL_FEED_OS } from "./wall-feed-fixture";
@@ -21,6 +20,21 @@ import type { WorkflowRun, WorkflowsPayload } from "@shared/workflows";
 import { planWrites, siteDraft } from "@shared/asset-wizard";
 import type { SettingsPayload } from "@shared/settings";
 import { emptyWorkHistory, type WorkPayload } from "@shared/work";
+
+/** The least size, in the Wall's own pixels at 1920×1080, each widget of the
+ * Health and decisions preset stays legible at. A height is listed only for a
+ * widget the layout gives one: the others take their content's. */
+const WALL_FLOORS: Partial<Record<WallWidgetType, { width: number; height?: number }>> = {
+  strip: { width: 800 },
+  health: { width: 480, height: 200 },
+  revenue: { width: 432 },
+  needs: { width: 260 },
+  factory: { width: 288, height: 160 },
+  next: { width: 784 },
+};
+/** The box Next up draws whole in, with the fixture's five decisions and
+ * three held tasks of 72 to 92 characters. */
+const NEXT_UP_FLOOR = { width: 784, height: 519 };
 
 const NAMES_SOURCE_MODULES = "names the source modules a page loads; a built app serves bundles";
 
@@ -201,7 +215,7 @@ test("desk pages share the same content edges", { tag: LAYOUT_REVIEW }, async ({
   const widths = testInfo.project.name === "mobile" ? [390] : [1440, 1100, 820, 1920];
   const wide = ["/", "/assets", "/financials", "/integrations", "/settings"];
   const routes = [...wide, "/assets/new", `/assets/${JOURNEY_ASSET}`, "/alerts", "/tasks", "/agents",
-    "/workflows", "/health", "/health/operations", "/wall/edit", "/profile"];
+    "/workflows", "/health", "/health/operations", "/settings/tv-dashboard", "/profile"];
   const sheets = widths.map(width => ({
     width,
     shots: [] as { route: string; src: string }[],
@@ -544,7 +558,7 @@ test('session exploration preserves branches, common percentages and selected-se
   await page.screenshot({path:testInfo.outputPath('session-exploration.png'),fullPage:true});
 });
 
-test('asset order moves in the Wall editor, persists across every list, and supports guarded Undo', { tag: PHONE_NIGHTLY }, async ({ page, request }, testInfo) => {
+test('asset order moves in Settings, persists across every list, and supports guarded Undo', { tag: PHONE_NIGHTLY }, async ({ page, request }, testInfo) => {
   expect((await request.post('/__journey/wall-feed')).ok()).toBe(true);
   const wall = await (await request.get('/api/wall')).json();
   const initial: string[] = wall.assets.map((asset: { id: string }) => asset.id);
@@ -552,16 +566,24 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   const second = wall.assets[1] as { id: string; displayName: string };
   const reordered = [second.id, first.id, ...initial.slice(2)];
   const ids = (selector: string, attribute: string) => page.locator(selector).evaluateAll((rows, name) => rows.map(row => row.getAttribute(name)), attribute);
-  await page.goto('/wall/edit');
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(initial);
-  await page.getByRole('button', { name: `Move ${first.displayName} down`, exact: true }).click();
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(reordered);
-  await page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(initial);
-  await page.getByRole('button', { name: `Move ${first.displayName} down`, exact: true }).click();
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(reordered);
+  const saved = page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' });
+  // The list moves as soon as the button is pressed. What follows a move here
+  // (a reload, a second operator) must follow its save.
+  const move = async (direction: 'up' | 'down') => {
+    await page.getByRole('button', { name: `Move ${first.displayName} ${direction}`, exact: true }).click();
+    await expect(saved).toBeVisible();
+  };
+  await page.goto('/settings/tv-dashboard');
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(initial);
+  await move('down');
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(reordered);
+  await saved.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Product order restored' })).toBeVisible();
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(initial);
+  await move('down');
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(reordered);
   await page.reload();
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(reordered);
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(reordered);
   await testInfo.attach('asset ordering', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   // Home's site rows and the Sites list follow the saved order.
   for (const [route, attribute] of [['/', 'data-portfolio-row'], ['/assets', 'data-portfolio-row']] as const) {
@@ -576,15 +598,15 @@ test('asset order moves in the Wall editor, persists across every list, and supp
   await page.goto('/wall');
   await expect.poll(() => ids('[data-wall-sites] [data-site-row]', 'data-site-row')).toEqual(reordered);
   // A second operator changes the saved order before this operator presses Undo.
-  await page.goto('/wall/edit');
-  await page.getByRole('button', { name: `Move ${first.displayName} up`, exact: true }).click();
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(initial);
+  await page.goto('/settings/tv-dashboard');
+  await move('up');
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(initial);
   const changed = await request.patch(`/api/assets/${initial[2]}/order`, { data: { to: initial[0] } });
   expect(changed.ok()).toBe(true);
   const latest = ((await changed.json()).order as string[]).filter(id => initial.includes(id));
-  await page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' }).getByRole('button', { name: 'Undo', exact: true }).click();
+  await saved.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText('Product order changed elsewhere. Refresh before moving again.', { exact: true })).toBeVisible();
-  await expect.poll(() => ids('[data-site-order]', 'data-site-order')).toEqual(latest);
+  await expect.poll(() => ids('[data-site-arrange-row]', 'data-site-arrange-row')).toEqual(latest);
   expect((await (await request.get('/api/wall')).json()).assets.map((asset: { id: string }) => asset.id)).toEqual(latest);
 });
 
@@ -1507,7 +1529,7 @@ test.describe(() => {
   // over the agents' week. It fits 1920×1080 and every laptop `pnpm
   // audit:wall-fit -- --viewports laptops` measures, by that tool's own
   // function, with the fixture's longest task titles, healthy, on fire and
-  // with eight sites; on the TV every widget keeps its editor floor.
+  // with eight sites; on the TV every widget keeps its floor.
   for (const [width, height] of [[1920, 1080], [1280, 720], [1366, 768], [1440, 900], [1470, 830], [1512, 860], [1728, 1000]] as const) {
     // CI covers the TV and the smallest laptop. Review the in-between sizes on demand.
     const tags = width === 1920 || width === 1280 ? [] : [LAYOUT_REVIEW];
@@ -1541,10 +1563,10 @@ test.describe(() => {
         expect(Math.abs(boxes.next!.right - boxes.needs!.right), `${at}: Next up to the TV's right edge`).toBeLessThanOrEqual(1);
         if (width === 1920) {
           for (const widget of widgets) {
-            const floor = WALL_WIDGET_MIN_PX[widget.type];
+            const floor = WALL_FLOORS[widget.type]!;
             const box = boxes[widget.type]!;
             expect(box.width + 1, `${at}: ${widget.type} at least its floor's width`).toBeGreaterThanOrEqual(floor.width);
-            if (wallWidgetHeightIsGiven(preset, widget.id)) expect(box.height + 1, `${at}: ${widget.type} at least its floor's height`).toBeGreaterThanOrEqual(floor.height);
+            if (floor.height) expect(box.height + 1, `${at}: ${widget.type} at least its floor's height`).toBeGreaterThanOrEqual(floor.height);
           }
         }
         const measured = await page.evaluate(measureWallFit);
@@ -1558,7 +1580,7 @@ test.describe(() => {
     });
   }
 
-  // Next up in a box exactly its editor floor on the TV: the five decisions
+  // Next up in a box exactly its floor on the TV: the five decisions
   // and the three held tasks with the fixture's longest titles all drawn, in
   // its two parts side by side, and nothing reaching past the box or cut off.
   test("Next up on the Wall draws whole in a box of its floor on the TV", desktopOnly("the TV's geometry", PR_SMOKE), async ({ page }, testInfo) => {
@@ -1577,7 +1599,7 @@ test.describe(() => {
     await expect(next.locator("[data-next-then-item]")).toHaveCount(4);
     await expect(next.locator("[data-next-working]")).toHaveCount(3);
     await page.evaluate(() => document.fonts.ready);
-    const floor = WALL_WIDGET_MIN_PX.next;
+    const floor = NEXT_UP_FLOOR;
     const found = await next.evaluate(async (section, size) => {
       section.style.width = `${size.width}px`;
       section.style.height = `${size.height}px`;
@@ -1613,359 +1635,76 @@ test.describe(() => {
   });
 });
 
-// The TV layout on a fresh install: the fixture's store holds no `/wall`, as a
-// store seeded without the key does. The first Save creates it, and the next
-// Save, straight after and before the payload catches up, saves on top of it.
-test("the TV layout saves on a fresh install, then saves again on top of it", desktopOnly("the layout's save is the same on a phone; the arrange-wall walk covers the phone"), async ({ page, request }, testInfo) => {
-  await addAssetByApi(page);
-  await page.clock.setFixedTime(new Date(WALL_FIXTURE_NOW));
-  let missingSelectedMetric = false;
-  await page.route("**/api/wall", async (route) => {
-    // Keep the actual persisted layout and its write guard, substituting only
-    // the synthetic site's readings. Reloads must read what Save wrote.
-    const { response, headers } = await fetchToRewrite(route);
-    const actual = await response.json();
-    const fixture = structuredClone(wallFixturePayload("three"));
-    const cards = fixture.assets[0]!.counters!.cards;
-    cards.find((card) => card.metric === "leads")!.value = 0;
-    if (missingSelectedMetric) fixture.assets[0]!.counters!.cards = cards.filter((card) => card.metric !== "plansSaved");
-    await route.fulfill({ response, headers, json: { ...fixture, dashboard: { ...actual.dashboard, countdown: fixture.dashboard.countdown } } });
-  });
-  await page.route("**/api/ga4/realtime", (route) => route.fulfill({ json: wallFixtureRealtime(20, "three") }));
-  const wall = async (): Promise<WallConfig | undefined> => (await (await request.get("/__journey/status")).json()).documents["config/tower.json"].wall;
-  const settings = (config: WallConfig) => wallLayoutWidgets(config.layout).find((widget) => widget.id === "sites")!.settings;
-  expect(await wall()).toBeUndefined();
-
-  await page.goto("/wall/edit");
-  const bar = page.locator("[data-wall-save-bar]");
-  const layoutState = (state: "saved" | "unsaved") => bar.locator(`[data-save-state="${state}"] [data-status-for="wall:layout"]`);
-  const refusal = page.locator('[data-sonner-toast][data-type="error"]');
-  const saved = page.locator('[data-sonner-toast][data-type="success"]', { hasText: "Saved — TV layout" });
-  await expect(layoutState("saved")).toHaveText("On the TV");
-  // A widget alone in its row goes down with its row: the keyboard's and the
-  // phone's way, through the widget panel's Move menu.
-  const moveVertical = async (id: string, label: string, direction: "down" | "up") => {
-    await page.locator(`[data-wall-edit-widget="${id}"]`).click();
-    await page.locator(`[data-wall-widget-panel="${id}"]`).getByRole("button", { name: `Move ${label}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: direction === "down" ? /^Move down/ : /^Move up/ }).click();
-  };
-  const versions = page.locator("[data-wall-version-count]");
-  const openPortfolioSettings = async () => {
-    await page.getByRole("navigation", { name: "Wall metric sections" }).getByRole("button", { name: "Portfolio", exact: true }).click();
-    await page.locator('[data-wall-metric-panel="sites"]').getByRole("button", { name: "Row settings", exact: true }).click();
-    await expect(page.locator('[data-wall-widget-panel="sites"]')).toBeVisible();
-  };
-
-  await openPortfolioSettings();
-  const panel = page.locator('[data-wall-widget-panel="sites"]');
-  const plume = panel.locator('[data-wall-pulse-picker="plume.example"]');
-  const menu = panel.locator('[data-wall-pulse-picker="mosaic.example"]');
-  await plume.getByRole("checkbox", { name: /Accounts/ }).uncheck();
-  await plume.getByRole("checkbox", { name: /Plans saved/ }).check();
-  await menu.getByRole("checkbox", { name: /Restaurants/ }).uncheck();
-  await panel.getByRole("checkbox", { name: "Lantern Works", exact: true }).uncheck();
-  const chosen = { assets: ["plume.example", "mosaic.example"], pulseMetrics: { "plume.example": ["leads", "plansSaved"], "mosaic.example": ["itemsRated"] } };
-  const preview = page.locator('[data-wall-preview]');
-  await expect(preview.locator('[data-site-total="accounts"]')).toHaveCount(0);
-  await expect(preview.locator('[data-site-total="plansSaved"]')).toHaveText("41,280");
-  await expect(preview.locator('[data-site-total="leads"]')).toHaveText("0");
-  await expect(preview.locator('[data-site-total="itemsRated"]')).toHaveText("13,904");
-  await expect(preview.locator('[data-site-row="lantern.example"]')).toHaveCount(0);
-
-  // Create: the first Save of a layout nobody has saved.
-  await moveVertical("strip", "Top strip", "down");
-  await expect(layoutState("unsaved")).toHaveText("Unsaved changes");
-  await bar.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(saved).toBeVisible();
-  await expect(layoutState("saved")).toHaveText("On the TV");
-  await expect(refusal).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("wall-layout-created.png") });
-  const created = (await wall())!;
-  expect(settings(created)).toEqual(chosen);
-  expect(created.layout.rows.map((row: { id: string }) => row.id)).toEqual(["body", "strip"]);
-  expect(created.history).toHaveLength(1);
-  await expect(versions).toHaveText("1");
-
-  // Update: the next Save, guarded by the layout the first one wrote.
-  await openPortfolioSettings();
-  await menu.getByRole("checkbox", { name: /Items rated/ }).uncheck();
-  // Hiding and restoring an asset retains its pulse choices.
-  await panel.getByRole("checkbox", { name: "Mosaic Finder", exact: true }).uncheck();
-  await panel.getByRole("checkbox", { name: "Mosaic Finder", exact: true }).check();
-  await expect(menu.getByRole("checkbox", { name: /Items rated/ })).not.toBeChecked();
-  await expect(menu.getByRole("checkbox", { name: /Restaurants/ })).not.toBeChecked();
-  await expect(preview.locator('[data-site-totals="mosaic.example"]')).toHaveCount(0);
-  await moveVertical("strip", "Top strip", "up");
-  await expect(layoutState("unsaved")).toHaveText("Unsaved changes");
-  await bar.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(async () => (await wall())!.history.length, { message: "the second Save reaches the store" }).toBe(2);
-  await expect(layoutState("saved")).toHaveText("On the TV");
-  await expect(refusal).toHaveCount(0);
-  const updated = (await wall())!;
-  expect(settings(updated)).toEqual({ ...chosen, pulseMetrics: { ...chosen.pulseMetrics, "mosaic.example": [] } });
-  expect(updated.layout.rows.map((row: { id: string }) => row.id)).toEqual(["strip", "body"]);
-  expect(updated.history.map((version: { layout: { rows: { id: string }[] } }) => version.layout.rows.map((row) => row.id)))
-    .toEqual([["body", "strip"], ["strip", "body"]]);
-  await expect(versions).toHaveText("2");
-  await page.screenshot({ path: testInfo.outputPath("wall-layout-updated.png") });
-
-  // And a reload reads both back from the store.
-  await page.reload();
-  await expect(layoutState("saved")).toHaveText("On the TV");
-  await expect(versions).toHaveText("2");
-  await expect(preview.locator('[data-site-total="plansSaved"]')).toHaveText("41,280");
-  await expect(preview.locator('[data-site-totals="mosaic.example"]')).toHaveCount(0);
-
-  // The newest history entry is the previous saved layout, including choices.
-  await bar.getByRole("button", { name: /^Versions/ }).click();
-  await expect(page.locator("[data-wall-version]")).toHaveCount(2);
-  await page.locator('[data-wall-version]').first().getByRole("button", { name: "Revert", exact: true }).click();
-  await expect.poll(async () => settings((await wall())!), { message: "Revert restores saved pulse choices and filter" }).toEqual(chosen);
-  await expect(layoutState("saved")).toHaveText("On the TV");
-  await expect(preview.locator('[data-site-total="itemsRated"]')).toHaveText("13,904");
-  await page.reload();
-  await expect(preview.locator('[data-site-total="itemsRated"]')).toHaveText("13,904");
-  await page.screenshot({ path: testInfo.outputPath("wall-layout-pulse-reverted.png") });
-  // A selected metric that no longer arrives remains editable; no reading
-  // disappears from the TV rather than being invented as zero.
-  missingSelectedMetric = true;
-  await page.reload();
-  await openPortfolioSettings();
-  await expect(plume.getByRole("checkbox", { name: /plansSaved.*No reading/ })).toBeChecked();
-  await expect(preview.locator('[data-site-total="plansSaved"]')).toHaveCount(0);
-  await expect(preview.locator('[data-site-total="leads"]')).toHaveText("0");
-  // Clicking removes the now-unselected placeholder itself; an uncheck()
-  // verification cannot reread a control deliberately removed by the action.
-  await plume.getByRole("checkbox", { name: /plansSaved.*No reading/ }).click();
-  await expect(plume.getByRole("checkbox", { name: /plansSaved.*No reading/ })).toHaveCount(0);
-  await expect(layoutState("unsaved")).toHaveText("Unsaved changes");
-  await page.screenshot({ path: testInfo.outputPath("wall-layout-missing-total-editable.png") });
-});
-
-// The TV layout arranged by hand, on the TV's own picture: a widget dragged
-// onto another's top edge stacks with it, onto a left edge splits into a
-// column of its own, the dividers between columns and between stacked widgets
-// resize them, every step undoes and redoes, and the Move menu reaches what
-// the drag does. The Save writes what the picture shows.
-test("the TV layout is arranged by dragging, resizing and the Move menu, each step undone and redone, then saved", desktopOnly("the drag needs a pointer and the TV's picture at a desk size; the phone moves widgets through the same Move menu, covered by the arrange-wall walk"), async ({ page, request }, testInfo) => {
-  await addAssetByApi(page);
-  await page.clock.setFixedTime(new Date(WALL_FIXTURE_NOW));
-  await page.route("**/api/wall", async (route) => {
-    const { response, headers } = await fetchToRewrite(route);
-    const actual = await response.json();
-    const fixture = structuredClone(wallFixturePayload("six"));
-    await route.fulfill({ response, headers, json: { ...fixture, dashboard: { ...actual.dashboard, countdown: fixture.dashboard.countdown } } });
-  });
-  await page.route("**/api/ga4/realtime", (route) => route.fulfill({ json: wallFixtureRealtime(20, "six") }));
-  const wall = async (): Promise<WallConfig | undefined> => (await (await request.get("/__journey/status")).json()).documents["config/tower.json"].wall;
-
-  await page.goto("/wall/edit");
-  const preview = page.locator("[data-wall-preview]");
-  const bar = page.locator("[data-wall-toolbar]");
-  const tile = (id: string) => preview.locator(`[data-wall-edit-widget="${id}"]`);
-  const inColumn = (column: string, id: string) => preview.locator(`[data-wall-column="${column}"] [data-wall-edit-widget="${id}"]`);
-  const announced = page.locator('[data-status-for="readout:wall-arrange"]');
-  await expect(preview.locator("[data-site-name]").first()).toBeVisible();
-  await expect(page.locator("#boot-splash")).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready);
-  await expect(bar.getByRole("button", { name: "Undo" })).toBeDisabled();
-
-  /** Press, travel and release in steps, as a hand does: the browser's own drag. */
-  const drag = async (from: { x: number; y: number }, to: { x: number; y: number } | (() => Promise<{ x: number; y: number }>), during?: () => Promise<void>) => {
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    const steps = 4;
-    for (let i = 1; i <= steps; i += 1) {
-      const end = typeof to === "function" ? await to() : to;
-      await page.mouse.move(from.x + ((end.x - from.x) * i) / steps, from.y + ((end.y - from.y) * i) / steps);
-    }
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-    const end = typeof to === "function" ? await to() : to;
-    await page.mouse.move(end.x, end.y);
-    await during?.();
-    await page.mouse.up();
-  };
-  const at = async (locator: Locator, fx: number, fy: number) => {
-    const box = (await locator.boundingBox())!;
-    return { x: box.x + box.width * fx, y: box.y + box.height * fy };
-  };
-
-  const grip = async (id: string, label: string) => {
-    await tile(id).hover();
-    return at(tile(id).getByTitle(`Drag to move ${label}`, { exact: true }), 0.5, 0.5);
-  };
-
-  // Stack: Revenue above Sites follows Work and the attention ticker.
-  const warningsBeforeDrag = await bar.locator("[data-wall-warning]").allTextContents();
-  const previewTopBeforeDrag = (await preview.boundingBox())!.y;
-  await drag(await grip("revenue", "Revenue"), () => at(tile("sites"), 0.5, 0.06), async () => {
-    await expect(bar.locator("[data-wall-warning]")).toHaveText(warningsBeforeDrag);
-    expect((await preview.boundingBox())!.y).toBeCloseTo(previewTopBeforeDrag, 1);
-    await expect(preview.locator('[data-wall-drop-line="top"]')).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("wall-drag-stack-line.png") });
-  });
-  await expect(inColumn("business", "revenue")).toBeVisible();
-  await expect(announced).toHaveText("Revenue moved to row 2 of 2, column 1 of 2, 3 of 4 in its column");
-  await expect(bar.locator('[data-save-state="unsaved"]')).toBeVisible();
-
-  // Split: Work onto the left edge of Sites becomes a column of its own.
-  await drag(await grip("work", "Work"), () => at(tile("sites"), 0.03, 0.5), async () => {
-    await expect(preview.locator('[data-wall-drop-line="left"]')).toBeVisible();
-  });
-  await expect(preview.locator('[data-wall-column] [data-wall-edit-widget="work"]')).toHaveCount(0);
-  await expect(tile("work")).toBeVisible();
-
-  // Resize the divider after Work; it shows the shares as it moves.
-  const columns = preview.locator('[data-wall-divider^="x:work:"]');
-  const handle = await at(columns, 0.5, 0.5);
-  await drag(handle, { x: handle.x + 40, y: handle.y }, async () => {
-    await expect(preview.locator("[data-wall-divider-readout]")).toBeVisible();
-  });
-  // And the first divider among the three remaining rows in the left column.
-  const stacked = preview.locator('[data-wall-divider^="y:"]').first();
-  const ystart = await at(stacked, 0.5, 0.5);
-  await drag(ystart, { x: ystart.x, y: ystart.y + 30 });
-  await page.screenshot({ path: testInfo.outputPath("wall-arranged-by-hand.png") });
-
-  // Every step undoes, and redoes: the stacked resize first.
-  const sizedRows = () => preview.locator("[data-wall-row-size]").count();
-  expect(await sizedRows()).toBeGreaterThan(0);
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(sizedRows).toBe(0);
-  await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect.poll(sizedRows).toBeGreaterThan(0);
-
-  // The Move menu reaches what a drag does: Revenue into a new row below.
-  await tile("revenue").click();
-  await tile("revenue").getByRole("button", { name: "Move Revenue", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Into a new row below/ }).click();
-  await expect(announced).toHaveText("Revenue moved to row 3 of 3, column 1 of 1");
-  await expect(tile("revenue")).toBeFocused();
-  await bar.getByRole("button", { name: "Undo" }).click();
-  await expect(preview.locator("[data-wall-canvas] > [data-wall-row]")).toHaveCount(2);
-
-  await bar.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(bar.locator('[data-save-state="saved"] [data-status-for="wall:layout"]')).toHaveText("On the TV");
-  await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
-  const saved = (await wall())!;
-  const body = saved.layout.rows[1]!;
-  expect(body.widgets.map((slot) => slot.id)).toEqual(["work", "business", "feed"]);
-  const business = body.widgets[1]!;
-  expect(business.type === "column" ? business.rows.map((row) => row.widgets.map((w) => w.id)) : null).toEqual([["needs"], ["revenue"], ["sites"]]);
-  expect(business.type === "column" ? business.rows.every((row) => typeof row.size === "number") : false).toBe(true);
-  expect(body.widgets[0]!.width).toBeGreaterThan(1.625);
-  await page.screenshot({ path: testInfo.outputPath("wall-arranged-saved.png") });
-});
-
-// The TV layout editor's preview is the TV, and the TV is dark: every token
-// and ink the preview draws with must equal the TV's own, even on a light desk.
-test("the TV layout's preview draws the TV dark on a light desk, exactly as the TV draws itself", desktopOnly("the preview's tokens do not depend on the screen's width"), async ({ page }, testInfo) => {
+// The TV dashboard's layout is chosen in Settings. The fixture's store holds a
+// layout of its own, strip over products, and a countdown the Tower cannot
+// read beside it: the layout stays standing, is one of the choices, and a
+// preset chosen over it can always be left for it again.
+test("the TV draws a saved layout, a preset chosen in Settings replaces it, and the saved layout comes back", desktopOnly("the layout's save is the same on a phone", PR_SMOKE), async ({ page, request }, testInfo) => {
   await page.addInitScript(() => window.localStorage.setItem("noticeos:theme", "light"));
   await addAssetByApi(page);
+  expect((await request.post("/__journey/refused-tower?part=countdown")).ok()).toBe(true);
+  const wall = async (): Promise<WallConfig> => (await (await request.get("/__journey/status")).json()).documents["config/tower.json"].wall;
+  const own = (await wall()).layout;
+  const tv = async () => {
+    await page.goto("/wall");
+    await expect(page.locator("[data-wall-slot]").first()).toBeVisible();
+    // The TV is dark whatever theme the desk uses.
+    expect(await page.locator(".wall-root").evaluate((root) => getComputedStyle(root).getPropertyValue("--background").trim())).toMatch(/^oklch\(0%? 0 0\)$/u);
+    return page.locator("[data-wall-slot]").evaluateAll((slots) => slots.map((slot) => slot.getAttribute("data-wall-slot")));
+  };
+  expect(await tv()).toEqual(["strip", "sites"]);
 
-  /** What the TV box draws with: its tokens, the clock's and a site name's
-   * ink, and the strip's panel behind the clock. */
-  const drawn = (root: string) => page.evaluate((scope) => {
-    const box = document.querySelector<HTMLElement>(scope)!;
-    const style = getComputedStyle(box);
-    const tokens = Object.fromEntries(["--background", "--foreground", "--card", "--muted", "--muted-foreground", "--border", "--warn", "--error", "--healthy", "--traffic"]
-      .map((name) => [name, style.getPropertyValue(name).trim()]));
-    const clock = box.querySelector<HTMLElement>("[data-strip-time]")!;
-    let panel: HTMLElement | null = clock;
-    while (panel && panel !== box && getComputedStyle(panel).backgroundColor === "rgba(0, 0, 0, 0)") panel = panel.parentElement;
-    return {
-      tokens,
-      clock: getComputedStyle(clock).color,
-      site: getComputedStyle(box.querySelector<HTMLElement>("[data-site-name]")!).color,
-      strip: panel ? getComputedStyle(panel).backgroundColor : null,
-    };
-  }, root);
-
+  // The layout editor's old address opens the setting that replaced it.
   await page.goto("/wall/edit");
-  await expect(page.locator("html")).toHaveClass(/\blight\b/);
-  await expect(page.locator("[data-wall-preview] [data-site-name]")).toBeVisible();
-  const preview = await drawn("[data-wall-preview] .wall-root");
+  await expect(page).toHaveURL((url) => url.pathname === "/settings/tv-dashboard");
+  const panel = page.locator("[data-settings-wall-layout]");
+  const layout = panel.getByLabel("What the TV shows");
+  const saved = panel.locator('[data-status-for="field:portfolio:TV layout"]');
+  await expect(layout).toHaveValue("own");
+  await layout.selectOption({ label: "Health and decisions" });
+  await expect(saved).toHaveText(/^Saved/);
+  await page.screenshot({ path: testInfo.outputPath("settings-tv-layout.png") });
+  expect(await tv()).toEqual(wallLayoutWidgets(WALL_PRESETS.business).map((widget) => widget.type));
 
-  await page.goto("/wall");
-  await expect(page.locator("[data-site-name]").first()).toBeVisible();
-  const tv = await drawn(".wall-root");
+  await page.goto("/settings/tv-dashboard");
+  await expect(layout).toHaveValue("business");
+  await layout.selectOption({ label: "Your layout" });
+  await expect(saved).toHaveText(/^Saved/);
+  expect((await wall()).layout).toEqual(own);
+  expect(await tv()).toEqual(["strip", "sites"]);
 
-  expect(preview).toEqual(tv);
-  // And the TV's are the dark set, not merely equal to each other.
-  // Black, as source or as a build writes it.
-  expect(tv.tokens["--background"]).toMatch(/^oklch\(0%? 0 0\)$/u);
-  await page.goto("/wall/edit");
-  await page.locator("[data-wall-preview]").screenshot({ path: testInfo.outputPath("preview-light-desk.png") });
+  // The countdown is named as refused, and its form saves over it.
+  await page.goto("/settings/tv-dashboard");
+  const refused = page.locator("[data-settings-countdown-refused]");
+  await expect(refused.locator('[data-status-for="wall:countdown"]')).toHaveText("Saved countdown is invalid");
+  await expect(refused.getByLabel("Countdown label")).toHaveValue("Launch");
+  await refused.getByLabel("Countdown emoji").fill("🚀");
+  await refused.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(async () => (await (await request.get("/__journey/status")).json()).documents["config/tower.json"].countdown?.emoji, { message: "the countdown reaches the store" }).toBe("🚀");
+  await expect(refused).toHaveCount(0);
 });
 
-// A saved TV layout the Tower cannot read: the store holds a layout with no
-// rows beside one version that still reads. The TV draws the default; the
-// editor names the save as refused instead of calling the default "On the
-// TV", and a Save and a Revert from that state both land, guarded by what the
-// store really holds.
-test("a saved TV layout the Tower cannot read is named as refused, and a Save or a Revert replaces it", desktopOnly("the layout's save is the same on a phone"), async ({ page, request }, testInfo) => {
+// A saved layout with no rows beside one version that still reads: the TV
+// draws the default, Settings names the save as refused, and a choice lands,
+// guarded by what the store really holds.
+test("a saved TV layout the Tower cannot read is named as refused in Settings, and a choice replaces it", desktopOnly("the layout's save is the same on a phone"), async ({ page, request }, testInfo) => {
   await addAssetByApi(page);
   expect((await request.post("/__journey/refused-tower?part=wall")).ok()).toBe(true);
-  const wall = async () => (await (await request.get("/__journey/status")).json()).documents["config/tower.json"].wall;
-
   await page.goto("/wall");
   await expect(page.locator("[data-wall-slot]")).toHaveCount(6); // the default, in its place
 
-  await page.goto("/wall/edit");
-  const bar = page.locator("[data-wall-save-bar]");
-  const layoutState = (state: "saved" | "refused") => bar.locator(`[data-save-state="${state}"] [data-status-for="wall:layout"]`);
-  const refusal = page.locator('[data-sonner-toast][data-type="error"]');
-  const saved = page.locator('[data-sonner-toast][data-type="success"]', { hasText: "Saved — TV layout" });
-  await expect(layoutState("refused")).toHaveText("Saved layout is invalid");
-  await expect(layoutState("refused")).toHaveAttribute("title", /at least one row/);
-  await expect(page.locator("[data-wall-unreadable]")).toHaveCount(0);
-  await bar.getByRole("button", { name: /^Versions/ }).click();
-  await expect(page.locator("[data-wall-version]")).toHaveCount(1);
-  await page.screenshot({ path: testInfo.outputPath("wall-layout-refused.png") });
-
-  // Save the default as drawn: live without a change, and it lands.
-  await bar.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(saved).toBeVisible();
-  await expect(layoutState("saved")).toHaveText("On the TV");
-  await expect(refusal).toHaveCount(0);
-  expect((await wall()).layout.rows.map((row: { id: string }) => row.id)).toEqual(["strip", "body"]);
-
-  // And the version that still read is offered back, and a Revert lands too.
-  await expect(page.locator("[data-wall-version]")).toHaveCount(1);
-  await page.getByRole("button", { name: "Revert", exact: true }).click();
-  await expect.poll(async () => (await wall()).layout.rows.map((row: { id: string }) => row.id), { message: "the Revert reaches the store" })
-    .toEqual(["strip", "sites"]);
-  await expect(refusal).toHaveCount(0);
-  await expect(layoutState("saved")).toHaveText("On the TV");
-});
-
-// A countdown the Tower cannot read beside a valid saved layout: the layout
-// stays standing, the countdown is named as refused, and its form saves over
-// the stored value.
-test("a saved countdown the Tower cannot read leaves the layout standing, and its form saves over it", desktopOnly("the countdown's form is the same on a phone"), async ({ page, request }, testInfo) => {
-  await addAssetByApi(page);
-  expect((await request.post("/__journey/refused-tower?part=countdown")).ok()).toBe(true);
-  const tower = async () => (await (await request.get("/__journey/status")).json()).documents["config/tower.json"];
-
-  await page.goto("/wall/edit");
-  const bar = page.locator("[data-wall-save-bar]");
-  await expect(page.locator("[data-wall-edit-widget]")).toHaveCount(2); // the saved strip and sites, not the default
-  await expect(bar.locator('[data-save-state="saved"] [data-status-for="wall:layout"]')).toHaveText("On the TV");
-  const countdown = bar.locator('[data-wall-countdown-refused] [data-status-for="wall:countdown"]');
-  await expect(countdown).toHaveText("Saved countdown is invalid");
-  await page.screenshot({ path: testInfo.outputPath("wall-countdown-refused.png") });
-
-  // The chip opens the strip's form, which starts from what still reads.
-  await bar.locator("[data-wall-countdown-refused]").click();
-  const panel = page.locator('[data-wall-widget-panel="strip"]');
-  await expect(panel.getByLabel("Countdown label")).toHaveValue("Launch");
-  await panel.getByLabel("Countdown emoji").fill("🚀");
-  await panel.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator('[data-sonner-toast][data-type="success"]', { hasText: "Saved — Countdown" })).toBeVisible();
-  await expect.poll(async () => (await tower()).countdown?.emoji, { message: "the countdown reaches the store" }).toBe("🚀");
-  expect((await tower()).countdown.label).toBe("Launch");
-  await expect(page.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
-  await expect(countdown).toHaveCount(0);
+  await page.goto("/settings/tv-dashboard");
+  const panel = page.locator("[data-settings-wall-layout]");
+  const refused = panel.locator('[data-status-for="wall:layout"]');
+  await expect(refused).toHaveText("Saved layout is invalid");
+  await expect(refused).toHaveAttribute("title", /at least one row/);
+  await page.screenshot({ path: testInfo.outputPath("settings-tv-layout-refused.png") });
+  // The version that still reads is offered as the installation's own.
+  await panel.getByLabel("What the TV shows").selectOption({ label: "Your layout" });
+  await expect(refused).toHaveCount(0);
+  await expect(panel.locator('[data-status-for="field:portfolio:TV layout"]')).toHaveText(/^Saved/);
+  await page.goto("/wall");
+  await expect(page.locator("[data-wall-slot]")).toHaveCount(2);
 });
 
 // A setting shown from the built-in copy: the fixture's stored settings lack
@@ -2151,6 +1890,11 @@ test("two Bing AI Performance files dropped on the Bing panel each answer on the
   await expect(refused).toContainText("unknown.example");
   await expect(pages).toHaveAttribute("data-newest", "2026-09-01");
   await expect(panel.locator('[data-bing-ai-held] [data-report="ai-overview"]')).toHaveAttribute("data-newest", "");
+  // One row for the imported site. No scheduler runs here, so its rebuild is
+  // not confirmed, and the import above still stands.
+  const rebuilds = panel.locator("[data-panel-rebuild]");
+  await expect(rebuilds).toHaveCount(1);
+  await expect(rebuilds).toHaveAttribute("data-rebuild-state", "unknown");
   await assertNoPageOverflow(page);
 });
 
@@ -3481,6 +3225,9 @@ test("an asset opens from the portfolio, reads a figure and files a task from a 
   await expect(moneyMeasure.locator("[data-stat-figure]")).toContainText(/^\$[\d,]+$/);
   await expect(peopleMeasure.locator("[data-stat-figure]")).toContainText(/^[\d,]+$/);
   await expect(moneyMeasure).toHaveAttribute("aria-pressed", "true");
+  // The fixture earns 2¢ a session over four page views a session, every day.
+  await expect(numbers.locator('[data-revenue-rate="per-thousand-page-views"] [data-stat-figure]')).toHaveText("$5.00");
+  await expect(numbers.locator('[data-revenue-rate="per-session"] [data-stat-figure]')).toHaveText("$0.020");
   await peopleMeasure.click();
   await expect(peopleMeasure).toHaveAttribute("aria-pressed", "true");
   await expect(numbers.locator("[data-surface-hero]")).toBeVisible();
@@ -3678,6 +3425,21 @@ test("each main address loads its own screen and no other", { tag: [DEV_SERVER, 
   expect(pageErrors).toEqual([]);
 });
 
+// Every request of a first visit costs a round trip, and a module that lands
+// in a file of its own adds one that no test of the screen itself would notice.
+test("a first visit to Home asks for at most 20 files", desktopOnly("the files a page loads do not depend on the screen", PR_SMOKE), async ({ page, baseURL }) => {
+  test.skip(!BUILT_APP, "source serving sends each module as its own file");
+  const pageErrors: string[] = [], asked: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("request", (request) => { if (request.url().startsWith(baseURL!)) asked.push(new URL(request.url()).pathname); });
+  await page.goto("/");
+  await expect(page.locator("[data-first-run]")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(pageErrors).toEqual([]);
+  expect(asked.length, asked.join("\n")).toBeLessThanOrEqual(20);
+  expect(asked.filter((path) => path.endsWith(".woff2"))).toEqual(["/fonts/InterVariable-latin.woff2"]);
+});
+
 // The desk's editing and action code, each named by the module that pulls
 // the rest in behind it. The TV draws its widgets from read-only modules and
 // must download none of these.
@@ -3690,10 +3452,10 @@ const DESK_ONLY_MODULE =
 const RETIRED_WALL_MODULE =
   /\/src\/components\/(AlertRow|TimeFaces|DashboardWidgets|DataSourceIcons)\.tsx$/;
 
-// The layout editor's stage, drawers and grammar, and the drag-and-drop
-// library under them: the TV draws a layout and never arranges one.
-const WALL_EDITOR_MODULE =
-  /pragmatic-drag-and-drop|\/src\/lib\/wall-editor\.ts$|\/src\/components\/wall\/(WallPreview|WallDividers|WallMoveMenu|WallToolbar|WallLibraryPanel|WallWidgetPanel|WallVersions)\.tsx$/;
+// What chooses and arranges: the layout setting, and the drag-and-drop library
+// under Arrange. The TV draws a layout and never changes one.
+const WALL_ARRANGING_MODULE =
+  /pragmatic-drag-and-drop|\/src\/lib\/wall-arrangement\.ts$|\/src\/routes\/settings\/WallLayoutPanel\.tsx$/;
 
 test("the TV downloads no desk editing or task code, and none of the widgets the Wall retired", { tag: [DEV_SERVER, PHONE_NIGHTLY] }, async ({ page }) => {
   test.skip(BUILT_APP, NAMES_SOURCE_MODULES);
@@ -3703,11 +3465,11 @@ test("the TV downloads no desk editing or task code, and none of the widgets the
   // A guard that sees nothing passes forever: the Wall's own read-only widgets
   // must be in the list it checks.
   expect(
-    modules.filter((path) => /\/src\/components\/wall\/(WallStrip|WallLoop|WallTimeline|SiteRows|RevenueHero|WallWork|NeedsYou|WallFeed|WallAgents)\.tsx$/.test(path)),
+    modules.filter((path) => /\/src\/components\/wall\/(WallStrip|WallLoop|WallTimeline|SiteRows|RevenueHero|WallWork|AttentionTicker|WallFeed|WallAgents)\.tsx$/.test(path)),
   ).toHaveLength(9);
   expect(modules.filter((path) => DESK_ONLY_MODULE.test(path))).toEqual([]);
   expect(modules.filter((path) => RETIRED_WALL_MODULE.test(path))).toEqual([]);
-  expect(modules.filter((path) => WALL_EDITOR_MODULE.test(path))).toEqual([]);
+  expect(modules.filter((path) => WALL_ARRANGING_MODULE.test(path))).toEqual([]);
 });
 
 // ── the asset page's tabs and the command palette ───────────────────────────

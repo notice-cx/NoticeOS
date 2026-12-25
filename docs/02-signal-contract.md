@@ -41,12 +41,36 @@ database; assets with D1 keep using D1.
   "asset": "example.com",
   "generatedAt": "…",
   "capabilities": ["signups", "plansSaved", "foodLog", "leads", "feedback"],
-  "metrics": { "<name>": { "last24h": 0, "avg7d": 0.0, "total": 0 } },
+  "metrics": { "<name>": { "last24h": 0, "avg7d": 0.0, "total": 0,
+                           "period": { "start": "…", "end": "…", "complete": true } } },
   "negativeByPage": [ { "page": "/calculator", "count": 3 } ],
   "flags": [ { "severity": "warn", "kind": "anomaly", "metric": "plansSaved",
                "msg": "0 in last24h (avg7d 6.2, P(0)<0.002)" } ]
 }
 ```
+
+### The period a count covers
+
+`period` states which 24 hours `last24h` covers and whether the reporter
+measured all of them. It is optional, and a reporter states it per metric.
+
+| The report says | `countCoverage` | How the count is used |
+|---|---|---|
+| `complete: true`, and the period is about a day long and ended within a day of `generatedAt` | `whole-day` | Judged and used as history. A zero is a real zero |
+| `complete: false`, or the period had not ended at `generatedAt` | `incomplete` | Unknown: never judged, never history, never zero |
+| `complete: true`, but the period is longer or shorter than a day, or older | `other-period` | Unknown, the same way |
+| No `period` | `not-stated` | Judged as sent. Nobody can tell whether it is complete, and the alert's stored inputs say so |
+
+"About" allows one hour, for the days when the clocks change. Daily counts are
+added into a longer window only when each period starts where the one before it
+ends, so no hour is counted twice or left out.
+
+An unknown count neither raises nor closes an alert on its metric. When a second
+report for the same day has an unknown count and the first had a whole one, the
+rules keep the first. The product page shows an unknown count as missing.
+
+A reporter whose query failed sends `complete: false`, or leaves the metric out.
+It never sends a zero that it did not measure.
 
 ### Signed-in users
 
@@ -75,10 +99,13 @@ technical failure checks keep their existing timing.
   supports an alert. A missing or invalid count is unknown; a real zero stays
   zero. Missing required comparisons stop longer candidates; shorter complete
   candidates remain available.
-  Report envelopes currently declare `last24h` without explicit period bounds or
-  completeness metadata. Complete windows here require every stored daily
-  counter; the detector cannot identify a reporter that supplies a number for
-  an incomplete measurement. It never reconstructs absent reports as zeros.
+  A complete window needs a usable count for every day in it (see
+  [the period a count covers](#the-period-a-count-covers)). For a report that
+  states no period, the detector cannot tell a partial count from a whole one.
+  It never reconstructs absent reports as zeros.
+- The System's own `openFlagsError`, `openFlagsWarn` and `openFlagsInfo` count
+  the alerts that are open. They are work left to do, not activity, so these
+  rules never judge them: a fall means that alerts were closed.
 - Fit a linear recent trend to `log1p(count)`. Use a Student-t future-observation
   interval with six residual degrees of freedom, including both residual
   variability and uncertainty in the fitted trend. A count-noise variance floor
@@ -343,7 +370,7 @@ apply this table instead of treating any series as exact:
 | Signal | Latency / finalization | Known distortions |
 |---|---|---|
 | GSC | today is always provisional in the live aggregate; the archive requests provider-final rows and revisits each completed date on day four | never alert on incomplete windows; page/query exports are top-row datasets, can omit anonymized/low-volume data, and grouped totals do not always reconcile |
-| GA4 | today is incomplete in the daily chart; recent processed values can still be revised for 24–48h, so a day stays marked provisional until it has been collected on day D+2 (`GA4_SETTLE_DAYS`) | never alert on today's partial value; consent-mode config changes step the series (a consent flip can halve reported sessions — config, not reality); AI-Mode strips referrers (a lower bound, not the true count) |
+| GA4 | today is incomplete in the daily chart; recent processed values can still be revised for 24–48h, so a day stays marked provisional until it has been collected on day D+2 (`GA4_SETTLE_DAYS`) | never alert on today's partial value; consent-mode config changes step the series (a consent flip can halve reported sessions — config, not reality); AI-Mode strips referrers (a lower bound, not the true count); a session with no known source is filed under Direct, so a rise in Direct does not say who visited; `first_visit` and `user_engagement` counts cover every channel and cannot be divided by, or read as, direct sessions |
 | Bing Webmaster | rank-and-traffic data updates daily and currently lags real time by days | stop the series at the latest reported date; never fill the provider-lag tail with zeroes |
 | SERP panels | point-in-time, per-locale/device | volatility is not a trend; algorithm-update calendar overlay required |
 | Ad revenue | Net-45/60 payouts; estimated → reconciled | seasonality 1.5–2× trough-to-peak (Jan/Jul low, Q4 high) — compare seasonally, book reconciled |
@@ -367,6 +394,11 @@ apply this table instead of treating any series as exact:
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
   webhook returns the existing row instead of duplicating a timeline event.
+- **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
+  `Refs: <task-id>` line, also registers that task's outcome check when the task
+  was filed from a page or a query
+  ([doc 03](03-attribution.md#a-check-registered-from-a-deploy)). The annotation
+  is stored either way.
 
 ## Central store
 
