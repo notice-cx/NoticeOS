@@ -132,6 +132,13 @@ next backup removes the claim and the partial copy that were left in the backups
 folder and makes a complete set. The sets that were already there stay as they
 are. A second worker, or a second backup, is refused while the first one runs.
 
+An unfinished offsite copy is a folder named `.backup-` and a unique id. Before
+it makes one, the backup writes that id to a file named `.offsite-copy-<id>.json`
+in the installation's own backups folder. The next offsite copy removes only the
+unfinished ones that it finds noted there, so another installation can use the
+same offsite folder. A leftover that is not noted, such as one from a version
+without these files, stays until you remove it.
+
 After a client's timeout the request is kept, and the next backup starts once
 the worker has finished it.
 

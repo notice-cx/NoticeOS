@@ -1517,6 +1517,71 @@ test('a backup killed halfway leaves the last complete set as it was, and the ne
   assert.deepEqual(await Promise.all(sets.map(contents)), before);
 });
 
+test('a backup killed during its offsite copy leaves a partial one that the next backup removes, and nobody else\'s', async (t) => {
+  const f = await fixture(t);
+  const killed = await runUntilKilled(t, `import { EventEmitter } from 'node:events';
+    import fs from 'node:fs/promises';
+    import path from 'node:path';
+    import { writeSync } from 'node:fs';
+    import { runBackup } from './scripts/host-backup.mjs';
+    const { settings, now } = JSON.parse(process.argv[1]);
+    const cp = async (source, output) => {
+      await fs.writeFile(path.join(output, 'partial'), 'half a set');
+      console.log(JSON.stringify(path.basename(output)));
+      await new Promise(() => {});
+    };
+    await runBackup(settings, { cloudflareD1: { inventory: async () => null }, env: { PATH: '/controlled' }, now: () => now, fs: { ...fs, cp }, spawn: (binary, args, options) => {
+      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill() {} });
+      queueMicrotask(async () => {
+        if (args[0] === 'context') child.stdout.emit('data', 'unix:///synthetic/docker.sock');
+        else if (binary === 'docker') writeSync(options.stdio[1], 'PGDMP synthetic dump');
+        else await fs.writeFile(JSON.parse(args[4].slice('.backup '.length)), 'snapshot');
+        child.emit('close', 0, null);
+      });
+      return child;
+    } });`, { settings: f.settings, now: NOW });
+  await killed.kill();
+  const cutOff = killed.said;
+  assert.deepEqual(await fs.readdir(f.offsite), [cutOff]);
+  const [note] = (await fs.readdir(f.backupRoot)).filter(name => name.startsWith('.offsite-copy-'));
+  assert.equal(cutOff.replace('.backup-', '.offsite-copy-') + '.json', note);
+  // Another installation, or a version without notes, can be copying here right now.
+  const others = ['.backup-AbC123', '.backup-7c0b6f0e-7a4e-4d53-9c39-1f1f5a6f7f10', 'my notes'];
+  for (const name of others) await f.write(path.join(f.offsite, name, 'keep'), 'not this installation\'s');
+  // A copy noted for a folder that is not in use stays, and so does its note.
+  const elsewhere = '.offsite-copy-0d9b1c52-6b0c-4a7e-8f3d-2f4a5b6c7d8e.json';
+  await f.write(path.join(f.backupRoot, elsewhere), JSON.stringify({ format: 'noticeos-offsite-copy-v1', directory: path.join(f.syncParent, 'before') }));
+  await f.write(path.join(f.offsite, '.backup-0d9b1c52-6b0c-4a7e-8f3d-2f4a5b6c7d8e', 'keep'), 'same name, other folder');
+  // A crash while a note was written came before its copy.
+  await f.write(path.join(f.backupRoot, '.offsite-copy-5a1e2c3d-4b5f-4061-8272-8394a5b6c7d8.json'), '{"form');
+
+  const next = await f.run(at('05:00:00'));
+  assert.equal(next.ok, true, next.detail);
+  assert.deepEqual((await fs.readdir(f.offsite)).filter(name => name.startsWith('.') || name === 'my notes').sort(),
+    ['.backup-0d9b1c52-6b0c-4a7e-8f3d-2f4a5b6c7d8e', ...others].sort());
+  assert.deepEqual((await fs.readdir(f.backupRoot)).filter(name => name.startsWith('.')), [elsewhere]);
+});
+
+test('a partial offsite copy that cannot be removed is reported and noted until it is gone', async (t) => {
+  const f = await fixture(t);
+  const kept = base => fs.readdir(base).then(names => names.filter(name => name.startsWith('.')));
+  const stuck = { ...fs, cp: async () => { throw new Error('Interrupted handoff'); }, rm: (file, options) => {
+    if (path.dirname(file) === f.offsite) throw new Error('The folder is busy');
+    return fs.rm(file, options);
+  } };
+  const first = await f.run({ fs: stuck });
+  assert.equal(first.stages.offsite.status, 'failed');
+  assert.equal(first.stages.cleanup.status, 'failed');
+  const [left] = await kept(f.offsite);
+  assert.deepEqual(await kept(f.backupRoot), [left.replace('.backup-', '.offsite-copy-') + '.json']);
+  const second = await f.run({ ...at('05:00:00'), fs: { ...stuck, cp: fs.cp } });
+  assert.equal(second.stages.offsite.status, 'completed', 'an old leftover does not stop the new copy');
+  assert.equal(second.stages.cleanup.status, 'failed');
+  assert.deepEqual(await kept(f.offsite), [left]);
+  assert.equal((await f.run(at('06:00:00'))).ok, true);
+  for (const base of [f.offsite, f.backupRoot]) assert.deepEqual(await kept(base), []);
+});
+
 test('failed claim cleanup is reported and does not permanently block the same runner', async (t) => {
   const f = await fixture(t);
   const first = await f.run({ fs: { ...fs, rm: (file, options) => {
