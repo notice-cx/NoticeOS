@@ -4,7 +4,7 @@
 // these readers so they word and gate one obligation identically; the state
 // rule is `panelReviewState` in `shared/wall.ts`.
 
-import { dataForSeoReportsFor } from "@noticeos/contract";
+import { dataForSeoReportsFor, type SearchPanels } from "@noticeos/contract";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import type { TaskSnapshot } from "./task-snapshot";
 import type { PanelReview } from "../shared/wall";
@@ -16,12 +16,12 @@ const MS_PER_DAY = 86_400_000;
  * read, or a snapshot without the field, becomes `panelReview: null`, which
  * renders nothing.
  *
- * `panelAssets` (config/serp-panel.json's keys) picks only the noun the marker
+ * `panelAssets` (the panels in config/serp-panel.json still tracked) picks only the noun the marker
  * states the obligation in; a panel-less asset owes the same weekly read.
  * `asset` narrows to one asset. */
 export function cardPanelReviewsOf(
   snapshot: TaskSnapshot | null,
-  panelAssets: ReadonlySet<string>,
+  panelAssets: SearchPanels,
   asset?: string,
 ): Map<string, PanelReview> {
   const out = new Map<string, PanelReview>();
@@ -65,7 +65,7 @@ export const PANEL_LANDING_WINDOW_DAYS = 21;
 export async function loadLatestPanelLandings(
   store: WorkspaceStore,
   nowMs: number,
-  panelAssets: ReadonlySet<string>,
+  panelAssets: SearchPanels,
   asset?: string,
 ): Promise<Map<string, string>> {
   const cutoff = new Date(nowMs - PANEL_LANDING_WINDOW_DAYS * MS_PER_DAY)

@@ -414,6 +414,7 @@ test('every declared setting says what saving it needs in customer mode', async 
     'ga4-event-params': ['measurement.write', add(dimensions, '/assets/example.com/eventParams/-', { param: 'error' })],
     'serp-panel-assets': ['settings.write', add('config/serp-panel.json', '/assets/example.com', { queries: [] })],
     'serp-panel-queries': ['settings.write', add('config/serp-panel.json', '/assets/example.com/queries/-', { query: 'example', label: 'Example' })],
+    'search-term-proposals': ['settings.write', add('config/serp-panel.json', '/proposals/10000000-0000-4000-8000-000000000000', { asset: 'example.com', terms: ['example'], reason: 'Decide on a page.', proposedAt: '2026-10-01T00:00:00.000Z' })],
     'signal-panels': ['settings.write', add('config/signal-panels.json', '/assets/example.com', { enabled: false, reason: 'no-lane-yet', since: '2026-10-01' })],
     'entities': ['settings.write', add('config/entities.json', '/entities/-', { slug: 'example', name: 'Example', form: 'LLC', jurisdiction: 'Delaware', assets: [] })],
     'site-display': ['settings.write', add('config/tower.json', '/sites/example.com', { tv: false })],
@@ -485,6 +486,18 @@ test('MCP helper selection inspects the bounded actual tool request', async () =
   }
   assert.equal((await ingestOperation('researchLookup', mcp('research_lookup', { endpoint: 'fixture/report', params: {} }))).action, 'evidence.read');
   await assert.rejects(ingestOperation('researchLookup', mcp('list_properties')), OperationRefused);
+  // An agent's proposal needs what submitting a review needs, and only its own
+  // call reaches the ingest helper that files it.
+  const proposal = { asset: 'example.com', terms: ['example'], reason: 'Decide on a page.', until: '2026-12-31' };
+  assert.equal((await towerOperation(mcp('search_terms', { asset: 'example.com' }))).action, 'evidence.read');
+  assert.equal((await towerOperation(mcp('propose_search_terms', proposal))).action, 'analysis.complete');
+  assert.equal((await ingestOperation('proposeSearchTerms', mcp('propose_search_terms', proposal))).action, 'analysis.complete');
+  for (const other of [mcp('list_properties'), mcp('search_terms', { asset: 'example.com' }), config([set('config/constants.json', '/os_time_zone', 'UTC', 'UTC')])]) {
+    await assert.rejects(ingestOperation('proposeSearchTerms', other), OperationRefused);
+  }
+  for (const change of [{ asset: undefined }, { terms: 'example' }, { terms: [1] }, { terms: Array(257).fill('example') }, { reason: undefined }, { until: 5 }, { actor: 'owner' }]) {
+    await assert.rejects(towerOperation(mcp('propose_search_terms', { ...proposal, ...change })), OperationRefused, JSON.stringify(change));
+  }
   for (const [name, args] of [['run_job', {}], ['save_journey', { asset: 'example.com' }], ['get_journeys', {}], ['property_report', {}], ['property_report', { asset: 'example.com', actor: 'owner' }],
     ['research_lookup', { endpoint: 'fixture/report', params: {}, windowDays: -1 }],
     ['property_history', { days: 0 }], ['property_history', { days: 366 }], ['property_history', { months: 1.5 }],

@@ -6,6 +6,7 @@ import {
   type McpDeps,
   type McpIngest,
 } from "../worker/mcp-route";
+import type { WorkspaceContext } from "../../../scripts/workspace-admission.mjs";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { seedAssets } from "./invented-sites";
 import { addSites } from "./sites";
@@ -55,7 +56,7 @@ function deps(overrides: Partial<McpDeps> = {}): McpDeps {
 
 let ctx: TestStore;
 let readonlyCtx: TestStore | undefined;
-let ingest: McpIngest & { researchLookup: ReturnType<typeof vi.fn> };
+let ingest: McpIngest & { researchLookup: ReturnType<typeof vi.fn>; proposeSearchTerms: ReturnType<typeof vi.fn> };
 
 /** `id: null` sends a notification, which carries no id at all. */
 function rpc(method: string, params?: unknown, id: unknown = 1): Request {
@@ -88,7 +89,10 @@ afterAll(async () => {
 beforeEach(() => {
   if (!readonlyCtx) throw new Error("The read-only MCP fixture is absent.");
   ctx = readonlyCtx;
-  ingest = { researchLookup: vi.fn().mockResolvedValue(null) };
+  ingest = {
+    researchLookup: vi.fn().mockResolvedValue(null),
+    proposeSearchTerms: vi.fn().mockRejectedValue(new Error("Nothing here proposes search terms.")),
+  };
 });
 
 describe("the MCP surface — handshake", () => {
@@ -154,7 +158,7 @@ describe("the MCP surface — handshake", () => {
     expect(discovered.result).toMatchObject({ resultType: "complete", supportedVersions: ["2026-07-28"],
       capabilities: { tools: {} }, _meta: { "io.modelcontextprotocol/serverInfo": { name: "notice", title: "Notice" } } });
     const listed = (await (await modern("tools/list")).json()) as { result: { tools: { name: string }[] } };
-    expect(listed.result.tools.map((tool) => tool.name)).toEqual(MCP_TOOL_NAMES);
+    expect(listed.result.tools.map((tool) => tool.name)).toEqual([...MCP_TOOL_NAMES, "propose_search_terms"]);
     const called = (await (await modern("tools/call", { name: "list_properties", arguments: {} })).json()) as {
       result: { resultType: string; structuredContent: { properties: unknown[] } } };
     expect(called.result.resultType).toBe("complete");
@@ -185,7 +189,7 @@ describe("the MCP surface — tools", () => {
   it("lists every tool with a schema a model can fill in", async () => {
     const { body } = await call("tools/list");
     const tools = (body.result as { tools: { name: string; description: string; inputSchema: Record<string, unknown> }[] }).tools;
-    expect(tools.map((tool) => tool.name)).toEqual(MCP_TOOL_NAMES);
+    expect(tools.map((tool) => tool.name)).toEqual([...MCP_TOOL_NAMES, "propose_search_terms"]);
     for (const tool of tools) {
       expect(tool.inputSchema.type).toBe("object");
     }
@@ -471,9 +475,78 @@ describe("the MCP surface — the research log", () => {
   });
 });
 
+describe("the MCP surface — proposed search terms", () => {
+  const REQUEST = { asset: "meadow.example", terms: ["meadow map"], reason: "Decide whether the map page keeps its title.", until: "2026-12-31" };
+  const PROPOSAL = { id: "p1", ...REQUEST, proposedAt: NOW.toISOString() };
+  const COST = { weeklyUsd: 0.008, monthlyUsd: 0.0347 };
+  const filed = () => ingest.proposeSearchTerms.mockResolvedValue({ ok: true, proposal: PROPOSAL, estimatedCost: COST, skipped: [{ term: "meadow", because: "tracked" }] });
+  const agent = (allowedActions: string[], overrides: Partial<WorkspaceContext> = {}) =>
+    ({ principalKind: "agent", principalId: "agent-7", agentClientId: "client-1", entryProfile: "hosted", allowedActions, ...overrides }) as WorkspaceContext;
+  const propose = (headers: Record<string, string> = {}) => {
+    const request = rpc("tools/call", { name: "propose_search_terms", arguments: REQUEST });
+    for (const [name, value] of Object.entries(headers)) request.headers.set(name, value);
+    return request;
+  };
+  const listed = async (authority?: WorkspaceContext) => {
+    const response = await handleMcpRequest(rpc("tools/list"), ctx.call, deps(), null, authority);
+    return ((await response.json()) as { result: { tools: { name: string }[] } }).result.tools.map((tool) => tool.name);
+  };
+
+  it("files the proposal under the caller's name and answers with its cost and where it waits", async () => {
+    filed();
+    const response = await handleMcpRequest(propose({ "x-noticeos-actor": "codex:triage" }), ctx.call, deps());
+    expect(ingest.proposeSearchTerms).toHaveBeenCalledExactlyOnceWith({ ...REQUEST, actor: "codex:triage" });
+    expect(await response.json()).toMatchObject({ result: { structuredContent: {
+      status: "pending", proposal: PROPOSAL, estimatedCost: COST, skipped: [{ term: "meadow", because: "tracked" }],
+      reviewAt: "/assets/meadow.example/settings#tracked-panels",
+    } } });
+  });
+
+  it("returns a refusal the agent can correct, with what was left out", async () => {
+    ingest.proposeSearchTerms.mockResolvedValue({ ok: false, error: "invalid_proposal", detail: "Every term is already tracked or waiting", skipped: [{ term: "meadow map", because: "pending" }] });
+    const { body } = await call("tools/call", { name: "propose_search_terms", arguments: REQUEST });
+    expect(body.result).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/Nothing was proposed.*meadow map \(already waiting\)/) }] });
+  });
+
+  it("offers it on a hosted workspace only to an agent that may submit a review, under the token's own name", async () => {
+    expect(await listed()).toContain("propose_search_terms");
+    expect(await listed(agent(["evidence.read"]))).not.toContain("propose_search_terms");
+    expect(await listed(agent(["evidence.read", "analysis.complete"], { principalKind: "person", agentClientId: undefined }))).not.toContain("propose_search_terms");
+
+    filed();
+    const reviewer = agent(["analysis.read", "analysis.complete"]);
+    expect(await listed(reviewer)).toContain("propose_search_terms");
+    await handleMcpRequest(propose({ "x-noticeos-actor": "someone-else" }), ctx.call, deps(), null, reviewer);
+    expect(ingest.proposeSearchTerms).toHaveBeenCalledExactlyOnceWith({ ...REQUEST, actor: "agent-7" });
+
+    await handleMcpRequest(propose(), ctx.call, deps(), null, agent(["evidence.read"]));
+    expect(ingest.proposeSearchTerms).toHaveBeenCalledOnce();
+  });
+
+  it("offers no tool that accepts, declines or keeps a term", async () => {
+    for (const names of [await listed(), await listed(agent(["evidence.read", "analysis.read", "analysis.complete"]))]) {
+      expect(names.filter((name) => /search_term/.test(name)).sort()).toEqual(["propose_search_terms", "search_terms"]);
+    }
+  });
+
+  it("reads what is tracked, ended and waiting on the workspace's own day", async () => {
+    const serpPanel = {
+      assets: { "meadow.example": { queries: ["meadow", { query: "last day", until: "2026-09-15" }, { query: "ended", until: "2026-09-14" }] } },
+      proposals: { p1: { ...REQUEST, proposedAt: NOW.toISOString() } },
+    };
+    // 04:00 UTC on Sep 16 is still Sep 15 in Los Angeles.
+    const { body } = await call("tools/call", { name: "search_terms", arguments: { asset: "meadow.example" } }, { serpPanel, now: new Date("2026-09-16T04:00:00.000Z") });
+    expect((body.result as { structuredContent: object }).structuredContent).toMatchObject({
+      tracked: [{ term: "meadow" }, { term: "last day", until: "2026-09-15" }],
+      ended: [{ term: "ended", until: "2026-09-14" }],
+      pending: [{ id: "p1", terms: ["meadow map"], reason: REQUEST.reason, until: "2026-12-31", estimatedCost: { weeklyUsd: expect.closeTo(0.008) } }],
+    });
+  });
+});
+
 /** Collection spends real money behind a lane lock and a budget gate;
  * nothing here may reach it. */
-describe("the MCP surface is read-only", () => {
+describe("the MCP surface collects nothing and changes no setting", () => {
   it("offers no tool that writes, spends, or collects", async () => {
     const { body } = await call("tools/list");
     const tools = (body.result as { tools: { name: string; description: string }[] }).tools;
@@ -484,7 +557,7 @@ describe("the MCP surface is read-only", () => {
     }
   });
 
-  it("leaves the store untouched after every tool runs", async () => {
+  it("leaves the store untouched after every read-model tool runs", async () => {
     // Every table a tool could have written to.
     const countRows = async () =>
       ((await (ctx.call).read((tx) =>

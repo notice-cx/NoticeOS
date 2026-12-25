@@ -8,25 +8,24 @@
 // One row per property, the newest complete collection day only: a complete
 // weekly collection supersedes the one before it; a newer partial day does not.
 
-import { dataForSeoReportsFor } from '@noticeos/contract';
+import { DATAFORSEO_PANEL_REPORT, dataForSeoReportsFor, searchPanels } from '@noticeos/contract';
 import { javascriptInstant } from '@noticeos/postgres';
 import { readCollectorConfigs } from './config-store.js';
 import { archivedAssetSql } from './asset-registry.js';
 import serpPanelConfig from '../../../config/serp-panel.json';
 
 /**
- * Which properties own a tracked-query panel, store-first: the roster decides
- * which families a collection day owed, and a property added in the product
- * must not be graded against the roster of the last deploy. Resolved per call
- * because module scope is fixed at build time; the reader's cache keeps that
- * cheap.
+ * Every property's tracked-query panel, store-first: the roster decides which
+ * families a collection day owed, and a property added in the product must not
+ * be graded against the roster of the last deploy. Resolved per call because
+ * module scope is fixed at build time; the reader's cache keeps that cheap.
  */
-async function panelAssets(env: IngestEnv): Promise<Set<string>> {
+async function panelAssets(env: IngestEnv): Promise<Record<string, unknown>> {
   const { documents } = await readCollectorConfigs(env, ['config/serp-panel.json']);
   const stored = documents['config/serp-panel.json'] as
     | { assets: Record<string, unknown> }
     | undefined;
-  return new Set(Object.keys((stored ?? serpPanelConfig).assets));
+  return (stored ?? serpPanelConfig).assets;
 }
 
 /** A landed collection, as the runner reads it. */
@@ -88,14 +87,14 @@ type LandingRow = {
  * four families, yesterday's complete collection remains the review identity.
  * `MIN(status)` reports `success` whenever any family that day changed.
  * Completeness requires every family `dataForSeoReportsFor` says this property
- * owned on that day; that same answer supplies the `panel` flag. An archived
- * site has no landing, so it gets no review task.
+ * owned on that day. An archived site has no landing, so it gets no review task.
  */
 export async function readSerpPanelLandings(
   env: IngestEnv,
   nowMs: number = Date.now(),
 ): Promise<SerpPanelLandingsResult> {
-  const panels = await panelAssets(env);
+  const assets = await panelAssets(env);
+  const panels = searchPanels(assets, new Date(nowMs).toISOString().slice(0, 10));
   const found = await env.STORE.read((tx) =>
     tx.query<LandingRow>(
       `SELECT asset_id AS asset,
@@ -129,7 +128,9 @@ export async function readSerpPanelLandings(
     // Complete means every due family arrived: a superset test. An extra family
     // is one collected on a day it was not yet owed, or one since retired.
     if (!expected.every((report) => landed.has(report))) continue;
-    const panel = expected.includes('serp-panel');
+    // A panel can land on its last day, when it is no longer owed.
+    const panel = landed.has(DATAFORSEO_PANEL_REPORT) && Object.hasOwn(assets, row.asset);
+    const reports = panel && !expected.includes(DATAFORSEO_PANEL_REPORT) ? [...expected, DATAFORSEO_PANEL_REPORT] : expected;
     selected.add(row.asset);
     landings.push({
       asset: row.asset,
@@ -138,8 +139,8 @@ export async function readSerpPanelLandings(
       status: row.status,
       panel,
       queries: panel ? row.queries : null,
-      families: expected.length,
-      reports: [...expected],
+      families: reports.length,
+      reports,
     });
   }
 

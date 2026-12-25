@@ -11,6 +11,7 @@ import { parsePointer, validateSchemaAndSafety } from './config-documents.mjs';
 import { fieldOf, fieldRefusal, isRowToken, matchKnob, matchRegister, rowRefusal } from './config-registers.mjs';
 import { ALL_SCHEDULED_JOBS, parseLocalJobRequest } from './scheduled-jobs.mjs';
 import { MCP_METHODS, parseMcpMessage, type McpMessage } from './mcp-protocol.mjs';
+import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
 import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
 import { WATCH_QUERY_MAX_CHARS, WATCH_SERIES } from '../packages/contract/src/watch-series.mjs';
@@ -597,6 +598,7 @@ async function jsonBody(request: Request, limit = bodyLimit): Promise<Record<str
 const ordinaryRegisters = new Set([
   'asset-lane', 'asset-counters', 'asset-pull', 'domain-costs',
   'recurring-costs', 'serp-panel-queries', 'serp-panel-assets', 'signal-panels', 'entities',
+  'search-term-proposals',
 ]);
 // One site's own display row: its type, where it shows, its icons and cover.
 // The first choice may create the row or the map around it, and Undo or
@@ -725,15 +727,26 @@ export async function storedResearchReadRequest(request: Request): Promise<Store
     if (params.name === 'complete_analysis_run') record(args.result);
     return Object.freeze({ method: 'mcp', body, tool: params.name });
   }
-  if (!['list_properties', 'property_report', 'property_history', 'research_lookup', 'get_journeys'].includes(params.name as string)) refuse();
+  const boundedAsset = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 128;
+  if (params.name === PROPOSE_SEARCH_TERMS) {
+    const args = record(params.arguments);
+    onlyKeys(args, ['asset', 'terms', 'reason', 'until']);
+    // Shape and size only: a term that breaks a rule is answered with the
+    // rule, which an agent can correct, rather than refused here.
+    if (!boundedAsset(args.asset) || !Array.isArray(args.terms) || args.terms.length > 256
+      || !args.terms.every(term => typeof term === 'string') || typeof args.reason !== 'string'
+      || args.until !== undefined && typeof args.until !== 'string') refuse();
+    return Object.freeze({ method: 'mcp', body, tool: PROPOSE_SEARCH_TERMS });
+  }
+  if (!['list_properties', 'property_report', 'property_history', 'research_lookup', 'get_journeys', 'search_terms'].includes(params.name as string)) refuse();
   const args = params.arguments === undefined ? {} : record(params.arguments);
-  const allowed = params.name === 'list_properties' ? [] : params.name === 'property_report' || params.name === 'get_journeys' ? ['asset']
+  const oneAsset = ['property_report', 'get_journeys', 'search_terms'].includes(params.name as string);
+  const allowed = params.name === 'list_properties' ? [] : oneAsset ? ['asset']
     : params.name === 'property_history' ? ['asset', 'days', 'months'] : ['endpoint', 'params', 'windowDays'];
   onlyKeys(args, allowed);
-  const boundedAsset = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 128;
   const whole = (value: unknown, min: number, max: number) => value === undefined
     || (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max);
-  if ((params.name === 'property_report' || params.name === 'get_journeys') && !boundedAsset(args.asset)) refuse();
+  if (oneAsset && !boundedAsset(args.asset)) refuse();
   if (params.name === 'property_history' && ((args.asset !== undefined && !boundedAsset(args.asset))
     || !whole(args.days, 1, 365) || !whole(args.months, 0, 120))) refuse();
   if (params.name === 'research_lookup' && (typeof args.endpoint !== 'string' || args.endpoint.length === 0
@@ -777,6 +790,7 @@ async function mcp(request: Request): Promise<WorkspaceOperation> {
   if (read.tool === null) return operation('mcp.connect');
   if (read.tool === 'read_analysis_run') return operation('analysis.read');
   if (read.tool === 'complete_analysis_run') return operation('analysis.complete');
+  if (read.tool === PROPOSE_SEARCH_TERMS) return operation('analysis.complete', [configRead, 'proposeSearchTerms']);
   return read.tool === 'research_lookup' ? operation('evidence.read', [configRead, 'researchLookup']) : evidence;
 }
 /** Classify an actual Tower request; no request field selects an entry profile. */

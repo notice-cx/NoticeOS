@@ -18,6 +18,7 @@
  * contract owns the stricter creation vocabulary. */
 import { ADSENSE_SITE_PATTERN, ASSET_ID_MAX, ASSET_ID_RE, ASSET_STATUSES, ASSET_TYPES, CONFIG_ASSET_KEY_SOURCE as ASSET_ID_SOURCE, DISPLAY_NAME_MAX, DOMAIN_RE, POSTHOG_HOSTS, POSTHOG_PROJECT_ID_SOURCE, SITE_COVER_PATTERN, posthogFunnelsRefusal, } from '../packages/contract/src/configuration.mjs';
 export { ASSET_ID_SOURCE };
+import { SEARCH_TERM_MAX_LENGTH, SEARCH_TERM_REASON_MAX_LENGTH } from '../packages/contract/src/search-terms.mjs';
 import { PRODUCT_USE_GROUPS, PRODUCT_USE_EVENT_MAX_LENGTH, PRODUCT_USE_LABEL_MAX_LENGTH, PRODUCT_USE_EVENT_PATTERN, } from '../packages/contract/src/product-use.mjs';
 /** The token that marks the per-asset hole in a container pointer. A register
  * carrying one is a different collection for every asset. */
@@ -510,7 +511,7 @@ export const CONFIG_REGISTERS = {
                 label: 'Query',
                 type: 'string',
                 required: true,
-                maxLength: 120,
+                maxLength: SEARCH_TERM_MAX_LENGTH,
                 describe: 'verbatim, as a searcher types it',
             },
             {
@@ -523,6 +524,73 @@ export const CONFIG_REGISTERS = {
                 // offered, never required.
                 candidates: 'suggest',
                 describe: 'the bet this term counts toward',
+            },
+            {
+                name: 'until',
+                label: 'End date',
+                type: 'date',
+                required: false,
+                describe: 'the last day it is tracked; blank for no end',
+            },
+        ],
+    },
+    // Keyed by a generated id rather than listed, so answering one proposal
+    // never renumbers another, and removing an asset can clear all of its own in
+    // one changeset. Every field is fixed: the owner accepts or declines what
+    // was proposed. Addable: a store seeded before proposals existed holds no
+    // `/proposals`, and the first one inserts the whole map.
+    'search-term-proposals': {
+        file: 'config/serp-panel.json',
+        container: '/proposals',
+        shape: 'object',
+        keyRule: 'proposal-id',
+        keyField: null,
+        addableContainer: true,
+        label: 'Proposed search terms',
+        describe: 'one set of search terms waiting for the owner to accept or decline',
+        owner: 'config/serp-panel.README.md',
+        surface: "the asset's Settings tab",
+        fields: [
+            {
+                name: 'asset',
+                label: 'Asset',
+                type: 'asset-id',
+                required: true,
+                readOnly: true,
+                describe: 'the asset that would track the terms',
+            },
+            {
+                name: 'terms',
+                label: 'Terms',
+                type: 'string-list',
+                required: true,
+                readOnly: true,
+                describe: 'the searches, verbatim',
+            },
+            {
+                name: 'reason',
+                label: 'Reason',
+                type: 'string',
+                required: true,
+                maxLength: SEARCH_TERM_REASON_MAX_LENGTH,
+                readOnly: true,
+                describe: 'the decision the rankings would inform',
+            },
+            {
+                name: 'until',
+                label: 'End date',
+                type: 'date',
+                required: false,
+                describe: 'the last day the terms are tracked; absent for no end',
+            },
+            {
+                name: 'proposedAt',
+                label: 'Proposed',
+                type: 'string',
+                required: true,
+                maxLength: 30,
+                readOnly: true,
+                describe: 'the instant it was proposed',
             },
         ],
     },
@@ -1072,7 +1140,11 @@ export function fieldOf(register, name) {
     return register.fields?.find((f) => f.name === name) ?? null;
 }
 /** What an object register's key must look like, by `keyRule`. */
-const KEY_RULE_SOURCE = { 'asset-id': ASSET_ID_SOURCE, 'lane-id': LANE_ID_SOURCE };
+const KEY_RULE_SOURCE = {
+    'asset-id': ASSET_ID_SOURCE, 'lane-id': LANE_ID_SOURCE,
+    // A generated id, in the same lowercase dashed spelling.
+    'proposal-id': LANE_ID_SOURCE,
+};
 /** Is this reference token a legal ROW address in this register's container? */
 export function isRowToken(register, token) {
     if (register.shape === 'array')

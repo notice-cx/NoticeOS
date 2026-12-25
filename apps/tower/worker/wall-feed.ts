@@ -268,8 +268,11 @@ export const FEED_ANNOTATIONS_SQL = `SELECT n.annotation_number::int AS id, a.as
  ORDER BY n.at DESC, n.annotation_number DESC LIMIT $2`;
 
 /** The documents registry, then each document's changes through its
- * (document, time) index. */
-export const FEED_CONFIG_SQL = `SELECT c.change_number::text AS id, c.document_key AS "documentKey", c.reason, c.changed_at AS at
+ * (document, time) index. A change that filed an agent's search terms names the
+ * asset they are for. */
+export const FEED_CONFIG_SQL = `SELECT c.change_number::text AS id, c.document_key AS "documentKey", c.reason, c.changed_at AS at,
+       CASE WHEN c.document_key = 'serp-panel' THEN jsonb_path_query_first(c.ops,
+         '$[0] ? (@.kind == "file-json-insert" && @.pointer starts with "/proposals").value.**.asset') #>> '{}' END AS "termsProposedFor"
   FROM noticeos.config_documents cd
   JOIN noticeos.config_changes c
     ON c.workspace_id = cd.workspace_id AND c.document_key = cd.document_key AND c.changed_at >= $1::timestamptz
@@ -617,6 +620,7 @@ interface ConfigRow {
   id: string;
   file: string;
   reason: string | null;
+  termsProposedFor: string | null;
   at: string;
 }
 type JobRow = Pick<FailedRun, "id" | "job" | "detail" | "summary" | "subject"> & { startedAt: string; at: string };
@@ -827,9 +831,9 @@ async function storeRows<T extends { at: string }>(
 /** Settings saved since `since`, from the config store's change history. */
 async function configRows(store: WorkspaceStore, since: string, cap: number): Promise<ConfigRow[]> {
   const found = await store.read((tx) =>
-    tx.query<{ id: string; documentKey: string; reason: string | null; at: string }>(FEED_CONFIG_SQL, [since, cap]),
+    tx.query<{ id: string; documentKey: string; reason: string | null; termsProposedFor: string | null; at: string }>(FEED_CONFIG_SQL, [since, cap]),
   );
-  return found.map((row) => ({ id: row.id, file: configDocumentFile(row.documentKey), reason: row.reason, at: javascriptInstant(row.at) }));
+  return found.map((row) => ({ id: row.id, file: configDocumentFile(row.documentKey), reason: row.reason, termsProposedFor: row.termsProposedFor, at: javascriptInstant(row.at) }));
 }
 
 /** Sources' transitions since `since`, from the store's health history. */
@@ -1354,9 +1358,10 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: ms(row.at),
       kind: "setting-saved",
       asset: null,
-      text: row.reason?.trim() || `${configWords(row.file)} saved`,
+      // The stored reason of a proposal names the client that sent it, by its id.
+      text: row.termsProposedFor ? `Search terms proposed for ${row.termsProposedFor}` : row.reason?.trim() || `${configWords(row.file)} saved`,
       tone: "neutral",
-      foldKey: "setting-saved",
+      foldKey: row.termsProposedFor ? null : "setting-saved",
       many: (n) => `${plural(n, "setting")} saved`,
     });
   }
