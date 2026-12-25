@@ -1091,11 +1091,10 @@ test("the offsite folder is read from the installation's host-backup.json, in th
   await f.write(path.join(f.repoRoot, 'config/host-backup.json'), JSON.stringify({ offsiteBackupDir: null }, null, 2));
   await f.write(
     path.join(f.repoRoot, 'installation/host-backup.json'),
-    `${JSON.stringify({ offsiteBackupDir: f.offsite, analyticalHistoryDirectory: 'analytical-history' }, null, 2)}\n`,
+    `${JSON.stringify({ offsiteBackupDir: f.offsite }, null, 2)}\n`,
   );
   assert.equal(hostBackupFile(f.repoRoot), path.join(f.repoRoot, 'installation', 'host-backup.json'));
   assert.equal(await readOffsiteBackupDir({ repoRoot: f.repoRoot }), f.offsite);
-  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), path.join(f.repoRoot, 'installation', 'analytical-history'));
   const { result, record } = await recordedRun(f);
   assert.equal(result.ok, true);
   assert.equal(record.outcome, 'ran');
@@ -1104,6 +1103,12 @@ test("the offsite folder is read from the installation's host-backup.json, in th
     await fs.readFile(path.join(f.offsite, DAY, 'RESTORE.md'), 'utf8'),
     await fs.readFile(path.join(f.destination, 'RESTORE.md'), 'utf8'),
   );
+});
+
+test("the archived history folder the installation's host-backup.json names lies in the installation", async (t) => {
+  const f = await fixture(t);
+  await f.write(path.join(f.repoRoot, 'installation/host-backup.json'), JSON.stringify({ analyticalHistoryDirectory: 'analytical-history' }));
+  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), path.join(f.repoRoot, 'installation', 'analytical-history'));
 });
 
 test("a fresh clone's default takes no offsite copy, and says so", async (t) => {
