@@ -3039,7 +3039,7 @@ Remote provisioning, migrations and deployment each require explicit approval.
 
 ## Gate commands
 
-`pnpm typecheck` (tsc) · `pnpm test` (vitest + `@cloudflare/vitest-pool-workers`
+`pnpm typecheck` (tsc) · `pnpm test` (vitest + `@cloudflare/vitest-plugin`
 against isolated real Postgres copies; one runtime per Vitest
 worker is reused from file to file, and every file starts with fresh modules,
 an emptied bucket and a store migrated from nothing — `test/clean-start.ts`;

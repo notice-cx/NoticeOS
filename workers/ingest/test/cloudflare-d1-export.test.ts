@@ -7,6 +7,7 @@ import { credentialSummary, deleteCredential, putCredential, resolveCredential, 
 import { d1Artifact, d1Status, exportD1Database, handleD1Request, selectD1Databases, d1DownloadUrl } from '../src/cloudflare-d1.js';
 import IngestWorker from '../src/index.js';
 import { d1Bounded, d1Api } from '../src/cloudflare-d1-client.js';
+import { EGRESS_LENGTH_HEADER } from '../src/customer-egress-failure.js';
 import { asOwner, reset } from './helpers.js';
 
 const ACCOUNT = 'a'.repeat(32), OTHER = 'b'.repeat(32);
@@ -19,6 +20,14 @@ const complete = (url = DOWNLOAD) => Response.json({ success: true, result: { ty
 const fields = (account = ACCOUNT) => ({ CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token });
 const selection = () => ({ version: 1 as const, accountId: ACCOUNT, targets: [{ databaseId: DATABASE, asset }] });
 const listed: typeof fetch = async () => listing();
+/** An answer whose connection drops after `text`. */
+const broken = (text: string) => {
+  let sent = false;
+  return new Response(new ReadableStream({ pull(controller) {
+    if (sent) controller.error(new TypeError('Network connection lost.'));
+    else { sent = true; controller.enqueue(new TextEncoder().encode(text)); }
+  } }));
+};
 beforeEach(async () => {
   await reset(); token = crypto.randomUUID();
   asset = (await env.STORE.read(tx => tx.query<{ asset_id: string }>('SELECT asset_id FROM noticeos.assets ORDER BY asset_id LIMIT 1')))[0]!.asset_id;
@@ -124,6 +133,56 @@ it('saves the database\'s name from one answered lookup, and completes an export
   expect(lookups).toBe(1);
   const failed = await exportD1Database(env, ACCOUNT, DATABASE, { fetchImpl: async () => Response.json({ errors: [] }, { status: 403 }) });
   expect((await d1Status(env)).receipts[0]).toMatchObject({ latest: failed, name: 'Fixture database' });
+});
+it('starts an export again when Cloudflare ends it, and names that fault when every try ends the same way', async () => {
+  await connected(); const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const ended = () => Response.json({ success: true, result: { type: 'export', status: 'error', success: false, error: token } });
+  let starts = 0;
+  const once = await exportD1Database(env, ACCOUNT, DATABASE, { pollMs: 0, retryMs: 0, fetchImpl: async (input, init) => {
+    if (String(input) === DOWNLOAD) return new Response(SQL);
+    if (JSON.parse(String(init?.body)).current_bookmark) return starts === 1 ? ended() : complete();
+    starts++; return Response.json({ success: true, result: { status: 'active', type: 'export', at_bookmark: `bookmark-${starts}` } });
+  } });
+  expect(once.state).toBe('complete'); expect(starts).toBe(2);
+  let asked = 0;
+  const never = await exportD1Database(env, ACCOUNT, DATABASE, { retryMs: 0, fetchImpl: async () => { asked++; return ended(); } });
+  expect(never).toMatchObject({ state: 'failed', failure: 'invalid_response' }); expect(asked).toBe(3);
+  expect((await d1Status(env)).receipts[0]).toMatchObject({ latest: never, complete: once });
+  const lines = warned.mock.calls.map(([line]) => JSON.parse(String(line)));
+  expect(lines[0]).toEqual({ event: 'd1_export_retry', kind: 'export_ended', attempt: 1 });
+  expect(lines.at(-1)).toEqual({ event: 'd1_export_failed', kind: 'export_ended', code: 'invalid_response' });
+  expect(JSON.stringify(lines)).not.toContain(token);
+});
+it('asks again under the same bookmark when an answer is lost, without a second export', async () => {
+  await connected(); vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const asked: (string | undefined)[] = [];
+  const result = await exportD1Database(env, ACCOUNT, DATABASE, { pollMs: 0, retryMs: 0, fetchImpl: async (input, init) => {
+    if (String(input) === DOWNLOAD) return new Response(SQL);
+    asked.push(JSON.parse(String(init?.body)).current_bookmark);
+    if (asked.length === 1) return Response.json({ success: true, result: { status: 'active', type: 'export', at_bookmark: 'fixture-bookmark' } });
+    if (asked.length === 2) return broken('{"success":true,"result":{"sta');
+    if (asked.length === 3) return Response.json({ errors: [] }, { status: 503 });
+    return complete();
+  } });
+  expect(result.state).toBe('complete');
+  expect(asked).toEqual([undefined, 'fixture-bookmark', 'fixture-bookmark', 'fixture-bookmark']);
+});
+it('downloads a broken export again from the same link, and never keeps a short file', async () => {
+  await connected(); vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const length = String(new TextEncoder().encode(SQL).byteLength), half = SQL.slice(0, 20);
+  // As a customer server's proxy passes it on: whole or not, with the length the download declared.
+  const short = () => new Response(half, { headers: { [EGRESS_LENGTH_HEADER]: length } });
+  let exports = 0, downloads = 0;
+  const from = (answers: (() => Response)[]): typeof fetch => async input =>
+    String(input) === DOWNLOAD ? answers[Math.min(downloads++, answers.length - 1)]!()
+      : String(input).endsWith('/export') ? (exports++, complete()) : listing();
+  const whole = await exportD1Database(env, ACCOUNT, DATABASE, { retryMs: 0,
+    fetchImpl: from([short, () => broken(half), () => new Response(SQL, { headers: { [EGRESS_LENGTH_HEADER]: length } })]) });
+  expect(whole).toMatchObject({ state: 'complete', bytes: Number(length) }); expect([exports, downloads]).toEqual([1, 3]);
+  expect(await (await d1Artifact(env, ACCOUNT, DATABASE, whole.runId)).text()).toBe(SQL);
+  const never = await exportD1Database(env, ACCOUNT, DATABASE, { retryMs: 0, fetchImpl: from([short]) });
+  expect(never).toMatchObject({ state: 'failed', failure: 'invalid_response' });
+  expect((await d1Status(env)).receipts[0]).toMatchObject({ latest: never, complete: whole });
 });
 it('bounds an API transport and streamed body that ignore abort', async () => {
   await connected();

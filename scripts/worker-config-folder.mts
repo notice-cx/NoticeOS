@@ -4,7 +4,7 @@
 // Wrangler reads a Worker's local secrets from beside the config it is given:
 // `.dev.vars` in the config's own folder, else that folder's `.env` files (and
 // every variable of the process, when CLOUDFLARE_INCLUDE_PROCESS_ENV is set).
-// Neither wrangler nor @cloudflare/vitest-pool-workers has an option that turns
+// Neither wrangler nor @cloudflare/vitest-plugin has an option that turns
 // the `.dev.vars` read off. The pool's `wrangler` option takes a config path and
 // an environment, and a missing `.dev.vars.<environment>` falls back to the
 // plain file. So the folder is the lever:

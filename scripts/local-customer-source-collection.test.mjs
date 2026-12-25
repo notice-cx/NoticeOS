@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { runCustomerCollectCommand, verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
+import { readCustomerCapacityCommand, runCustomerCollectCommand, verifyComposeCustomerCollection } from '../deploy/compose/customer-entry.mjs';
 import { startAttachedCustomer, startPreparedCustomer } from './local-customer-attach.mjs';
 import { localCustomerOutbound } from './local-customer-egress.mjs';
 import { startLocalCustomer } from './local-customer.mjs';
@@ -17,6 +17,7 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { customerBuild } from './test/customer-build.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
+import { main as capacityMain } from './os-capacity.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 
 const property = '123456', project = '424242', laterProject = '525252', site = 'https://fixture.example/', asset = 'fixture-site', laterAsset = 'later-site';
@@ -368,21 +369,45 @@ test('the native customer schedule continues scoped counters and free archive fa
     clock += 1000;
     assert.match((await command('visitor-landings', '2026-10-01', '2026-10-01'))[1], /0 collected, 1 already saved, 0 missing/u);
 
+    // The operator's size report: this workspace's tables, with nothing the other workspace stored.
+    const sizes = `http://127.0.0.1:${attached.port}/_noticeos/capacity`;
+    const capacity = async (...args) => {
+      let text = '';
+      const status = await capacityMain(args, { out: { write: value => { text += value; } }, env: { ...process.env, NOTICEOS_HOME: attached.home },
+        customer: () => readCustomerCapacityCommand({ operatorToken, send: (target, options, done) => {
+          assert.equal(target, `http://${inside}/_noticeos/capacity`);
+          return httpRequest(sizes, { ...options, agent: false }, done);
+        } }) });
+      assert.equal(status, 0);
+      return text;
+    };
+    const rows = table => Number(db.cluster.sql(`SELECT count(*) AS n FROM noticeos.${table} WHERE workspace_id='${east.workspaceId}'`)[0].n);
+    const report = await capacity();
+    assert.match(report, /^ {2}database +[\d.]+ MB on disk, every workspace and index together$/mu);
+    assert.match(report, new RegExp(`^ {2}archive_runs +history +${rows('archive_runs')} +[\\d.]+ KB +[\\d.,]+ +[\\d.]+ K?B `, 'mu'));
+    const { workspaces: [measured, ...others] } = JSON.parse(await capacity('--json'));
+    assert.deepEqual(others, []);
+    assert.equal(measured.address, db.cluster.sql(`SELECT slug FROM noticeos.workspaces WHERE workspace_id='${east.workspaceId}'`)[0].slug);
+    for (const table of ['archive_runs', 'hosted_job_occurrences', 'assets']) {
+      assert.equal(measured.inventory.tables.find(({ name }) => name === table).rows, rows(table), table);
+    }
+
     const spent = requests.length;
     for (const other of [laterAsset, retiredAsset, 'unknown.example']) {
       await assert.rejects(command('visitor-landings', '2026-10-01', '2026-10-03', other), /may be archived, or not connected/u, other);
     }
     // The app checks each request itself, whatever the command refused first.
     const days = { asset, families: ['visitor-landings'], start: '2026-10-01', end: '2026-10-03' };
-    const post = (body, headers = {}) => new Promise((resolve, reject) => {
-      const text = JSON.stringify(body);
-      const call = httpRequest(url, { method: 'POST', agent: false, headers: { host: inside, authorization: `Bearer ${operatorToken}`,
+    const post = (body, headers = {}, target = url) => new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : JSON.stringify(body);
+      const call = httpRequest(target, { method: 'POST', agent: false, headers: { host: inside, authorization: `Bearer ${operatorToken}`,
         'content-type': 'application/json', 'content-length': Buffer.byteLength(text), ...headers } }, response => { response.resume(); resolve(response.statusCode); });
       call.once('error', reject);
       call.end(text);
     });
     for (const outside of [{ host: new URL(app.publicOrigin).host }, { host: 'noticeos:5173' }, { origin: app.publicOrigin }, { authorization: 'Bearer wrong' }]) {
       assert.equal(await post(days, outside), 403, JSON.stringify(outside));
+      assert.equal(await post(undefined, outside, sizes), 403, JSON.stringify(outside));
     }
     for (const wrong of [{ families: ['pages-screens'] }, { families: ['visitor-devices', 'visitor-landings'] }, { end: '2026-11-17' },
       { start: '2026-10-04' }, { start: '2026-08-01' }, { asset: undefined }, { report: 'visitor-landings' }]) {

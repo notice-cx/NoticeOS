@@ -144,7 +144,9 @@ the name.
 Restore the mail relay file, if configured, beside `customer-runtime.json` as
 a private file owned by the application user before running preflight.
 
-The opt-in proof is `scripts/container-backup-compose.test.mjs`, enabled by
+`scripts/container-backup-compose.test.mjs` backs up a packaged installation and
+restores it. CI runs it on Linux for a change to `deploy/compose/` or a backup
+script, and every night. To run it by hand, set
 `NOTICEOS_TEST_CONTAINER_BACKUP=1` and a qualified local
 `NOTICEOS_TEST_APP_IMAGE=noticeos-local:backup-proof-…` tag. It requires a local
 Docker endpoint and a nonroot operator.

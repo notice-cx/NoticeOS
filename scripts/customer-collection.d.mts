@@ -6,6 +6,8 @@ export declare const CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL = "https://scheduler.inter
 export declare const CUSTOMER_COLLECTION_HEALTH_URL = "https://scheduler.internal/collection-health";
 /** The app's own door for past days, answered only from inside its container. */
 export declare const CUSTOMER_COLLECT_PATH = "/_noticeos/collect";
+export declare const CUSTOMER_CAPACITY_PATH = "/_noticeos/capacity";
+export declare const CUSTOMER_CAPACITY_URL = "https://scheduler.internal/capacity";
 declare const CUSTOMER_JOBS: readonly ["freshness", "counters", "site-counters", "signal-dumps", "mediavine", "stripe", "pull", "asset-zero", "posthog", "clarity", "hygiene", "notifications", "watch-windows", "panel-review", "watch-readbacks", "portfolio-brief", "ga4-realtime", "dataforseo", "dataforseo-recovery"];
 export type CustomerJob = typeof CUSTOMER_JOBS[number];
 export declare const isCustomerJob: (value: unknown) => value is CustomerJob;

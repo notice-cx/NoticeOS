@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, cleanup } from './render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ScheduleEditor } from '@/routes/workflows/ScheduleEditor';
+import { ScheduleEditor, ScheduleRows } from '@/routes/workflows/ScheduleEditor';
+import { BrowserRuntimeProvider, useBrowserContext } from '@/lib/browser-context';
+import type { ReactNode } from 'react';
 import { ObservationTime } from '@/hooks/useNow';
 import { formatClock } from '@shared/scheduled-jobs';
-import { SCHEDULED_JOBS, type ScheduledJobsPayload, type ScheduleStatus } from '@shared/scheduled-jobs';
+import { CUSTOMER_SCHEDULED_JOBS, SCHEDULED_JOBS, scheduleFor, type ScheduledJobsPayload, type ScheduleOverrides, type ScheduleStatus } from '@shared/scheduled-jobs';
 import { handleScheduledJobsRequest } from '../vite/scheduled-jobs-lane';
 
 const mock = vi.hoisted(() => ({ save: vi.fn(), success: vi.fn(), error: vi.fn() }));
@@ -152,6 +154,45 @@ describe('a collection schedule as a row of Settings', () => {
     mount(<ScheduleEditor variant="row" job={clarity} overrides={null} writable={false} />);
     for (const select of screen.getAllByRole('combobox')) expect(select).toBeDisabled();
   });
+});
+
+describe('a collection schedule on a customer server', () => {
+  const jobs = ['ga4-realtime', 'counters'].map(id => SCHEDULED_JOBS.find(job => job.id === id)!);
+  function CustomerServer({ children }: { children: ReactNode }) {
+    const value = useBrowserContext(), id = '11111111-1111-4111-8111-111111111111';
+    return <BrowserRuntimeProvider value={{ ...value, runtime: { ...value.runtime,
+      owner: { mode: 'hosted', principalId: id, sessionId: id, workspaceId: id, clientGeneration: 1 } } }}>{children}</BrowserRuntimeProvider>;
+  }
+  const rows = (saved: ScheduleOverrides | null) => mount(<CustomerServer><ScheduleRows jobs={jobs} overrides={saved} writable /></CustomerServer>);
+  const write = () => mock.save.mock.lastCall![0][0] as { value: ScheduleOverrides };
+
+  it('shows the times that server runs, where this app on its own shows its own', () => {
+    const { unmount } = rows(null);
+    expect(screen.getByLabelText('Realtime traffic · every')).toHaveValue('20');
+    expect(screen.getByLabelText('Live traffic and counters · how often')).toHaveValue('hourly');
+    expect(screen.getByLabelText('Live traffic and counters · minute past the hour')).toHaveValue('0');
+    unmount();
+    mount(<ScheduleRows jobs={jobs} overrides={null} writable />);
+    expect(screen.getByLabelText('Realtime traffic · every')).toHaveValue('1');
+    expect(screen.getByLabelText('Live traffic and counters · every')).toHaveValue('15');
+  });
+
+  it.each([['ga4-realtime', 'Realtime traffic', 'minutes', '*/20 * * * *'], ['counters', 'Live traffic and counters', 'hourly', '0 * * * *']])(
+    'keeps that server\'s default for %s through a pause', async (id, label, frequency, cron) => {
+      const { unmount } = rows(null);
+      fireEvent.change(screen.getByLabelText(`${label} · how often`), { target: { value: 'paused' } });
+      await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+      const paused = write().value;
+      expect(paused).toEqual({ [id]: { enabled: false, cron } });
+      unmount();
+      rows(paused);
+      fireEvent.change(screen.getByLabelText(`${label} · how often`), { target: { value: frequency } });
+      await waitFor(() => expect(mock.save).toHaveBeenCalledTimes(2));
+      const resumed = write().value;
+      expect(scheduleFor(jobs.find(job => job.id === id)!, resumed, true)).toEqual({ enabled: true, cron });
+      // Product counters follow a schedule saved for live traffic, so none is left behind.
+      expect(scheduleFor(CUSTOMER_SCHEDULED_JOBS[0]!, resumed, true)).toEqual({ enabled: true, cron: '*/15 * * * *' });
+    });
 });
 
 describe('schedule status read endpoint', () => {

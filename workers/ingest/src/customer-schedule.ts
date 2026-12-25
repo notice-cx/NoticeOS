@@ -5,9 +5,10 @@ import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { Cron } from 'croner';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
-import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
+import { CUSTOMER_CAPACITY_URL, CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
   type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mjs';
-import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
+import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
+import { DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
 import { readBoundedJsonText } from '../../../scripts/bounded-json-body.mjs';
 import { readCollectorConfigs } from './config-store.js';
 import { ruleConfigFromConstants, runAssetZeroPulse, runFreshnessCheck } from './db.js';
@@ -23,6 +24,7 @@ import { googleAccessToken, googleAuthCacheKey, type GoogleAuth } from './google
 import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
 import { readIntegrationHealth } from './integration-health-read.js';
+import { readCapacityInventory } from './capacity.js';
 import { runNotifier } from './notifier.js';
 import { checkBackupAlert } from './backup-alerts.js';
 import { runWatchWindows } from './watch-windows.js';
@@ -47,6 +49,9 @@ interface ScheduleEnv extends IngestEnv {
   NOTICEOS_CUSTOMER_PAID_SCHEDULE?: boolean;
   NOTICEOS_EGRESS_PROOF?: string;
 }
+// A part of a paid collection starts no call this close to its limit: the
+// longest answer still fits, with a minute to save it.
+const PAID_PART_CLOSING_MS = dataForSeoPaidTimeoutMs(DATAFORSEO_REPORT_PATHS.panel) + 60_000;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const denied = () => new Response(null, { status: 403 });
 const MESSAGE_PASSES = 20;
@@ -108,8 +113,10 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     const planning = url.href === CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL;
     // Saved health evidence for a report's own record. Nothing is collected.
     const health = url.href === CUSTOMER_COLLECTION_HEALTH_URL;
+    // Table sizes for the server operator's own command: counts and bytes, never a stored value.
+    const capacity = url.href === CUSTOMER_CAPACITY_URL;
     const paidWorker = this.env.NOTICEOS_CUSTOMER_PAID_SCHEDULE === true;
-    if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && url.href !== 'https://scheduler.internal/collect')
+    if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && !capacity && url.href !== 'https://scheduler.internal/collect')
       || request.method !== 'POST' || !this.env.NOTICEOS_SCHEDULE_GRANT_DB
       || !this.env.NOTICEOS_WORKSPACE_DATABASE_URL) return denied();
     let body: { workspaceId?: unknown; serviceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown; evidence?: unknown };
@@ -122,10 +129,14 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (!briefing && (new TextEncoder().encode(text).byteLength > BODY_BYTES || body.evidence !== undefined)) return denied();
     if (typeof workspaceId !== 'string' || !uuid.test(workspaceId)
       || typeof serviceId !== 'string' || !uuid.test(serviceId)) return denied();
-    if ((planning || health) && (paidWorker || Object.keys(body).length !== 2)) return denied();
+    if ((planning || health || capacity) && (paidWorker || Object.keys(body).length !== 2)) return denied();
     if (health) {
       return this.inWorkspace(request, workspaceId, serviceId, async store =>
         Response.json(await readIntegrationHealth({ ...this.env, STORE: store })));
+    }
+    if (capacity) {
+      return this.inWorkspace(request, workspaceId, serviceId, async store =>
+        Response.json(await readCapacityInventory({ RAW_SIGNALS: this.env.RAW_SIGNALS, STORE: store })));
     }
     if (planning) {
       return this.inWorkspace(request, workspaceId, serviceId, async store => {
@@ -148,7 +159,10 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (archive?.start && !manual) return denied();
     // A briefing runs only on a person's request, with the evidence gathered for it.
     if (briefing && (!manual || asset !== null || !body.evidence || typeof body.evidence !== 'object' || Array.isArray(body.evidence))) return denied();
-    const [at, suffix, extra] = (manual ? occurrence.slice('manual/'.length) : occurrence).split('/');
+    // A paid collection's later parts carry their number after its own name.
+    const [at, suffix, piece, extra] = (manual ? occurrence.slice('manual/'.length) : occurrence).split('/');
+    const part = piece === undefined ? 1 : Number(piece);
+    if (piece !== undefined && (!paid || !Number.isSafeInteger(part) || part < 2 || String(part) !== piece)) return denied();
     const time = Date.parse(at ?? '');
     if (!Number.isFinite(time) || !manual && time % 60_000 || new Date(time).toISOString() !== at || extra !== undefined) return denied();
     const digest = asset === null ? 'workspace' : Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
@@ -166,7 +180,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
       const plan = (await customerSchedules(store, asset, policy, claimedGoogle)).find(item => item.job === job && (archive
         ? item.archives?.some(target => target.asset === asset && target.archive.provider === archive.provider && target.archive.report === archive.report)
         : item.assets.includes(asset)));
-      if (!plan?.schedule.enabled || !manual && !new Cron(plan.schedule.cron, { timezone: plan.schedule.timezone ?? 'UTC', paused: true }).match(new Date(time))) {
+      if (!plan?.schedule.enabled || !manual && part === 1 && !new Cron(plan.schedule.cron, { timezone: plan.schedule.timezone ?? 'UTC', paused: true }).match(new Date(time))) {
         return Response.json({ outcome: 'skipped' });
       }
       const signal = request.signal;
@@ -197,9 +211,12 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         const approval = policy?.paidDataForSeo.find(item => item.workspaceId === workspaceId);
         const assets = plan.portfolioAssets;
         if (!approval || !assets?.length || !env.RAW_SIGNALS) return denied();
-        const refused = new AbortController();
+        const refused = new AbortController(), startedAt = Date.now();
         const result = await runCustomerDataForSeo(env, {
           job, approval: { ...approval, assets: approval.assets.filter(item => assets.includes(item.asset)) },
+          collection: { dueAt: at, part, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
+            // What the outage recovery still owes stays on its list for the next day.
+            closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS },
           signal: AbortSignal.any([signal, refused.signal]),
           async authorizePurchase() {
             try {
@@ -211,12 +228,20 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
             }
           },
         }, { fetchImpl });
-        if (result.refused || result.outcomes.some(outcome => outcome.unconfirmedCost)) {
-          return new Response(null, { status: 503 });
-        }
-        const { attempted, succeeded, unchanged, failed } = result;
-        // No count shows a day on which repairs could not be looked for, so the run is marked failed.
-        return Response.json({ attempted, succeeded, unchanged, failed, ...(result.repairDiscoveryFailed ? { ok: false } : {}) });
+        if (result.refused) return new Response(null, { status: 503 });
+        const { succeeded, unchanged, unfinished = 0, backOff, repairDiscoveryFailed } = result;
+        // The last part speaks for the whole collection, so what an earlier part recorded as failed shows on it too.
+        const failedBefore = unfinished === 0 ? result.failedBefore ?? 0 : 0;
+        const attempted = result.attempted + failedBefore, failed = result.failed + failedBefore;
+        return Response.json({
+          // A part can end inside its first report: it worked, and finished none.
+          ...(unfinished > 0 && attempted === 0 ? { outcome: 'ran' } : { attempted, succeeded, unchanged, failed }),
+          unfinished,
+          ...(backOff ? { backOff } : {}),
+          // No count shows a part that stopped early, a bill DataForSEO did not confirm, or a day on which
+          // repairs could not be looked for, so the run is marked failed.
+          ...(backOff || repairDiscoveryFailed || result.outcomes.some(outcome => outcome.unconfirmedCost) ? { ok: false } : {}),
+        });
       }
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {
         return Response.json(await runCustomerSiteCheck(env, policy, workspaceId, asset, job, fetchImpl));

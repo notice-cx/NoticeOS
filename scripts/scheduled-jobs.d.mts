@@ -5,6 +5,8 @@ export interface ScheduledJob {
     label: string;
     group: string;
     cron: string;
+    /** Its default times on a customer server, where they differ. `cron` stays the job's key. */
+    customerCron?: string;
     source?: string;
     keywords?: string[];
     local?: boolean;
@@ -135,7 +137,9 @@ export declare function collectNowStep(provider: string): {
     job: ScheduledJob;
     step: CollectNowStep;
 } | null;
-export declare function scheduleFor(job: ScheduledJob, overrides?: ScheduleOverrides): JobSchedule;
+/** The schedule a job runs on when none is saved for it. */
+export declare function defaultSchedule(job: ScheduledJob, customerServer?: boolean): JobSchedule;
+export declare function scheduleFor(job: ScheduledJob, overrides?: ScheduleOverrides, customerServer?: boolean): JobSchedule;
 export declare function scheduleTimezone(schedule: Pick<JobSchedule, 'timezone'>): string;
 export declare function scheduleCronRefusal(cron: unknown): string | null;
 /**

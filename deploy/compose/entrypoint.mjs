@@ -66,12 +66,13 @@ export function containerEnvironment(env = process.env, { fs: io = fs, checkDepe
  * anything else. */
 export function containerCommand(argv, profile = 'standalone') {
   const [job, ...rest] = argv;
+  const capacity = job === 'capacity' && (rest.length === 0 || rest.length === 1 && rest[0] === '--json');
   if (job === 'customer-check' && rest.length === 0) return ['deploy/compose/customer-entry.mjs', '--check'];
   if (profile === 'customer') {
     if (job === undefined) return ['deploy/compose/customer-entry.mjs'];
     if (job === 'backup' && rest.length === 0) return ['deploy/compose/customer-entry.mjs', '--backup'];
     if (job === 'collect') { try { return ['deploy/compose/customer-entry.mjs', '--collect', ...pastDaysJobArgs(rest)]; } catch { return null; } }
-    if (job !== 'capacity') return null;
+    return capacity ? ['deploy/compose/customer-entry.mjs', '--capacity', ...rest] : null;
   }
   if (job === undefined) return ['scripts/os-up.mjs'];
   if (job === 'setup' && rest.length === 0) return ['scripts/os-setup-container.mjs'];
@@ -80,7 +81,7 @@ export function containerCommand(argv, profile = 'standalone') {
   if (job === 'run-job' && rest.length === 1 && /^[0-9*/,\- ]{9,64}$/u.test(rest[0])) return ['scripts/os-up.mjs', '--tick', rest[0]];
   if (job === 'run-job' && rest.length === 2 && rest[0] === '--id' && manualLocalJob(rest[1])) return ['scripts/os-up.mjs', '--run-job', rest[1]];
   if (job === 'collect') { try { return ['scripts/signal-collect.mjs', ...collectJobArgs(rest)]; } catch { return null; } }
-  if (job === 'capacity' && (rest.length === 0 || rest.length === 1 && rest[0] === '--json')) return ['scripts/os-capacity.mjs', ...rest];
+  if (capacity) return ['scripts/os-capacity.mjs', ...rest];
   if (job === 'refresh-anomalies') { try { anomalyRefreshArgs(rest); return ['scripts/anomaly-refresh.mjs', ...rest]; } catch { return null; } }
   if (job === 'refresh-comparison' && rest.length === 0) return ['scripts/ga4-comparison-refresh.mjs'];
   if (job === 'customer-archive') { try { archiveTransitionArgs(rest); return ['scripts/customer-archive-transition.mjs', ...rest]; } catch { return null; } }

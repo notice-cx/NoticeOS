@@ -11,7 +11,7 @@ import { ContainerRefusal } from './development.mjs';
 import { CUSTOMER_BACKUP_CLIENT, CUSTOMER_BACKUP_EFFECT_MS, CUSTOMER_BACKUP_PATH } from '../../scripts/customer-backup.mjs';
 import { D1_FAILURE_LABELS } from '../../packages/contract/src/cloudflare-d1.mjs';
 import { customerDataForSeoFacts } from '../../scripts/customer-collection-policy.mjs';
-import { CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
+import { CUSTOMER_CAPACITY_PATH, CUSTOMER_COLLECT_PATH } from '../../scripts/customer-collection.mjs';
 import { collectPastDays, parseArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 
 const marker = '/state/installation/customer-runtime.enabled';
@@ -266,7 +266,7 @@ async function runCustomer(stop) {
 
 /** One operator request to the running app, which answers these paths only from
  * inside its own container. Resolves with the JSON answer and its status. */
-async function askRunningApp(pathname, { operatorToken, send = request, body = '', timeoutMs, statuses }) {
+async function askRunningApp(pathname, { operatorToken, send = request, body = '', timeoutMs, statuses, limit = 65536 }) {
   const token = operatorToken ?? JSON.parse(privateText({ lstatSync, readFileSync }, '/state/workers/ingest/.dev.secrets.json', 16384)).OPERATOR_TOKEN;
   if (typeof token !== 'string' || !token.trim() || /[\r\n]/u.test(token)) throw new ContainerRefusal('The prepared operator access token is missing.');
   const signal = AbortSignal.timeout(timeoutMs);
@@ -280,7 +280,7 @@ async function askRunningApp(pathname, { operatorToken, send = request, body = '
         let bytes = 0;
         for await (const chunk of response) {
           bytes += chunk.length;
-          if (bytes > 65536) throw new Error();
+          if (bytes > limit) throw new Error();
           chunks.push(chunk);
         }
         resolve({ status: response.statusCode, result: JSON.parse(Buffer.concat(chunks)) });
@@ -315,6 +315,16 @@ export function runCustomerCollectCommand(args, { operatorToken, send, now, out 
     if (answer.status !== 200) throw new ContainerRefusal(answer.result.detail);
     return answer.result;
   } });
+}
+
+/** Each workspace's table sizes, for `noticeos capacity`. */
+export async function readCustomerCapacityCommand({ operatorToken, send } = {}) {
+  try {
+    return (await askRunningApp(CUSTOMER_CAPACITY_PATH, { operatorToken, send, timeoutMs: 170_000, statuses: [200], limit: 8 * 1024 * 1024 })).result;
+  } catch (error) {
+    if (error instanceof ContainerRefusal) throw error;
+    throw new ContainerRefusal('The app did not answer. Check that `noticeos status` shows it healthy, then run this again.');
+  }
 }
 
 function reportRefusal(error) {
@@ -378,6 +388,10 @@ if (!isMainThread && workerData?.composeCustomer === true) {
     } catch { process.stderr.write('Customer backup unavailable. Check the configured worker and the running customer app.\n'); process.exitCode = 1; }
   } else if (process.argv[2] === '--collect') {
     try { process.exitCode = await runCustomerCollectCommand(process.argv.slice(3)) > 0 ? 1 : 0; }
+    catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; }
+  } else if (process.argv[2] === '--capacity') {
+    const { main } = await import('../../scripts/os-capacity.mjs');
+    try { process.exitCode = await main(process.argv.slice(3), { customer: readCustomerCapacityCommand }); }
     catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; }
   } else process.exitCode = await launchWorker();
 }

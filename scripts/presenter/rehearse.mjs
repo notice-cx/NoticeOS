@@ -54,8 +54,6 @@ async function customerLinks(context, origin, cluster, { workspaces, outbox }) {
   }
   const first = await context.newPage();
   await signIn(first, east.url, 'Sign in and join');
-  await chooser(first);
-  await first.getByRole('button', { name: 'East workspace owner' }).click();
   await first.waitForURL(origin + '/east');
   await opened(first, 'East');
   await first.goto(origin + '/west/settings');

@@ -86,7 +86,7 @@ export function unavailableReason(error) {
     return error instanceof PostgresUnavailable ? error.message : null;
 }
 /**
- * The module aliases a Workers test pool (@cloudflare/vitest-pool-workers)
+ * The module aliases a Workers test pool (@cloudflare/vitest-plugin)
  * needs to load node-postgres. The pool loads a CommonJS package's files
  * through workerd's module fallback, which resolves every `require()` with
  * the `import` condition: pg's `require('pg-protocol')` then gets that

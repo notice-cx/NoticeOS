@@ -28,6 +28,7 @@ import {
   parseSegments,
   processAlive,
   psqlEnvironment,
+  stopServer,
   sweepOrphanedSegments,
 } from './postgres-dev.mjs';
 import {
@@ -535,6 +536,34 @@ test("only a dead server's segment is removed: never an attached one, one whose 
   assert.equal(processAlive(process.pid), true);
   for (const unnamed of [0, -1, Number.NaN, 2 ** 53]) assert.equal(processAlive(unnamed), true, String(unnamed));
   assert.equal(processAlive(99_999_999), false);
+});
+
+test('a server counts as stopped once its process is gone, not when its pid file is', async (t) => {
+  // Stand-ins for a server and for pg_ctl: the pid file goes at once, and the
+  // process ends `after` milliseconds later, or never. Like a server it is no
+  // child of this process, which could not reap it while the stop blocks.
+  const stopping = (after) => {
+    const data = tempDir('nos-stop-');
+    const pid = Number(spawnSync('/bin/sh', ['-c', 'sleep 60 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout);
+    assert.ok(pid > 0 && processAlive(pid));
+    t.after(() => processAlive(pid) && process.kill(pid, 'SIGKILL'));
+    const pidFile = path.join(data, 'postmaster.pid');
+    writeFileSync(pidFile, `${pid}\n`);
+    const pgCtl = path.join(data, 'pg_ctl');
+    const end = after === null ? '' : `(sleep ${after / 1000}; kill -9 ${pid}) >/dev/null 2>&1 &\n`;
+    writeFileSync(pgCtl, `#!/bin/sh\nrm '${pidFile}'\n${end}exit 0\n`);
+    chmodSync(pgCtl, 0o755);
+    return { data, pid, pgCtl, pidFile };
+  };
+
+  const slow = stopping(300);
+  assert.equal(stopServer(slow.pgCtl, slow.data), null);
+  assert.equal(processAlive(slow.pid), false, 'the process is gone when the stop returns');
+
+  const stuck = stopping(null);
+  assert.match(stopServer(stuck.pgCtl, stuck.data, { exitMs: 100 }), new RegExp(`process ${stuck.pid} still runs`, 'u'));
+  assert.equal(existsSync(stuck.pidFile), false);
+  assert.equal(processAlive(stuck.pid), true, 'a process that outlives its pid file is reported, not taken for stopped');
 });
 
 test('throwaway initdb uses builtin C.UTF-8 on 17+, preserving the 15 and 16 arguments', () => {

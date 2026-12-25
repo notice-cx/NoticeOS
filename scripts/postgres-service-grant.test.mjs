@@ -16,6 +16,7 @@ import { REPO_ROOT } from './test-config-isolation.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
 import { openWorkspaceServiceGrant } from '../packages/postgres/src/service-grant.mjs';
 import { createWorkspaceAdmission, AdmissionRefused } from './workspace-admission.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = require('pg');
@@ -78,7 +79,7 @@ test('service grant joins current lifecycle and only named scoped facts in nativ
   let owner, admin; const clients = [], readers = [], runtimes = [];
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 }));
     applyMigrations(owner);
     const baseConnection = owner.applicationLogin().url();
     async function login(role) {
@@ -88,7 +89,7 @@ test('service grant joins current lifecycle and only named scoped facts in nativ
       appendFileSync(path.join(owner.root, LOOPBACK_HBA), `host all ${role} 127.0.0.1/32 scram-sha-256\n`);
       execFileSync(tools.pgCtl, ['reload', '-D', path.join(owner.root, 'data')], { stdio: 'pipe' });
       const url = new URL(baseConnection); url.username = role; url.password = password;
-      const client = new Pool({ connectionString: url.href, max: 2 }); clients.push(client);
+      const client = closingPool(new Pool({ connectionString: url.href, max: 2 })); clients.push(client);
       assert.equal((await client.query('SELECT session_user')).rows[0].session_user, role);
       return { client, connectionString: url.href };
     }
