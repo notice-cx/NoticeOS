@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleSignalCollect } from '../src/routes/signal-collect.js';
 import { runPosthogDumps } from '../src/posthog-dumps.js';
 import { savePosthogCooldown } from '../src/posthog-query-budget.js';
-import { dataForSeoFamiliesFor } from '../src/dataforseo-dumps.js';
+import { firstFamilies, firstSingleCalls } from './dataforseo-dumps-fixture';
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { OPERATOR_TOKEN } from './fixtures.js';
 import { ARCHIVE_RUNS, call, pgAll, pgCount, pgFirst, reset, storeArchiveRun } from './helpers.js';
@@ -29,9 +29,7 @@ const NOM_PANEL_CALLS = NOM_QUERIES.length * SERP_PANEL_DEVICES.length;
 /** The single-call families northwind.example is due — derived from the shipped
  * registry, never counted by hand: the count is property-dependent, since
  * `keyword-ideas` is owed only where a tracked panel supplies its seeds. */
-const DOMAIN_FAMILIES = dataForSeoFamiliesFor('northwind.example', TODAY).filter(
-  (family) => family !== 'serp-panel',
-).length;
+const DOMAIN_FAMILIES = firstSingleCalls('northwind.example');
 /** The same two retries the collector ships with, without the four seconds. */
 const FAST_RETRY = [0, 0];
 
@@ -231,9 +229,7 @@ describe('POST /api/signal-collect — refusing before anything is billed', () =
     // config/serp-panel.json does not name it. `keyword-ideas` is absent for the
     // same reason: it seeds from that panel. Derived, so a new family shows up
     // here as coverage rather than as a red test.
-    expect(body.available).toEqual(
-      dataForSeoFamiliesFor('pebble.example', TODAY),
-    );
+    expect(body.available).toEqual(firstFamilies('pebble.example'));
     expect(body.available).toContain('serp-competitors');
     expect(body.available).not.toContain('keyword-ideas');
     expect(

@@ -27,10 +27,10 @@ test('deletes the folders the ingest names and says so, in this folder only', as
         return Response.json(body.folders ? { folders: [], unfinished: 0 } : { folders: [{ asset: 'meadow.example', triedAt }], unfinished: 1 });
       },
     };
-    assert.deepEqual(await runErasedFiles(UP, deps), { unfinished: 0, failed: 0 });
+    assert.deepEqual(await runErasedFiles(UP, deps), { unfinished: 0, failed: 0, tables: 0 });
     assert.deepEqual(requests, [
       ['http://127.0.0.1:1/api/erased-files', 'Bearer fixture-token', {}],
-      ['http://127.0.0.1:1/api/erased-files', 'Bearer fixture-token', { folders: [{ asset: 'meadow.example', triedAt, deleted: true }] }]]);
+      ['http://127.0.0.1:1/api/erased-files', 'Bearer fixture-token', { folders: [{ asset: 'meadow.example', triedAt, deleted: true, tables: false }] }]]);
     for (const name of ['history', 'downloads']) assert.deepEqual(fs.readdirSync(at(name)), ['northwind.example']);
     assert.deepEqual(lines, []);
 

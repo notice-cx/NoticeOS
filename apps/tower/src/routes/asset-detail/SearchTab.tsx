@@ -330,6 +330,8 @@ function SearchContext({
         />
       </div>
 
+      <CompetitorWins snapshot={snapshot} nowMs={nowMs} />
+
       {/* The rankings above answer what the asset's search position is
           worth; links, AI mentions and competitors qualify that answer and
           are one press away with the rows they are drawn from. */}
@@ -415,6 +417,64 @@ function SearchContext({
     </section>
   );
 }
+
+const AI_PRODUCTS: Readonly<Record<string, string>> = { google: "Google", chat_gpt: "ChatGPT" };
+
+/** Where a competitor is found and this asset is not: the terms it ranks for
+ * and the questions whose AI answer names it. A list the asset has no report
+ * for is left out, and so is the whole block without either. */
+function CompetitorWins({ snapshot, nowMs }: { snapshot: SearchIntelligenceSnapshot; nowMs: number }) {
+  const terms = snapshot.competitorTerms.slice(0, 6);
+  const questions = snapshot.competitorQuestions.slice(0, 6);
+  if (terms.length === 0 && questions.length === 0) return null;
+  const page = (url: string | null, competitor: string) =>
+    url === null ? competitor : (
+      <a href={url} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{competitor}</a>
+    );
+  return (
+    <div className="mt-3 grid gap-x-10 gap-y-6 border-t border-border pt-4 @3xl:grid-cols-2">
+      {terms.length > 0 ? (
+        <ContextGroup title="Terms competitors rank for" caption={withAge("and we do not", snapshot.competitorTermsReadOn, nowMs)} marks={{ "data-context-cell": "competitor-terms" }}>
+          <FunnelBars
+            ariaLabel="Terms competitors rank for and we do not, by searches a month"
+            steps={terms.map((term) => ({
+              key: term.keyword,
+              label: <WinLabel text={term.keyword} detail={<>{page(term.url, term.competitor)} ranks #{formatInt(term.position)}, <span className="whitespace-nowrap">difficulty {formatInt(term.difficulty)}</span></>} />,
+              value: term.searchVolume,
+              note: "a month",
+              fill: "bg-traffic/70",
+            }))}
+          />
+        </ContextGroup>
+      ) : null}
+      {questions.length > 0 ? (
+        <ContextGroup title="Questions where AI names a competitor" caption={withAge("and not us", snapshot.competitorQuestionsReadOn, nowMs)} marks={{ "data-context-cell": "competitor-questions" }}>
+          <FunnelBars
+            ariaLabel="Questions where an AI answer names a competitor and not us, by searches a month"
+            steps={questions.map((topic) => ({
+              key: topic.question,
+              label: <WinLabel text={topic.question} detail={<>{page(topic.url, topic.competitor)} in {productNames(topic.platforms)}{topic.wordings > 1 ? <>, <span className="whitespace-nowrap">asked {formatInt(topic.wordings)} ways</span></> : null}</>} />,
+              value: topic.searchVolume,
+              note: "a month",
+              fill: "bg-foreground/45",
+            }))}
+          />
+        </ContextGroup>
+      ) : null}
+    </div>
+  );
+}
+
+function WinLabel({ text, detail }: { text: string; detail: ReactNode }) {
+  return (
+    <span className="flex min-w-0 flex-col break-words">
+      <span className="text-sm font-medium">{text}</span>
+      <span className="text-micro text-muted-foreground">{detail}</span>
+    </span>
+  );
+}
+
+const productNames = (platforms: readonly string[]) => platforms.map((platform) => AI_PRODUCTS[platform] ?? platform).join(" and ");
 
 /** One group of the context: its name, its lead figure and what it counts,
  * then its bars. */
@@ -537,6 +597,36 @@ function SearchContextRows({
             formatInt(entry.intersections),
             formatInt(entry.competitorKeywords),
             entry.avgPosition.toFixed(1),
+          ]),
+        }
+      : null,
+    snapshot.competitorTerms.length > 0
+      ? {
+          key: "competitor-terms",
+          summary: `Terms competitors rank for · ${formatInt(snapshot.competitorTerms.length)} this product does not rank for`,
+          head: ["Term", "Searches a month", "Difficulty", "Competitor", "Position", "Page"],
+          rows: snapshot.competitorTerms.map((term) => [
+            term.keyword,
+            formatInt(term.searchVolume),
+            formatInt(term.difficulty),
+            term.competitor,
+            formatInt(term.position),
+            term.url ?? "—",
+          ]),
+        }
+      : null,
+    snapshot.competitorQuestions.length > 0
+      ? {
+          key: "competitor-questions",
+          summary: `Questions where AI names a competitor · ${formatInt(snapshot.competitorQuestions.length)} where it does not name this product`,
+          head: ["Question", "Searches a month", "Wordings", "Competitor", "Named by", "Page"],
+          rows: snapshot.competitorQuestions.map((topic) => [
+            topic.question,
+            formatInt(topic.searchVolume),
+            formatInt(topic.wordings),
+            topic.competitor,
+            productNames(topic.platforms),
+            topic.url ?? "—",
           ]),
         }
       : null,

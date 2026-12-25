@@ -11,10 +11,11 @@ import { composeArchiveBucket } from '../../deploy/compose/customer-entry.mjs';
 import { REPO_ROOT } from '../test-config-isolation.mjs';
 import { Miniflare } from '../worker-entry-test-fixture.mjs';
 
-const FILES = 1000, FILE_BYTES = 20_000, SITES = 10, RUNS = 30, DAYS = 1000, READINGS = SITES * RUNS * DAYS;
-const reportKey = (who, index) => `workspaces/${who.id}/raw/ga4/${String(index).padStart(5, '0')}.json`;
-const reportText = (who, index) => `${who.name} ${index} `.padEnd(FILE_BYTES, 'x');
-const archiveHost = state => new Miniflare({ modules: true, script: 'export default {}', telemetry: { enabled: false },
+export const FILES = 1000;
+const FILE_BYTES = 20_000, SITES = 10, RUNS = 30, DAYS = 1000, READINGS = SITES * RUNS * DAYS;
+export const reportKey = (who, index) => `workspaces/${who.id}/raw/ga4/${String(index).padStart(5, '0')}.json`;
+export const reportText = (who, index) => `${who.name} ${index} `.padEnd(FILE_BYTES, 'x');
+export const archiveHost = state => new Miniflare({ modules: true, script: 'export default {}', telemetry: { enabled: false },
   r2Buckets: { ARCHIVE: composeArchiveBucket(path.join(state, 'installation')) }, resourcePersistencePath: path.join(state, '.wrangler/state/v3') });
 
 /** Run while the app is stopped: both customers' report files. */
@@ -45,13 +46,9 @@ const customerRecords = (who, site) => `
       JOIN noticeos.signal_runs USING (workspace_id,asset_id,integration,property_ref), generate_series(1,${DAYS}) d WHERE workspace_id='${who.id}';
   SET session_replication_role = origin;`;
 
-export async function rehearseCustomerRestore({ t, base, state, project, image, ownerSql, north, south, site, signIn, origin }) {
-  const sql = async text => { const result = await ownerSql(text); assert.equal(result.code, 0, result.stderr); return result.stdout.trim(); };
-  const value = async text => { const found = await sql(`COPY (${text}) TO STDOUT`); assert.ok(found, text); return found; };
-  const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const postgres = `${project}-postgres-1`;
-  // South is enrolled while the app runs, as a new customer is.
-  await sql(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${south.id}','south','South','active');
+/** South is enrolled while the app runs, as a new customer is, and both get the same records. */
+export function enrollCustomers(sql, { north, south, site }) {
+  return sql(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${south.id}','south','South','active');
     INSERT INTO noticeos_identity.auth_organization (id,name,slug,created_at) VALUES ('${south.id}','South','south',now());
     INSERT INTO noticeos_identity.auth_user (id,email,name,email_verified) VALUES ('${south.user}','${south.email}','South owner',true);
     INSERT INTO noticeos_identity.auth_member (organization_id,user_id,role,created_at) VALUES ('${south.id}','${south.user}','owner',now());
@@ -59,6 +56,14 @@ export async function rehearseCustomerRestore({ t, base, state, project, image, 
     INSERT INTO noticeos.config_documents (workspace_id,document_key,body,version,updated_at,updated_by)
       SELECT '${south.id}',document_key,body,1,now(),'fixture' FROM noticeos.config_documents WHERE workspace_id='${north.id}';
     ${customerRecords(north, site)}${customerRecords(south, site)}`);
+}
+
+export async function rehearse({ t, base, state, project, image, ownerSql, north, south, site, signIn, origin }) {
+  const sql = async text => { const result = await ownerSql(text); assert.equal(result.code, 0, result.stderr); return result.stdout.trim(); };
+  const value = async text => { const found = await sql(`COPY (${text}) TO STDOUT`); assert.ok(found, text); return found; };
+  const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const postgres = `${project}-postgres-1`;
+  await enrollCustomers(sql, { north, south, site });
   north.headers = await signIn(north.email, north.id);
   south.headers = await signIn(south.email, south.id);
   const read = who => fetch(`${origin}/api/assets/${site}`, { headers: who.headers, signal: AbortSignal.timeout(20_000) }).then(async response => { await response.arrayBuffer(); return response.status; });

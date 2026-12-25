@@ -7,6 +7,7 @@ import { holdLock } from './history-files.mjs';
 import { readLocalIdentityMail } from './local-identity-mail.mjs';
 import { MANAGED_START_PORTS } from './start-ports.mjs';
 import { customerCollectionPolicy } from './customer-collection-policy.mjs';
+import { deletedOn, forgetDeletion } from './customer-deleted-workspaces.mjs';
 
 const FORMAT = 'noticeos-customer-operating/1';
 const MARK = '.noticeos-customer-operating';
@@ -110,6 +111,31 @@ export function readComposeCustomerOperating(file, plan, bootstrap) {
     throw new CustomerOperatingRefused('The app needs a private customer configuration for its existing database and one prepared workspace.');
   }
   return withDelivery(config, operating, file);
+}
+
+/** The settings to start with. While the settings file names a workspace that
+ * was deleted on purpose, the next customer takes its place, so that one old
+ * line does not keep every other customer out. Everything else is returned as
+ * it is: the checks that follow refuse a workspace whose records are missing. */
+export async function withoutDeletedWorkspace(operating, list, trustedOrigin, localTowerOrigin) {
+  const [{ workspaceId }] = operating.workspaces, day = deletedOn(list, workspaceId);
+  if (!day) return operating;
+  const { openIdentity } = await import('../packages/postgres/src/identity.mjs');
+  const { readScheduleServices } = await import('../packages/postgres/src/service-grant.mjs');
+  const identity = await openIdentity({ connectionString: operating.identityAddress, sessionSecret: operating.identitySecret, trustedOrigin, localTowerOrigin });
+  let found;
+  try { found = await identity.workspaceSummary(workspaceId); }
+  finally { await identity.close(); }
+  if (found?.status === 'active') {
+    // A backup brought it back. If its records go missing later, that is a fault.
+    forgetDeletion(list, workspaceId);
+    return operating;
+  }
+  const next = (await readScheduleServices({ connectionString: operating.grantAddress })).find(entry => entry.workspaceId !== operating.demoWorkspaceId);
+  if (!next) throw new CustomerOperatingRefused(`The workspace in customer-runtime.json was deleted on ${day}, and this server has no other active customer. Put the next customer in its place before starting the app.`);
+  const others = Object.fromEntries(Object.entries(operating).map(([key, value]) =>
+    [key, Array.isArray(value) ? value.filter(entry => entry.workspaceId !== workspaceId) : value]));
+  return { ...others, workspaces: [{ workspaceId: next.workspaceId, serviceId: next.serviceId }], leftOut: { workspaceId, day } };
 }
 
 function withDelivery(config, operating, file) {

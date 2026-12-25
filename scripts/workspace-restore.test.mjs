@@ -12,7 +12,8 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { Miniflare } from './worker-entry-test-fixture.mjs';
-import { describeDatabase, describeRestore, RESTORE_TABLES, restoreSession, restoreWorkspace } from './workspace-restore.mjs';
+import { describeDatabase, RESTORE_TABLES, restoreSession } from './workspace-database.mjs';
+import { describeRestore, restoreWorkspace } from './workspace-restore.mjs';
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE;
 const sha = text => createHash('sha256').update(text).digest('hex');

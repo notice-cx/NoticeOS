@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DATAFORSEO_REPORT_CADENCE_DAYS, dataForSeoFamiliesFor, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_REPORT_CADENCE_DAYS, dataForSeoFamiliesFor, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
 import { ARCHIVE_RUNS, pgCount, pgFirst } from './helpers.js';
 import {
   NOW,
@@ -173,6 +173,9 @@ describe('DataForSEO weekly archives', () => {
       new Set([7, 28]),
     );
     const { fetchImpl, calls } = providerFetch();
+    // The lists about competitors have their first turn after the competitor report.
+    const besidesLists = (run: { outcomes: { report: string }[] }) =>
+      run.outcomes.filter(({ report }) => !DATAFORSEO_COMPETITOR_REPORTS.includes(report));
     const cold = await runDataForSeoDumps(env, {
       nowMs: NOW,
       fetchImpl,
@@ -189,7 +192,8 @@ describe('DataForSEO weekly archives', () => {
       login: 'operator-login',
       password: 'operator-password',
     });
-    expect(early).toMatchObject({ attempted: 0, failed: 0, costUsd: 0 });
+    expect(besidesLists(early)).toEqual([]);
+    expect(early).toMatchObject({ failed: 0, costUsd: 0 });
     expect(calls).toHaveLength(firstCallCount);
 
     const due = await runDataForSeoDumps(env, {
@@ -199,9 +203,11 @@ describe('DataForSEO weekly archives', () => {
       password: 'operator-password',
     });
     // The steady-state Monday: every weekly family, and NOT the 28-day ones.
-    expect(due).toMatchObject({ attempted: WEEKLY_ATTEMPTS, failed: 0 });
-    expect(due.attempted).toBeLessThan(EXPECTED_ATTEMPTS);
-    for (const outcome of due.outcomes) {
+    expect(due.failed).toBe(0);
+    const others = besidesLists(due);
+    expect(others).toHaveLength(WEEKLY_ATTEMPTS);
+    expect(others.length).toBeLessThan(EXPECTED_ATTEMPTS);
+    for (const outcome of others) {
       expect(PERIODIC_FAMILIES).not.toContain(outcome.report);
     }
   });
@@ -209,7 +215,7 @@ describe('DataForSEO weekly archives', () => {
   it('buys the discovery and AI mention reports again only after twenty-eight whole days', async () => {
     const { fetchImpl } = providerFetch();
     // Include a weekly report so the day-27 check must actually collect.
-    const scheduledAssets = scheduledReports(...PERIODIC_FAMILIES, 'backlinks-summary');
+    const scheduledAssets = scheduledReports(...PERIODIC_FAMILIES.filter((family) => !DATAFORSEO_COMPETITOR_REPORTS.includes(family)), 'backlinks-summary');
     const first = await runDataForSeoDumps(env, {
       nowMs: NOW,
       fetchImpl,

@@ -161,6 +161,12 @@ export async function readOffsiteBackupDir(options) {
   return offsiteDirectory(settings, where);
 }
 
+/** The folder these settings name for archived history, or null when they name none. */
+export async function readAnalyticalHistoryFolder(options) {
+  const relative = analyticalHistoryDirectory(await readHostBackupSettings(options));
+  return relative === null ? null : path.join(installationDir({ root: options.repoRoot }), relative);
+}
+
 function offsiteDirectory(settings, where) {
   const dir = settings.offsiteBackupDir;
   if (dir === null || dir === undefined) return null;

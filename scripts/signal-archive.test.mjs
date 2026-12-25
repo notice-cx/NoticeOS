@@ -161,6 +161,45 @@ test('a second reader using only these rules reads every row the analyzer wrote'
   }
 });
 
+test('the lists about competitors name the competitor of each answer, which only the request says', () => {
+  const answer = (items, cost) => ({ status_code: 20000, cost, tasks: [{ status_code: 20000, result: items && [{ items }] }] });
+  const terms = (competitor, items) => ({
+    request: { path: '/dataforseo_labs/google/domain_intersection/live', body: { target1: competitor, target2: 'meadow.example' } },
+    response: answer(items, 0.024),
+  });
+  const rows = readFamily([envelope('dataforseo', 'competitor-terms', '2026-09-21', [
+    terms('recipes.example', [{
+      keyword_data: { keyword: 'meal plan template', keyword_info: { search_volume: 1900, cpc: 0.7 }, keyword_properties: { keyword_difficulty: 22 }, search_intent_info: { main_intent: 'informational' } },
+      first_domain_serp_element: { type: 'organic', rank_group: 3, url: 'https://recipes.example/template' },
+    }, null]),
+    // The provider holds nothing for this competitor, and could not answer for that one.
+    terms('quiet.example', []),
+    terms('refused.example', null),
+    terms('plans.example', [{ keyword_data: { keyword: 'weekly plan' }, first_domain_serp_element: null }]),
+  ])]);
+  assert.deepEqual(rows.map(({ competitor_domain, keyword, search_volume, keyword_difficulty, competitor_rank, competitor_url, provider_cost_usd }) =>
+    [competitor_domain, keyword, search_volume, keyword_difficulty, competitor_rank, competitor_url, provider_cost_usd]), [
+    ['recipes.example', 'meal plan template', 1900, 22, 3, 'https://recipes.example/template', 0.024],
+    // What the provider did not say stays empty, never zero.
+    ['plans.example', 'weekly plan', '', '', '', '', 0.024],
+  ]);
+
+  const source = (url) => ({ domain: new URL(url).hostname, url, title: 'Plans' });
+  const questions = readFamily([envelope('dataforseo', 'competitor-questions', '2026-09-21', [{
+    request: { body: { target: [{ domain: 'recipes.example', search_filter: 'include' }, { domain: 'meadow.example', search_filter: 'exclude' }] } },
+    response: answer([
+      { platform: 'google', question: 'how many meals in a weekly plan', ai_search_volume: 480, last_response_at: '2026-09-02 00:00:00 +00:00',
+        sources: [source('https://notrecipes.example/plans'), source('https://www.recipes.example/weekly')] },
+      { platform: 'chat_gpt', question: 'soup or stew', ai_search_volume: 40, sources: null },
+    ], 0.102),
+  }])]);
+  assert.deepEqual(questions.map(({ competitor_domain, question, ai_platform, ai_search_volume, competitor_url }) =>
+    [competitor_domain, question, ai_platform, ai_search_volume, competitor_url]), [
+    ['recipes.example', 'how many meals in a weekly plan', 'google', 480, 'https://www.recipes.example/weekly'],
+    ['recipes.example', 'soup or stew', 'chat_gpt', 40, ''],
+  ]);
+});
+
 test('the rules keep what they are given: a report day delivered twice is the reader’s to drop', () => {
   // The downloads layout holds one file per report day, so a re-delivery
   // replaces the file. A reader that can see both copies must keep one itself:

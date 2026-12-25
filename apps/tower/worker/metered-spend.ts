@@ -8,6 +8,7 @@ import type { DataSpendSummary } from "../shared/integrations";
 import {
   DATAFORSEO_BASE_REPORTS,
   DATAFORSEO_PANEL_REPORT,
+  DATAFORSEO_COMPETITOR_REPORTS,
   DATAFORSEO_PERIODIC_REPORTS,
   MAX_REPORT_COST_USD,
   METERED_DATA_PROVIDER,
@@ -173,7 +174,7 @@ export async function loadSpendPreview(
     capUsd: effectiveCap,
     budget,
     perSiteWeekUsd: weeks.length === 0 ? null : weeks.reduce((sum, value) => sum + value, 0) / weeks.length,
-    perSiteCeilingUsd: (DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length) * MAX_REPORT_COST_USD
+    perSiteCeilingUsd: (DATAFORSEO_BASE_REPORTS.length + DATAFORSEO_PERIODIC_REPORTS.length - DATAFORSEO_COMPETITOR_REPORTS.length) * MAX_REPORT_COST_USD
       + serpPanelReserveUsd(SERP_PANEL_QUERY_LIMIT),
     panelRuns: Object.fromEntries(panelRuns.map((row) => [row.asset, {
       reportDate: row.report_date,

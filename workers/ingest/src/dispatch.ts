@@ -33,9 +33,11 @@ import {
   type SerpPanelConfig,
   DATAFORSEO_REPORTS,
   dataForSeoCandidates,
+  competitorReportsNotDue,
   dataForSeoFamiliesFor,
   dataForSeoMonthlyCap,
   dataForSeoReserveUsd,
+  dataForSeoTarget,
   lateReportDate,
   runDataForSeoDumps,
   runDataForSeoRecovery,
@@ -497,7 +499,10 @@ export async function runCollectNow(
       // sweep skips it, and so is a site without every named family.
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
-      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family))) continue;
+      if (families) {
+        const notDue = await competitorReportsNotDue(env, [dataForSeoTarget(candidate, undefined, cfg.laneRegister)], startedAt.slice(0, 10));
+        if (!families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family) && !notDue(asset, family))) continue;
+      }
       eligible.push(asset);
     }
     // A named-family press is priced before it runs: it starts only when the

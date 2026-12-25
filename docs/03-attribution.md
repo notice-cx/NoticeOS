@@ -154,9 +154,9 @@ asset. When that deploy is more than 28 days old, nothing is registered, and it
 stays on the list described below, where a person can register its check.
 
 When an earlier deploy of the task is recorded afterwards, a check that has no
-reading yet is closed as replaced, and a new one opens from the earlier deploy,
-unless that deploy is more than 28 days old. A check that has a reading, or that
-somebody registered by hand, stays as it is.
+reading yet is closed as replaced, and a new one opens from the earlier deploy.
+When that deploy is more than 28 days old, the check is closed and none opens. A
+check that has a reading, or that somebody registered by hand, stays as it is.
 
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,

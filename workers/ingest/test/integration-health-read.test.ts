@@ -262,6 +262,15 @@ it.each([['serp-panel', 7], ['llm-mentions-google', 28], ['llm-mentions-chatgpt'
   expect((await panelItem(NOW + (days + 1) * 24 * hour + hour, report))?.state).toBe('stale');
 });
 
+it.each(['competitor-terms', 'competitor-questions'])('says nothing about %s before its first run, and judges it after', async (report) => {
+  const hour = 3_600_000;
+  expect(await panelItem(NOW, report)).toBeUndefined();
+  expect(await panelItem(NOW, 'serp-competitors')).toBeDefined();
+  await storedPanelRun('first-read', new Date(NOW).toISOString(), { ok: true }, report);
+  expect((await panelItem(NOW + hour, report))?.state).toBe('healthy');
+  expect((await panelItem(NOW + 29 * 24 * hour + hour, report))?.state).toBe('stale');
+});
+
 it('a new environment credential cannot borrow prior collection success', async () => {
   const register = (await getConfigDocument(env, 'config/integrations.json')).body as LaneRegister;
   const google = await resolveGoogleCredential(env);
