@@ -2,6 +2,7 @@
 /** The bounded first read for a weekly search review. Every input belongs to
  * one published version. Daily totals, top rows and revisions stay separate. */
 import { type PanelRef, type createPanelStore } from './panel-store.mjs';
+type Json = Record<string, unknown>;
 type Store = ReturnType<typeof createPanelStore>;
 type Movement = {
     subject: string;
@@ -68,6 +69,23 @@ export declare function readSearchReview(store: Store, ref: PanelRef, asOf: stri
         }[] | null;
         trackedDepths: number[];
         organicQuality: unknown;
+    };
+    competitors: {
+        terms: {
+            reportDate: string;
+            rows: Json[];
+        } | null;
+        questions: {
+            reportDate: string;
+            topics: {
+                question: string;
+                searchVolume: number | null;
+                wordings: number;
+                competitor: string | null;
+                url: string | null;
+                platforms: (string | null)[];
+            }[];
+        } | null;
     };
     comparisons: {
         gscProperty: {

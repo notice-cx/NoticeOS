@@ -2,7 +2,7 @@
 // and a fake provider. The suite is several files (dataforseo-dumps*.test.ts)
 // because Vitest runs each file on one worker, and its sweeps are slow.
 import { DATAFORSEO_BASE_REPORTS, DATAFORSEO_PERIODIC_REPORTS, SERP_PANEL_DEVICES } from '@noticeos/contract';
-import { dataForSeoFamiliesFor, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_COMPETITOR_REPORTS, dataForSeoFamiliesFor, type SerpPanelQuery } from '../src/dataforseo-dumps.js';
 import serpPanelConfig from './fixture-config/serp-panel.json';
 import { reset } from './helpers.js';
 import { changeSites } from './sites';
@@ -63,16 +63,17 @@ export function scheduledReports(...reports: string[]): ReadonlyMap<string, read
   return new Map(LAUNCHED.map(asset => [asset, reports]));
 }
 
+/** What a property is asked for before it has any report: every family but the
+ * lists about competitors, which wait for a competitor report of an earlier day. */
+export const firstFamilies = (asset: string): string[] =>
+  dataForSeoFamiliesFor(asset, TODAY).filter((family) => !DATAFORSEO_COMPETITOR_REPORTS.includes(family));
+/** The single-call ones among them. */
+export const firstSingleCalls = (asset: string): number =>
+  firstFamilies(asset).filter((family) => family !== 'serp-panel').length;
 /** Every single-call (non-panel) family attempt a first sweep makes, derived
- * per property from the shipped registry. On a first sweep every family is
- * due, including the 28-day ones; see the weekly-cadence test. */
-export const DOMAIN_ATTEMPTS = LAUNCHED.reduce(
-  (total, asset) =>
-    total +
-    dataForSeoFamiliesFor(asset, TODAY).filter((family) => family !== 'serp-panel')
-      .length,
-  0,
-);
+ * per property from the shipped registry, including the 28-day ones; see the
+ * weekly-cadence test. */
+export const DOMAIN_ATTEMPTS = LAUNCHED.reduce((total, asset) => total + firstSingleCalls(asset), 0);
 /** Plus each configured tracked panel. */
 export const EXPECTED_ATTEMPTS = DOMAIN_ATTEMPTS + PANEL_ASSETS.length;
 /** What a sweep owes once the 28-day families are fresh — every weekly family

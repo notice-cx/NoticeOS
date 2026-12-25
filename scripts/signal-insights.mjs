@@ -6,6 +6,7 @@
 import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
 import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
 import { readProductUseStages } from '../packages/contract/src/product-use.mjs';
+import { overlapShare, searchTopics } from '../packages/contract/src/search-competitors.mjs';
 import { marketLabel } from '../packages/contract/src/search-market.mjs';
 
 /**
@@ -4380,6 +4381,48 @@ function ideaIsRelevant(keyword, vocabulary) {
     .some((token) => token.length > 3 && vocabulary.has(token));
 }
 
+/** Terms a competitor is on the first page for and this property does not rank
+ * for, most searched first. A term several competitors hold is one line, with
+ * the best placed of them. */
+function competitorTermList(rows, vocabulary) {
+  const best = new Map();
+  for (const row of rows) {
+    const keyword = text(row.keyword);
+    if (!keyword || !ideaIsRelevant(keyword, vocabulary)) continue;
+    const held = best.get(keyword);
+    if (!held || number(row.competitor_rank) < held.position) {
+      best.set(keyword, {
+        keyword,
+        searchVolume: number(row.search_volume),
+        difficulty: number(row.keyword_difficulty),
+        competitor: text(row.competitor_domain),
+        position: number(row.competitor_rank),
+        url: text(row.competitor_url) || null,
+      });
+    }
+  }
+  return [...best.values()].sort((a, b) => b.searchVolume - a.searchVolume || a.difficulty - b.difficulty).slice(0, 15);
+}
+
+/** What people ask where the AI answer names a competitor and not this
+ * property: one entry per topic, in its most searched wording. */
+function competitorQuestionTopics(rows) {
+  const wordings = rows.filter((row) => text(row.question)).map((row) => ({
+    text: text(row.question),
+    volume: number(row.ai_search_volume),
+    page: text(row.competitor_url),
+    row,
+  }));
+  return searchTopics(wordings).slice(0, 15).map((topic) => ({
+    question: topic[0].text,
+    searchVolume: topic[0].volume,
+    wordings: new Set(topic.map((wording) => wording.text)).size,
+    competitor: text(topic[0].row.competitor_domain),
+    url: topic[0].page || null,
+    platforms: [...new Set(topic.map((wording) => text(wording.row.ai_platform)))].filter(Boolean).sort(),
+  }));
+}
+
 function searchIntelligenceSnapshot(families) {
   const rankings = latestSnapshotRows(
     families,
@@ -4429,6 +4472,8 @@ function searchIntelligenceSnapshot(families) {
   const anchorRows = latestSnapshotRows(families, 'dataforseo-backlinks-anchors');
   const ideaRows = latestSnapshotRows(families, 'dataforseo-keyword-ideas');
   const competitorRows = latestSnapshotRows(families, 'dataforseo-serp-competitors');
+  const termRows = latestSnapshotRows(families, 'dataforseo-competitor-terms');
+  const questionRows = latestSnapshotRows(families, 'dataforseo-competitor-questions');
 
   const panel = latestSnapshotRows(families, 'dataforseo-serp-panel');
   const costUsd =
@@ -4516,13 +4561,17 @@ function searchIntelligenceSnapshot(families) {
           domain: text(row.competitor_domain),
           intersections,
           competitorKeywords: keywords,
-          overlapShare: keywords > 0 ? intersections / keywords : 0,
+          overlapShare: overlapShare({ shared: intersections, keywords }),
           avgPosition: number(row.avg_position),
         };
       })
       .filter((entry) => entry.domain)
       .sort((a, b) => b.overlapShare - a.overlapShare)
       .slice(0, 10),
+    competitorTermsReadOn: text(termRows[0]?.report_date) || null,
+    competitorTerms: competitorTermList(termRows, rankedVocabulary),
+    competitorQuestionsReadOn: text(questionRows[0]?.report_date) || null,
+    competitorQuestions: competitorQuestionTopics(questionRows),
     rankings: {
       keywords: organic.length,
       top3: organic.filter((row) => number(row.rank_group) <= 3).length,

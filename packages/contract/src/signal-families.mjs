@@ -20,6 +20,8 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
     'serp-competitors',
     'llm-mentions-google',
     'llm-mentions-chatgpt',
+    'competitor-terms',
+    'competitor-questions',
 ];
 // ── GA4 visitor reports ─────────────────────────────────────────────────────
 /** The two GA4 reports that describe visitors by screen, browser and source.

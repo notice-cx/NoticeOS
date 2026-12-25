@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { dataForSeoFamiliesFor, runDataForSeoDumps } from '../src/dataforseo-dumps.js';
+import { runDataForSeoDumps } from '../src/dataforseo-dumps.js';
 import { recordResearch } from '../src/research-log.js';
 import { ARCHIVE_RUNS, pgAll, pgCount, pgFirst } from './helpers.js';
 import {
@@ -12,6 +12,7 @@ import {
   DOMAIN_ATTEMPTS,
   EXPECTED_ATTEMPTS,
   FAST_RETRY,
+  firstSingleCalls,
   providerFetch,
   resetWithFernsLaunched,
   scheduledReports,
@@ -222,10 +223,8 @@ describe('DataForSEO weekly archives', () => {
 
     // The property list is the assertion; the per-property family count is
     // derived so adding a family does not masquerade as a membership regression.
-    const owed = (asset: string) =>
-      dataForSeoFamiliesFor(asset, TODAY).filter((f) => f !== 'serp-panel').length;
     expect(rows).toEqual(
-      LAUNCHED.map((asset) => ({ asset, n: owed(asset) })),
+      LAUNCHED.map((asset) => ({ asset, n: firstSingleCalls(asset) })),
     );
     // Asset #0 has no public search surface and falls out of the store query.
     expect(rows.map((row) => row.asset)).not.toContain('root-os');

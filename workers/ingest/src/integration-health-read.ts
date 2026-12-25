@@ -20,7 +20,7 @@ import { parseFeedTargets } from './calendar.js';
 import { assetJourneyDefinitions, journeyArchivePlans, type JourneyConfig } from './ga4-journeys.js';
 import { integrationArchivePlan, BING_ARCHIVE_FAMILIES, type Ga4CustomDimensionConfig } from './signal-dumps.js';
 import { loadBingPortfolioCandidates, bingSiteMapping } from './bing-client.js';
-import { dataForSeoCandidates, dataForSeoTarget, dataForSeoFamiliesFor, DATAFORSEO_REPORT_CADENCE_DAYS, type SerpPanelConfig } from './dataforseo-dumps.js';
+import { dataForSeoCandidates, dataForSeoTarget, dataForSeoFamiliesFor, DATAFORSEO_COMPETITOR_REPORTS, DATAFORSEO_REPORT_CADENCE_DAYS, type SerpPanelConfig } from './dataforseo-dumps.js';
 import { clarityCandidates, resolveClarityTokens, CLARITY_REPORT } from './clarity-dumps.js';
 import { POSTHOG_KEY_SLOT, posthogCandidates, resolvePosthogKeys } from './posthog-dumps.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT } from './posthog-account.js';
@@ -295,7 +295,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     const history = runs.filter(row => afterEdit(connection, row.started_at));
     await add({ connection, capability, asset, target, detail: lane === 'bing-webmaster' ? target.split('?')[0] : undefined, paused, nextAttemptAt, attemptedSince, requiredSince: since(nowMs, hours), lastSuccessAt: success?.finished_at, observations: await Promise.all(history.map(row => fromLegacy(connection, capability, asset, target, '', row))) });
   };
-  const archive = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, plan: { report: string; date?: string; cadenceDays: number; staleAfterHours?: number }[], paused: boolean, attemptedSince?: string | null) => {
+  const archive = async (connection: HealthConnection, capability: string, asset: string, target: string, lane: string, plan: { report: string; date?: string; cadenceDays: number; staleAfterHours?: number; afterFirstRun?: boolean }[], paused: boolean, attemptedSince?: string | null) => {
     // Latest outcome of each exact report/date, plus its last successful attempt.
     // No age cut-off can make an unresolved failed date disappear.
     const scope = await healthScope(connection, capability, asset, target);
@@ -329,6 +329,8 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       // failed date keeps its own item below either way.
       const row = (item.date ? undefined : history.find(row => row.report === item.report && row.family_rank === 1))
         ?? history.find(row => row.report === item.report && (!item.date || row.report_date === item.date));
+      // It waits for another report first, so before its first run nothing is owed.
+      if (item.afterFirstRun && !row) continue;
       const date = item.date ?? row?.report_date ?? '';
       wanted.set(familyKey(item.report, date), { ...item, date, row });
     }
@@ -510,7 +512,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       } else if (provider === 'dataforseo') {
         await add({ connection, capability: 'dataforseo-credit' });
         for (const target of await dataForSeoCandidates(env.STORE)) await archive(connection, 'dataforseo-research', target.asset, dataForSeoTarget(target, '', register).propertyRef, 'dataforseo',
-          dataForSeoFamiliesFor(target.asset, today, panel).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS })), cellDeclined(register.assets[target.asset]?.dataforseo));
+          dataForSeoFamiliesFor(target.asset, today, panel).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS, afterFirstRun: DATAFORSEO_COMPETITOR_REPORTS.includes(report) })), cellDeclined(register.assets[target.asset]?.dataforseo));
       } else if (provider === 'clarity') {
         const tokens = resolveClarityTokens(credential.fields.CLARITY_TOKENS);
         for (const target of await clarityCandidates(env.STORE)) if (tokens.has(target.asset)) await archive(connection, 'clarity-export', target.asset, target.domain, 'clarity', [{ report: CLARITY_REPORT, cadenceDays: 1 }], cellDeclined(register.assets[target.asset]?.clarity));

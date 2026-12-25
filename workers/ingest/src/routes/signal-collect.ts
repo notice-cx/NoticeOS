@@ -10,6 +10,7 @@
 
 import {
   DATAFORSEO_REPORTS,
+  competitorReportsNotDue,
   dataForSeoCandidates,
   dataForSeoFamiliesFor,
   runDataForSeoDumps,
@@ -34,6 +35,7 @@ import { json } from '../responses.js';
 import { dateInTimeZone } from '../time-zone.js';
 import { Issues, SITE_ROW_FIELDS, declaredString, isoDate, readJsonObject } from './validate.js';
 import {
+  DATAFORSEO_MONTHLY_CADENCE_DAYS,
   OS_TIME_ZONE,
   POSTHOG_FAMILIES,
   savedOsTimeZone,
@@ -114,7 +116,9 @@ export async function handleSignalCollect(
 
   // Every family the property is due: the set an unscoped run would collect.
   const osTimeZone = dataForSeoOptions.osTimeZone ?? savedOsTimeZone(configs?.documents['config/constants.json'], OS_TIME_ZONE);
-  const due = dataForSeoFamiliesFor(asset, dateInTimeZone(dataForSeoOptions.nowMs ?? Date.now(), osTimeZone), serpPanelConfig);
+  const nowMs = dataForSeoOptions.nowMs ?? Date.now();
+  const notDue = await competitorReportsNotDue(env.STORE, new Date(nowMs).toISOString().slice(0, 10));
+  const due = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => !notDue(asset, family));
   const missing = (families ?? []).filter((family) => !due.includes(family));
   if (missing.length > 0) {
     return json(
@@ -124,6 +128,8 @@ export async function handleSignalCollect(
           `${asset} has no ${missing.join(', ')} to collect. ` +
           'The tracked SERP panel and keyword ideas need a tracked search term ' +
           'whose end date has not passed in config/serp-panel.json; add one first. ' +
+          'Competitor terms and questions need a competitor report from an earlier day ' +
+          `and are collected once every ${DATAFORSEO_MONTHLY_CADENCE_DAYS} days. ` +
           `Available for ${asset}: ${due.join(', ')}.`,
         asset,
         families: missing,

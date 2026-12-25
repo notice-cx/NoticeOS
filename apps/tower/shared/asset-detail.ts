@@ -1151,6 +1151,37 @@ export interface SearchIntelligenceSnapshot {
   keywordIdeas: KeywordIdea[];
   /** Who else holds the pages this asset competes on. */
   competitors: SerpCompetitor[];
+  /** The day each list below was read; null when the asset has no such report. */
+  competitorTermsReadOn: string | null;
+  competitorQuestionsReadOn: string | null;
+  /** Terms a competitor is on the first page for and this asset does not rank for. */
+  competitorTerms: CompetitorTerm[];
+  /** What people ask where the AI answer names a competitor and not this asset. */
+  competitorQuestions: CompetitorQuestion[];
+}
+
+export interface CompetitorTerm {
+  keyword: string;
+  searchVolume: number;
+  /** 0–100, as `KeywordIdea.difficulty`. */
+  difficulty: number;
+  /** The best placed competitor, its position and the page that holds it. */
+  competitor: string;
+  position: number;
+  url: string | null;
+}
+
+/** One topic: every wording of a question, shown as the most searched one. */
+export interface CompetitorQuestion {
+  question: string;
+  /** Searches a month for that wording. */
+  searchVolume: number;
+  wordings: number;
+  competitor: string;
+  /** The competitor's page the answer names. */
+  url: string | null;
+  /** The provider's names of the AI products that answered: `google`, `chat_gpt`. */
+  platforms: string[];
 }
 
 export interface ReferringDomain {

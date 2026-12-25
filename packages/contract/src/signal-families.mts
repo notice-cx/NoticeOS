@@ -23,6 +23,8 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
   'serp-competitors',
   'llm-mentions-google',
   'llm-mentions-chatgpt',
+  'competitor-terms',
+  'competitor-questions',
 ] as const;
 
 // ── GA4 visitor reports ─────────────────────────────────────────────────────

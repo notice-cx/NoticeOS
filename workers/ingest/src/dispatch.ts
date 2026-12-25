@@ -33,6 +33,7 @@ import {
   type SerpPanelConfig,
   DATAFORSEO_REPORTS,
   dataForSeoCandidates,
+  competitorReportsNotDue,
   dataForSeoFamiliesFor,
   dataForSeoMonthlyCap,
   lateReportDate,
@@ -490,13 +491,14 @@ export async function runCollectNow(
     sites = [];
     const eligible: string[] = [];
     const today = dateInTimeZone(Date.parse(startedAt), cfg.osTimeZone);
+    const notDue = await competitorReportsNotDue(env.STORE, startedAt.slice(0, 10));
     for (const asset of assets) {
       // The collector's own membership rule, asked per asset as
       // `POST /api/signal-collect` asks it; a declined site is skipped as the
       // sweep skips it, and so is a site without every named family.
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
-      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family))) continue;
+      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family) && !notDue(asset, family))) continue;
       eligible.push(asset);
     }
     // A named-family press is priced before it runs: it starts only when the

@@ -8,7 +8,7 @@ export declare const DATAFORSEO_PANEL_REPORT: "serp-panel";
  * legitimately absent from three `report_date`s out of four, so grading
  * against it would call three weeks in four incomplete.
  */
-export declare const DATAFORSEO_PERIODIC_REPORTS: readonly ["keyword-ideas", "serp-competitors", "llm-mentions-google", "llm-mentions-chatgpt"];
+export declare const DATAFORSEO_PERIODIC_REPORTS: readonly ["keyword-ideas", "serp-competitors", "llm-mentions-google", "llm-mentions-chatgpt", "competitor-terms", "competitor-questions"];
 /** The two GA4 reports that describe visitors by screen, browser and source.
  * They are the only reports whose past days can be asked for by hand. */
 export declare const GA4_VISITOR_REPORTS: readonly ["visitor-devices", "visitor-landings"];
