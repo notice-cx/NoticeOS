@@ -59,6 +59,8 @@ Shown only on a standalone installation: where it is installed and what it runs,
 
 Owners can open **Members** in a customer workspace. Enter an email address, choose an owner, operator or viewer role, and select **Invite**. The recipient opens the invitation, verifies their email with a code, and joins the workspace. Select **Refresh access** to see who has joined. Under **People**, choose a new role and select **Save role**, or select **Remove** and **Confirm removal** to end access to this workspace. The last owner keeps the owner role and stays in the workspace.
 
+A viewer reads the workspace's pages, with its revenue and costs, and changes nothing. Bank balances, bank payments and the prepaid credit of a data provider are visible to owners and operators.
+
 ## What you can do
 
 - **Time zone**: picking a zone saves it, with **Saved · Undo** beside the field.

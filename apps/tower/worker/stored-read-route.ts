@@ -10,7 +10,7 @@ import { handleAlertHistoryRequest } from "./alert-history";
 import { handleAlertRuleStatsRequest } from "./alert-rules";
 import { timeZoneChosen } from "@noticeos/contract/time-zone-setting";
 import { PeriodNotFound, buildFinancialsPayload } from "./financials-payload";
-import { loadBanking } from './banking';
+import { BANKING_WITHHELD, loadBanking } from './banking';
 import { buildIntegrationsMatrix, integrationsDeps } from "./integrations-payload";
 import { buildSettingsPayload } from "./settings-payload";
 import { listedAssets } from "./asset-registry";
@@ -32,10 +32,12 @@ export const STORED_READ_PATHS: readonly string[] = Object.freeze([
 const ASSET_PATH = /^\/api\/assets\/[^/]+$/;
 
 export async function handleStoredRead(request: Request, {
-  store, config, compiledTimeZone, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap,
+  store, config, compiledTimeZone, balances, reportGa4Today, portfolioSummary, refreshTaskSnapshot, backupPreview, requireSavedCap,
 }: { store: WorkspaceStore; config: () => Promise<TowerConfig>; compiledTimeZone: string;
   reportGa4Today?: boolean; portfolioSummary?: PortfolioSummaryStore; refreshTaskSnapshot?: TaskSnapshotRefresh; backupPreview?: boolean;
-  requireSavedCap?: boolean }): Promise<Response | null> {
+  requireSavedCap?: boolean;
+  /** The reader holds `balances.read`. Left out, no bank data is read or sent. */
+  balances?: boolean }): Promise<Response | null> {
   const url = new URL(request.url);
   if (!STORED_READ_PATHS.includes(url.pathname) && !ASSET_PATH.test(url.pathname)) return null;
   if (url.pathname === "/api/alerts/daily") {
@@ -63,6 +65,7 @@ export async function handleStoredRead(request: Request, {
     const malformed =
       requestedPeriod !== null && !PERIOD_PATTERN.test(requestedPeriod);
     const cfg = await config();
+    const banking = async () => balances === true ? loadBanking(store) : BANKING_WITHHELD;
     try {
       const payload = await buildFinancialsPayload(store, {
         now: new Date(),
@@ -72,13 +75,13 @@ export async function handleStoredRead(request: Request, {
         osTimeZone: cfg.osTimeZone,
       });
       if (malformed) {
-        return jsonError("period_malformed", 400, { periods: payload.periods, banking: payload.banking });
+        return jsonError("period_malformed", 400, { periods: payload.periods, banking: await banking() });
       }
-      return Response.json(payload, { headers: JSON_HEADERS });
+      return Response.json({ ...payload, banking: await banking() }, { headers: JSON_HEADERS });
     } catch (err) {
       // A well-formed month the ledger has nothing for is a miss, not a failure.
       if (err instanceof PeriodNotFound) {
-        return jsonError("period_not_found", 404, { periods: err.periods, banking: await loadBanking(store) });
+        return jsonError("period_not_found", 404, { periods: err.periods, banking: await banking() });
       }
       const message = err instanceof Error ? err.message : String(err);
       return new Response(

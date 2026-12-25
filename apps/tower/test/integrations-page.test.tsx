@@ -2,7 +2,7 @@ import { integrationStatus } from '@shared/integration-status';
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "./render";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { BrowserRuntimeProvider } from '@/lib/browser-context';
 import { createBrowserRuntime } from '@/lib/browser-runtime';
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -182,11 +182,8 @@ function status(
   };
 }
 
-function renderCard(
-  s: IntegrationProviderStatus,
-  over: Partial<Parameters<typeof ProviderCard>[0]> = {},
-) {
-  return render(
+function card(s: IntegrationProviderStatus, over: Partial<Parameters<typeof ProviderCard>[0]> = {}) {
+  return (
     <MemoryRouter>
       <ProviderCard
         status={s}
@@ -197,9 +194,10 @@ function renderCard(
         onDisconnect={() => api.remove(s.provider.id)}
         {...over}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
+const renderCard = (...of: Parameters<typeof card>) => render(card(...of));
 
 /** A payload with both bootstrap facts satisfied, so a test that is not about
  * them does not have to restate them. */
@@ -227,13 +225,17 @@ function renderPage(data: IntegrationCredentialsPayload, at = "/integrations", w
       </MemoryRouter>
     </QueryClientProvider>
   );
-  if (!workspaceId) return render(page);
+  return workspaceId ? renderHosted(page, workspaceId, 'owner') : render(page);
+}
+
+/** The same screen as a member of a customer workspace sees it. */
+function renderHosted(page: ReactNode, workspaceId: string, workspaceRole: 'owner' | 'viewer') {
   const runtime = createBrowserRuntime({ mode: 'hosted', workspaceId, principalId: workspaceId, sessionId: workspaceId, clientGeneration: 1 }, {
     origin: window.location.origin, fetch: vi.fn(async () => Response.json({}, { status: 404 })), sendAnswer: async () => {},
   });
   function HostedFixture() {
     useEffect(() => () => runtime.retire(), []);
-    return <BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Fixture workspace', workspaceRole: 'owner' }}>{page}</BrowserRuntimeProvider>;
+    return <BrowserRuntimeProvider value={{ runtime, workspaceLabel: 'Fixture workspace', workspaceRole }}>{page}</BrowserRuntimeProvider>;
   }
   return render(<HostedFixture />);
 }
@@ -804,6 +806,14 @@ describe("the metered provider says how much of the month's cap is left", () => 
     const credit = document.querySelector('[data-account-credit="none"]');
     expect(credit).toHaveTextContent("Account credit");
     expect(credit).toHaveTextContent("not read yet");
+  });
+
+  it.each([["owner", 1], ["viewer", 0]] as const)("shows the %s of a customer workspace the spend, and the credit only where it was sent", (role, credits) => {
+    // What a viewer is sent has no credit in it, and "not read yet" would be untrue.
+    const sent = spendStatus({ spentUsd: 1, unknownPrices: 0 }, role === "owner" ? { usd: "18.72", seenAt: iso(2 * HOUR) } : null);
+    renderHosted(card(sent), "11111111-1111-4111-8111-111111111111", role);
+    expect(document.querySelector("[data-provider-meter]")).toHaveTextContent("$24.00");
+    expect(document.querySelectorAll("[data-account-credit]")).toHaveLength(credits);
   });
 
   it("drops a sighting the card could only show undated", () => {

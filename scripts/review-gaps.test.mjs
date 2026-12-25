@@ -6,12 +6,13 @@ import { REVIEWED, report, reviewGap } from './review-gaps.mjs';
 const HEAD = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
 const CHECKED = '2026-12-20T10:00:00Z';
-const by = (login, authorAssociation = 'MEMBER') => (login === 'coderabbitai'
+const by = (login, authorAssociation = 'MEMBER') => (['coderabbitai', 'github-actions'].includes(login)
   ? { author: { login, __typename: 'Bot' }, authorAssociation: 'NONE' } : { author: { login, __typename: 'User' }, authorAssociation });
 const review = (login, oid = HEAD, association, fields) => ({ ...by(login, association), submittedAt: CHECKED, commit: { oid }, state: 'COMMENTED', bodyText: 'Read it.', comments: { nodes: [] }, ...fields });
 const comment = (body, createdAt, login = 'author', association) => ({ ...by(login, association), body, createdAt });
 const pull = ({ title = 'Review rate limited', completedAt = CHECKED, reviews = [], comments = [], ...rest } = {}) => ({
   number: 7, title: 'A change', url: 'https://example.com/7', state: 'OPEN', isDraft: false, mergedAt: null, headRefOid: HEAD, author: { login: 'author' },
+  files: { totalCount: 1, nodes: [{ path: 'src/a.ts' }] },
   reviews: { nodes: reviews }, comments: { nodes: comments },
   commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: 'coderabbitai' }, checkRuns: { nodes: [{ name: 'CodeRabbit', title, conclusion: 'NEUTRAL', completedAt }] } }] } } }] },
   ...rest,
@@ -31,6 +32,15 @@ test('a reply in a comment thread is no review, and does not move how far the ch
   assert.equal(reviewGap(pull({ reviews: [review('coderabbitai', OLD), wordless({ id: 'a-remark' })] })).readUpTo, OLD);
   assert.equal(reviewGap(pull({ reviews: [wordless(null)] })), null);
   assert.equal(reviewGap(pull({ reviews: [wordless({ id: 'a-remark' }, { state: 'APPROVED' })] })), null);
+});
+
+test('a Claude review counts once it gives a verdict, not when it could not approve', () => {
+  assert.notEqual(reviewGap(pull({ reviews: [review('github-actions')] })), null);
+  const reviews = [review('github-actions', HEAD, undefined, { state: 'APPROVED' })];
+  assert.equal(reviewGap(pull({ reviews })), null);
+  // Claude never approves these, so another workflow gave that approval.
+  assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 1, nodes: [{ path: '.github/workflows/ci.yml' }] } })), null);
+  assert.notEqual(reviewGap(pull({ reviews, files: { totalCount: 101, nodes: [{ path: 'src/a.ts' }] } })), null, 'the file list is cut short');
 });
 
 test('a merged change leaves the list once a comment after the merge says it was read', () => {

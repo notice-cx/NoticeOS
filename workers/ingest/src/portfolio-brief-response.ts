@@ -6,13 +6,26 @@ export class BriefingResponseError extends Error {
   constructor(readonly code: BriefingResponseCode) { super(code); this.name = 'BriefingResponseError'; }
 }
 
+// The stored evidence says `asset`. The model repeats the words it reads, so it gets the word the pages use.
+const modelKeys: Record<string, string> = {
+  asset: 'product', assets: 'products', includedAssets: 'includedProducts', decliningAssets: 'decliningProducts', selectedAssetIds: 'selectedProductIds',
+};
+function modelValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(modelValue);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    const name = modelKeys[key];
+    return [name && !Object.hasOwn(value, name) ? name : key, modelValue(item)];
+  }));
+}
+
 /** Short request-local references avoid asking a small model to copy internal IDs. */
 export function portfolioBriefModelEvidence(evidence: PortfolioBriefEvidence): string {
   const eligible = new Set(evidence.insightEvidenceIds);
   return JSON.stringify({ asOf: evidence.asOf, timeZone: evidence.timeZone,
     sources: evidence.facts.map((fact, index) => ({ id: `S${index + 1}`, eligible: eligible.has(fact.id),
-      domain: fact.domain, label: fact.label, timeframe: fact.comparison ?? fact.period ?? fact.basis ?? 'Background context', data: fact.data })),
-    coverage: evidence.coverage, limitations: evidence.limitations, questions: evidence.context?.domains });
+      domain: fact.domain, label: fact.label, timeframe: fact.comparison ?? fact.period ?? fact.basis ?? 'Background context', data: modelValue(fact.data) })),
+    coverage: modelValue(evidence.coverage), limitations: evidence.limitations, questions: evidence.context?.domains });
 }
 
 const fail = (code: BriefingResponseCode): never => { throw new BriefingResponseError(code); };

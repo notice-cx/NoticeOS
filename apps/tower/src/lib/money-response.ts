@@ -76,7 +76,7 @@ export function revenueProjection(value: unknown): boolean {
 const usd = (value: unknown) => value === 'USD';
 /** The same current cash shape is accepted on successful and missing-period reads. */
 export function bankingValue(value: unknown): value is BankingPayload {
-  return fields(value, { state: oneOf(['not-connected', 'awaiting', 'recorded', 'unavailable']), observedAt: nullable(instant),
+  return fields(value, { state: oneOf(['not-connected', 'awaiting', 'recorded', 'unavailable', 'withheld']), observedAt: nullable(instant),
     snapshot: nullable(snapshot => fields(snapshot, { currency: usd, windowStart: instant, windowEnd: instant,
       accounts: list(account => fields(account, { id: string, name: string, kind: string,
         status: oneOf(['active', 'deleted', 'pending', 'archived']), currentMinor: minor, availableMinor: minor })),

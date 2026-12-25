@@ -107,7 +107,7 @@ export function buildPortfolioBriefEvidence(
     'Task rows are saved samples; counts cover successful project snapshots. Task closure does not establish a business outcome.',
     'Booked ledger figures are reconciled; forecast ledger figures, provider daily revenue and projections are estimates. Zero ledger figures do not establish recorded zero revenue.',
   ];
-  if (scoped) limitations.push('Business evidence covers selected assets only. Unassigned portfolio accounting is excluded; system health and operational spending cover the whole installation.');
+  if (scoped) limitations.push('Business evidence covers selected products only. Unassigned portfolio accounting is excluded; system health and operational spending cover the whole installation.');
   const add = (id: string, label: string, href: string, observedAt: string | null, data: Record<string, unknown>, period: PortfolioBriefFact['period'] = null, comparison?: PortfolioBriefFact['comparison']) => {
     facts.push({ id, label: clip(label), href, observedAt, period, data, ...(comparison ? { comparison } : {}) });
   };
@@ -120,7 +120,7 @@ export function buildPortfolioBriefEvidence(
     reconciledAccounting: booked, estimatedAccounting: estimated,
     monetaryUnit: 'major currency units',
     bookedDelta: wall.portfolio.bookedDelta,
-    caution: 'Amounts are recorded accounting only. A missing revenue entry is not measured zero revenue or a contradiction. Portfolio entries do not establish complete coverage for every asset.',
+    caution: 'Amounts are recorded accounting only. A missing revenue entry is not measured zero revenue or a contradiction. Portfolio entries do not establish complete coverage for every product.',
   });
   const failedJobs = wall.system.scheduledLanes.filter(job => job.outcome === 'failed');
   add('system:coverage', 'Reporting coverage and failed background jobs', '/health', null, {
@@ -166,7 +166,7 @@ export function buildPortfolioBriefEvidence(
       historicalNetMonths,
       historicalNetClassification: 'current ledger rows, including reconciled entries and estimates; excludes the open accounting month',
       currency: asset.netByMonthCurrency,
-      caution: 'Asset revenue-entry coverage is unavailable. Missing amounts are not measured zero revenue or a contradiction.',
+      caution: 'Revenue-entry coverage for this product is unavailable. Missing amounts are not measured zero revenue or a contradiction.',
     });
     if (asset.product || asset.findings?.length || asset.watches) add(`${prefix}:signals`, `${asset.displayName}: stored findings and outcome checks`, href, insightSource?.generatedAt ?? asset.product?.observedAt ?? null, {
       sourceSnapshot: insightSource ?? null,
@@ -208,7 +208,7 @@ export function buildPortfolioBriefEvidence(
     }
   }
   if (!options.revenueByAsset) limitations.push('The Home read model lacks complete per-source daily revenue coverage; traffic versus revenue comparisons are unavailable.');
-  if (wall.assets.length > ASSET_LIMIT) limitations.push(`Asset details cover ${ASSET_LIMIT} of ${wall.assets.length} ${scoped ? 'selected assets' : 'assets; portfolio totals cover the full portfolio'}.`);
+  if (wall.assets.length > ASSET_LIMIT) limitations.push(`Product details cover ${ASSET_LIMIT} of ${wall.assets.length} ${scoped ? 'selected products' : 'products; portfolio totals cover the full portfolio'}.`);
 
   const trafficDates = assets.map(asset => [...settledTraffic(asset.activeUsers).keys()].sort().at(-1));
   const commonEnd = trafficDates.every(Boolean) ? (trafficDates as string[]).sort()[0] : undefined;
@@ -217,7 +217,7 @@ export function buildPortfolioBriefEvidence(
     if (rows.every(row => row.comparison !== null)) {
       const current = rows.reduce((sum, row) => sum + row.comparison!.current, 0);
       const previous = rows.reduce((sum, row) => sum + row.comparison!.previous, 0);
-      add('portfolio:traffic-divergence', `${scoped ? 'Selected asset' : 'Portfolio'} traffic and individual asset movement on the same complete days`, '/assets', null, {
+      add('portfolio:traffic-divergence', `${scoped ? 'Selected product' : 'Portfolio'} traffic and individual product movement on the same complete days`, '/assets', null, {
         current, previous, changePercent: change(current, previous), timeZone: assets[0]!.activeUsers.timeZone,
         assets: rows.map(row => ({ asset: row.asset, name: row.name, ...row.comparison!, currentShare: current > 0 ? row.comparison!.current / current : null })),
         decliningAssets: rows.filter(row => row.comparison!.current < row.comparison!.previous).length,

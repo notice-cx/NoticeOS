@@ -1,14 +1,12 @@
 // @vitest-environment node
 // Revenue per 1,000 page views and per session: which days the rates cover,
-// what leaves them unknown, and that the Wall and the Overview state the same
-// figures from one store.
+// what leaves them unknown, and the figures the Overview reads from a store.
 import { describe, expect, it } from 'vitest';
 import type { DailyRevenueHistory, RevenueSourceHistory } from '../shared/daily-revenue';
 import { shiftRevenueDate } from '../shared/revenue-projection';
 import { revenueRates } from '../shared/revenue-rates';
 import type { SignalTrend } from '../shared/wall';
 import { buildAssetDetailView } from '../worker/asset-detail-payload';
-import { buildWallPayload } from '../worker/wall-payload';
 import { writeSignalRun, type TestSignalValue } from './collected-metrics';
 import { writeRevenue } from './money';
 import { createTestStore } from './postgres-store';
@@ -208,8 +206,8 @@ describe('what moved revenue since the 28 days before', () => {
   });
 });
 
-describe('the Wall and the Overview', () => {
-  it('state the same rates for an asset from one store, and neither for an asset without revenue', async () => {
+describe('the Overview', () => {
+  it('reads the rates of an asset from the store, and none for an asset without revenue', async () => {
     const ctx = await createTestStore();
     const store = ctx.call;
     const [earning, bare, pacific] = ['meadow.example', 'northwind.example', 'orchard.example'];
@@ -229,21 +227,16 @@ describe('the Wall and the Overview', () => {
           windowStart: HISTORY[0]!, windowEnd: YESTERDAY, provisionalFrom: YESTERDAY }, values);
       }
       const shared = { now, osTimeZone: 'UTC', integrations: { catalog: [], assets: {} }, pullConfig: [], serpPanel: { assets: {} } };
-      const wall = await buildWallPayload(store, { ...shared, constants: { dataUsd: 25 }, dashboard: {} });
       const overview = (id: string) => buildAssetDetailView(store, id, { ...shared, flagDefaults: { alpha: 0.01, max_window_days: 14 },
         monthlyCaps: { dataUsd: 25 }, operatorRateUsdPerMin: 2, counters: { assets: {} }, signalPanels: { assets: {} },
         valueEvents: { assets: {} }, ga4EventParams: { assets: {} } } as unknown as Parameters<typeof buildAssetDetailView>[2], 'overview');
-      const card = wall.assets.find((asset) => asset.id === earning)!;
+      const read = (await overview(earning))!.revenueRates!;
       // $12.00 over 720 page views and 240 sessions, every day.
-      expect(card.revenueRates).toMatchObject({ from: '2026-08-31', to: '2026-09-27', currency: 'USD', missingDays: { revenue: 0, pageViews: 0, sessions: 0 } });
-      expect(card.revenueRates!.perThousandPageViews).toBeCloseTo(12 / 0.72, 10);
-      expect(card.revenueRates!.perSession).toBeCloseTo(0.05, 10);
-      expect((await overview(earning))!.revenueRates).toEqual(card.revenueRates);
+      expect(read).toMatchObject({ from: '2026-08-31', to: '2026-09-27', currency: 'USD', missingDays: { revenue: 0, pageViews: 0, sessions: 0 } });
+      expect(read.perThousandPageViews).toBeCloseTo(12 / 0.72, 10);
+      expect(read.perSession).toBeCloseTo(0.05, 10);
       // Revenue and traffic share the Pacific days, so the workspace's own UTC days never enter the rate.
-      const together = wall.assets.find((asset) => asset.id === pacific)!.revenueRates;
-      expect(together).toMatchObject({ from: FIRST, to: LAST, perThousandPageViews: 12 / 0.72, perSession: 0.05 });
-      expect((await overview(pacific))!.revenueRates).toEqual(together);
-      expect(wall.assets.find((asset) => asset.id === bare)!.revenueRates).toBeNull();
+      expect((await overview(pacific))!.revenueRates).toMatchObject({ from: FIRST, to: LAST, perThousandPageViews: 12 / 0.72, perSession: 0.05 });
       expect((await overview(bare))!.revenueRates).toBeNull();
     } finally { await ctx.close(); }
   });

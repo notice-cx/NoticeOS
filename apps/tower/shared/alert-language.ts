@@ -402,9 +402,16 @@ function percentDrop(facts: AlertFacts): AlertLanguage {
   };
 }
 
+/** A late report's age in whole days, from two days on; null while it reads in hours. */
+export function lateReportDays(hours: number): number | null {
+  const whole = Math.round(hours);
+  return whole < 48 ? null : Math.floor(whole / 24);
+}
+
 /** "No nightly report in 47h", and whole days from two days on. */
 export function lateReportLine(hours: number): string {
-  return hours < 48 ? `No nightly report in ${hours}h` : `No nightly report for ${Math.floor(hours / 24)} days`;
+  const days = lateReportDays(hours);
+  return days === null ? `No nightly report in ${hours}h` : `No nightly report for ${days} days`;
 }
 
 /** `ingest-freshness` — the nightly report never arrived. Two failures share
@@ -463,10 +470,11 @@ function ingestFreshness(facts: AlertFacts): AlertLanguage {
     });
   }
   if (thresholdHours !== null) {
+    const limitDays = ageNow !== null && lateReportDays(ageNow) !== null && thresholdHours % 24 === 0 ? thresholdHours / 24 : null;
     evidence.push({
       polarity: "supporting",
       source: "Fires after",
-      detail: `${thresholdHours}h without a report`,
+      detail: `${limitDays === null ? `${thresholdHours}h` : `${limitDays} ${limitDays === 1 ? "day" : "days"}`} without a report`,
       at: null,
     });
   }

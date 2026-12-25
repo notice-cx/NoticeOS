@@ -67,6 +67,18 @@ describe('portfolio briefing evidence', () => {
     expect(fact.data.reporting).toEqual(data.system.ingest);
     expect(fact.data.failedJobs).toEqual([{ job: 'traffic', startedAt: NOW.toISOString(), lastRanAt: null, failedRuns: 3, failingSince: '2026-10-19T12:00:00Z' }]);
   });
+  it('writes about products, not assets, in the labels, cautions and limits a model repeats', () => {
+    const data = wall(Array.from({ length: 41 }, (_, index) => asset(`${index}.example`, 300, 100)));
+    data.portfolio.booked = { ...zero, cost: 5, net: -5 };
+    for (const site of data.assets) site.booked = { ...zero, cost: 5, net: -5 };
+    const few = wall(data.assets.slice(0, 2));
+    const texts = [buildPortfolioBriefEvidence(data, work), buildPortfolioBriefEvidence(few, work),
+      buildPortfolioBriefEvidence(few, work, { reviewAssetIds: few.assets.map(site => site.id) })]
+      .flatMap(packet => [...packet.limitations, ...packet.facts.flatMap(fact => [fact.label, fact.data.caution])]);
+    expect(texts).toContain('Selected product traffic and individual product movement on the same complete days');
+    expect(texts).toContain('Product details cover 40 of 41 products; portfolio totals cover the full portfolio.');
+    expect(texts.filter(text => typeof text === 'string' && /\bassets?\b/i.test(text))).toEqual([]);
+  });
   it('exposes traffic/revenue divergence only on complete aligned source days', () => {
     const packet = buildPortfolioBriefEvidence(wall(), work, { revenueByAsset: new Map([['example.com', revenue()]]) });
     const fact = packet.facts.find(item => item.id.endsWith(':traffic-revenue'))!;
