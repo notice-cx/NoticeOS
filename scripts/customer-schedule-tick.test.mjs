@@ -701,17 +701,46 @@ test('a paid collection\'s next part waits behind due work, and the recovery wai
   } finally { await clock.close(); }
 });
 
+test('a weekly paid collection that comes due waits for the one a person started before it', async () => {
+  let now = Date.parse('2026-12-27T23:00:00Z'), left = 4;
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now,
+    read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null] }],
+    async run(call) {
+      runs.push([call.scheduledAt, call.manual === true]);
+      if (!call.manual) return;
+      now += 5 * 60 * 60_000;
+      await clock.tick();
+      return --left > 0 ? 'unfinished' : undefined;
+    } });
+  try {
+    await clock.tick();
+    await clock.start('only', 'dataforseo');
+    await clock.whenIdle();
+    assert.deepEqual(runs, [...Array(4).fill(['2026-12-27T23:00:00.000Z', true]), ['2026-12-28T12:45:00.000Z', false]]);
+  } finally { await clock.close(); }
+});
+
 test('a paid collection the journal left open goes on after a restart, a person\'s own one too, and is queued once', async () => {
   const at = Date.parse('2026-12-28T15:20:00Z'), scheduledAt = '2026-12-28T14:07:11.250Z';
   let now = at, open = { scheduledAt, manual: true };
-  const runs = [];
+  const runs = [], end = Promise.withResolvers();
   const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now,
     read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null], open, availableFrom: Infinity }],
-    async run(call) { runs.push([call.scheduledAt, call.manual === true]); } });
+    run(call) {
+      runs.push([call.scheduledAt, call.manual === true]);
+      return end.promise;
+    } });
   try {
-    await clock.tick(); await clock.whenIdle();
+    await clock.tick();
+    // The hourly look at the journal finds it open again while that part still runs.
+    now += 60 * 60_000;
+    await clock.tick();
+    open = undefined;
+    end.resolve();
+    await clock.whenIdle();
     assert.deepEqual(runs, [[scheduledAt, true]]);
-    open = undefined; now += 60 * 60_000;
+    now += 60 * 60_000;
     await clock.tick(); await clock.whenIdle();
     assert.equal(runs.length, 1);
   } finally { await clock.close(); }

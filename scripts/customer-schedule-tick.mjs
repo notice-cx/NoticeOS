@@ -6,6 +6,7 @@ import { CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, custo
 import { isCustomerDataForSeoJob, PAID_PART_LIMIT_MS } from './customer-collection-policy.mjs';
 import { backupRunOutcome } from '../packages/contract/src/backup-evidence.mjs';
 import { GA4_VISITOR_REPORTS, isGa4VisitorReport, pastDaysRefusal } from '../packages/contract/src/signal-families.mjs';
+import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
 import { createHostedJobRunner } from './hosted-job-runner.mjs';
 import { createWorkspaceAdmission } from './workspace-admission.mjs';
 import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } from './scheduled-jobs.mjs';
@@ -56,23 +57,31 @@ const PAST_DAYS_WAIT_MS = 3 * MINUTE;
 const occurrenceOf = ({ asset, archive, scheduledAt, manual }) => (manual ? 'manual/' : '') + scheduledAt + '/'
   + (asset === null ? 'workspace' : createHash('sha256').update(customerJobSubject(asset, archive)).digest('hex'));
 
-/** The paid collections of one job due since `from`, newest first, each as its
- * latest part left it. `finished` means that part answered and left nothing. */
+const RUN_VERSION = 'customer-v1';
+// Since this version one paid run is one part of a collection, and a later part may go on from it.
+const PAID_RUN_VERSION = 'customer-v2';
+
+/** The paid collections of one job due since `from`, newest first, each named
+ * by its latest part. `finished` means that nothing is left to do for it. */
 async function paidCollections(store, job, from) {
   const rows = await store.read(tx => tx.query(`SELECT occurrence,state,service_id::text AS service,lease_expires_at<=clock_timestamp() AS expired,
+      definition_hash=$3 AS whole,
       (jsonb_path_query_first(steps,'$.*.output.metrics[*] ? (@.key == "unfinished").value'))::int AS unfinished
-    FROM noticeos.hosted_job_occurrences WHERE lane=$1 AND replace(occurrence,'manual/','') COLLATE "C" >= $2`, [job, from]));
-  const found = new Map();
-  for (const { occurrence, state, service, expired, unfinished } of rows) {
-    const manual = occurrence.startsWith('manual/');
-    const [scheduledAt, subject, piece = '1'] = occurrence.slice(manual ? 'manual/'.length : 0).split('/');
-    const name = `${manual ? 'manual/' : ''}${scheduledAt}/${subject}`, part = Number(piece);
-    if ((found.get(name)?.part ?? 0) < part) {
-      found.set(name, { name, occurrence, scheduledAt, manual, part, state, service, expired,
-        finished: unfinished === null ? ['succeeded', 'exhausted'].includes(state) : unfinished === 0 });
-    }
-  }
-  return Array.from(found.values()).sort((a, b) => a.scheduledAt < b.scheduledAt ? 1 : -1);
+    FROM noticeos.hosted_job_occurrences WHERE lane=$1 AND replace(occurrence,'manual/','') COLLATE "C" >= $2`,
+  [job, from, hostedJobDefinitionHash(RUN_VERSION, [{ key: customerJobStep(job), kind: 'effect', action: 'workflows.run', terminalReportedFailure: true }])]));
+  const found = Map.groupBy(rows.map(row => {
+    const manual = row.occurrence.startsWith('manual/');
+    const [scheduledAt, subject, piece = '1'] = row.occurrence.slice(manual ? 'manual/'.length : 0).split('/');
+    return { ...row, name: `${manual ? 'manual/' : ''}${scheduledAt}/${subject}`, scheduledAt, manual, part: Number(piece) };
+  }), run => run.name);
+  return Array.from(found.values(), runs => {
+    runs.sort((a, b) => b.part - a.part);
+    // A part that met a paused schedule did nothing, so the part before it tells how the collection stands.
+    const told = runs.find(run => run.state !== 'succeeded' || run.unfinished !== null);
+    // A run from before collections had parts is never continued: buying the rest of it days later
+    // would make the next weekly collection skip those sites as fresh.
+    return { ...runs[0], finished: !told || told.whole || told.unfinished === 0 };
+  }).sort((a, b) => a.scheduledAt < b.scheduledAt ? 1 : -1);
 }
 
 /** The journal's name for the part of a paid collection to run now, or null
@@ -220,6 +229,10 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     entry.queued.set(key, { ...call, binding: entry.binding, ...(unfinished ? { attempt: 1, retryAt: at }
       : { attempt: attempt + 1, retryAt: at + Math.min(15, 2 ** (attempt - 1)) * MINUTE }) });
   }
+  // One paid collection at a time. A later one reads what the earlier one bought, and the recovery
+  // gives up on a day that is only half collected.
+  const behindCollection = (call, queued) => isCustomerDataForSeoJob(call.job) && queued.values().some(other =>
+    other.job === 'dataforseo' && (call.job !== 'dataforseo' || other.scheduledAt < call.scheduledAt));
   function launch() {
     while (!stopped && entries.length && running.size < limits.total) {
       let entry, ready;
@@ -230,8 +243,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         if (!candidate.planned || candidate.load.running >= limits.perWorkspace) continue;
         const waiting = candidate.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
           && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
-          // The recovery gives up on a day that is only half collected, so it waits for the collection to end.
-          && (call.job !== 'dataforseo-recovery' || !candidate.queued.values().some(other => other.job === 'dataforseo'))
+          && !behindCollection(call, candidate.queued)
           && (busy.get(provider(call)) ?? 0) < limits.perProvider).toArray();
         // What a person asked for runs before the rest of the workspace's waiting work, though not each part of it.
         ready = waiting.find(([, call]) => call.manual && call.attempt === undefined) ?? waiting[0];
@@ -507,7 +519,9 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
             for (const item of scheduled) {
               if (!isCustomerDataForSeoJob(item.job) || !item.schedule.enabled) continue;
               const found = await paidCollections(store, item.job, new Date(now() - 8 * 24 * HOUR).toISOString());
-              const open = found.find(last => !last.finished && Date.parse(last.scheduledAt) >= now() - 24 * HOUR);
+              // However late, a weekly collection still records what it is missing. The next day's
+              // recovery takes the place of an older one.
+              const open = found.find(last => !last.finished && (item.job === 'dataforseo' || Date.parse(last.scheduledAt) >= now() - 24 * HOUR));
               if (open) item.open = { scheduledAt: open.scheduledAt, ...(open.manual ? { manual: true } : {}) };
               // A time that passed while the app was down is bought only when the week before shows the
               // schedule was already approved then.
@@ -565,7 +579,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     const snapshot = job === 'backup';
     const paid = isCustomerDataForSeoJob(job);
     let occurrence = named, backupResult, answer;
-    const definitions = [{ key: job, version: 'customer-v1', parseInput: value => value, diagnostics: false,
+    const definitions = [{ key: job, version: paid ? PAID_RUN_VERSION : RUN_VERSION, parseInput: value => value, diagnostics: false,
       steps: [{ key: snapshot ? 'backup' : reporting ? 'report' : customerJobStep(job), kind: 'effect', action: filing ? 'tasks.write' : 'workflows.run',
         ...(reporting ? {} : { terminalReportedFailure: true }),
         ...(snapshot ? { failureDetail: () => backupResult ? backupRunOutcome(backupResult).detail : null } : {}), async run({ context, signal }) {
@@ -631,9 +645,13 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (archive?.start && ['succeeded', 'exhausted'].includes(receipt.state) && Array.isArray(answer?.missing)) return answer;
       if (archive?.start && answer?.outcome === 'skipped') return { error: 'site_not_collected' };
       if (receipt.state === 'busy') return 'busy';
-      if (paid && ['succeeded', 'exhausted'].includes(receipt.state) && answer?.unfinished > 0) return 'unfinished';
+      if (paid && ['succeeded', 'exhausted'].includes(receipt.state)) {
+        // Without a connection, or while the provider fails, the next part waits longer each time.
+        if (answer?.backOff) throw failed(true);
+        if (answer?.unfinished > 0) return 'unfinished';
+      }
       // A part cut off before it could answer leaves its collection to the next part.
-      if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && receipt.state === 'uncertain');
+      if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && (receipt.state === 'uncertain' || !answer));
     } finally { active.delete(runner); await runner.close(); }
   }
   return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,

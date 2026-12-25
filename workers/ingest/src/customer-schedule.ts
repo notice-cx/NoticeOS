@@ -222,13 +222,17 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           },
         }, { fetchImpl });
         if (result.refused) return new Response(null, { status: 503 });
-        const { attempted, succeeded, unchanged, failed, unfinished = 0 } = result;
+        const { succeeded, unchanged, unfinished = 0, backOff } = result;
+        // The last part speaks for the whole collection, so what an earlier part recorded as failed shows on it too.
+        const failedBefore = unfinished === 0 ? result.failedBefore ?? 0 : 0;
+        const attempted = result.attempted + failedBefore, failed = result.failed + failedBefore;
         return Response.json({
           // A part can end inside its first report: it worked, and finished none.
           ...(unfinished > 0 && attempted === 0 ? { outcome: 'ran' } : { attempted, succeeded, unchanged, failed }),
           unfinished,
-          // No count shows a bill DataForSEO did not confirm, so the run is marked failed.
-          ...(result.outcomes.some(outcome => outcome.unconfirmedCost) ? { ok: false } : {}),
+          ...(backOff ? { backOff } : {}),
+          // No count shows a part that stopped early, or a bill DataForSEO did not confirm, so the run is marked failed.
+          ...(backOff || result.outcomes.some(outcome => outcome.unconfirmedCost) ? { ok: false } : {}),
         });
       }
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {
