@@ -1,13 +1,14 @@
 import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { Cron } from 'croner';
-import { SCHEDULES_FILE, SCHEDULES_POINTER, WEEKDAYS, scheduleFor, scheduleTimezone, scheduleCronRefusal, scheduleLabel, formatNextRun, utcRunReference, localTimezone, localTimezoneLabel, localScheduleFields, type JobSchedule, type ScheduleOverrides, type ScheduledJob } from '@shared/scheduled-jobs';
+import { SCHEDULES_FILE, SCHEDULES_POINTER, WEEKDAYS, defaultSchedule, scheduleFor, scheduleTimezone, scheduleCronRefusal, scheduleLabel, formatNextRun, utcRunReference, localTimezone, localTimezoneLabel, localScheduleFields, type JobSchedule, type ScheduleOverrides, type ScheduledJob } from '@shared/scheduled-jobs';
 import type { JsonValue, SettingOp } from '@shared/changeset';
 import { InlineSaveState, type InlineSave } from '@/components/InlineSaveState';
 import { Button } from '@/components/ui/button';
 import { fieldClass } from '@/components/ui/field';
 import { type FieldUndoOutcome, useConfigSave, useFieldConfigSave, useLandmarkSave } from '@/hooks/useConfigSave';
 import { useNow } from '@/hooks/useNow';
+import { useCustomerServer } from '@/lib/browser-context';
 import { cn } from '@/lib/utils';
 
 function initialFrequency(cron: string): string {
@@ -54,11 +55,14 @@ function scheduleFrom(current: JobSchedule, initial: ScheduleFields, fields: Sch
 }
 
 /** The saved schedules with this job's set to `next`, or put back on its
- * default when `next` is null. */
-function withSchedule(overrides: ScheduleOverrides | null, jobId: string, next: JobSchedule | null): ScheduleOverrides {
-  const value: ScheduleOverrides = { ...overrides };
-  if (next === null) delete value[jobId];
-  else value[jobId] = next;
+ * default when `next` is null. On a customer server a job resumed on its
+ * default keeps no saved schedule: product counters follow the one saved for
+ * live traffic, and have a default of their own. */
+function withSchedule(overrides: ScheduleOverrides | null, job: ScheduledJob, next: JobSchedule | null, customerServer: boolean): ScheduleOverrides {
+  const value: ScheduleOverrides = { ...overrides }, own = defaultSchedule(job, customerServer);
+  const isDefault = next !== null && next.enabled && next.cron === own.cron && scheduleTimezone(next) === scheduleTimezone(own);
+  if (next === null || (customerServer && isDefault)) delete value[job.id];
+  else value[job.id] = next;
   return value;
 }
 
@@ -89,7 +93,8 @@ export function ScheduleEditor(props: {
 }
 
 function ScheduleForm({ now, job, overrides, writable, onClose, onReload }: { now: number; job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onClose: () => void; onReload?: () => Promise<void> }) {
-  const current = scheduleFor(job, overrides ?? {});
+  const customerServer = useCustomerServer();
+  const current = scheduleFor(job, overrides ?? {}, customerServer);
   const eventDriven = job.id === 'notifications';
   const [displayTimezone] = useState(localTimezone);
   const [initial] = useState(() => fieldsOf(current, displayTimezone, now));
@@ -114,7 +119,7 @@ function ScheduleForm({ now, job, overrides, writable, onClose, onReload }: { no
   async function write(reset = false) {
     if (!writable || busy || (!reset && invalid)) return;
     setBusy(true); setFailed(false);
-    const value = withSchedule(overrides, job.id, reset ? null : schedule);
+    const value = withSchedule(overrides, job, reset ? null : schedule, customerServer);
     const label = `${job.label} schedule`;
     const slug = `schedule-${job.id}`;
     const saved = overrides === null
@@ -178,7 +183,8 @@ function minuteOptions(minute: string): string[] {
  * `config/constants.json` `/schedules`, guarded by the whole saved object.
  */
 function ScheduleRow({ now, job, overrides, writable, onWritten }: { now: number; job: ScheduledJob; overrides: ScheduleOverrides | null; writable: boolean; onWritten?: (next: ScheduleOverrides | null) => void }) {
-  const current = scheduleFor(job, overrides ?? {});
+  const customerServer = useCustomerServer();
+  const current = scheduleFor(job, overrides ?? {}, customerServer);
   const [displayTimezone] = useState(localTimezone);
   const fields = fieldsOf(current, displayTimezone, now);
   const saveField = useFieldConfigSave();
@@ -194,7 +200,7 @@ function ScheduleRow({ now, job, overrides, writable, onWritten }: { now: number
     const next = { ...fields, ...change };
     const { cron, schedule, changed } = scheduleFrom(current, fields, next, displayTimezone);
     if (!changed || scheduleCronRefusal(cron) !== null) return;
-    const value = withSchedule(overrides, job.id, schedule);
+    const value = withSchedule(overrides, job, schedule, customerServer);
     const op: SettingOp = overrides === null
       ? { kind: 'file-json-set', file: SCHEDULES_FILE, pointer: SCHEDULES_POINTER, expectAbsent: true, value: value as unknown as JsonValue }
       : { kind: 'file-json-set', file: SCHEDULES_FILE, pointer: SCHEDULES_POINTER, expect: overrides as unknown as JsonValue, value: value as unknown as JsonValue };

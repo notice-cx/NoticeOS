@@ -3,20 +3,21 @@
 // pg's `Pool.end()` resolves once it has asked each client to end, before the
 // clients' sockets have closed. Stopping the cluster in that gap sends each
 // still-open client `terminating connection due to administrator command`,
-// and the pool re-emits it as an error after the test has finished. A pool
-// watched here records its errors instead, and its retirement waits for every
-// client's `end` event.
+// and the pool re-emits it as an error after the test has finished. The
+// `end()` of a pool wrapped here waits for every client's `end` event.
 
 /**
- * Watch `pool` from before it first connects. Await the answered function in
- * teardown before stopping the cluster.
- * @param {import('node:events').EventEmitter & { end(): Promise<void> }} pool
- * @returns {() => Promise<void>}
+ * `pool`, whose `end()` resolves once its clients' sockets have closed. Wrap
+ * a pool before it first connects, and await `end()` before stopping the cluster.
+ * @template {import('node:events').EventEmitter & { end(): Promise<void> }} P
+ * @param {P} pool
+ * @returns {P}
  */
-export function poolRetirement(pool) {
-  const ended = [];
+export function closingPool(pool) {
+  const ended = [], end = pool.end.bind(pool);
   pool.on('connect', client => ended.push(new Promise(resolve => client.once('end', resolve))));
-  return async () => { await pool.end(); await Promise.all(ended); };
+  pool.end = async () => { await end(); await Promise.all(ended); };
+  return pool;
 }
 
 /**
@@ -25,17 +26,17 @@ export function poolRetirement(pool) {
  * for their clients; `errors` lists what any of them reported.
  */
 export function fixturePools() {
-  const retirements = [];
+  const watched = [];
   /** @type {{ pool: string, pid?: number, code?: string, message: string }[]} */
   const errors = [];
   return {
     errors,
     /** @template {import('node:events').EventEmitter & { end(): Promise<void> }} P @param {P} pool @param {string} name @returns {P} */
     watch(pool, name) {
-      retirements.push(poolRetirement(pool));
+      watched.push(closingPool(pool));
       pool.on('error', (error, client) => { errors.push({ pool: name, pid: client?.processID, code: error.code, message: error.message }); });
       return pool;
     },
-    retire: () => Promise.allSettled(retirements.map(retire => retire())),
+    retire: () => Promise.allSettled(watched.map(pool => pool.end())),
   };
 }

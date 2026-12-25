@@ -7,17 +7,25 @@ import { tryHealthConnection, observeIntegration } from './integration-health-co
 import { knownAssetIds } from './asset-registry.js';
 import type { Transaction } from '@noticeos/postgres';
 import { claimLease, releaseLease } from './integration-leases.js';
+import { EGRESS_LENGTH_HEADER } from './customer-egress-failure.js';
 
-export class D1BackupError extends Error { constructor(readonly code: D1Failure, readonly provider?: D1ProviderFailure) { super(code); } }
+/** A fault another try usually clears: Cloudflare ended the export itself, a
+ * download stopped before its end, no answer came, or an HTTP 5xx did. */
+type PassingFault = 'export_ended' | 'cut_short' | 'no_answer' | 'provider_error';
+export class D1BackupError extends Error {
+  constructor(readonly code: D1Failure, readonly provider?: D1ProviderFailure, readonly fault?: PassingFault) { super(code); }
+}
 const EXPORT_MS = 180_000;
+const TRIES = 3;
+const RETRY_MS = 3_000;
 const MAX_BYTES = D1_MAX_BYTES;
 const PART_BYTES = 8 * 1024 ** 2;
 /** `provider` holds Cloudflare's status and code for a failed `latest`. Every
  * write replaces the whole pointer, so it never outlives the run it describes.
  * `name` is the database's name at Cloudflare; every write carries it on. */
 interface Pointer { latest: D1Receipt; complete: D1Receipt | null; previous: D1Receipt | null; provider?: D1ProviderFailure; name?: string }
-export interface D1Options { fetchImpl?: typeof fetch; deadlineMs?: number; pollMs?: number; maxBytes?: number; signal?: AbortSignal }
-function fail(code: D1Failure, provider?: D1ProviderFailure): never { throw new D1BackupError(code, provider); }
+export interface D1Options { fetchImpl?: typeof fetch; deadlineMs?: number; pollMs?: number; retryMs?: number; maxBytes?: number; signal?: AbortSignal }
+function fail(code: D1Failure, provider?: D1ProviderFailure, fault?: PassingFault): never { throw new D1BackupError(code, provider, fault); }
 const safeFailure = (error: unknown): D1Failure => error instanceof D1BackupError ? error.code
   : error instanceof CloudflareD1Error && error.code !== 'invalid_configuration' ? error.code : 'artifact_unavailable';
 const providerFailure = (error: unknown): D1ProviderFailure | null => error instanceof CloudflareD1Error
@@ -115,42 +123,67 @@ export async function selectD1Databases(env: IngestEnv, selection: D1Selection, 
 export function d1DownloadUrl(value: unknown): string {
   return cloudflareD1DownloadAddress(value) ?? fail('unsafe_download');
 }
+async function pause(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0) return;
+  await new Promise<void>((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(new CloudflareD1Error('timeout')); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+    if (signal.aborted) abort();
+  });
+}
+function passingFault(error: unknown): PassingFault | undefined {
+  if (error instanceof D1BackupError) return error.fault;
+  if (!(error instanceof CloudflareD1Error) || error.code !== 'provider_unavailable') return undefined;
+  const status = error.failure?.status;
+  return status === undefined ? 'no_answer' : status >= 500 ? 'provider_error' : undefined;
+}
+/** Repeats `work` after one of `faults`, inside the export's one time limit.
+ * Each repeat is logged by the fault's name. */
+async function retried<T>(work: () => Promise<T>, faults: readonly PassingFault[], signal: AbortSignal, options: D1Options): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await work(); }
+    catch (error) {
+      const fault = passingFault(error);
+      if (!fault || !faults.includes(fault) || attempt >= TRIES || signal.aborted) throw error;
+      console.warn(JSON.stringify({ event: 'd1_export_retry', kind: fault, attempt }));
+      await pause(options.retryMs ?? RETRY_MS, signal);
+    }
+  }
+}
 async function exportUrl(held: ResolvedCredential, database: string, signal: AbortSignal, options: D1Options): Promise<string> {
   let bookmark: string | undefined;
   for (let count = 0; count < 240; count++) {
-    const payload = await d1Api(held.fields.CLOUDFLARE_ACCOUNT_ID!, held.fields.CLOUDFLARE_API_TOKEN!, `/${database}/export`, {
+    // Cloudflare cancels an export nobody asks about, so a lost answer is asked for again under the same bookmark.
+    const payload = await retried(() => d1Api(held.fields.CLOUDFLARE_ACCOUNT_ID!, held.fields.CLOUDFLARE_API_TOKEN!, `/${database}/export`, {
       fetchImpl: options.fetchImpl, signal, method: 'POST', body: { output_format: 'polling', ...(bookmark ? { current_bookmark: bookmark } : {}) },
-    });
+    }), ['no_answer', 'provider_error'], signal, options);
     const result = d1Record(payload.result);
-    if (!result || result.success === false || result.status === 'error') fail('invalid_response');
+    if (result?.success === false || result?.status === 'error') fail('invalid_response', undefined, 'export_ended');
+    if (!result) fail('invalid_response');
     if (result.type !== undefined && result.type !== 'export') fail('invalid_response');
     if (result.status === 'complete') return d1DownloadUrl(d1Record(result.result)?.signed_url);
     if (result.status !== 'active' || typeof result.at_bookmark !== 'string' || !result.at_bookmark || result.at_bookmark.length > 2048
       || (bookmark !== undefined && result.at_bookmark !== bookmark)) fail('invalid_response');
     bookmark = result.at_bookmark;
     // A modest poll cadence bounds provider requests; tests can select zero locally.
-    if ((options.pollMs ?? 750) > 0) {
-      await new Promise<void>((resolve, reject) => {
-        const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(new CloudflareD1Error('timeout')); };
-        const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, options.pollMs ?? 750);
-        signal.addEventListener('abort', abort, { once: true });
-        if (signal.aborted) abort();
-      });
-    }
+    await pause(options.pollMs ?? 750, signal);
   }
   return fail('timeout');
 }
 /** One bounded buffer per multipart part, with a streaming hash. No SQL is logged. */
 async function storeExport(env: IngestEnv, key: string, url: string, signal: AbortSignal, options: D1Options) {
   if (signal.aborted) fail('timeout');
-  const response = await d1Bounded((options.fetchImpl ?? fetch)(url, { redirect: 'manual', signal }), signal);
+  const response = await d1Bounded((options.fetchImpl ?? fetch)(url, { redirect: 'manual', signal }), signal)
+    .catch(error => error instanceof CloudflareD1Error ? Promise.reject(error) : fail('provider_unavailable', undefined, 'no_answer'));
   if (!response.ok || !response.body) {
     await d1Bounded(response.body?.cancel() ?? Promise.resolve(), AbortSignal.timeout(2000)).catch(() => undefined);
     // The download host answers no numeric error code; its status is kept.
-    fail('provider_unavailable', response.ok ? undefined : d1ProviderFailure({ status: response.status }) ?? undefined);
+    fail('provider_unavailable', response.ok ? undefined : d1ProviderFailure({ status: response.status }) ?? undefined,
+      response.status >= 500 ? 'provider_error' : undefined);
   }
   const max = Math.min(MAX_BYTES, options.maxBytes ?? MAX_BYTES);
-  const declared = response.headers.get('content-length');
+  const declared = response.headers.get(EGRESS_LENGTH_HEADER) ?? response.headers.get('content-length');
   if (declared !== null && (!/^\d+$/u.test(declared) || Number(declared) > max)) {
     await d1Bounded(response.body.cancel(), AbortSignal.timeout(2000)).catch(() => undefined); fail('too_large');
   }
@@ -160,7 +193,8 @@ async function storeExport(env: IngestEnv, key: string, url: string, signal: Abo
   try {
     upload = await d1Bounded(env.RAW_SIGNALS.createMultipartUpload(key, { httpMetadata: { contentType: 'application/sql' } }), signal);
     while (true) {
-      const chunk = await d1Bounded(reader.read(), signal);
+      const chunk = await d1Bounded(reader.read(), signal)
+        .catch(error => error instanceof CloudflareD1Error ? Promise.reject(error) : fail('invalid_response', undefined, 'cut_short'));
       if (chunk.done) break;
       if (!chunk.value.byteLength) { if (++empty > 64) fail('invalid_response'); continue; }
       bytes += chunk.value.byteLength; if (bytes > max) fail('too_large');
@@ -173,6 +207,7 @@ async function storeExport(env: IngestEnv, key: string, url: string, signal: Abo
         }
       }
     }
+    if (declared !== null && bytes < Number(declared)) fail('invalid_response', undefined, 'cut_short');
     if (!bytes || (declared !== null && bytes !== Number(declared))) fail('invalid_response');
     if (filled) parts.push(await d1Bounded(upload.uploadPart(parts.length + 1, buffer.subarray(0, filled)), signal));
     if (signal.aborted) fail('timeout');
@@ -205,8 +240,10 @@ async function runD1Export(env: IngestEnv, accountId: string, databaseId: string
     if (saved?.name) named = { name: saved.name };
     await env.STORE.write(tx => writePointer(tx, lease, { latest: running, complete: saved?.complete ?? null, previous: saved?.previous ?? null, ...named }, runId));
     initialized = true;
-    const url = await exportUrl(held, databaseId, signal, options);
-    const artifact = await storeExport(env, `${key}/${runId}.sql`, url, signal, options); stored = true;
+    const url = await retried(() => exportUrl(held, databaseId, signal, options), ['export_ended'], signal, options);
+    // Cloudflare keeps the signed link for an hour, so a broken download is fetched again without a new export.
+    const artifact = await retried(() => storeExport(env, `${key}/${runId}.sql`, url, signal, options), ['cut_short', 'no_answer', 'provider_error'], signal, options);
+    stored = true;
     if (signal.aborted) fail('timeout');
     const complete: D1Receipt = { ...running, ...artifact, finishedAt: new Date().toISOString(), state: 'complete' };
     const published = await publishCurrentIntegration(env, 'cloudflare', held, lease, runId, async tx => {
@@ -225,7 +262,9 @@ async function runD1Export(env: IngestEnv, accountId: string, databaseId: string
     return { receipt: complete, provider: null };
   } catch (error) {
     const failed: D1Receipt = { ...running, state: 'failed', failure: safeFailure(error), finishedAt: new Date().toISOString() };
-    const provider = providerFailure(error);
+    const provider = providerFailure(error), fault = passingFault(error);
+    console.warn(JSON.stringify({ event: 'd1_export_failed', code: failed.failure, ...(fault ? { kind: fault } : {}),
+      ...(provider?.status === undefined ? {} : { status: provider.status }) }));
     // Owner-conditional SQL publication cannot erase an unreadable baseline or
     // the receipt a successor published. A failed artifact never promotes itself.
     let recorded = false;
@@ -249,11 +288,11 @@ export async function d1Artifact(env: IngestEnv, accountId: string, databaseId: 
   if (!object || object.size !== complete.bytes) fail('artifact_unavailable');
   return new Response(object.body, { headers: { 'content-type': 'application/sql', 'content-length': String(object.size), 'cache-control': 'no-store', 'x-noticeos-sha256': complete.sha256! } });
 }
-export async function handleD1Request(env: IngestEnv, selected: D1Request, signal?: AbortSignal): Promise<Response> {
+export async function handleD1Request(env: IngestEnv, selected: D1Request, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<Response> {
   try {
     if (selected.kind === 'artifact') return await d1Artifact(env, selected.accountId, selected.databaseId, selected.runId);
     if (selected.kind === 'export') {
-      const { receipt, provider } = await runD1Export(env, selected.accountId, selected.databaseId, { signal });
+      const { receipt, provider } = await runD1Export(env, selected.accountId, selected.databaseId, { signal, fetchImpl });
       // Headers, because the backup worker checks the receipt's keys exactly.
       return Response.json(receipt, { headers: { 'cache-control': 'no-store',
         ...(provider?.status === undefined ? {} : { [D1_PROVIDER_STATUS_HEADER]: String(provider.status) }),

@@ -11,6 +11,7 @@ import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/e
 import { openIdentity } from '../packages/postgres/src/identity.mjs';
 import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { findPostgres, LOOPBACK_HBA, MIGRATIONS_DIR } from './postgres-dev.mjs';
+import { RESERVED_ADDRESSES } from './identity-protocol.mjs';
 import { applyMigrations, bootstrapWorkspace } from './postgres-migrate.mjs';
 import { scramVerifier } from './postgres-scram.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
@@ -141,6 +142,20 @@ test('operator enrollment preserves a populated standalone workspace through own
     owner.run("UPDATE noticeos.workspaces SET status='suspended'");
     assert.equal((await cmd('prepare')).status, 1);
     owner.run("UPDATE noticeos.workspaces SET status='active'");
+    const written = () => owner.sql(`SELECT (SELECT count(*) FROM noticeos_identity.auth_organization) AS organizations,
+      (SELECT count(*) FROM noticeos_identity.platform_enrollment) AS enrollments,
+      (SELECT count(*) FROM noticeos_platform.standalone_owner_handoffs) AS handoffs,
+      (SELECT count(*) FROM noticeos_platform.task_project_directory) AS projects`);
+    // An address is permanent, so only a session without triggers can plant these.
+    const setAddress = address => owner.run("SET session_replication_role = replica; UPDATE noticeos.workspaces SET slug=:'address';", { vars: { address } });
+    for (const address of RESERVED_ADDRESSES) {
+      setAddress(address);
+      const reserved = await cmd('prepare');
+      assert.equal(reserved.status, 1);
+      assert.equal(reserved.stderr, `The workspace address "${address}" cannot be used: Notice keeps it for itself. Nothing was changed.\n`);
+      assert.deepEqual(written(), [{ organizations: '0', enrollments: '0', handoffs: '0', projects: '0' }]);
+    }
+    setAddress('portfolio');
     const pending = await must('prepare');
     assert.equal(pending.workspaceId, workspaceId);
     assert.deepEqual(owner.sql('SELECT id,name,slug FROM noticeos_identity.auth_organization'),

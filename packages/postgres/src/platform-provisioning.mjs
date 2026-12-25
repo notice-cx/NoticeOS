@@ -3,7 +3,7 @@
  * Existing installations require operator-approved schema/role maintenance.
  * Preparation grants no membership; activation requires real task verification.
  */
-import { customerAddress } from '../../../scripts/identity-protocol.mjs';
+import { customerAddress, RESERVED_ADDRESSES } from '../../../scripts/identity-protocol.mjs';
 import { Pool } from 'pg';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { openIdentity } from './identity.mjs';
@@ -20,6 +20,13 @@ export class StandaloneOwnerMigrationRequired extends Error {
 export class PlatformProjectReserved extends Error {
     name = 'PlatformProjectReserved';
     constructor() { super('That Ntasks project is already reserved for another workspace.'); }
+}
+export class WorkspaceAddressRefused extends Error {
+    name = 'WorkspaceAddressRefused';
+    constructor(address) {
+        super(`The workspace address ${JSON.stringify(address)} cannot be used: ${RESERVED_ADDRESSES.has(address)
+            ? 'Notice keeps it for itself.' : 'an address is 1 to 63 lowercase letters, digits or hyphens, and starts with a letter or digit.'} Nothing was changed.`);
+    }
 }
 function refuse() { throw new PlatformProvisioningRefused(); }
 function record(input, keys) {
@@ -66,8 +73,11 @@ function boundedConnection(input) {
 function preparation(input) {
     const row = record(input, ['workspaceId', 'slug', 'displayName', 'intendedEmail', 'expiresAt']);
     const workspaceId = uuid(row.workspaceId);
-    if (!customerAddress(row.slug)
-        || typeof row.displayName !== 'string' || row.displayName.length < 1 || row.displayName.length > 80
+    if (typeof row.slug !== 'string')
+        refuse();
+    if (!customerAddress(row.slug))
+        throw new WorkspaceAddressRefused(row.slug);
+    if (typeof row.displayName !== 'string' || row.displayName.length < 1 || row.displayName.length > 80
         || row.displayName.trim() !== row.displayName || /[\u0000-\u001f\u007f]/u.test(row.displayName))
         refuse();
     return Object.freeze({ workspaceId, slug: row.slug, displayName: row.displayName,
@@ -216,7 +226,8 @@ export function openPlatformProvisioning(input) {
             return await work(db, controller.signal, deadline);
         }
         catch (error) {
-            if (error instanceof StandaloneOwnerMigrationRequired || error instanceof PlatformProjectReserved)
+            if (error instanceof StandaloneOwnerMigrationRequired || error instanceof PlatformProjectReserved
+                || error instanceof WorkspaceAddressRefused)
                 throw error;
             refuse();
         }
@@ -244,8 +255,8 @@ export function openPlatformProvisioning(input) {
                 if (projectInput !== undefined)
                     project = initialProject(projectInput);
             }
-            catch {
-                return Promise.reject(new PlatformProvisioningRefused());
+            catch (error) {
+                return Promise.reject(error instanceof WorkspaceAddressRefused ? error : new PlatformProvisioningRefused());
             }
             return track(transaction(async (db, signal) => db.transaction().setIsolationLevel('read committed').execute(async (trx) => {
                 if (project) {
@@ -386,6 +397,15 @@ export function openPlatformProvisioning(input) {
                 const enrollmentId = result.rows[0]?.enrollment_id;
                 if (!enrollmentId || !UUID.test(enrollmentId) || signal.aborted)
                     refuse();
+                // This role cannot read noticeos.workspaces. The function has just copied
+                // the address here, and throwing rolls that copy back with the enrollment.
+                const organization = await sql `SELECT slug FROM noticeos_identity.auth_organization
+          WHERE id=${command.workspaceId}::uuid`.execute(trx);
+                const address = organization.rows[0]?.slug;
+                if (address === undefined || signal.aborted)
+                    refuse();
+                if (!customerAddress(address))
+                    throw new WorkspaceAddressRefused(address);
                 return Object.freeze({ workspaceId: command.workspaceId, enrollmentId });
             })));
         },

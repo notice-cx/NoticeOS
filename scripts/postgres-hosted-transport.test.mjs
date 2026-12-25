@@ -12,6 +12,7 @@ import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 import { observeTransport, observeLock, tryLock } from '../packages/postgres/test/hosted-transport.fixture.mjs';
 import { openIdentity } from '../packages/postgres/src/identity.mjs';
 import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/email-code.mjs';
@@ -36,7 +37,7 @@ test('direct hosted PostgreSQL preserves actual transactions, fresh facts and lo
   let barrier;
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 }));
     applyMigrations(owner);
     const appConnection = owner.applicationLogin().url();
     const password = randomBytes(32).toString('base64url');
