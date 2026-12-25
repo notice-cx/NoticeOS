@@ -5,13 +5,14 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { putCredential } from '../src/credentials.js';
-import { CRUX_CHECK_ID, parseCruxRecord, runCruxVitals } from '../src/crux.js';
+import { CRUX_CHECK_ID, CRUX_PAGE_LIMIT, parseCruxRecord, runCruxVitals } from '../src/crux.js';
 import {
   readSecurityHeaders,
   runHygieneChecks,
   SECURITY_HEADERS,
   SECURITY_HEADERS_RULE_ID,
   type HygieneAsset,
+  writeReading,
 } from '../src/hygiene.js';
 import { flagRows, pgCount, reset } from './helpers.js';
 
@@ -195,19 +196,21 @@ function record(lcp: number, inp: number, cls: string) {
 interface CruxCall {
   url: string;
   key: string | null;
-  origin: string;
+  /** The origin or the page the call asked about. */
+  target: string;
   formFactor: string | null;
 }
 
-/** CrUX answering `answer(origin, formFactor)`; every call is recorded. */
-function crux(answer: (origin: string, formFactor: string | null) => Response): { fetchImpl: typeof fetch; calls: CruxCall[] } {
+/** CrUX answering `answer(target, formFactor)`; every call is recorded. */
+function crux(answer: (target: string, formFactor: string | null) => Response): { fetchImpl: typeof fetch; calls: CruxCall[] } {
   const calls: CruxCall[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
     if (url !== CRUX_URL) throw new Error(`unexpected fetch: ${url}`);
-    const body = JSON.parse(String(init?.body)) as { origin: string; formFactor?: string };
-    calls.push({ url, key: new Headers(init?.headers).get('x-goog-api-key'), origin: body.origin, formFactor: body.formFactor ?? null });
-    return answer(body.origin, body.formFactor ?? null);
+    const body = JSON.parse(String(init?.body)) as { origin?: string; url?: string; formFactor?: string };
+    const target = body.origin ?? body.url ?? '';
+    calls.push({ url, key: new Headers(init?.headers).get('x-goog-api-key'), target, formFactor: body.formFactor ?? null });
+    return answer(target, body.formFactor ?? null);
   }) as typeof fetch;
   return { fetchImpl, calls };
 }
@@ -261,6 +264,69 @@ describe('crux-vitals', () => {
     const row = await readingFor(CRUX_CHECK_ID, day(1));
     expect(row).toMatchObject({ status: 'ok', value_num: null });
     expect(detailOf(row)).toMatchObject({ no_data: true, formFactor: null, lcp: null });
+  });
+
+  /** The nightly page check's stored list: `ranked` by visits, then the pages it only rechecked. */
+  const storePageList = (source: string, ranked: string[], rechecked: string[] = []) =>
+    writeReading(env, 'meadow.example', 'page-structure', new Date(NOW).toISOString(), 'ok', ranked.length, {
+      pages: [...ranked, ...rechecked].map((url) => ({ url, read: true })), pages_source: source, pages_rechecked: rechecked.length,
+    });
+  const page = (path: string) => `https://${DOMAIN}${path}`;
+
+  it('reads the most visited pages after the site, without their query strings, and marks the ones CrUX has too few visits for', async () => {
+    await connect();
+    const ranked = ['/', '/soup?ref=mail', '/soup', '/bread', '/tea', '/jam', '/late'].map(page);
+    await storePageList('ga4', ranked, [page('/alerted')]);
+    const { fetchImpl, calls } = crux((target, formFactor) => {
+      if (target === page('/bread')) return notFound();
+      if (target === page('/tea') && formFactor === 'DESKTOP') return notFound();
+      return json(record(2500, 200, '0'));
+    });
+
+    const result = await runCruxVitals(env, { sites: SITES, fetchImpl, nowMs: NOW, pageCallWaitMs: 0 });
+
+    expect(result).toMatchObject({ attempted: 1, succeeded: 1, failed: 0 });
+    const asked = [...new Set(calls.map((call) => call.target))];
+    expect(asked).toEqual([`https://${DOMAIN}`, page('/'), page('/soup'), page('/bread'), page('/tea'), page('/jam')]);
+    expect(asked).toHaveLength(1 + CRUX_PAGE_LIMIT);
+    const detail = detailOf(await readingFor(CRUX_CHECK_ID, day(0)));
+    // The site's own figures stay as they were.
+    expect(detail).toMatchObject({ origin: `https://${DOMAIN}`, lcp: 2500, formFactor: 'PHONE' });
+    const pages = detail.pages as { url: string; formFactors: Record<string, { lcp: number } | null> }[];
+    expect(pages.map(({ url, formFactors }) => [url, formFactors.PHONE?.lcp ?? null, formFactors.DESKTOP?.lcp ?? null])).toEqual([
+      [page('/'), 2500, 2500], [page('/soup'), 2500, 2500], [page('/bread'), null, null], [page('/tea'), 2500, null], [page('/jam'), 2500, 2500],
+    ]);
+  });
+
+  it('keeps every site’s figures when a page call is refused, asks no more pages, and records them as not read', async () => {
+    await connect();
+    await storePageList('gsc', ['/soup', '/bread', '/tea'].map(page));
+    const { fetchImpl, calls } = crux((target) =>
+      target === page('/bread') ? json({ error: { code: 429 } }, 429) : json(record(2500, 200, '0.05')));
+
+    const result = await runCruxVitals(env, { sites: SITES, fetchImpl, nowMs: NOW, pageCallWaitMs: 0 });
+
+    expect(result.outcomes).toEqual([{ asset: 'meadow.example', status: 'measured', lcp: 2500, errorCode: null }]);
+    expect(calls.map((call) => call.target)).not.toContain(page('/tea'));
+    const row = await readingFor(CRUX_CHECK_ID, day(0));
+    expect(row).toMatchObject({ status: 'ok', value_num: 2500 });
+    expect((detailOf(row).pages as { url: string; formFactors: unknown }[]).map(({ url, formFactors }) => [url, formFactors !== null])).toEqual([
+      [page('/soup'), true], [page('/bread'), false], [page('/tea'), false],
+    ]);
+  });
+
+  it('asks about no page when the list ranks none by visits, or when CrUX has too few visits for the site itself', async () => {
+    await connect();
+    await storePageList('sitemap', [page('/soup')]);
+    const unranked = crux(() => json(record(2500, 200, '0.05')));
+    await runCruxVitals(env, { sites: SITES, fetchImpl: unranked.fetchImpl, nowMs: NOW, pageCallWaitMs: 0 });
+    expect(unranked.calls.map((call) => call.target)).not.toContain(page('/soup'));
+
+    await storePageList('ga4', [page('/soup')]);
+    const quiet = crux(() => notFound());
+    await runCruxVitals(env, { sites: SITES, fetchImpl: quiet.fetchImpl, nowMs: NOW, pageCallWaitMs: 0 });
+    expect(quiet.calls.map((call) => call.target)).not.toContain(page('/soup'));
+    expect(detailOf(await readingFor(CRUX_CHECK_ID, day(0)))).not.toHaveProperty('pages');
   });
 
   it('records "not connected" and asks nothing when no key is connected', async () => {
