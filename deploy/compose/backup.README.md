@@ -97,7 +97,9 @@ change is a hard link to the copy in an earlier set. The worker links only a cop
 that already has the operator's ownership and mode `0600`; it copies any other.
 `report-files.sha256` lists every file's SHA-256. Each set restores alone: check it
 with `sha256sum -c report-files.sha256`, then copy the folder's contents, as its
-`RESTORE.md` shows.
+`RESTORE.md` shows. If a shared copy is damaged on disk, the check fails for every
+set that shares it. The next backup compares it with the live file and stores a new
+copy. The offsite copy shares nothing with the local sets.
 
 The offsite copy holds the store as one `report-files.tar.gz`, packed from the
 finished set and refused when a file differs from that list. It leaves out

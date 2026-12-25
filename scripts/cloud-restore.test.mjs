@@ -107,11 +107,14 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
       assert.equal(refused.stdout, '');
     }
     writeFileSync(report, 'saved report');
+    // Finder adds this file when a person opens the folder on a Mac.
+    writeFileSync(path.join(set, 'report-files/.DS_Store'), 'view settings');
     const restoredReport = path.join(folder, 'state/.wrangler/state/v3/r2/blobs/report');
     const restoredNames = path.join(folder, 'state/installation/resource-names.json');
     const loaded = restore('load', folder, set);
     assert.equal(loaded.status, 0, loaded.stderr);
     assert.equal(readFileSync(restoredReport, 'utf8'), 'saved report');
+    assert.equal(existsSync(path.join(folder, 'state/.wrangler/state/v3/r2/.DS_Store')), false);
     assert.deepEqual(JSON.parse(readFileSync(restoredNames, 'utf8')), { rawSignalsBucket: 'original-bucket' });
 
     const copy = postgres.onDatabase('noticeos');
@@ -141,6 +144,7 @@ test('a copy loaded from a backup taken with sign-in on lists no run as still ru
     assert.equal(existsSync(restoredNames), false);
 
     // An offsite copy holds the same files as one archive. A set of an older version does too, without the list.
+    rmSync(path.join(set, 'report-files/.DS_Store'));
     const archive = path.join(set, 'report-files.tar.gz'), saved = JSON.parse(readFileSync(record, 'utf8'));
     execFileSync('tar', ['-czf', archive, '-C', set, 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     rmSync(path.join(set, 'report-files'), { recursive: true });

@@ -102,6 +102,12 @@ has_sha256() { [ "$(sha256sum "$1" | cut -d ' ' -f 1)" = "$2" ]; }
 # without report files is empty, which sha256sum itself refuses.
 has_listed_files() { [ ! -s "$list" ] || (cd "$1" && sha256sum -c "$list" >/dev/null 2>&1); }
 
+# Only what the list names: opening the folder on a Mac adds a file of its own.
+copy_listed_files() {
+  mkdir -p "$1/report-files"
+  [ ! -s "$list" ] || (cd "$set_folder" && cut -c 67- "$list" | tar -cf - -T -) | tar -xf - -C "$1"
+}
+
 load() {
   set_folder=$(cd "$1" && pwd -P)
   dump="$set_folder/noticeos-database.dump"
@@ -125,6 +131,7 @@ load() {
     [ -f "$archive" ] || fail "The backup has no ${archive##*/}."
     has_sha256 "$archive" "$archive_sha" || fail 'The report files differ from the backup record. Copy the backup again.'
   else
+    [ "$list_sha" != - ] || fail 'The backup has no record of its report files.'
     [ -d "$set_folder/report-files" ] || fail 'The backup has no report-files folder.'
     has_listed_files "$set_folder" || fail 'Some report files are missing or differ from the backup record. Copy the backup again.'
   fi
@@ -162,7 +169,7 @@ SQL
   echo 'Loading the report files.'
   unpacked="$files.unpacked"
   rm -rf "$unpacked"; mkdir "$unpacked"
-  if [ "$archive_sha" != - ]; then tar -xzf "$archive" -C "$unpacked"; else cp -R "$set_folder/report-files" "$unpacked/"; fi
+  if [ "$archive_sha" != - ]; then tar -xzf "$archive" -C "$unpacked"; else copy_listed_files "$unpacked"; fi
   if [ "$list_sha" != - ]; then has_listed_files "$unpacked" || fail 'Some report files are missing or changed. Run undo.'; fi
   mv "$unpacked/report-files" "$files"; rmdir "$unpacked"
   [ "$(find "$files" -type f | wc -l | tr -d ' ')" = "$file_count" ] || fail 'Some report files are missing. Run undo.'
