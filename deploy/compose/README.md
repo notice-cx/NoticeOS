@@ -274,10 +274,14 @@ To connect or replace Google or AdSense sign-ins after the switch on a server wi
 To continue existing scheduled provider reads, include `mediavine`,
 `stripe`, `bing-webmaster`, `posthog` or `clarity` in `collectorProviders`.
 Set `extendedArchives: true` to include the additional archive reports for
-authorized Google and Bing connections. Configure Clarity project tokens
-in the encrypted workspace connection in standalone mode before switching
-if they are currently saved as environment bindings. The preflight checks for
-the saved Clarity connection when it is enabled in `collectorProviders`.
+authorized Google and Bing connections.
+
+To add Microsoft Clarity, list `clarity` in `collectorProviders` and restart
+the app. An owner or operator then pastes each project's token in
+**Integrations**, and the Clarity job joins the schedule within the hour. Until
+a token is saved, nothing is collected and the preflight says that Clarity
+waits for a connection. A token kept as an environment binding in standalone
+mode does not carry over, so paste it here.
 
 These settings also decide what the buttons in the app reach. An owner or
 operator can connect, test and collect from each provider listed in
@@ -319,6 +323,7 @@ provider as `request_failed`, each with the error it hit, such as
 
 `noticeos logs noticeos` shows one JSON line per event in customer mode:
 
+- `"event":"start"`: the app started, after an update or a restart.
 - `"event":"job"`: a run ended. It gives the job, the workspace ID, the
   occurrence (a site appears only as a hash), its `state`, the time it took in
   `ms`, its time limit in `limitMs`, and the counts it returned. A backup adds
@@ -326,6 +331,10 @@ provider as `request_failed`, each with the error it hit, such as
 - `"event":"egress_failure"`: a request that could not be sent or ran out of
   time, with the Worker, the provider (`other` for a site's own pages),
   `timeout` or `network`, and the same cause the job records.
+- `"event":"permission"`: a workspace's scheduled jobs stop within 30 days.
+  It gives the workspace ID, the date in `expiresAt` and the days left in
+  `daysLeft`, once a day until the
+  [permission is renewed](../../scripts/README.md#renew-a-workspaces-scheduler-grant).
 - `"event":"worker"`: a warning or error the app wrote, as its event name.
 
 The lines hold no addresses, keys, request or response bodies, email
@@ -334,6 +343,16 @@ its asset ID and, for an archive job, the report. Someone who has the log and
 guesses a site can compute the same hash and confirm it, so share the log only
 with people who may know which sites the workspace has. `noticeos update`
 recreates the container, and the new container starts an empty log.
+
+The app keeps the same lines in the installation's folder, where an update
+leaves them. To read what it logged before an update:
+
+```sh
+tail -n 200 ~/noticeos/state/.local/compose-customer/app.log
+```
+
+Older lines are in `app.log.1` beside it. Each file holds up to 5 MB, and the
+two together hold about a month for six sites.
 
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO

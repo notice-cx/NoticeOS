@@ -274,6 +274,16 @@ test('a firing at the latest obligation needs no catch-up, even when it failed',
   assert.equal(plan.due.length, 0, 'downtime recovery must not become an immediate failure retry loop');
 });
 
+test('a firing left to the runner that owns the door needs no catch-up', () => {
+  const expression = '45 12 * * 1';
+  const { outcome, detail } = cronFireDecision(
+    { running: true, ready: true, ownership: { owns: false, reason: 'another runner holds the port' } }, expression);
+  assert.equal(outcome, 'skipped');
+  const plan = startupCatchupPlan([expression], [{ at: '2026-12-28T12:45:00.005Z', job: `cron ${expression}`, outcome, detail, ms: 1 }],
+    Date.parse('2026-12-28T13:00:00.000Z'));
+  assert.deepEqual(plan.due.filter(({ job }) => job === `cron ${expression}`), []);
+});
+
 test('an expired obligation waits for its next schedule instead of running stale work', () => {
   const policies = [
     { job: 'backup', expression: '0 4 * * *', kind: 'backup', maxAgeMs: 2 * 60 * 60 * 1000 },

@@ -1028,6 +1028,11 @@ For a workspace enrolled with `db:adopt-owner`, use
 stay the same, so no setting changes and the runtime needs no restart. Keep
 the printed `previousExpiresAt` and `expiresAt` as the record of the renewal.
 
+From 30 days before the expiry, the server's log names the workspace once a
+day in a `"event":"permission"` line. An installation that began standalone also
+gets an alert with the date and the renewal command, and a message in the last
+week. Both stop at the next hourly check after the renewal.
+
 The command refuses a revoked grant, another workspace's grant and a workspace
 that is not active. To renew the separate grant that files tasks, give its
 service ID from `taskFollowups`.

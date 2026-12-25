@@ -1243,6 +1243,22 @@ function backupFailed(facts: AlertFacts): AlertLanguage {
   };
 }
 
+/** `collection-permission-ending`: the yearly permission a workspace's
+ * scheduled jobs run under, from a month before it ends. */
+function collectionPermissionEnding(facts: AlertFacts): AlertLanguage {
+  const i = facts.ruleInputs ?? {};
+  const workspace = str(i.workspace), command = str(i.command), expiresAt = str(i.expiresAt);
+  const ends = expiresAt ? new Date(expiresAt) : null;
+  if (!workspace || !ends || Number.isNaN(ends.getTime())) return { headline: rawFallback(facts), evidence: [] };
+  const evidence: AlertEvidence[] = [{ polarity: "supporting", source: "Permission ends", detail: "", at: expiresAt }];
+  if (command) evidence.push({ polarity: "supporting", source: "Renew on the server", detail: command, at: null });
+  return {
+    headline: `Scheduled collection for ${workspace} stops on ${ends.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
+    hint: "renew its permission to keep it running",
+    evidence,
+  };
+}
+
 /** A codebase rule stores one whole sentence. It is the headline, with the
  * figures it ends on in brackets moved behind the dash the other headlines use. */
 function codebaseSentence(facts: AlertFacts): AlertLanguage {
@@ -1272,6 +1288,7 @@ const TRANSLATORS: Record<string, (facts: AlertFacts) => AlertLanguage> = {
   "os-egress-down": egressDown,
   "watch-window-closed": watchWindowClosed,
   "backup-failed": backupFailed,
+  "collection-permission-ending": collectionPermissionEnding,
   ...Object.fromEntries(CODEBASE_RULE_IDS.map((id) => [id, codebaseSentence])),
 };
 
