@@ -188,8 +188,8 @@ sh inventory.sh tables ~/noticeos > original.tables
 Copy the whole folder of the backup from step 5 to `~/incoming/<date>` on the
 server over a private connection, with its `recovery` folder. That folder holds
 the key that opens the saved connections. The backup is in
-`~/noticeos/state/.local/backups/<date>`, or in `<date>-<HHMMSS>` (its start time
-in UTC) when that day already had a complete one. `Newest complete backup` in
+`~/noticeos/state/.local/backups/<date>`, or in `<date>-<HHMMSS>`
+when that day already had a complete one. `Newest complete backup` in
 `sh inventory.sh installation ~/noticeos` is its name. Check that `started`
 below it is the time of the backup in step 5. If it is not, because the clock of
 that machine was changed, use the folder in `locations.local.path` of
@@ -306,7 +306,7 @@ JS
 
 Turn on every source in `Collected in the last 8 days, with sites`, from the
 original's inventory in step 1. The number after each source is how many sites it
-collected. Do not use `Sources that are on` for this: it leaves out sites that the
+collected. Do not start from `Sources that are on`: it leaves out sites that the
 original collects but does not mark as live. `ga4` and `gsc` are Google, and
 `product-data` is a pulled site report. A number marked `failed` counts sites where
 every report failed in those 8 days. Find out why: turning the source on does not
@@ -316,12 +316,24 @@ That line counts only sources that save report files. It leaves out daily traffi
 and search totals, Mediavine, Stripe, AdSense, Mercury, Tempo, page speed, live
 traffic, counters, site checks and the reports sites send. To find those, list every
 job that ran on the original in the last day, from **Workflows** or from its job
-history in the loaded database. Neither list shows a source that ran only before
-the days it covers.
+history in the loaded database.
 
 ```sh
 docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
   -c "SELECT job, count(*) FROM noticeos.job_runs WHERE outcome = 'ran' AND started_at > now() - interval '1 day' GROUP BY 1 ORDER BY 1"
+```
+
+Neither list shows a source that ran only before the days it covers. So then read
+`Sources that are on` in the inventory: for each source there that is in neither
+list, ask the owner whether to turn it on.
+
+For DataForSEO, list the sites and reports that the original requested in the last
+35 days, which covers its monthly reports. These are the `asset` and `families`
+values for its approval. The owner approves the final list:
+
+```sh
+docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
+  -c "SELECT asset_id, string_agg(DISTINCT report, ', ' ORDER BY report) FROM noticeos.archive_runs WHERE integration = 'dataforseo' AND finished_at > now() - interval '35 days' GROUP BY 1 ORDER BY 1"
 ```
 
 | The original has | Add to `customer-runtime.json` |
@@ -329,7 +341,7 @@ docker exec -u postgres noticeos-postgres-1 psql -X -q -At -d noticeos \
 | Google | `"googleDaily": true` |
 | Extra Google or Bing reports | `"extendedArchives": true` |
 | Mediavine, Stripe, Bing, PostHog, Clarity | Their names in `"collectorProviders"` |
-| DataForSEO | `"paidDataForSeo"`, with its approved monthly limit and every site the original collected |
+| DataForSEO | `"paidDataForSeo"`, with its approved monthly limit, and the sites and reports from the list above |
 | Sites that send their own reports | `"siteReports": true` |
 | Calendar feeds on the Wall | `"calendars"`, with each feed's HTTPS origin |
 | A model for Home's AI briefing | `"models"`, at a public HTTPS address; a model on the original's computer cannot be reached |
