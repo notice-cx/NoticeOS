@@ -363,8 +363,9 @@ if (!isMainThread && workerData?.composeCustomer === true) {
       const problem = await backup?.check();
       if (problem) throw new ContainerRefusal(problem);
       if (process.env.NOTICEOS_LIVE_SOURCE_ROOT) {
-        const { customerSourceRevision, prepareLiveCustomerArtifact } = await import('../../scripts/customer-development.mjs');
+        const { checkLauncher, customerSourceRevision, prepareLiveCustomerArtifact } = await import('../../scripts/customer-development.mjs');
         const revision = customerSourceRevision(plan.root);
+        await checkLauncher(plan.root);
         const candidate = await prepareLiveCustomerArtifact('/state/.local', revision);
         candidate.dispose();
         if (revision !== customerSourceRevision(plan.root)) throw new ContainerRefusal('The checkout changed during preflight. Check again after saving edits.');
