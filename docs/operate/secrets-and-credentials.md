@@ -59,7 +59,7 @@ There is no import command; use the button. The move is optional. Not moving cos
 
 ## Check every credential
 
-1. In the checkout, run the check. It sends one real probe for every configured credential:
+1. In the checkout, run the check. It sends one real probe for every configured credential except Clarity and Discord:
 
    ```sh
    pnpm creds:check
@@ -74,7 +74,7 @@ There is no import command; use the button. The move is optional. Not moving cos
    When the Tower runs on another port, give its address:
 
    ```sh
-   pnpm creds:check --origin http://127.0.0.1:6000
+   pnpm creds:check --origin http://127.0.0.1:6100
    ```
 
 Each row shows whether the credential came from the store or the environment, and shows a live data sample or the provider's actual error and the likely fix. It never prints a secret value.
