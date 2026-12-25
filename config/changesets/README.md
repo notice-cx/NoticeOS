@@ -219,7 +219,7 @@ whole asset here and are *not* wholesale-editable by `file-json-set`. "May add a
 file" are different permissions, and they are refusable separately.
 `config/counters.json` has no field-level register at all, so a counter card
 still cannot be set; the two panel files do — a roster row's `enabled` and a
-tracked query, which the asset's Growth tab edits — and each of
+tracked query, which the asset's Settings tab edits — and each of
 those is a *declared field*, checked by type, never a free write into the file.
 
 | field | meaning |
@@ -272,10 +272,10 @@ Delete must name.
 | `product-use-stages` | `value-events.json` · `/assets/<asset>/productUseStages` | array · event name | `eventName`, `label`, `group`, `compareTo`, `comparisonLabel` | the asset's Data sources tab |
 | `ga4-event-params-assets` ✦ | `ga4-custom-dimensions.json` · `/assets` | object · asset id | opaque (holds the list) | the asset's Data sources tab |
 | `ga4-event-params` | `ga4-custom-dimensions.json` · `/assets/<asset>/eventParams` | array · a bare string | `param` | the asset's Data sources tab |
-| `serp-panel-assets` ✦ | `serp-panel.json` · `/assets` | object · asset id | opaque (holds the panel) | the asset's Growth tab |
-| `serp-panel-queries` | `serp-panel.json` · `/assets/<asset>/queries` | array · `query` | `query`, `label`, `until` (a bare string when neither is set) | the asset's Growth tab |
+| `serp-panel-assets` ✦ | `serp-panel.json` · `/assets` | object · asset id | opaque (holds the panel) | the asset's Settings tab |
+| `serp-panel-queries` | `serp-panel.json` · `/assets/<asset>/queries` | array · `query` | `query`, `label`, `until` (a bare string when neither is set) | the asset's Settings tab |
 | `search-term-proposals` | `serp-panel.json` · `/proposals` | object · proposal id | `asset`, `terms`, `reason`, `until`, `proposedAt` (only `until` may change once written) | an agent's `propose_search_terms`, answered on the asset's Settings tab |
-| `signal-panels` ✦ | `signal-panels.json` · `/assets` | object · asset id | `enabled`, `reason`, `task`, `since` | the asset's Growth tab |
+| `signal-panels` ✦ | `signal-panels.json` · `/assets` | object · asset id | `enabled`, `reason`, `task`, `since` | the asset's Settings tab |
 | `task-hub-spokes` | `beads.json` · `/spokes` | array · `asset` | `asset`, `prefix`, `database`, `repo` | `/settings` |
 | `data-source-catalog` | `integrations.json` · `/catalog` | array · `id` | `id`, `label`, `scope`, `layer`, `credential`, `docRef` | `/settings` |
 | `entities` | `entities.json` · `/entities` | array · `slug` | `slug`, `name`, `form`, `jurisdiction`, `assets` | `/settings`, and an asset's Identity card |

@@ -361,7 +361,11 @@ two together hold about a month for six sites.
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
 `connectionId` and its `secretVersion`. In `assets`, list each approved asset
-as an object with its `asset` ID and its own `families` array. Set `weekly`
+as an object with its `asset` ID and its own `families` array. Only the reports
+named there are collected. A release refuses the whole entry when it names a
+report that release does not have, so add a new report's name, such as
+`competitor-terms` or `competitor-questions`, after the update that brings it,
+and remove it before going back to an earlier release. Set `weekly`
 and `recovery` independently to approve the regular collection and daily
 recovery of reports missed during an internet outage. The same
 `approvedMonthlyCapUsd` covers all approved assets and both jobs. Each
@@ -412,7 +416,7 @@ The hourly freshness job records the Tower’s daily source and connection histo
 With `googleDaily: true`, an owner's or operator's Wall shows two things for each site with Google Analytics. The server reads both from Google when the Wall asks, with that workspace's own Google connection, for the sites in that workspace, and keeps each answer in its cache for every Wall of that workspace:
 
 - The live visitor count: users in the last 30 and the last 5 minutes, over a bar for each of the last 30 minutes. Each answer is kept for two minutes, so a site costs two realtime requests every two minutes while a Wall is open. When Google reports that a property's realtime quota is running low, the server waits 5, 15 or 60 minutes before asking again, and the Wall shows how old the count is.
-- The **Today** chart: today's activity hour by hour beside the same weekday last week, as at home. The server asks Google's standard report for today's processed minutes at most once every ten minutes, or once an hour when Google reports that the property's reporting quota is running low, and asks for last week's minutes only with the first of the day's reads. Google processes minutes two to three hours after they happen. To fill those hours, the server keeps each live read's 30 minutes for two days in their own table, `live_traffic_readings`, and deletes older ones automatically when it saves a new read and with each hourly freshness job. The scheduled `ga4-realtime` job makes the same live read every 20 minutes, so the line stays filled while no Wall is open. Google's processed minutes replace the kept ones as they arrive. Time when the server was off shows as a gap in the line, never as zero.
+- The **Today** chart: today's activity hour by hour beside the same weekday last week, as at home. The server asks Google's standard report for today's processed minutes at most once every ten minutes, or once an hour when Google reports that the property's reporting quota is running low, and asks for last week's minutes with the first of the day's reads, and again with the first read that succeeds after Google refused one. The live counts never wait for this report: the Wall draws the last chart it has, and a newer one with its next reading, half a minute later. The first chart of the day arrives the same way. Google processes minutes two to three hours after they happen. To fill those hours, the server keeps each live read's 30 minutes for two days in their own table, `live_traffic_readings`, and deletes older ones automatically when it saves a new read and with each hourly freshness job. The scheduled `ga4-realtime` job makes the same live read every 20 minutes, so the line stays filled while no Wall is open. Google's processed minutes replace the kept ones as they arrive. Time when the server was off shows as a gap in the line, never as zero.
 
 With no Wall open, the server asks Google only for that 20-minute live read: two realtime requests per site every 20 minutes. A refused request is asked again after a minute, or after five minutes when Google answers that it has too many requests (HTTP 429), or later when Google names a later time. Apart from the kept live minutes, nothing these reads return is saved in the database. **Erase history** deletes a removed site's kept minutes with the rest of its history, and backups include them. A viewer's Wall shows neither: its **Today** tile shows the reported daily figure. The table comes with migration 0043: apply it with `noticeos migrate --apply` before updating to this version.
 
@@ -454,6 +458,8 @@ NOTICEOS_TEST_CONTAINER=1 NOTICEOS_TEST_CONTAINER_CUSTOMER=1 \
 Add `NOTICEOS_TEST_CONTAINER_CUSTOMER_RESTORE=1` to rehearse
 [bringing back one customer](../cloud/restore-one-customer.md) on that stack
 instead of its other customer checks. It prints how long each step took.
+`NOTICEOS_TEST_CONTAINER_CUSTOMER_DELETE=1` rehearses
+[deleting one](../cloud/delete-a-customer.md) in the same way.
 
 To exercise source edits on the same disposable stack, use
 `NOTICEOS_TEST_CONTAINER_CUSTOMER_DEVELOPMENT=1` and set

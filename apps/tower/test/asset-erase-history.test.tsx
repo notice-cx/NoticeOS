@@ -112,6 +112,13 @@ describe('Erased files', () => {
       timeline={everyTabPayload().annotations} settingsRestore={RESTORE} />);
     expect(screen.getByRole('status').textContent).toBe(text);
   });
+
+  it('says that an archive of every product stays', () => {
+    const { renderAs } = hosted({ workspaceRole: 'viewer' });
+    renderAs(<ArchiveCard asset={withAsset({ status: 'retired', storedStatus: 'retired', removed: true, erasedFiles: { state: 'deleted', at: '2026-09-01T10:00:00.000Z', tables: true } })}
+      timeline={everyTabPayload().annotations} settingsRestore={RESTORE} />);
+    expect(screen.getByRole('status').textContent).toMatch(/^History and files deleted Sep 1, 2026.*archive of older records.*stays/);
+  });
 });
 
 describe.each([

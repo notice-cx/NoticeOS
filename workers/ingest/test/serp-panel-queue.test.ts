@@ -6,8 +6,9 @@ import { loadMeteredDataSpend, SERP_PANEL_DELIVERY, serpPanelCallUsd } from '@no
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egress.mjs';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
-import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { forgetIsolateState } from '../src/isolate-state.js';
+import { LOCAL_STORE_FAILED } from '../src/signal-dumps.js';
 import { ARCHIVE_RUNS, emptyTables, pgFirst, pgRows, reset } from './helpers.js';
 
 const DUE = Date.parse('2026-08-03T12:45:00.000Z');
@@ -27,10 +28,11 @@ interface Task { id: string; search: string; tag: string; acceptedAt: number; re
 type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'refused' | undefined;
 
 /** Two sites, each with two terms on two devices, and one invented provider. */
-async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, listLag = 0, lastDay }: {
+async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, listLag = 0, lastDay, timeZone = 'UTC' }: {
   sites?: string[]; terms?: number; cap?: number; standalone?: boolean; readyAfter?: number; listLag?: number;
   /** The last day on which the second term of each site is tracked. */
   lastDay?: string;
+  timeZone?: string;
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
@@ -83,7 +85,7 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     return envelope({ id: task.id, status_code: 20100, status_message: 'Task Created.', result: null }, PRICE);
   };
   const options = (delivery: 'live' | 'queue' = 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0],
-    monthlyCapUsd: cap, osTimeZone: 'UTC', serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
+    monthlyCapUsd: cap, osTimeZone: timeZone, serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
     queueWait: async () => { now += 5 * MINUTE; },
     ...(standalone ? {} : { fenceUnsettled: true as const }),
     serpPanelConfig: { assets: Object.fromEntries(sites.map(site => [site, { queries: Array.from({ length: terms }, (_, index) =>
@@ -101,11 +103,11 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     wait(ms: number) { now += ms; },
     connect(up: boolean) { online = up; },
     /** One part of a customer server's collection. The process ends after it. */
-    async part({ closing = false, stopAtMs = Infinity, signal, personWaiting, delivery }: { closing?: boolean; stopAtMs?: number; signal?: AbortSignal;
-      personWaiting?: () => Promise<boolean>; delivery?: 'live' | 'queue' } = {}) {
+    async part({ closing = false, stopAtMs = Infinity, signal, personWaiting, delivery, dueAt = DUE }: { closing?: boolean; stopAtMs?: number; signal?: AbortSignal;
+      personWaiting?: () => Promise<boolean>; delivery?: 'live' | 'queue'; dueAt?: number } = {}) {
       forgetIsolateState();
       return runDataForSeoDumps(env, { ...options(delivery), signal,
-        collection: { dueAt: new Date(DUE).toISOString(), part: ++part, stopAtMs, closing, personWaiting } });
+        collection: { dueAt: new Date(dueAt).toISOString(), part: ++part, stopAtMs, closing, personWaiting } });
     },
     /** A whole sweep of the standalone app. */
     async sweep(more: Partial<Parameters<typeof runDataForSeoDumps>[1]> = {}) {
@@ -326,6 +328,17 @@ it('waits for its own searches in a standalone sweep, and closes a stopped one t
   expect((await archives()).slice(2)).toEqual(landed(8, 4 * PRICE, '2026-08-10'));
 });
 
+// West of UTC the workspace's midnight falls inside one UTC report date.
+it.each([['UTC', '2026-08-03T23:50:00Z'], ['Pacific/Honolulu', '2026-08-04T09:50:00Z']])(
+  'keeps the paid searches of a term that ended while a standalone sweep waited past midnight in %s', async (timeZone, start) => {
+    const monday = await weekly({ standalone: true, readyAfter: 15 * MINUTE, lastDay: '2026-08-03', timeZone });
+    monday.wait(Date.parse(start) - DUE);
+    expect(await monday.sweep()).toMatchObject({ attempted: 2, succeeded: 2 });
+    expect(monday.now).toBeGreaterThan(Date.parse(start) + 10 * MINUTE);
+    expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+    expect(await archives()).toEqual(landed(8, 4 * PRICE, start.slice(0, 10)));
+  });
+
 it('ends a standalone sweep after three hours and names what is missing', async () => {
   const monday = await weekly({ standalone: true, sites: [SITES[0]!] });
   monday.fate('meadow.example 2 mobile', 'stuck');
@@ -376,6 +389,27 @@ it('collects in parts what an outage kept from the collection, under the day it 
   expect(await monday.recover(dueAt, 2)).toMatchObject({ succeeded: 2, unfinished: 0 });
   expect((await archives()).filter(row => row.status === 'success')).toMatchObject(landed(8, 0).map(({ site, rows, date }) => ({ site, rows, date })));
   expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+});
+
+it.each(['live', 'queue'] as const)('buys a panel paid for through the queue no second time %s while its saved answers cannot be read', async (delivery) => {
+  const monday = await weekly({ sites: SITES.slice(0, 1) });
+  await monday.part();
+  monday.wait(5 * MINUTE);
+  const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS), get = env.RAW_SIGNALS.get.bind(env.RAW_SIGNALS);
+  const archive = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation(((key: string, ...rest: [never, never]) =>
+    key.includes('checkpoints/') ? put(key, ...rest) : Promise.reject(new Error('fixture storage is full'))) as typeof put);
+  expect(await monday.part()).toMatchObject({ failed: 1, outcomes: [{ errorCode: LOCAL_STORE_FAILED }] });
+  archive.mockRestore();
+
+  monday.wait(3 * DAY);
+  const saved = vi.spyOn(env.RAW_SIGNALS, 'get').mockImplementation(((key: string, ...rest: []) =>
+    key.includes(DATAFORSEO_CHECKPOINT_PREFIX) ? Promise.reject(new Error('fixture storage cannot be read')) : get(key, ...rest)) as typeof get);
+  expect(await monday.part({ dueAt: monday.now, delivery })).toMatchObject({ attempted: 0, unfinished: 0, repairDiscoveryFailed: true });
+  saved.mockRestore();
+  monday.wait(DAY);
+  expect(await monday.recover(monday.now, 1)).toMatchObject({ succeeded: 1, costUsd: 0, outcomes: [{ reportDate: '2026-08-03' }] });
+  expect([monday.bodies.length, monday.live.length]).toEqual([4, 0]);
+  expect(await spent(monday.now)).toBeCloseTo(4 * PRICE);
 });
 
 it('uses a search that a person already bought live', async () => {

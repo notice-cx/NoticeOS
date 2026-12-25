@@ -29,6 +29,7 @@
     "packages/contract/src/ledger-coverage.mts",
     "packages/contract/src/revenue-sources.mts",
     "packages/contract/src/posthog-families.mts",
+    "packages/contract/src/search-competitors.mts",
     "packages/contract/src/search-market.mts",
     "packages/contract/src/search-terms.mts",
     "packages/contract/src/serp-panel-alerts.mts",

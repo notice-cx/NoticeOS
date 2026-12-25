@@ -1023,10 +1023,60 @@ function flattenSerpPanel(archive) {
   });
 }
 
+/** The two lists about competitors: one provider call per competitor, whose
+ * name is in the request because no answer repeats it. */
+function flattenCompetitorReport(archive) {
+  return array(archive.pages).flatMap((page) => {
+    const { response, result } = dataForSeoResult({ pages: [page] });
+    const request = record(record(page?.request)?.body);
+    const items = array(result?.items).map(record).filter(Boolean);
+    const base = { ...baseRow(archive), provider_cost_usd: scalar(response?.cost) };
+    if (archive.report === 'competitor-terms') {
+      return items.map((item) => {
+        const keywordData = record(item.keyword_data);
+        const ranking = record(item.first_domain_serp_element);
+        return {
+          ...base,
+          row_grain: 'competitor-term',
+          competitor_domain: scalar(request?.target1),
+          keyword: scalar(keywordData?.keyword),
+          search_volume: scalar(record(keywordData?.keyword_info)?.search_volume),
+          cpc: scalar(record(keywordData?.keyword_info)?.cpc),
+          keyword_difficulty: scalar(record(keywordData?.keyword_properties)?.keyword_difficulty),
+          main_intent: scalar(record(keywordData?.search_intent_info)?.main_intent),
+          competitor_rank: scalar(ranking?.rank_group),
+          competitor_url: scalar(ranking?.url),
+        };
+      });
+    }
+    const competitor = scalar(record(array(request?.target)[0])?.domain);
+    return items.map((item) => {
+      // The competitor's own page among the ones the answer names: what a
+      // reader opens to see why it was named.
+      const cited = array(item.sources).map(record).find((source) => {
+        const host = hostOf(source?.url ?? source?.domain);
+        return host === competitor || host.endsWith(`.${competitor}`);
+      });
+      return {
+        ...base,
+        row_grain: 'competitor-question',
+        competitor_domain: competitor,
+        question: scalar(item.question),
+        ai_platform: scalar(item.platform),
+        ai_search_volume: scalar(item.ai_search_volume),
+        competitor_url: scalar(cited?.url),
+        competitor_title: scalar(cited?.title),
+        answered_at: scalar(item.last_response_at),
+      };
+    });
+  });
+}
+
 function flattenDataForSeo(archive) {
-  // The panel is the one family whose archive holds many result pages: one
-  // provider call per (tracked query, device), all under a single manifest row.
+  // The panel's archive holds many result pages: one provider call per
+  // (tracked query, device), all under a single manifest row.
   if (archive.report === 'serp-panel') return flattenSerpPanel(archive);
+  if (archive.report === 'competitor-terms' || archive.report === 'competitor-questions') return flattenCompetitorReport(archive);
 
   const { response, result } = dataForSeoResult(archive);
   if (!result) return [];
@@ -1341,6 +1391,7 @@ const SNAPSHOT_REPORTS = new Set([
   'dataforseo-ranked-keywords', 'dataforseo-backlinks-summary',
   'dataforseo-backlinks-referring-domains', 'dataforseo-backlinks-anchors',
   'dataforseo-keyword-ideas', 'dataforseo-serp-competitors', 'dataforseo-serp-panel',
+  'dataforseo-competitor-terms', 'dataforseo-competitor-questions',
 ]);
 
 function hasReportingWindow(value) {

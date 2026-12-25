@@ -4,11 +4,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { backupNamespace, claimBackup } from './backup-claim.mjs';
+import { runUntilKilled } from './test-fixtures/cut-off-process.mjs';
 
 const namespace = 'a'.repeat(64);
 async function fixture(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'noticeos-backup-claim-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'noticeos-backup-claim-'));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const root = path.join(folder, 'backups');
+  await fs.mkdir(root);
   return root;
 }
 async function oldClaim(root, owner) {
@@ -68,4 +71,36 @@ test('simultaneous contenders never both acquire the backup publication claim', 
   assert.ok(owners.length <= 1);
   for (const owner of owners) await owner.value.release();
   assert.deepEqual(await fs.readdir(root), []);
+});
+
+test('a killed run holds the backups folder until it is gone, and never after', async t => {
+  const root = await fixture(t);
+  const other = await runUntilKilled(t, `import { claimBackup } from './scripts/backup-claim.mjs';
+    const claim = await claimBackup(JSON.parse(process.argv[1]));
+    console.log(JSON.stringify(claim.directory));`, root);
+  await assert.rejects(claimBackup(root), /Another backup holds/u);
+  assert.deepEqual(await fs.readdir(root), [path.basename(other.said)], 'a refused run leaves nothing');
+  await other.kill();
+  assert.deepEqual(await fs.readdir(root), [path.basename(other.said)]);
+  await fs.mkdir(path.join(root, '.claim-left-while-it-was-made'));
+  const claim = await claimBackup(root);
+  assert.deepEqual(await fs.readdir(root), [path.basename(claim.directory)]);
+  await claim.release();
+  assert.deepEqual(await fs.readdir(root), []);
+});
+
+test('a claim made before the machine restarted is removed only on a disk of its own', async t => {
+  const root = await fixture(t);
+  const here = { kernel: 'a'.repeat(64), file: '42', ownDisk: true };
+  const lock = holder => () => ({ holder: async () => holder, release() {} });
+  const before = holder => oldClaim(root, { format: 'noticeos-backup-claim-v2', pid: 12345, holder: { ...holder, kernel: 'b'.repeat(64) } });
+  const shared = { ...here, ownDisk: false };
+  const old = await before(shared);
+  const kill = () => assert.fail('a process number of another kernel says nothing');
+  await assert.rejects(claimBackup(root, { namespace, kill, lock: lock(shared) }), /previous backup owner cannot be verified/u);
+  assert.deepEqual(await fs.readdir(root), [path.basename(old)], 'another machine may still write to a shared folder');
+  await fs.rm(old, { recursive: true });
+  await before(here);
+  const claim = await claimBackup(root, { namespace, kill, lock: lock(here) });
+  assert.deepEqual(await fs.readdir(root), [path.basename(claim.directory)]);
 });

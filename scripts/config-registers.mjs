@@ -467,7 +467,7 @@ export const CONFIG_REGISTERS = {
             },
         ],
     },
-    // The two tracked-panel registers an asset's Growth tab edits. Both
+    // The two tracked-panel registers an asset's Settings tab edits. Both
     // `/assets` containers are asset registers: the Settings tab's Delete
     // removes an asset from them, and the add-asset wizard files the roster row
     // because config/signal-panels.README.md makes membership an invariant.
@@ -481,7 +481,7 @@ export const CONFIG_REGISTERS = {
         label: 'Assets buying a tracked panel',
         describe: "one asset's tracked-query panel, holding its terms",
         owner: 'config/serp-panel.README.md',
-        surface: "the asset's Growth tab",
+        surface: "the asset's Settings tab",
         assetRegister: true,
     },
     'serp-panel-queries': {
@@ -504,7 +504,7 @@ export const CONFIG_REGISTERS = {
         label: 'Tracked queries',
         describe: 'one tracked term, and the bet it measures',
         owner: 'config/serp-panel.README.md',
-        surface: "the asset's Growth tab",
+        surface: "the asset's Settings tab",
         fields: [
             {
                 name: 'query',
@@ -603,11 +603,11 @@ export const CONFIG_REGISTERS = {
         label: 'Panel refresh roster',
         describe: 'whether an asset stays on the standing panel-refresh cadence',
         owner: 'config/signal-panels.README.md',
-        surface: "the asset's Growth tab",
+        surface: "the asset's Settings tab",
         assetRegister: true,
         // The fact this rule turns on lives in another file; the rule is
         // `liveSearchLaneRefusal`, and the lane statuses are supplied by whoever
-        // holds them — the Growth tab from the asset's payload, the apply pipeline
+        // holds them — the Settings tab from the asset's payload, the apply pipeline
         // from config/integrations.json.
         requiresLiveSearchLane: true,
         // `since` means "when the decision was taken" and `enabled` is the

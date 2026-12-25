@@ -705,6 +705,30 @@ describe('live counts on a customer server', () => {
     expect(live(fixture.calls)).toBe(4);
   });
 
+  it('answers the live counts without waiting for Today, with the last chart it has until a newer one is read', async () => {
+    await connectGoogle(env);
+    const fixture = dayFetch([['202607290800', 6]], [['202607220800', 9]]);
+    const reads = await options(fixture.fetchImpl);
+    let due = 0;
+    const answer = async (nowMs: number) => {
+      const [reading] = (await readGa4Realtime(hosted(), nowMs, { ...reads, whenDayDue: () => { due += 1; } })).assets;
+      if (reading?.status !== 'success') throw new Error('expected the live counts');
+      return { day: reading.realtimeDay, asked: processed(fixture.calls), due: due > 0 };
+    };
+    const MINUTE = 60_000;
+    // Nothing read yet today: the counts stand alone, and Google is not asked for the day.
+    expect(await answer(NOW)).toEqual({ day: undefined, asked: 0, due: true });
+    await readGa4Realtime(hosted(), NOW, reads);
+    due = 0;
+    const drawn = await answer(NOW + MINUTE);
+    expect(drawn).toMatchObject({ asked: 4, due: false, day: { comparisonObservedAt: new Date(NOW).toISOString() } });
+    // A report ten minutes old is drawn as it is, and said to be due.
+    expect(await answer(NOW + 10 * MINUTE)).toMatchObject({ asked: 4, due: true, day: { comparisonObservedAt: new Date(NOW).toISOString() } });
+    await readGa4Realtime(hosted(), NOW + 10 * MINUTE, reads);
+    due = 0;
+    expect(await answer(NOW + 11 * MINUTE)).toMatchObject({ asked: 6, due: false, day: { comparisonObservedAt: new Date(NOW + 10 * MINUTE).toISOString() } });
+  });
+
   it('asks Google nothing on a server whose host has not approved Google reads', async () => {
     await connectGoogle(env);
     const fixture = realtimeFetch();

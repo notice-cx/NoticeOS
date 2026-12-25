@@ -61,6 +61,16 @@ function installAsset(db, workspace) {
       (:'workspace'::uuid,'integrations',1,'{"assets":{}}',now(),'fixture');`, { vars: { workspace, asset } });
 }
 
+/** What an erase leaves of a product's old file: its name in the list, and the record of the erase. */
+function leaveErasedFile(db, workspace, bytes) {
+  db.run(`INSERT INTO noticeos.assets(workspace_id,asset_id,display_name,status,list_position)
+      VALUES (:'workspace'::uuid,'erased-site','Erased site','retired',2);
+    INSERT INTO noticeos.archive_objects(workspace_id,object_key,content_sha256,object_bytes,first_stored_at)
+      VALUES (:'workspace'::uuid,'raw/erased-site/query.json.gz',repeat('e',64),:'bytes'::bigint,now());
+    INSERT INTO noticeos.workspace_mutation_audit(workspace_id,actor_kind,event,asset_id,subject)
+      VALUES (:'workspace'::uuid,'unknown','asset.erase','erased-site','{"deletedCount":1}');`, { vars: { workspace, bytes: String(bytes) } });
+}
+
 test('same-store preparation survives restart and enables only the selected workspace to use original history', { timeout: 90_000 }, async t => {
   const root = testFixtureRoot('n-archive-transition-');
   let db, app, selected, other;
@@ -174,6 +184,7 @@ test('same-store preparation survives restart and enables only the selected work
     const later = sample(workspaceId, 8, 'raw');
     storeArchive(db, later);
     await bucket.put(later.key, later.bytes);
+    leaveErasedFile(db, workspaceId, 512);
     const resize = bytes => db.run('UPDATE noticeos.archive_objects SET object_bytes=:\'bytes\'::bigint WHERE object_key=:\'key\'',
       { vars: { key: originals[0].key, bytes: String(bytes) } });
     resize(originals[0].bytes.byteLength + 1);
@@ -181,9 +192,11 @@ test('same-store preparation survives restart and enables only the selected work
     resize(originals[0].bytes.byteLength);
     originals.push(later);
     const reopened = await transitionCustomerArchive(archiveTransitionArgs(['--plan']), fixtureOptions());
-    assert.deepEqual([reopened.complete, reopened.objects, reopened.verified, reopened.copiedBytes], [false, originals.length, originals.length - 1, oldBytes]);
+    assert.deepEqual([reopened.complete, reopened.objects, reopened.verified, reopened.copiedBytes, reopened.skipped],
+      [false, originals.length + 1, originals.length - 1, oldBytes, 0]);
     const extended = await transitionCustomerArchive(preparation(workspaceId), fixtureOptions());
-    assert.deepEqual([extended.complete, extended.verified, extended.copiedBytes], [true, originals.length, oldBytes + later.bytes.byteLength]);
+    assert.deepEqual([extended.complete, extended.verified, extended.copiedBytes, extended.skipped],
+      [true, originals.length + 1, oldBytes + later.bytes.byteLength + 512, 1]);
     const kept = finished.filter(item => !item.key.includes('/checkpoints/'));
     finished = await list();
     for (const item of kept) assert.deepEqual(finished.find(({ key }) => key === item.key), item);

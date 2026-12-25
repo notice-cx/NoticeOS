@@ -149,6 +149,12 @@ export async function readOffsiteBackupDir(options) {
   return offsiteDirectory(settings, where);
 }
 
+/** The folder these settings name for archived history, or null when they name none. */
+export async function readAnalyticalHistoryFolder(options) {
+  const relative = analyticalHistoryDirectory(await readHostBackupSettings(options));
+  return relative === null ? null : path.join(installationDir({ root: options.repoRoot }), relative);
+}
+
 function offsiteDirectory(settings, where) {
   const dir = settings.offsiteBackupDir;
   if (dir === null || dir === undefined) return null;
@@ -346,6 +352,15 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     return dir;
   }
 
+  /** Partial copies a crash left behind. Only this run uses the folder now, so nothing else is writing them. */
+  async function removeCutOffCopies() {
+    for (const name of await io.readdir(root)) {
+      if (!/^\.backup-[A-Za-z0-9]{6}$/u.test(name)) continue;
+      try { await io.rm(path.join(root, name), { recursive: true, force: true }); }
+      catch (error) { fail(stages.cleanup, path.join(root, name), error); }
+    }
+  }
+
   async function recoverPrevious(base) {
     for (const name of await io.readdir(base)) {
       const match = /^\.backup-previous-(\d{4}-\d{2}-\d{2})$/.exec(name);
@@ -516,6 +531,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         await io.chown(root, worker.operatorUid, worker.operatorGid);
       }
       await claimRun();
+      await removeCutOffCopies();
       await recoverPrevious(root);
       working = await freshDirectory(root);
     });

@@ -9,8 +9,10 @@ export declare const DATAFORSEO_REPORT_PATHS: {
     readonly anchors: "/backlinks/anchors/live";
     readonly keywordIdeas: "/dataforseo_labs/google/keyword_ideas/live";
     readonly competitors: "/dataforseo_labs/google/competitors_domain/live";
+    readonly domainIntersection: "/dataforseo_labs/google/domain_intersection/live";
     readonly panel: "/serp/google/organic/live/advanced";
     readonly llmMentions: "/ai_optimization/llm_mentions/target_metrics/live";
+    readonly searchMentions: "/ai_optimization/llm_mentions/search_mentions/live";
 };
 /** The tracked panel in DataForSEO's queue: a search is paid for when it is
  * handed in, and its result and the list of accepted searches are free. */

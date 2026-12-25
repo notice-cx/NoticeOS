@@ -60,6 +60,9 @@ export interface ErasedFilesProgress {
   /** The data panel folders were deleted once since the erase. A panel refresh
    * and that delete take the same lock, so what is built later is new. */
   foldersGone: boolean;
+  /** A history folder holds archived tables with rows of every asset in the
+   * workspace, and those stay (scripts/asset-folders.mjs). */
+  tables: boolean;
   /** Set by the pass that found nothing left after the erase had settled. */
   finishedAt: string | null;
 }
@@ -90,7 +93,7 @@ function progressOf(value: string | null, erase: string): ErasedFilesProgress | 
   if (!row || typeof row !== 'object' || row.erase !== erase || typeof row.triedAt !== 'string' || !Number.isFinite(Date.parse(row.triedAt))) return null;
   return {
     erase, triedAt: row.triedAt,
-    left: row.left === null || row.left === 'folders' ? row.left : 'archive', foldersGone: row.foldersGone === true,
+    left: row.left === null || row.left === 'folders' ? row.left : 'archive', foldersGone: row.foldersGone === true, tables: row.tables === true,
     finishedAt: typeof row.finishedAt === 'string' && Number.isFinite(Date.parse(row.finishedAt)) ? row.finishedAt : null,
   };
 }

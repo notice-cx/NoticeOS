@@ -39,11 +39,12 @@ async function reportConfiguration(store) {
 export function localCustomerReports({ sourceRoot, root, bucket }) {
   let helpers;
   return Object.freeze({
-    /** Deletes the folders `run` keeps for one site, after its history was erased. */
+    /** Deletes the folders `run` keeps for one site, after its history was erased.
+     * Answers whether archived tables of the whole workspace stay. */
     async deleteFolders(workspaceId, asset) {
       if (!UUID.test(workspaceId)) throw new Error('Customer report workspace unavailable.');
       const folder = name => path.join(root, workspaceId, name);
-      await deleteAssetFolders(asset, { reports: folder('reports'), history: folder('history'), others: [folder('downloads'), folder('archive-cache')] });
+      return deleteAssetFolders(asset, { reports: folder('reports'), history: folder('history'), others: [folder('downloads'), folder('archive-cache')] });
     },
     async targets(store) {
       const { schedule, active } = await reportConfiguration(store);

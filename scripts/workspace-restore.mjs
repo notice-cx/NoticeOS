@@ -17,49 +17,11 @@ import { Cron } from 'croner';
 import { CUSTOMER_DATAFORSEO_JOBS } from './customer-collection-policy.mjs';
 import { customerJobStep } from './customer-collection.mjs';
 import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
-import { checkedSession } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { ALL_SCHEDULED_JOBS, scheduleFor, schedulesRefusal, scheduleTimezone } from './scheduled-jobs.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
-
-export class RestoreRefused extends Error {}
-const refuse = message => { throw new RestoreRefused(message); };
-
-/** The workspace's own row goes back: the backup's rows replace today's. */
-const BACKUP = 'backup';
-/** A record of what happened: today's rows stay, and a row only the backup has comes back. */
-const BOTH = 'both';
-/** Decided or held now: today's rows stay, and the backup's are not read. */
-const TODAY = 'today';
-
-/** What a restore does with each table of schema `noticeos`. A table that is
- * missing here stops the restore. No other schema is ever written, so sign-in,
- * membership, invitations, service permissions and task projects stay as they are. */
-export const RESTORE_TABLES = Object.freeze({
-  // Whether the workspace is open, who may read outside services, and work in progress.
-  workspaces: TODAY, integration_connections: TODAY, connection_secrets: TODAY, integration_leases: TODAY,
-  hosted_scheduler_status: TODAY, task_snapshots: TODAY,
-  // What ran, what was bought and archived, what was sent, who changed what, and links to tasks.
-  hosted_job_occurrences: BOTH, hosted_job_attempts: BOTH, hosted_job_days: BOTH, job_runs: BOTH,
-  dataforseo_request_charges: BOTH, research_log: BOTH, archive_objects: BOTH, archive_runs: BOTH,
-  notification_events: BOTH, task_operation_receipts: BOTH, task_daily_counts: BOTH,
-  analysis_workflows: BOTH, analysis_workflow_runs: BOTH, analysis_workflow_assignments: BOTH,
-  config_changes: BOTH, workspace_mutation_audit: BOTH, person_preferences: BOTH, workspace_counters: BOTH,
-  // The workspace's sites, settings, reports, readings and money records.
-  assets: BACKUP, config_documents: BACKUP, asset_icons: BACKUP, annotations: BACKUP, item_dispositions: BACKUP,
-  pulses: BACKUP, flags: BACKUP, flag_evidence: BACKUP, flag_tunes: BACKUP, alert_daily_counts: BACKUP,
-  measurement_series: BACKUP, signal_runs: BACKUP, signal_observations: BACKUP, counter_readings: BACKUP,
-  hygiene_checks: BACKUP, egress_checks: BACKUP, codebase_reports: BACKUP, reclamation_targets: BACKUP,
-  asset_insight_snapshots: BACKUP, asset_insight_snapshot_moves: BACKUP, analytical_exports: BACKUP,
-  watch_windows: BACKUP, watch_window_readings: BACKUP, portfolio_briefings: BACKUP,
-  traffic_comparison_reports: BACKUP, realtime_traffic_readings: BACKUP, live_traffic_readings: BACKUP,
-  revenue_observations: BACKUP, ledger_entries: BACKUP, mercury_readings: BACKUP, stripe_subscription_snapshots: BACKUP,
-  mediavine_sites: BACKUP, mediavine_state: BACKUP, mediavine_runs: BACKUP, mediavine_daily: BACKUP,
-  tempo_mpp_payments: BACKUP, tempo_mpp_sale_records: BACKUP, tempo_mpp_scans: BACKUP,
-  capability_targets: BACKUP, integration_capability_state: BACKUP, integration_health_events: BACKUP,
-  connection_daily_counts: BACKUP, connection_status_daily_counts: BACKUP,
-});
+import { ARCHIVE_STORE, BACKUP, BOTH, describeDatabase, isBucket, refuse, RESTORE_TABLES, RestoreRefused, restoreSession, TODAY, waitForJobs } from './workspace-database.mjs';
 
 /** The settings that say when jobs run and what may be spent stay as they are now. */
 const SETTINGS_OF_TODAY = ['schedules', 'monthly_caps'];
@@ -88,29 +50,6 @@ function command(binary, args) {
   const result = spawnSync(binary, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (result.status !== 0) throw new Error(`${path.basename(binary)} failed: ${(result.stderr || String(result.error ?? '')).trim().slice(-2000)}`);
   return result.stdout;
-}
-
-/** The tables, links and numbered columns of schema `noticeos`, as the database states them. */
-export function describeDatabase(session) {
-  const tables = Object.fromEntries(session.sql(`SELECT c.relname AS name, string_agg(a.attname, ' ' ORDER BY a.attnum) AS columns,
-      string_agg(a.attname, ' ') FILTER (WHERE a.attidentity <> '') AS identity
-    FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
-   WHERE c.relnamespace = 'noticeos'::regnamespace AND c.relkind IN ('r', 'p') GROUP BY c.relname ORDER BY c.relname`)
-    .map(row => [row.name, { columns: row.columns.split(' '), identity: row.identity?.split(' ') ?? [] }]));
-  const undecided = Object.keys(tables).filter(table => !Object.hasOwn(RESTORE_TABLES, table));
-  if (undecided.length) refuse(`This version cannot restore one workspace: it has no rule for ${undecided.join(', ')}.`);
-  const links = session.sql(`SELECT c.relname AS child, p.relname AS parent, p.relnamespace::regnamespace::text AS schema,
-      (SELECT string_agg(a.attname, ' ' ORDER BY k.n) FROM unnest(f.conkey) WITH ORDINALITY k(num, n)
-         JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = k.num) AS columns,
-      (SELECT string_agg(a.attname, ' ' ORDER BY k.n) FROM unnest(f.confkey) WITH ORDINALITY k(num, n)
-         JOIN pg_attribute a ON a.attrelid = f.confrelid AND a.attnum = k.num) AS keys
-    FROM pg_constraint f JOIN pg_class c ON c.oid = f.conrelid JOIN pg_class p ON p.oid = f.confrelid
-   WHERE f.contype = 'f' AND c.relnamespace = 'noticeos'::regnamespace ORDER BY 1, 2, 4`)
-    .map(row => ({ ...row, columns: row.columns.split(' '), keys: row.keys.split(' ') }));
-  const keys = Object.fromEntries(session.sql(`SELECT c.relname AS name, string_agg(a.attname, ' ' ORDER BY a.attnum) AS columns
-    FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(i.indkey)
-   WHERE i.indisprimary AND c.relnamespace = 'noticeos'::regnamespace GROUP BY c.relname`).map(row => [row.name, row.columns.split(' ')]));
-  return { tables, links, keys };
 }
 
 const versions = session => session.sql('SELECT version, sha256 FROM noticeos_migrations.applied ORDER BY version')
@@ -376,12 +315,9 @@ async function connectionRows(copy, { workspaceId, providers, credentialsKey, da
   return rows;
 }
 
-const OBJECTS = 'miniflare-R2BucketObject';
 /** The workspace's own report files: the range of keys below its folder. */
 const ownObjects = (db, workspaceId) => db.prepare('SELECT * FROM _mf_objects WHERE key >= ? AND key < ?')
   .all(`workspaces/${workspaceId}/`, `workspaces/${workspaceId}0`);
-const isBucket = db => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_mf_objects'").get() !== undefined;
-
 /** Whether a file is one of these products', by its key or its own label. */
 function fileOf(row, products) {
   let label;
@@ -401,7 +337,7 @@ function fileOf(row, products) {
  * process writes to it. So all entries go in together, in milliseconds, after `quiet`. */
 export async function restoreFiles({ archive, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, commit, scratch }) {
   const names = command('tar', ['-tzf', archive]).split('\n').filter(entry => entry && !entry.endsWith('/'));
-  const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === OBJECTS);
+  const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === ARCHIVE_STORE);
   const blobs = new Map(names.filter(entry => entry.includes('/blobs/')).map(entry => [path.posix.basename(entry), entry]));
   const folder = fs.mkdtempSync(path.join(scratch, 'files-'));
   const extract = entries => {
@@ -414,7 +350,7 @@ export async function restoreFiles({ archive, live, workspaceId, erased = [], br
     extract(indexes);
     for (const entry of indexes.filter(file => file.endsWith('.sqlite'))) {
       const saved = new DatabaseSync(path.join(folder, entry));
-      const target = path.join(live, OBJECTS, path.posix.basename(entry));
+      const target = path.join(live, ARCHIVE_STORE, path.posix.basename(entry));
       try {
         if (!isBucket(saved)) continue;
         const wanted = ownObjects(saved, workspaceId).filter(row => named.has(row.key) || !fileOf(row, erased));
@@ -471,7 +407,7 @@ export async function restoreFiles({ archive, live, workspaceId, erased = [], br
 export async function takeFilesAway({ live, files, named, quiet = () => {} }) {
   let gone = 0;
   for (const file of new Set(files.map(entry => entry.store))) {
-    const store = new DatabaseSync(path.join(live, OBJECTS, file));
+    const store = new DatabaseSync(path.join(live, ARCHIVE_STORE, file));
     try {
       store.exec('PRAGMA busy_timeout = 30000');
       const put = files.filter(row => row.store === file);
@@ -497,20 +433,6 @@ const waitForCleanup = async (live, workspaceId, { closedAt, now, part }) => {
   const left = closedAt + part - now();
   if (left <= 0 || !live.sql(`SELECT 1 FROM noticeos.integration_leases WHERE workspace_id = '${workspaceId}' AND starts_with(lease_key, 'erased-files:') AND sites ->> 'left' IS NOT NULL LIMIT 1`).length) return;
   await new Promise(resolve => setTimeout(resolve, left));
-};
-
-/** Waits until the workspace runs nothing, or no workspace does when none is named. */
-export const waitForJobs = async (live, workspaceId, { minutes, pause, say, otherwise = 'The workspace is closed and unchanged. Try again, or run open.' }) => {
-  const own = workspaceId ? `workspace_id = '${workspaceId}' AND` : '';
-  const busy = () => live.sql(`SELECT lane AS job FROM noticeos.hosted_job_occurrences WHERE ${own} state = 'running' AND lease_expires_at > clock_timestamp()
-    UNION ALL SELECT 'a message' FROM noticeos.notification_events WHERE ${own} state = 'pending' AND lease_until > clock_timestamp()`).map(row => row.job);
-  const until = Date.now() + minutes * MINUTE;
-  for (let jobs = busy(), told = false; jobs.length; jobs = busy()) {
-    if (!told) say(`Waiting for what ${workspaceId ? 'the workspace is' : 'other workspaces are'} still running: ${jobs.join(', ')}.`);
-    told = true;
-    if (Date.now() > until) refuse(`Still running after ${minutes} minutes: ${jobs.join(', ')}. ${otherwise}`);
-    await new Promise(resolve => setTimeout(resolve, pause));
-  }
 };
 
 /** Runs one step. `live` and `server` are sessions on the running database and
@@ -678,13 +600,6 @@ export function describeRestore(summary, now = Date.now()) {
   lines.push(`Took ${summary.seconds.total} s: ${Object.entries(summary.seconds).filter(([step]) => step !== 'total').map(([step, seconds]) => `${step} ${seconds} s`).join(', ')}.`);
   if (action !== 'check') lines.push('The workspace is still closed. Run open when the result is right.');
   return lines.join('\n');
-}
-
-/** A session on one of the two databases, by its private socket folder. */
-export function restoreSession(tools, { host, port, database }) {
-  const session = checkedSession({ host, ...(port ? { port: String(port) } : {}), dbname: database, user: 'postgres' }, { where: database, tools });
-  return { ...session, arguments: [`--host=${host}`, ...(port ? [`--port=${port}`] : []), '--username=postgres', `--dbname=${database}`],
-    onDatabase: other => restoreSession(tools, { host, port, database: other }) };
 }
 
 export async function main(argv = process.argv.slice(2)) {
