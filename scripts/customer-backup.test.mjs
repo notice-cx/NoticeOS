@@ -13,7 +13,8 @@ import { serviceBackupRequest } from './container-backup-worker.mjs';
 import { createCustomerBackup } from './customer-backup.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
 import { startCustomerRuntime } from './local-customer.mjs';
-import { localD1BackupOutbound } from './local-customer-egress.mjs';
+import { guardedOutbound, localD1BackupOutbound } from './local-customer-egress.mjs';
+import { EGRESS_LENGTH_HEADER, raiseEgressFailure } from '../workers/ingest/src/customer-egress-failure.ts';
 import { buildHostedApp } from './hosted-demo-build.mjs';
 import { startPlan } from './start.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
@@ -166,6 +167,38 @@ test('the private D1 backup transport admits only signed downloads and exact exp
   ]);
 });
 
+/** `text`, with the connection dropped halfway through. */
+const broken = (text, headers) => {
+  const bytes = Buffer.from(text), half = bytes.subarray(0, Math.floor(bytes.length / 2));
+  let sent = false;
+  return new Response(new ReadableStream({ pull(controller) {
+    if (sent) controller.error(new TypeError('terminated', { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) }));
+    else { sent = true; controller.enqueue(half); }
+  } }), { headers });
+};
+
+test('a Cloudflare answer or download that breaks off is logged, and never passes for a whole one', async () => {
+  const account = 'a'.repeat(32), download = `https://${account}.r2.cloudflarestorage.com/dump?X-Amz-Signature=fixture`;
+  const api = `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${randomUUID()}/export`;
+  const lines = [], text = 'x'.repeat(4096);
+  const through = respond => guardedOutbound(localD1BackupOutbound({ transport: async () => respond() }), { proof: 'fixture-proof', worker: 'backup', log: line => lines.push(line) });
+  const whole = await through(() => new Response(text, { headers: { 'content-length': '4096' } }))(new Request(download));
+  assert.deepEqual([whole.headers.get(EGRESS_LENGTH_HEADER), whole.headers.get('content-length')], ['4096', null]);
+  assert.equal(await whole.text(), text);
+  assert.deepEqual(lines, []);
+  const lost = await through(() => broken('{"success":true}'))(new Request(api, { method: 'POST', headers: { authorization: 'Bearer fixture' }, body: '{}' }));
+  assert.throws(() => raiseEgressFailure(lost, 'fixture-proof'), /^TypeError: Network error after \d+ ms: terminated/u);
+  const short = await through(() => broken(text, { 'content-length': '4096' }))(new Request(download));
+  assert.equal(short.headers.get(EGRESS_LENGTH_HEADER), '4096');
+  assert.equal((await short.text()).length, 2048);
+  // With no declared length the Worker cannot tell, so the copy stays unfinished instead of ending.
+  const reader = (await through(() => broken(text))(new Request(download))).body.getReader();
+  assert.equal((await reader.read()).value.byteLength, 2048);
+  assert.equal(await Promise.race([reader.read().then(() => 'ended'), new Promise(resolve => setTimeout(resolve, 50, 'open'))]), 'open');
+  assert.deepEqual(lines.map(({ cause, ...line }) => [line, /^Network error after \d+ ms: terminated .*UND_ERR_SOCKET$/u.test(cause)]),
+    Array(3).fill([{ event: 'egress_failure', worker: 'backup', provider: 'cloudflare', kind: 'network' }, true]));
+});
+
 test('the native customer gateway backs up only selected D1 and streams the verified SQL to its sidecar', {
   skip: process.env.NOTICEOS_TEST_CUSTOMER_D1_BACKUP !== '1', timeout: 120_000,
 }, async t => {
@@ -213,11 +246,12 @@ test('the native customer gateway backs up only selected D1 and streams the veri
       }), operating: { signal: new AbortController().signal },
       deployment: { artifactRoot, backup, backupD1Transport: async (url, init) => {
         if (url === api && init.method === 'POST' && init.headers.authorization === `Bearer ${cloudflareKey}`) {
-          seen.push('export');
-          return Response.json({ success: true, result: { type: 'export', status: 'complete', result: { signed_url: download } } });
+          const answer = JSON.stringify({ success: true, result: { type: 'export', status: 'complete', result: { signed_url: download } } });
+          return seen.push('export') === 1 ? broken(answer) : new Response(answer);
         }
         if (url === download && init.method === 'GET' && !init.headers.authorization) {
-          seen.push('download'); return new Response(sql);
+          const headers = { 'content-length': String(Buffer.byteLength(sql)) };
+          return seen.push('download') === 3 ? broken(sql, headers) : new Response(sql, { headers });
         }
         assert.fail('Only the selected database may reach the fake provider.');
       } } });
@@ -239,7 +273,7 @@ test('the native customer gateway backs up only selected D1 and streams the veri
     const target = path.join(root, 'exported');
     const publicBackup = await fetch(`${publicOrigin}/_noticeos/backup`, { method: 'POST', headers: { authorization: `Bearer ${operatorToken}` } });
     assert.equal(publicBackup.status, 403);
-    const run = throughGateway('http://127.0.0.1:5173/_noticeos/backup', { method: 'POST', signal: AbortSignal.timeout(15_000),
+    const run = throughGateway('http://127.0.0.1:5173/_noticeos/backup', { method: 'POST', signal: AbortSignal.timeout(45_000),
       headers: { authorization: `Bearer ${operatorToken}` } });
     const errors = [];
     sidecar = (async () => {
@@ -285,7 +319,8 @@ test('the native customer gateway backs up only selected D1 and streams the veri
       sqlite.exec(recovered);
       assert.equal(sqlite.prepare('SELECT name FROM fixture').get().name, 'restored');
     } finally { sqlite.close(); }
-    assert.deepEqual(seen, ['export', 'download']);
+    // The first answer of each kind broke off, as a dropped connection leaves it.
+    assert.deepEqual(seen, ['export', 'export', 'download', 'download']);
   } finally {
     await sidecar?.catch(() => {});
     try { await runtime?.close(); } finally { db?.close(); }

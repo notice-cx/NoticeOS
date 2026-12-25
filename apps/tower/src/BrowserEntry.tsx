@@ -135,7 +135,8 @@ function EntryView({ entry }: { entry: Entry }) {
       slug={entry.workspacePaths && state.session?.mode === 'hosted' ? state.session.selectedWorkspace?.slug : undefined}
       role={state.session?.mode === 'hosted' ? state.session.selectedWorkspace?.role : undefined}
       backupPreview={state.session?.mode === 'hosted' ? state.session.backupPreview : undefined}
-      googleSetupRequired={state.session?.mode === 'hosted' ? state.session.googleSetupRequired : undefined} />;
+      googleSetupRequired={state.session?.mode === 'hosted' ? state.session.googleSetupRequired : undefined}
+      onlyWorkspace={state.session?.mode === 'hosted' && state.session.nextCursor === null && state.choices.length === 1} />;
   }
   // The boot splash stays up through the session check and while the sign-in
   // or agent screen's code arrives (each dismisses it beside its own screen);
@@ -218,7 +219,7 @@ function EntryView({ entry }: { entry: Entry }) {
   </main>;
 }
 
-export function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, googleSetupRequired, sampleTasks, resetSample }: {
+export function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, googleSetupRequired, onlyWorkspace, sampleTasks, resetSample }: {
   runtime: BrowserContextValue['runtime']; label: string | null;
   sampleTasks?: BrowserContextValue['sampleTasks'];
   resetSample?: BrowserContextValue['resetSample'];
@@ -227,6 +228,8 @@ export function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, go
   role?: 'owner' | 'operator' | 'viewer';
   backupPreview?: true;
   googleSetupRequired?: true;
+  /** This person has no other workspace to switch to. */
+  onlyWorkspace?: boolean;
 }) {
   const [router, setRouter] = useState<ReturnType<typeof createTowerRouter> | null>(null);
   useEffect(() => {
@@ -237,7 +240,7 @@ export function OwnedDesk({ runtime, label, entry, role, slug, backupPreview, go
   if (!router) return <main className="p-6"><EmptyState title="Opening workspace…" /></main>;
   return <BrowserRuntimeProvider value={{ runtime, workspaceLabel: label, sampleTasks, resetSample,
     workspaceRole: role, backupPreview, googleSetupRequired, refreshSession: entry?.refresh, revalidateSession: entry?.revalidate,
-    switchWorkspace: runtime.owner.mode === 'hosted' ? entry?.switchWorkspace : undefined,
+    switchWorkspace: runtime.owner.mode === 'hosted' && !onlyWorkspace ? entry?.switchWorkspace : undefined,
     logout: runtime.owner.mode === 'hosted' ? entry?.logout : undefined }}>
     <QueryClientProvider client={runtime.queries}><RouterProvider router={router} /><RouterNavigationProgress router={router} /><AppToaster /></QueryClientProvider>
   </BrowserRuntimeProvider>;
