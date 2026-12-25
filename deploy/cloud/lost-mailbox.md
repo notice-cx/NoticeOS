@@ -14,7 +14,7 @@ each case, on a task of its own.
 
 | Situation | What helps |
 | --- | --- |
-| They are still signed in on any browser | They invite the new address as **owner** under **Settings → Members**, join with it, and remove the old one. A sign-in lasts up to 7 days after its last use |
+| They are still signed in on any browser | They invite the new address as **owner** under **Settings → Members**, join with it, and remove the old one. They must do it at once: a sign-in can end 7 days after they signed in, even if they use Notice every day |
 | The workspace has another owner | That owner does the same for them |
 | The mailbox is at their own domain | They create the address again at their email provider and sign in |
 | One owner, signed out everywhere, mailbox gone for good | The steps below |
@@ -32,8 +32,10 @@ Send the same answer to everyone, also when no such workspace exists:
 
 > Thank you for writing. These three ways are the quickest. If you are still
 > signed in on any browser, invite your new address as an owner under Settings,
-> Members. If your workspace has another owner, ask them to invite you. If the
-> mailbox is at your own domain, create the address again and sign in.
+> Members. Please do it today: a sign-in can end 7 days after you signed in,
+> even if you use Notice every day. If your workspace has another owner, ask
+> them to invite you. If the mailbox is at your own domain, create the address
+> again and sign in.
 >
 > If none of them works, we need a video call. Please send us the name of the
 > workspace, the address you signed in with, your new address, and two times
@@ -122,7 +124,7 @@ WORKSPACE=<workspace id>
    enough:
 
    - Everyone who got the message can reply to it or write to the address for
-     objections. Both arrive in the same mailbox.
+     objections. Both should arrive in the same mailbox.
    - The old owner can also sign in, even if they sign out again. `finish` sees
      that by itself.
    - Somebody may tell you in another way, such as a call. That counts too.
@@ -154,10 +156,14 @@ WORKSPACE=<workspace id>
    only when that fits the task. It asks for the workspace's name and sends the
    new address an invitation. The person opens it and enters the code from their
    email. The command waits 15 minutes for them. They join as a viewer, who reads
-   the products, the revenue and the costs and can change nothing. Within seconds, one step makes them the owner, removes the old
-   owner, signs them out everywhere, and ends the access of every agent they
-   allowed. Then they reload the page.
+   the products, the revenue and the costs and can change nothing. Within
+   seconds, one step makes them the owner, removes the old owner, signs them out
+   everywhere, and ends the access of every agent they allowed. Then they reload
+   the page.
 
+   - **If somebody objects while the command waits,** run `stop` in a second
+     window. `finish` then says that the handover was ended and changes nothing
+     more.
    - **If the person does not join in time,** the link stops working. Run `finish`
      again when they are ready. It sends the same link.
    - **If the command breaks off,** the link works for at most 20 minutes after it

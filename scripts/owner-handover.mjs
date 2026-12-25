@@ -304,6 +304,12 @@ async function finish({ live, workspaceId, mail, ask, say, waitMinutes = 15, pau
   const objection = what => refuse(`${what} So they can read their email. ${end(live, workspaceId, facts, handover, { by: COMMAND, reason: what })}`);
   /** The new address as a member, once it has joined. A sign of the old owner ends the handover. */
   const joined = () => {
+    // Somebody may run stop, or a second finish, while this one waits.
+    if (runningHandover(facts.steps)?.at !== handover.at) {
+      const last = facts.steps.slice(facts.steps.findIndex(step => step.at === handover.at)).find(({ step }) => step === 'stop' || step === 'finish');
+      refuse(last.step === 'finish' ? `Another finish completed this handover on ${moment(last.at)}. This one changed nothing more.`
+        : `The handover was ended on ${moment(last.at)} by ${last.by}, while this command was running. It changed nothing more. The reason given: ${last.reason}`);
+    }
     if (facts.status !== 'active') refuse(`The workspace is ${facts.status}. Nothing was changed, and the handover is still running.`);
     const since = signedInSince(facts, handover), member = facts.members.find(({ email }) => email === to), used = facts.spent.includes(handover.invitation);
     if (since) objection(`${from.email} signed in on ${moment(since)}.`);

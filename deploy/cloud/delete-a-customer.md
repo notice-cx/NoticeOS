@@ -181,7 +181,7 @@ Nobody needs to run anything for these. The app deletes them once an hour:
 
 | Record | Deleted |
 | --- | --- |
-| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days |
+| A sign-in, with its time, browser name and network address | 30 days after it ended. A sign-in ends by itself after 7 days, and connecting an agent can start the 7 days again |
 | A sign-in that the person signed out of. Its browser name and network address go at once, and its time stays | 30 days after the sign-out |
 | An emailed code | One day after it expired |
 | A request counter, with the network address it counted | One day after the last request |

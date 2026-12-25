@@ -204,6 +204,18 @@ test('a workspace changes hands only after two quiet days, and nobody shares it 
       later(written); await finish(written);
       await run('stop', written, answers('Bo', 'A second objection.'));
       assert.deepEqual(invitation(written).map(row => row.status), ['canceled']);
+
+      // The objection arrives while finish waits, and somebody runs stop in a second window.
+      const waited = customer('waited');
+      await start(waited); later(waited);
+      await assert.rejects(finish(waited, { waitMinutes: 1, mail: { ...mail, deliver: () => run('stop', waited, answers('Bo', 'The helper called.')) } }),
+        /^Error: The handover was ended on 20.* by Bo, while this command was running\. It changed nothing more\. The reason given: The helper called\.$/u);
+      assert.deepEqual(steps(waited).map(row => [row.step, row.actor]), [['send', 'Ada'], ['start', 'Ada'], ['invite', 'Ada'], ['stop', 'Bo']], 'one ending, with the reason that was given');
+
+      const twice = customer('twice');
+      await start(twice); later(twice);
+      await assert.rejects(finish(twice, { waitMinutes: 1, mail: { ...mail, deliver: async () => { join(twice); await finish(twice); } } }), /Another finish completed this handover on 20.*This one changed nothing more\./u);
+      assert.deepEqual([steps(twice).at(-1).step, roles(twice).at(-1)], ['finish', 'new@twice.example owner']);
       sent.length = 0;
     });
 
