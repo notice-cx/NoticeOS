@@ -16,7 +16,6 @@ import { DATAFORSEO_CHECKPOINT_PREFIX } from './dataforseo-dumps.js';
 import { legacyArchiveThrough } from './legacy-archive.js';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
 
-export const ERASED_FILES_PATH = '/api/erased-files';
 /** The wait after a pass that failed or was never confirmed. */
 export const ERASED_FILES_RETRY_MS = 10 * 60_000;
 const PAGE = 500;

@@ -1,12 +1,13 @@
-import { Bell, CircleDollarSign, Database, Eraser, NotebookPen } from "lucide-react";
+import { Bell, CircleDollarSign, Database, Eraser, FolderOpen, NotebookPen } from "lucide-react";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AssetInfo } from "@shared/asset-detail";
-import { StateChip } from "@/components/StateChip";
+import { StateChip, type StateTone } from "@/components/StateChip";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
 import { useConfigWritable } from "@/hooks/useConfigWritable";
 import { useOwnerToast, useTowerApi } from "@/lib/browser-context";
+import { formatCalendarDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { refusalMessage } from "@/lib/write-refusal";
 import { Panel } from "@/routes/asset-detail/shared";
@@ -14,15 +15,36 @@ import { Panel } from "@/routes/asset-detail/shared";
 // Erase history: the end of a removed asset's Settings tab, after Restore. It
 // deletes what the asset recorded (noticeos.erase_removed_asset, migration
 // 0042) and keeps its row, so Restore still finds it, and this month's paid
-// data spend without its name, so the monthly data cap still counts it.
+// data spend without its name, so the monthly data cap still counts it. Its
+// files follow (@noticeos/contract/erased-history), and the panel shows when
+// they are gone.
 
 /** What Erase history deletes, one glyph row each, read before the button. */
 const ERASE_DELETES: { key: string; icon: typeof Bell; what: string }[] = [
   { key: "reports", icon: Database, what: "Its reports and readings" },
+  { key: "files", icon: FolderOpen, what: "Its report files and data panels" },
   { key: "alerts", icon: Bell, what: "Its alerts" },
   { key: "money", icon: CircleDollarSign, what: "Its revenue and cost records" },
   { key: "notes", icon: NotebookPen, what: "Its changes and notes" },
 ];
+
+const FILES_STATE: Record<NonNullable<AssetInfo["erasedFiles"]>["state"], { tone: StateTone; label: (day: string) => string; next?: string }> = {
+  deleting: { tone: "neutral", label: () => "History erased, deleting its files", next: "This takes up to an hour." },
+  left: { tone: "caution", label: () => "History erased, some files are left", next: "Notice keeps trying to delete them." },
+  deleted: { tone: "affirmative", label: (day) => `History and files deleted ${day}` },
+};
+
+/** Where the files of the latest erase stand. The page reads it again every minute. */
+function ErasedFiles({ asset }: { asset: AssetInfo }) {
+  if (!asset.erasedFiles) return null;
+  const { state, at } = asset.erasedFiles, { tone, label, next } = FILES_STATE[state];
+  return (
+    <span data-erased-files={state} role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <StateChip tone={tone} label={label(formatCalendarDate(at.slice(0, 10)))} subject={`history:${asset.id}`} />
+      {next ? <span className="text-sm text-muted-foreground">{next}</span> : null}
+    </span>
+  );
+}
 
 /** Erase history, for a removed asset only: the confirmation names what goes
  * and needs the product's name typed before the button works. */
@@ -74,6 +96,9 @@ export function ErasePanel({ asset }: { asset: AssetInfo }) {
               </li>
             ))}
           </ul>
+          <span data-erase-files className="text-sm text-muted-foreground">
+            Its files are deleted within an hour, and backups keep their copies until they expire, 30 days by default.
+          </span>
           <span data-erase-keeps className="text-sm text-muted-foreground">
             What it spent on paid data this month still counts toward the monthly data cap, without its name.
           </span>
@@ -82,6 +107,7 @@ export function ErasePanel({ asset }: { asset: AssetInfo }) {
               tone="critical"
               label="Past portfolio totals drop by its amounts. This cannot be undone."
               subject={`history:${asset.id}`}
+              className="whitespace-normal"
             />
           </span>
           <div className="flex flex-col gap-1.5">
@@ -111,10 +137,13 @@ export function ErasePanel({ asset }: { asset: AssetInfo }) {
           </div>
         </div>
       ) : (
-        <Button type="button" variant="outline" size="sm" disabled={!writable} onClick={() => { if (writable) setConfirming(true); }}>
-          <Eraser className="size-3.5" aria-hidden />
-          Erase history…
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={!writable} onClick={() => { if (writable) setConfirming(true); }}>
+            <Eraser className="size-3.5" aria-hidden />
+            Erase history…
+          </Button>
+          <ErasedFiles asset={asset} />
+        </div>
       )}
     </Panel>
   );

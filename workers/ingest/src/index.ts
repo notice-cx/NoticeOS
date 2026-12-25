@@ -167,7 +167,6 @@ import { readWatchQueryHistory } from './watch-windows.js';
 import { runCollectNow, runCron, runScheduledCron, runSiteIconsNow } from './dispatch.js';
 import { withCallStore } from './call-store.js';
 import { discoverSites } from './site-discovery.js';
-import { ERASED_FILES_PATH } from './erased-files.js';
 import { handleErasedFiles } from './routes/erased-files.js';
 import { LEGACY_ARCHIVE_PATH } from './legacy-archive.js';
 import { handleLegacyArchives } from './routes/legacy-archives.js';
@@ -273,7 +272,7 @@ async function route(request: Request, env: IngestEnv): Promise<Response> {
   if (request.method === 'GET' && pathname === '/api/os-asset') {
     return handleOsAsset(request, env);
   }
-  if (request.method === 'POST' && pathname === ERASED_FILES_PATH) {
+  if (request.method === 'POST' && pathname === '/api/erased-files') {
     return handleErasedFiles(request, env);
   }
   if (request.method === 'GET' && pathname === '/api/capacity') {
