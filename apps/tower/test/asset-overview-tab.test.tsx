@@ -872,7 +872,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     });
 
   describe("the change in revenue", () => {
-    const CHANGE = { from: "2026-05-10", to: "2026-06-06", percent: { total: -17, visits: -12, perVisit: -5.2 }, missingDays: { revenue: 0, sessions: 0 } };
+    const CHANGE = { from: "2026-05-10", to: "2026-06-06", percent: { total: -17, visits: -12, perVisit: -5.2 }, joined: [], missingDays: { revenue: 0, sessions: 0 } };
     async function changeTile(change: Partial<NonNullable<RevenueRates["change"]>>) {
       const body = payload();
       body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: "USD", perThousandPageViews: 12.2, perSession: 0.024,
@@ -903,6 +903,12 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
       expect(segment("per-visit").compareDocumentPosition(segment("visits"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(segment("per-visit").style.width).toBe("100%");
       expect(parseFloat(segment("visits").style.width)).toBeCloseTo((17_348 / 21_559) * 100, 3);
+    });
+
+    it("says from which day a source that began inside the two periods is counted", async () => {
+      const { tile } = await changeTile({ amounts: { total: 14_000, visits: 0, perVisit: 14_000 }, percent: { total: 50, visits: 0, perVisit: 50 },
+        joined: [{ name: "Another network", since: "2026-06-21" }] });
+      expect(tile).toHaveTextContent(/\+\$140Per visit50%Another network counted from Jun 21$/);
     });
 
     it("keeps the cents of a change under ten dollars", async () => {

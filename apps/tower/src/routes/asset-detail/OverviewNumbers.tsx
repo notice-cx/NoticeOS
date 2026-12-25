@@ -259,18 +259,25 @@ function RevenueChangeTile({ change, currency, noun }: { change: RevenueChange; 
           />
         ))}
         context={parts ? (
-          <span className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-            {parts.map(({ key, name, Icon, amount, moved, ink }) => (
-              <span key={key} data-change-part={key} className="flex flex-col gap-0.5 last:items-end">
-                <b className="text-sm tabular-nums">{money(amount)}</b>
-                <span className="inline-flex flex-wrap items-center gap-x-1">
-                  <Icon className={cn("size-3.5", ink)} aria-hidden />
-                  {name}
-                  {moved !== null && <DeltaChip value={moved} render={(size) => `${formatPercent(size)}%`} tone={performanceTone(moved)} className="text-xs" />}
+          <>
+            <span className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+              {parts.map(({ key, name, Icon, amount, moved, ink }) => (
+                <span key={key} data-change-part={key} className="flex flex-col gap-0.5 last:items-end">
+                  <b className="text-sm tabular-nums">{money(amount)}</b>
+                  <span className="inline-flex flex-wrap items-center gap-x-1">
+                    <Icon className={cn("size-3.5", ink)} aria-hidden />
+                    {name}
+                    {moved !== null && <DeltaChip value={moved} render={(size) => `${formatPercent(size)}%`} tone={performanceTone(moved)} className="text-xs" />}
+                  </span>
                 </span>
+              ))}
+            </span>
+            {change.joined.map(({ name, since }) => (
+              <span key={name} className="mt-1 block">
+                {name} counted from {formatSeriesDate(since)}
               </span>
             ))}
-          </span>
+          </>
         ) : unknownRate(currency, 2 * RATE_DAYS, missingDays.revenue, missingDays.sessions, "sessions")}
         className="h-full gap-2 before:hidden"
       />

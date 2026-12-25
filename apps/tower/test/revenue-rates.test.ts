@@ -158,7 +158,7 @@ describe('what moved revenue since the 28 days before', () => {
     // $3.00 a day over 150 sessions, then $2.00 over 100: 2 cents a session throughout.
     const visits = moved([300, 200], [150, 100]);
     expect(visits).toEqual({ ...BEFORE, amounts: { total: -2_800, visits: -2_800, perVisit: 0 },
-      percent: { total: -33.3, visits: -33.3, perVisit: 0 }, missingDays: { revenue: 0, sessions: 0 } });
+      percent: { total: -33.3, visits: -33.3, perVisit: 0 }, joined: [], missingDays: { revenue: 0, sessions: 0 } });
     expect(moved([300, 200], [100, 100])).toMatchObject({ amounts: { total: -2_800, visits: 0, perVisit: -2_800 },
       percent: { total: -33.3, visits: 0, perVisit: -33.3 } });
   });
@@ -187,6 +187,16 @@ describe('what moved revenue since the 28 days before', () => {
     expect(rates(revenue(), traffic(undefined, without('2026-08-10', 100)))).toMatchObject({ perSession: 0.02, change: { amounts: null, missingDays: { revenue: 0, sessions: 1 } } });
     expect(rates(revenue(without('2026-09-10', 200)))).toMatchObject({ change: { amounts: null, missingDays: { revenue: 1, sessions: 0 } } });
     expect(moved([200, 200], [0, 100])).toMatchObject({ amounts: null, missingDays: { revenue: 0, sessions: 0 } });
+  });
+
+  it('names a source that began inside the two periods, whose revenue reads as more per visit', () => {
+    const joining = (since: string) => rates(revenue((date) => (date < since ? 1_000 : 2_000),
+      { bySource: [source(), source({ source: 'another-network', displayName: 'Another network', since })] }))!.change!;
+    expect(joining('2026-09-15')).toMatchObject({ amounts: { total: 14_000, visits: 0, perVisit: 14_000 }, joined: [{ name: 'Another network', since: '2026-09-15' }] });
+    // Reporting from the earlier period's first day on, it is in both periods whole.
+    expect(joining(BEFORE.from).joined).toEqual([]);
+    // After the last day it has added nothing yet.
+    expect(joining(YESTERDAY).joined).toEqual([]);
   });
 
   it('counts every source together, whichever network it is, and adds no two currencies', () => {

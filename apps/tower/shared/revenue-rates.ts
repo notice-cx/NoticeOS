@@ -44,6 +44,10 @@ export interface RevenueChange {
   /** How far revenue, sessions and revenue per session each moved, to a tenth
    * of a percent. Null with `amounts`, and where the earlier period had none. */
   percent: { total: number | null; visits: number | null; perVisit: number | null };
+  /** Sources first reported after the earlier period began, each with that
+   * day. Their revenue reads as earning more per session, although the site
+   * may have earned it before the source was connected. */
+  joined: { name: string; since: string }[];
   /** How many of the two periods' days have no complete figure. */
   missingDays: { revenue: number; sessions: number };
 }
@@ -107,6 +111,8 @@ export function revenueRates(
       from: earlier[0]!,
       to: earlier[earlier.length - 1]!,
       ...splitChange(before, { revenue, visits }, currency !== null),
+      joined: (history.bySource ?? []).filter(({ since }) => since > earlier[0]! && since <= to)
+        .map(({ displayName, since }) => ({ name: displayName, since })),
       missingDays: { revenue: before.revenue.missing + revenue.missing, sessions: before.visits.missing + visits.missing },
     },
   };
