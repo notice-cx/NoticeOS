@@ -73,21 +73,45 @@ looks like an exception.
 ### When CodeRabbit did not review the final commit
 
 A rate-limited CodeRabbit check ends as neutral, with the title
-`Review rate limited`. GitHub counts neutral as passed, so the pull request can
-merge without a review. `pnpm prs:unreviewed` lists the open pull requests, and
-those merged in the last seven days, whose final commit nobody but the author
-has reviewed. The session that owns a pull request gets it reviewed:
+`Review rate limited`. GitHub counts neutral as passed. Claude then reads the
+commit (`.github/workflows/claude-review.yml`) and publishes one of these on the
+pull request, as `github-actions`:
 
-1. **While it is open.** The command shows when a review can be requested. From
-   then on, post one new comment, `@coderabbitai review`; do not reply to the
-   rate-limit notice. One request uses one review of the shared allowance, so
-   request one at a time, for the riskiest change first. Do not turn auto-merge
-   off to wait for it, and do not push to get a review.
-2. **After it merged.** CodeRabbit reviews open pull requests only. An agent or
-   a person who did not write the change reads the merged diff, then comments on
-   the pull request: `Reviewed after merge at <commit>. <what was checked and
-   found>`. Each fault found is an Ntasks task or a new pull request. The comment
-   takes the pull request off the list.
+| Title | What it does | What to do next |
+|---|---|---|
+| `Claude approved` | Approves that commit | Nothing |
+| `Claude requested changes` | Blocks the merge until Claude approves a later commit | Fix the findings and push once |
+| `Claude review incomplete` | Neither approves nor blocks | Run the review again |
+| `Claude found no blocker, but cannot approve this change` | Neither approves nor blocks: the change touches `.github/`, `.coderabbit.yaml`, `.claude/`, an `AGENTS.md` or a `CLAUDE.md` | Request a CodeRabbit review |
+
+To run the review again, for example after an outage at Claude or GitHub or after
+the pull request's base branch changed to `main`:
+
+```sh
+gh workflow run claude-review.yml -f pull=<number>
+```
+
+Claude reads neither pull requests from forks nor those that a bot opened, such
+as Dependabot's. A maintainer reviews those. The review runs on a maintainer's
+Claude plan: its credential is the secret `CLAUDE_CODE_OAUTH_TOKEN` of the
+`claude-review` environment, which accepts `main` only. `claude setup-token`
+prints a new one, valid for one year.
+
+`pnpm prs:unreviewed` lists the open pull requests, and those merged in the last
+seven days, whose final commit nobody but the author has reviewed. The session
+that owns a listed pull request gets it reviewed:
+
+1. **While it is open.** Run the Claude review again. When the change needs
+   CodeRabbit, the command shows when a review can be requested. From then on,
+   post one new comment, `@coderabbitai review`; do not reply to the rate-limit
+   notice. One request uses one review of the shared allowance, so request one at
+   a time, for the riskiest change first. Do not turn auto-merge off to wait for
+   it, and do not push to get a review.
+2. **After it merged.** CodeRabbit and Claude review open pull requests only. An
+   agent or a person who did not write the change reads the merged diff, then
+   comments on the pull request: `Reviewed after merge at <commit>. <what was
+   checked and found>`. Each fault found is an Ntasks task or a new pull request.
+   The comment takes the pull request off the list.
 
 When a batch of pull requests has merged, its last session runs
 `pnpm prs:unreviewed` and files one Ntasks task for the merged changes it lists.

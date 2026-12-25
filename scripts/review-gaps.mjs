@@ -18,6 +18,7 @@ import { invokedDirectly } from './invoked-directly.mjs';
 /** How a comment starts once a merged change was read after its merge. */
 export const REVIEWED = 'Reviewed after merge';
 const CODERABBIT = 'coderabbitai';
+const CLAUDE = 'github-actions';
 const ASK = /^@coderabbitai\s+(?:full\s+)?review\b/iu;
 
 const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!, $endCursor: String) {
@@ -42,8 +43,9 @@ const trusted = (entry) => entry.author?.__typename === 'Bot' || MAINTAINER.has(
 
 // GitHub stores a reply in a comment thread as a review of the newest commit,
 // with no text of its own. Only a verdict, a text or a new remark shows a read.
-const read = (review) => review.state !== 'COMMENTED' || review.bodyText.trim() !== ''
-  || review.comments.nodes.some((remark) => remark.replyTo === null);
+// The Claude review comments, without a verdict, when it could not approve.
+const read = (review) => review.state !== 'COMMENTED' || (review.author?.login !== CLAUDE
+  && (review.bodyText.trim() !== '' || review.comments.nodes.some((remark) => remark.replyTo === null)));
 
 /** What a pull request still lacks, or null when its final commit was read,
  * or needs no review: a draft, or an author CodeRabbit is set to skip. */
