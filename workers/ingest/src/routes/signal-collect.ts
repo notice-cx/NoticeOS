@@ -13,6 +13,7 @@ import {
   competitorReportsNotDue,
   dataForSeoCandidates,
   dataForSeoFamiliesFor,
+  dataForSeoTarget,
   runDataForSeoDumps,
   dataForSeoMonthlyCap,
   type DataForSeoDumpsOptions,
@@ -117,7 +118,7 @@ export async function handleSignalCollect(
   // Every family the property is due: the set an unscoped run would collect.
   const osTimeZone = dataForSeoOptions.osTimeZone ?? savedOsTimeZone(configs?.documents['config/constants.json'], OS_TIME_ZONE);
   const nowMs = dataForSeoOptions.nowMs ?? Date.now();
-  const notDue = await competitorReportsNotDue(env.STORE, new Date(nowMs).toISOString().slice(0, 10));
+  const notDue = await competitorReportsNotDue(env, [dataForSeoTarget(candidate, undefined, laneRegister)], new Date(nowMs).toISOString().slice(0, 10));
   const due = dataForSeoFamiliesFor(asset, dateInTimeZone(nowMs, osTimeZone), serpPanelConfig).filter((family) => !notDue(asset, family));
   const missing = (families ?? []).filter((family) => !due.includes(family));
   if (missing.length > 0) {
