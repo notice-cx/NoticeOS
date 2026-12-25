@@ -55,7 +55,7 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
 - **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. **Deploys with no outcome check** lists the last 90 days' deploys that name one of the product's tasks when that task has no check, each task once. **Watch the outcome** opens the form with the deploy, its date and the task filled in. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
 - **Data sources** groups working connections and lists setup actions and problems separately. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Figures**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
@@ -134,6 +134,24 @@ Archive removes an asset from the sidebar, search navigation, Home, the Portfoli
 An asset that is not retired and has its switches off still collects data, raises alerts and files tasks. Its problems are still counted on Home and listed under **Problems** and on Alerts, its tasks stay on the Tasks board, and its money and visitors stay in the month's figures. **Revenue this month** on the TV counts every asset's money. **Live feed** shows tasks and other stored activity from all assets that have not been archived, even when their **TV** switches are off.
 
 The switches are stored in `config/tower.json` at `sites`, by asset id, and are exported with the rest of the configuration. The **Light icon** and **Dark icon** addresses are stored in the same asset entry.
+
+## Download the figures
+
+**Download CSV** on the **Figures** card saves the asset's daily traffic, search and revenue, and its monthly revenue and costs, as one file for a spreadsheet. It starts at the first day Notice keeps. In a hosted workspace only an owner sees the card; an operator, a viewer, an agent and the public demo cannot take the file. Each row is one figure for one day, with these columns:
+
+| Column | What it holds |
+| --- | --- |
+| **Product** | The asset's display name. |
+| **Date** | The day, as `2026-10-01`. A monthly figure has the first day of its month. |
+| **Type** | **Traffic**, **Search**, **Daily revenue**, **Monthly revenue** or **Monthly cost**. |
+| **Figure** | What is counted, such as **Sessions**, **Clicks**, **Click rate (%)**, **Ads** or **Hosting and infrastructure**. |
+| **Value** | The number. It is empty on a day with no record; 0 is a measured zero. |
+| **Currency** | The currency of an amount, such as `USD`. Nothing is converted. |
+| **Source** | Where the figure comes from, such as **Google Analytics 4** or a subscription's name. |
+| **Time zone** | The time zone a day is counted in, when the source states one. |
+| **Status** | **Recorded**, **Estimated**, **May still change**, **Part of the day**, **No record** or **Unknown currency**; for a monthly figure, **Booked** or **Forecast**. |
+
+Costs are kept by month, so the file has no daily cost. Monthly revenue includes the daily revenue of the same month: add up one or the other. Traffic and search come from the property connected now, as on the asset's own page. A cell that a spreadsheet would run as a formula starts with an apostrophe.
 
 ## States and labels
 
