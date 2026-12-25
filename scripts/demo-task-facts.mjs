@@ -136,7 +136,7 @@ const WORK = {
             card: { valuePerMonth: 1200, likelihood: 0.5, reviewMinutes: 30, buildMinutes: 600, daysToSignal: 120, measurability: 'cohort', durability: 0.8,
                 note: 'Cookie searches peak each December; a series published early also ranks the next year.', by: OPERATOR } }),
         task('Add cooking times to recipe cards', ['Recipe cards lack cooking times in search results.', 'Recipe cards carry valid cooking time and rating data.', 'Waiting for the page speed verification first.', ''], { status: 'blocked', opened: -5, dependsOn: 3, epic: 'speed', change: 'content-data' }),
-        // The two findings the Codebase tab leads with for this site's growth.
+        // The two largest findings of this site's code report.
         task('Merge the repeated recipe card components', ['The recipe card is copied in four places.', 'One shared card replaces the four; none listed as repeated.', 'The copies differ only in image size.', ''], { status: 'open', opened: -4, epic: 'cleanup', change: 'template' }),
         task('Split the recipe page’s largest function', ['RecipePage has so many branches each change risks another.', 'RecipePage split into parts; off the hard-to-change list.', 'Start with the ingredient and nutrition branches.', ''], { status: 'open', opened: -3, epic: 'cleanup', change: 'template',
             card: { valuePerMonth: 20, likelihood: 0.5, reviewMinutes: 45, buildMinutes: 240, daysToSignal: 30, measurability: 'unmeasured',
@@ -166,7 +166,7 @@ const WORK = {
         task('Add trail difficulty filters', ['Readers ask to filter trails by difficulty.', 'Ship difficulty filters on every region page.', 'Difficulty labels exist on most trails already.', ''], { status: 'open', opened: -12, change: 'feature',
             card: { valuePerMonth: 400, likelihood: 0.15, reviewMinutes: 20, buildMinutes: 480, daysToSignal: 42, measurability: 'unmeasured',
                 note: 'Filtered region pages might rank for difficulty searches; nothing yet shows they would.', by: DEMO_BUILDER } }),
-        // The redesign's leftovers, which the Codebase tab lists as unused files.
+        // The redesign's leftovers, unused files in this site's code report.
         task('Remove the old templates left in legacy/', ['The redesign left old trail templates unused in legacy/.', 'Unused legacy/ files deleted; the next codebase report lists none.', 'A rollback needs these files; waits for that decision.', ''], { status: 'blocked', opened: -6, dependsOn: 2, epic: 'redesign', change: 'template' }),
     ],
     fr: [

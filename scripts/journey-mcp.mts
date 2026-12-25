@@ -94,7 +94,7 @@ export const JOURNEY_MCP_TOOLS: readonly JourneyTool[] = Object.freeze([
       return send(context, `/api/assets/${encodeURIComponent(assetOf(args))}/journeys`);
     } },
   { name: 'save_journey',
-    description: 'Create or replace a GA4 journey using exact events, page paths and event parameters, a first-party session exploration with source first-party and an empty steps list, or a funnel the asset counts itself with source first-party and steps whose alternatives are empty; the asset then sends daily firstPartyFunnels reports under those step ids. Use edit_token null to create, or the current token from get_journeys to update. Repeating the same desired state is unchanged. Active GA4 funnels are collected daily; planned journeys are not collected. Saving does not fetch provider data. Set dry_run true to validate without saving.',
+    description: 'Create or replace a GA4 journey using exact events, page paths and event parameters, or a funnel the asset counts itself with source first-party and steps whose alternatives are empty; the asset then sends daily firstPartyFunnels reports under those step ids. Use edit_token null to create, or the current token from get_journeys to update. Repeating the same desired state is unchanged. Active GA4 funnels are collected daily; planned journeys are not collected. Saving does not fetch provider data. Set dry_run true to validate without saving.',
     inputSchema: schema({ asset: ASSET, journey: JOURNEY,
       edit_token: { type: ['string', 'null'], minLength: 1, maxLength: 256, description: 'null for creation, otherwise the edit token returned by get_journeys.' },
       dry_run: { type: 'boolean' } }, ['asset', 'journey', 'edit_token']),

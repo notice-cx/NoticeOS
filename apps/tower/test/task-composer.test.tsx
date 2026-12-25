@@ -53,7 +53,7 @@ import {
 } from "@/components/TaskComposer";
 import { taskHandoffPrefill, taskHandoffSection } from "@/lib/task-handoff";
 import { alertTaskHandoff } from "@/lib/attention";
-import { queryTaskHandoff } from "@/lib/query-decision-markdown";
+import { findingTaskHandoff } from "@/components/ExecutiveInsightRow";
 import { RECOMMENDATION_RECHECK } from "@shared/recommendation-validity";
 import { resetTaskSourceMock, taskSourceMock } from "./task-source-mock";
 
@@ -207,27 +207,23 @@ function parseCommand(markdown: string) {
 }
 
 describe("the composer's prefill is the copied MCP task", () => {
-  const asset = { id: "meadow.example", displayName: "Meadow Board", domain: "meadow.example" };
-
   const cases = [
     {
-      name: "a query decision",
-      handoff: queryTaskHandoff({
-        row: {
-          query: "jarra del buen beber",
-          key: "jarra del buen beber",
-          google: null,
-          bing: null,
-          dataforseo: null,
-        },
-        assessment: {
-          lane: "act",
-          kind: "recover",
-          label: "Recover visibility",
-          action: "Confirm the page still exists and is indexed.",
-        },
-        asset,
-      })!,
+      name: "a finding",
+      handoff: findingTaskHandoff({
+        key: "search-opportunity",
+        kind: "recommendation",
+        title: "Expand pages already earning search demand",
+        summary: "Several pages earn impressions but capture few clicks.",
+        whyItMatters: "Improving these pages can grow qualified discovery.",
+        primary: { value: "1,003", label: "Captured impressions" },
+        confidence: "high",
+        windowStart: "2026-05-01",
+        windowEnd: "2026-07-29",
+        evidence: [],
+        sources: ["gsc/search-analytics"],
+        caveat: "Search demand does not prove that every page merits expansion.",
+      }, "meadow.example")!,
     },
     {
       name: "an alert row",

@@ -46,7 +46,6 @@ export const SITE_TABS = [
     "journeys",
     "financials",
     "search",
-    "codebase",
     "health",
     "alerts",
     "tasks",
