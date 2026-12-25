@@ -367,6 +367,12 @@ export const CRON_CATCHUP_POLICIES = Object.freeze([
   { job: 'cron */15 * * * *', expression: '*/15 * * * *', kind: 'cron', maxAgeMs: HOUR_MS },
 ]);
 
+/** Did a restart cut this firing off (scripts/ingest-door.mjs
+ * fireScheduledTrigger)? Its lane may have done part of its work. */
+export function interruptedFiring(record) {
+  return record?.outcome === 'skipped' && /(?:^| · )interrupted: /u.test(record.detail ?? '');
+}
+
 /** Latest recorded firing per lane, irrespective of outcome. A failed firing
  * is still a firing; catch-up is downtime recovery, not an infinite retry loop. */
 function latestJobRunMap(records) {
@@ -382,7 +388,8 @@ function latestJobRunMap(records) {
 
 /**
  * Plan the one bounded startup pass. The plan has no side effects and names
- * exclusions, making the recovery policy directly testable.
+ * exclusions, making the recovery policy directly testable. A firing a restart
+ * cut off is still owed; `interruptedAt` is when it was due.
  */
 export function startupCatchupPlan(configuredCrons, records, nowMs = Date.now(), policies = CRON_CATCHUP_POLICIES) {
   const configured = new Set(configuredCrons);
@@ -417,7 +424,8 @@ export function startupCatchupPlan(configuredCrons, records, nowMs = Date.now(),
     if (!scheduledAt) continue;
     const scheduledAtMs = scheduledAt.getTime();
     const previous = latest.get(policy.job);
-    if (previous && Date.parse(previous.at) >= scheduledAtMs) continue;
+    const fired = previous !== undefined && Date.parse(previous.at) >= scheduledAtMs;
+    if (fired && !interruptedFiring(previous)) continue;
     const ageMs = nowMs - scheduledAtMs;
     if (ageMs < 0 || ageMs > policy.maxAgeMs) {
       excluded.push({
@@ -427,7 +435,7 @@ export function startupCatchupPlan(configuredCrons, records, nowMs = Date.now(),
       });
       continue;
     }
-    due.push({ ...policy, scheduledAt: scheduledAt.toISOString(), ageMs, intervalMs });
+    due.push({ ...policy, scheduledAt: scheduledAt.toISOString(), ageMs, intervalMs, ...(fired ? { interruptedAt: scheduledAt.toISOString() } : {}) });
   }
   // Cheapest cadence first: the fast lanes are the quickest to pay and the
   // ones whose staleness an operator sees. Ties keep policy order; no

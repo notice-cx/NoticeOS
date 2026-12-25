@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-import { readJobRuns, retryOutcome, runRecordedLane } from './job-runs.mjs';
+import { fireScheduledTrigger } from './ingest-door.mjs';
+import { catchupOutcome, readJobRuns, retryOutcome, runRecordedLane } from './job-runs.mjs';
 
 import { hostLanes } from './os-up.mjs';
 import { createScheduledJobRunner } from './scheduled-job-runner.mjs';
@@ -113,10 +114,53 @@ test('a failed weekly DataForSEO firing is fired once more ten minutes later, an
   assert.match(records[1].detail, /^retry after a failed firing/);
 });
 
+test('a weekly collection the runner was stopped in is owed at the next start, until one firing gets to its end', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'scheduler-stop-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const expression = '45 12 * * 1', job = 'cron 45 12 * * 1', due = '2026-12-28T12:45:00.000Z', file = path.join(dir, 'job-runs.jsonl');
+  const fired = [];
+  let clock = Date.parse(due);
+  /** One firing at the app's door, which a stopped runner gives up while it waits. */
+  const fire = (item, stop) => runRecordedLane(job, () => fireScheduledTrigger('http://127.0.0.1:1', expression, {
+    interruptedAt: item?.interruptedAt, shutdownSignal: stop?.signal,
+    fetchImpl: (url, { signal } = {}) => {
+      fired.push(new URL(url).searchParams.get('interrupted'));
+      if (!stop) return Promise.resolve(Response.json({ outcome: 'ran' }));
+      queueMicrotask(() => stop.abort());
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    },
+  }), item ? catchupOutcome((result) => result, item.scheduledAt) : (result) => result, { file, emit: () => {}, ship: async () => {}, now: () => clock });
+  const owed = async (at) => {
+    clock = Date.parse(at);
+    return startupCatchupPlan([expression], await readJobRuns(file, clock), clock).due.filter((item) => item.job === job);
+  };
+
+  await fire(undefined, new AbortController());
+  const [first] = await owed('2026-12-28T15:48:00Z');
+  assert.deepEqual([first.scheduledAt, first.interruptedAt], [due, due]);
+  // The runner is stopped again while it catches up.
+  await fire(first, new AbortController());
+  const [second] = await owed('2026-12-29T09:00:00Z');
+  assert.equal(second.interruptedAt, due);
+  await fire(second);
+  assert.deepEqual(await owed('2026-12-29T09:30:00Z'), []);
+  assert.deepEqual(fired, [null, due, due]);
+  // One that never fired is owed too, with nothing to go on from.
+  await fs.rm(file);
+  assert.equal((await owed('2026-12-28T15:48:00Z'))[0].interruptedAt, undefined);
+});
+
+test('a weekly collection the app cut off by reloading is fired once more', () => {
+  const scheduled = [];
+  retryFailedFiring('cron 45 12 * * 1', { outcome: 'skipped', detail: 'interrupted: server reloading' },
+    { retry: () => {}, schedule: (_work, ms) => scheduled.push(ms) });
+  assert.deepEqual(scheduled, [10 * 60_000]);
+});
+
 test('only a failed firing of a lane that earns a retry schedules one', () => {
   const schedule = () => assert.fail('nothing should be scheduled');
   assert.equal(retryFailedFiring('cron 45 12 * * 1', { outcome: 'ran' }, { retry: () => {}, schedule }), null);
-  assert.equal(retryFailedFiring('cron 45 12 * * 1', { outcome: 'skipped', detail: 'interrupted: server reloading' }, { retry: () => {}, schedule }), null);
+  assert.equal(retryFailedFiring('cron 45 12 * * 1', { outcome: 'skipped', detail: 'shutting down' }, { retry: () => {}, schedule }), null);
   assert.equal(retryFailedFiring('cron 45 12 * * 1', null, { retry: () => {}, schedule }), null);
   // A daily lane's failure waits for its next regular tick.
   assert.equal(retryFailedFiring('cron 15 12 * * *', { outcome: 'failed' }, { retry: () => {}, schedule }), null);

@@ -992,7 +992,7 @@ async function collectDueReports(
     lane.assertHeld();
     options.signal?.throwIfAborted();
     if (collection && requestClock() >= collection.stopAtMs) break;
-    if (!options.fenceUnsettled && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
+    if (!options.fenceUnsettled && !collection?.closing && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
         monitoring,

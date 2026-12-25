@@ -16,6 +16,7 @@ import {
   catchupOutcome,
   catchupStillArmed,
   createCatchupOwnership,
+  interruptedFiring,
   retryDelayAfterFailure,
   retryOutcome,
   scheduledCatchupPolicies,
@@ -120,7 +121,7 @@ export function scheduledUrl(expr) {
 /** `runtime` is the child whose workerd hosts the ingest — the tower. One
  * process now serves both Workers, so its readiness is the ingest's — but
  * readiness alone is not permission to fire (see runner/door-ownership.mjs). */
-async function fireScheduled(expr, runtime, trigger) {
+async function fireScheduled(expr, runtime, trigger, interruptedAt) {
   if (isShuttingDown()) return { outcome: 'skipped', detail: 'shutting down' };
 
   // Only ask who owns the door once the child is up: a subprocess per tick is
@@ -134,7 +135,7 @@ async function fireScheduled(expr, runtime, trigger) {
   if (decision.level) log(decision.level, decision.text);
   if (!decision.fire) return { outcome: decision.outcome, detail: decision.detail };
 
-  const fired = await fireScheduledTrigger(MANAGED_DOOR_URL, expr, { emit: log, shutdownSignal, ...(trigger ? { trigger } : {}) });
+  const fired = await fireScheduledTrigger(MANAGED_DOOR_URL, expr, { emit: log, shutdownSignal, interruptedAt, ...(trigger ? { trigger } : {}) });
   void rebuildReports(scheduledJobRunner, expr, fired)?.catch((error) => log('ERROR', `report rebuild failed: ${error?.message ?? error}`));
   return fired;
 }
@@ -206,14 +207,17 @@ export async function startScheduler(runtime, records, { lanes, onPublished }) {
 
 /**
  * The one retry a failed firing of `job` earns (scripts/job-runs.mjs
- * retryDelayAfterFailure): `retry` runs once after the lane's delay, unless the
+ * retryDelayAfterFailure), as does one the app's own reload cut off: `retry`
+ * runs once after the lane's delay, unless the
  * runner is shutting down by then. A failed retry waits for the next regular
  * tick. Returns the timer, or null when no retry is due.
  */
 export function retryFailedFiring(job, result, { retry, schedule = setTimeout, policies } = {}) {
   const delayMs = retryDelayAfterFailure(job, policies);
-  if (result?.outcome !== 'failed' || delayMs === null) return null;
-  log('WARN', `${job} failed; firing it once more in ${Math.round(delayMs / 60_000)} minute(s)`);
+  // The next start pays a firing this runner's own shutdown cut off.
+  const cutOff = interruptedFiring(result) && !isShuttingDown();
+  if (result?.outcome !== 'failed' && !cutOff || delayMs === null) return null;
+  log('WARN', `${job} ${cutOff ? 'was cut off' : 'failed'}; firing it once more in ${Math.round(delayMs / 60_000)} minute(s)`);
   const timer = schedule(() => {
     oneShotTimers.delete(timer);
     if (!isShuttingDown()) void Promise.resolve(retry()).catch((error) => log('ERROR', `${job} retry failed: ${error?.message ?? error}`));
@@ -326,7 +330,7 @@ async function runStartupCatchups(runtime, records, configuredCrons, lanes, nowM
           if (item.kind === 'cron') {
             return runJobLane(
               item.job,
-              () => fireScheduled(item.expression, runtime),
+              () => fireScheduled(item.expression, runtime, undefined, item.interruptedAt),
               catchupOutcome((result) => result, item.scheduledAt),
             );
           }

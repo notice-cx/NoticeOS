@@ -1159,6 +1159,13 @@ missing is recorded as failed, with the interruption as its reason. If the app i
 down at that time, its next start records them. A run that an app version without
 parts left unfinished is not continued.
 
+On a standalone installation the collection is one run. If the app stops during
+it, the next start runs it again. On the same day (UTC) that run collects the
+reports that are still missing and reads the result pages already paid for from
+their saved answers; only the request the stop cut off is sent again. On a later
+day it buys nothing, and records each missing report as failed under the day the
+collection was due, with the interruption as its reason.
+
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
 `workspaces/<workspace id>/checkpoints/dataforseo-refused/<site>/<report date>/<report>.json`.
