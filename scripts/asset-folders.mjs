@@ -14,12 +14,18 @@ async function found(file) {
   }
 }
 
+/** Whether a history folder holds archived table files, listed or not. */
+async function hasTableFiles(folder) {
+  const data = path.join(folder, 'data');
+  return Boolean(await found(data)) && (await fs.readdir(data)).some((name) => name.startsWith('table-'));
+}
+
 /**
  * Delete one asset's history folder. It can also hold `tables`: rows of every
  * asset in the workspace that Postgres no longer keeps, archived once and with
  * no other copy. Those stay, in a generation of their own that names no asset,
  * and everything else goes. Nothing goes from a folder whose generations
- * cannot all be read, name another asset or leave out a table that is there.
+ * cannot all be read, name another asset or list none of the tables it holds.
  */
 async function deleteHistory(folder, asset) {
   const at = await found(folder);
@@ -34,18 +40,18 @@ async function deleteHistory(folder, asset) {
     if (manifests.some((manifest) => manifest.asset !== null && manifest.asset !== asset)) throw new Error('This history names another product.');
     const held = manifests.findLast((manifest) => manifest.tables);
     if (!held) {
-      const data = path.join(folder, 'data');
-      if (await found(data) && (await fs.readdir(data)).some((name) => name.startsWith('table-'))) throw new Error('This history holds tables that no generation names.');
+      if (await hasTableFiles(folder)) throw new Error('This history holds tables that no generation names.');
       // The generations last: until then they say what the folder holds.
-      await fs.rm(data, { recursive: true, force: true });
+      await fs.rm(path.join(folder, 'data'), { recursive: true, force: true });
       await fs.rm(folder, { recursive: true, force: true });
       return;
     }
     const now = new Date().toISOString();
     let kept = manifests.at(-1);
-    if (kept !== held || kept.asset !== null || kept.sources || kept.datasets.length) {
+    if (kept !== held || kept.asset !== null || kept.derivation || kept.sources || kept.datasets.length) {
+      // No derivation, so a refresh of a restored asset reuses nothing of this one.
       kept = { format: HISTORY_FORMAT, asset: null, generation: kept.generation + 1, previous: kept.generation, publishedAt: now, content: null,
-        derivation: held.derivation, sources: null, datasets: [], tables: held.tables };
+        derivation: null, sources: null, datasets: [], tables: held.tables };
       kept.content = contentOf(kept);
       await publishManifest(folder, kept);
     }
@@ -60,17 +66,18 @@ async function deleteHistory(folder, asset) {
   } finally { await release(); }
 }
 
-/** Whether any history folder holds archived tables: they lie in one asset's
- * folder and hold rows of every asset. */
-async function holdsTables(history) {
-  if (!await found(history)) return false;
-  for (const entry of await fs.readdir(history, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    // One that cannot be read is not this asset's to judge.
-    const current = await readCurrentGeneration(path.join(history, entry.name)).catch(() => null);
-    if (current?.tables) return true;
-  }
-  return false;
+/** Whether archived tables, which hold rows of every asset, stay in any history
+ * folder or in the one the backup settings name. What cannot be read may hold
+ * them. */
+async function holdsTables(history, archive) {
+  try {
+    const entries = await found(history) ? await fs.readdir(history, { withFileTypes: true }) : [];
+    const named = await archive();
+    for (const folder of [...entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(history, entry.name)), ...(named ? [named] : [])]) {
+      if ((await readCurrentGeneration(folder))?.tables || await hasTableFiles(folder)) return true;
+    }
+    return false;
+  } catch { return true; }
 }
 
 /**
@@ -78,10 +85,12 @@ async function holdsTables(history) {
  * report and, beside it, the folder of every kept version; `history` holds its
  * Parquet files and the lock a panel refresh takes, which this takes too, so no
  * refresh writes a folder while it goes. `others` are the roots with one plain
- * folder an asset. A link is deleted, never followed. Answers whether archived
- * tables, which can hold rows of this asset, stay in any history folder.
+ * folder an asset. A link is deleted, never followed. `archive` answers the
+ * folder the backup settings name for archived tables, which can lie elsewhere,
+ * or null. Answers whether archived tables, which can hold rows of this asset,
+ * stay.
  */
-export async function deleteAssetFolders(asset, { reports, history, others = [] }) {
+export async function deleteAssetFolders(asset, { reports, history, others = [], archive = async () => null }) {
   // An id with any other character never had a folder (signal-panel-paths.mts).
   if (typeof asset !== 'string' || !/^[a-z0-9.-]+$/u.test(asset) || asset === '.' || asset === '..') return false;
   const release = await found(history)
@@ -95,6 +104,6 @@ export async function deleteAssetFolders(asset, { reports, history, others = [] 
     if ((await found(versions))?.isDirectory()) await fs.rm(versions, { recursive: true, force: true });
     for (const root of others) await fs.rm(path.join(root, asset), { recursive: true, force: true });
     await deleteHistory(path.join(history, asset), asset);
-    return await holdsTables(history);
+    return await holdsTables(history, archive);
   } finally { await release?.(); }
 }

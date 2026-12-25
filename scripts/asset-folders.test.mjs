@@ -9,6 +9,8 @@ import { HISTORY_FORMAT, holdLock, publishManifest, readCurrentGeneration } from
 import { localCustomerReports } from './local-customer-reports.mjs';
 import { verifyAnalyticalHistoryBackup, backupAnalyticalHistory } from './analytical-history-backup.mjs';
 import { heldHistory, heldRows } from './test-fixtures/analytical-history.mjs';
+import { FIXTURE_ASSET, writeArchiveFixture } from './signal-archive-fixture.mjs';
+import { publishSignalHistory } from './signal-history.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 
 // The data panel folders of an erased product, on a throwaway folder laid out
@@ -169,6 +171,41 @@ test('the archived tables of the whole workspace stay when they lie in the erase
     assert.equal(await deleteAssetFolders('northwind.example', roots(root)), true);
     assert.equal(fs.existsSync(path.join(root, 'history', 'northwind.example')), false);
     assert.deepEqual(await rows(), before);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a product that comes back gets its data panel again beside the archived tables', async () => {
+  const root = testFixtureRoot('n-asset-folders-');
+  try {
+    const input = path.join(root, 'in'), { folder, rows } = await withArchivedTables(root, FIXTURE_ASSET);
+    await writeArchiveFixture(input);
+    const refresh = () => publishSignalHistory({ asset: FIXTURE_ASSET, input, output: folder });
+    // The generation the erase finds comes from the derivation the next refresh uses.
+    await refresh();
+    const before = await rows(), panel = (await readCurrentGeneration(folder)).datasets;
+    assert.equal(await deleteAssetFolders(FIXTURE_ASSET, roots(root)), true);
+    assert.deepEqual((await readCurrentGeneration(folder)).datasets, []);
+
+    await refresh();
+    const current = await readCurrentGeneration(folder);
+    assert.equal(current.asset, FIXTURE_ASSET);
+    assert.deepEqual(current.datasets, panel);
+    assert.deepEqual(await rows(), before);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('tells of archived tables outside the panel folders, and of a folder that may hold some', async () => {
+  const root = testFixtureRoot('n-asset-folders-');
+  try {
+    const archive = (await heldHistory(root)).output, before = tree(archive);
+    const erase = (named) => { panels(root, 'meadow.example'); return deleteAssetFolders('meadow.example', { ...roots(root), archive: named }); };
+    assert.equal(await erase(async () => null), false);
+    assert.equal(await erase(async () => archive), true);
+    assert.deepEqual(tree(archive), before);
+    assert.equal(await erase(async () => path.join(root, 'nowhere')), false);
+    assert.equal(await erase(async () => { throw new Error('unreadable settings'); }), true);
+    write(path.join(root, 'history', 'northwind.example', 'generations', '00000001.json'), '{');
+    assert.equal(await erase(async () => null), true);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

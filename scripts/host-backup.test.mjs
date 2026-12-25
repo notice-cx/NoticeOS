@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { runBackup, backupRunOutcome, hostBackupFile, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
+import { runBackup, backupRunOutcome, hostBackupFile, readAnalyticalHistoryFolder, readOffsiteBackupDir, assertOffsiteBackupDestination } from './host-backup.mjs';
 import { isBackupRetry, retainedBackupDates } from './backup-retention.mjs';
 import { createCloudflareD1BackupClient } from './cloudflare-d1-backup.mjs';
 import { D1_PROVIDER_CODE_HEADER, D1_PROVIDER_STATUS_HEADER } from '../packages/contract/src/cloudflare-d1.mjs';
@@ -1091,10 +1091,11 @@ test("the offsite folder is read from the installation's host-backup.json, in th
   await f.write(path.join(f.repoRoot, 'config/host-backup.json'), JSON.stringify({ offsiteBackupDir: null }, null, 2));
   await f.write(
     path.join(f.repoRoot, 'installation/host-backup.json'),
-    `${JSON.stringify({ offsiteBackupDir: f.offsite }, null, 2)}\n`,
+    `${JSON.stringify({ offsiteBackupDir: f.offsite, analyticalHistoryDirectory: 'analytical-history' }, null, 2)}\n`,
   );
   assert.equal(hostBackupFile(f.repoRoot), path.join(f.repoRoot, 'installation', 'host-backup.json'));
   assert.equal(await readOffsiteBackupDir({ repoRoot: f.repoRoot }), f.offsite);
+  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), path.join(f.repoRoot, 'installation', 'analytical-history'));
   const { result, record } = await recordedRun(f);
   assert.equal(result.ok, true);
   assert.equal(record.outcome, 'ran');
@@ -1118,6 +1119,7 @@ test("a fresh clone's default takes no offsite copy, and says so", async (t) => 
   // No file at all reads the same as the default.
   await fs.rm(path.join(f.repoRoot, 'config/host-backup.json'));
   assert.equal(await readOffsiteBackupDir({ repoRoot: f.repoRoot }), null);
+  assert.equal(await readAnalyticalHistoryFolder({ repoRoot: f.repoRoot }), null);
 });
 
 test('an unreadable host-backup.json fails the handoff by name while local stores are still snapshotted', async (t) => {

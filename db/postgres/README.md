@@ -182,9 +182,10 @@ minutes. One pass:
 3. deletes the asset's data panel folders on disk (`scripts/asset-folders.mjs`),
    under the lock a panel refresh takes. A history folder that holds archived
    tables keeps those tables and nothing else. The log and the asset's **Erase
-   history** card say when such tables stay in any asset's folder. A folder that
-   cannot be read, that names another asset or whose tables are not listed stays
-   whole, and the pass is due again.
+   history** card say when such tables stay in any asset's folder or, on a local
+   installation, in the folder `analyticalHistoryDirectory` names in the backup
+   settings. A history folder stays whole, and the pass is due again, when it
+   cannot be read, names another asset or lists none of the tables it holds.
 
 The pass that finishes an erase began at least 30 minutes after it, because work
 that started before the erase can still write for that long. The progress is one
