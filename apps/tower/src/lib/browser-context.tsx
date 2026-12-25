@@ -59,6 +59,14 @@ export function useCanManageMembers() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();
   return runtime.owner.mode === "hosted" && workspaceRole === "owner" && !backupPreview;
 }
+/** Whether this person may save a product's figures to a file: an owner, or
+ * the operator of a standalone installation. */
+export function useCanDownloadFigures() {
+  const { runtime, workspaceRole, backupPreview } = useBrowserContext();
+  const demoReadonly = useDemoReadonly();
+  return !demoReadonly && !backupPreview && (runtime.owner.mode === 'standalone'
+    || (runtime.owner.mode === 'hosted' && workspaceRole === 'owner'));
+}
 export function useCanEditWorkspace() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();
   const demoReadonly = useDemoReadonly();

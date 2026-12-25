@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { atDeadline, fakeClock } from './test-deadline.mjs';
 import { ADDABLE_DOCUMENTS, CONFIG_KNOBS, CONFIG_REGISTERS } from './config-documents.mjs';
-import { GOOGLE_INTEGRATION_START, googleOAuthRequest, OperationRefused, ingestOperation, towerOperation, providerCollectionInput, liveProviderReadRequest, siteIconsReadInput, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest,
+import { GOOGLE_INTEGRATION_START, figuresExportRequest, googleOAuthRequest, OperationRefused, ingestOperation, towerOperation, providerCollectionInput, liveProviderReadRequest, siteIconsReadInput, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest,
   PERSON_VIEW_PREFERENCE_PATH, personPreferenceRequest, isHostedStoredRead } from './workspace-operations.mjs';
 
 const origin = 'https://fixture.example.test';
@@ -235,6 +235,19 @@ test('Read again names its one asset by its path, with an empty body and nothing
     assert.equal(siteIconsReadRequest(request(candidate, method, method === 'GET' ? undefined : {})), null, `${method} ${candidate}`);
   }
   await assert.rejects(ingestOperation('collectNow', request(path, 'POST', {})), OperationRefused);
+});
+
+test('Download figures names its one product by its path and reaches only the settings read', async () => {
+  const path = '/api/assets/example.com/figures';
+  assert.deepEqual(figuresExportRequest(request(path)), { asset: 'example.com' });
+  assert.equal((await towerOperation(request(path))).action, 'figures.export');
+  assert.equal((await ingestOperation('getConfigDocuments', request(path))).action, 'figures.export');
+  await assert.rejects(ingestOperation('watchQueryHistory', request(path)), OperationRefused);
+  for (const [candidate, method, body] of [[path + '?asset=foreign.test', 'GET'], [path + '?', 'GET'], [path + '#x', 'GET'], [path, 'POST', {}],
+    ['/api/assets/example%2Ecom/figures', 'GET'], [path + '/extra', 'GET'], ['/api/assets//figures', 'GET'], [`/api/assets/${'a'.repeat(254)}/figures`, 'GET']]) {
+    assert.equal(figuresExportRequest(request(candidate, method, body)), null, `${method} ${candidate}`);
+    await assert.rejects(towerOperation(request(candidate, method, body)), OperationRefused);
+  }
 });
 
 test('credential lifecycle grammar preserves the fixed body and rejects extra authority or secret metadata', async () => {

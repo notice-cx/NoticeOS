@@ -23,12 +23,13 @@ import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
 import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { isCloudflareD1Request, cloudflareD1Request, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
+import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
 import { crossOrigin } from './http';
 import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
 import { handleAssetEraseRequest } from "./asset-erase-route";
+import { handleFiguresExportRequest } from "./figures-export-route";
 import { type AssetOrderWriter, handleAssetOrderRequest } from './asset-order-route';
 import { type AssetLifecycleWriter, handleCreateAssetRequest } from "./asset-lifecycle-route";
 import { type CalendarReader, handleCalendarUpcomingRequest } from "./calendar-upcoming-route";
@@ -225,6 +226,10 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
   // Erase history: the one delete of what an asset recorded, only once it is removed.
   const eraseMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/erase$/);
   if (eraseMatch) return handleAssetEraseRequest(request, url, env.STORE, decodeURIComponent(eraseMatch[1]!));
+  const figuresMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/figures$/);
+  if (figuresMatch) {
+    return handleFiguresExportRequest(request, url, env.STORE, decodeURIComponent(figuresMatch[1]!), { config, now: new Date() });
+  }
   // Read again on a site's Settings tab: the ingest's own icon read, now.
   const iconsMatch = url.pathname.match(SITE_ICONS_PATH);
   if (iconsMatch) return handleSiteIconsReadRequest(request, url, env.INGEST, iconsMatch[1]!);
@@ -815,6 +820,14 @@ const towerHandler = {
             return response;
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
+      }
+      const figures = figuresExportRequest(request);
+      // A restored backup's figures would look like today's in a saved file.
+      if (profile === 'hosted' && figures && !env.NOTICEOS_CUSTOMER_SHADOW) {
+        return answerHostedFeature(request, env, (ask, call) => call.withStore(ctx, store => {
+          const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());
+          return handleFiguresExportRequest(request, new URL(request.url), store, figures.asset, { config, now: new Date() });
+        }));
       }
       const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env, (ask, call) => call.withStore(ctx, async store => {
         const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());

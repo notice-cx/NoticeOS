@@ -70,6 +70,7 @@ import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Hero, Panel } from "@/routes/asset-detail/shared";
 import { CardTotalsCard, FetchEndpointEditor } from "@/routes/asset-detail/CollectionSetup";
 import { ArchiveCard } from "@/routes/asset-detail/AssetRetirement";
+import { DownloadFigures } from "@/routes/asset-detail/DownloadFigures";
 import { useAssetLifecycle } from "@/hooks/useAssetLifecycle";
 import { NightlyReportScope, declaresNoReport } from "@/routes/asset-detail/NightlyReportSwitch";
 import { WhereItShowsCard } from "@/routes/asset-detail/WhereItShows";
@@ -139,6 +140,7 @@ export function AssetSettingsPanel({
         <Hero>
           <IdentityCard asset={asset} nowMs={nowMs} />
         </Hero>
+        <DownloadFigures asset={asset} />
         {archive}
       </ReadingColumn>
     );
@@ -171,6 +173,7 @@ export function AssetSettingsPanel({
         portfolio={data.portfolio}
         integrations={data.integrations}
       />
+      <DownloadFigures asset={asset} />
       {canEdit || isRetired(asset.status) ? archive : null}
     </ReadingColumn>
   );

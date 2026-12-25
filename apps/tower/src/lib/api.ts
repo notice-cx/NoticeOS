@@ -1033,6 +1033,16 @@ async function eraseAssetHistoryRequest(fetch: ApiTransport, id: string): Promis
   return { deleted };
 }
 
+/** Download CSV: one product's figures as the file the server names. */
+async function downloadFiguresRequest(fetch: ApiTransport, id: string): Promise<{ name: string; file: Blob }> {
+  const res = await fetch(`/api/assets/${encodeURIComponent(id)}/figures`);
+  const name = /filename="([^"]+)"/u.exec(res.headers.get("content-disposition") ?? "")?.[1];
+  if (!res.ok || !name || !(res.headers.get("content-type") ?? "").startsWith("text/csv")) {
+    throw new ApiError("Couldn’t download the figures.", res.status);
+  }
+  return { name, file: await res.blob() };
+}
+
 async function moveAssetRequest(fetch: ApiTransport, asset: string, to: string, expectRevision?: string) {
   const { decodeAssetOrder } = await import('./critical-response');
   const path = `/api/assets/${encodeURIComponent(asset)}/order`;
@@ -1859,6 +1869,7 @@ export function createApi(fetch: ApiTransport, assertActive: () => void | (() =>
     createAssetConfig: bind(createAssetConfigRequest),
     patchAssetColumn: bind(patchAssetColumnRequest),
     eraseAssetHistory: bind(eraseAssetHistoryRequest),
+    downloadFigures: bind(downloadFiguresRequest),
     moveAsset: bind(moveAssetRequest),
     renameAsset: bind(renameAssetRequest),
     createAsset: bind(createAssetRequest),
@@ -1958,6 +1969,7 @@ export const {
   createAssetConfig,
   patchAssetColumn,
   eraseAssetHistory,
+  downloadFigures,
   moveAsset,
   renameAsset,
   createAsset,
