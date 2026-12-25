@@ -439,7 +439,7 @@ function CompetitorWins({ snapshot, nowMs }: { snapshot: SearchIntelligenceSnaps
             ariaLabel="Terms competitors rank for and we do not, by searches a month"
             steps={terms.map((term) => ({
               key: term.keyword,
-              label: <WinLabel text={term.keyword} detail={<>{page(term.url, term.competitor)} at {formatInt(term.position)}, difficulty {formatInt(term.difficulty)}</>} />,
+              label: <WinLabel text={term.keyword} detail={<>{page(term.url, term.competitor)} ranks #{formatInt(term.position)}, <span className="whitespace-nowrap">difficulty {formatInt(term.difficulty)}</span></>} />,
               value: term.searchVolume,
               note: "a month",
               fill: "bg-traffic/70",
@@ -453,7 +453,7 @@ function CompetitorWins({ snapshot, nowMs }: { snapshot: SearchIntelligenceSnaps
             ariaLabel="Questions where an AI answer names a competitor and not us, by searches a month"
             steps={questions.map((topic) => ({
               key: topic.question,
-              label: <WinLabel text={topic.question} detail={<>{page(topic.url, topic.competitor)} in {productNames(topic.platforms)}{topic.wordings > 1 ? `, asked ${formatInt(topic.wordings)} ways` : ""}</>} />,
+              label: <WinLabel text={topic.question} detail={<>{page(topic.url, topic.competitor)} in {productNames(topic.platforms)}{topic.wordings > 1 ? <>, <span className="whitespace-nowrap">asked {formatInt(topic.wordings)} ways</span></> : null}</>} />,
               value: topic.searchVolume,
               note: "a month",
               fill: "bg-foreground/45",

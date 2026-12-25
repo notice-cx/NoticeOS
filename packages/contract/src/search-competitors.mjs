@@ -25,7 +25,7 @@ export function competitorFootprints(archive) {
 export function overlapShare({ shared, keywords }) {
     return keywords > 0 ? shared / keywords : 0;
 }
-const HOST = /^(?=.{1,63}$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/u;
+const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$/u;
 const bareHost = (domain) => domain.trim().toLowerCase().replace(/^www\./u, '');
 /** The competitors closest to `site`, closest first, at most `limit`. */
 export function closestCompetitors(footprints, site, limit) {

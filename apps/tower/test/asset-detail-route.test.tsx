@@ -6387,7 +6387,7 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     expect(cell(container, "competitor-terms")).toContain(`and we do not · read ${formatCalendarDate(ago(12))} (12 days ago)`);
     expect(cell(container, "competitor-questions")).toContain(`and not us · read ${formatCalendarDate(ago(5))} (5 days ago)`);
     const term = container.querySelector('[data-funnel-step="lunch box ideas"]')!;
-    expect(term).toHaveTextContent("rival.example at 3, difficulty 24");
+    expect(term).toHaveTextContent("rival.example ranks #3, difficulty 24");
     expect(term).toHaveTextContent("2,900a month");
     expect(term.querySelector("a")).toHaveAttribute("href", "https://rival.example/lunch");
     expect(container.querySelector('[data-funnel-step="how much protein in lentils"]')).toHaveTextContent("rival.example in ChatGPT and Google, asked 4 ways");
