@@ -4,9 +4,10 @@ import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/h
 import { hostedTaskView, readHostedTaskConnection, taskIn, withoutHiddenLinks, type HostedTaskConnection, type SeesTask } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';
+import { ntasksAccess } from '../ntasks-access.js';
 import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp, TaskServiceError } from '../ntasks.js';
 import { json as jsonResponse } from '../responses.js';
-import { isRecord } from '../shared.js';
+import { isRecord, sha256Hex } from '../shared.js';
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u;
 const REQUEST_BYTES = 512 * 1024;
@@ -14,6 +15,7 @@ const APP_REQUEST_BYTES = 4096;
 const DECISIONS = ['respond', 'choose', 'dismiss', 'dispute', 'accept', 'resolve', 'decline', 'performed', 'step', 'release'];
 const unavailable = 'Ntasks is unavailable. Check the connection in Task projects.';
 const keyRefused = 'Ntasks refused the saved key. Save a new key in Task projects.';
+const busy = 'Ntasks is busy. Try again in a minute.';
 const json = (body: unknown, status = 200) => jsonResponse(body, status, { 'cache-control': 'no-store' });
 // Ntasks's own policy for an icon read from a website: an SVG opened on its
 // own runs no script and loads nothing.
@@ -57,9 +59,9 @@ function ofHiddenTask(answer: unknown, sees: SeesTask): boolean {
     .some(row => isRecord(row) && !sees(row.id));
 }
 
-/** Why a read through the saved key got nothing: Ntasks answered 401 or 403,
- * which a new key can fix, or it gave no usable answer. */
-const failureText = (status: number | undefined) => status === 401 || status === 403 ? keyRefused : unavailable;
+/** Why a request through the saved key got nothing: Ntasks answered 401 or 403,
+ * which a new key can fix, or 429, which a minute can, or it gave no usable answer. */
+const failureText = (status: number | undefined) => status === 401 || status === 403 ? keyRefused : status === 429 ? busy : unavailable;
 const noAnswer = (status?: number) => json({ error: 'task_service_unavailable', detail: failureText(status) }, 503);
 /** A change Ntasks may have saved, though its answer did not arrive. */
 const answerLost = (keyed: boolean) => json({ error: 'task_service_unavailable', detail: `Ntasks did not answer. The change may have been saved. ${
@@ -69,12 +71,17 @@ function status(connected: boolean | null, reason?: string) {
   return json({ connected, origin: null, projects: null, required: true, ...(reason ? { reason } : {}) });
 }
 
-async function personFor(connection: HostedTaskConnection, token: string | null, fetchImpl: typeof fetch) {
+/** The person a token signs in, or null when it may not decide here. A read may
+ * learn it from an answer a few seconds old; a decision asks now. */
+async function personFor(connection: HostedTaskConnection, token: string | null, fetchImpl: typeof fetch,
+  { fresh, now }: { fresh: boolean; now: () => number }) {
   if (token === null) return null;
   const clientId = ntasksAppClientId(connection.credential.fields);
   if (!clientId) return null;
   const fields = { ...connection.credential.fields, [NTASKS_TOKEN]: token };
-  const { status, body } = await callNtasks(fields, { method: 'GET', path: '/api/access/me', workspaceId: connection.workspaceId }, fetchImpl);
+  const { status, body } = await ntasksAccess(JSON.stringify([connection.accessKey, await sha256Hex(token)]),
+    () => callNtasks(fields, { method: 'GET', path: '/api/access/me', workspaceId: connection.workspaceId }, fetchImpl), { fresh, now });
+  if (fresh && status === 429) throw new TaskServiceError({ kind: 'rate-limited', status });
   const app = isRecord(body) && isRecord(body.app) ? body.app : null;
   if (status !== 200 || !isRecord(body) || body.kind !== 'person' || app?.workspaceId !== connection.workspaceId
     || app.clientId !== clientId || !Array.isArray(app.scopes) || !app.scopes.includes('tasks:decide')) return null;
@@ -112,9 +119,10 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       return json({ error: 'forbidden' }, 403);
     }
   }
+  const fresh = request.method !== 'GET';
   let lost: Response | null = null;
   try {
-    const connection = await readHostedTaskConnection(env, fetchImpl);
+    const connection = await readHostedTaskConnection(env, fetchImpl, { shared: !fresh, now });
     if (!connection) return selected.kind === 'status' ? status(false) : json({ error: 'task_service_not_connected' }, 503);
     const { workspaceId, credential } = connection;
     const clientId = ntasksAppClientId(credential.fields);
@@ -146,7 +154,7 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     const { pathname, search, searchParams } = url;
     if (pathname === '/api/workspaces') return json({ workspaces: [{ workspaceId, name: 'Task workspace', role: 'member' }] });
     if (pathname === '/api/access/me') {
-      const person = await personFor(connection, selected.token, fetchImpl);
+      const person = await personFor(connection, selected.token, fetchImpl, { fresh, now });
       return json({ name: person?.name ?? 'Tower member', deploymentAdmin: false });
     }
     const view = hostedTaskView(connection, context);
@@ -180,10 +188,10 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     const writesTo = bodyProject(body);
     if (request.method !== 'GET' && (writesTo === null || !view.ids.has(writesTo))) return json({ error: 'not_found' }, 404);
     const needsPerson = selected.kind === 'decide' || pathname === '/api/tasks/capabilities';
-    const person = needsPerson && context.allowedActions.includes('tasks.decide') ? await personFor(connection, selected.token, fetchImpl) : null;
+    const person = needsPerson && context.allowedActions.includes('tasks.decide') ? await personFor(connection, selected.token, fetchImpl, { fresh, now }) : null;
     // Asked beside Home, which still loads when Ntasks does not say who is reading it.
     const homeReader = pathname === '/api/home' && canWrite && context.allowedActions.includes('tasks.decide')
-      ? personFor(connection, selected.token, fetchImpl).catch(() => null) : null;
+      ? personFor(connection, selected.token, fetchImpl, { fresh, now }).catch(() => null) : null;
     if (selected.kind === 'decide') {
       if (!person) return json({ error: 'sign_in_required', detail: 'Sign in to Ntasks to record a decision.' }, 401);
       // Ntasks may include the name of another project in an error to a
@@ -206,6 +214,8 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     }, fetchImpl);
     // A customer server's outbound proxy answers a failed connection this way. Ntasks's own refusals say why.
     if (code >= 500 && answered === null) throw new TaskServiceError({ kind: 'http', status: code });
+    // Refused before Ntasks read it, so a change was not saved either.
+    if (code === 429) return noAnswer(code);
     const sees = taskIn(view.prefixes);
     const reply = view.everyProject ? answered : withoutHiddenLinks(answered, sees);
     if (!view.everyProject && (taskPrefix || bounded)) {
@@ -242,7 +252,7 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     // A redirect ends before Ntasks reads the change. Any other failure after it was sent may have lost only the answer.
     if (lost && !(error instanceof TaskServiceError && error.failure.kind === 'redirect')) return lost;
     // The first read of every request checks the key, so a refused one lands here.
-    const code = error instanceof TaskServiceError && error.failure.kind === 'access' ? error.failure.status : undefined;
+    const code = error instanceof TaskServiceError && ['access', 'rate-limited'].includes(error.failure.kind) ? error.failure.status : undefined;
     return selected.kind === 'status' ? status(null, failureText(code)) : noAnswer(code);
   }
 }

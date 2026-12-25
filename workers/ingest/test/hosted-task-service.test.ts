@@ -400,6 +400,7 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     const refused = 'Ntasks refused the saved key. Save a new key in Task projects.';
     const down = 'Ntasks is unavailable. Check the connection in Task projects.';
     for (const [status, detail] of [[401, refused], [403, refused], [null, down]] as const) {
+      clock += 10_000; // Reads share who the key is for ten seconds.
       failure = { path: '/api/access/me', status };
       expect((await request('owner', '/api/tasks/service')).body).toMatchObject({ connected: null, reason: detail });
       expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
@@ -641,7 +642,7 @@ it('offers Review on Home to the person who may answer, and names no project out
     unknown: 'outage',
   };
   const homeReads: string[] = [];
-  let access: 'write' | 'read' = 'write';
+  let access: 'write' | 'read' = 'write', clock = Date.now();
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     const token = (new Headers(init?.headers).get('authorization') ?? '').slice('Bearer '.length);
@@ -668,7 +669,7 @@ it('offers Review on Home to the person who may answer, and names no project out
       authorization: `Bearer ${hostedTaskAuthorization(workspaceId, SESSION, token)}` } });
     const selected = hostedTaskRequest(original)!;
     const reply = await admission.withAdmission(selected.action, { requestedWorkspaceId: workspaceId, correlationId: 'fixture' },
-      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspace, context, fetchImpl));
+      hostedTaskProof(original, selected), context => handleHostedTaskService(original, workspace, context, fetchImpl, () => clock));
     expect(reply.status).toBe(200);
     const text = await reply.text();
     expect(text).not.toContain('private');
@@ -691,6 +692,7 @@ it('offers Review on Home to the person who may answer, and names no project out
     expect(await home('answers', 'viewer')).toEqual(view);
     for (const token of ['reads-only', 'other-app', 'expired', 'unknown']) expect(await home(token), token).toEqual(view);
     access = 'read';
+    clock += 10_000; // Reads share what the key may do for ten seconds.
     expect(await home('answers')).toEqual(view);
     expect(new Set(homeReads)).toEqual(new Set([service]));
   } finally { await store.close(); }

@@ -66,7 +66,7 @@ export async function refreshHostedTaskSummary(env: IngestEnv, { fetchImpl = fet
       { mapping: 'unavailable', cursor: 0, claims: [], checkedAt: at, boardReadAt: at });
   };
   try {
-    const connection = afterAnswer ?? await readHostedTaskConnection(env, boundedFetch);
+    const connection = afterAnswer ?? await readHostedTaskConnection(env, boundedFetch, { shared: true, now });
     if (connection === null) { await retire(false); return false; }
     const { credential, workspaceId } = connection;
     const mapping = JSON.stringify([credential.connectionId, credential.secretVersion, workspaceId,
