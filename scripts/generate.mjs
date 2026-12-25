@@ -9,7 +9,8 @@
 // they declare (scripts/config-docs.mjs), then the command index from
 // package.json and each script's header (scripts/scripts-index.mjs), then
 // the Tower's Precise tokens from the installed Ntasks UI package
-// (scripts/precise-tokens.mjs).
+// (scripts/precise-tokens.mjs), then the design reference's download, which
+// holds that stylesheet (scripts/design-bundle.mjs).
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -25,6 +26,7 @@ export function generatorSteps(check) {
     ['config-docs.mjs', [check ? '--check' : '--write']],
     ['scripts-index.mjs', [check ? '--check' : '--write']],
     ['precise-tokens.mjs', [check ? '--check' : '--write']],
+    ['design-bundle.mjs', [check ? '--check' : '--write']],
   ];
 }
 

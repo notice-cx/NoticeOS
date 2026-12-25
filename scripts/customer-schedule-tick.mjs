@@ -14,12 +14,14 @@ import { analysisId } from './analysis-workflow-request.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs';
 import { createPanelRebuilds } from './panel-rebuilds.mjs';
+import { customerErasedFiles } from './customer-erased-files.mjs';
 
 // This module imports nothing that only Node provides beyond node:crypto, so a
 // Node timer and a Worker scheduled handler can call the same tick.
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const privateUrl = 'https://scheduler.internal/collect';
 const POSTHOG_LIMIT_MS = 4 * MINUTE;
+const PERMISSION_WARN_DAYS = 30;
 const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 // The nightly Bing read lists the sites, then reads each in turn, each read
@@ -56,6 +58,13 @@ const START_WAIT_MS = 10_000;
 // How long a request for past days waits behind other work before it is dropped.
 // `noticeos collect` waits 14 minutes for its answer, and the run may take ten.
 const PAST_DAYS_WAIT_MS = 3 * MINUTE;
+
+/** Why a run a person asked for never started, in the words the job's history
+ * shows. `item` is the job as it is planned now, or undefined. */
+const droppedReason = (item, call, late) => late ? 'This run waited for more than a day, so it did not start.'
+  : item && !item.schedule.enabled ? 'This job was paused before the run could start.'
+  : call.asset !== null ? 'This job stopped collecting this site before the run could start.'
+  : 'A connection or setting this job needs was removed before the run could start.';
 
 /** The journal's name for one run of one target: the minute it was due, or the
  * moment a person asked for it. */
@@ -182,7 +191,8 @@ function latest(schedule, at) {
  * 'unfinished' when a paid collection has more to collect, to 'waiting' when
  * its provider works on all that is left, to 'collected' when nothing was left
  * of one, and rejects with
- * `retry: true` when no final outcome was recorded for it. */
+ * `retry: true` when no final outcome was recorded for it. A call that carries
+ * `dropped` must only be recorded, with that reason: nothing may start for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
   limits = CUSTOMER_SCHEDULE_LIMITS, provider = () => null,
   warn = failure => console.warn(scheduleWarning(failure)) }) {
@@ -273,7 +283,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   // first one, which the journal does not run twice.
   function rebuildReports(entry, call) {
     const at = now(), item = entry.jobs.find(item => item.job === 'panel-refresh' && item.schedule.enabled);
-    if (stopped || call.job !== 'dataforseo' || !item || !entries.includes(entry) || item.due - at <= REPORT_BUILD_NEAR_MS) return;
+    if (stopped || call.job !== 'dataforseo' || call.dropped || !item || !entries.includes(entry) || item.due - at <= REPORT_BUILD_NEAR_MS) return;
     const scheduledAt = new Date(at).toISOString();
     for (const asset of item.assets) {
       entry.queued.set(JSON.stringify([item.job, customerJobSubject(asset)]), { binding: entry.binding, job: item.job, asset, scheduledAt });
@@ -362,17 +372,24 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         if (googleScopePending) {
           entry.googleScopeUnavailableSince ??= ownSince === undefined ? entry.lostAt ?? at : Math.min(at, ownSince);
         } else entry.googleScopeUnavailableSince = undefined;
+        const told = new Set();
         for (const [key, call] of entry.queued) {
           // A rebuild an import asked for checks the saved report settings itself when it runs.
-          if (call.rebuild) continue;
+          if (call.rebuild || call.dropped) continue;
           // After a list outage a waiting analysis whose list cannot be read is planned afresh with its job,
           // and a waiting occurrence more than a day old is dropped, as the catch-up skips it.
           if (analysisPending && scheduledAnalysisId(call.job) !== null && !lost) continue;
-          if (!selected.some(item => selects(item, call))
-            || lost && Date.parse(call.scheduledAt) < at - 24 * HOUR) {
-            entry.queued.delete(key);
-            call.answer?.({ error: 'site_not_collected' });
+          const late = lost && Date.parse(call.scheduledAt) < at - 24 * HOUR;
+          if (!late && selected.some(item => selects(item, call))) continue;
+          // A run a person asked for, which nobody waits on, ends in the job's history: one line for each site.
+          const site = JSON.stringify([call.job, call.asset]);
+          if (call.manual && !call.answer && call.attempt === undefined && !told.has(site)) {
+            told.add(site);
+            entry.queued.set(key, { ...call, dropped: droppedReason(selected.find(item => item.job === call.job), call, late) });
+            continue;
           }
+          entry.queued.delete(key);
+          call.answer?.({ error: 'site_not_collected' });
         }
         entry.jobs = selected.map(item => {
           if (!item.schedule.enabled || item.manualOnly) return { ...item, due: Infinity };
@@ -536,6 +553,8 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       return pending;
     },
     whenIdle,
+    /** The workspaces whose service was admitted when they were last planned. */
+    bindings: () => entries.filter(entry => entry.planned).map(entry => entry.binding),
     async close() {
       stopped = true;
       for (const { queued, rebuilds } of entries) {
@@ -596,6 +615,14 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     grant: openWorkspaceServiceGrant({ connectionString: grantConnectionString, workspaceId, principalId: serviceId }),
   });
   const googleScopes = new Map();
+  // Once a day for each workspace, so the server's log also names one whose own Tower has no System row to hold the alert.
+  const permissionSaid = new Map();
+  function sayPermission({ workspaceId }, expiresAt) {
+    const daysLeft = Math.floor((Date.parse(expiresAt) - now()) / (24 * HOUR)), day = Math.floor(now() / (24 * HOUR));
+    if (!(daysLeft < PERMISSION_WARN_DAYS) || permissionSaid.get(workspaceId) === day) return;
+    permissionSaid.set(workspaceId, day);
+    log({ event: 'permission', workspace: workspaceId, state: 'ending', expiresAt, daysLeft });
+  }
   const active = new Set();
   const clock = customerScheduleClock({ workspaces, now, resumeSince, backupResumeSince, limits, provider: customerJobProvider,
     list: () => readScheduleServices({ connectionString: grantConnectionString }),
@@ -603,7 +630,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       const { store, grant } = resources(binding);
       try {
         const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer schedule'),
-          authority: () => grant.facts() });
+          async authority() {
+            const facts = await grant.facts();
+            if (facts) sayPermission(binding, facts.expiresAt);
+            return facts;
+          } });
         return await admission.withAdmission('workflows.run', { requestedWorkspaceId: binding.workspaceId, correlationId: randomUUID() },
           new Request(privateUrl, { method: 'POST' }), async () => {
             let googleScope, googleScopePending = false;
@@ -648,7 +679,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     },
     run,
   });
-  async function run({ binding, job, asset, archive, scheduledAt, manual, rebuild, begun, briefing }) {
+  async function run({ binding, job, asset, archive, scheduledAt, manual, rebuild, begun, briefing, dropped }) {
     const workflowId = scheduledAnalysisId(job);
     const started = performance.now();
     // Each run's outcome, for the container log. The occurrence names the site only by its hash.
@@ -689,6 +720,10 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         ...(reporting ? {} : { terminalReportedFailure: true }),
         ...(snapshot ? { failureDetail: () => backupResult ? backupRunOutcome(backupResult).detail : null } : {}), async run({ context, signal }) {
         begun?.(true);
+        if (dropped) {
+          answer = { outcome: 'skipped' };
+          return { operation: 'requested-run', skipped: dropped };
+        }
         if (filing) {
           if (!taskFollowups) throw new Error('Task follow-up unavailable.');
           return taskFollowups({ job, binding: effectBinding, ...scoped, collection, scheduledAt, manual, signal });
@@ -762,7 +797,9 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (reporting) return { rebuilt: Boolean(report) };
     } finally { active.delete(runner); await runner.close(); }
   }
-  return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
+  const erasedFiles = reports?.deleteFolders && customerErasedFiles({ worker, bindings: clock.bindings, deleteFolders: reports.deleteFolders, log, now });
+  return { async tick() { await clock.tick(); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
+    async whenIdle() { await clock.whenIdle(); await erasedFiles?.whenIdle(); },
     ...(reports ? { rebuildPanels: clock.rebuildPanels, panelRebuilds: clock.panelRebuilds } : {}),
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
@@ -775,5 +812,5 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     planFrom: clock.planFrom, personWaiting: clock.personWaiting,
-    async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };
+    async close() { await Promise.all([clock.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]); } };
 }

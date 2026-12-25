@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { coveredByPhrase, sourceFiles, stringValues, withoutComments } from './test/shipped-copy.mjs';
 
-// An asset is never a *property*, and one word means one thing. The word a
-// person reads is *asset*; *property* collides with the GA4/Search Console
+// A product is never a *property*, and one word means one thing. The word a
+// person reads is *product*; *property* collides with the GA4/Search Console
 // **property** object the Sources tab has to name.
 //
 // A copy sweep is only true on the day it runs. The old word survives in every
@@ -49,7 +49,7 @@ const NOT_OPERATOR_FACING = new Set(['apps/tower/worker/mcp-route.ts']);
  * Three kinds, and nothing else belongs here:
  *
  *  1. THE PROVIDER'S OWN OBJECT. A site's GA4 property is a real thing with
- *     that real name; calling it an asset would be wrong rather than
+ *     that real name; calling it a product would be wrong rather than
  *     consistent.
  *  2. STORED OR WIRE VALUES — config file values, DOM hooks, storage keys, and
  *     the alias URL. Renaming one of these is a data migration, not a copy
@@ -113,7 +113,7 @@ test('the UI-noun sweep has files to sweep', () => {
   }
 });
 
-test('no shipped Tower string calls an asset a property', () => {
+test('no shipped Tower string calls a product a property', () => {
   const offenders = [];
 
   for (const name of FILES) {
@@ -143,8 +143,8 @@ test('no shipped Tower string calls an asset a property', () => {
   assert.deepEqual(
     offenders,
     [],
-    `these shipped strings still call an asset a property:\n  ${offenders.join('\n  ')}\n` +
-      'The UI noun is Asset — nav labels, headings, copy, hover text, and the sentences the ' +
+    `these shipped strings still call a product a property:\n  ${offenders.join('\n  ')}\n` +
+      'The UI noun is Product — nav labels, headings, copy, hover text, and the sentences the ' +
       'payload builders write. If a string genuinely names the GA4/Search Console property ' +
       'object, a stored config value, a DOM hook, or the /properties alias URL, add that exact ' +
       'phrase to ALLOWED_PHRASES in this file with its reason — never widen the pattern.',
@@ -204,7 +204,7 @@ test('the config scan has prose to scan', () => {
   }
 });
 
-test('no operator-visible config string calls an asset a property', () => {
+test('no operator-visible config string calls a product a property', () => {
   const offenders = [];
 
   for (const { name, values } of CONFIG_VALUES) {
@@ -232,7 +232,7 @@ test('no operator-visible config string calls an asset a property', () => {
   assert.deepEqual(
     offenders,
     [],
-    `these config strings reach the operator and still call an asset a property:\n  ${offenders.join('\n  ')}\n` +
+    `these config strings reach the operator and still call a product a property:\n  ${offenders.join('\n  ')}\n` +
       'The Tower renders these verbatim — lane labels, ' +
       'cell notes, ledger-row notes. A schema literal belongs in SCHEMA_VALUES (whole value ' +
       "only); a provider's own object belongs in CONFIG_ALLOWED_PHRASES with its reason. " +

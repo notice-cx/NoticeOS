@@ -11,6 +11,8 @@ import type { TaskServiceStatus } from "@shared/tasks";
 import { configSaveReply } from "./config-save-reply";
 import * as configDeclarations from "@shared/config-registers";
 import type { AssetCard, WallPayload } from "@shared/wall";
+import { DEFAULT_WALL_LAYOUT, WALL_PRESETS, type WallConfig } from "@shared/wall-layout";
+import { SAVED_COLUMN_LAYOUT } from "./saved-wall-layout";
 import type { WorkPayload } from "@shared/work";
 import type { RuleBacktest } from "@noticeos/contract";
 import { storageKey } from "@/lib/browser-storage";
@@ -710,9 +712,8 @@ describe("/settings", () => {
     const { container } = renderPage("tv-dashboard");
 
     expect(container.querySelector("#tv-dashboard")).not.toBeNull();
-    expect(screen.getByRole("link", { name: "Edit layout" }).getAttribute("href")).toBe(
-      "/wall/edit",
-    );
+    expect(screen.getByRole("link", { name: "View TV dashboard" })).toHaveAttribute("href", "/wall");
+    expect(screen.getByRole("combobox", { name: "What the TV shows" })).toHaveValue("everything");
     expect(selectedTabHref()).toBe("/settings/tv-dashboard");
 
     expect(screen.queryByText("Launch day")).toBeNull();
@@ -722,6 +723,90 @@ describe("/settings", () => {
 
     expect(container.querySelector("#budget")).toBeNull();
     expect(container.querySelector("#clock")).toBeNull();
+  });
+
+  it("saves a TV layout as it is picked, guards a second choice by the first, and undoes the last", async () => {
+    const stored = { layout: SAVED_COLUMN_LAYOUT, history: [] };
+    state.settings = payload({ dashboard: { wall: stored } });
+    const calls = stubFetch();
+    renderPage("tv-dashboard");
+    const choice = screen.getByRole("combobox", { name: "What the TV shows" });
+    const puts = () => calls.filter((call) => call.method === "PUT").map((call) => call.body as { slug: string; ops: { expect: unknown; value: WallConfig }[] });
+    expect(choice).toHaveValue("own");
+
+    fireEvent.change(choice, { target: { value: "product" } });
+    await waitFor(() => expect(choice).toHaveValue("product"));
+    expect(puts()[0]).toMatchObject({
+      slug: "wall-layout",
+      ops: [{ kind: "file-json-set", file: "config/tower.json", pointer: "/wall", expect: stored, value: { layout: WALL_PRESETS.product, history: [{ layout: SAVED_COLUMN_LAYOUT }] } }],
+    });
+    expect(document.querySelector("[data-wall-layout-widgets]")).toHaveTextContent("Top strip · Revenue · Visitors by channel · Portfolio · Work");
+
+    // The page's own read has not caught up, so the guard is what was just saved.
+    fireEvent.change(choice, { target: { value: "own" } });
+    await waitFor(() => expect(choice).toHaveValue("own"));
+    expect(puts()[1]!.ops[0]!.expect).toEqual(puts()[0]!.ops[0]!.value);
+    expect(puts()[1]!.ops[0]!.value.layout).toEqual(SAVED_COLUMN_LAYOUT);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(choice).toHaveValue("product"));
+    expect(puts()[2]!.ops[0]).toMatchObject({ expect: puts()[1]!.ops[0]!.value, value: puts()[0]!.ops[0]!.value });
+  });
+
+  it("turns the TV's weather off and on, naming the services the TV asks", async () => {
+    const stored = { layout: SAVED_COLUMN_LAYOUT, history: [] };
+    state.settings = payload({ dashboard: { wall: stored } });
+    const calls = stubFetch();
+    const { container } = renderPage("tv-dashboard");
+    const weather = screen.getByRole("switch", { name: "Weather" });
+    expect(weather).toBeChecked();
+    expect(weather).toHaveTextContent("On");
+    expect(container.querySelector("[data-wall-weather-sources]")).toHaveTextContent(/freeipapi\.com.*open-meteo\.com/);
+
+    fireEvent.click(weather);
+    await waitFor(() => expect(weather).not.toBeChecked());
+    expect(weather).toHaveTextContent("Off");
+    const off = { layout: { ...SAVED_COLUMN_LAYOUT, weather: { enabled: false, unit: "fahrenheit", location: { mode: "automatic" } } }, history: [] };
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ ops: [{ pointer: "/wall", expect: stored, value: off }] });
+    expect(container.querySelector('[data-status-for="field:portfolio:TV weather"]')).toHaveTextContent("Saved");
+    expect(container.querySelector('[data-status-for="field:portfolio:TV layout"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(weather).toBeChecked());
+  });
+
+  it("names only the forecast service when the TV's city is saved", () => {
+    const layout = { ...SAVED_COLUMN_LAYOUT, weather: { enabled: true, unit: "celsius", location: { mode: "fixed", name: "Example City", latitude: 12.5, longitude: -45.5 } } };
+    state.settings = payload({ dashboard: { wall: { layout, history: [] } as never } });
+    stubFetch();
+    const { container } = renderPage("tv-dashboard");
+    expect(container.querySelector("[data-wall-weather-sources]")).toHaveTextContent("When on, the TV asks open-meteo.com for the forecast in Example City.");
+  });
+
+  it("says a saved TV layout is invalid until any choice replaces it, the default included", async () => {
+    const stored = { layout: { version: 1, rows: [] }, history: [] };
+    state.settings = payload({ dashboard: { refused: { wall: { saved: stored, reason: "A layout needs at least one row." } } } });
+    const calls = stubFetch();
+    const { container } = renderPage("tv-dashboard");
+    const chip = () => container.querySelector('[data-status-for="wall:layout"]');
+    expect(chip()).toHaveTextContent("Saved layout is invalid");
+    expect(chip()).toHaveAttribute("title", "A layout needs at least one row.");
+    const choice = screen.getByRole("combobox", { name: "What the TV shows" });
+    expect(choice).toHaveDisplayValue("Choose a layout");
+
+    fireEvent.change(choice, { target: { value: "everything" } });
+    await waitFor(() => expect(chip()).toBeNull());
+    expect(choice).toHaveValue("everything");
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ ops: [{ pointer: "/wall", expect: stored, value: { layout: DEFAULT_WALL_LAYOUT, history: [] } }] });
+  });
+
+  it("locks the TV layout while saves are paused", () => {
+    state.writable = { writable: false, reason: "The store is read-only." };
+    stubFetch();
+    const { container } = renderPage("tv-dashboard");
+    expect(screen.getByRole("combobox", { name: /What the TV shows/ })).toBeDisabled();
+    expect(container.querySelector("[data-wall-layout-locked]")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "View TV dashboard" })).toBeVisible();
   });
 
   it("draws the Assets card: every asset in your order with its switches, as Arrange does", () => {

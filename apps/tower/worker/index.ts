@@ -23,12 +23,13 @@ import { demoViewer } from '../shared/demo-viewer';
 import { demoViewerReadResponse, demoViewerResponse } from './demo-viewer-route';
 import { requireStandaloneWorkspace, withWorkspaceEntry, workspaceEntryOrigin, workspaceProfile, type WorkspaceEntryBindings } from '../../../scripts/workspace-entry.mjs';
 import { SITE_REPORT_INTAKE_PATH, localSiteReportsEnabled, siteReportGrantRequest } from '../../../scripts/workspace-operations.mjs';
-import { isCloudflareD1Request, cloudflareD1Request, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
+import { isCloudflareD1Request, cloudflareD1Request, figuresExportRequest, isBingAiExportRequest } from '../../../scripts/workspace-operations.mjs';
 import { crossOrigin } from './http';
 import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK, isHostedStoredRead, isHostedGoogleDiscovery, connectionReadinessRequest, credentialWriteRequest, providerCollectionRequest, liveProviderReadRequest, mediavineCardRequest, siteIconsReadRequest, storedResearchReadRequest, watchQueryHistoryRequest } from '../../../scripts/workspace-operations.mjs';
 import { type AnnotationWriter, handleAnnotationRequest } from "./annotation-route";
 import { type AssetColumnWriter, handleAssetColumnRequest } from "./asset-column-route";
 import { handleAssetEraseRequest } from "./asset-erase-route";
+import { handleFiguresExportRequest } from "./figures-export-route";
 import { type AssetOrderWriter, handleAssetOrderRequest } from './asset-order-route';
 import { type AssetLifecycleWriter, handleCreateAssetRequest } from "./asset-lifecycle-route";
 import { type CalendarReader, handleCalendarUpcomingRequest } from "./calendar-upcoming-route";
@@ -83,13 +84,14 @@ import {
   handleGoogleOAuthStartRequest,
   handleGooglePropertiesRequest,
 } from "./integrations-oauth-route";
-import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, mcpDependencies } from "./mcp-route";
+import { type McpIngest, handleMcpRequest, isAnalysisMcpTool, isJourneyMcpTool, isProposalMcpTool, mcpDependencies } from "./mcp-route";
 import { portfolioSummaryStore, type PortfolioSummaryBucket } from './portfolio-summary';
 import { type RuleBacktester, handleRuleBacktestRequest } from "./rule-backtest-route";
 import { type RunnerIngest, handleRunnerRequest } from "./runner-route";
 import { portfolioBriefEvidence, runTowerCron } from "./tower-cron";
 import { handlePortfolioBriefRequest, type PortfolioBriefIngest } from './portfolio-brief-route';
 import { handleTasksRequest, isTasksPath } from "./tasks-route";
+import { withTaskPeople } from "./task-people";
 import { hostedTaskRequest } from '../../../scripts/hosted-task-request.mjs';
 import { type WatchWindowWriter, handleWatchWindowRequest } from "./watch-window-route";
 import {
@@ -225,6 +227,10 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
   // Erase history: the one delete of what an asset recorded, only once it is removed.
   const eraseMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/erase$/);
   if (eraseMatch) return handleAssetEraseRequest(request, url, env.STORE, decodeURIComponent(eraseMatch[1]!));
+  const figuresMatch = url.pathname.match(/^\/api\/assets\/([^/]+)\/figures$/);
+  if (figuresMatch) {
+    return handleFiguresExportRequest(request, url, env.STORE, decodeURIComponent(figuresMatch[1]!), { config, now: new Date() });
+  }
   // Read again on a site's Settings tab: the ingest's own icon read, now.
   const iconsMatch = url.pathname.match(SITE_ICONS_PATH);
   if (iconsMatch) return handleSiteIconsReadRequest(request, url, env.INGEST, iconsMatch[1]!);
@@ -544,9 +550,9 @@ const towerHandler = {
       const pathname = new URL(request.url).pathname;
       if (profile === 'hosted' && hostedTaskRequest(request)) {
         try {
-          return await withWorkspaceEntry(env, request.clone(), () => {
-            if (!env.INGEST.hostedTaskRequest) return Promise.resolve(jsonError('task_service_unavailable', 503));
-            return env.INGEST.hostedTaskRequest(request.clone());
+          return await withWorkspaceEntry(env, request.clone(), async call => {
+            if (!env.INGEST.hostedTaskRequest) return jsonError('task_service_unavailable', 503);
+            return withTaskPeople(await env.INGEST.hostedTaskRequest(request.clone()), call.members);
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403, headers: JSON_HEADERS }); }
       }
@@ -742,6 +748,10 @@ const towerHandler = {
               }
               return call.withStore(ctx, store => handleMcpRequest(request, store, null, viewer, call.context));
             }
+            const proposing = research.method === 'mcp' && isProposalMcpTool(research.tool);
+            if (proposing && (profile !== 'hosted' || env.NOTICEOS_CUSTOMER_SHADOW || call.context.principalKind !== 'agent')) {
+              return jsonError('proposals_unavailable', 403);
+            }
             let receiverFailed = false;
             let saved: Awaited<ReturnType<ConfigDocumentReader['getConfigDocuments']>> = [];
             const ingest = {
@@ -751,6 +761,10 @@ const towerHandler = {
               },
               async researchLookup(query: Parameters<McpIngest['researchLookup']>[0]) {
                 try { return await snapshotRpcData(env.INGEST.researchLookup(query, proof.clone())); }
+                catch (error) { receiverFailed = true; throw error; }
+              },
+              async proposeSearchTerms(input: Parameters<McpIngest['proposeSearchTerms']>[0]) {
+                try { return await snapshotRpcData(env.INGEST.proposeSearchTerms(input, proof.clone())); }
                 catch (error) { receiverFailed = true; throw error; }
               },
               async backtestRule(input: Parameters<RuleBacktester['backtestRule']>[0]) {
@@ -769,7 +783,7 @@ const towerHandler = {
                   const journeys = saved.find(document => document.file === TOWER_CONFIG_FILES.valueEvents);
                   deps.journeyDocument = journeys && journeys.version !== null ? { version: journeys.version, body: journeys.body } : null;
                 }
-                return handleMcpRequest(request, store, deps, viewer);
+                return handleMcpRequest(request, store, deps, viewer, call.context);
               });
             if (receiverFailed) throw new Error('Workspace receiver rejected the request.');
             return response;
@@ -815,6 +829,14 @@ const towerHandler = {
             return response;
           });
         } catch { return Response.json({ error: 'workspace_entry_unavailable' }, { status: 403 }); }
+      }
+      const figures = figuresExportRequest(request);
+      // A restored backup's figures would look like today's in a saved file.
+      if (profile === 'hosted' && figures && !env.NOTICEOS_CUSTOMER_SHADOW) {
+        return answerHostedFeature(request, env, (ask, call) => call.withStore(ctx, store => {
+          const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());
+          return handleFiguresExportRequest(request, new URL(request.url), store, figures.asset, { config, now: new Date() });
+        }));
       }
       const started = profile === 'hosted' ? await handleHostedWorkflowRun(request, env, (ask, call) => call.withStore(ctx, async store => {
         const config = towerConfigResolver({ getConfigDocuments: files => ask(proof => env.INGEST.getConfigDocuments(files, proof)) }, compiledConfig());

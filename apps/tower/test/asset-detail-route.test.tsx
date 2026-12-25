@@ -8,6 +8,7 @@ import type {
   AssetDetailPayload,
   ProductUseSnapshot,
   SearchIntelligenceSnapshot,
+  SerpCompetitor,
 } from "@shared/asset-detail";
 import { type WatchQueryHistory } from "@noticeos/contract";
 import { integrationProvider } from "@noticeos/contract/integrations";
@@ -23,7 +24,7 @@ import {
   type ChangesetOp,
 } from "../../../scripts/config-documents.mjs";
 import { AssetDetailRoute, type AssetTab } from "@/routes/AssetDetailRoute";
-import { HASH_TAB } from "@/routes/asset-detail/AssetTabs";
+import { HASH_ANCHOR, HASH_TAB } from "@/routes/asset-detail/AssetTabs";
 import { RESTORE_HASH } from "@shared/asset-detail-views";
 import { MATERIALITY, type MaterialCondition } from "@shared/materiality";
 import { loadAssetTabs } from "./lazy-code";
@@ -189,6 +190,9 @@ const noSecondarySeries = () => ({
   searchPosition: emptyTrend(),
 });
 
+/** A tracked-term panel no agent has proposed terms for. */
+const NO_PROPOSALS = { proposals: [], today: "2026-08-06" };
+
 /** Stub GET /api/assets/:id with one canned response. */
 function stubFetch(status: number, body: unknown = {}) {
   const fetchMock = vi.fn(
@@ -212,7 +216,6 @@ afterEach(() => {
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
     journeys: null,
-    sessionExploration: [],
     firstPartyFunnels: [],
     generatedAt: "2026-07-05T12:00:00.000Z",
     osTimeZone: "America/Los_Angeles",
@@ -233,6 +236,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     scheduledLanes: null,
     countersConfig: null,
     panelConfig: {
+      ...NO_PROPOSALS,
       trackedQueries: null,
       roster: { enabled: true, reason: "live-lanes", note: "GSC + GA4 live.", since: "2026-08-03" },
     },
@@ -367,27 +371,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
           caveat: "Only queries present in both top-row windows are ranked.",
         },
         bing: null,
-        dataforseo: {
-          observedAt: "2026-07-04",
-          queries: [
-            {
-              query: "weekly meal plan",
-              monthlySearches: 1900,
-              organicPosition: 7,
-              previousOrganicPosition: null,
-              positionImprovement: null,
-              keywordDifficulty: 24,
-              estimatedVisits: 31,
-              page: "/meal-plan",
-              intent: "informational",
-              aiOverview: "cited",
-              aiCitationPosition: 2,
-              aioDevices: [],
-            },
-          ],
-          source: "dataforseo/ranked-keywords",
-          caveat: "Search volume is estimated demand, not impressions.",
-        },
+        dataforseo: null,
       },
       searchPages: null,
       productUse: null,
@@ -423,7 +407,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     hygiene: null,
     pageFaults: null,
     fetchFailures: [],
-    codebase: { history: [], latest: null },
+    codeLines: [],
     integrations: {
       sources: [],
       lanes: [],
@@ -440,8 +424,6 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       flagFiredAt: null,
       annotationAt: null,
     },
-    panelReview: null,
-    latestPanelDate: null,
     ...over,
   };
 }
@@ -1007,7 +989,6 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(container.querySelector("[data-overview-chart]")).not.toBeNull();
     expect(container.querySelector('section[aria-label="Needs attention"]')).not.toBeNull();
     expect(container.querySelector("details[id]")).toBeNull();
-    expect(container.textContent).not.toContain("Query decisions");
     expect(container.querySelector("#configuration")).toBeNull();
     expect(container.textContent).toContain("Move “weekly meal plan” into the top results");
     expect(
@@ -1015,7 +996,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     ).toHaveLength(0);
   });
 
-  it("keeps the Growth tab's four charts on Growth and its decisions on Search", async () => {
+  it("keeps the Growth tab's four charts on Growth", async () => {
     stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example", "", "growth");
 
@@ -1024,31 +1005,8 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(container.textContent).toContain("Sessions");
     expect(container.textContent).toContain("Clicks");
     expect(container.textContent).toContain("Impressions");
-    expect(container.textContent).not.toContain("Query decisions");
-    expect(container.textContent).not.toContain("Page decisions");
     expect(container.textContent).not.toContain("What matters now");
     expect(container.querySelector("table")).toBeNull();
-  });
-
-  it("puts the query decisions on Search, collapsed to their movers", async () => {
-    stubFetch(200, payload());
-    const { container, findByText } = renderRoute("meadow.example", "", "search");
-
-    await findByText("Query decisions");
-    expect(container.textContent).toContain("Current review set · 1");
-    expect(container.textContent).toContain("Latest 2 days vs prior 2");
-    expect(container.textContent).not.toContain("reported dates");
-    expect(container.textContent).toContain("140");
-    expect(container.textContent).toContain("Near win");
-    const row = container.querySelector<HTMLDetailsElement>(
-      "[data-decision-collapsed]",
-    )!;
-    expect(row.open).toBe(false);
-    expect(row.textContent).toContain("weekly meal plan");
-    expect(row.textContent).toContain("impressions");
-    expect(row.textContent).toContain("searches/month");
-    expect(row.textContent).toContain("Cited source #2");
-    expect(row.textContent).toContain("Copy Markdown");
   });
 
   it("explains recorded changes at their own markers instead of listing them above the charts", async () => {
@@ -1095,19 +1053,6 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(within(marked).getAllByRole("button", { name: /Event on .*: Batch/ })).toHaveLength(5);
     expect(lots.container.querySelector("#performance [data-section-events]")).toBeNull();
     expect(lots.container.querySelector("#performance [data-section-mark]")).toBeNull();
-  });
-
-  it("gives a collapsed decision row one tone encoding, not two", async () => {
-    stubFetch(200, payload());
-    const { container, findByText } = renderRoute("meadow.example", "", "search");
-
-    await findByText("Query decisions");
-    const row = container.querySelector<HTMLDetailsElement>(
-      "[data-decision-collapsed]",
-    )!;
-    expect(row.className).not.toContain("border-l");
-    expect(row.getAttribute("data-decision-tone")).toBeTruthy();
-    expect(row.querySelector("svg")).not.toBeNull();
   });
 
   it("shows Northwind product use as one strip without inventing missing shares", async () => {
@@ -1173,8 +1118,8 @@ describe("AssetDetailRoute — executive page identity", () => {
     fireEvent.click(await screen.findByRole("button", { name: "All sections" }));
     const menu = within(screen.getByRole("dialog", { name: "All product sections" }));
     const sections = menu.getAllByRole("link").map(link => link.getAttribute("href"));
-    expect(sections).toHaveLength(12);
-    expect(sections).toContain("/assets/meadow.example/codebase?range=7");
+    expect(sections).toHaveLength(11);
+    expect(sections).toContain("/assets/meadow.example/health?range=7");
     expect(sections).toEqual(expect.arrayContaining(screen.getAllByRole("tab").map(tab => tab.getAttribute("href"))));
     fireEvent.click(menu.getByRole("link", { name: "Settings" }));
     await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example/settings?range=7"));
@@ -1423,37 +1368,6 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(sectionLink("Data sources").getAttribute("title") ?? "").not.toContain("working");
   });
 
-  it("drops the query-decision entry when the asset has no search evidence", async () => {
-    const data = payload();
-    data.performance = {
-      ...noSecondarySeries(),
-      activeUsers: emptyTrend(),
-      webSearchClicks: { google: emptyTrend(), bing: emptyTrend() },
-      webSearchImpressions: { google: emptyTrend(), bing: emptyTrend() },
-    };
-    data.executive = { ...data.executive!, searchQueries: null };
-    stubFetch(200, data);
-    const { container } = renderRoute("meadow.example", "", "search");
-
-    await waitFor(() => expect(container.querySelector("#search-evidence")).not.toBeNull());
-    expect(container.querySelector("#query-visibility")).toBeNull();
-    expect(
-      container.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Search");
-    expect(container.textContent).not.toContain("Query decisions");
-  });
-
-  it("shows the movers lane proving its grounding check ran, even at zero", async () => {
-    stubFetch(200, payload());
-    const { container, findAllByText } = renderRoute("meadow.example", "", "search");
-
-    await findAllByText("Query decisions");
-    const lane = container.querySelector('[data-lane-evidence="google"]');
-    expect(lane?.textContent).toContain("Grounding queries excluded");
-    expect(lane?.textContent).toContain("No quoted-literal queries in this window");
-    expect(container.textContent).toContain("Sources and limits · 1 check run");
-  });
-
   it("marks findings to the top and records the decision in the OS", async () => {
     const fetchMock = stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example");
@@ -1573,63 +1487,6 @@ describe("AssetDetailRoute — recommendation applicability", () => {
     expect(task).toHaveTextContent("since analysis");
   });
 
-  it("query and page actions keep their own source windows and carry review caveats into copied briefs", async () => {
-    const data = reviewedPayload();
-    data.executive!.searchPages = {
-      provider: "google", currentStart: "2026-06-29", currentEnd: "2026-07-05", previousStart: "2026-06-22", previousEnd: "2026-06-28", daysPerWindow: 7,
-      source: "gsc/page", evidence: [], caveat: "Only reported pages are represented.",
-      pages: [{ page: "https://meadow.example/meal-plan", path: "/meal-plan", currentClicks: 5, previousClicks: 40, clickDelta: -35, clickDeltaPercent: -87.5,
-        currentImpressions: 1000, previousImpressions: 1000, impressionDelta: 0, impressionDeltaPercent: 0, currentCtr: 0.005, previousCtr: 0.04,
-        currentPosition: 7, previousPosition: 7, positionImprovement: 0, leadingQuery: null }],
-    };
-    stubFetch(200, data);
-    const originalClipboard = navigator.clipboard;
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    try {
-      const view = renderRoute("meadow.example", "", "search");
-      await view.findByRole("heading", { name: "Query decisions" });
-      const query = view.container.querySelector<HTMLElement>("[data-decision-collapsed]")!;
-      const page = view.container.querySelector<HTMLElement>("[data-page-decision-collapsed]")!;
-      expect(view.container.querySelector("[data-analysis-evidence]")).toHaveTextContent("Newer source reports");
-      expect(view.container.querySelector("[data-query-decisions-validity]")).toBeNull();
-      expect(view.container.querySelector("[data-page-decisions-validity]")).toBeNull();
-      expect(query).not.toHaveTextContent("Newer source reports");
-      expect(page).not.toHaveTextContent("Newer source reports");
-      for (const [row, copyName] of [[query, "Copy Markdown for weekly meal plan"], [page, "Copy Markdown for /meal-plan"]] as const) {
-        fireEvent.click(row.querySelector("summary")!);
-        fireEvent.click(within(row).getByRole("button", { name: copyName }));
-        await waitFor(() => expect(writeText).toHaveBeenCalled());
-        const copied = String(writeText.mock.calls.at(-1)?.[0]);
-        expect(copied).toContain("Analysis saved 2026-08-05T12:00:00.000Z");
-        expect(copied).toContain("latest report 2026-09-04 success");
-        writeText.mockClear();
-      }
-    } finally {
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
-    }
-  });
-
-  it("a decision list states its own applicability only where it differs from the tab's line", async () => {
-    const data = reviewedPayload();
-    data.recommendationEvidence!.reports = data.recommendationEvidence!.reports.filter(
-      (report) => report.source !== "gsc/page-query",
-    );
-    data.executive!.searchPages = {
-      provider: "google", currentStart: "2026-06-29", currentEnd: "2026-07-05", previousStart: "2026-06-22", previousEnd: "2026-06-28", daysPerWindow: 7,
-      source: "gsc/page", evidence: [], caveat: "Only reported pages are represented.",
-      pages: [{ page: "https://meadow.example/meal-plan", path: "/meal-plan", currentClicks: 5, previousClicks: 40, clickDelta: -35, clickDeltaPercent: -87.5,
-        currentImpressions: 1000, previousImpressions: 1000, impressionDelta: 0, impressionDeltaPercent: 0, currentCtr: 0.005, previousCtr: 0.04,
-        currentPosition: 7, previousPosition: 7, positionImprovement: 0, leadingQuery: null }],
-    };
-    stubFetch(200, data);
-    const view = renderRoute("meadow.example", "", "search");
-    await view.findByRole("heading", { name: "Query decisions" });
-    expect(view.container.querySelector("[data-analysis-evidence]")).toHaveTextContent(/^Analysis .+ ago$/);
-    expect(view.container.querySelector("[data-query-decisions-validity]")).toHaveTextContent("Newer source reports");
-    expect(view.container.querySelector("[data-page-decisions-validity]")).toHaveTextContent("Newer source reports");
-    expect(view.container.querySelector("[data-decision-collapsed]")).not.toHaveTextContent("Newer source reports");
-  });
 });
 
 describe("AssetDetailRoute — the setup checklist", () => {
@@ -1830,8 +1687,8 @@ describe("AssetDetailRoute — inbound deep links", () => {
         observedAt: "2026-07-29", costUsd: 0,
         rankings: { keywords: 0, top3: 0, top10: 0, top20: 0, estimatedVisits: 0, estimatedPaidTrafficCost: 0, aiOverviewReferences: 0 },
         backlinks: { rank: 0, backlinks: 0, referringDomains: 0, newReferringDomains: 0, lostReferringDomains: 0 },
-        ai: { googleMentions: 0, googleSearchVolume: 0, chatgptMentions: 0, chatgptSearchVolume: 0 },
-        referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+        ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: 0, googleSearchVolume: 0, chatgptMentions: 0, chatgptSearchVolume: 0 },
+        referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
       },
     };
     if (hash === RESTORE_HASH) data.asset.status = "retired";
@@ -1845,7 +1702,7 @@ describe("AssetDetailRoute — inbound deep links", () => {
     }
     stubFetch(200, data);
     const { container } = renderRoute("northwind.example", hash);
-    const target = hash === "#details" ? "integrations" : hash.slice(1);
+    const target = HASH_ANCHOR[hash] ?? hash.slice(1);
     await waitFor(() => expect(scrolled).toEqual([target]));
     const section = container.querySelector(`[id="${target}"]`);
     expect(section).not.toBeNull();
@@ -1860,24 +1717,20 @@ describe("AssetDetailRoute — inbound deep links", () => {
       ?.textContent?.replace(/\d+$/, "");
   }
 
-  it("brings the query-decision section into view, on the Search tab", async () => {
+  // Bookmarks and filed tasks hold these addresses; what they opened is gone.
+  it.each([
+    ["the Codebase tab", "codebase", "", []],
+    ["the Codebase tab's setup steps", "codebase", "#codebase-setup", []],
+    ["the query list on Search", "search", "#query-visibility", ["search-movers"]],
+    ["the page list on Search", "search", "#page-decisions", ["search-movers"]],
+  ])("opens Overview from an old link to %s", async (_name, tab, hash, target) => {
     const scrolled = captureScrollTargets();
     stubFetch(200, payload());
-    const { container, findAllByText } = renderRoute("meadow.example", "#query-visibility");
+    const { container, findByRole } = renderPath(`/assets/meadow.example/${tab}${hash}`);
 
-    await findAllByText("Query decisions");
-    await waitFor(() => expect(scrolled).toEqual(["query-visibility"]));
-    expect(selectedTab(container)).toBe("Search");
-  });
-
-  it("brings the page-decision section into view, on the Search tab", async () => {
-    const scrolled = captureScrollTargets();
-    stubFetch(200, payload());
-    const { container, findAllByText } = renderRoute("meadow.example", "#page-decisions");
-
-    await findAllByText("Page decisions");
-    await waitFor(() => expect(scrolled).toEqual(["page-decisions"]));
-    expect(selectedTab(container)).toBe("Search");
+    await findByRole("region", { name: "Search movers" });
+    expect(selectedTab(container)).toBe("Overview");
+    await waitFor(() => expect(scrolled).toEqual(target));
   });
 
   it("brings the tracked panel's own settings into view, on Settings", async () => {
@@ -3924,71 +3777,6 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     expect(tile.textContent).not.toContain("$0.00");
   });
 
-  it("states the panel-review obligation the card only marks", async () => {
-    stubFetch(
-      200,
-      payload({
-        panelReview: {
-          taskId: "md-4a2",
-          panelDate: "2026-07-01",
-          dueAt: "2026-07-04T06:00:00.000Z",
-          status: "open",
-          closedAt: null,
-          panel: true,
-        },
-        latestPanelDate: "2026-07-01",
-      }),
-    );
-    const { container, findByText } = renderRoute("meadow.example", "", "activity");
-
-    await findByText("Timeline");
-    const line = container.querySelector("[data-panel-review-line]")!;
-    expect(line.getAttribute("data-panel-review-line")).toBe("overdue");
-    expect(line.textContent).toContain("Jul 1, 2026");
-    expect(line.textContent).toContain("Jul 4, 2026");
-    expect(line.textContent).toContain("md-4a2");
-  });
-
-  it("says nothing about a panel review for an asset with no panel", async () => {
-    stubFetch(200, payload());
-    const { container, findByText } = renderRoute("meadow.example", "", "activity");
-
-    await findByText("Timeline");
-    expect(container.querySelector("[data-panel-review-line]")).toBeNull();
-  });
-
-  it("keeps the obligation visible on an asset with no acquisition history", async () => {
-    stubFetch(
-      200,
-      payload({
-        performance: {
-          activeUsers: emptyTrend(),
-          webSearchClicks: { google: emptyTrend(), bing: emptyTrend() },
-          webSearchImpressions: { google: emptyTrend(), bing: emptyTrend() },
-          ...noSecondarySeries(),
-        },
-        executive: null,
-        panelReview: {
-          taskId: "md-4a2",
-          panelDate: "2026-07-01",
-          // The page reads the real clock (`useNow`), so a still-open
-          // deadline must be stated relative to it.
-          dueAt: new Date(Date.now() + 4 * 86_400_000).toISOString(),
-          status: "open",
-          closedAt: null,
-          panel: true,
-        },
-        latestPanelDate: "2026-07-01",
-      }),
-    );
-    const { container, findByText } = renderRoute("meadow.example", "", "activity");
-
-    await findByText("Timeline");
-    expect(
-      container.querySelector("[data-panel-review-line]")!.getAttribute("data-panel-review-line"),
-    ).toBe("pending");
-  });
-
   it("says nothing about link outreach for an asset running no campaign", async () => {
     stubFetch(200, payload());
     const { container, findByText, queryByRole } = renderRoute("meadow.example", "", "activity");
@@ -4196,6 +3984,34 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
       });
       expect(postedBody(fetchMock)).not.toHaveProperty("scope");
     });
+  });
+
+  it("offers each task whose first deploy is the same one, and starts the form again for the other task", async () => {
+    const page = (task: string) => `https://meadow.example/${task}`;
+    const payload = withUncheckedDeploy(["md-1w2", "md-4kq"].map((taskId) => (
+      { kind: "page" as const, key: page(taskId), taskId, status: "closed" as const, closedAt: null })));
+    payload.annotations.unchecked.push({ changeId: 41, taskId: "md-4kq" });
+    stubFetch(200, payload);
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
+    for (const task of ["md-1w2", "md-4kq"]) {
+      fireEvent.click(await findByRole("button", { name: `Watch the outcome for ${task}` }));
+      await waitFor(() => expect(container.querySelector("[data-watch-task]")).toHaveTextContent(`Result goes to ${task}`));
+      expect(container.querySelector('[data-watch-scope="page"]')).toHaveTextContent(`Only ${page(task)}`);
+      expect(screen.getByLabelText("Note")).toHaveValue("July title batch");
+      fireEvent.change(screen.getByLabelText("Note"), { target: { value: `Written for ${task}` } });
+    }
+  });
+
+  it("keeps the line breaks of a deploy's note", async () => {
+    const note = "July title batch\nRefs: md-1w2";
+    const payload = withUncheckedDeploy();
+    payload.annotations.items[1]!.note = note;
+    const fetchMock = stubFetch(200, payload);
+    const { findByRole } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    expect(await screen.findByLabelText("Note")).toHaveValue(note);
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => expect(postedBody(fetchMock)).toMatchObject({ note }));
   });
 
   it("drops the deploy's task when the operator picks another change", async () => {
@@ -4475,8 +4291,8 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     expect(line?.querySelector("[data-watch-noise]")).toBeNull();
   });
 
-  /** An asset whose query table has one row the panel walls on Google. */
-  function withQueryRow() {
+  /** An asset whose saved analysis holds one finding. */
+  function withFinding() {
     return payload({
       executive: {
         schemaVersion: 1,
@@ -4505,27 +4321,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
         searchQueries: {
           google: null,
           bing: null,
-          dataforseo: {
-            observedAt: "2026-06-30T00:00:00.000Z",
-            source: "dataforseo/ranked-keywords",
-            caveat: "Modelled demand.",
-            queries: [
-              {
-                query: "tornado kit specs",
-                page: "/tornado-kit",
-                organicPosition: 14,
-                previousOrganicPosition: null,
-                positionImprovement: null,
-                aiCitationPosition: null,
-                monthlySearches: 4400,
-                keywordDifficulty: 21,
-                estimatedVisits: 30,
-                intent: "informational",
-                aiOverview: "none",
-                aioDevices: [],
-              },
-            ],
-          },
+          dataforseo: null,
         },
         searchPages: null,
         productUse: null,
@@ -4536,14 +4332,23 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   }
 
-  function queryPositionHistory(
+  /** A deploy whose task was filed from a query: the form opens on that query. */
+  const withQueryDeploy = () => withUncheckedDeploy([
+    { kind: "query", key: "tornado kit specs", taskId: "md-1w2", status: "closed", closedAt: null },
+  ]);
+  const watchQueryDeploy = async (findByRole: ReturnType<typeof renderRoute>["findByRole"]) => {
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    await screen.findByLabelText("What changed");
+  };
+
+  function queryClicksHistory(
     values: (number | null)[],
     archiveDays: number,
     observedDays: number,
   ): WatchQueryHistory {
     return {
       integration: "gsc",
-      metric: "position",
+      metric: "clicks",
       query: "tornado kit specs",
       firstDay: day(Date.now() - (values.length - 1) * DAY_MS),
       values,
@@ -4560,38 +4365,8 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     };
   }
 
-  it("opens the same composer from a query row, on that row's own metric", async () => {
-    const fetchMock = stubFetch(200, withQueryRow());
-    const { container, findByRole } = renderRoute("meadow.example", "", "search");
-
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
-    expect(
-      container.querySelectorAll("[aria-label='Register an outcome check']"),
-    ).toHaveLength(1);
-    expect(
-      container.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Results");
-    fireEvent.click(await findByRole("button", { name: "Register" }));
-
-    await waitFor(() => {
-      expect(postedBody(fetchMock)).toMatchObject({
-        metric_integration: "gsc",
-        metric: "position",
-        ref_kind: "manual",
-        scope: { query: "tornado kit specs" },
-        thresholds: {
-          ship: { direction: "down", min_delta_pct: 10 },
-          kill: { direction: "up", min_delta_pct: 10 },
-        },
-      });
-      expect(String(postedBody(fetchMock).ref)).toContain("tornado kit specs");
-    });
-  });
-
   it("shows and sends the exact query grain", async () => {
-    const history = queryPositionHistory(
+    const history = queryClicksHistory(
       [
         ...Array.from({ length: 170 }, () => null),
         ...Array.from({ length: 9 }, () => 14),
@@ -4600,12 +4375,10 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
       10,
       9,
     );
-    const fetchMock = stubFetchWithQueryHistory(withQueryRow(), history);
-    const { container, findByRole } = renderRoute("meadow.example", "", "search");
+    const fetchMock = stubFetchWithQueryHistory(withQueryDeploy(), history);
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
 
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
+    await watchQueryDeploy(findByRole);
     const scope = container.querySelector("[data-watch-scope]");
     expect(scope?.getAttribute("data-watch-scope")).toBe("query");
     expect(scope?.textContent).toBe("Only “tornado kit specs”");
@@ -4628,12 +4401,10 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
   });
 
   it("offers the way back when a provider widens a query check to the whole asset", async () => {
-    const fetchMock = stubFetch(200, withQueryRow());
-    const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "search");
+    const fetchMock = stubFetch(200, withQueryDeploy());
+    const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
 
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
+    await watchQueryDeploy(findByRole);
     fireEvent.change(await findByLabelText("Which number"), {
       target: { value: "ga4:sessions" },
     });
@@ -4646,7 +4417,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     await waitFor(() => {
       expect(postedBody(fetchMock)).toMatchObject({
         metric_integration: "gsc",
-        metric: "position",
+        metric: "clicks",
         scope: { query: "tornado kit specs" },
       });
     });
@@ -4654,7 +4425,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
 
   it("uses the query's quiet-history floor even when the asset moves differently", async () => {
     const days = 120;
-    const base = withQueryRow();
+    const base = withQueryDeploy();
     const noisySite = {
       ...base,
       watches: {
@@ -4662,7 +4433,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
         history: [
           {
             integration: "gsc",
-            metric: "position",
+            metric: "clicks",
             firstDay: day(Date.now() - (days - 1) * DAY_MS),
             values: Array.from({ length: days }, (_, index) =>
               Math.floor(index / 28) % 2 === 0 ? 10 : 30,
@@ -4677,7 +4448,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
         ],
       },
     };
-    const queryHistory = queryPositionHistory(
+    const queryHistory = queryClicksHistory(
       Array.from({ length: days }, () => 14),
       days,
       days,
@@ -4685,11 +4456,9 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     const siteFloor = watchCalibration(noisySite.watches.history[0]!, 28)!;
     expect(siteFloor.suggestedPct).toBeGreaterThan(1);
     const fetchMock = stubFetchWithQueryHistory(noisySite, queryHistory);
-    const { container, findByRole } = renderRoute("meadow.example", "", "search");
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
 
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
+    await watchQueryDeploy(findByRole);
     await waitFor(() => {
       const calibration = container.querySelector("[data-watch-calibration]");
       expect(calibration?.getAttribute("data-watch-calibration-state")).toBe(
@@ -4704,14 +4473,14 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     fireEvent.click(await findByRole("button", { name: "Register" }));
     await waitFor(() => {
       expect(postedBody(fetchMock).thresholds).toEqual({
-        ship: { direction: "down", min_delta_pct: 1 },
-        kill: { direction: "up", min_delta_pct: 1 },
+        ship: { direction: "up", min_delta_pct: 1 },
+        kill: { direction: "down", min_delta_pct: 1 },
       });
     });
   });
 
   it("opens the composer from a finding, on the metric its own sources name", async () => {
-    const fetchMock = stubFetch(200, withQueryRow());
+    const fetchMock = stubFetch(200, withFinding());
     const { container, findByRole, findByText } = renderRoute("meadow.example");
 
     fireEvent.click(await findByText(/All findings/));
@@ -4733,9 +4502,9 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   });
 
-  /** The same query row, this time with a task already filed from it. */
-  function withFiledQueryRow() {
-    const base = withQueryRow();
+  /** The same asset, with a task filed from a query. */
+  function withFiledQueryTask() {
+    const base = withFinding();
     return {
       ...base,
       handoffTasks: [
@@ -4750,26 +4519,8 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     };
   }
 
-  it("registers a check whose ref is the task the row was filed as", async () => {
-    const fetchMock = stubFetch(200, withFiledQueryRow());
-    const { findByRole } = renderRoute("meadow.example", "", "search");
-
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
-    fireEvent.click(await findByRole("button", { name: "Register" }));
-
-    await waitFor(() => {
-      expect(postedBody(fetchMock)).toMatchObject({
-        ref_kind: "manual",
-        ref: "md-1w2",
-      });
-      expect(String(postedBody(fetchMock).note)).toContain("tornado kit specs");
-    });
-  });
-
   it("records a timeline event against the task that caused it", async () => {
-    const fetchMock = stubFetch(200, withFiledQueryRow());
+    const fetchMock = stubFetch(200, withFiledQueryTask());
     const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
 
     await openComposer(findByRole, "event");
@@ -4797,7 +4548,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
   it("sends no ref at all when the change was not from a task", async () => {
     // `ref` is part of the store's identity (asset, at, kind, ref), so an empty
     // string is a value and would make two unrelated deploys collide.
-    const fetchMock = stubFetch(200, withFiledQueryRow());
+    const fetchMock = stubFetch(200, withFiledQueryTask());
     const { findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
 
     await openComposer(findByRole, "event");
@@ -4815,7 +4566,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
   });
 
   it("renders a recorded event's ref as the task, without claiming it worked", async () => {
-    const base = withFiledQueryRow();
+    const base = withFiledQueryTask();
     stubFetch(200, {
       ...base,
       handoffTasks: [
@@ -4988,20 +4739,6 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     });
   });
 
-  function annotationBody(fetchMock: ReturnType<typeof stubFetch>) {
-    const call = fetchMock.mock.calls.find(
-      ([input, init]) =>
-        (init as RequestInit | undefined)?.method === "POST" &&
-        String(input).includes("/annotations"),
-    );
-    return call
-      ? {
-          url: String(call[0]),
-          body: JSON.parse(String((call[1] as RequestInit).body)) as Record<string, unknown>,
-        }
-      : undefined;
-  }
-
   /** A retired asset whose archiving IS on record, from `stage`. */
   function archivedFrom(stage: string, at = "2026-07-02T09:00:00.000Z"): AssetDetailPayload {
     const data = payload();
@@ -5013,7 +4750,7 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     return data;
   }
 
-  it("records the stage an archive moved the asset out of", async () => {
+  it("archives with one status write and posts no timeline note of its own", async () => {
     const fetchMock = stubSaving(payload());
     const { container, findByRole, getByRole } = renderRoute(
       "meadow.example",
@@ -5026,11 +4763,10 @@ describe("AssetDetailRoute — the Settings tab manages the asset", () => {
     fireEvent.click(getByRole("button", { name: "Archive product" }));
 
     await waitFor(() => {
-      expect(annotationBody(fetchMock)).toEqual({
-        url: "/api/assets/meadow.example/annotations",
-        body: { kind: "config", ref: "lifecycle:live>retired" },
-      });
+      expect(patchBody(fetchMock)?.body).toEqual({ column: "status", value: "retired", expect: "live" });
     });
+    await waitFor(() => expect(toasts.success).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/annotations"))).toBe(false);
   });
 
   it("restores monitoring without assigning the old progress stage", async () => {
@@ -5555,8 +5291,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const confirm = container.querySelector("[data-remove-confirm]")!;
     expect([...confirm.querySelectorAll("[data-remove-effect]")].map((row) => row.getAttribute("data-remove-effect")))
       .toEqual(["collection", "terms", "settings", "lists"]);
-    // Three terms on two devices, at the provider's price for one result page.
-    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.02/);
+    // Three terms on two devices, at the most one search can cost.
+    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.05/);
     expect(confirm.querySelector("[data-remove-keeps]")).not.toBeNull();
     expect(writes(fetchMock)).toEqual([]);
   });
@@ -5815,7 +5551,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   };
 
   it("asks for a search source first when the asset has none and tracks nothing", async () => {
-    const data = payload({ panelConfig: { trackedQueries: null, roster: null } });
+    const data = payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: null, roster: null } });
     data.integrations = { ...data.integrations, lanes: [] };
     stubFetch(200, data);
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
@@ -5829,7 +5565,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("states what the panel costs and how big it may get, beside the control that changes it", async () => {
     stubPanelLanes(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
@@ -5878,7 +5614,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("prices Collect now from the panel's last run and collects only this asset's panel", async () => {
     const fetchMock = stubCollect(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
       spendWith(3.4, { "meadow.example": { reportDate: "2026-10-05", costUsd: 0.124 }, "other.example": { reportDate: "2026-10-05", costUsd: 0.5 } }),
       {
         ok: true, provider: "dataforseo", job: "dataforseo", startedAt: "2026-10-14T20:00:00.000Z", finishedAt: "2026-10-14T20:02:00.000Z",
@@ -5908,7 +5644,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("blocks Collect when a hold leaves less than the first run requires", async () => {
     const fetchMock = stubCollect(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
       spendWith(24.75, {}, 0.218_001),
       { ok: false, provider: "dataforseo", error: "over-cap", job: "dataforseo" },
     );
@@ -5929,7 +5665,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("says why the ingest refused a press, and buys nothing", async () => {
     stubCollect(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
       spendWith(1, { "meadow.example": { reportDate: "2026-10-05", costUsd: 0.12 } }),
       { ok: false, provider: "dataforseo", error: "in-flight", job: "dataforseo" },
     );
@@ -5949,7 +5685,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("adds a tracked term as one append inside this asset's own panel", async () => {
     const fetchMock = stubPanelLanes(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER } }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER } }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
@@ -5982,6 +5718,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const fetchMock = stubPanelLanes(
       payload({
         panelConfig: {
+          ...NO_PROPOSALS,
           trackedQueries: [
             { query: "rocket skates specs", label: "Item head" },
             { query: "magnet specs", label: "Item head" },
@@ -6015,6 +5752,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const fetchMock = stubPanelLanes(
       payload({
         panelConfig: {
+          ...NO_PROPOSALS,
           trackedQueries: [
             { query: "rocket skates specs", label: "Item head" },
             { query: "anvil specs", label: "Item head" },
@@ -6054,6 +5792,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const fetchMock = stubPanelLanes(
       payload({
         panelConfig: {
+          ...NO_PROPOSALS,
           trackedQueries: [
             { query: "rocket skates specs", label: "Item head" },
             "magnet specs",
@@ -6088,7 +5827,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   });
 
   it("starts a panel for an asset the add-asset wizard deliberately gave none", async () => {
-    const fetchMock = stubPanelLanes(payload({ panelConfig: { trackedQueries: null, roster: ROSTER } }));
+    const fetchMock = stubPanelLanes(payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: null, roster: ROSTER } }));
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
@@ -6117,7 +5856,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
 
   it("changes the refresh roster in place, and never offers to remove the row", async () => {
     const fetchMock = stubPanelLanes(
-      payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER } }),
+      payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER } }),
     );
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
@@ -6179,6 +5918,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   function withLanes(statuses: Record<string, string>, roster: unknown) {
     const base = payload({
       panelConfig: {
+        ...NO_PROPOSALS,
         trackedQueries: PANEL,
         roster: roster as AssetDetailPayload["panelConfig"]["roster"],
       },
@@ -6268,7 +6008,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   });
 
   it("a deployment with no filesystem shows the panel and says why it cannot be changed", async () => {
-    stubPanelLanes(payload({ panelConfig: { trackedQueries: PANEL, roster: ROSTER } }), false);
+    stubPanelLanes(payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER } }), false);
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
@@ -6280,6 +6020,90 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     ) as HTMLElement;
     expect(within(editor).queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(editor.textContent).toContain("anvil specs");
+  });
+
+  const PROPOSAL = {
+    id: "p1", asset: "meadow.example", terms: ["magnet specs", "rocket fuel"], reason: "Decide whether the magnet page keeps its title.",
+    until: "2026-10-31", proposedAt: "2026-08-05T09:00:00.000Z",
+  };
+  const { id: _id, ...STORED_PROPOSAL } = PROPOSAL;
+  const proposed = (overrides: Partial<AssetDetailPayload["panelConfig"]> = {}) =>
+    payload({ panelConfig: { today: "2026-08-06", proposals: [PROPOSAL], trackedQueries: PANEL, roster: ROSTER, ...overrides } });
+  async function openProposal(detail: AssetDetailPayload, writable = true) {
+    const fetchMock = stubPanelLanes(detail, writable);
+    const view = renderRoute("meadow.example", "", "settings");
+    const list = await view.findByRole("list", { name: "Proposed search terms" });
+    const press = async (name: string) => {
+      const button = within(list).getByRole("button", { name });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+    };
+    return { ...view, fetchMock, list, press };
+  }
+
+  it("shows a proposal with its terms, reason, end date and estimated cost, apart from what is tracked", async () => {
+    const { container, list } = await openProposal(proposed());
+    for (const text of [...PROPOSAL.terms, PROPOSAL.reason, "Oct 31"]) expect(list.textContent).toContain(text);
+    // 2 terms x 2 devices x $0.008 = $0.032 a week, 52 weeks over 12 months.
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.03 a week.*\$0\.14 a month/);
+    expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
+    expect(list.querySelector("[data-proposal-first-term]")).toBeNull();
+  });
+
+  it("names the monthly report a first tracked term also starts, apart from the terms' own cost", async () => {
+    const { list } = await openProposal(proposed({ trackedQueries: [{ query: "anvil specs", until: "2026-08-05" }] }));
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.03 a week.*\$0\.14 a month/);
+    expect(list.querySelector("[data-proposal-first-term]")!.textContent).toMatch(/keyword ideas report.*\$0\.02 a month/);
+  });
+
+  it("Accept adds the terms to the tracked list and answers the proposal in one save", async () => {
+    const { fetchMock, press } = await openProposal(proposed());
+    await press("Accept");
+    await waitFor(() => expect(sentOps(fetchMock)).toEqual([
+      { kind: "file-json-insert", file: "config/serp-panel.json", pointer: "/assets/meadow.example/queries/-", value: { query: "magnet specs", until: "2026-10-31" } },
+      { kind: "file-json-insert", file: "config/serp-panel.json", pointer: "/assets/meadow.example/queries/-", value: { query: "rocket fuel", until: "2026-10-31" } },
+      { kind: "file-json-delete", file: "config/serp-panel.json", pointer: "/proposals/p1", expect: STORED_PROPOSAL },
+    ]));
+  });
+
+  it("Decline removes the proposal and touches no tracked term", async () => {
+    const { fetchMock, press } = await openProposal(proposed());
+    await press("Decline");
+    await waitFor(() => expect(sentOps(fetchMock)).toEqual([
+      { kind: "file-json-delete", file: "config/serp-panel.json", pointer: "/proposals/p1", expect: STORED_PROPOSAL },
+    ]));
+  });
+
+  it("says why a proposal cannot be accepted, and still lets it be declined", async () => {
+    const { list } = await openProposal(proposed({ today: "2026-11-01" }));
+    await waitFor(() => expect(within(list).getByRole("button", { name: "Decline" })).toBeEnabled());
+    expect(within(list).getByRole("button", { name: "Accept" })).toBeDisabled();
+    expect(list.querySelector("[data-proposal-refusal]")!.textContent).toBe("End date passed");
+  });
+
+  it("shows a proposal for an asset that tracks nothing and has no search source yet", async () => {
+    const data = proposed({ trackedQueries: null, roster: null });
+    data.integrations = { ...data.integrations, lanes: [] };
+    const { fetchMock, press } = await openProposal(data);
+    await press("Accept");
+    await waitFor(() => expect(sentOps(fetchMock)?.[0]).toMatchObject({ kind: "file-json-insert", pointer: "/assets/meadow.example" }));
+  });
+
+  it("leaves an ended term out of the count and the cost, and Keep takes its end date away", async () => {
+    const fetchMock = stubPanelLanes(proposed({
+      proposals: [], today: "2026-11-01",
+      trackedQueries: ["anvil specs", { query: "magnet specs", until: "2026-10-31" }, { query: "rocket fuel", until: "2026-11-01" }],
+    }));
+    const { container, findByRole, getAllByText } = renderRoute("meadow.example", "", "settings");
+
+    const keep = await findByRole("button", { name: "Keep tracking magnet specs", hidden: true });
+    expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
+    expect(getAllByText("Ended")).toHaveLength(1);
+    await waitFor(() => expect(keep).toBeEnabled());
+    fireEvent.click(keep);
+    await waitFor(() => expect(sentOps(fetchMock)).toEqual([
+      { kind: "file-json-set", file: "config/serp-panel.json", pointer: "/assets/meadow.example/queries/1", expect: { query: "magnet specs", until: "2026-10-31" }, value: "magnet specs" },
+    ]));
   });
 });
 
@@ -6401,6 +6225,8 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
       lostReferringDomains: 4,
     },
     ai: {
+      googleReadOn: "2026-07-27" as string | null,
+      chatgptReadOn: "2026-07-27" as string | null,
       googleMentions: 5,
       googleSearchVolume: 27000,
       chatgptMentions: 3,
@@ -6408,8 +6234,10 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     },
     referringDomains: [],
     anchors: null,
+    ideasReadOn: null as string | null,
+    competitorsReadOn: null as string | null,
     keywordIdeas: [],
-    competitors: [],
+    competitors: [] as SerpCompetitor[],
   };
 
   function withIntelligence(
@@ -6482,6 +6310,7 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
       200,
       withIntelligence({
         ai: {
+          ...INTELLIGENCE.ai,
           googleMentions: null,
           googleSearchVolume: null,
           chatgptMentions: 3,
@@ -6499,6 +6328,37 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     expect(cell(container, "google-demand")).toContain("not reported");
     expect(cell(container, "google-demand")).not.toMatch(/\b0\b/);
     expect(cell(container, "chatgpt-demand")).toContain("8,100");
+  });
+
+  it("says when the AI mentions were read and how old they are", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    const read = async (googleReadOn: string | null, chatgptReadOn: string | null) => {
+      stubFetch(200, withIntelligence({ observedAt: ago(3), ai: { ...INTELLIGENCE.ai, googleReadOn, chatgptReadOn } }));
+      const { container, findByText, unmount } = renderRoute("meadow.example", "", "search");
+      await findByText("Search context");
+      const words = cell(container, "ai-mentions");
+      unmount();
+      return words;
+    };
+    const together = await read(ago(24), ago(24));
+    expect(together).toContain(`5 Google · 3 ChatGPT · read ${formatCalendarDate(ago(24))} (24 days ago)`);
+    // One platform's read failed and was made a week later.
+    expect(await read(ago(24), ago(17))).toContain(
+      `5 Google, read ${formatCalendarDate(ago(24))} (24 days ago) · 3 ChatGPT, read ${formatCalendarDate(ago(17))} (17 days ago)`,
+    );
+    expect(await read(null, null)).toMatch(/3 ChatGPT$/);
+  });
+
+  it("dates the competitors and the opportunities by their own reads", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    stubFetch(200, withIntelligence({
+      observedAt: ago(3), ideasReadOn: ago(24), competitorsReadOn: ago(17),
+      competitors: [{ domain: "rival.example", intersections: 12, competitorKeywords: 400, overlapShare: 0.03, avgPosition: 14.2 }],
+    }));
+    const { container, findByText } = renderRoute("meadow.example", "", "search");
+    await findByText("Search context");
+    expect(cell(container, "ideas")).toContain(`terms we do not rank for · read ${formatCalendarDate(ago(24))} (24 days ago)`);
+    expect(cell(container, "competitors")).toContain(`overlap ours · read ${formatCalendarDate(ago(17))} (17 days ago)`);
   });
 });
 
@@ -6904,7 +6764,7 @@ describe("the Search tab before any tracked term", () => {
     provisionalFrom: null, collectedAt: null, timeZoneChanges: [],
   });
 
-  /** The site with no tracked panel, no decisions and no search context. */
+  /** The site with no moved queries, no tracked panel and no search context. */
   function untracked(search: boolean): AssetDetailPayload {
     const data = payload();
     data.performance = {
@@ -6913,7 +6773,7 @@ describe("the Search tab before any tracked term", () => {
       webSearchClicks: { google: emptyTrend(), bing: search ? bing(20) : emptyTrend() },
       webSearchImpressions: { google: emptyTrend(), bing: search ? bing(400) : emptyTrend() },
     };
-    data.executive = { ...data.executive!, searchQueries: null, searchPages: null, searchIntelligence: null, serpPanel: null };
+    data.executive = { ...data.executive!, searchQueries: null, searchIntelligence: null, serpPanel: null };
     const template = everyTabPayload().integrations.lanes[0]!;
     const sources = [
       { id: "gsc", label: "Google Search Console", state: "needs-setup" },

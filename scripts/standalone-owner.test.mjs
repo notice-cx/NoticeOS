@@ -140,7 +140,9 @@ test('operator enrollment preserves a populated standalone workspace through own
     assert.equal(owner.sql('SELECT count(*) FROM noticeos_identity.auth_organization')[0].count, '0');
     owner.run("DELETE FROM noticeos.workspaces WHERE workspace_id=:'id'::uuid;", { vars: { id: extraWorkspace } });
     owner.run("UPDATE noticeos.workspaces SET status='suspended'");
-    assert.equal((await cmd('prepare')).status, 1);
+    const suspended = await cmd('prepare');
+    assert.equal(suspended.status, 1);
+    assert.match(suspended.stderr, /binding\. This step failed: prepare the standalone owner \(error [0-9A-Z]{5}\)\.\n$/u);
     owner.run("UPDATE noticeos.workspaces SET status='active'");
     const written = () => owner.sql(`SELECT (SELECT count(*) FROM noticeos_identity.auth_organization) AS organizations,
       (SELECT count(*) FROM noticeos_identity.platform_enrollment) AS enrollments,

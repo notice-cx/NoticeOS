@@ -48,6 +48,7 @@ export interface SignalTrendOptions {
   timeZone?: string;
   includeWebSearch?: boolean;
   includeSecondarySeries?: boolean;
+  /** GA4 sessions and page views, the traffic an asset's revenue is read against. */
   includeSessions?: boolean;
   /** One asset, narrowed in the SQL: the same query with one more equality,
    * deliberately not a second query. Absent means the whole portfolio. */
@@ -58,9 +59,15 @@ export interface SignalTrendOptions {
   /** When "now" is, for the evidence floor below. Defaults to the wall clock so
    * a caller that does not care need not thread it. */
   nowMs?: number;
+  /** Read sources whose newest collection is as old as this, in place of the
+   * evidence floor: a file of what is kept, never a screen of what is current. */
+  collectedFrom?: string;
   /** Last permissible collection when reproducing a dated analysis. */
   collectedThrough?: string;
 }
+
+/** Page views and sessions as the provider dated them, on no other calendar. */
+export type ReportedTraffic = Pick<SignalTrendSet, 'pageViews' | 'sessions'>;
 
 /** An untouched set: every series present, every series empty. */
 export function emptySignalTrendSet(): SignalTrendSet {
@@ -186,7 +193,7 @@ export function signalTrendsSql(options: {
     : "";
   const ga4Metrics = options.includeSecondarySeries
     ? `s.metric IN ('active_users', 'sessions', 'page_views', 'event_count')`
-    : options.includeSessions ? `s.metric IN ('active_users', 'sessions')` : `s.metric = 'active_users'`;
+    : options.includeSessions ? `s.metric IN ('active_users', 'sessions', 'page_views')` : `s.metric = 'active_users'`;
   // CTR and average position are rates, so they belong to no provider-comparison
   // chart; only the asset page's supporting row reads them.
   const searchRateMetrics = options.includeSecondarySeries
@@ -262,6 +269,16 @@ SELECT DISTINCT ON (latest.asset COLLATE "C", latest.integration COLLATE "C", wr
  * once per (asset, lane, day, metric) with `DISTINCT ON`.
  */
 export async function loadSignalTrends(
+  ...read: Parameters<typeof loadSignalTrendsWithTraffic>
+): Promise<Map<string, SignalTrendSet>> {
+  return (await loadSignalTrendsWithTraffic(...read)).trends;
+}
+
+/** `loadSignalTrends`, and beside it each asset's page views and sessions on
+ * the days Google Analytics counted them. A figure on a third calendar is
+ * converted from those: converting the charted days again would spread one
+ * day's traffic over its neighbours. */
+export async function loadSignalTrendsWithTraffic(
   store: WorkspaceStore,
   chartDays = WALL_SIGNAL_CHART_DAYS,
   {
@@ -271,19 +288,20 @@ export async function loadSignalTrends(
     asset,
     assets,
     nowMs = Date.now(),
+    collectedFrom,
     collectedThrough,
     timeZone,
   }: SignalTrendOptions = {},
-): Promise<Map<string, SignalTrendSet>> {
+): Promise<{ trends: Map<string, SignalTrendSet>; traffic: Map<string, ReportedTraffic> }> {
   // The assets the read is narrowed to, or null for the whole portfolio.
   const narrowed: readonly string[] | null = asset ? [asset] : (assets ?? null);
-  if (narrowed?.length === 0) return new Map();
+  if (narrowed?.length === 0) return { trends: new Map(), traffic: new Map() };
   const narrowedTo = narrowed?.length ?? 0;
   const boundedChartDays = Number.isFinite(chartDays)
     ? Math.max(1, Math.floor(chartDays))
     : WALL_SIGNAL_CHART_DAYS;
   const historyDays = boundedChartDays + SIGNAL_CHART_CONTEXT_DAYS;
-  const floor = signalEvidenceFloor(nowMs);
+  const floor = collectedFrom ?? signalEvidenceFloor(nowMs);
   const rows = (
     await store.read((tx) =>
       tx.query<SignalSeriesRow>(
@@ -334,7 +352,10 @@ export async function loadSignalTrends(
     if (row.timeZone) trend.timeZone = row.timeZone;
     map.set(row.asset, entry);
   }
+  const traffic = new Map<string, ReportedTraffic>();
   for (const [assetId, entry] of map.entries()) {
+    const reported = emptySignalTrendSet();
+    traffic.set(assetId, { pageViews: reported.pageViews, sessions: reported.sessions });
     for (const { trend, integration } of everyTrend(entry)) {
       // This provider's changes and no other's, then only the ones inside
       // this series' own range.
@@ -344,6 +365,8 @@ export async function loadSignalTrends(
       trend.timeZoneChanges = first
         ? changes.filter((change) => change.effectiveOn > first)
         : [];
+      if (trend === entry.pageViews) Object.assign(reported.pageViews, trend);
+      if (trend === entry.sessions) Object.assign(reported.sessions, trend);
       Object.assign(trend, reportingCalendarTrend(trend, timeZone ?? trend.timeZone,
         trend === entry.searchCtr || trend === entry.searchPosition ? 'average' : 'total'));
       if (timeZone && trend.timeZone === timeZone) trend.calendarAdjusted = true;
@@ -356,7 +379,7 @@ export async function loadSignalTrends(
       trend.series = bounded.slice(visibleStart);
     }
   }
-  return map;
+  return { trends: map, traffic };
 }
 
 /** Today's count stays on the property's own calendar. The newest successful

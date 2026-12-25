@@ -18,18 +18,14 @@ export function WorkspaceDataStatus({ className }: { className?: string }) {
 }
 
 /** One demo identity and real generation age, on the desk and the Wall. */
-export function DemoViewerStatus({ className, viewer = demoViewer(), nowMs }: {
-  className?: string;
-  /** Presentation-only gallery input; never changes the application policy. */
-  viewer?: DemoViewerDescriptor | null;
-  nowMs?: number;
-}) {
+export function DemoViewerStatus({ className }: { className?: string }) {
+  const viewer = demoViewer();
   const hostedDemo = useVerifiedDemoMode();
   const reset = useSampleReset();
   if (hostedDemo && reset) return <SampleStatus className={className} reset={reset} />;
-  if (hostedDemo) return <HostedDemoStatus className={className} nowMs={nowMs} />;
+  if (hostedDemo) return <HostedDemoStatus className={className} />;
   if (viewer === null) return null;
-  return <ViewerStatusFacts viewer={viewer} className={className} nowMs={nowMs} />;
+  return <ViewerStatusFacts viewer={viewer} className={className} />;
 }
 function SampleStatus({ className, reset }: { className?: string; reset: () => void }) {
   const [confirm, setConfirm] = useState(false);
@@ -50,13 +46,13 @@ function SampleStatus({ className, reset }: { className?: string; reset: () => v
     </>}
   </div>;
 }
-function HostedDemoStatus({ className, nowMs }: { className?: string; nowMs?: number }) {
+function HostedDemoStatus({ className }: { className?: string }) {
   const { fetchDemoPresentation } = useTowerApi();
   const facts = useQuery({ queryKey: ['demo-presentation'], queryFn: ({ signal }) => fetchDemoPresentation(signal),
     refetchInterval: 60_000, refetchIntervalInBackground: false, staleTime: 30_000 });
   const clock = useNow();
   const generatedAt = facts.data?.generatedAt ?? null;
-  const age = ageMs(nowMs ?? clock, generatedAt);
+  const age = ageMs(clock, generatedAt);
   return <div role="status" data-status-for="mode:demo" data-demo-viewer
     className={cn(STATUS_CLASS, className)}>
     <span className="font-medium text-foreground">Synthetic demo · Read only</span>
@@ -64,9 +60,8 @@ function HostedDemoStatus({ className, nowMs }: { className?: string; nowMs?: nu
     <span title={generatedAt ?? undefined}>{age === null ? 'Generation time unknown' : `Generated ${formatAge(age)} ago`}</span>
   </div>;
 }
-function ViewerStatusFacts({ viewer, className, nowMs }: { viewer: DemoViewerDescriptor; className?: string; nowMs?: number }) {
-  const clock = useNow();
-  const now = nowMs ?? clock;
+function ViewerStatusFacts({ viewer, className }: { viewer: DemoViewerDescriptor; className?: string }) {
+  const now = useNow();
   const age = ageMs(now, viewer.generatedAt);
   return (
     <div role="status" data-status-for="mode:demo" data-demo-viewer className={cn(STATUS_CLASS, className)}>

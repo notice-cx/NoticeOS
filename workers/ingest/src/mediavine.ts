@@ -43,8 +43,8 @@ function enabled(lane: Lane): boolean {
 async function validateSiteAssignment(env: IngestEnv, config: Register, asset: string, siteId: string): Promise<void> {
   const previous = await env.STORE.read((tx) => tx.query<{ asset: string; site_id: string }>(
     'SELECT asset_id AS asset, site_id FROM noticeos.mediavine_sites WHERE asset_id = $1 OR site_id = $2', [asset, siteId]));
-  if (previous.some(row => row.asset !== asset || row.site_id !== siteId)) throw new MediavineError('invalid', 'This asset already has revenue assigned elsewhere. Keep the original asset and Mediavine site mapping.');
-  if (Object.entries(config.assets ?? {}).some(([id, lanes]) => id !== asset && lanes['ad-network']?.mediavineSiteId === siteId)) throw new MediavineError('invalid', 'This Mediavine site is already assigned to another asset.');
+  if (previous.some(row => row.asset !== asset || row.site_id !== siteId)) throw new MediavineError('invalid', 'This product already has revenue assigned elsewhere. Keep the original product and Mediavine site mapping.');
+  if (Object.entries(config.assets ?? {}).some(([id, lanes]) => id !== asset && lanes['ad-network']?.mediavineSiteId === siteId)) throw new MediavineError('invalid', 'This Mediavine site is already assigned to another product.');
 }
 function settingOp(asset: string, field: string, held: unknown, value: JsonValue): FileJsonSetOp {
   const pointer = `/assets/${asset.replaceAll('~', '~0').replaceAll('/', '~1')}/ad-network/${field}`;
@@ -66,15 +66,15 @@ async function writeSettings(env: IngestEnv, input: MediavineSettings, lane: Lan
 /** `actor` is who the change history names: the signed-in person in customer mode. */
 export async function saveMediavineSettings(env: IngestEnv, input: MediavineSettings, actor = 'operator'): Promise<MediavineResult<MediavineStatus>> {
   try {
-    if (!input || typeof input.asset !== 'string' || typeof input.siteId !== 'string' || typeof input.enabled !== 'boolean') throw new MediavineError('invalid', 'Choose an asset and whether automatic sync is enabled.');
+    if (!input || typeof input.asset !== 'string' || typeof input.siteId !== 'string' || typeof input.enabled !== 'boolean') throw new MediavineError('invalid', 'Choose a product and whether automatic sync is enabled.');
     if (input.holidayCalendar !== undefined && !['none', 'US', 'CA', 'US,CA'].includes(input.holidayCalendar)) throw new MediavineError('invalid', 'Choose a supported holiday calendar.');
     await withMediavineLease(env, async () => {
       const config = await register(env); const lane = laneFor(config, input.asset);
       await validateSiteAssignment(env, config, input.asset, input.siteId);
-      if (!config.assets?.[input.asset]?.['ad-network']) throw new MediavineError('invalid', 'This asset has no ad revenue data source.');
+      if (!config.assets?.[input.asset]?.['ad-network']) throw new MediavineError('invalid', 'This product has no ad revenue data source.');
       // Switching a running sync off is a decline, and a decline carries its
       // reason: it is the Ad revenue row's Not using, never this door.
-      if (!input.enabled && enabled(lane)) throw new MediavineError('invalid', 'Stop this sync with Not using on the asset’s Ad revenue row.');
+      if (!input.enabled && enabled(lane)) throw new MediavineError('invalid', 'Stop this sync with Not using on the product’s Ad revenue row.');
       // Only a site newly named or newly enabled is checked against the account:
       // a forecast-calendar save on a syncing site changes neither.
       if (input.enabled && !(input.siteId === lane.mediavineSiteId && enabled(lane))) {
@@ -359,7 +359,7 @@ export async function syncMediavine(env: IngestEnv, input: MediavineSync, option
   try {
     await withMediavineLease(env, async (assertLease) => {
       const config = await register(env); const lane = laneFor(config, input.asset);
-      if (!enabled(lane)) throw new MediavineError('invalid', 'Enable this asset’s Mediavine sync first.');
+      if (!enabled(lane)) throw new MediavineError('invalid', 'Enable this product’s Mediavine sync first.');
       const siteId = lane.mediavineSiteId!;
       await validateSiteAssignment(env, config, input.asset, siteId);
       const planned = await planReport(env, input, now, options.automatic === true);

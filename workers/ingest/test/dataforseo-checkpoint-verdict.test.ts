@@ -162,7 +162,7 @@ it.each(['a failed read of a saved response', 'a failed read of its body', 'a da
           key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') ? failingRead(key) : get(key, options)) : null;
         const store: WorkspaceStore = { ...env.STORE, read: work => env.STORE.read(tx => work({ workspaceId: tx.workspaceId,
           execute: (sql, params) => tx.execute(sql, params),
-          query: (sql, params) => sql.includes('request_key=$2') ? Promise.reject(new Error('Synthetic database failure')) : tx.query(sql, params),
+          query: (sql, params) => sql.includes('request_key=ANY($2') ? Promise.reject(new Error('Synthetic database failure')) : tx.query(sql, params),
         })) };
         try {
           expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl, reads ? env.STORE : store)).toMatchObject({

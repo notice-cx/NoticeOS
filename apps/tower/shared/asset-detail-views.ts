@@ -20,7 +20,6 @@ export const ASSET_DETAIL_VIEWS = [
   "journeys",
   "financials",
   "search",
-  "codebase",
   "health",
   "alerts",
   "tasks",
@@ -37,11 +36,13 @@ export const RESTORE_HASH = "#restore";
 
 /** The payload fields each section supplies. */
 interface SectionFields {
-  journeys: Pick<AssetDetailPayload, "journeys" | "sessionExploration" | "firstPartyFunnels">;
+  journeys: Pick<AssetDetailPayload, "journeys" | "firstPartyFunnels">;
   /** The 90-day provider trends (the heaviest read on the page). */
   performance: Pick<AssetDetailPayload, "performance">;
-  /** The saved analysis, its source attempts, and the page faults it ranks. */
-  executive: Pick<AssetDetailPayload, "executive" | "recommendationEvidence" | "pageFaults">;
+  /** The saved analysis and its source attempts. */
+  executive: Pick<AssetDetailPayload, "executive" | "recommendationEvidence">;
+  /** Drawn on no tab: the whole page, which agents read, is what carries it. */
+  pageFaults: Pick<AssetDetailPayload, "pageFaults">;
   /** The 30 newest nightly reports, per metric. */
   metrics: Pick<AssetDetailPayload, "metrics" | "productEvidence" | "productGoal">;
   /** The site's all-time totals, resolved against its counter readings. */
@@ -50,10 +51,12 @@ interface SectionFields {
   ledger: Pick<AssetDetailPayload, "ledger">;
   stripe: Pick<AssetDetailPayload, "stripeSubscriptions">;
   dailyRevenue: Pick<AssetDetailPayload, "dailyRevenue">;
+  /** Derived from `performance` and `dailyRevenue`: a view that carries it carries both. */
+  revenueRates: Pick<AssetDetailPayload, "revenueRates">;
   decisions: Pick<AssetDetailPayload, "decisions">;
-  /** Everything read off one task-hub snapshot, kept together so the inbox,
-   * the handoff markers and the review marker cannot disagree. */
-  tasks: Pick<AssetDetailPayload, "handoffTasks" | "operator" | "panelReview" | "latestPanelDate">;
+  /** Everything read off one task-hub snapshot, kept together so the inbox
+   * and the handoff markers cannot disagree. */
+  tasks: Pick<AssetDetailPayload, "handoffTasks" | "operator">;
   annotations: Pick<AssetDetailPayload, "annotations">;
   /** The watch composer's calibration series. Only the open and closed lists
    * are core; this is the part that costs a 90-day observation read. */
@@ -62,27 +65,24 @@ interface SectionFields {
   hygiene: Pick<AssetDetailPayload, "hygiene">;
   /** The site's recent failed nightly-report fetches. */
   fetchFailures: Pick<AssetDetailPayload, "fetchFailures">;
-  /** The codebase reports' history and the newest report. */
-  codebase: Pick<AssetDetailPayload, "codebase">;
+  /** Lines of code, one figure per code report. */
+  codeLines: Pick<AssetDetailPayload, "codeLines">;
 }
 
 export type AssetDetailSection = keyof SectionFields;
 
 /** Which sections each tab draws. `AssetDetailFor<V>` is derived from this. */
 export const ASSET_VIEW_SECTIONS = {
-  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "decisions", "tasks", "annotations"],
+  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations"],
   growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations"],
   journeys: ["journeys"],
   financials: ["ledger", "dailyRevenue", "stripe"],
   // `performance`: until a site tracks terms, its Search tab leads with its
   // search clicks and impressions.
   search: ["performance", "executive", "decisions", "tasks", "annotations"],
-  // `performance` for the visitors the code is set beside, `annotations` for
-  // the deploys marked on its chart.
-  codebase: ["codebase", "performance", "annotations", "metrics"],
-  // The five facts' evidence: the product reading (speed, errors), the code
-  // reports, and the nightly home-page, sitemap and crawler checks.
-  health: ["executive", "codebase", "hygiene"],
+  // The five facts' evidence: the product reading (speed, errors), the lines
+  // of code, and the nightly home-page, sitemap and crawler checks.
+  health: ["executive", "codeLines", "hygiene"],
   alerts: [],
   tasks: [],
   activity: ["annotations", "watchHistory", "reclamation", "tasks"],
@@ -92,22 +92,24 @@ export const ASSET_VIEW_SECTIONS = {
 
 /** The top-level payload fields a section owns outright, for the runtime check. */
 export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof AssetDetailPayload)[] } = {
-  journeys: ["journeys", "sessionExploration", "firstPartyFunnels"],
+  journeys: ["journeys", "firstPartyFunnels"],
   performance: ["performance"],
-  executive: ["executive", "recommendationEvidence", "pageFaults"],
+  executive: ["executive", "recommendationEvidence"],
+  pageFaults: ["pageFaults"],
   metrics: ["metrics", "productEvidence", "productGoal"],
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],
+  revenueRates: ["revenueRates"],
   stripe: ["stripeSubscriptions"],
   decisions: ["decisions"],
-  tasks: ["handoffTasks", "operator", "panelReview", "latestPanelDate"],
+  tasks: ["handoffTasks", "operator"],
   annotations: ["annotations"],
   watchHistory: [],
   reclamation: ["reclamation"],
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
-  codebase: ["codebase"],
+  codeLines: ["codeLines"],
 };
 
 /** Every section: what the whole page carries. */

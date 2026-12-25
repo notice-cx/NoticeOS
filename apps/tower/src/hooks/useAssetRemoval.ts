@@ -1,6 +1,5 @@
 import { useOwnerToast, useTowerApi } from '@/lib/browser-context';
 import { useQueryClient } from "@tanstack/react-query";
-import { LIFECYCLE_ANNOTATION_KIND, lifecycleMoveRef } from '@noticeos/contract/configuration';
 import type { AssetStatus } from '@shared/asset-detail';
 import type { AssetSettingsChange } from '@shared/asset-removal';
 import type { FileOp } from '@shared/changeset';
@@ -10,7 +9,6 @@ import {
   useConfigSaveDelay,
 } from '@/hooks/config-backed-queries';
 import { refusalMessage, warnConfigExport } from '@/hooks/useConfigSave';
-import { useAnnotationWriter } from './useAnnotationWriter';
 
 /** One asset's stage and its settings, moved together. */
 export interface AssetSettingsMove {
@@ -35,17 +33,11 @@ export function useAssetRemoval(assetId: string) {
   const { saveConfig, patchAssetColumn } = useTowerApi();
   const queryClient = useQueryClient();
   const delayMs = useConfigSaveDelay();
-  const record = useAnnotationWriter(assetId);
 
   async function setStage(from: AssetStatus, to: AssetStatus): Promise<void> {
     if (from === to) return;
     await patchAssetColumn(assetId, "status", to, from);
     refreshAssetLifecycleQueries(queryClient);
-    try {
-      await record({ kind: LIFECYCLE_ANNOTATION_KIND, ref: lifecycleMoveRef({ from, to }) });
-    } catch (err) {
-      toast.error(`Not recorded on the timeline — ${refusalMessage(err)}`);
-    }
   }
 
   async function setSettings(ops: FileOp[], slug: string): Promise<void> {

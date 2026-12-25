@@ -11,9 +11,7 @@ Notice is a **Product Harness**. It connects your goals, product data and AI age
 
 On a self-hosted installation, connect your websites and apps to Notice. Your agents can use reports to suggest improvements. You run the agents and control what they can release through your repository and deployment service.
 
-![The Tower's Home page on a desktop browser and on a phone, with the synthetic demo's assets.](../images/tower-devices.webp)
-
-*Some screenshots show an earlier release under the name NoticeOS.*
+![The Tower's Home page in a desktop browser and on a phone, with the demo's invented products.](../images/tower-devices.webp)
 
 It shows four things:
 
@@ -26,9 +24,9 @@ It shows four things:
 
 The **Tower** is the web app you use to review your portfolio and manage your workspace. Open **Portfolio** to compare your assets or review their combined finances on **Money**. Each asset also has its own page. See [the Tower’s pages](/tower/).
 
-The **Wall** is a Tower view built for a TV or a second screen. It fits one 1920×1080 screen with nothing to scroll. Open it at `/wall` and lay it out at `/wall/edit`.
+The **Wall** is a Tower view built for a TV or a second screen. It fits one 1920×1080 screen with nothing to scroll. Open it at `/wall` and choose its layout in **Settings** > **TV dashboard**.
 
-![The Wall on a TV, from the synthetic demo: the loop's five steps, the last 24 hours of problems, one row per asset, October's revenue and the live feed.](../images/wall-tv.webp)
+![The Wall on a TV, with the demo's invented products: this week's work, a line of current problems, one row per product, December's revenue and the live feed.](../images/wall-tv.webp)
 
 Both show the same data. You make changes on the Tower's pages; the Wall only displays data. Terms these docs use without explaining them are defined in the [Glossary](/concepts/glossary).
 

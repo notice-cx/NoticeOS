@@ -20,9 +20,7 @@ Connect your goals and product data, see which decisions need you and check whet
 
 </div>
 
-![The Tower's Home page on a desktop browser and on a phone, with the synthetic demo's assets: October's revenue against its projection, yesterday's revenue and visitors, the data sources by asset and the open problems.](docs/images/tower-devices.webp)
-
-*Some screenshots show an earlier release under the name NoticeOS.*
+![The Tower's Home page in a desktop browser and on a phone, with the demo's invented products: a product without a nightly report for 2 days to review first, December's revenue so far as daily bars, and the decisions that wait for an answer.](docs/images/tower-devices.webp)
 
 - **Know what needs attention.** See collection failures, unusual traffic and missing evidence.
 - **See what makes money.** Compare recorded revenue and costs, with dates and coverage kept visible.
@@ -55,16 +53,16 @@ The screenshots below show the larger five-product simulator.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/tasks-flow.webp" alt="An epic on the Tasks page drawn as a graph: tasks in their states, with a moving dashed arrow from a task in progress to the task it blocks."><br><b>Tasks</b>: one board for people and agents. An epic is drawn as a graph of what blocks what.</td>
-<td width="50%"><img src="docs/images/health-flow.webp" alt="How the System runs on the System health page: providers feed the collectors, the collectors fill the store, the store serves the Tower and Wall; the two parts at risk are outlined in amber."><br><b>System health</b>: how the System runs, with each part's state and any part with a problem outlined.</td>
+<td width="50%"><img src="docs/images/tower-tasks.webp" alt="The Tasks page: a decision that waits for an answer, with the recommended choice, then the current task in each area with its state and who holds it."><br><b>Tasks</b>: one list for people and agents. What waits for your answer comes first.</td>
+<td width="50%"><img src="docs/images/health-flow.webp" alt="How the System runs on the System health page: providers feed the collectors, the collectors fill the store, the store serves the Tower and Wall; the one part at risk, Scheduled runs, is outlined in amber."><br><b>System health</b>: how the System runs, with each part's state and any part with a problem outlined.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/tower-money.webp" alt="The Money page: October's revenue minus cost as the net, the month's days as bars, where the cost goes and each asset's revenue, share and net."><br><b>Money</b>: revenue − cost = net for the month, by day and by asset.</td>
-<td width="50%"><img src="docs/images/tower-agents.webp" alt="The Agents page: tasks closed in seven days, eight weeks of velocity split by who closed them, each worker with its models and the week's ranking."><br><b>Agents</b>: who closed what, with which model, week by week.</td>
+<td width="50%"><img src="docs/images/tower-money.webp" alt="The Money tab of Portfolio: December's revenue minus cost as the net, the month's days as bars, and each product's margin, revenue, direct cost and net."><br><b>Money</b>: revenue − cost = net for the month, by day and by asset.</td>
+<td width="50%"><img src="docs/images/tower-agents.webp" alt="The Agents page: the tasks Codex and Claude Code hold, each with its state, its product and the time of its last change."><br><b>Agents</b>: what each agent is working on, and what is blocked.</td>
 </tr>
 </table>
 
-![The Wall on a TV: the strip with the time and next meeting, the loop's five steps with their counts, the last 24 hours of problems, one row per asset, October's revenue and the live feed.](docs/images/wall-tv.webp)
+![The Wall on a TV: the time and the next meeting, this week's work, a line of current problems, one row per product with its visitors, tasks and counts, December's revenue and the live feed.](docs/images/wall-tv.webp)
 
 The **Wall** fits one 1920×1080 screen and updates by itself. More screens are
 in [the Tower's documentation](https://docs.notice.cx/tower/).

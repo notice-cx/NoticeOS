@@ -14,20 +14,22 @@ import { buildWallPayload, type BuildOptions } from "../worker/wall-payload";
 import { writeSignalRun } from "./collected-metrics";
 import { createTestStore, type TestStore } from "./postgres-store";
 import { addSites } from "./sites";
-import { seedRevenueHistory } from "./revenue-fixture";
+import { seedRevenueHistory, syntheticRevenueDay } from "./revenue-fixture";
+import { shiftRevenueDate } from "../shared/revenue-projection";
 
 /** When true, every trend read ignores `assets`: the unnarrowed Wall. */
 const spec = vi.hoisted(() => ({ unnarrowed: false, calls: [] as SignalTrendOptions[] }));
 
 vi.mock("../worker/signal-trends", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../worker/signal-trends")>();
+  const read = (options: SignalTrendOptions) => {
+    spec.calls.push(options);
+    return spec.unnarrowed ? { ...options, assets: undefined } : options;
+  };
   return {
     ...actual,
-    loadSignalTrends: (...args: Parameters<typeof actual.loadSignalTrends>) => {
-      const [store, days, options = {}] = args;
-      spec.calls.push(options);
-      return actual.loadSignalTrends(store, days, spec.unnarrowed ? { ...options, assets: undefined } : options);
-    },
+    loadSignalTrends: (store: WorkspaceStore, days?: number, options: SignalTrendOptions = {}) => actual.loadSignalTrends(store, days, read(options)),
+    loadSignalTrendsWithTraffic: (store: WorkspaceStore, days?: number, options: SignalTrendOptions = {}) => actual.loadSignalTrendsWithTraffic(store, days, read(options)),
   };
 });
 
@@ -134,6 +136,35 @@ describe("the Wall's revenue traffic is read only for assets with daily revenue"
       const homeBefore = homeMoney(before.portfolio, before.assets)!;
       const localDay = (report: typeof home) => report.days.find(point => point.t === "2026-09-08")!.v!;
       expect(localDay(home)).toBeCloseTo(localDay(homeBefore) + 25, 2);
+    } finally {
+      await raw.close();
+    }
+  });
+
+  it("forecasts the same month whatever time zone the workspace uses", async () => {
+    const raw = await createTestStore();
+    try {
+      const id = "earning.test";
+      const at = NOW.toISOString();
+      await asset(raw, id);
+      // Ad revenue and Google Analytics both count Pacific days. One day has
+      // four times the traffic, so a day spread over its neighbours shows.
+      const days: [string, number][] = [];
+      const values = [];
+      for (let date = "2026-06-17"; date <= "2026-09-08"; date = shiftRevenueDate(date, 1)) {
+        const sessions = syntheticRevenueDay(date, new Set()).sessions * (date === "2026-08-18" ? 4 : 1);
+        days.push([date, sessions * 2]);
+        for (const metric of ["sessions", "active_users"]) values.push({ date, metric, value: sessions });
+      }
+      await writeMediavine(raw.call, [{ id: "pacific-revenue", asset: id, siteId: "pacific-site", start: days[0]![0], end: "2026-09-08", attemptedAt: at, days, recordedAt: at }]);
+      await writeSignalRun(raw.call, { id: "pacific-traffic", asset: id, integration: "ga4", timeZone: ZONE, finishedAt: at,
+        windowStart: days[0]![0], windowEnd: "2026-09-08", provisionalFrom: "2026-09-08" }, values);
+      const forecast = async (osTimeZone: string) =>
+        (await buildWallPayload(raw.call, { ...OPTIONS, osTimeZone })).assets.find((a) => a.id === id)!.revenueProjection;
+      const pacific = await forecast(ZONE);
+      expect(pacific).toMatchObject({ status: "ready", historyDays: 55 });
+      expect(await forecast("UTC")).toEqual(pacific);
+      expect(await forecast("Asia/Tokyo")).toEqual(pacific);
     } finally {
       await raw.close();
     }

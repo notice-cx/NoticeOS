@@ -58,9 +58,9 @@ The panel shows two numbered steps with links into the Google Cloud console, the
 
 ## If you opened the Tower from another computer
 
-Google accepts a plain `http://` return address only on the computer running Notice itself (`127.0.0.1` or `localhost`). If you opened the Tower by its network address, the panel shows **Open on 127.0.0.1** instead of **Continue with Google**.
+Google accepts a plain `http://` return address only on the computer running Notice itself (`127.0.0.1` or `localhost`). If you opened the Tower by its network address, such as `http://notice.local:5173`, the panel shows **Google won't return to this address** in place of the console steps.
 
-1. On the computer running Notice, select **Open on 127.0.0.1**, or open the Tower at `http://127.0.0.1` with its usual port.
+1. On the computer running Notice, select **Open on 127.0.0.1**, or open the Tower at `http://127.0.0.1` with its usual port. On another computer, first run the `ssh` command the panel shows, which forwards that port, and keep it running until you have signed in.
 2. Make sure the redirect address the panel shows there is in the web client's redirect list.
 3. Sign in. Every other device then shows the Google row as connected; only starting a sign-in needs the local address.
 

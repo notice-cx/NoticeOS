@@ -132,9 +132,9 @@ describe("agentsWeek lines", () => {
     ];
     const work = payload([
       project("a.example.com", [
-        closed("Faster sign-up page", "2026-10-19T08:00:00.000Z", "Sign-up loads in half the time · 3f2a1bc"),
+        closed("Faster sign-up page", "2026-10-19T08:00:00.000Z", "Sign-up loads in half the time · 3f2a1bc", { by: "agent:Claude Code (ntasks)" }),
         closed("No proof", "2026-10-19T09:00:00.000Z", null),
-        closed("Dropped idea", "2026-10-19T10:00:00.000Z", "duplicate of another task", { resolution: "duplicate" }),
+        closed("Dropped idea", "2026-10-19T10:00:00.000Z", "duplicate of another task", { by: "codex", resolution: "duplicate" }),
         { ...closed("Claimed", "2026-10-19T11:00:00.000Z", "x"), kind: "claimed" },
       ]),
       project("unknown.example.com", [closed("Fix the menu", "2026-10-17T08:00:00.000Z", "3f2a1bc · https://example.com/pr/1")]),
@@ -142,8 +142,8 @@ describe("agentsWeek lines", () => {
     const week = agentsWeek(cards, work, NOW);
     // A finished task's line carries its id, which opens its page; a bet's has none.
     expect(week.latest).toEqual([
-      { title: "Dropped idea", site: "Acorn", line: "duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
-      { title: "Faster sign-up page", site: "Acorn", line: "Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
+      { title: "Dropped idea", site: "Acorn", line: "Codex · duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
+      { title: "Faster sign-up page", site: "Acorn", line: "Claude Code · Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
       { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Worked" },
     ]);
     expect(agentsWeek(cards, null, NOW).latest).toEqual([

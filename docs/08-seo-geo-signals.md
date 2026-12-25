@@ -31,7 +31,7 @@ code; the Tower joins the asset's report × search signals on the asset id. One 
 ### S1 — Domain-wide ranking intelligence
 
 The weekly central DataForSEO collection reads each launched domain from Postgres and
-archives its top 200 current Google rankings in the asset's saved market
+archives up to 1,000 current Google rankings in the asset's saved market
 (United States · English by default). Each row keeps the
 query, ranking URL/type/position, estimated demand, CPC, difficulty, intent,
 SERP features, estimated visits/cost, rank-change fields, and any AIO-reference
@@ -43,7 +43,7 @@ result. This broad inventory is used for:
 - locally retained week-over-week rank gains/losses;
 - AIO-reference counts without relabeling ordinary organic rows as AI.
 
-The 200-row ceiling is explicit and means “highest-volume provider rows,” not
+The 1,000-row ceiling is explicit and means “highest-volume provider rows,” not
 complete keyword coverage.
 
 The asset-detail read model exposes a bounded current query baseline from
@@ -79,7 +79,7 @@ The rules that differ from "one family, one call":
 - **A missing AI Overview and an unreadable one are different facts.** Where
   the asynchronous overview does not load, `aio_present` is **unknown** (empty),
   never `false`; only a cleanly parsed page with no overview records `false`. The
-  decision rules treat unknown exactly like an untracked query.
+  `search-striking-distance` rule treats unknown exactly like an untracked query.
 - **`secondPos`, `features[]` and `sitelinksUs` are flattened** as
   `second_rank`/`second_url`, `serp_features` and `sitelinks_us` — no new
   provider spend, because the response was already paid for. `sitelinks_us` is
@@ -93,21 +93,9 @@ The rules that differ from "one family, one call":
   [scripts/README §dataforseo-serp-panel.csv](../scripts/README.md) gives the
   reason for each.
 - **The alert rules below are built but not switched on**: no scheduled job
-  evaluates them, so the panel is still an input to the query **decisions**
-  and the `search-striking-distance` gate, not to the Needs Attention section.
+  evaluates them, so the panel is still an input to the Search tab's tracked
+  terms and the `search-striking-distance` gate, not to the Needs Attention section.
   The alert rules section below gives what each rule reads.
-
-**Effect on query decisions.** The query decisions
-([doc 10](10-control-tower.md)) apply two rules:
-
-- a decision that would have recommended **title or snippet changes** on a
-  query with an AI Overview that does not cite us is demoted from *act* to
-  *investigate*, because the change would add churn without gaining clicks.
-  This is the impression-harvest gate (snippet work gains clicks only where
-  users still click the result), applied automatically;
-- a query the overview **does** cite is classified as *protect* regardless of
-  its position trend, with a next step that recommends keeping the cited
-  content intact.
 
 **Every collection is reviewed by a person.** When a panel collection
 arrives, the runner job in `scripts/os-up.mjs` files a `panel-review` task into
@@ -122,12 +110,17 @@ inventory of the week's other families — is written into the task by
 snapshot as `panelReview` so the Tower can show an asset whose review is
 overdue.
 
-**Cost:** each tracked query is one metered call **per device** (~$0.004 each);
-a panel of 25 terms is roughly $0.20 a Monday, under $1/month against the $25
-cap. It reserves the same per-report amount as every other family before
-calling and fails closed under the same portfolio cap — there is no
-panel-specific exception in the gate, which is why the second device halves the
-query ceiling rather than widening the reserve.
+That task also tells the agent to propose new terms with the
+`propose_search_terms` tool when a decision depends on how a few searches rank
+over time. A term can carry a last day (`until`); the collector requests no
+result page for it after that day
+([config/serp-panel.README.md](../config/serp-panel.README.md#proposed-terms)).
+
+**Cost:** each tracked query is one metered call **per device**, planned at
+$0.008; a panel of 25 terms is at most $0.40 a Monday, about $1.74 a month
+against the $25 cap. A panel starts only when the cap has room for all of its
+searches, and it fails closed under the same portfolio cap as every other
+family.
 
 A hand-picked panel of 10–31 head terms and strategic bets provides the
 mobile/desktop monitoring of neighbouring results and exact citations:
@@ -198,10 +191,10 @@ would mark three weeks in four incomplete. "Was this week complete?" and
 handles the second.
 
 **Deliberately not built.** `domain_intersection` (the content gap — they rank,
-we don't) is the most directly actionable list of the three and is planned as
-later work rather than part of this: it needs a chosen competitor per asset,
-which `serp-competitors` has to establish first, and guessing that competitor
-would pay for the wrong gap. Local-pack and Google Business Profile families
+we don't) needs a chosen competitor per asset. `serp-competitors` now supplies
+one, so it is the first addition recommended under
+[Paid reports that would change a decision](#paid-reports-that-would-change-a-decision).
+Local-pack and Google Business Profile families
 are not collected — no portfolio asset is a local business. Historical SERP
 families are not collected because the archive builds its own history every
 Monday and paying for backfill would duplicate it.
@@ -343,9 +336,9 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
 
   A structural fault is not automatically an *act*. A missing title on a page
   with impressions is worth a morning's work; the same fault on a page nobody
-  reaches is worth nothing. That triage needs traffic evidence, which is in the
-  Tower's page decisions and not in this check
-  ([Page decisions](10-control-tower.md)).
+  reaches is worth nothing. That triage needs traffic evidence, which is not in
+  this check: the MCP `property_report` joins each fault to the page's search
+  numbers ([doc 10](10-control-tower.md)), and no screen lists the faults.
 - The depth, robots and sitemap guards file at **warn**, not the `error` the
   alert-rules line below specifies. `error` is reserved for failures that stop
   revenue, and a hand-written word count that has never fired in production
@@ -370,6 +363,12 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   ([doc 11](11-integrations.md#chrome-ux-report)). No alert rule reads it yet.
 - TLS certificate expiry is not checked: the Worker's `fetch` does not expose
   the peer certificate.
+- **A collected search report with no review task** raises
+  `search-review-missing` (warn). The same nightly job compares each asset's
+  newest complete DataForSEO collection with the newest task snapshot, and
+  raises the alert when no review names that collection 36 hours after it was
+  stored. It closes when the review is filed. Details:
+  [workers/ingest/README](../workers/ingest/README.md#search-reports-without-a-review-task).
 
 - **Static-HTML depth check**: words-of-visible-content in the served HTML.
   AI crawlers don't render JS; a home page can serve under a hundred words for
@@ -498,6 +497,17 @@ finding each encodes:
 - **`concentration-risk`** (warning) — organic search ≥85% of ≥100 sessions,
   the single-channel threshold [doc 00](00-objective-and-roi.md) lists as the
   #1 devaluation factor.
+- **`direct-engagement-gap`** (warning) — direct sessions were engaged at least
+  30 percentage points less often than other channels' sessions on the same
+  landing pages, over up to 28 settled days. Each page counts by the smaller of
+  its two session counts, so both rates share one denominator, the matched
+  sessions, and the rule needs 100 of them. The card states the gap, lists
+  possible causes as unconfirmed, and names what the reports cannot compare. It
+  never says who the visitors were, never turns `first_visit` or
+  `user_engagement` counts into direct visitors (GA4 counts those events over
+  every channel), and removes no session from any report. Its answer is in
+  `executive.json` as `directTraffic` even when no card is raised
+  ([doc 20](20-signal-panels.md#direct-visits-beside-other-channels)).
 - **`query-cannibalization`** (recommendation) — ≥2 of the asset's own pages
   each holding ≥20% of one query's impressions, above the striking-distance
   volume minimum (25/reported date, never below 100). A homepage can outrank its
@@ -530,8 +540,8 @@ finding each encodes:
   machine grounding**: queries like `"1 medium banana" "3/4 cup" food group`
   with zero clicks between them are automated retrieval checks, not people,
   and can be close to a tenth of all captured page/query impressions. They are
-  excluded from the CTR and position rules and from the **query movers** the
-  query decisions read, Google and Bing alike — and **the exclusion is always
+  excluded from the CTR and position rules and from the **query movers**, Google
+  and Bing alike — and **the exclusion is always
   shown**: each affected card, and each movers list, shows the excluded
   impressions and share, including when they are zero. The card is a GEO
   signal from the free GSC data with page-level detail the paid mention
@@ -592,13 +602,102 @@ projects to a few dollars a month for a small portfolio, below the $25/month
 data cap. Exact cost is indexed per report; the scheduler reserves $0.25 before
 each call and fails closed rather than crossing the cap. S2/S5/GA4 remain free.
 
-The S1b panel adds ~$0.004 per (tracked query, **device**) and nothing at all
-for the assets without one. A panel at a 40-query ceiling would cost $0.32
-at two devices — more than the $0.25 the gate reserves for one family, i.e. a
-family spending more than the reserve its own gate took, without any error. So
-the ceiling is *derived*: 31 terms, which is exactly what $0.25 pays for at two
-devices. Adding a dimension halves it again; raising it requires a decision to
-change the reserve, not only a new number.
+The S1b panel is planned at $0.008 per (tracked query, **device**) and costs
+nothing for the assets without one. That is the most one search can cost since
+December 21, 2026: $0.002 for each of the two result pages Notice requests,
+$0.002 for a check that restores replaced organic results, and $0.002 when
+Google shows an AI Overview. Notice asks for the check by name
+(`resolve_poisoned_results: true`). Without it, replaced results are stored as
+if they were real rankings. The estimates in the product use the planned price,
+and the monthly cap counts the price DataForSEO returns with each answer.
+
+A panel does not use the fixed $0.25 reserve. Before it starts, the gate asks
+for the planned price of every search the panel still misses: $0.40 for 25
+terms on two devices, and $0.496 for the largest panel, 31 terms. A panel that
+starts can therefore also finish. The limit of 31 terms is set on its own;
+raising it raises what one asset can spend in a week.
+
+## Paid reports that would change a decision
+
+**Two more DataForSEO reports are worth adding, for about $2.57 a month across
+five assets. Reading the AI mention totals every four weeks instead of weekly
+saves about $3.29 a month, which pays for both.** Neither report is collected
+today, and each needs the operator's approval before it is built.
+
+Prices are DataForSEO's published prices on December 24, 2026. Monthly figures
+assume five assets with 25 tracked terms each, 4.35 weeks in a month, and the
+maximum number of rows.
+
+### Worth adding
+
+| Report | Decision it changes | Cost a month | How often | Where a person sees it |
+| --- | --- | --- | --- | --- |
+| **Terms competitors rank for and the asset does not** ([`domain_intersection`](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/)) | Which page to build or extend next | $0.39 | Every 28 days, for the three closest competitors, 100 terms each | **Search** tab, **Opportunities** |
+| **Questions where an AI answer cites a competitor** ([`llm_mentions/search_mentions`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/search_mentions/live/)) | Which page should answer a question directly | $2.17 | Every 28 days, two lists of 100 questions: answers that cite the asset, and answers that cite its competitors instead | **Search** tab, **AI mentions** |
+
+How each one would be used:
+
+- **Competitor terms.** The three domains come from the newest
+  `serp-competitors` report. An asset without that report gets no list and costs
+  nothing. Each row names the term, its searches, its difficulty and the
+  competitor's page. The person picks one term and files a task for that page.
+  Search Console clicks and impressions for the term show whether it worked.
+- **AI questions.** The totals collected today give how often an asset is cited,
+  without the questions. A list of questions names the page to improve. Coverage
+  for a small asset is not known, so a one-time read of one asset for $0.40
+  comes first. The tracked searches then show whether the AI Overview for a
+  tracked question cites the asset.
+- **Storage and review.** Both would use the existing collector: the answer is
+  kept in the raw archive, the report is published in the asset's data panel,
+  and the weekly `panel-review` task lists it.
+- **Budget.** Both would use the existing check: $0.25 is reserved before a
+  report, and a report that could cross the $25 monthly cap is not requested.
+  Competitor terms cost $0.07 for each asset. The two lists of AI questions are
+  separate reports of $0.20 each, so both stay under the reserve.
+
+### What today's reports cost and decide
+
+| Collected today | Endpoint | Decision | Cost a month |
+| --- | --- | --- | --- |
+| Current rankings | [`ranked_keywords`](https://docs.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live/) | Which page close to the top is worth improving | up to $2.87 |
+| Tracked searches | [`serp/google/organic/live/advanced`](https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/) | Whether to change, protect or leave a page | $6.52 to $8.70 |
+| AI mention totals, Google and ChatGPT | [`llm_mentions/target_metrics`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/target_metrics/live/) | Whether AI visibility is growing | $4.39 |
+| Links: totals, new and lost, linking domains, anchors | [Backlinks API](https://docs.dataforseo.com/v3/backlinks/overview/) | Whether a loss or a spam pattern needs a look | about $2.25 |
+| Keyword ideas and closest competitors | [`keyword_ideas`](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/), [`competitors_domain`](https://docs.dataforseo.com/v3/dataforseo_labs/google/competitors_domain/live/) | What to track or build | $0.21 |
+
+Together that is about $16 to $18.50 of the $25 monthly cap.
+
+Two of these can cost less with no decision lost:
+
+- **AI mention totals.** DataForSEO takes 60 days to update all of this data. A
+  read every 28 days costs $1.10 instead of $4.39.
+- **Tracked searches.** The same request through DataForSEO's queue, which
+  answers in minutes instead of seconds, costs $1.96 to $2.61 instead of $6.52
+  to $8.70.
+
+### Not worth adding
+
+| Report | Why it is not |
+| --- | --- |
+| [List of lost links](https://docs.dataforseo.com/v3/backlinks/backlinks/live/) | About $0.15 a month. It helps only a person who writes to the sites that removed a link. Add it when an operator does that work. |
+| Google AI Mode results | They lead to the same page edit as the AI Overview already tracked. |
+| Bing results | Bing Webmaster Tools reports the asset's own Bing positions free. |
+| Google Ads search volume, Google Trends, DataForSEO Trends | Current rankings already carry 12 months of searches, and Search Console impressions show a change in demand. |
+| Page audit and Lighthouse | The nightly site checks and Google's free speed data already cover both. |
+| Brand mentions across the web | They show that somebody wrote about the asset. No page changes because of it. |
+| Asking AI models a question directly | The answer differs from one request to the next, so one reading proves nothing. |
+| Past rankings and past results | The archive and Search Console already hold the asset's own history. |
+| Related terms, suggested terms, top searches, best pages | They repeat keyword ideas, competitor terms or Search Console pages. |
+| Competitor and link overlap | More names of competitors, with no action attached. |
+| Technologies, domain registration, clickstream estimates | They describe other companies' sites and change no page. |
+| Shopping, business listings, reviews, hotels, app stores, news | They matter only to a shop, a local business, a hotel or a news publisher. Reconsider app stores for an asset that has an app. |
+
+Price pages:
+[search results](https://dataforseo.com/pricing/google-serp/google-organic-serp-api),
+[rankings and competitors](https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api),
+[links](https://dataforseo.com/pricing/backlinks/backlinks),
+[AI mentions](https://dataforseo.com/pricing/ai-optimization/llm-mentions) and
+[every other product](https://dataforseo.com/pricing).
 
 ## Not built
 

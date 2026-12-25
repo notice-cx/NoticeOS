@@ -188,11 +188,12 @@ export function OverviewTab({
         </div>
       ) : null}
 
-      {measures.length > 0 || (report.kind !== "clarity" && report.kind !== "rankings") ? (
+      {measures.length > 0 || data.revenueRates || (report.kind !== "clarity" && report.kind !== "rankings") ? (
         <OverviewNumbers
           selectable
           data={data}
           measures={measures}
+          rates={data.revenueRates}
           days={days}
           nowMs={nowMs}
         />
@@ -345,7 +346,7 @@ function SearchMovers({ trends, assetId }: { trends: SearchQueryTrends | null; a
   const falling = [...movers].filter((mover) => mover.positionImprovement < 0).sort((a, b) => a.positionImprovement - b.positionImprovement).slice(0, 3);
   const position = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
   return (
-    <section aria-label="Search movers" className="@container flex flex-col gap-2 py-2">
+    <section id="search-movers" aria-label="Search movers" className="@container flex scroll-mt-4 flex-col gap-2 py-2">
       <SectionLabel
         title="Search movers"
         caption={lane ? `${formatCalendarDate(lane.currentStart)} – ${formatCalendarDate(lane.currentEnd)}` : undefined}

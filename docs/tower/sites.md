@@ -10,7 +10,7 @@ The **Products** tab in **Portfolio** compares the websites and apps you added t
 Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
 
-![An asset's own page in the synthetic demo: Weeknight Pantry's Overview, with ad revenue, visitors, search clicks and recipe saves over 28 days and the ad revenue chart with a logged change marked.](../images/tower-site.webp)
+![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
 
 ## What you see
 
@@ -37,7 +37,11 @@ The summary and filters cover products with **Home and Portfolio** turned on. **
 
 Choose **All sections** (**All** on a phone) to see all 12 sections, grouped under **Performance**, **Operations** and **Setup**. Each section has its own address. The period selector applies to the figures and charts inside its outline. The selection carries over between tabs that use it.
 
-**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both. **Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
+**Overview** summarizes the product’s performance and the decisions that need you. Select a figure to see its history, earlier values and recorded changes. Monthly net and the latest report keep their own dates. The **booked net so far** counts confirmed amounts only and states the estimated revenue and cost it leaves out; **Money** in Portfolio includes both.
+
+A product with a source that reports revenue by day also shows **Revenue per 1,000 page views** and **Revenue per session**. Both are estimates: the revenue its sources reported over 28 days, divided by the Google Analytics page views or sessions of the same days. The period is printed under each figure and ends on the newest day whose revenue report is due and whose traffic Google Analytics has finished counting, so today and usually yesterday are left out. The period selector doesn’t change it. A dash means a day of revenue or traffic is missing, the sources report in different currencies, or the period had no page views or sessions; the line under the dash says which. Reported revenue of zero shows as **$0.00**. A product with no such source shows neither figure.
+
+**Data sources** shows the last 30 days of reporting for connected sources. Choose **Manage** to review setup. **Open alerts** lists issues the charts and source history haven’t covered, and says how many of the product’s open alerts it shows, such as **Showing 1 of 3 open alerts**.
 
 **Outcome checks** lists open checks first. Each shows its next check date and how many days away it is, or **No date set**. A check whose date passed without a reading has an amber **!** and says how late it is, such as **final check 3 days overdue**; the count beside the heading and the period on the chart say the same. The **Results** tab carries an amber triangle while a check is overdue. Checks on an archived product are not read and say **not read while archived**. Expand a row to see what the check measures and any linked tasks. Choose **Results** to review progress and verdicts.
 
@@ -49,19 +53,18 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
 - **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
 - **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities.
-- **Codebase** shows changes in code size, repeated or unused code, hard-to-change functions and vulnerable packages. When task creation is available, **Make a task** starts a task from a finding. See [Measure your codebase](/guides/measure-your-codebase).
 - **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
 - **Results** highlights overdue checks before pending ones. When none are pending, it shows the latest verdict if available. **Outcome checks** appears above **Timeline** when a check has been registered. Open checks show progress and the next scheduled date when available. Late checks are marked overdue. Closed checks show the verdict. **Deploys with no outcome check** lists the last 90 days' deploys that name one of the product's tasks when that task has no check, each task once. **Watch the outcome** opens the form with the deploy, its date and the task filled in. The chart appears when there are at least two events in the last 90 days. It shows changes, check registrations and verdicts. Select a mark with a linked task to open it. Existing `/activity` links open **Results**, and `#timeline` takes you to the recorded changes.
 - **Data sources** groups working connections and lists setup actions and problems separately. Open a source’s info button for reporting gaps and check times. Expand **Sources turned off** to see recorded reasons.
-- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
+- **Settings**: one column of cards: **Identity**, **Lifecycle**, **Where it shows**, **Automation**, **Data collection**, **Card totals**, **Alert rules in force**, **Tracked search terms**, **Figures**, **Archive** and **Remove**. **Identity** holds the asset's **Display name**, **Owning entity**, **Domain**, **Product type** and **Product ID**. Eligible products also show [cover choices](#product-covers) and previews of the **Light icon** and **Dark icon** on white and black backgrounds. Each icon has a field for a custom address. **Where it shows** holds the asset's place in your order, such as **3rd of 8**, with **Move up** and **Move down**, its three switches, and **Arrange products**, which opens Arrange.
 
 ## The Health tab
 
 **Health** uses the same five checks as **Product health** on the TV. Problems appear first. **Missing or incomplete readings** groups the checks that lack enough evidence. A warning above the checks shows when the latest report is late.
 
-![The Health tab of Pinwell in the synthetic demo: five buttons, Up, Speed Slow for 1 in 4 visitors, Errors Some with 122 people who hit an error, Search Steady and Code Steady, then one panel per fact with the readings behind it.](../images/tower-site-health.webp)
+![The Health tab of Pinwell in the synthetic demo: Speed, Slow for 1 in 4 visitors; Errors, Some with 125 people who hit an error; Availability, Up; Search and Code, Steady.](../images/tower-site-health.webp)
 
 | Button | What it reads | Words |
 |---|---|---|
@@ -77,9 +80,9 @@ Select a check to expand its readings in place. Select it again to collapse them
 - **Speed**: the slowest group of visitors (**fast**, **OK** or **slow**), then up to three groups, each with its page, how long the main content took to show, such as **main content in 2.4 s**, and its rating.
 - **Errors**: how many people hit an error, or **People who hit an error: not counted**, then up to three errors, each with how many people hit it.
 - **Search**: visits from search a day over the last four weeks as bars, with a dashed line at the daily average of the four weeks before; then visits from search in the last four weeks with the four before and the change, such as **1,240 visits from search in the last 4 weeks, 1,100 the 4 before (+13%)**; the latest sitemap check with how many addresses it lists; and how many AI crawlers are allowed, naming the blocked ones.
-- **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **Too early to compare with a month before**.
+- **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **No comparable report from a month before**.
 
-If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**. Retired products and products that haven’t launched have no current readings.
+If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**, which opens [Measure your codebase](/guides/measure-your-codebase). Retired products and products that haven’t launched have no current readings.
 
 ## What you can do
 
@@ -93,7 +96,6 @@ If a reading is missing, expand it and choose **Review data sources →**. For *
 - Hover, focus or tap a mark on the Overview chart to read the change or outcome check behind it.
 - On **Results**, select **Log a change** in **Timeline**. Choose **Something happened** to record a change or **Watch an outcome** to register an outcome check.
 - On **Health**, press one of the five buttons to show its readings; press it again to hide them.
-- On **Codebase**, **Make a task** under **Vulnerable packages** opens the task form with a title such as **Fix 3 vulnerable packages in Northwind** filled in.
 - On **Data sources**, **Connect** opens the connect panel and **Not using** records a reason for skipping a source.
 - On **Settings**, the cards hold everything that applies to this one asset.
 - On **Identity**, **Read again** reads the asset's home page now, the same read the **Search accessibility checks** job makes once a day, and shows what it found and when.
@@ -110,6 +112,19 @@ A product’s cover follows its website’s social preview by default. **Setting
 The daily home page check reads `og:image` and its URL variants. It tries one HTTPS image on the registered domain or its `www` counterpart, subject to the workspace’s permitted origins. Images on a separate CDN and redirects are skipped. A static landscape PNG, JPEG or WebP must be at least 480 × 240 pixels, at most 4,096 pixels wide, no more than 8 million pixels and no more than 1 MiB.
 
 Notice serves the saved copy from the product’s workspace. A temporary outage of the page or image leaves the previous cover in place. Removing the preview from the page clears the automatic cover. If no suitable cover is available, the product shows its pattern. Trail Notes and Pinwell keep their built-in illustrations in the demo.
+
+## Tracked search terms
+
+The **Tracked search terms** card on an asset's **Settings** tab lists the Google searches whose result pages Notice collects every week, on a phone and on a desktop. Its header shows how many terms are tracked, the limit of 31 and the estimated weekly cost.
+
+A term can have an **End date**, the last day it is tracked. After that day the term shows **Ended**: Notice stops paying for it, and it no longer counts toward the limit or the cost. **Keep** removes the end date and tracks the term again.
+
+An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the-agent-can-do)). Each proposal shows its terms, the agent's reason, the end date and the estimated weekly and monthly cost. An asset's first tracked term also starts a monthly keyword ideas report, about $0.02 a month, which the proposal lists separately.
+
+- **Accept** adds the terms. A term you started tracking in the meantime is marked **Already tracked** and is not added twice.
+- **Decline** adds nothing.
+- Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
+- **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
 
 ## Where each asset shows
 
@@ -129,11 +144,29 @@ Archive removes an asset from the sidebar, search navigation, Home, the Portfoli
 
 **Remove product…** on the **Remove** card is for an asset you no longer want. Its confirmation lists what it does: it stops data collection and alerts, stops the asset's tracked search terms and shows their weekly cost, clears the asset's settings and takes the asset off every list. **Remove product** archives the asset if it is not archived and deletes its settings. The asset then appears in no list: not on **Portfolio**, under **Arrange**, **Settings** > **TV dashboard** or **Settings** > **AI** > **AI portfolio review**, where a saved selection no longer holds it, and `list_properties` no longer returns it to an agent. Its own page still opens at its address and shows **Identity** and **Restore**. Stored records and financial history are preserved, and the asset's money stays in the month's figures. The toast's **Undo** puts the settings back. Later, adding the asset's domain again opens it at **Restore**, which starts its settings again as a new asset's and resumes monitoring. Cost rows recorded for the asset, a provider's product mapping and the asset's task project stay until you change them: the confirmation names each one still booking or linked, under *Remove leaves these as they are*, with a link to the page where you change it. When the asset has saved keys, such as a Microsoft Clarity token, tick **Also delete its saved keys** to delete them with the removal; **Undo** does not bring them back. An agent's `list_panels` no longer lists the asset's panel.
 
-**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
+**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. What the asset spent on paid data this month still counts toward the **Monthly data cap**: Notice keeps the amount and the month, not the asset's name or its searches. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
 
 An asset that is not retired and has its switches off still collects data, raises alerts and files tasks. Its problems are still counted on Home and listed under **Problems** and on Alerts, its tasks stay on the Tasks board, and its money and visitors stay in the month's figures. **Revenue this month** on the TV counts every asset's money. **Live feed** shows tasks and other stored activity from all assets that have not been archived, even when their **TV** switches are off.
 
 The switches are stored in `config/tower.json` at `sites`, by asset id, and are exported with the rest of the configuration. The **Light icon** and **Dark icon** addresses are stored in the same asset entry.
+
+## Download the figures
+
+**Download CSV** on the **Figures** card saves the asset's daily traffic, search and revenue, and its monthly revenue and costs, as one file for a spreadsheet. It starts at the first day Notice keeps. In a hosted workspace only an owner sees the card; an operator, a viewer, an agent and the public demo cannot take the file. Each row is one figure for one day, or for one month when the money is kept by month. The columns are:
+
+| Column | What it holds |
+| --- | --- |
+| **Product** | The asset's display name. |
+| **Date** | The day, as `2026-10-01`. A monthly figure has the first day of its month. |
+| **Type** | **Traffic**, **Search**, **Daily revenue**, **Monthly revenue** or **Monthly cost**. |
+| **Figure** | What is counted, such as **Sessions**, **Clicks**, **Click rate (%)**, **Ads** or **Hosting and infrastructure**. |
+| **Value** | The number; 0 is a measured zero. A day with no record between a figure's first and last day has a row with no value. Days before the first and after the last have no row. |
+| **Currency** | The currency of an amount, such as `USD`. Nothing is converted. |
+| **Source** | Where the figure comes from, such as **Google Analytics 4** or a subscription's name. |
+| **Time zone** | The time zone a day is counted in, when the source states one. |
+| **Status** | **Recorded**, **Estimated**, **May still change**, **Part of the day**, **No record** or **Unknown currency**; for a monthly figure, **Booked** or **Forecast**. |
+
+Costs are kept by month, so the file has no daily cost. Do not add daily revenue to monthly revenue: a month counts the same money as its days. A **Booked** month is confirmed and can differ from the sum of its days. A **Forecast** month is still an estimate, so total it apart from the booked ones. Traffic and search come from the property connected now, as on the asset's own page. A cell that a spreadsheet would run as a formula starts with an apostrophe.
 
 ## States and labels
 

@@ -36,7 +36,7 @@ export interface AlertEvidenceResult {
 const HYGIENE_RULES = new Set([
   "hygiene-html-depth", "hygiene-robots-ai", "hygiene-sitemap",
   "hygiene-home-unreachable", "hygiene-page-directives", "hygiene-page-structure",
-  "hygiene-security-headers",
+  "hygiene-security-headers", "search-review-missing",
 ]);
 
 export function deriveAlertEvidence(
@@ -113,7 +113,7 @@ export function deriveAlertEvidence(
   let observed: unknown;
   let evaluated: unknown;
   if (HYGIENE_RULES.has(flag.ruleId)) {
-    source = "Asset checks"; cadence = CADENCE_HOURS.hygiene;
+    source = "Product checks"; cadence = CADENCE_HOURS.hygiene;
     observed = inputs?.lastObservedAt; evaluated = inputs?.evaluatedAt;
   } else if (flag.ruleId === "asset-pull-failed" || flag.ruleId === "os-egress-down") {
     source = flag.ruleId === "os-egress-down" ? "OS connectivity check" : "Nightly collection check";

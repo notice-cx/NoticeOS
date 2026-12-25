@@ -1,17 +1,18 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_WALL_LAYOUT, wallWeatherSettings, type WallLayout } from "@shared/wall-layout";
 import type { WeatherLocation, WeatherReading } from "@shared/weather";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
 import { useWallWeather } from "@/hooks/useWallWeather";
+import { WallLayoutPanel } from "@/routes/settings/WallLayoutPanel";
 import * as viewer from "@shared/demo-viewer";
 
 const provider = vi.hoisted(() => ({
   locate: vi.fn<(signal?: AbortSignal) => Promise<WeatherLocation>>(),
-  searchLocations: vi.fn<(query: string, signal?: AbortSignal) => Promise<WeatherLocation[]>>(),
   readForecast: vi.fn<(location: WeatherLocation, signal?: AbortSignal) => Promise<WeatherReading>>(),
 }));
 vi.mock("@/lib/weather", () => ({ weatherClient: provider }));
@@ -50,6 +51,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("The Weather switch in Settings", () => {
+  it("is offered only where the TV shows weather", () => {
+    const switches = (["standalone", "hosted", "demo"] as const).map((mode) => {
+      const { unmount } = render(<MemoryRouter><WallLayoutPanel dashboard={{}} /></MemoryRouter>, { wrapper: wrapper(owned(mode)) });
+      const found = screen.queryAllByRole("switch", { name: "Weather" }).length;
+      unmount();
+      return [mode, found];
+    });
+    expect(switches).toEqual([["standalone", 1], ["hosted", 0], ["demo", 0]]);
+  });
+});
+
 describe("Wall browser weather queries", () => {
   it("defaults to automatic Fahrenheit and shares one locate and forecast across the owner", async () => {
     const layout = structuredClone(DEFAULT_WALL_LAYOUT);
@@ -63,7 +76,6 @@ describe("Wall browser weather queries", () => {
     expect(provider.readForecast).toHaveBeenCalledTimes(1);
     expect(provider.readForecast.mock.calls[0]![0]).toEqual(city);
     expect(provider.locate.mock.calls[0]![0]).toBeInstanceOf(AbortSignal);
-    expect(provider.searchLocations).not.toHaveBeenCalled();
     expect(layout).not.toHaveProperty("weather");
   });
 

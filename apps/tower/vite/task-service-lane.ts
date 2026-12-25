@@ -114,9 +114,14 @@ async function read(opts: TaskServiceLaneOptions, key: string, path: string, ass
   return { status: 503, body: { error: "task_service_unreachable", detail: `${reason} No copy of this read is kept on this machine.` } };
 }
 
-/** A write: Ntasks's own answer, or a refusal that says nothing was saved. */
+/** Failures that end before Ntasks reads the change. Any other may have lost only the answer. */
+const NOT_SENT = new Set(["not-connected", "configuration", "redirect"]);
+
+/** A write: Ntasks's own answer, or a refusal that says whether the change may
+ * have been saved. A page that sent its own key can send the same change again. */
 async function write(opts: TaskServiceLaneOptions, path: string, body: Record<string, unknown>,
-  idempotencyKey: string, personOnly = false): Promise<LaneReply> {
+  sentKey: string | undefined, personOnly = false): Promise<LaneReply> {
+  const idempotencyKey = sentKey ?? randomUUID();
   try {
     // The Tower's own changes are the operator's, under the installation's credential.
     const { status, body: answer } = await opts.service.call({ method: "POST", path, body, idempotencyKey, onBehalfOf: TOWER_ACTOR });
@@ -128,8 +133,10 @@ async function write(opts: TaskServiceLaneOptions, path: string, body: Record<st
   } catch (error) {
     if (!(error instanceof TaskServiceUnavailable)) throw error;
     const sentence = unavailableSentence(error, await opts.service.origin().catch(() => null));
-    return { status: 503, body: { error: "task_service_unreachable",
-      detail: error.reason === "timeout" ? `${sentence} The change may have landed; reload before sending it again.` : `${sentence} Nothing was saved.` } };
+    const saved = NOT_SENT.has(error.reason) ? "Nothing was saved."
+      : sentKey === undefined ? "The change may have been saved; reload before sending it again."
+        : "The change may have been saved. Send it again unchanged; Ntasks saves it only once.";
+    return { status: 503, body: { error: "task_service_unreachable", detail: `${sentence} ${saved}` } };
   }
 }
 
@@ -243,7 +250,7 @@ export async function handleTaskServiceRequest(pathname: string, url: URL, reque
       return await agentStats(opts, url);
     }
     const sent = request.headers["idempotency-key"];
-    const idempotencyKey = sent !== undefined && KEY.test(sent) ? sent : randomUUID();
+    const sentKey = sent !== undefined && KEY.test(sent) ? sent : undefined;
     if (pathname === "/api/tasks") {
       if (method === "GET") {
         const statuses = url.searchParams.get("status") ?? ALL_STATUSES;
@@ -265,7 +272,7 @@ export async function handleTaskServiceRequest(pathname: string, url: URL, reque
       const { projectId } = projectFor(await mapped(opts), project => project.asset === asset, asset || "No project");
       const { project: _project, ...fields } = body;
       if (Array.isArray(fields.labels) && fields.labels.length === 0) delete fields.labels;
-      return await write(opts, "/api/tasks", { ...fields, projectId }, idempotencyKey);
+      return await write(opts, "/api/tasks", { ...fields, projectId }, sentKey);
     }
     const gate = /^\/api\/gates\/([^/]+)\/resolve$/u.exec(pathname);
     const action = /^\/api\/tasks\/([^/]+)\/([^/]+)$/u.exec(pathname);
@@ -276,7 +283,7 @@ export async function handleTaskServiceRequest(pathname: string, url: URL, reque
     const { asset, projectId } = projectFor(await mapped(opts), project => project.prefix.toLowerCase() === prefixOf(id), id);
     if (one) return await read(opts, taskKey(id), `/api/tasks/${encodeURIComponent(id)}?project=${encodeURIComponent(projectId)}`, asset);
     const { project: _project, ...fields } = parseBody(request);
-    return await write(opts, pathname, { ...fields, projectId }, idempotencyKey, true);
+    return await write(opts, pathname, { ...fields, projectId }, sentKey, true);
   } catch (error) {
     if (error instanceof Refused) return error.reply;
     if (error instanceof TaskServiceUnavailable) {

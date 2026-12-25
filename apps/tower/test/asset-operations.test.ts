@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { emptyDraft, planWrites } from '@shared/asset-wizard';
-import { lifecycleMoveRef } from '@noticeos/contract/configuration';
 import { createAssetOperations, lifecycleSaveRequest } from '@/lib/asset-operations';
 import { ApiError, AssetExistsError, type CreatedAsset } from '@/lib/api';
 
@@ -80,16 +79,8 @@ describe('asset operation confirmation and recovery', () => {
     expect(writes.createAssetConfig).toHaveBeenCalledTimes(1);
   });
 
-  it('records the acknowledged stage move and its inverse using the same recipe', async () => {
-    const record = vi.fn(async () => {});
-    const request = lifecycleSaveRequest(row.id, 'baselining', 'retired', record);
-    expect(record).not.toHaveBeenCalled();
-    expect(request.ops).toEqual([{ kind: 'store-asset-set', asset: row.id, column: 'status', expect: 'baselining', value: 'retired' }]);
-    await request.record!(request.ops);
-    await request.record!([{ kind: 'store-asset-set', asset: row.id, column: 'status', expect: 'retired', value: 'baselining' }]);
-    expect(record.mock.calls).toEqual([
-      [{ kind: 'config', ref: lifecycleMoveRef({ from: 'baselining', to: 'retired' }) }],
-      [{ kind: 'config', ref: lifecycleMoveRef({ from: 'retired', to: 'baselining' }) }],
-    ]);
+  it('moves a stage with one guarded status write; the server records the move', () => {
+    expect(lifecycleSaveRequest(row.id, 'baselining', 'retired')).toEqual({ label: 'Lifecycle stage',
+      ops: [{ kind: 'store-asset-set', asset: row.id, column: 'status', expect: 'baselining', value: 'retired' }] });
   });
 });

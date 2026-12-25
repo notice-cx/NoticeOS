@@ -1,9 +1,9 @@
 # Codebase report GitHub Action
 
 This action measures a repository's code and sends the result to a NoticeOS
-installation, where the asset's **Codebase** tab shows it: lines of code,
-repeated code, unused code, hard-to-change functions, the size of the tests and
-how much changed in the last 30 days. It reads the files and the git history
+installation: lines of code, repeated code, unused code, hard-to-change
+functions, the size of the tests and how much changed in the last 30 days. The
+asset's **Health** tab shows the lines of code over time. It reads the files and the git history
 only; it does not install, build or run the repository's code.
 
 [deploy/codebase-report/README.md](../../../deploy/codebase-report/README.md)
@@ -20,8 +20,7 @@ lists what each number counts and which files are left out.
 - **The ingest address.** The address at which the installation receives
   reports, for example `https://ingest.example.com`. The person who runs the
   installation gives it to you. It is not the Tower's address: the Tower does
-  not receive reports. Before the first report, the asset's **Codebase** tab
-  shows the workflow below with the asset id filled in. An installation that runs on one computer and is not reachable
+  not receive reports. An installation that runs on one computer and is not reachable
   from the internet cannot receive reports from GitHub; leave the address and
   token out, and the report is kept as a file on the workflow run instead
   (see [Without an installation to send to](#without-an-installation-to-send-to)).
@@ -62,7 +61,8 @@ lists what each number counts and which files are left out.
    ```
 
 5. Commit the file to `main`. The repository's **Actions** tab lists the run.
-   When it finishes, the asset's **Codebase** tab shows the report.
+   When it finishes, **Code** on the asset's **Health** tab shows the lines of
+   code.
 
 The workflow runs on every push to `main`, every Monday at 04:17 UTC, and when
 you select **Run workflow** on the **Actions** tab.
@@ -82,7 +82,7 @@ measured".
 | `build-passed` | no | The outcome of the job's own build step, such as `${{ steps.build.outcome }}`: `success` or `failure`. Empty: the build is not measured. |
 | `tests-passed` | no | The outcome of the job's own test step, such as `${{ steps.test.outcome }}`. Empty: the tests are not measured. |
 | `vulnerable-dependencies` | no | The number of packages with a known vulnerability from the job's own audit step, such as `npm audit --json`. Empty: not measured. |
-| `checks` | no | The test checks the repository's CI runs on a change, one name per line, such as `unit tests` and `browser journeys`; the asset's **Codebase** tab lists them under **Test checks**. The single line `none` states that it runs none. Empty: the tab shows "Not reported". An installation from before this input refuses a report that lists checks, so update it first. |
+| `checks` | no | The test checks the repository's CI runs on a change, one name per line, such as `unit tests` and `browser journeys`. The single line `none` states that it runs none. Empty: the report says nothing about them. An installation from before this input refuses a report that lists checks, so update it first. |
 | `image-tag` | no | The tag of the published measurement image, `ghcr.io/notice-cx/noticeos-codebase-report`. Default `main`. |
 | `image` | no | A whole image reference used instead of the published image, such as one built earlier in the same job. |
 

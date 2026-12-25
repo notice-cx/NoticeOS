@@ -1,4 +1,4 @@
-import type { AssetDecision, ExecutiveInsight, HandoffTask, SearchPageTrends, SearchQueryTrends } from "./asset-detail";
+import type { AssetDecision, ExecutiveInsight, HandoffTask } from "./asset-detail";
 import type { AnnotationTimeline } from "./annotations";
 import { evidenceInstant } from "./signal-liveness";
 import { isAmber } from "./freshness";
@@ -88,7 +88,7 @@ export interface RecommendationValidity {
 
 /** The one instruction a copied brief ends on. Absence of a contradiction
  * never proves the advice still applies, so there is no "current" state. */
-export const RECOMMENDATION_RECHECK = "Recheck the latest reports, linked work and the asset before acting.";
+export const RECOMMENDATION_RECHECK = "Recheck the latest reports, linked work and the product before acting.";
 
 /** Calendar dates and instants have different contracts; reuse strict instant
  * validation without accepting Date.parse's rollover of impossible dates. */
@@ -101,27 +101,6 @@ export function findingBasis(insight: ExecutiveInsight): RecommendationSubject {
   return { kind: "finding", key: insight.key, sources: insight.sources.map((source) => ({
     source, windowStart: insight.windowStart, windowEnd: insight.windowEnd,
   })) };
-}
-
-export function queryBasis(key: string, trends: SearchQueryTrends, present: { google: boolean; bing: boolean; dataforseo: boolean; trackedPanel: boolean }): RecommendationSubject {
-  const sources: RecommendationBasis[] = [];
-  for (const provider of ["google", "bing"] as const) {
-    const trend = trends[provider];
-    if (present[provider] && trend) sources.push({ source: trend.source, windowStart: trend.currentStart, windowEnd: trend.currentEnd });
-  }
-  if (present.dataforseo && trends.dataforseo) sources.push({ source: trends.dataforseo.source, windowStart: trends.dataforseo.observedAt, windowEnd: trends.dataforseo.observedAt });
-  // The folded row does not preserve the tracked panel's own report date.
-  if (present.trackedPanel) sources.push({ source: "dataforseo/serp-panel", windowStart: null, windowEnd: null });
-  return { kind: "query", key, sources };
-}
-
-export function pageBasis(key: string, pages: SearchPageTrends, leadingQuery: boolean, trackedPanel: boolean): RecommendationSubject {
-  const sources: RecommendationBasis[] = [{ source: pages.source, windowStart: pages.currentStart, windowEnd: pages.currentEnd }];
-  // The page/query join filters into the page window but does not preserve its
-  // own coverage horizon. Do not borrow the page report's end date.
-  if (leadingQuery) sources.push({ source: "gsc/page-query", windowStart: null, windowEnd: null });
-  if (trackedPanel) sources.push({ source: "dataforseo/serp-panel", windowStart: null, windowEnd: null });
-  return { kind: "page", key, sources };
 }
 
 /** This is an applicability review, never reanalysis. Absence of a known
@@ -204,19 +183,6 @@ export function recommendationValidity(
     decision: decision && decisionAt ? { status: decision.status, at: decisionAt } : null,
     newerAnalysisAt: replaced ? latestAnalysis : null,
   };
-}
-
-/** The state most of a list's rows share — the list's own, said once in its
- * header, so a row wears a chip only where its state differs (doc 14, one
- * status per subject). Ties go to the first row's state; empty is null. */
-export function sharedValidity(all: readonly RecommendationValidity[]): RecommendationValidity | null {
-  const counts = new Map<RecommendationValidity["state"], number>();
-  for (const validity of all) counts.set(validity.state, (counts.get(validity.state) ?? 0) + 1);
-  let best: RecommendationValidity | null = null;
-  for (const validity of all) {
-    if (!best || counts.get(validity.state)! > counts.get(best.state)!) best = validity;
-  }
-  return best;
 }
 
 /** The applicability facts as the lines a copied brief carries: the same

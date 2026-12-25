@@ -19,6 +19,7 @@ import {
   resolvesAcrossReportDays,
 } from './signal-archive.mjs';
 import { FIXTURE_ASSET, fixtureArchives, fixtureManifest } from './signal-archive-fixture.mjs';
+import { DATAFORSEO_QUEUE_PATHS, DATAFORSEO_REPORT_PATHS } from './customer-dataforseo-egress.mjs';
 
 // The one reading of the provider archive, shared by the
 // analyzer and the analytical-file writer. These pin the rules a second reader
@@ -461,4 +462,27 @@ test('a GA4 visitor report reads as its largest rows and one row for the rest, w
   ]);
   // A family that keeps every row has neither column.
   assert.ok(!('row_grain' in read(ga4Channels('2026-09-18', '2026-09-20T12:15:00.000Z'))[0]));
+});
+
+test('a tracked search from the provider queue reads as a live one, at the price that was paid', () => {
+  const items = [
+    { type: 'ai_overview', rank_absolute: 1, references: [{ domain: 'meadow.example', url: 'https://meadow.example/planner' }] },
+    { type: 'organic', rank_group: 1, rank_absolute: 2, domain: 'other.example', url: 'https://other.example/' },
+    { type: 'organic', rank_group: 2, rank_absolute: 3, domain: 'meadow.example', url: 'https://meadow.example/planner' },
+  ];
+  const panel = (day, request, cost, rank = 2) => envelope('dataforseo', 'serp-panel', day, ['mobile', 'desktop'].map((device, index) => ({
+    request: { attempts: 1, label: 'planning', body: { keyword: 'meal plan', device, depth: 20 }, ...request(index) },
+    response: { status_code: 20000, cost, tasks: [{ status_code: 20000, result: [{ keyword: 'meal plan',
+      items: items.map((item) => (item.rank_group === 2 ? { ...item, rank_group: rank } : item)) }] }] },
+  })), { propertyRef: 'meadow.example' });
+  const live = (day, rank) => panel(day, () => ({ path: DATAFORSEO_REPORT_PATHS.panel }), 0.008, rank);
+  const queued = (day, rank) => panel(day, (index) => ({ path: DATAFORSEO_QUEUE_PATHS.handIn, taskId: `${day}-${index}`, costUsd: 0.0024 }), 0, rank);
+  const [row] = read(live('2026-09-14'));
+  assert.deepEqual([row.best_rank, row.aio_present, row.aio_cites_us], [2, true, true]);
+  assert.deepEqual(read(queued('2026-09-14')), read(live('2026-09-14')).map((item) => ({ ...item, provider_cost_usd: 0.0024 })));
+  // Neither a new task each week nor the change from live searches makes two weeks incomparable.
+  for (const earlier of [live, queued]) {
+    assert.equal(compareRaw(queued('2026-09-21'), earlier('2026-09-14')), 'repeated');
+    assert.equal(compareRaw(queued('2026-09-21', 5), earlier('2026-09-14')), 'changed');
+  }
 });

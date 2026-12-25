@@ -577,7 +577,7 @@ test('the no-report list is written whole, and only as a list of asset ids', () 
 
 // A declared document nobody has saved. The product ships
 // `config/tower.json` with `"wall": null`; a store seeded without the key and
-// the journey fixture hold no `/wall` at all. The TV layout editor guards its
+// the journey fixture hold no `/wall` at all. Settings guards the
 // first Save with `expect: null`. One rule for every declared document:
 // either spelling of "not saved yet" in the store matches either spelling of
 // it in the guard, and the write lands.

@@ -344,7 +344,7 @@ export function readPosthogAssetSettings(entry: unknown): PosthogAssetSettingsRe
     return {
       ok: false,
       reason: 'mapping_missing',
-      detail: `PostHog ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set in PostHog’s asset mappings.`,
+      detail: `PostHog ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set in PostHog’s product mappings.`,
     };
   }
   if (typeof host !== 'string' || !(POSTHOG_HOSTS as readonly string[]).includes(host)) {

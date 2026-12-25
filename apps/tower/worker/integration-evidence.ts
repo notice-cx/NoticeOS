@@ -4,6 +4,7 @@ import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { cents } from './ledger-history';
 import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR, dataForSeoReportsFor, mediavineSyncOn } from '@noticeos/contract';
 import { showsNightlyReport } from '@noticeos/contract/reporting';
+import { searchPanels, type SearchPanels } from '@noticeos/contract/search-terms';
 import type { PullConfigEntry } from './asset-config';
 import { isAmber } from '../shared/freshness';
 import { AMBER_MULTIPLIER, CADENCE_HOURS, type CardDataSource } from '../shared/wall';
@@ -723,7 +724,7 @@ export function nightlyReportState(
         {
           polarity: "supporting",
           source: "No nightly report",
-          detail: "Off in this asset's Settings",
+          detail: "Off in this product's Settings",
           at: null,
         },
       ],
@@ -1116,19 +1117,11 @@ function aggregateArchiveRuns(rows: LatestDumpReport[]): ArchiveLaneRun[] {
  */
 const DATAFORSEO_SWEEP_GRACE_MS = 15 * 60_000;
 
-/** The one thing the completeness test needs from config/serp-panel.json: which
- * assets owe a tracked SERP panel. The queries are the weekly collector's
- * business and never cross into the Tower. */
-export function serpPanelAssets(
-  config: { assets?: Record<string, unknown> } | null | undefined,
-): ReadonlySet<string> {
-  return new Set(Object.keys(config?.assets ?? {}));
-}
 
 /** What the DataForSEO roll-up has to be told, because neither fact is in the
  * manifest rows: which assets owe a panel, and what time it is. */
 export interface DataForSeoLaneContext {
-  panelAssets: ReadonlySet<string>;
+  panelAssets: SearchPanels;
   nowMs: number;
 }
 
@@ -1420,7 +1413,7 @@ export async function loadIntegrationEvidence(store: WorkspaceStore, request: Co
     }
   };
   const [signalRuns, homeChecks] = await Promise.all([
-    loadLatestSignalRuns(store, { panelAssets: serpPanelAssets(serpPanel), nowMs: now.getTime() }, assetId),
+    loadLatestSignalRuns(store, { panelAssets: searchPanels(serpPanel.assets, now.toISOString().slice(0, 10)), nowMs: now.getTime() }, assetId),
     loadHomeChecks(store, assetId),
   ]);
   const compact: CompactEvidenceRead = {

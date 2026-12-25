@@ -104,6 +104,8 @@ export function panelReviewAlreadyFiled(rows, panelDate) {
  * else the most recently closed, so a card can tell a property that finished
  * its triage from one that never had a panel. A task's richer statuses collapse
  * to open/closed: in_progress, blocked and deferred are all not triaged yet.
+ * `newestPanelDate` is the newest day over all of them, because the reported one
+ * can be an older review still open.
  */
 export function panelReviewEntry(rows) {
     if (!Array.isArray(rows))
@@ -126,15 +128,16 @@ export function panelReviewEntry(rows) {
             closedAt: closed ? taskInstant(row?.closed_at) : null,
         });
     }
+    const newestPanelDate = reviews.map((review) => review.panelDate).sort().at(-1) ?? null;
     // Newest panel first in both passes.
     const open = reviews
         .filter((review) => review.status === 'open')
         .sort((a, b) => b.panelDate.localeCompare(a.panelDate));
     if (open[0])
-        return open[0];
+        return { ...open[0], newestPanelDate };
     const closed = reviews
         .filter((review) => review.status === 'closed')
         .sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? '') ||
         b.panelDate.localeCompare(a.panelDate));
-    return closed[0] ?? null;
+    return closed[0] ? { ...closed[0], newestPanelDate } : null;
 }

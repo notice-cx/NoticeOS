@@ -89,7 +89,7 @@ export function AppUpdateNotice({ release, reload = reloadPage, onReadRecovery }
   const reloading = useRef(false);
   const recoveryNotified = useRef(false);
   useEffect(() => {
-    // Only the display route is disposable; /wall/edit and desk drafts stay open.
+    // Only the display route is disposable; desk pages and their drafts stay open.
     if (state === 'read-only') {
       if (!recoveryNotified.current) { recoveryNotified.current = true; onReadRecovery?.(); }
       return;

@@ -3,7 +3,7 @@ import { useId, useState, type CSSProperties } from "react";
 import { PROVENANCE_LABEL, costFamilyLabel, type CostProvenance, type FinancialCostLine, type RecurringCost } from "@shared/financials";
 import { ChevronRight } from "lucide-react";
 import { CostComparison } from "./CostComparison";
-import { costSourceLabel } from "./cost-comparison";
+import { costSourceLabel } from "@shared/cost-source";
 import { StateChip, type StateChipProps, type StatusSubject } from "@/components/StateChip";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { formatMoney, formatPeriodMonthLong } from "@/lib/format";

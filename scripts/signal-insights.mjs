@@ -14,7 +14,7 @@ import { marketLabel } from '../packages/contract/src/search-market.mjs';
  * it saved none (`savedSearchMarket`, the rule the collector asks by).
  */
 export function marketPhrase(market) {
-  return market ? `the ${marketLabel(market)} market` : 'the asset’s default market';
+  return market ? `the ${marketLabel(market)} market` : 'the product’s default market';
 }
 
 const GENERIC_EVENTS = new Set([
@@ -673,7 +673,7 @@ function dataForSeoQueryVisibility(families, market) {
     queries: selected,
     source: source('dataforseo', 'ranked-keywords'),
     caveat:
-      `Monthly searches, difficulty, and estimated visits are DataForSEO estimates for ${marketPhrase(market)}—not asset impressions. Organic and AI-reference positions are ranks among equivalent result types.` +
+      `Monthly searches, difficulty, and estimated visits are DataForSEO estimates for ${marketPhrase(market)}—not product impressions. Organic and AI-reference positions are ranks among equivalent result types.` +
       (panel
         ? ` Live AI Overview presence and citation come from the tracked ${source('dataforseo', 'serp-panel')} panel observed ${panel.observedAt}, read on each device separately — a term can be walled on the phone and clear on the desktop, and neither reading stands for the other. A query outside that panel, or one whose overview failed to load, is unknown rather than clear.`
         : ''),
@@ -1216,16 +1216,16 @@ const AI_OVERVIEW_STATED = {
   ],
   absent: ['None observed', 'No AI Overview on the live result page'],
   cited: [
-    'Cites this asset',
-    'An AI Overview holds this result page and cites this asset',
+    'Cites this product',
+    'An AI Overview holds this result page and cites this product',
   ],
   uncited: [
-    'Shown · does not cite this asset',
-    'An AI Overview holds this result page and does not cite this asset',
+    'Shown · does not cite this product',
+    'An AI Overview holds this result page and does not cite this product',
   ],
   present: [
     'Present · citation unknown',
-    'An AI Overview holds this result page; whether it cites this asset did not parse',
+    'An AI Overview holds this result page; whether it cites this product did not parse',
   ],
 };
 
@@ -1364,7 +1364,7 @@ function strikingDistanceInsight(families) {
                 `holds that result page on ${withheld[0].aiOverview
                   .filter(({ state }) => state === 'uncited')
                   .map(({ device }) => deviceNoun(device).toLowerCase())
-                  .join(' and ')} and does not cite this asset, so the click is consumed inside the block`,
+                  .join(' and ')} and does not cite this product, so the click is consumed inside the block`,
             ),
           ]
         : []),
@@ -1376,7 +1376,7 @@ function strikingDistanceInsight(families) {
     caveat:
       'GSC page/query exports contain top rows and can omit anonymized or low-volume demand. ' +
       'Quoted-literal grounding queries are excluded before ranking candidates — they carry impressions no title rewrite can convert. ' +
-      'A term whose tracked panel row reports an AI Overview that does not cite this asset on EITHER device is withheld rather than ' +
+      'A term whose tracked panel row reports an AI Overview that does not cite this product on EITHER device is withheld rather than ' +
       'recommended: the click is consumed inside that block, so moving the page cannot recover it, and a clear result page on the other ' +
       'surface does not give it back. A term outside the panel, or one whose overview did not load, is unknown rather than clear — it is ' +
       'still offered, and the card says which it is.',
@@ -1589,7 +1589,7 @@ function bingFeedIssueInsight(families) {
       `${pagePath(top.url)} currently reports “${text(top.status)}”. ` +
       'Restore a successful crawl before treating missing Bing visibility as a content-demand signal.',
     whyItMatters:
-      'A rejected or unreadable sitemap slows reliable URL discovery and makes the search dataset less representative of the actual asset.',
+      'A rejected or unreadable sitemap slows reliable URL discovery and makes the search dataset less representative of the actual product.',
     primary: {
       value: formatInt(failures.length),
       label: 'unhealthy feeds',
@@ -1735,7 +1735,7 @@ function bingSearchOpportunityInsight(families) {
           `${formatInt(recentMean)} impressions against ${formatInt(periodMean)} across the window, so the total above is history rather than current demand. `
         : '') +
       (intentMismatch
-        ? `${formatInt(best.clicks)} click${best.clicks === 1 ? '' : 's'} across ${formatInt(series.length)} reported periods at a visible position points at intent mismatch — the query may mean something this asset does not answer — before it points at a title or indexability problem. `
+        ? `${formatInt(best.clicks)} click${best.clicks === 1 ? '' : 's'} across ${formatInt(series.length)} reported periods at a visible position points at intent mismatch — the query may mean something this product does not answer — before it points at a title or indexability problem. `
         : '') +
       (googlePage
         ? `${pagePath(googlePage[0])} is the matching Google-visible page, giving the review a concrete starting point.`
@@ -1795,7 +1795,7 @@ function bingSearchOpportunityInsight(families) {
     caveat:
       'Bing top-query data updates weekly and is not a complete export; GSC and Bing windows differ, so the join identifies a page but does not compare raw volume. ' +
       'Pages under a locale subtree are never joined: Bing reports no locale for a query, so a localized page matching by string is a coincidence, not evidence. ' +
-      `A page is named only when the asset's own Google series carries this query on it at least ${formatInt(BING_JOIN_MIN_GSC_IMPRESSIONS)} times — GSC exports are top rows, so a page caught once is a coincidence too, and the card names the candidate it declined rather than dropping it silently.`,
+      `A page is named only when the product's own Google series carries this query on it at least ${formatInt(BING_JOIN_MIN_GSC_IMPRESSIONS)} times — GSC exports are top rows, so a page caught once is a coincidence too, and the card names the candidate it declined rather than dropping it silently.`,
   });
 }
 
@@ -2475,7 +2475,7 @@ function concentrationRiskInsight(families) {
       `${formatPercent(CONCENTRATION_WARN_SHARE, 0)} single-channel line. Work that adds direct, email, or ` +
       'referral demand is worth more per dollar here than work that adds more of the same channel.',
     whyItMatters:
-      'Concentration is priced twice: it discounts the multiple the asset would sell at, and it turns one ranking change into an existential event rather than a bad week.',
+      'Concentration is priced twice: it discounts the multiple the product would sell at, and it turns one ranking change into an existential event rather than a bad week.',
     primary: {
       value: formatPercent(share),
       label: 'organic-search share of sessions',
@@ -2603,7 +2603,7 @@ function cannibalizationInsight(families) {
   return card({
     key: 'query-cannibalization',
     kind: 'recommendation',
-    title: `${formatInt(best.competing.length)} of the asset’s own pages compete for “${best.query}”`,
+    title: `${formatInt(best.competing.length)} of the product’s own pages compete for “${best.query}”`,
     summary:
       `“${best.query}” drew ${formatInt(best.impressions)} impressions across ${formatInt(window.days)} reported ` +
       `date${window.days === 1 ? '' : 's'}, and ${formatInt(best.competing.length)} pages each captured at least ` +
@@ -2652,7 +2652,7 @@ function cannibalizationInsight(families) {
     sources: [source('gsc', 'page-query')],
     caveat:
       'GSC page/query exports are top rows, so a page below the export cut-off is unknown rather than absent from the query. Confirm intent overlap before consolidating two pages that serve different jobs. ' +
-      'Queries whose pages report near-identical impressions at near-identical positions, or no clicks at all, are set aside rather than recommended: that signature is one SERP block (an AI Overview or a sitelink group) crediting several of the asset’s URLs at the block’s position, and consolidating those pages would remove reach without recovering a click.',
+      'Queries whose pages report near-identical impressions at near-identical positions, or no clicks at all, are set aside rather than recommended: that signature is one SERP block (an AI Overview or a sitelink group) crediting several of the product’s URLs at the block’s position, and consolidating those pages would remove reach without recovering a click.',
   });
 }
 
@@ -2735,7 +2735,7 @@ function pageMoversInsight(families) {
         : 'no page lost above the floor') +
       `. Net movement across every page above the floor is ${net >= 0 ? '+' : '−'}${formatInt(Math.abs(net))} clicks.`,
     whyItMatters:
-      'Asset totals hide offsetting page movement. Knowing which page moved is what makes a deploy annotation answerable.',
+      'Product totals hide offsetting page movement. Knowing which page moved is what makes a deploy annotation answerable.',
     primary: {
       value: `${net >= 0 ? '+' : '−'}${formatInt(Math.abs(net))}`,
       label: 'net clicks on moved pages',
@@ -2889,7 +2889,7 @@ function measurementIntegrityInsight(families) {
       unassigned
         ? `${formatInt(unassigned.matched)} of ${formatInt(unassigned.total)} sessions (${formatPercent(unassigned.share)}) ` +
           `carry no usable acquisition attribution — GA4 reported them as ${unassigned.label}. ` +
-          `Past ${formatPercent(UNASSIGNED_WARN_SHARE, 0)} every channel, landing-page, and campaign split on this asset inherits that uncertainty.`
+          `Past ${formatPercent(UNASSIGNED_WARN_SHARE, 0)} every channel, landing-page, and campaign split on this product inherits that uncertainty.`
         : null,
       broken
         ? `${broken.name} fired ${formatInt(broken.currentEvents)} times in ${broken.weeks.currentStart}–${broken.weeks.currentEnd} against ` +
@@ -2949,6 +2949,222 @@ function measurementIntegrityInsight(families) {
     caveat:
       'GA4 omits an event with no occurrences, so an event absent from a week that reported other events is read as zero for that event only. Unassigned sessions are a GA4 attribution outcome and can also reflect consent state rather than a broken tag.',
   });
+}
+
+// ---------------------------------------------------------------------------
+// Direct visits beside every other channel's visits to the same pages
+// ---------------------------------------------------------------------------
+// A direct visit is one GA4 has no source for, so a rise in Direct says nothing
+// about who came. What can be compared is what visitors did: on one landing
+// page, in one window, did direct visitors engage like the visitors other
+// channels sent? Pages differ too much to compare across, so a page counts only
+// where both arrived, by the smaller of its two session counts; both rates then
+// carry the same page weights and one denominator, the matched sessions.
+//
+// The rule states the gap and never its cause. GA4's event counts (first_visit,
+// user_engagement) cover every channel at once, so none is divided by direct
+// sessions or read as direct visitors. The answer is kept in the snapshot's
+// `directTraffic` whether or not a card is raised, with what it could not
+// compare.
+const DIRECT_WINDOW_DAYS = 28;
+// At 100 matched sessions a rate is good to about ten points, so two rates 30
+// points apart differ by more than chance.
+const DIRECT_MIN_MATCHED_SESSIONS = 100;
+const DIRECT_ENGAGEMENT_GAP = 0.3;
+
+/** Sessions, engaged sessions and new visitors of one side of the comparison. */
+function visitTotals() {
+  return { sessions: 0, engaged: 0, newUsers: 0 };
+}
+
+function addVisits(totals, row) {
+  totals.sessions += number(row.sessions);
+  totals.engaged += number(row.engagedSessions);
+  totals.newUsers += number(row.newUsers);
+}
+
+/** Direct sessions and the rest of the attributed ones, one week beside the
+ * week before it, or null without two whole settled weeks. */
+function directWeekOverWeek(families) {
+  const input = settledAttributionRows(families, 'ga4-traffic-acquisition').rows;
+  const weeks = weekOverWeekDates(input);
+  if (!weeks) return null;
+  const totals = { direct: [0, 0], others: [0, 0] };
+  for (const row of input) {
+    const channel = text(row.sessionDefaultChannelGroup).trim();
+    if (unattributed(channel)) continue;
+    const date = text(row.report_date);
+    const week = weeks.previous.has(date) ? 0 : weeks.current.has(date) ? 1 : null;
+    if (week === null) continue;
+    totals[channel.toLowerCase() === 'direct' ? 'direct' : 'others'][week] += number(row.sessions);
+  }
+  return { ...totals, weeks };
+}
+
+function directTrafficReading(families) {
+  const label = 'Direct visits against other channels on the same pages';
+  const answer = (state, detail, missing = []) => ({
+    reading: { ...check('direct-engagement-gap', label, state, detail), missing },
+    card: null,
+  });
+  const settled = settledAttributionRows(families, 'ga4-landing-page-acquisition');
+  const settledDates = [...new Set(settled.rows.map((row) => text(row.report_date)).filter(Boolean))].sort();
+  const newest = settledDates.at(-1);
+  if (!newest) {
+    return settled.provisionalDates.length > 0
+      ? answer('not-enough-data', 'GA4 was still attributing every collected day, so none is read yet.')
+      : answer('not-collected', 'No GA4 landing pages by channel have been collected yet.');
+  }
+  const from = shiftDate(newest, -(DIRECT_WINDOW_DAYS - 1));
+  // A row without both counts is unread, never a session nobody engaged in.
+  const input = settled.rows.filter(
+    (row) =>
+      text(row.report_date) >= from &&
+      reportedCount(row, 'sessions') !== null &&
+      reportedCount(row, 'engagedSessions') !== null,
+  );
+  const window = dateWindow(input);
+  if (!window) return answer('not-collected', 'The collected landing pages by channel do not say how many sessions were engaged.');
+
+  const pages = new Map();
+  const all = { direct: visitTotals(), others: visitTotals() };
+  for (const row of input) {
+    const channel = text(row.sessionDefaultChannelGroup).trim();
+    if (unattributed(channel)) continue;
+    const side = channel.toLowerCase() === 'direct' ? 'direct' : 'others';
+    addVisits(all[side], row);
+    const landing = text(row.landingPage).trim();
+    if (unattributed(landing)) continue;
+    const entry = pages.get(landing) ?? { landing, direct: visitTotals(), others: visitTotals() };
+    addVisits(entry[side], row);
+    pages.set(landing, entry);
+  }
+  const shared = [...pages.values()]
+    .filter((page) => page.direct.sessions > 0 && page.others.sessions > 0)
+    .map((page) => {
+      const weight = Math.min(page.direct.sessions, page.others.sessions);
+      const directRate = page.direct.engaged / page.direct.sessions;
+      const othersRate = page.others.engaged / page.others.sessions;
+      return { ...page, weight, directRate, othersRate, shortfall: weight * (othersRate - directRate) };
+    });
+  const matched = shared.reduce((sum, page) => sum + page.weight, 0);
+  const sharedVisits = { direct: visitTotals(), others: visitTotals() };
+  for (const page of shared) {
+    for (const side of ['direct', 'others']) {
+      for (const field of ['sessions', 'engaged', 'newUsers']) sharedVisits[side][field] += page[side][field];
+    }
+  }
+  const alone = all.direct.sessions - sharedVisits.direct.sessions;
+  const truncated = input.some((row) => isTrue(row.provider_truncated));
+  const sharedPages = `${formatInt(shared.length)} landing page${shared.length === 1 ? '' : 's'}`;
+  const missing = [
+    ...(alone > 0
+      ? [`${formatInt(alone)} of ${formatInt(all.direct.sessions)} direct sessions landed on pages no other channel is reported on, so nothing compares them.`]
+      : []),
+    rows(families, 'ga4-visitor-devices').length > 0
+      ? 'Devices and browsers are not part of this comparison; the visitor device report splits direct visits by them.'
+      : 'Devices and browsers by channel are not collected for this window.',
+    'GA4’s first_visit and user_engagement counts cover every channel, so they cannot say how many direct visitors were new or engaged.',
+    ...(truncated ? ['GA4 cut this report at its row limit, so some landing pages are missing.'] : []),
+  ];
+  if (matched < DIRECT_MIN_MATCHED_SESSIONS) {
+    return answer(
+      'not-enough-data',
+      `${formatInt(matched)} matched sessions on ${sharedPages} that both direct and other visitors reached, ` +
+        `${window.start} to ${window.end}. The comparison needs ${formatInt(DIRECT_MIN_MATCHED_SESSIONS)}.`,
+      missing,
+    );
+  }
+  const rate = (field) => shared.reduce((sum, page) => sum + page.weight * page[field], 0) / matched;
+  const directRate = rate('directRate');
+  const othersRate = rate('othersRate');
+  const gap = othersRate - directRate;
+  const measured =
+    `${formatPercent(directRate)} of direct sessions were engaged against ${formatPercent(othersRate)} from other channels, ` +
+    `over ${formatInt(matched)} matched sessions on ${sharedPages} both reached, ${window.start} to ${window.end}.`;
+  if (gap < DIRECT_ENGAGEMENT_GAP) return answer('clear', measured, missing);
+
+  const points = formatInt(gap * 100);
+  const share = channelShare(families, 'direct');
+  const trend = directWeekOverWeek(families);
+  const widest = [...shared].sort(
+    (left, right) => right.shortfall - left.shortfall || left.landing.localeCompare(right.landing),
+  )[0];
+  const engagedOf = ({ engaged, sessions }) => `${formatInt(engaged)} of ${formatInt(sessions)} sessions engaged`;
+  const everyRowStatesNewUsers = input.every((row) => reportedCount(row, 'newUsers') !== null);
+  return {
+    reading: { ...check('direct-engagement-gap', label, 'fired', measured), missing },
+    card: card({
+      key: 'direct-engagement-gap',
+      kind: 'warning',
+      title: `Direct visits engage ${points} points less than other visits to the same pages`,
+      summary: `${measured} The reports measure this gap and do not show its cause.`,
+      whyItMatters:
+        `${share ? `Direct is ${formatPercent(share.share)} of all sessions here, so` : 'Direct sessions count in every total, so'} ` +
+        'session totals and rates over all channels move with these visits. Judge search and referral results by their own channels, not by the total.',
+      primary: { value: `−${points} pts`, label: 'engaged sessions, direct against other channels' },
+      confidence: 'medium',
+      window,
+      evidence: [
+        evidence('Direct, same pages', formatPercent(directRate), `${engagedOf(sharedVisits.direct)} before weighting`),
+        evidence('Other channels, same pages', formatPercent(othersRate), `${engagedOf(sharedVisits.others)} before weighting`),
+        evidence(
+          'Matched sessions',
+          formatInt(matched),
+          `The smaller of the two session counts on each shared landing page, added up over ${sharedPages}. Both rates use these weights.`,
+        ),
+        evidence(
+          'Widest gap',
+          pagePath(widest.landing),
+          `Direct ${engagedOf(widest.direct)}; other channels ${engagedOf(widest.others)}`,
+        ),
+        ...(trend
+          ? [
+              evidence(
+                'Direct sessions, week over week',
+                `${formatInt(trend.direct[0])} → ${formatInt(trend.direct[1])}`,
+                `Other channels ${formatInt(trend.others[0])} → ${formatInt(trend.others[1])}; ` +
+                  `${trend.weeks.previousStart}–${trend.weeks.previousEnd} against ${trend.weeks.currentStart}–${trend.weeks.currentEnd}`,
+              ),
+            ]
+          : []),
+        ...(everyRowStatesNewUsers
+          ? [
+              evidence(
+                'New visitors, same pages',
+                formatInt(sharedVisits.direct.newUsers),
+                `In ${formatInt(sharedVisits.direct.sessions)} direct sessions; other channels ` +
+                  `${formatInt(sharedVisits.others.newUsers)} in ${formatInt(sharedVisits.others.sessions)}`,
+              ),
+            ]
+          : []),
+        evidence(
+          'Possible causes',
+          'None confirmed',
+          'Links opened from apps, messages or documents, a source tag lost on a redirect, or pages opened with nobody reading them. ' +
+            'Each would look like this here.',
+        ),
+        evidence('Not compared', `${formatInt(missing.length)} limits`, missing.join(' ')),
+        ...provisionalDaysEvidence(settled.provisionalDates),
+        ruleTag('direct-engagement-gap'),
+      ],
+      sources: [
+        source('ga4', 'landing-page-acquisition'),
+        ...(share || trend ? [source('ga4', 'traffic-acquisition')] : []),
+      ],
+      caveat:
+        'GA4 files a session under Direct when it has no source for it, so Direct mixes unlike visits. This is a difference in behavior, not a finding about who the visitors are, and no session is removed from any report.',
+    }),
+  };
+}
+
+/** One channel's share of every settled session, or null with none reported. */
+function channelShare(families, channel) {
+  return sessionShare(
+    settledAttributionRows(families, 'ga4-traffic-acquisition').rows,
+    'sessionDefaultChannelGroup',
+    (value) => value.toLowerCase() === channel,
+  );
 }
 
 // Meta copy written in the site's language rather than the searcher's shows as
@@ -3035,8 +3251,8 @@ function queryLanguageDriftInsight(families) {
     summary:
       `${code} accounts for ${formatInt(worst.impressions)} of ${formatInt(impressions)} impressions ` +
       `(${formatPercent(worst.share)}) but clicks at ${formatPercent(worst.ctr)} against the ` +
-      `${formatPercent(worst.restCtr)} the rest of the asset earns. Check that the titles and meta descriptions ` +
-      'these searchers see are written in their language rather than the asset’s, and that the served page matches ' +
+      `${formatPercent(worst.restCtr)} the rest of the product earns. Check that the titles and meta descriptions ` +
+      'these searchers see are written in their language rather than the product’s, and that the served page matches ' +
       'the locale they searched from.',
     whyItMatters:
       'A result that ranks but is described in the wrong language loses the click before the page is ever judged. It is one of the few search fixes that costs no new content.',
@@ -3048,7 +3264,7 @@ function queryLanguageDriftInsight(families) {
       evidence(
         `${code} impressions`,
         formatInt(worst.impressions),
-        `${formatPercent(worst.share)} of the asset`,
+        `${formatPercent(worst.share)} of the product`,
       ),
       evidence(`${code} CTR`, formatPercent(worst.ctr), `${formatInt(worst.clicks)} clicks`),
       evidence(
@@ -3141,7 +3357,7 @@ function deviceCtrGapInsight(families) {
     title: `${worse.label} results click at ${formatPercent(worse.ctr)} against ${better.noun}’s ${formatPercent(better.ctr)}`,
     summary:
       `${formatInt(worse.impressions)} ${worse.noun} impressions returned ${formatInt(worse.clicks)} clicks ` +
-      `(${formatPercent(worse.ctr)}), at or below half the ${formatPercent(better.ctr)} the same asset earns on ` +
+      `(${formatPercent(worse.ctr)}), at or below half the ${formatPercent(better.ctr)} the same product earns on ` +
       `${formatInt(better.impressions)} ${better.noun} impressions. ` +
       (excluded.impressions > 0
         ? `Charging every one of the ${formatInt(excluded.impressions)} excluded grounding impressions to ${worse.noun} still leaves ` +
@@ -3149,7 +3365,7 @@ function deviceCtrGapInsight(families) {
         : '') +
       DEVICE_ADVICE[worse.key],
     whyItMatters:
-      'A presentation gap this wide costs clicks the asset has already earned the ranking for, on a surface it is already winning impressions on.',
+      'A presentation gap this wide costs clicks the product has already earned the ranking for, on a surface it is already winning impressions on.',
     primary: { value: formatPercent(worse.ctr), label: `${worse.noun} CTR` },
     confidence:
       worse.impressions >= DEVICE_MIN_IMPRESSIONS * 5 ? 'high' : 'medium',
@@ -3230,7 +3446,7 @@ function pruneCandidatesInsight(families) {
       `across ${formatInt(window.days)} reported dates. The rule this came from also required the page to have no ` +
       'internal links; that half is not in this archive, so treat this as a review list rather than a prune list.',
     whyItMatters:
-      'Pages that never earn an impression still consume crawl budget and blur what the asset is about. Naming them is the cheap half of the decision.',
+      'Pages that never earn an impression still consume crawl budget and blur what the product is about. Naming them is the cheap half of the decision.',
     primary: {
       value: formatInt(candidates.length),
       label: 'pages under the impression floor',
@@ -3768,11 +3984,11 @@ function llmVisibilityInsight(families, asset, market) {
     summary:
       `${leader[0]} currently contributes the larger reported share. ` +
       (standing.length > 0
-        ? `The asset ranks ${standing.join(' and ')} among the cited domains this snapshot returned. `
+        ? `The product ranks ${standing.join(' and ')} among the cited domains this snapshot returned. `
         : '') +
-      'Use the cited-source detail to find pages and third-party domains already shaping the asset’s AI visibility.',
+      'Use the cited-source detail to find pages and third-party domains already shaping the product’s AI visibility.',
     whyItMatters:
-      'AI mentions show where the asset or its sources appear in model-mediated discovery, complementing GA4’s smaller identifiable-referral floor.',
+      'AI mentions show where the product or its sources appear in model-mediated discovery, complementing GA4’s smaller identifiable-referral floor.',
     primary: {
       value: formatInt(mentions),
       label: 'reported AI mentions',
@@ -3848,7 +4064,7 @@ function llmGroundingTrafficInsight(families) {
         ? `${pagePath(topPage.page)} is the most-grounded page. `
         : '') +
       'These are retrieval-verification searches — a model checking a claim it is about to state — so the pages they land on are the pages already inside AI answers. ' +
-      'Treat that as a citation surface to protect, and read every CTR number on this asset as excluding them.',
+      'Treat that as a citation surface to protect, and read every CTR number on this product as excluding them.',
     whyItMatters:
       'This is GEO distribution visible in ordinary search data, on the free lane, with page-level detail the paid mention lane does not carry. It is also the reason a CTR rule left alone here would recommend rewriting titles for an audience that has no hands.',
     primary: {
@@ -3887,12 +4103,12 @@ function llmGroundingTrafficInsight(families) {
               ? evidence(
                   'Corroborating AI mentions',
                   formatReported(null),
-                  `${source('dataforseo', 'llm-mentions-google')} returned no Google AI mention figure for the same period`,
+                  `${source('dataforseo', 'llm-mentions-google')} returned no Google AI mention figure when it was read on ${text(google.report_date)}`,
                 )
               : evidence(
                   'Corroborating AI mentions',
                   formatInt(number(google.mentions)),
-                  `${source('dataforseo', 'llm-mentions-google')} reports the asset mentioned on Google AI surfaces in the same period`,
+                  `${source('dataforseo', 'llm-mentions-google')} reports the product mentioned on Google AI surfaces, read on ${text(google.report_date)}`,
                 ),
           ]
         : []),
@@ -3971,11 +4187,11 @@ function valueEventInsight(families, asset, valueEvents) {
     summary:
       `${leading.name} fired ${formatInt(leading.events)} times across ${formatInt(window.days)} reported ` +
       `date${window.days === 1 ? '' : 's'} and GA4 recorded ${formatInt(leading.keyEvents)} key events for it. ` +
-      `config/value-events.json declares ${formatInt(declared.length)} value event${declared.length === 1 ? '' : 's'} for this asset; ` +
+      `config/value-events.json declares ${formatInt(declared.length)} value event${declared.length === 1 ? '' : 's'} for this product; ` +
       `${formatInt(unmeasured.length)} of them ${unmeasured.length === 1 ? 'is' : 'are'} carrying real volume that no conversion figure can see. ` +
       (counted.length > 0
         ? `${counted[0].name} is configured correctly, which is what makes this a settings gap rather than a collection failure.`
-        : 'No declared value event is configured as a key event, so every conversion figure on this asset currently reads zero by construction.'),
+        : 'No declared value event is configured as a key event, so every conversion figure on this product currently reads zero by construction.'),
     whyItMatters:
       'Key events are what GA4 counts as conversions, so an unconfigured value event does not read as a small number — it reads as zero, everywhere, including in cards that then explain the zero as user behavior. This is a measurement fault: it bounds the other numbers rather than adding to them.',
     primary: {
@@ -4097,7 +4313,7 @@ function distantDemandClusterInsights(families, market) {
         `The striking-distance and near-win rules cannot see any of it: both stop at position 20. ` +
         'This is the cheapest kind of demand to test — the page is built, the competition is modelled as low, and nothing about it is a new content bet.',
       whyItMatters:
-        'A scope filter that is right for near-wins turns the largest demand on an asset invisible. One page here carries more modelled monthly demand than every near-win card combined, and the only reason it never appeared is that nobody looks past page two.',
+        'A scope filter that is right for near-wins turns the largest demand on a product invisible. One page here carries more modelled monthly demand than every near-win card combined, and the only reason it never appeared is that nobody looks past page two.',
       primary: {
         value: formatInt(cluster.volume),
         label: 'estimated searches / month',
@@ -4270,6 +4486,9 @@ function searchIntelligenceSnapshot(families) {
               .sort((a, b) => b.referringDomains - a.referringDomains)
               .slice(0, 10),
           },
+    // Read every four weeks like the AI totals below, so each names its own day.
+    ideasReadOn: text(ideaRows[0]?.report_date) || null,
+    competitorsReadOn: text(competitorRows[0]?.report_date) || null,
     keywordIdeas: ideaRows
       .filter((row) => ideaIsRelevant(text(row.keyword), rankedVocabulary))
       .map((row) => ({
@@ -4336,6 +4555,10 @@ function searchIntelligenceSnapshot(families) {
     // Null when the platform row is blank or its family was never collected —
     // absent is never zero. The Tower renders null as "not reported".
     ai: {
+      // Each platform's own read date: these reads are four weeks apart, so
+      // `observedAt` is usually newer.
+      googleReadOn: text(google?.report_date) || null,
+      chatgptReadOn: text(chatgpt?.report_date) || null,
       googleMentions: reportedCount(google, 'mentions'),
       googleSearchVolume: reportedCount(google, 'ai_search_volume'),
       chatgptMentions: reportedCount(chatgpt, 'mentions'),
@@ -4665,7 +4888,7 @@ function posthogExceptions(snapshot) {
             : ' Nothing else was captured.') +
           totalNote,
         whyItMatters:
-          'An exception total dominated by one unattributable message hides the errors that belong to the asset. The ranking of what is left, by people affected, is the list a fix can start from.',
+          'An exception total dominated by one unattributable message hides the errors that belong to the product. The ranking of what is left, by people affected, is the list a fix can start from.',
         primary: { value: formatPercent(share, 0), label: 'Probable noise' },
         confidence: 'medium',
         window: snapshot.window,
@@ -4682,7 +4905,7 @@ function posthogExceptions(snapshot) {
         ],
         sources: [source('posthog', 'exceptions')],
         caveat:
-          'No source file is a strong hint, not proof: browser extensions, aborted network requests and cross-origin scripts throw without a frame the asset owns, but an inline script can too. Counts cover the top 100 messages by volume, and people never add across messages — one person can hit several.',
+          'No source file is a strong hint, not proof: browser extensions, aborted network requests and cross-origin scripts throw without a frame the product owns, but an inline script can too. Counts cover the top 100 messages by volume, and people never add across messages — one person can hit several.',
       })
     : card({
         key,
@@ -4691,7 +4914,7 @@ function posthogExceptions(snapshot) {
         summary:
           `“${exceptionName(dominant)}” accounts for ${formatInt(dominant.count)} of ${formatInt(total)} exceptions over ${posthogWindowLabel(snapshot)}, from ${formatInt(dominant.people)} people` +
           (dominant.hasSourceFile === true
-            ? '. It carries a source file, so it is thrown by code the asset serves.'
+            ? '. It carries a source file, so it is thrown by code the product serves.'
             : '. PostHog could not say whether it carries a source file.') +
           totalNote,
         whyItMatters:
@@ -5053,7 +5276,7 @@ function posthogVitals(snapshot) {
       (sibling ? ` ${segmentName(sibling)} visitors on the same page are inside both (${vitalsReading(sibling)}).` : '') +
       (failing.length > 1 ? ` ${formatInt(failing.length - 1)} other measured segment(s) on the top pages cross a line too.` : ''),
     whyItMatters:
-      'Slow paint and slow response on a segment this size is a real audience waiting, and Google reads the same field data for page experience. A fix aimed at the segment that fails beats an asset-wide average that hides it.',
+      'Slow paint and slow response on a segment this size is a real audience waiting, and Google reads the same field data for page experience. A fix aimed at the segment that fails beats a product-wide average that hides it.',
     primary: headline,
     confidence: worst.measurements >= VITALS_MIN_MEASUREMENTS * 10 ? 'high' : 'medium',
     window: snapshot.window,
@@ -5520,6 +5743,7 @@ export function buildExecutiveSnapshot({
   // the same readings.
   const posthog = posthogProduct(families, archives);
   const journeys = journeysSnapshot(families, asset, valueEvents, generatedAt);
+  const directTraffic = directTrafficReading(families);
   // Order inside a kind is the tie-break the eight-card cap uses, so it is a
   // priority list, not a call order. Measurement faults lead: if the ruler is
   // wrong, every card below it is bounded by that.
@@ -5527,6 +5751,7 @@ export function buildExecutiveSnapshot({
     measurementIntegrityInsight(families),
     valueEventInsight(families, asset, valueEvents),
     concentrationRiskInsight(families),
+    directTraffic.card,
     // Above the card it bounds: when two observers name different worst pages,
     // the operator must meet the divergence first.
     errorObserverDisagreementInsight(families),
@@ -5583,6 +5808,9 @@ export function buildExecutiveSnapshot({
     productUse: productUseSnapshot(families, asset, valueEvents),
     ...(journeys ? { journeys } : {}),
     channels: channelSnapshot(families),
+    // The rule's answer even when it raises no card, so a comparison that could
+    // not be made reads as that and never as nothing found.
+    directTraffic: directTraffic.reading,
     searchIntelligence: searchIntelligenceSnapshot(families),
     // Absent, not null, for a property with no panel: the key's presence is the
     // claim that a panel exists.
@@ -5596,20 +5824,21 @@ export function buildExecutiveSnapshot({
       'Product-use stage signals use one rolling 28-day GA4 aggregate so returning users are not added more than once per event; independent event totals are not a cohort conversion.',
       'Google and Bing query movers compare seven reported dates with the preceding seven and include only queries present in both; DataForSEO adds a current query baseline even before a second local snapshot exists.',
       'Bing snapshot reports are revision history: rules read only the latest snapshot and never add repeated weekly rows together.',
-      'DataForSEO rankings, backlinks, and LLM mentions are stored weekly snapshots; current facts use the latest snapshot and movement rules compare locally retained history without repulling it.',
+      'DataForSEO rankings and backlinks are stored weekly snapshots, and LLM mentions a snapshot every four weeks; current facts use the latest snapshot and movement rules compare locally retained history without repulling it.',
       'DataForSEO demand, difficulty, traffic, and AI-volume values are provider estimates used for prioritization—not causal ROI or user counts. Exact report cost is retained.',
-      `Tracked-panel AI Overview evidence is one live result page in ${marketPhrase(market)} per hand-picked head term PER DEVICE—phone and desktop are two different pages and are never folded into one verdict. It enriches queries the ranking inventory already carries and gates the striking-distance recommendation, withholding a term whose overview was read on either device and does not cite this asset there. An untracked query or a failed overview load stays unknown—never recorded as no overview—and an unknown term is offered exactly as it was before the panel existed.`,
+      `Tracked-panel AI Overview evidence is one live result page in ${marketPhrase(market)} per hand-picked head term PER DEVICE—phone and desktop are two different pages and are never folded into one verdict. It enriches queries the ranking inventory already carries and gates the striking-distance recommendation, withholding a term whose overview was read on either device and does not cite this product there. An untracked query or a failed overview load stays unknown—never recorded as no overview—and an unknown term is offered exactly as it was before the panel existed.`,
       'Quoted-literal queries are classified as machine grounding and excluded from the CTR and position rules, never silently: each affected card states the excluded impressions and their share, and the excluded traffic gets its own card. The classifier covers the quoted signature only, so it is a floor for that behavior rather than its measure.',
       'No archived family carries query by device, so the device rule charges the whole grounding exclusion to whichever surface is clicking worse — a worst case that can only make that rule quieter, never louder.',
-      'Cards recommending page consolidation set aside queries whose pages report near-identical impressions at near-identical positions, or no clicks at all: that is one SERP block crediting several of the asset’s URLs, not pages competing.',
+      'Cards recommending page consolidation set aside queries whose pages report near-identical impressions at near-identical positions, or no clicks at all: that is one SERP block crediting several of the product’s URLs, not pages competing.',
       'Value events are an operator declaration in config/value-events.json compared against GA4’s own key-event counts. The OS reports the disagreement and never edits either side; the measurement channel is operator-only by invariant.',
       'Page-grain and country-grain rules read GSC top-row exports: a page or country below the export cut-off is unknown, never zero, so week-over-week page movement compares only pages reported in both weeks.',
-      'Page decisions compare the same two seven-date windows the query movers do, at page grain. A page row carries no query, so the grounding-query exclusion cannot be applied to its clicks and impressions — it is applied only to the leading query joined onto each page, and the lane says so rather than letting one row imply the other was corrected.',
+      'The page comparison uses the same two seven-date windows as the query movers. A page row carries no query, so the grounding-query exclusion cannot be applied to its clicks and impressions — it is applied only to the leading query joined onto each page, and the lane says so rather than letting one row imply the other was corrected.',
       'Reclamation matches compare an operator-supplied export of open outreach targets against GA4 referral hosts. Without that export the rule is silent, and it never marks a link won: that stays a human confirmation on the page.',
       'Measurement-integrity findings bound the rest of the page rather than adding to it, and the OS only reports them — the measurement channel is operator-only by invariant.',
+      `Direct visits are compared with other channels’ visits to the same landing pages in the same window of up to ${DIRECT_WINDOW_DAYS} settled days, each page weighted by the smaller of its two session counts. A gap of ${formatPercent(DIRECT_ENGAGEMENT_GAP, 0)} or more in engaged sessions, over at least ${formatInt(DIRECT_MIN_MATCHED_SESSIONS)} matched sessions, raises a finding that states the gap and not its cause; directTraffic holds the answer and what could not be compared either way. No session is filtered.`,
       'Rules over GA4’s channel and source/medium reports read settled days only. A day GA4 was still attributing when it was collected (provisional=1, until a collection two days after it) reads high on Unassigned and low on the real channels, so it is set aside rather than labelled, and each card built beside such days names them. A report holding only unsettled days raises no finding until it settles.',
     'Where two observers rank the same problem — Clarity’s sampled trailing 72-hour script errors and GA4’s js_error events over completed dates — a disagreement about the worst page is reported as its own finding, with each observer’s page, unit, and window stated separately. The units are not convertible, so the OS never merges, averages, or ranks the two observers against each other.',
-      'JavaScript error messages are ranked as masked buckets rather than raw text, which carries each occurrence’s URL, build hash, and line number. GA4 answers for that parameter only after an operator registered it and backfills nothing, so events reported earlier carry no message, are counted in their own row rather than ranked, and can never be triaged. An asset whose message dimension is unregistered has no such rows at all, and its error card claims exactly what it claimed before the triage family existed.',
+      'JavaScript error messages are ranked as masked buckets rather than raw text, which carries each occurrence’s URL, build hash, and line number. GA4 answers for that parameter only after an operator registered it and backfills nothing, so events reported earlier carry no message, are counted in their own row rather than ranked, and can never be triaged. A product whose message dimension is unregistered has no such rows at all, and its error card claims exactly what it claimed before the triage family existed.',
       'PostHog product findings read each family’s newest archive over its own window: rage clicks against the page’s visitors (over 5% of at least 200), exceptions with one message holding half the volume and no source file set aside as probable third-party noise, events named first_* or *_created that fire over 10% more often than people, 75th-percentile LCP and INP against Google’s 2,500 ms and 200 ms lines on top-page segments with at least 500 measurements, and each funnel’s largest step-to-step loss against the read ending seven days earlier. A rule below its floor reports not enough data rather than firing.',
       'The page keeps the eight most severe cards. Every card the cut drops is listed in suppressedItems with its rule id and title — a finding the system decides not to show is still a finding it may not decide not to mention.',
       'Missing provider rows remain unknown and never justify a deprecation recommendation.',

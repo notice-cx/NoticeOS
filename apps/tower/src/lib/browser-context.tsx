@@ -39,7 +39,7 @@ export function useBrowserContext(): BrowserContextValue {
   return value;
 }
 export function useBrowserRuntime() { return useBrowserContext().runtime; }
-/** Presentation facts only; the gallery can render without an entry context. */
+/** Presentation facts only: each reads as absent outside an entry context. */
 export const SampleTour = createContext<ComponentType<{ paused: boolean }> | null>(null);
 export function useSampleReset() { return useContext(BrowserContext)?.resetSample; }
 export function useVerifiedDemoMode() { return useContext(BrowserContext)?.runtime.owner.mode === 'demo'; }
@@ -58,6 +58,14 @@ export function useWorkspaceReadOnlyReason(): string | null {
 export function useCanManageMembers() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();
   return runtime.owner.mode === "hosted" && workspaceRole === "owner" && !backupPreview;
+}
+/** Whether this person may save a product's figures to a file: an owner, or
+ * the operator of a standalone installation. */
+export function useCanDownloadFigures() {
+  const { runtime, workspaceRole, backupPreview } = useBrowserContext();
+  const demoReadonly = useDemoReadonly();
+  return !demoReadonly && !backupPreview && (runtime.owner.mode === 'standalone'
+    || (runtime.owner.mode === 'hosted' && workspaceRole === 'owner'));
 }
 export function useCanEditWorkspace() {
   const { runtime, workspaceRole, backupPreview } = useBrowserContext();

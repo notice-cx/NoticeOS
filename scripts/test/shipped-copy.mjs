@@ -24,7 +24,7 @@ export function commentsBlanked(source) {
 
 /** Comments are not labels, and neither is a module path. `${…}` is an
  * EXPRESSION. `from "…"` and `import("…")` are module specifiers —
- * `@shared/changeset` and `components/decision-lanes` are file names. */
+ * `@shared/changeset` is a file name. */
 export function withoutComments(source) {
   return commentsBlanked(source)
     .replace(/\$\{[^{}]*\}/g, blank)
@@ -133,7 +133,7 @@ const INLINE_TAGS = new Set([
   's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'Link', 'NavLink',
 ]);
 const BREAK_TAGS = new Set(['br', 'wbr']);
-const DISCLOSURE_TAGS = new Set(['About', 'InfoTooltip', 'details', 'EvidencePopover']);
+const DISCLOSURE_TAGS = new Set(['InfoTooltip', 'details', 'EvidencePopover']);
 
 const UTILITY_WORDS = new Set([
   'flex', 'grid', 'block', 'inline', 'hidden', 'contents', 'table', 'relative', 'absolute', 'fixed',

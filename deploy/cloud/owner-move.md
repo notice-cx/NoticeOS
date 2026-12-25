@@ -396,9 +396,10 @@ AdSense, or replace an expired sign-in, use **Integrations** at the public
 address. The Google client must list the two public redirect addresses
 ([Customer mode](../compose/README.md#customer-mode-on-the-existing-app-service)).
 
-With separate approval, then remove `~/incoming`, `~/move`, the empty database
-`noticeos_empty`, the `*.empty` copies under `~/noticeos/state`, the preview and
-unused images.
+With separate approval, then remove `~/incoming`, everything in `~/move` except
+`roles`, the empty database `noticeos_empty`, the `*.empty` copies under
+`~/noticeos/state`, the preview and unused images. `~/move/roles` holds the
+logins that [renew the yearly collection permission](server.md#renew-the-yearly-collection-permission).
 
 ## Go back
 

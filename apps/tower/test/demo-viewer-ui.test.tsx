@@ -79,19 +79,20 @@ describe('the synthetic viewer screen state', () => {
     expect(view.container.querySelector('[data-demo-viewer]')).toBeNull();
     expect(view.container.querySelector('img')).toHaveAttribute('src', 'https://example.com/favicon.ico');
   });
-  it('disables a task composer even with an optimistic or gallery capability, and shows no alert mutation controls', () => {
+  it('disables a task composer even when the task lane answers that it can write, and shows no alert mutation controls', async () => {
     vi.stubGlobal('__DEMO_VIEWER__', descriptor());
-    const onFile = vi.fn();
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ live: true, reason: null })));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ live: true, reason: null }));
+    vi.stubGlobal('fetch', fetch);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const view = render(<QueryClientProvider client={client}>
-      <FileTaskButton capabilities={{ live: true, reason: null }} onFile={onFile} />
+      <FileTaskButton />
       <FlagActions flagId={1} assetId="example.com" />
     </QueryClientProvider>);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.getByRole('button', { name: 'File task' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Snooze' })).toBeNull();
-    expect(onFile).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.every(([, init]) => (init?.method ?? 'GET') === 'GET')).toBe(true);
     view.unmount(); client.clear();
   });
 });

@@ -25,6 +25,7 @@ The pulse-ingest and ledger Worker, its collectors and its scheduled lanes
 | `GET /api/panel-source` | Bearer, operator | Read-only: `?asset=&windowDays=` → the revision-resolved archive manifest **and** the normalized daily asset-level series for one asset. What the standing panel refresh runs on — see [Panel source](#panel-source-what-the-local-scripts-read). |
 | `GET /api/signal-archives` | Bearer, operator | Read-only: `?asset=&from=&to=&integration=&report=` → the same revision-resolved manifest, filtered as an operator asks and unwindowed by default. What `pnpm signals:download` runs on — see [The hand downloader's manifest](#the-hand-downloaders-manifest). |
 | `GET /api/panel-object` | Bearer, operator | Read-only: `?key=` → one archived provider response, gunzipped, as the JSON the flattener expects on disk. The key must appear in `signal_dump_runs`; nothing else in the bucket is reachable. |
+| `POST /api/erased-files` | Bearer, operator, no `Origin` | **Deletes files.** `{}` → deletes what is left in the raw archive of each asset whose history was erased, and answers `{folders: [{asset, triedAt}], unfinished}`: the assets whose data panel folders the runner deletes next. `{folders: [{asset, triedAt, deleted}]}` → records what became of them. The local runner sends both every five minutes — see [Erase history](../../db/postgres/README.md#erase-history). |
 | `GET /healthz` | none | Liveness. |
 
 Several methods on the WorkerEntrypoint are not routes and carry no bearer,
@@ -118,7 +119,7 @@ and the operator-facing error body must not vary per route.
 | `30 2 * * *` (02:30 UTC) | pull adapter + Bing signals | Pull each enabled pull-mode asset's self-report endpoint (`config/pull.json`) through the pulse path, then collect daily Bing Webmaster clicks/impressions for every non-retired portfolio asset verified under the central key. This includes Sense-only pre-launch assets; observation does not authorize publication or action. The jobs are failure-isolated. |
 | `0 3 * * *` (03:00 UTC) | asset-#0 self-pulse | The OS writes its own pulse (`asset = <os-asset-id>`) with pulses received, ledger rows ingested, open flags, and `cronRunSuccess` — derived from the job-run record (`job_runs`). Three-valued: `1` while every lane's latest firing ran or stood down, `0` the moment one lane's latest firing failed *or* nothing has fired for a day (a dead runner stops writing, so stale evidence must not read as health), and absent — capability and metric both — while the record is empty, because nothing observed is not success. See [Job runs](#job-runs-proof-that-the-scheduled-lanes-fired). |
 | `30 3 * * *` (03:30 UTC) | watch-window evaluation | Read out every open watch window whose next check has come due: record an interim reading, or close the window on its final offset with an outcome and a flag. Runs after the 02:30 signal pulls so a check due today reads today's data. See [Watch windows](#watch-windows-pre-registered-outcome-checks). |
-| `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, a sample of real pages and each page with an open alert, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a busy page that fails its check, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Plain HTTPS requests to the asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). |
+| `0 4 * * *` (04:00 UTC) | tech/GEO hygiene guards | Fetch each eligible asset's own home page, `robots.txt`, sitemap, a sample of real pages and each page with an open alert, and flag a static-HTML depth collapse, an unreachable home page, a lost AI crawler, a page-level `noindex`/`nosnippet`, a busy page that fails its check, a sitemap outage, or a security header the home page stopped sending (`hygiene-security-headers`, read from the home-page response with no extra request). Plain HTTPS requests to the asset, no provider and no quota. See [Hygiene guards](#hygiene-guards-s5--the-served-layer). A second step of the same job reads each asset's declared light and dark icons from one more GET of its home page and stores one row per asset in `asset_icons`. See [Asset icons](#asset-icons). A third step raises an alert for a collected search report that still has no review task. See [Search reports without a review task](#search-reports-without-a-review-task). |
 | `15 4 * * *` (04:15 UTC) | Chrome UX Report page speed | For each asset the hygiene guards read, two `records:queryRecord` calls (phones, desktops) on its origin, and two more on its `www.` host when the bare domain has no data; one `crux-vitals` reading per asset per day in `hygiene_checks` with the LCP, INP and CLS 75th percentiles. No key connected: no request and no row. See [docs/11 § Chrome UX Report](../../docs/11-integrations.md#chrome-ux-report). |
 | `30 4 * * *` (04:30 UTC) | Microsoft Clarity export | One Data Export call per asset that has a project token, archived verbatim: a trailing 72-hour, URL-split read of the behavior metrics (dead/rage clicks, quickbacks, script errors, scroll, engagement). Once a day on purpose — the provider allows 10 calls per project per day total, so every later read comes from the archive. An asset with no token is skipped silently. See [Clarity](#clarity-behaviour-signals-10-calls-per-project-per-day). |
 | `15 12 * * *` (12:15 UTC) | provider signal dumps | Archive the newest date and the day-four revision for GA4 and Search Console, and the BWT report families an asset is due — four daily provider series every day, and the two weekly top-query/top-page snapshots once a week each. Raw provider responses go to private/local R2; append-only attempt manifests go to Postgres. Before its own window it re-collects up to 100 earlier dates affected by an outage or a GA4 quota refusal. The same tick runs the DataForSEO outage re-collection beside it: only the families an offline DataForSEO run skipped, as listed on the open `os-egress-down` flag — never one the provider refused or the cap stopped — under the same due check and monthly cap. It reads that one flag and does nothing else when no family is owed, and it honours a paused DataForSEO schedule. |
@@ -383,12 +384,22 @@ which the Tower's timeline, alert correlation and freshness read.
   existing row with `created: false` and writes nothing — retries and replayed
   webhooks are safe. `note` is prose about the event, not part of what makes it
   a different event, so a reworded re-post does not create a second row.
+- **A `ref` that starts with `lifecycle:` is refused** with `422`. The status
+  change records those events itself ([Asset state](#asset-state-the-two-editable-columns)).
 - `ref` caps at 256 characters, `note` at 1000.
 - **A `deploy` that names a task registers the task's outcome check**
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
   same asset, as filed from a page or a query. The task is `ref`, or the one task
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
-  commit. The check goes through `writeWatchWindow`, once per task. The answer
+  commit or a release name (`release-42`, which lacks the asset's task prefix).
+  The check's baseline, `ref` and note come from the task's first recorded deploy
+  on that asset, also when that one names several tasks. When that deploy is more
+  than 28 days old, no check opens. The check goes through `writeWatchWindow`,
+  once per task, and its id starts with `deploy-`. When an earlier deploy of the
+  task is recorded afterwards and nothing has read the check yet, the check is
+  closed as replaced and one opens from the earlier deploy, unless that deploy is
+  too old for one. A replaced check owes its task no result and no page lists it.
+  A check with a reading, or one somebody registered, never changes. The answer
   describes the annotation only; a check that is refused or cannot be stored is
   logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
   re-post tries again. See
@@ -634,9 +645,15 @@ one.
   "panelDate": "2026-08-02",          // the collection's report_date
   "dueAt": "2026-08-09T00:00:00.000Z",
   "status": "open",                   // open | closed — never bd's vocabulary
-  "closedAt": null                    // set only on a closed review
+  "closedAt": null,                   // set only on a closed review
+  "newestPanelDate": "2026-08-02"     // the newest collection any review names
 }
 ```
+
+`newestPanelDate` can be later than `panelDate`: an older review still open is
+the one reported, while a newer one is already closed. A poller from before the
+field sends none, and the [missing-review check](#search-reports-without-a-review-task)
+then draws no conclusion.
 
 **Three-valued, and the two absences are different answers.** The key **absent**
 means this poller did not look; **`null`** means it looked and the asset has
@@ -945,6 +962,10 @@ curl -sS -X POST http://127.0.0.1:8791/api/asset-state \
   the whole changeset on any mismatch, then applies them one at a time. Batching
   here would move that all-or-nothing decision into this Worker, which cannot
   roll back the file edits in the same changeset.
+- **A stage move records its own timeline event.** A `status` write that changes
+  the stored value also writes a `config` annotation with the ref
+  `lifecycle:<from>><to>`, in the same transaction and dated by the row's new
+  `updated_at`. If the event cannot be written, the status does not change.
 - **`updated_at` is stamped by the runtime**, not the caller: it is metadata
   about when the store changed, and the store is here.
 - **`--remote` is refused**, as the publish lane refuses it.
@@ -1006,6 +1027,16 @@ line for a fixture secret and fails if it appears
 under one key breaks GCM outright, which is why there is no patch-one-field
 path — a change re-seals the whole fields object), and a `key_version` column
 recording which generation of the bootstrap key sealed each secret version.
+
+**Two sealed forms open, one is written.** The app writes an envelope that does
+not say whose secret it holds. It also opens one that authenticates its
+workspace id and provider, as AES-GCM additional data (`credentialBinding()` in
+[`scripts/sealed-credential.mts`](../../scripts/sealed-credential.mts)); that one
+opens only for the same workspace and provider. Nothing writes the second form
+yet. Write it only once every installation would roll back to a version that
+opens it: a version that cannot open a saved Ntasks or Cloudflare credential
+never passes a customer server's backup check, so the app never reports ready
+there and the rollback is undone.
 
 ### Rotating `CREDENTIALS_KEY`
 
@@ -1246,7 +1277,7 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
 - **It is not a second collector.** The body becomes a scope and
   `runDataForSeoDumps` — the function the cron calls — does the work, with the
   same breadth-first plan list, the same per-family retry budget, and the same
-  fail-closed `$0.25` reserve against `monthly_caps.data_usd`. A scope narrows
+  fail-closed reserve against `monthly_caps.data_usd`. A scope narrows
   the *plan* and nothing else, so an on-demand landing writes the manifest row,
   the R2 object and the recorded cost the Monday lane would have written for that
   asset. The ingest suite pins that: same clock, same provider answers, the
@@ -1261,7 +1292,8 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
 - **A family an asset does not own is `422`, never a silent skip.** `families`
   is validated against the collector's exported family list, and then against
   what that asset is actually due. Asking for `serp-panel` for an asset
-  `config/serp-panel.json` does not name answers `422 family_unavailable`
+  `config/serp-panel.json` does not name, or whose terms have all ended,
+  answers `422 family_unavailable`
   naming the file and listing what *is* available. The portfolio sweep is right
   to skip such a family quietly; a request somebody typed is not.
 - **The cap outranks the request.** The gate reserves one report's worth before
@@ -1372,6 +1404,24 @@ Rule ids: `hygiene-html-depth`, `hygiene-home-unreachable`, `hygiene-robots-ai`,
 `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `anthropic-ai`, `PerplexityBot`,
 `Google-Extended`, `Bingbot`.
 
+### Search reports without a review task
+
+A third step of the same job (`src/search-review-check.ts`) makes no request. It
+compares each asset's newest complete DataForSEO collection, the one
+`GET /api/serp-panel-landings` returns, with `newestPanelDate` in the newest task
+snapshot, and keeps one `search-review-missing` alert (`warn`) per asset:
+
+| Tonight's records | The alert |
+|---|---|
+| No review names the collection or a later one, in a snapshot read 36 hours or more after the collection was stored | raised, or refreshed |
+| A review names it, open or closed | closed |
+| No complete collection in the last 21 days, no task project for the asset, **Search review tasks** paused, or the asset's daily report refresh turned off | closed: no review is owed |
+| No snapshot, a snapshot that could not read the asset's tasks or its reviews, or a collection stored less than 36 hours before the snapshot | left as it is |
+
+On a customer server the step runs for a workspace listed in `taskFollowups`,
+the setting that turns automatic review tasks on. Nothing is stored in
+`hygiene_checks`.
+
 ### `page-structure`: a second question of the same bytes
 
 One alert per failing page, filed under the page's path. A page fails when:
@@ -1435,7 +1485,7 @@ that measured nothing has not found nothing wrong.
 
 The reading also records four structural faults per page (no title, no meta
 description, other than one `<h1>`, and a canonical that names another page) as
-evidence for the Tower's page decisions. Title and description **length** are not
+evidence that agents read through the MCP `property_report`. Title and description **length** are not
 checked: Google truncates by pixel width and rewrites titles at will.
 `STRUCTURAL_FIXTURES` in `test/hygiene.test.ts` has a page that breaks exactly one
 of the four, for each of them.
@@ -2511,18 +2561,13 @@ spent), `clarity_invalid_response` (the call was spent and answered with nothing
 recognizable — a failed observation, never an asset with no behavior), and
 `clarity_http_<status>` for everything else.
 
-**Credentials.** The canonical slot is `CLARITY_TOKENS`, a JSON map of asset id
-to project token, because Clarity issues a token **per project** and there is no
-portfolio credential. `CLARITY_PROJECT_API_TOKEN` — a single flat token — is
-accepted as a documented fallback bound to one asset; it should migrate to the
-map when a second asset gets a token. Where both name the same asset the
-**map wins**, since it is the shape that can express the whole portfolio. Only
-the slot name reaches Postgres; the token itself never enters report rows or R2.
+**Credentials.** The one slot is `CLARITY_TOKENS`, a JSON map of asset id to
+project token, because Clarity issues a token **per project** and there is no
+portfolio credential. Only the slot name reaches Postgres; the token itself
+never enters report rows or R2.
 
-`scripts/creds-check.mjs` applies the identical precedence, so
-`pnpm creds:check --lane clarity` recognizes either shape (it stays
-probe-on-request, because one probe burns 1 of the project's 10 daily calls).
-Migrating from the flat token to the map is a rename, not a rewrite.
+`pnpm creds:check --lane clarity` reads the same map. It stays
+probe-on-request, because one probe burns 1 of the project's 10 daily calls.
 
 Sessions are sampled and `clarity.ms` is on adblock DNS lists (undercounts
 ~15–25%), so these are behavior **rankings**, not population counts.
@@ -2594,7 +2639,7 @@ them, so the archive never labels them as AI citations.
 
 `src/dataforseo-dumps.ts` runs separately on the Monday cron. It discovers
 eligible canonical domains from Postgres and calls five bounded current endpoints:
-`ranked-keywords` (top 200 rows in the asset's saved market; United States · English
+`ranked-keywords` (up to 1,000 rows in the asset's saved market; United States · English
 by default), `backlinks-summary`,
 `backlinks-new-lost` (90 days grouped weekly), and LLM target metrics for
 Google and ChatGPT. OS, pre-launch, and retired assets are skipped. Each report
@@ -2711,6 +2756,12 @@ they are the only places this collector departs from "one family, one call":
   out *before* the budget gate: it consumes no reserve and writes no attempt
   row. A **malformed** panel is the opposite — it fails that one asset with
   `config_invalid` while every other asset still collects.
+- **A term is not bought after its end date.** `until` is the last day a term is
+  tracked, in the installation's time zone. The request list leaves out terms
+  whose date has passed, and each paid call checks the date again before its
+  reservation and before it is sent, so a sweep that runs past midnight buys
+  nothing for a term that ended. A panel whose terms have all ended is due no
+  report, and `keyword-ideas` takes no seed from an ended term.
 - **A partial answer beats a discarded one.** One tracked query the provider
   accepts and cannot answer is archived with the rest (it was billed, and the
   analysis layer needs to see it as *unknown*); only a panel where every query
@@ -2730,21 +2781,50 @@ separate `appendix/goto_url_converter` endpoint, which is billed per request.
 `provider_truncated` is set on every panel archive by design: it reads 20
 results of a list that always continues past them.
 
+#### The panel through DataForSEO's queue (off)
+
+`SERP_PANEL_DELIVERY` in `packages/contract/src/search-terms.mts` is `'live'`.
+Set to `'queue'`, the weekly collection hands every search in to DataForSEO's
+Standard queue and collects the answers later, at $0.0024 a search instead of
+$0.008. It has not been compared with live answers on real searches yet, so it
+stays off. `src/serp-panel-queue.ts` holds it:
+
+- **A search is paid for once, when it is handed in.** Its reservation is
+  settled then, and its task id is kept as a ticket in object storage
+  (`checkpoints/dataforseo-queue/`). Collecting the answer is free, so a restart
+  or a later part goes on from the tickets and buys nothing.
+- **A lost answer to a hand-in is looked up before the search is sent again.**
+  Each hand-in carries its reservation's id as the task's `tag`. The next pass
+  reads DataForSEO's list of accepted tasks (`serp/id_list`): a listed tag is
+  collected, and one still missing after 30 minutes was never accepted and is
+  handed in again.
+- **Neither way buys what the other one did.** Queue and live reservations know
+  each other's keys. A person's own collection first collects what the queue has
+  finished, and buys a search live only when the queue gave it up.
+- **The report is written once every search is answered.** The parts of a
+  customer server's collection are the passes, five minutes apart; a standalone
+  sweep waits between its own. A search without an answer three hours after it was
+  handed in is given up, and so is every open one in the collection's last part.
+  The report then lands as incomplete with `dataforseo_queue_unfinished`.
+- **The archive reads like a live one.** Each page keeps the task's id and the
+  price paid for it, because the free answer names none. The week-to-week
+  comparison ignores both, and the way the search was asked.
+
 Every metered result writes `provider_cost_usd` to the append-only manifest.
-Before a call, the scheduler requires a conservative $0.25 of room under
+Before a report, the scheduler requires a conservative $0.25 of room under
 `config/constants.json` → `monthly_caps.data_usd`; otherwise it writes a
-`budget_exhausted` attempt without calling the provider. That reserve is per
-report family, and the panel needs no special case in the gate — but it is the
-reserve that sizes the panel rather than the other way round. A term costs two
-calls, so the biggest panel that fits inside $0.25 is **31 terms** (62 calls,
-$0.248), and `SERP_PANEL_QUERY_LIMIT` is computed from `MAX_REPORT_COST_USD`
-rather than hand-set: adding a dimension halves it, and raising it means
-raising the reserve. Those four numbers live in
-`packages/contract/src/dataforseo.ts` and are re-exported here: the Tower's
+`budget_exhausted` attempt without calling the provider. A tracked panel asks
+for `serpPanelReserveUsd` instead: the planned price of every search it still
+misses, so that a panel that starts can also finish. A term costs two calls of
+at most $0.008 (`serpPanelCallUsd`: two result pages, the check for replaced
+results that `SERP_PANEL_RESTORES_REPLACED` turns on, and an AI Overview), so
+the largest panel, `SERP_PANEL_QUERY_LIMIT` = **31 terms**, asks for $0.496.
+Those numbers live in
+`packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
 Growth tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
-what refuses an oversized panel, and raising the reserve is argued in
+what refuses an oversized panel, and raising the limit is argued in
 `config/serp-panel.README.md`.
 
 `pnpm signals:analyze-history -- --asset <id> --history <folder> --out <report link>`

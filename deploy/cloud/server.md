@@ -2,7 +2,8 @@
 
 This page covers one Linux server that runs the full app with sign-in on, behind
 a Cloudflare Tunnel: what it runs, where its backups go, how to restore it onto
-another machine, and how to update and roll it back.
+another machine or bring back one customer, how to renew a yearly permission,
+and how to update and roll it back.
 [Move an installation to the Cloud server](owner-move.md) sets it up from an
 existing installation.
 
@@ -135,6 +136,57 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 while the new one runs: two copies of one database would both collect and send
 messages.
 
+## Bring back one customer
+
+When one workspace's records were lost or damaged,
+[`restore-workspace.sh`](restore-workspace.sh) puts that workspace back to a
+nightly backup while every other workspace keeps running. Follow
+[Bring back one customer's workspace](restore-one-customer.md).
+
+## Renew the yearly collection permission
+
+The scheduled jobs of a workspace run under a permission that ends one year
+after the workspace was set up. After that date they stop. The workspace that
+was moved here shows an alert from 30 days before. Customers added later get no
+alert, so step 1 lists every date.
+
+1. List the permissions, the next one to end first:
+
+   ```sh
+   docker exec -u postgres noticeos-postgres-1 psql -X -d noticeos -c "SELECT w.display_name, g.workspace_id, g.service_id, g.expires_at::date AS ends, g.actions
+     FROM noticeos_platform.workspace_service_grants g JOIN noticeos.workspaces w USING (workspace_id) WHERE g.revoked_at IS NULL ORDER BY g.expires_at"
+   ```
+
+   A workspace that files tasks by itself has a second permission, with
+   `tasks.write`. Renew it the same way.
+
+2. Define `MOVE` and `notice_tool` as in
+   [step 7 of the move](owner-move.md#7-set-up-the-owner), then renew one with
+   the two ids from its line:
+
+   ```sh
+   NOTICEOS_IMAGE=$(sed -n 's/^NOTICEOS_APP_IMAGE=//p' ~/noticeos/installation.env | tr -d '"')
+   notice_tool --input-type=module - "$MOVE/roles/credentials.json" "$HOME/noticeos/state/installation/customer-runtime.json" <workspace_id> <service_id> <<'JS'
+   import { readFileSync } from 'node:fs';
+   import { openPlatformProvisioning } from './packages/postgres/src/platform-provisioning.mjs';
+   const [, , credentials, runtime, workspaceId, serviceId] = process.argv;
+   const logins = JSON.parse(readFileSync(credentials, 'utf8')), settings = JSON.parse(readFileSync(runtime, 'utf8'));
+   const provisioning = openPlatformProvisioning({ platformConnectionString: logins.noticeos_platform.loopback,
+     identityConnectionString: logins.noticeos_identity.loopback, trustedOrigin: settings.towerOrigin,
+     sessionSecret: settings.identitySecret, verifyProject() { throw new Error('A renewal checks no task project.'); } });
+   try { console.log(await provisioning.renewServiceGrant({ workspaceId, serviceId })); } finally { await provisioning.close(); }
+   JS
+   ```
+
+**Check** that `expiresAt` is one year from today. Keep the printed
+`previousExpiresAt` and `expiresAt` as the record. Nothing needs a restart, and
+the alert closes within an hour. The command refuses a revoked permission and a
+workspace that is not active.
+
+It needs `~/move/roles`, which holds the database logins for sign-in, so keep
+that folder. On an installation that runs from a checkout, use
+[`pnpm db:adopt-owner`](../../scripts/README.md#renew-a-workspaces-scheduler-grant).
+
 ## Update
 
 1. Check that every service is healthy and see whether a new version is
@@ -159,8 +211,9 @@ messages.
    If it stops because the disk is too full, nothing was fetched and the app
    still runs. `sh prune-images.sh --dry-run` lists the unused images
    [`prune-images.sh`](prune-images.sh) would remove. It keeps every image a
-   container uses and the newest unused one of each repository, and never
-   touches volumes. Remove them with `sh prune-images.sh`, then update again.
+   container uses and the version before it, and never touches volumes. Remove
+   them with `sh prune-images.sh`, then update again. If it says that this was
+   its first run, it removed nothing yet: run it once more.
 
    If it stops at database changes, apply them, then run `update` again
    ([Apply database changes first](../../docs/start/install-with-docker.md#apply-database-changes-first)):

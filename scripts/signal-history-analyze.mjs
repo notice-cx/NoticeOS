@@ -65,6 +65,7 @@
 // (`readValueEvents`, `market`) reads nothing but the history folder, which is
 // how every test runs it. The supervisor runs the refresh in a separate child process.
 //
+import { invokedDirectly } from './invoked-directly.mjs';
 import { productDataColumns } from './product-data-pack.mjs';
 import { fork } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -985,7 +986,7 @@ export function describeReport(result, output) {
     + `${cost.secondsTotal.toFixed(1)} s, peak ${cost.peakMb} MB.`;
 }
 
-const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === MODULE;
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint && process.argv[2] === '--job' && typeof process.send === 'function') {
   serveJob();
 } else if (isEntrypoint) {

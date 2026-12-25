@@ -363,10 +363,9 @@ of equal length. Sampled, thresholded, incomplete and unavailable results do
 not receive improvement or regression colours. Counts are GA4 active users,
 not visits, attempts or a cross-provider person count.
 
-Planned definitions do not collect reports. Session exploration also requires
-a separate source that records page order within each visit. The Journeys tab
-shows this setup state; independent page totals and ordered user funnels do
-not supply session branches.
+Planned definitions do not collect reports. A saved session exploration stays
+in the Journeys list, where it can be removed or changed to an ordered funnel;
+no chart is drawn for it.
 
 ## The PostHog families: product data
 
@@ -433,6 +432,26 @@ report, for one asset and at most 31 days at a time:
 pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
 
+### Direct visits beside other channels
+
+`executive.json` holds `directTraffic`, one comparison of direct sessions with
+every other attributed channel's sessions on the same landing pages, over up to
+28 settled days. Each landing page counts by the smaller of its two session
+counts. Read `state` first:
+
+| `state` | Meaning |
+|---|---|
+| `fired` | Direct sessions were engaged at least 30 percentage points less often. The `direct-engagement-gap` finding carries the figures. |
+| `clear` | The two were compared and the difference is smaller. |
+| `not-enough-data` | Fewer than 100 matched sessions, or no settled day yet. `detail` says which. |
+| `not-collected` | No landing pages by channel, or none that state engaged sessions. |
+
+`detail` states both rates, the matched sessions and the window. `missing` lists
+what the comparison leaves out, such as direct sessions on pages no other channel
+reached. The finding measures a difference in behavior. It does not establish
+its cause, so confirm one, for example with the two visitor reports above,
+before you act on it.
+
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
 again. The command names the days still missing, and running it again collects
@@ -492,6 +511,11 @@ second question, using data the nightly Bing collection already archived.
    rank evidence is suspect. Keep routine backlink and domain mention coverage
    brief and inspect detail when an exception could change a decision. Use
    periodic roster reviews to identify terms that rarely change a decision.
+   When a decision depends on how a few searches rank over time, read
+   `search_terms`, then propose the searches with `propose_search_terms`: the
+   terms, the decision they inform and, when the question has one, an end date.
+   Record the proposal's link and its weekly and monthly cost in the review.
+   The owner accepts or declines it on the asset's Settings tab.
 
 For example, if comparable weeks show a sustained loss on a guide and its
 download events support the same concern, check the query intent before testing
@@ -758,8 +782,9 @@ displays the panel:
 
 | What | Stored document | What the surface may do |
 |---|---|---|
-| **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
+| **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, set or remove an end date, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
 | **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `note`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
+| **Proposed search terms** — the terms an agent asked to track with `propose_search_terms`, on the **Settings** tab | `serp-panel` `/proposals/<id>` | **Accept**, which adds the terms to the tracked list, or **Decline**, which adds nothing; one changeset each with Undo ([rules](../config/serp-panel.README.md#proposed-terms)) |
 
 Neither file can be written whole: both stay out of the config write path's
 `ALLOWED_FILES`, and the section's edits are permitted by the register

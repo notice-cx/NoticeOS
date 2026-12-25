@@ -1,23 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WALL_LAYOUT, DEFAULT_WALL_TV_PREVIEW, parseWallConfig, sameWallLayout, validateWallLayout, wallTvViewport, withRevertedWallLayout, withSavedWallLayout, type WallTvPreview } from "@shared/wall-layout";
-import { wallChangeSummary, wallEditorReducer, wallEditorState, wallFullComposition } from "@/lib/wall-editor";
-import { tvPresetOf, tvPreviewOf } from "@/lib/wall-tv-presets";
+import { DEFAULT_WALL_LAYOUT, DEFAULT_WALL_TV_PREVIEW, sameWallLayout, validateWallLayout, wallTvViewport, type WallTvPreview } from "@shared/wall-layout";
 
 const preview = (): WallTvPreview => structuredClone(DEFAULT_WALL_TV_PREVIEW);
 const selected = () => ({ ...preview(), selectedId: "4k-200" });
 const check = (tvPreview: unknown) => validateWallLayout({ ...DEFAULT_WALL_LAYOUT, tvPreview });
 
-describe("TV preview profiles", () => {
-  it("resolves five defaults without changing an old stored layout", () => {
-    const original = structuredClone(DEFAULT_WALL_LAYOUT);
-    expect(tvPreviewOf(original).presets).toHaveLength(5);
-    expect(tvPresetOf(original)).toMatchObject({ id: "1080p-100", width: 1920, height: 1080, scale: 100 });
-    expect(validateWallLayout(original)).toEqual({ ok: true, layout: original });
-    expect(parseWallConfig({ layout: original, history: [] }).layout).not.toHaveProperty("tvPreview");
-    expect(original).not.toHaveProperty("tvPreview");
-  });
-
+// Layouts saved by the former editor carry the screen size it previewed them
+// at. Nothing draws it now, and every layout that holds one still reads.
+describe("screen sizes in saved layouts", () => {
   it("calculates CSS viewport sizes from physical pixels and scaling", () => {
     expect(DEFAULT_WALL_TV_PREVIEW.presets.map(wallTvViewport)).toEqual([
       { width: 1920, height: 1080 }, { width: 1920, height: 1080 }, { width: 3840, height: 2160 }, { width: 2560, height: 1440 }, { width: 1280, height: 720 },
@@ -29,7 +20,6 @@ describe("TV preview profiles", () => {
     const tvPreview = { selectedId: "custom", presets: [{ id: "custom", name: " Desk display ", width: 640, height: 360, scale: 200 }] };
     const layout = { ...DEFAULT_WALL_LAYOUT, tvPreview };
     expect(check(tvPreview)).toEqual({ ok: true, layout });
-    expect(tvPresetOf(layout).name).toBe(" Desk display ");
     expect(sameWallLayout(DEFAULT_WALL_LAYOUT, { ...DEFAULT_WALL_LAYOUT, tvPreview: preview() })).toBe(false);
     expect(sameWallLayout({ ...DEFAULT_WALL_LAYOUT, tvPreview: preview() }, { ...DEFAULT_WALL_LAYOUT, tvPreview: selected() })).toBe(false);
   });
@@ -47,28 +37,5 @@ describe("TV preview profiles", () => {
   ])("rejects invalid profile fields: %j", patch => {
     const preset = { ...preview().presets[0]!, ...patch };
     expect(check({ selectedId: preset.id, presets: [preset] }).ok).toBe(false);
-  });
-
-  it("edits profiles through Undo, Redo and saved history without losing calibration", () => {
-    const original = { ...structuredClone(DEFAULT_WALL_LAYOUT), tileTransparency: 50 };
-    const state = wallEditorReducer(wallEditorState(original), { type: "tv-preview", value: selected() });
-    expect(state.layout.tvPreview).toEqual(selected());
-    expect(state.layout.tileTransparency).toBe(50);
-    expect(wallEditorReducer(state, { type: "undo" }).layout).toEqual(original);
-    expect(wallEditorReducer(wallEditorReducer(state, { type: "undo" }), { type: "redo" }).layout).toEqual(state.layout);
-    expect(wallChangeSummary(original, state.layout)).toBe("Updated TV preview settings");
-    const saved = withSavedWallLayout({ layout: original, history: [] }, state.layout, "Select TV", "2026-10-24T00:00:00Z");
-    expect(parseWallConfig(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
-    expect(withRevertedWallLayout(saved, 0, "2026-10-24T01:00:00Z").layout).toEqual(original);
-    expect(wallEditorReducer(state, { type: "discard" }).layout).toEqual(original);
-  });
-
-  it("preserves profiles through full composition and tile edits, and rejects invalid reducer values", () => {
-    const layout = { ...structuredClone(DEFAULT_WALL_LAYOUT), tvPreview: selected() };
-    expect(wallFullComposition(layout).tvPreview).toEqual(layout.tvPreview);
-    const state = wallEditorState(layout);
-    expect(wallEditorReducer(state, { type: "settings", widgetId: "sites", settings: { rowBackground: false } }).layout.tvPreview).toEqual(layout.tvPreview);
-    expect(wallEditorReducer(state, { type: "tv-preview", value: { ...selected(), selectedId: "missing" } })).toBe(state);
-    expect(DEFAULT_WALL_TV_PREVIEW.selectedId).toBe("1080p-100");
   });
 });

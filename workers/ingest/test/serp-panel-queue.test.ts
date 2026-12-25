@@ -8,7 +8,7 @@ import { DATAFORSEO_QUEUE_PATHS } from '../../../scripts/customer-dataforseo-egr
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { runDataForSeoDumps, runDataForSeoRecovery } from '../src/dataforseo-dumps.js';
 import { forgetIsolateState } from '../src/isolate-state.js';
-import { emptyTables, pgRows, reset } from './helpers.js';
+import { ARCHIVE_RUNS, emptyTables, pgFirst, pgRows, reset } from './helpers.js';
 
 const DUE = Date.parse('2026-08-03T12:45:00.000Z');
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -27,8 +27,10 @@ interface Task { id: string; search: string; tag: string; acceptedAt: number; re
 type Fate = 'answer lost' | 'never arrived' | 'fails' | 'stuck' | 'refused' | undefined;
 
 /** Two sites, each with two terms on two devices, and one invented provider. */
-async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, listLag = 0 }: {
+async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, readyAfter = 5 * MINUTE, listLag = 0, lastDay }: {
   sites?: string[]; terms?: number; cap?: number; standalone?: boolean; readyAfter?: number; listLag?: number;
+  /** The last day on which the second term of each site is tracked. */
+  lastDay?: string;
 } = {}) {
   expect((await seedConfigDocuments(env, { documents: { 'config/constants.json': { monthly_caps: { data_usd: cap } } },
     actor: 'config:seed' }, DUE)).ok).toBe(true);
@@ -81,10 +83,11 @@ async function weekly({ sites = SITES, terms = 2, cap = 25, standalone = false, 
     return envelope({ id: task.id, status_code: 20100, status_message: 'Task Created.', result: null }, PRICE);
   };
   const options = (delivery: 'live' | 'queue' = 'queue') => ({ nowMs: now, requestClock: () => now, fetchImpl, login: 'fixture', password: 'fixture', retryBackoffMs: [0],
-    monthlyCapUsd: cap, serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
+    monthlyCapUsd: cap, osTimeZone: 'UTC', serpPanelDelivery: delivery, scheduledAssets: new Map(sites.map(site => [site, ['serp-panel']])),
     queueWait: async () => { now += 5 * MINUTE; },
     ...(standalone ? {} : { fenceUnsettled: true as const }),
-    serpPanelConfig: { assets: Object.fromEntries(sites.map(site => [site, { queries: Array.from({ length: terms }, (_, index) => `${site} ${index + 1}`) }])) } });
+    serpPanelConfig: { assets: Object.fromEntries(sites.map(site => [site, { queries: Array.from({ length: terms }, (_, index) =>
+      index === 1 && lastDay ? { query: `${site} 2`, until: lastDay } : `${site} ${index + 1}`) }])) } });
   return {
     tasks, bodies, live, asked,
     get now() { return now; },
@@ -381,4 +384,51 @@ it('uses a search that a person already bought live', async () => {
   expect(monday.live).toHaveLength(4);
   await monday.sweep();
   expect(new Set(monday.handedIn.map(search => search.split(' ')[0]))).toEqual(new Set([SITES[1]]));
+});
+
+it('collects what was handed in for a term that has ended since, and hands in nothing more for it', async () => {
+  const monday = await weekly({ lastDay: '2026-08-03' });
+  monday.fate('meadow.example 2 mobile', 'never arrived');
+  await monday.part();
+  monday.connect(false);
+  monday.wait(12 * HOUR);
+  monday.connect(true);
+  expect(await monday.part()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  // Seven searches were paid for and all seven are in the reports. The eighth belongs to a term that ended.
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES);
+  expect(await archives()).toEqual([{ ...landed(6, 3 * PRICE)[0] }, { ...landed(8, 4 * PRICE)[1] }]);
+  expect(await spent(monday.now)).toBeCloseTo(7 * PRICE);
+});
+
+it('hands in nothing for a term that ended before the collection reached it', async () => {
+  const monday = await weekly({ lastDay: '2026-08-02' });
+  await monday.part();
+  monday.wait(5 * MINUTE);
+  expect(await monday.part()).toMatchObject({ attempted: 2, succeeded: 2, unfinished: 0 });
+  expect(monday.handedIn.toSorted()).toEqual(SEARCHES.filter(search => search.includes(' 1 ')));
+  expect(await archives()).toEqual(landed(4, 2 * PRICE));
+});
+
+it('saves the same questions and answers as a live collection, with the price that was paid', async () => {
+  const monday = await weekly({ sites: SITES.slice(0, 1), terms: 1 });
+  const pages = async () => {
+    const row = await pgFirst<{ key: string }>(`SELECT object_key AS key FROM ${ARCHIVE_RUNS} WHERE integration='dataforseo' ORDER BY run_seq DESC LIMIT 1`);
+    const object = await env.RAW_SIGNALS.get(row!.key);
+    const saved = await new Response(object!.body.pipeThrough(new DecompressionStream('gzip'))).json<{
+      pages: { request: Record<string, unknown>; response: { cost: number; tasks: { data?: unknown; result: unknown }[] } }[] }>();
+    return saved.pages;
+  };
+  await monday.part();
+  monday.wait(5 * MINUTE);
+  await monday.part();
+  const queued = await pages();
+  monday.wait(7 * DAY);
+  await monday.sweep({ serpPanelDelivery: 'live' });
+  const live = await pages();
+  expect(live).toHaveLength(2);
+  expect(queued.map(({ response }) => response.tasks[0]!.result)).toEqual(live.map(({ response }) => response.tasks[0]!.result));
+  // `scripts/signal-archive.test.mjs` reads a page of this shape into panel rows.
+  expect(queued.map(({ request }) => request)).toEqual(live.map(({ request }, index) => ({ ...request,
+    path: DATAFORSEO_QUEUE_PATHS.handIn, taskId: monday.tasks[index]!.id, costUsd: PRICE })));
+  expect(queued.map(({ response }) => response.cost)).toEqual([0, 0]);
 });

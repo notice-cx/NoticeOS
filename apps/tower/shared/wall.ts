@@ -273,6 +273,8 @@ export interface SignalTrend {
   calendarAdjusted?: true;
   /** Dates containing estimated timezone boundaries or filled timezone gaps. */
   estimatedDates?: string[];
+  /** Dates whose value averages in a day the provider did not report. */
+  gapDates?: string[];
   /**
    * The days immediately before `series`, in the same grain. They supply
    * prior-week and rolling-average context for the first visible date, and
@@ -532,8 +534,8 @@ export interface PanelReview {
   /** When it was closed. Absent on an open task, and on a closed one written
    * by a poller that did not record it. */
   closedAt: string | null;
-  /** Whether this asset buys a tracked SERP panel (a `config/serp-panel.json`
-   * entry). Not part of the obligation — every collecting asset owes the weekly
+  /** Whether this asset buys a tracked SERP panel (a term in
+   * `config/serp-panel.json` whose end date has not passed). Not part of the obligation — every collecting asset owes the weekly
    * read — it decides only the noun the marker uses (`panelReviewNouns`). The
    * builders attach it from config; the task snapshot never carries it. */
   panel: boolean;
@@ -610,22 +612,6 @@ export function panelReviewState(
   return nowMs > dueAt ? "overdue" : "pending";
 }
 
-/**
- * Which panel day the marker is about. On a pending or overdue review, the
- * newest day collected; only a `reviewed` marker names the review's own day,
- * because there it is the day that was read.
- */
-export function panelDayOf(
-  review: PanelReview | null | undefined,
-  latestPanelDate: string | null,
-  state: PanelReviewState,
-): string | null {
-  if (!review) return latestPanelDate;
-  return state === "reviewed"
-    ? (review.panelDate ?? latestPanelDate)
-    : (latestPanelDate ?? review.panelDate);
-}
-
 /** One assets-band card. Order is fixed (seed order), never sorted. */
 export interface AssetCard {
   /** Absent on older payloads; defaults to website. */
@@ -686,6 +672,9 @@ export interface AssetCard {
     includedInProjection?: false;
     days: { date: string; amountMinor: number }[];
   }[];
+  /** Revenue per 1,000 page views and per session over the last 28 settled days
+   * (`revenueRates`). Null for an asset with no revenue source; absent on an older payload. */
+  revenueRates?: import("./revenue-rates").RevenueRates | null;
   /** Yesterday on the asset's reporting calendar, from complete reports. */
   dailyRevenue?: DailyRevenueSummary;
   /** Available USD revenue for yesterday on the Wall's calendar, with report coverage. */

@@ -72,13 +72,48 @@ export function LocalGoogleSignInHelp() {
 }
 
 /**
+ * What to do when Google refuses the address this browser has Notice open at.
+ * It stands in place of the console steps: their redirect address would be the
+ * refused one, and the address opened from here shows its own.
+ */
+export function GoogleAddressHelp({ redirectUri, loopbackUrl }: { redirectUri: string; loopbackUrl: string }) {
+  const host = new URL(redirectUri).hostname.replace(/^\[|\]$/g, "");
+  const port = new URL(loopbackUrl).port || "80";
+  return (
+    <div className="flex min-w-0 flex-col gap-3 text-sm text-muted-foreground" data-oauth-redirect-blocked>
+      <p className="flex items-center gap-2 font-medium text-foreground">
+        <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden />
+        Google won't return to this address
+      </p>
+      <p>Open Notice at an address Google accepts, then set up Google there.</p>
+      <ul className="list-disc space-y-3 ps-5">
+        <li className="space-y-2">
+          <p>On the computer running Notice, use <code>127.0.0.1</code>. It works only in a browser on that same computer.</p>
+          <Button asChild variant="outline">
+            <a href={loopbackUrl} data-oauth-loopback>
+              Open on 127.0.0.1
+              <ArrowRight aria-hidden />
+            </a>
+          </Button>
+        </li>
+        <li className="space-y-2">
+          <p>On another computer, forward the port with this command. While it runs, <strong className="font-medium text-foreground">Open on 127.0.0.1</strong> works there too.</p>
+          <CopyCommand command={`ssh -N -L ${port}:127.0.0.1:${port} ${host}`} label="the command to forward the port" mark={{ "data-oauth-forward": "" }} />
+        </li>
+        <li>If Notice also has an <code>https://</code> address, open it there.</li>
+      </ul>
+    </div>
+  );
+}
+
+/**
  * `ConnectPanel`'s body for Google, which connects on its own consent screen.
  * With the host's OAuth client it is one button. Self-hosted, it is the
  * one-time setup: three console steps (the redirect address with Copy) and a
  * dropped `client_secret.json` whose redirect list is checked against this
  * address. A Testing consent screen signs out after seven days, so Publish
- * sits beside that chip; on an address Google will not return to, the press
- * uses the loopback address.
+ * sits beside that chip. On an address Google will not return to, the body is
+ * `GoogleAddressHelp` alone.
  */
 export function GoogleSignInSetup({ card, provider = 'google', selfHosted, startHref, onStart, starting, publish, canConnect = true, onSaveClient, serviceAccountHref = '/integrations?provider=google&setup=page', onOpenServiceAccount }: GoogleSignInSetupProps) {
   const inputId = useId();
@@ -93,6 +128,12 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
   if (card.localSignInBlocked) return (
     <div className="flex flex-col gap-3">
       <LocalGoogleSignInHelp />
+      {adsense ? null : serviceAccount}
+    </div>
+  );
+  if (card.loopbackUrl) return (
+    <div className="flex flex-col gap-3">
+      <GoogleAddressHelp redirectUri={card.redirectUri} loopbackUrl={card.loopbackUrl} />
       {adsense ? null : serviceAccount}
     </div>
   );
@@ -119,14 +160,7 @@ export function GoogleSignInSetup({ card, provider = 'google', selfHosted, start
     void take(event.dataTransfer.files[0]);
   }
 
-  const start = card.state === "redirect-unusable" && card.loopbackUrl ? (
-    <Button asChild variant="outline" className="mt-auto w-full">
-      <a href={card.loopbackUrl}>
-        Open on 127.0.0.1
-        <ArrowRight aria-hidden />
-      </a>
-    </Button>
-  ) : clientReady && canConnect && upload.phase !== "saving" && upload.phase !== "refused" ? (
+  const start = clientReady && canConnect && upload.phase !== "saving" && upload.phase !== "refused" ? (
     <Button asChild className="mt-auto w-full" data-google-continue>
       <GoogleStartPress href={startHref} onStart={onStart} starting={starting}>Continue with Google</GoogleStartPress>
     </Button>

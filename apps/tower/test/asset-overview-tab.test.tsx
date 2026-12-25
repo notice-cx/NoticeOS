@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "./render";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssetDetailPayload } from "@shared/asset-detail";
+import { revenueRates } from "@shared/revenue-rates";
 import { shiftLabel } from "@shared/surface";
 import type { SeriesPoint } from "@shared/wall";
 import { AssetDetailRoute } from "@/routes/AssetDetailRoute";
@@ -61,7 +62,6 @@ const emptyTrend = () => ({
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
     journeys: null,
-    sessionExploration: [],
     firstPartyFunnels: [],
     generatedAt: "2026-07-06T11:00:00.000Z",
     osTimeZone: "America/Los_Angeles",
@@ -82,7 +82,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     },
     scheduledLanes: null,
     countersConfig: null,
-    panelConfig: { trackedQueries: null, roster: null },
+    panelConfig: { trackedQueries: null, roster: null, proposals: [], today: "2026-08-06" },
     wiring: {
       mode: "push",
       modeOwner: "config/pull.json",
@@ -247,7 +247,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     hygiene: null,
     pageFaults: null,
     fetchFailures: [],
-    codebase: { history: [], latest: null },
+    codeLines: [],
     integrations: {
       sources: [],
       lanes: [],
@@ -264,8 +264,6 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       flagFiredAt: null,
       annotationAt: "2026-07-02T09:00:00.000Z",
     },
-    panelReview: null,
-    latestPanelDate: null,
     ...over,
   };
 }
@@ -387,12 +385,35 @@ function noTraffic(): AssetDetailPayload {
   return body;
 }
 
+/** A weekly ranking report: figures with no daily series. */
+const WEEKLY_RANKINGS = {
+  observedAt: "2026-07-01", costUsd: 0.1,
+  rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
+  backlinks: null, ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
+  referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
+};
+
 /** Thirty days of ad revenue estimates ending on the fixture's last day,
  * $5.00 a day. */
 function revenue() {
   const revenueDays = Array.from({ length: 30 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 29), amountMinor: 500 }));
   return { from: shiftLabel(LAST_DAY, -89), to: LAST_DAY, days: revenueDays, reportedThrough: LAST_DAY };
 }
+
+/** The Overview of an asset earning $5.00 a day over 400 page views and `sessions`, with its rates derived as the Worker derives them. */
+async function renderRates(sessions: (date: string) => number | null = () => 200) {
+  const body = payload({ osTimeZone: "UTC", dailyRevenue: revenue() });
+  const counts = days(60, () => 0).map(({ t }) => ({ t, v: sessions(t) }));
+  body.performance = { ...body.performance,
+    pageViews: trend(days(60, () => 400)),
+    sessions: trend(counts.flatMap(({ t, v }) => (v === null ? [] : [{ t, v }]))) };
+  body.revenueRates = revenueRates(body.dailyRevenue, body.performance, new Date(NOW), body.osTimeZone);
+  stubJsonFetch(body);
+  const view = renderOverview();
+  await screen.findByRole("tablist");
+  return view;
+}
+const rateText = (container: HTMLElement, key: string) => container.querySelector(`[data-revenue-rate="${key}"]`)?.textContent;
 
 describe("Asset Overview — the asset's numbers over one chart", () => {
   it("encloses just the changing figures and chart with the period selector", async () => {
@@ -805,6 +826,58 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
     await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
   });
 
+  it("states revenue per 1,000 page views and per session over its own 28 days, whatever range is picked", async () => {
+    const { container } = await renderRates();
+    // $5.00 a day over 400 page views and 200 sessions a day, through the last settled day.
+    expect(rateText(container, "per-thousand-page-views")).toBe("Revenue per 1,000 page views, 28 days$12.50est.Jun 7–Jul 4");
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days$0.025est.Jun 7–Jul 4");
+    const period = screen.getByRole("region", { name: "Traffic period" });
+    for (const tile of container.querySelectorAll<HTMLElement>("[data-revenue-rate]")) expect(period).not.toContainElement(tile);
+    fireEvent.click(screen.getByRole("button", { name: "7d" }));
+    await waitFor(() => expect(figureOf(measure(container, "money"))).toBe("$35.00"), { timeout: 3000 });
+    expect(rateText(container, "per-session")).toContain("$0.025");
+  });
+
+  it("shows a dash and what is missing when a day of traffic or revenue is not in", async () => {
+    const { container } = await renderRates((date) => (date === "2026-06-20" ? null : 200));
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 41 of 28 days of sessions missing");
+    expect(rateText(container, "per-thousand-page-views")).toContain("$12.50");
+  });
+
+  it("names the currencies, and no missing days, when the sources report in more than one", async () => {
+    const body = payload();
+    body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: null, perThousandPageViews: null, perSession: null,
+      missingDays: { revenue: 28, pageViews: 0, sessions: 0 } };
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(rateText(container, "per-session")).toBe("Revenue per session, 28 days—Jun 7–Jul 4Revenue in more than one currency");
+  });
+
+  it.each([["no other report", undefined], ["only weekly rankings", WEEKLY_RANKINGS]])(
+    "says why the rates are unknown on a site with a revenue source and %s", async (_, searchIntelligence) => {
+      const body = noTraffic();
+      body.metrics = [];
+      body.ledger = { periods: [], recentRows: [], empty: true, currency: "USD" };
+      if (searchIntelligence) body.executive = { ...body.executive!, searchIntelligence };
+      body.revenueRates = { from: "2026-06-07", to: "2026-07-04", currency: "USD", perThousandPageViews: null, perSession: null,
+        missingDays: { revenue: 28, pageViews: 28, sessions: 28 } };
+      stubJsonFetch(body);
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      expect(rateText(container, "per-session")).toContain("28 of 28 days of revenue missing · 28 of 28 days of sessions missing");
+    });
+
+  it("shows neither rate for an asset with no revenue source", async () => {
+    const body = payload();
+    body.revenueRates = null;
+    stubJsonFetch(body);
+    const { container } = renderOverview();
+    await screen.findByRole("tablist");
+    expect(container.querySelector("[data-overview-numbers]")).not.toBeNull();
+    expect(container.querySelector("[data-revenue-rate]")).toBeNull();
+  });
+
   it("shows daily visitors from PostHog when Google Analytics is missing", async () => {
     const body = noTraffic();
     const productDays = Array.from({ length: 28 }, (_, index) => ({ date: shiftLabel(LAST_DAY, index - 27), people: 100, pageviews: 500, sessions: 140 }));
@@ -834,12 +907,7 @@ describe("Asset Overview — leads with the numbers the asset has", () => {
 
   it("keeps a weekly ranking beside the numbers, declaring there is no series", async () => {
     const body = noTraffic();
-    body.executive = { ...body.executive!, searchIntelligence: {
-      observedAt: "2026-07-01", costUsd: 0.1,
-      rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
-      backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
-      referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
-    } };
+    body.executive = { ...body.executive!, searchIntelligence: WEEKLY_RANKINGS };
     stubJsonFetch(body);
     renderOverview();
     const lead = await screen.findByRole("region", { name: "Search position" });

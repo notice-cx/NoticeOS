@@ -1,5 +1,4 @@
 import type { AssetStatus } from '@shared/asset-detail';
-import { LIFECYCLE_ANNOTATION_KIND, lifecycleMoveRef } from '@noticeos/contract/configuration';
 import type { PlannedWrites } from '@shared/asset-wizard';
 import { buildChangeset } from '@shared/changeset';
 import type { SaveRequest } from '@/hooks/useConfigSave';
@@ -37,7 +36,7 @@ export function createAssetOperations(writes: AssetWrites = { createAsset, creat
           try {
             const created = await writes.createAsset(attempt.row);
             if (created?.id !== attempt.row.id) {
-              throw new Error('The server did not confirm this asset. No setup changes were sent; check Portfolio before trying again.');
+              throw new Error('The server did not confirm this product. No setup changes were sent; check Portfolio before trying again.');
             }
             confirmedPlan = attempt;
           } catch (error) {
@@ -53,7 +52,7 @@ export function createAssetOperations(writes: AssetWrites = { createAsset, creat
             if (error instanceof ApiError && error.status === 422) {
               return { kind: 'rejected', field: error.field === 'displayName' ? 'displayName' : 'domain', message: error.message };
             }
-            return { kind: 'failed', message: error instanceof Error ? error.message : 'The asset was not created' };
+            return { kind: 'failed', message: error instanceof Error ? error.message : 'The product was not created' };
           }
         }
         try {
@@ -71,22 +70,7 @@ export function createAssetOperations(writes: AssetWrites = { createAsset, creat
   };
 }
 
-/** useConfigSave calls record only after the write, including its guarded Undo.
- * Recording failure remains separate from a stage change that already landed. */
-export function lifecycleSaveRequest(
-  assetId: string, from: AssetStatus, to: AssetStatus,
-  recordAnnotation: (input: { kind: typeof LIFECYCLE_ANNOTATION_KIND; ref: string }) => Promise<void>,
-  label = 'Lifecycle stage',
-): SaveRequest {
-  return {
-    label,
-    ops: [{ kind: 'store-asset-set', asset: assetId, column: 'status', expect: from, value: to }],
-    record: async (written) => {
-      for (const op of written) {
-        if (op.kind !== 'store-asset-set' || op.column !== 'status') continue;
-        await recordAnnotation({ kind: LIFECYCLE_ANNOTATION_KIND,
-          ref: lifecycleMoveRef({ from: op.expect as AssetStatus, to: op.value as AssetStatus }) });
-      }
-    },
-  };
+/** One stage change. The status write records its own timeline event. */
+export function lifecycleSaveRequest(assetId: string, from: AssetStatus, to: AssetStatus, label = 'Lifecycle stage'): SaveRequest {
+  return { label, ops: [{ kind: 'store-asset-set', asset: assetId, column: 'status', expect: from, value: to }] };
 }

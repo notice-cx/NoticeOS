@@ -22,6 +22,19 @@ export const MCP_ERRORS = Object.freeze({
   parse: -32700, invalidRequest: -32600, methodNotFound: -32601, invalidParams: -32602, internal: -32603,
   headerMismatch: -32020, unsupportedVersion: -32022,
 });
+/** Names the agent a standalone installation's request acts as; without it,
+ * `agent`. A hosted endpoint takes no such claim: the token says who is asking. */
+export const ACTOR_HEADER = 'x-noticeos-actor';
+const ACTOR = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u;
+
+/** Who a standalone request acts as, or null when it names someone no record
+ * can name. */
+export function actorOf(request: Request): string | null {
+  const named = request.headers.get(ACTOR_HEADER);
+  if (named === null) return 'agent';
+  return ACTOR.test(named) ? named : null;
+}
+
 /** How long a client may reuse what server/discover and tools/list return. */
 const LIST_TTL_MS = 300_000;
 const DEFAULT_BODY_BYTES = 64 * 1024;

@@ -945,7 +945,8 @@ function flattenSerpPanel(archive) {
     const label = string(envelope?.label).trim();
     const base = {
       ...baseRow(archive),
-      provider_cost_usd: scalar(response?.cost),
+      // A search from the provider's queue was paid for before its answer was fetched.
+      provider_cost_usd: scalar(envelope?.costUsd ?? response?.cost),
       provider_attempts: scalar(envelope?.attempts),
       row_grain: 'tracked-query-device',
       query: string(result?.keyword) || string(request?.keyword),
@@ -1358,7 +1359,9 @@ export function archiveComparisonEvidence(archive) {
   const pages = array(archive.pages);
   const requests = pages.map((page) => {
     const request = { ...record(page?.request) };
-    delete request.attempts;
+    for (const key of ['attempts', 'taskId', 'costUsd']) delete request[key];
+    // The queue answers the same question as a live search.
+    if (request.path === '/serp/google/organic/task_post') request.path = '/serp/google/organic/live/advanced';
     return request;
   });
   const normalized = pages.map((page, index) => ({

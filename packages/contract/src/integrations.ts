@@ -15,7 +15,6 @@ import type { WebhookRouting } from './notifications.js';
  */
 
 import { LOCAL_MODEL_OUTPUT_TOKENS, DEFAULT_LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS } from './local-model-settings.mjs';
-import { legacyBindingAsset } from './configuration.mjs';
 import type { ValidationIssue } from './validation-issue.js';
 
 /** How the Tower renders one field, and how a value is validated.
@@ -450,29 +449,6 @@ export interface IntegrationAuthPath {
  * its evidence is the collection runs the demo's simulator records. */
 export type CredentialSource = 'store' | 'env' | 'demo' | 'none';
 
-/**
- * An older env binding that carries one asset's key (Clarity's
- * `CLARITY_PROJECT_API_TOKEN`). It gets no form input, but it is a working
- * credential: the summary folds it into the asset map as that asset's key, the
- * importer moves it into the store as one map entry, and the collector reads
- * it under its own binding name. Nothing ever writes one back.
- */
-export interface LegacyAssetBinding {
-  /** The env binding name, exactly as an install still holds it. */
-  name: string;
-  /**
-   * The lane whose asset it serves. Which asset is never written here: it is
-   * `legacyBindingAsset(lane, register)`, the first asset in the installation's
-   * own data-source register with this lane.
-   */
-  lane: string;
-  /**
-   * That asset, where a reader holding the register has answered. Absent in
-   * the catalog.
-   */
-  asset?: string | null;
-}
-
 export interface IntegrationField {
   /** The field's name and its legacy env binding name. */
   name: string;
@@ -505,9 +481,6 @@ export interface IntegrationField {
    * card still reports whether the store holds it.
    */
   managed?: boolean;
-  /** For an `asset-map` field: an older single-asset binding whose value is
-   * one entry of this map. */
-  legacyAssetBinding?: LegacyAssetBinding;
 }
 
 export interface IntegrationProvider {
@@ -936,12 +909,6 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
         kind: 'asset-map',
         required: true,
         link: { url: 'https://clarity.microsoft.com/projects', label: 'Clarity projects' },
-        // The single-project binding an older install may still hold. Connect
-        // moves it into the map; there is no input for it.
-        legacyAssetBinding: {
-          name: 'CLARITY_PROJECT_API_TOKEN',
-          lane: 'clarity',
-        },
       },
     ],
   },
@@ -968,7 +935,7 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
     connect: { kind: 'key', credential: 'api-key' },
     authPaths: [
       { kind: 'account-key', label: 'Personal API key', fields: ['POSTHOG_API_KEY'] },
-      { kind: 'site-keys', label: 'A key per asset', fields: ['POSTHOG_KEYS'] },
+      { kind: 'site-keys', label: 'A key per product', fields: ['POSTHOG_KEYS'] },
     ],
     fields: [
       {
@@ -985,7 +952,7 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
       {
         // The older map of site → key, kept for the installs that hold one.
         name: 'POSTHOG_KEYS',
-        label: 'Keys per asset',
+        label: 'Keys per product',
         secret: true,
         kind: 'asset-map',
         required: false,
@@ -1124,76 +1091,23 @@ export function credentialAuthState(
   return { complete: false, auth: null, missing: closest?.missing ?? [] };
 }
 
-/** One provider's legacy env bindings, read once. */
-export interface EnvCredentialRead {
-  /** Field name → the value the environment holds, with any legacy
-   * single-asset binding already folded into its `asset-map` field. */
-  fields: Record<string, string>;
-  /** Asset id → the binding NAME that supplied that asset's key, for every
-   * asset a legacy single-asset binding answered for. Empty for every provider
-   * that declares none, and for a map that already named the asset itself. */
-  legacySlots: Record<string, string>;
-}
-
 /**
- * What the environment holds for one provider — the one rule, so the card, the
- * collector and the importer agree on whether a legacy binding counts.
- *
- * The map wins wherever both name the same asset. A map that does not parse is
- * left as it is: a broken value is a validation refusal the operator has to
- * see, not a value to discard. Which asset the legacy binding serves is
- * `legacyBindingAsset` over `register`; a caller without a register folds
- * nothing.
+ * The field values the environment holds for one provider. A value that does
+ * not parse is passed on as it is: a broken value is a validation refusal the
+ * operator has to see, not a value to discard.
  */
 export function readEnvCredential(
   provider: IntegrationProvider,
   bindings: Record<string, unknown>,
-  register?: unknown,
-): EnvCredentialRead {
+): Record<string, string> {
   const fields: Record<string, string> = {};
-  const legacySlots: Record<string, string> = {};
   // These connections are created in Integrations and have no legacy bindings.
-  if (provider.id === 'mediavine' || provider.id === 'adsense') return { fields, legacySlots };
+  if (provider.id === 'mediavine' || provider.id === 'adsense') return fields;
   for (const field of provider.fields) {
-    const direct = bindings[field.name];
-    let value = typeof direct === 'string' && direct.trim() !== '' ? direct : undefined;
-    const legacy = field.legacyAssetBinding;
-    if (legacy !== undefined && field.kind === 'asset-map') {
-      const raw = bindings[legacy.name];
-      const token = typeof raw === 'string' ? raw.trim() : '';
-      const asset = token === '' ? null : legacyBindingAsset(legacy.lane, register);
-      if (asset !== null) {
-        const merged = mergeAssetMapEntry(value, asset, token);
-        if (merged !== null) {
-          value = merged;
-          legacySlots[asset] = legacy.name;
-        }
-      }
-    }
-    if (value !== undefined) fields[field.name] = value;
+    const value = bindings[field.name];
+    if (typeof value === 'string' && value.trim() !== '') fields[field.name] = value;
   }
-  return { fields, legacySlots };
-}
-
-/** The map text with `asset` set to `token`, or null when the map already
- * answers for that asset (or cannot be parsed at all). */
-function mergeAssetMapEntry(
-  mapText: string | undefined,
-  asset: string,
-  token: string,
-): string | null {
-  if (mapText === undefined) return JSON.stringify({ [asset]: token });
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(mapText);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const record = parsed as Record<string, unknown>;
-  const held = record[asset];
-  if (typeof held === 'string' && held.trim() !== '') return null;
-  return JSON.stringify({ ...record, [asset]: token });
+  return fields;
 }
 
 /**
@@ -1286,7 +1200,7 @@ export interface CredentialBalanceReading {
 
 /**
  * Read one credential's last-seen account balance against a clock — the one
- * derivation for the card, the gallery and the tests. Nothing recorded and
+ * derivation for the card and the tests. Nothing recorded and
  * nothing readable both answer null; a sighting whose timestamp does not parse
  * is dropped rather than shown undated.
  */

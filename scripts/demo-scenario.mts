@@ -73,7 +73,7 @@ export const DEMO_ASSETS: readonly DemoAsset[] = Object.freeze([
   { id: 'weeknightpantry.example', name: 'Weeknight Pantry', prefix: 'wp', days: 400, sessions: 150000, revenue: null, revenueFamily: null, cost: 9000, event: 'recipe_saves', adRpm: 2400 },
   { id: 'trailnotes.example', name: 'Trail Notes', prefix: 'tn', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 7000, event: 'route_downloads', adRpm: 2100 },
   { id: 'freshrows.example', name: 'Fresh Rows', prefix: 'fr', days: 24, sessions: null, revenue: null, revenueFamily: null, cost: 6000, event: 'completed_checks', senseOnly: true },
-  { id: 'noticeos', name: 'NoticeOS', prefix: 'no', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 21000, event: null, isOs: true, senseOnly: true },
+  { id: 'noticeos', name: 'Notice', prefix: 'no', days: 400, sessions: null, revenue: null, revenueFamily: null, cost: 21000, event: null, isOs: true, senseOnly: true },
 ]);
 
 /** Shared by the public catalog, installation and the sample report builder. */
@@ -473,7 +473,7 @@ function codebaseChecks(prefix: string, age: number): Pick<Record<DemoCodebaseMe
 }
 
 /** The sites that send a codebase report: every site but the one still
- * setting up, whose Codebase tab shows how to send its first. */
+ * setting up, which has not sent its first. */
 export function demoCodebaseReporting(asset: Pick<DemoAsset, 'prefix'>): boolean {
   return asset.prefix in CODEBASE_PROFILES;
 }
@@ -722,7 +722,7 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC', 
     });
   }
   // Each reporting site's weekly measurement over its whole history, and the
-  // latest one before the cutoff, so the Codebase tab opens on a current report.
+  // latest one before the cutoff, so the newest report is a current one.
   const codebaseRuns: DemoCodebaseRun[] = [];
   for (const asset of assets.filter(entry => demoCodebaseReporting(entry))) {
     const weekday = demoCodebaseWeekday(asset);

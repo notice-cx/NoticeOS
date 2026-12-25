@@ -134,8 +134,9 @@ export declare function resolveOps(cs: Changeset, store: StoreLane | null, { rea
     mismatches: Mismatch[];
     documents: Map<string, unknown>;
 }>;
-export declare function applyDocumentOps(resolved: Resolved[], documents: Map<string, unknown>, { at }?: {
+export declare function applyDocumentOps(resolved: Resolved[], documents: Map<string, unknown>, { at, today }?: {
     at?: string;
+    today?: string;
 }): string[];
 /**
  * How a config document is serialized everywhere it is written, so an export

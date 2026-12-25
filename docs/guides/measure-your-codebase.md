@@ -1,45 +1,22 @@
 ---
 title: "Measure your codebase"
-description: "Send a weekly measurement of an asset's code to Notice and read the Codebase tab: size, repeated code, unused code, hard-to-change functions and tests, beside the asset's visitors."
+description: "Send a weekly measurement of an asset's code to Notice, and see its size over time and whether its build and tests pass."
 ---
 
 # Measure your codebase
 
-This page shows how to have Notice measure an asset's code each week and what the asset's **Codebase** tab shows once it does. It is written for the person who runs the asset, not only for the person who writes its code.
+This page shows how to have Notice measure an asset's code each week and where Notice shows the result. It is written for the person who runs the asset, not only for the person who writes its code.
 
-A product built quickly, often with AI coding tools, can grow faster than anyone reads it: the same component copied into several pages, old files nobody uses, functions that only get longer. The **Codebase** tab shows those trends over time, next to the asset's visitors, so a change in the code can be compared with a change in use.
+A product built quickly, often with AI coding tools, can grow faster than anyone reads it. Notice shows how fast the code grows beside the rest of the asset's health.
 
-## What the Codebase tab shows
+## Where Notice shows it
 
-Open an asset from **Portfolio**, then select **Codebase**, between **Search** and **Alerts**.
+- **Portfolio**, then the asset's **Health** tab, then **Code**: the lines of code on the newest report's date, how much they grew or shrank in about 30 days, and a line of the last 90 days once there are three reports. The word is **Steady**, or **Growing fast** when the code grew 25% or more. Lines of code are lines that hold code, not counting blank lines, comments or tests.
+- **Product health** on the TV: the same word.
+- The asset's **Overview**, under **Your goal**, then **Why this check?**: **Code checks**, with **Build** and **Tests** as **passed**, **failed** or **unknown**, when the report carries them.
+- **Home**, under **Worth a look**: an asset that has sent no report.
 
-At the top is one sentence on how the code changed over the last 30 days, with the visitors over the same days when the asset has a visitor count, for example "The code grew 12% in 30 days while visitors grew 3%." Under it are the line counts it compares, the date of the latest report and the commit it measured.
-
-Then five figures. Each shows its value in the latest report, its change against the report nearest 30 days earlier, and its last 90 days as a small line. Hover over or tap the information icon (ⓘ) on a figure for a one-line explanation and the two reports its change compares.
-
-| Figure | What it means |
-|---|---|
-| **Lines of code** | Lines that hold code, not counting blank lines, comments or tests. More code is more to read and fix. |
-| **Repeated code** | The share of the code that appears in more than one place. Every copy has to be fixed separately. |
-| **Unused code** | Files, shared pieces of code and packages that nothing uses. Each still has to be kept working. |
-| **Hard-to-change functions** | Functions with so many branches that one change can break another. |
-| **Test coverage by size** | Lines of tests for each line of code, shown as a multiple, such as **0.2×** the code. Tests catch mistakes before visitors do. |
-
-Under them are three checks, shown when the asset's own workflow ([Send build, test and package-audit results](#send-build-test-and-package-audit-results)) or the [local command](#from-the-computer-that-runs-noticeos) sends them:
-
-| Figure | What it means |
-|---|---|
-| **Build** | **Passed** or **Failed**: whether the code built without errors in the latest report, and how many of the last 30 days' reports passed. |
-| **Tests** | **Passed** or **Failed**: whether every test passed in the latest report, and how many of the last 30 days' reports passed. |
-| **Vulnerable packages** | Outside packages with a publicly known security flaw, and the change against the report nearest 30 days earlier. |
-
-Under the figures:
-
-- A chart of lines of code over the asset page's selected **7**, **28** or **90** days. Each deploy or imported release is a mark on it, and a ◆ mark, **Measuring tools updated**, shows a change in tools or settings. **Visitors** draws daily visitors below it. **Product use** draws a collected daily product measure. All three use UTC dates and the same selected range. Between two reports the code line holds the earlier count; missing analytics dates stay unreported.
-- **Languages**: one bar split by each language's share of the code.
-- **Findings** from the latest report, in four lists: **Repeated blocks** (the files that share a block, and its length in lines), **Hard-to-change functions** (the function, its file and its complexity, where above 15 is hard to change), **Unused** (files, shared pieces and packages) and **Vulnerable packages** (how many, when there are any). Each row has **Make a task**, which opens the task form with a title such as "Merge the repeated code in …" or "Fix 3 vulnerable packages in …" filled in.
-
-The figures are counts of the code, not a grade. An asset with 2% repeated code is not twice as healthy as one with 4%; what to watch is the direction over weeks, and a sudden step.
+Notice stores the rest of each report without drawing it: repeated code, unused code, hard-to-change functions, the size of the tests, vulnerable packages, languages and the findings behind them.
 
 ## Before you begin
 
@@ -51,14 +28,14 @@ You need three things. Whoever runs your Notice installation has the last two.
 
 ## Send a report
 
-The tab lists three ways under **GitHub Action**, **Local command** and **Central pull · coming later**. All of them run the same measurement: it reads the files and the git history, and never installs, builds or runs the code.
+There are two ways, and both run the same measurement: it reads the files and the git history, and never installs, builds or runs the code.
 
 ### From GitHub, on every push
 
 1. In the GitHub repository, open **Settings**, then **Secrets and variables**, then **Actions**.
 2. Select **New repository secret**. Name it `NOTICEOS_ASSET_TOKEN` and paste the asset's token.
 3. Select **New repository secret** again. Name it `NOTICEOS_INGEST_URL` and paste the ingest address.
-4. On the asset's **Codebase** tab, select **GitHub Action** and copy the workflow file. It has the asset id filled in. Save it in the repository as `.github/workflows/codebase-report.yml`:
+4. Save this workflow file in the repository as `.github/workflows/codebase-report.yml`, with your asset id in place of `example.com`:
 
    ```yaml
    name: Codebase report
@@ -90,7 +67,7 @@ The workflow runs on every push to `main`, every Monday at 04:17 UTC, and when y
 
 ### Send build, test and package-audit results
 
-The measurement reads files and never builds the code, runs its tests or audits its packages, so **Build**, **Tests** and **Vulnerable packages** come from steps your workflow already runs. Each is optional; a result the workflow does not send shows as **Not measured**. Give each step an `id`, give the report step <span v-pre>`if: ${{ !cancelled() }}`</span> so it still runs after a failed build or test, and pass the action three inputs: `build-passed` and `tests-passed` take the step's outcome (`success` or `failure`), and `vulnerable-dependencies` takes a count, for example the number of entries under `vulnerabilities` in `npm audit --json`. A step that was skipped, such as the tests after a failed build, leaves its figure **Not measured**.
+The measurement reads files and never builds the code, runs its tests or audits its packages, so the build, the tests and the count of vulnerable packages come from steps your workflow already runs. Each is optional; a result the workflow does not send is stored as not measured. Give each step an `id`, give the report step <span v-pre>`if: ${{ !cancelled() }}`</span> so it still runs after a failed build or test, and pass the action three inputs: `build-passed` and `tests-passed` take the step's outcome (`success` or `failure`), and `vulnerable-dependencies` takes a count, for example the number of entries under `vulnerabilities` in `npm audit --json`. A step that was skipped, such as the tests after a failed build, leaves its figure not measured.
 
 ```yaml
       - run: npm ci
@@ -131,10 +108,6 @@ The command does not build the code, run its tests or audit its packages. To sen
 pnpm os:codebase-report -- --asset example.com --repo /path/to/your/code \
   --measure build_passed=success --measure tests_passed=failure --measure vulnerable_dependencies=3
 ```
-
-### Central pull · coming later
-
-The installation will fetch and measure each connected repository on a schedule, with no workflow file and no command. It is not built yet; the tab shows the choice greyed out.
 
 ## Reconstruct earlier history
 
@@ -191,7 +164,7 @@ The existing detached-worktree pre-push convention is recognized from versioned
 verification scripts. A matching release-registry entry recovers passing builds
 and tests only for that exact gated commit. The preview records the source blob
 hashes and command. No new passing-check file is required. Unknown hook versions,
-intermediate commits and missing audit records stay **Not measured**. For another
+intermediate commits and missing audit records stay not measured. For another
 workflow, `--gate-policy` accepts reviewed source fingerprints and their covered
 checks; it never runs the declared command.
 
@@ -208,11 +181,11 @@ pnpm os:codebase-history -- --import /tmp/codebase-history/bundle.json \
 The first command previews against the selected store. The second applies the
 same bounded batches. Both require the updated installation. The import skips
 existing report days, and preserves the newest report and its revisions. A retry
-skips completed records. A later normal report can show its change against a
+skips completed records. A later normal report can be compared with a
 compatible imported baseline.
 
 Snapshot date, commit date, actual measurement time and import time remain
-separate. Reconstructed points include those times in chart details. Tool image,
+separate. Tool image,
 program and path/exclusion settings must match for comparisons. An initial report
 without this provenance remains visible, but cannot silently compare with the
 new instrument; send a current report with the same pinned image and settings
@@ -223,8 +196,8 @@ counts. `recordedAt` means **Release recorded**, after the local gate and before
 the push; it does not confirm a deployment. `deployedAt`, when supplied by a
 confirmed deployment record, uses the confirmed time. Superseded attempts and
 same-commit retries collapse on read. Existing deploy annotations remain visible.
-Open a marker for its exact time and source details; nearby markers share a
-disclosure that lists every event. These charts support inspection of timing
+The release marks show on the Overview and Growth charts and in the asset's
+**Timeline**; releases on one day share a mark that names each. The charts support inspection of timing
 associations; they do not measure a causal effect.
 
 ## Leave folders out
@@ -236,24 +209,24 @@ The measurement already leaves out dependencies, build output, lockfiles, minifi
 ```
 
 - `exclude` lists folders and files to leave out of every measure.
-- `tests` lists files to count as tests: they leave **Lines of code** and count toward **Test coverage by size**.
+- `tests` lists files to count as tests: they leave the lines of code and count toward the size of the tests.
 - A pattern without a slash matches a file or folder name anywhere; a pattern with a slash starts at the repository root. `*` matches within one folder and `**` across folders.
 
 Any other key, or a value that is not a list, stops the measurement with a message. The full list of files left out by default is in [the measurement image's README](https://github.com/notice-cx/NoticeOS/tree/main/deploy/codebase-report#which-files-are-measured).
 
 ## "Not measured"
 
-A figure that the report did not measure shows **Not measured** with the reason, such as "Unused code is checked in JavaScript, TypeScript and Python only." It is never shown as 0. The common reasons:
+A figure the report did not measure is left out with its reason, such as "Unused code is checked in JavaScript, TypeScript and Python only." It is never stored as 0. The common reasons:
 
-- **Unused code** is checked only in JavaScript, TypeScript and Python. Unused packages are not measured yet, so **Unused code** counts files and shared pieces of code.
+- **Unused code** is checked only in JavaScript, TypeScript and Python. Unused packages are not measured yet.
 - The three counts of changes in the last 30 days need the whole history; a GitHub checkout without `fetch-depth: 0` has only the latest commit.
-- **Build** and **Tests** come from workflow inputs, the local command's `--measure`, or exact-revision recorded gate evidence during reconstruction. **Vulnerable packages** requires an actual audit result.
-- A figure's change shows "No report from a month before yet" until there is a report 28 to 45 days older than the latest.
+- The build and the tests come from workflow inputs, the local command's `--measure`, or exact-revision recorded gate evidence during reconstruction. The count of vulnerable packages requires an actual audit result.
+- **Code** shows **No comparable report from a month before** until there is a report 28 to 45 days older than the latest, measured by the same tools over the same folders.
 
 ## Verify
 
-- The workflow run, or the command, ends with the report stored, and the asset's **Codebase** tab shows the five figures instead of **The code has not been measured yet.**
-- After a second report at least 28 days later, each figure shows its change.
+- The workflow run, or the command, ends with the report stored, and **Code** on the asset's **Health** tab shows the lines of code instead of **Set up the code report →**.
+- After a second report at least 28 days later, it shows how much the code grew or shrank.
 
 ## If it didn't work
 

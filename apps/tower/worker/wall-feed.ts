@@ -24,13 +24,13 @@ import { isTaskResolution, TASK_RESOLUTION_LABELS } from "@noticeos/contract/tas
 import { INTEGRATION_MONITORS, REALTIME_ATTEMPT_EVIDENCE } from "@noticeos/contract/integration-health";
 import { settledAtSql } from "./flag-scope";
 import { ALL_SCHEDULED_JOBS, jobRunName } from "../../../scripts/scheduled-jobs.mjs";
-import { MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
+import { ERASED_SPEND_ACTOR, MANUAL_RUN_DETAIL, depthBoundedReports } from "@noticeos/contract";
 import { jobSubjects, type JobSubject } from "./job-subjects";
 import { jobFailureLines, lastSuccesses, runsOf, sourceFailureLines, sourceKey,
   type FailedRun, type FailingSpan, type FailureLine, type JobSuccess, type Source, type SourceFailure, type SourceSuccess } from "./wall-failures";
 import { osDeployOutcome, type OsDeployOutcome } from "../../../scripts/os-deploy-events.mjs";
 import { translateAlert } from "../shared/alert-language";
-import { nameList, siteCount } from "../shared/site-noun";
+import { nameList, productCount } from "../shared/site-noun";
 import {
   WALL_FEED_FOLD_MS,
   WALL_FEED_LABEL,
@@ -213,11 +213,12 @@ export const FEED_LEDGER_SQL = `SELECT l.entry_number AS id, l.kind, l.asset_id 
 
 /** Paid lookups bought in the window, through the log's (workspace, bought)
  * index, a lookup known by its workspace's number; of two bought in one
- * instant, the later numbered first. An unknown price is no spend. */
+ * instant, the later numbered first. An unknown price is no spend, and what
+ * Erase history keeps of an erased asset's month is no lookup. */
 export const FEED_RESEARCH_SQL = `SELECT r.research_number::int AS id, r.asset_id AS asset, r.provider,
        COALESCE(r.cost_usd, 0)::float8 AS "costUsd", r.bought_at AS at
   FROM noticeos.research_log r
- WHERE r.bought_at >= $1::timestamptz AND ${unarchivedAssetSql("r.asset_id", "r.workspace_id")}
+ WHERE r.bought_at >= $1::timestamptz AND r.actor <> '${ERASED_SPEND_ACTOR}' AND ${unarchivedAssetSql("r.asset_id", "r.workspace_id")}
  ORDER BY r.bought_at DESC, r.research_number DESC LIMIT $2`;
 
 /** Each asset's newest two analyses, for assets whose newest is inside the
@@ -267,8 +268,11 @@ export const FEED_ANNOTATIONS_SQL = `SELECT n.annotation_number::int AS id, a.as
  ORDER BY n.at DESC, n.annotation_number DESC LIMIT $2`;
 
 /** The documents registry, then each document's changes through its
- * (document, time) index. */
-export const FEED_CONFIG_SQL = `SELECT c.change_number::text AS id, c.document_key AS "documentKey", c.reason, c.changed_at AS at
+ * (document, time) index. A change that filed an agent's search terms names the
+ * asset they are for. */
+export const FEED_CONFIG_SQL = `SELECT c.change_number::text AS id, c.document_key AS "documentKey", c.reason, c.changed_at AS at,
+       CASE WHEN c.document_key = 'serp-panel' THEN jsonb_path_query_first(c.ops,
+         '$[0] ? (@.kind == "file-json-insert" && @.pointer starts with "/proposals").value.**.asset') #>> '{}' END AS "termsProposedFor"
   FROM noticeos.config_documents cd
   JOIN noticeos.config_changes c
     ON c.workspace_id = cd.workspace_id AND c.document_key = cd.document_key AND c.changed_at >= $1::timestamptz
@@ -405,11 +409,11 @@ interface FeedEvent {
 
 const ms = (iso: string): number => Date.parse(iso);
 
-/** Any other noun's count. A count of sites goes through `siteCount`
+/** Any other noun's count. A count of sites goes through `productCount`
  * (shared/site-noun.ts). */
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-const across = (text: string, sites: number) => (sites > 1 ? `${text} across ${siteCount(sites)}` : text);
+const across = (text: string, sites: number) => (sites > 1 ? `${text} across ${productCount(sites)}` : text);
 
 function usd(minor: number): string {
   const whole = minor % 100 === 0 && Math.abs(minor) >= 10_000;
@@ -450,7 +454,7 @@ function collector(integration: string): string {
     case "mediavine":
       return "Mediavine";
     case "hygiene":
-      return "Asset checks";
+      return "Product checks";
     default:
       return integration;
   }
@@ -616,6 +620,7 @@ interface ConfigRow {
   id: string;
   file: string;
   reason: string | null;
+  termsProposedFor: string | null;
   at: string;
 }
 type JobRow = Pick<FailedRun, "id" | "job" | "detail" | "summary" | "subject"> & { startedAt: string; at: string };
@@ -686,10 +691,10 @@ function collectedLines(attempts: readonly Attempt[]): FeedEvent[] {
     const failed = new Set(list.filter((attempt) => !attempt.ok && attempt.atMs >= from && attempt.atMs <= to).map((attempt) => attempt.asset));
     const partial = [...failed].filter(asset => ok.has(asset)).length;
     const failedOnly = failed.size - partial;
-    const sites = siteCount(ok.size);
+    const sites = productCount(ok.size);
     const result = partial > 0
       ? `${sites} collected · ${failedOnly ? `${partial} partial · ${failedOnly} failed` : `${partial} with failures`}`
-      : failedOnly > 0 ? `${ok.size} of ${siteCount(ok.size + failedOnly)}`
+      : failedOnly > 0 ? `${ok.size} of ${productCount(ok.size + failedOnly)}`
         : provider === GOOGLE_ARCHIVES ? `${sites} collected` : `${sites}, none failed`;
     lines.push({
       // Its own namespace: a source coming back shares the run's id.
@@ -826,9 +831,9 @@ async function storeRows<T extends { at: string }>(
 /** Settings saved since `since`, from the config store's change history. */
 async function configRows(store: WorkspaceStore, since: string, cap: number): Promise<ConfigRow[]> {
   const found = await store.read((tx) =>
-    tx.query<{ id: string; documentKey: string; reason: string | null; at: string }>(FEED_CONFIG_SQL, [since, cap]),
+    tx.query<{ id: string; documentKey: string; reason: string | null; termsProposedFor: string | null; at: string }>(FEED_CONFIG_SQL, [since, cap]),
   );
-  return found.map((row) => ({ id: row.id, file: configDocumentFile(row.documentKey), reason: row.reason, at: javascriptInstant(row.at) }));
+  return found.map((row) => ({ id: row.id, file: configDocumentFile(row.documentKey), reason: row.reason, termsProposedFor: row.termsProposedFor, at: javascriptInstant(row.at) }));
 }
 
 /** Sources' transitions since `since`, from the store's health history. */
@@ -1041,7 +1046,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     if (row.outcome === "incomplete") {
       if (latest) add({ id, atMs: ms(row.at), kind: "source-waiting", asset: row.asset,
         text: `Waiting for ${monthDay(row.reportDate)} ad revenue`, tone: "neutral", foldKey: `ad-revenue-waiting:${row.reportDate}`,
-        many: (_n, sites) => `Waiting for ${monthDay(row.reportDate)} ad revenue · ${siteCount(sites)}` });
+        many: (_n, sites) => `Waiting for ${monthDay(row.reportDate)} ad revenue · ${productCount(sites)}` });
       continue;
     }
     const ok = row.outcome === "success";
@@ -1169,7 +1174,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: ms(newest.at),
       kind: "revenue",
       asset: reports.length === 1 ? newest.asset : null,
-      text: reports.length === 1 ? `Reported ${usd(minor)} for ${monthDay(day)}` : `${siteCount(reports.length)} reported ${usd(minor)} for ${monthDay(day)}`,
+      text: reports.length === 1 ? `Reported ${usd(minor)} for ${monthDay(day)}` : `${productCount(reports.length)} reported ${usd(minor)} for ${monthDay(day)}`,
       tone: "revenue",
       count: reports.length,
       foldKey: null,
@@ -1250,7 +1255,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: top.atMs,
       kind: "insights",
       asset: assets.size === 1 ? top.asset : null,
-      text: assets.size === 1 ? "Insights refreshed" : `Insights refreshed for ${siteCount(assets.size)}`,
+      text: assets.size === 1 ? "Insights refreshed" : `Insights refreshed for ${productCount(assets.size)}`,
       tone: "neutral",
       count: run.length,
       foldKey: null,
@@ -1272,7 +1277,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: ms(newest.at),
       kind: "report",
       asset: assets.size === 1 ? newest.asset : null,
-      text: assets.size === 1 ? "Nightly report received" : `Nightly reports from ${siteCount(assets.size)}`,
+      text: assets.size === 1 ? "Nightly report received" : `Nightly reports from ${productCount(assets.size)}`,
       tone: "neutral",
       count: list.length,
       foldKey: null,
@@ -1353,9 +1358,10 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: ms(row.at),
       kind: "setting-saved",
       asset: null,
-      text: row.reason?.trim() || `${configWords(row.file)} saved`,
+      // The stored reason of a proposal names the client that sent it, by its id.
+      text: row.termsProposedFor ? `Search terms proposed for ${row.termsProposedFor}` : row.reason?.trim() || `${configWords(row.file)} saved`,
       tone: "neutral",
-      foldKey: "setting-saved",
+      foldKey: row.termsProposedFor ? null : "setting-saved",
       many: (n) => `${plural(n, "setting")} saved`,
     });
   }

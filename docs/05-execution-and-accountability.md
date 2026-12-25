@@ -181,7 +181,7 @@ minute, the number this ladder is meant to improve.
 
 ### The task key chain
 
-One key stays the same from the finding that created the work to the verdict that closes it; without it, a shipped change and the observation that led to it are two unrelated events in two stores. The key is the finding's own stable key — a query decision's normalized query, a finding card's `ExecutiveInsight.key`.
+One key stays the same from the finding that created the work to the verdict that closes it; without it, a shipped change and the observation that led to it are two unrelated events in two stores. The key is the finding's own stable key — a search query's normalized text, a finding card's `ExecutiveInsight.key`.
 
 1. **The Tower writes the key into the handoff.** The copied Markdown ends in the fields of one task and the steps for filing it through Ntasks's MCP tools ([File a finding as a task](guides/keep-tasks-in-ntasks.md#file-a-finding-as-a-task)). Its labels are `noticeos-handoff`, `asset:<id>`, `rule:<slug>` and `key:<slug>`, and its metadata holds `noticeos_source`, `noticeos_asset`, `noticeos_kind`, `noticeos_rule` and `noticeos_key`. Only the metadata is exact: the labels are shortened forms, and two keys can share one.
 2. **The agent files the task in the asset's own Ntasks project.** The project is the one with the asset's **Task prefix** in **Settings** > **Task projects**, never one chosen by the folder the agent works in. The runner's once-a-minute task snapshot copies the task's state back onto the finding card (`HandoffBeadBadge`, `packages/contract/src/task-snapshot.mts`).

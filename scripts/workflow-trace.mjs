@@ -10,8 +10,9 @@ export function stepResult(result) {
     if (result?.operation === 'portfolio-brief' && result?.ok === false) {
         return { state: 'failed', summary: portfolioBriefFailure(result?.failure).summary };
     }
-    // A briefing run elsewhere than the Tower names why it generated nothing.
-    if (result?.operation === 'portfolio-brief' && typeof result?.skipped === 'string') {
+    // A briefing run elsewhere than the Tower names why it generated nothing, and
+    // a run a person asked for names why it never started.
+    if (['portfolio-brief', 'requested-run'].includes(result?.operation) && typeof result?.skipped === 'string') {
         return { state: 'skipped', summary: result.skipped };
     }
     const failed = typeof result?.failed === 'number' ? result.failed : Array.isArray(result?.failed) ? result.failed.length : 0;

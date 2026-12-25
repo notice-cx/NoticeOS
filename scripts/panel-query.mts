@@ -18,6 +18,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 const MODULE = fileURLToPath(import.meta.url);
 const JOB_FLAG = '--panel-query';
@@ -207,6 +208,6 @@ export async function queryPanel(input: PanelQueryInput): Promise<PanelQueryResu
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === MODULE && process.argv[2] === JOB_FLAG && typeof process.send === 'function') {
+if (invokedDirectly(process.argv[1], import.meta.url) && process.argv[2] === JOB_FLAG && typeof process.send === 'function') {
   serveQuery();
 }

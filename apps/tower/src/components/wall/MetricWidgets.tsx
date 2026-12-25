@@ -8,7 +8,7 @@ import { ChartDot, ChartLine } from "@/components/surface/ChartMarks";
 import { SERIES_TONE_CLASS, type SeriesTone } from "@/components/surface/Sparkline";
 import { readingRuns } from "@/lib/chart-path";
 import { cn } from "@/lib/utils";
-import { useWallMetricBinding } from "./WallMetricEditing";
+import { useWallMetricBinding } from "./WallMetricBinding";
 import "./MetricWidgets.css";
 
 export interface MetricTileProps {
@@ -23,20 +23,14 @@ export interface MetricTileProps {
 }
 
 export function MetricTile({ title, icon: Icon, context, size = "standard", expanded = false, className, style, children }: MetricTileProps) {
-  const { binding, selection, editing, selected, related } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   const config = binding?.configured ? binding.tile : undefined;
   title = config?.title ?? title;
   if (config?.icon === false) Icon = undefined;
   size = config?.size ?? size;
-  const dragType = selection ? `application/x-noticeos-wall-metric-${encodeURIComponent(selection.widgetId).toLowerCase()}` : "";
-  return <section className={cn("wall-metric", className)} data-metric-size={size} data-metric-expanded={expanded || undefined} data-wall-metric={binding?.tile.id} data-wall-asset={binding?.assetId} data-metric-selected={selected || undefined} data-metric-related={related || undefined} data-metric-axes={config?.axes === false ? "hidden" : undefined} data-metric-reference={config?.reference === false ? "hidden" : undefined} style={style} aria-label={title}>
+  return <section className={cn("wall-metric", className)} data-metric-size={size} data-metric-expanded={expanded || undefined} data-wall-metric={binding?.tile.id} data-wall-asset={binding?.assetId} data-metric-axes={config?.axes === false ? "hidden" : undefined} data-metric-reference={config?.reference === false ? "hidden" : undefined} style={style} aria-label={title}>
     <h3 className="wall-metric-title">{Icon ? <Icon aria-hidden="true" /> : null}<span>{title}</span>{context != null ? <span className="wall-metric-context">{context}</span> : null}</h3>
     {children}
-    {selection && editing ? <button type="button" className="wall-metric-select" data-wall-metric-select={selection.tileId} aria-label={`Edit ${title}${binding?.assetId ? ` for ${binding.assetId}` : ""}`} aria-pressed={selected} disabled={editing.disabled} draggable={!!editing.onReorder && !editing.disabled}
-      onDragStart={event => { if (!editing.onReorder || editing.disabled) { event.preventDefault(); return; } event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(dragType, selection.tileId); event.dataTransfer.setData("text/plain", `${selection.widgetId}\n${selection.tileId}`); }}
-      onDragOver={event => { if (editing.onReorder && !editing.disabled && event.dataTransfer.types.includes(dragType)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "move"; } }}
-      onDrop={event => { const source = event.dataTransfer.getData(dragType); if (!editing.onReorder || editing.disabled || !source) return; event.preventDefault(); event.stopPropagation(); if (source !== selection.tileId) editing.onReorder(source, selection.tileId); }}
-      onClick={event => { event.stopPropagation(); editing.onSelect(selection); }} /> : null}
   </section>;
 }
 
@@ -67,7 +61,7 @@ export interface NumberMetricProps extends TileProps {
 }
 
 export function NumberMetric({ value, qualifier, note, movement, history, ...tile }: NumberMetricProps) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   if (binding?.configured && binding.tile.reference === false) movement = undefined;
   return <MetricTile {...tile} className={cn("wall-metric-number", tile.className)}>
     <div className="wall-metric-main"><div className="wall-metric-primary">{qualifier != null ? <span className="wall-metric-note wall-metric-qualifier">{qualifier}</span> : null}<strong className="wall-metric-value">{shown(value)}</strong></div>{movement ? <MovementReadout movement={movement} /> : null}</div>
@@ -83,7 +77,7 @@ export interface MultiMetricProps extends TileProps {
 }
 
 export function MultiMetric({ primary, metrics, note, ...tile }: MultiMetricProps) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   if (binding?.configured && binding.tile.display === "number" && primary) return <NumberMetric {...tile} value={primary.value} qualifier={primary.label} note={note} />;
   const facts = <dl className="wall-metric-facts" style={{ "--metric-count": Math.max(1, metrics.length) } as CSSProperties}>{metrics.map(({ label, value, icon: Icon, tone }) => <div key={label}><dt>{Icon ? <Icon aria-hidden="true" /> : null}{label}</dt><dd className={tone ? SERIES_TONE_CLASS[tone] : undefined}>{shown(value)}</dd></div>)}</dl>;
   return <MetricTile {...tile}>{primary ? <div className="wall-metric-breakdown"><div className="wall-metric-primary-zone"><dl className="wall-metric-primary"><dt>{primary.label}</dt><dd className={primary.tone ? SERIES_TONE_CLASS[primary.tone] : undefined}>{shown(primary.value)}</dd></dl>{note != null ? <div className="wall-metric-note">{note}</div> : null}</div>{facts}</div> : <>{facts}{note != null ? <div className="wall-metric-note">{note}</div> : null}</>}</MetricTile>;
@@ -100,7 +94,7 @@ export interface MomentumMetricProps extends TileProps {
 }
 
 export function MomentumMetric({ value, recent, bars, highlightLast = 5, startLabel, endLabel, tone = "traffic", ...tile }: MomentumMetricProps) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   if (binding?.configured && binding.tile.display === "number") return <NumberMetric {...tile} value={value} note={recent ? <>{recent.value} {recent.label}</> : undefined} />;
   const readings = bars.map(value => value !== null && Number.isFinite(value) ? value : null);
   const recentCount = Number.isFinite(highlightLast) ? Math.min(bars.length, Math.max(0, Math.floor(highlightLast))) : 0;
@@ -135,7 +129,7 @@ export interface MetricComparisonChartProps {
 
 /** All series share dates and scale; unavailable days stay gaps. */
 export function MetricComparisonChart({ current, reference = [], forecast = [], previousTotal, domain, startLabel, endLabel, label, showLabels = true, tone = "neutral", className, variant = "line", center, breakdown }: MetricComparisonChartProps & { center?: ReactNode }) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   if (binding?.configured) label = binding.tile.title ?? label;
   if (binding?.configured && binding.tile.reference === false) { reference = []; previousTotal = undefined; }
   let dates = [...new Set([...current, ...reference, ...forecast].map(p => p.t))].sort();
@@ -222,7 +216,7 @@ export interface SparklineCompareMetricProps extends TileProps, Omit<MetricCompa
 }
 
 export function SparklineCompareMetric({ primary, secondary, referenceFact, value, comparison, chart, current = [], reference, forecast, previousTotal, domain, startLabel = "", endLabel = "", tone, ...tile }: SparklineCompareMetricProps) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   const context = referenceFact ? <>{referenceFact.label} <b>{shown(referenceFact.value)}</b></> : tile.context;
   if (binding?.configured && binding.tile.display === "number") return <NumberMetric {...tile} context={context} value={primary ? primary.value : value} qualifier={primary?.unit} note={secondary ?? comparison} />;
   return <MetricTile {...tile} context={context}><div className="wall-metric-main">{primary ? <div className="wall-metric-primary"><strong className="wall-metric-value">{shown(primary.value)}</strong>{primary.unit != null ? <span className="wall-metric-note">{primary.unit}</span> : null}</div> : <div className="wall-metric-comparison">{shown(value)}</div>}{secondary != null ? <div className="wall-metric-secondary">{secondary}</div> : comparison != null ? <span className="wall-metric-note">{comparison}</span> : null}</div>{chart ?? <MetricComparisonChart current={current} reference={reference} forecast={forecast} previousTotal={previousTotal} domain={domain} startLabel={startLabel} endLabel={endLabel} tone={tone} label={tile.title} />}</MetricTile>;
@@ -251,7 +245,7 @@ export interface CumulativeCompareMetricProps extends TileProps {
 
 /** Facts and observations share one hierarchy at the base and expanded sizes. */
 export function CumulativeCompareMetric({ value, qualifier, unit, valueNote, movement, secondary = [], note, chartProps, chartCenter, chartUnavailable, size = "wide", expanded = false, ...tile }: CumulativeCompareMetricProps) {
-  const { binding } = useWallMetricBinding();
+  const binding = useWallMetricBinding();
   if (binding?.configured && binding.tile.reference === false) {
     movement = undefined;
     if (chartProps) chartProps = { ...chartProps, reference: undefined, previousTotal: undefined };

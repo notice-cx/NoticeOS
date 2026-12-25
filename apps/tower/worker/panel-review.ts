@@ -1,10 +1,9 @@
 // The weekly review obligation behind an asset's panel-review marker: the
 // newest DataForSEO collection each asset has landed, and the review task the
-// task-hub snapshot holds for it. The Wall card and the asset page both compose
-// these readers so they word and gate one obligation identically; the state
-// rule is `panelReviewState` in `shared/wall.ts`.
+// task-hub snapshot holds for it. The state rule is `panelReviewState` in
+// `shared/wall.ts`.
 
-import { dataForSeoReportsFor } from "@noticeos/contract";
+import { dataForSeoReportsFor, type SearchPanels } from "@noticeos/contract";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import type { TaskSnapshot } from "./task-snapshot";
 import type { PanelReview } from "../shared/wall";
@@ -16,18 +15,16 @@ const MS_PER_DAY = 86_400_000;
  * read, or a snapshot without the field, becomes `panelReview: null`, which
  * renders nothing.
  *
- * `panelAssets` (config/serp-panel.json's keys) picks only the noun the marker
- * states the obligation in; a panel-less asset owes the same weekly read.
- * `asset` narrows to one asset. */
+ * `panelAssets` (the panels in config/serp-panel.json still tracked) picks only
+ * the noun the marker states the obligation in; a panel-less asset owes the same
+ * weekly read. */
 export function cardPanelReviewsOf(
   snapshot: TaskSnapshot | null,
-  panelAssets: ReadonlySet<string>,
-  asset?: string,
+  panelAssets: SearchPanels,
 ): Map<string, PanelReview> {
   const out = new Map<string, PanelReview>();
   if (!snapshot) return out;
   for (const project of snapshot.projects) {
-    if (asset !== undefined && project.asset !== asset) continue;
     if (project.panelReview) {
       out.set(project.asset, {
         ...project.panelReview,
@@ -58,15 +55,11 @@ export const PANEL_LANDING_WINDOW_DAYS = 21;
  * Candidate days order by `report_date`, not `finished_at`: a re-archive of an
  * older collection writes a later `finished_at` and would otherwise un-review a
  * current card. Bounded by the landing window; sites and days sort byte by byte.
- *
- * `asset` narrows this query itself: a filtered copy of the SQL could diverge
- * and un-review one surface's card and not the other's.
  */
 export async function loadLatestPanelLandings(
   store: WorkspaceStore,
   nowMs: number,
-  panelAssets: ReadonlySet<string>,
-  asset?: string,
+  panelAssets: SearchPanels,
 ): Promise<Map<string, string>> {
   const cutoff = new Date(nowMs - PANEL_LANDING_WINDOW_DAYS * MS_PER_DAY)
     .toISOString()
@@ -82,10 +75,9 @@ export async function loadLatestPanelLandings(
           AND d.integration = 'dataforseo'
           AND d.status IN ('success', 'unchanged')
           AND d.report_date >= $1::date
-        ${asset ? "WHERE a.asset_id = $2" : ""}
         GROUP BY d.asset_id, d.report_date
         ORDER BY d.asset_id COLLATE "C", d.report_date DESC`,
-      asset ? [cutoff, asset] : [cutoff],
+      [cutoff],
     ),
   );
   const out = new Map<string, string>();

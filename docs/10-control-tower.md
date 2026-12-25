@@ -161,7 +161,7 @@ describe each tab:
 | **General → Budget** (`/settings#budget`) | monthly data cap, the value of your time; what happens at the cap is a **Stops at the budget** chip beside the meter | a meter of month-to-date data spend against the cap. Local briefing computation is not metered; agent provider bills are imported as costs. There is no inference spending cap |
 | **Alert rules** (`/settings/alert-rules`) | a replay of the rules against an asset's last 30 days, how often the operator responded to each rule by tuning it, then the thresholds: anomaly sensitivity, longest window | sensitivity against the conventional 0.05 ceiling; the longest window as its share of four weeks, with the quietest daily average it still tests |
 | **Data collection** (`/settings/data-collection`) | the schedules of the collections that no connection supplies (nightly reports, live counters, local research — a connection-supplied collection's schedule is on that connection's Manage panel on Integrations), the two declared cadence settings — the panel history window and the panel freshness bar — and every pull endpoint | the window in weeks and its cost per pass; the freshness bar as a meter **inside** the window, which shows how the two values relate, something the bar's number alone does not show. An enabled/paused chip per pull endpoint |
-| **TV dashboard** (`/settings/tv-dashboard`) | the link to the layout editor (`/wall/edit`), and the countdown the wall display shows — emoji, label, target | the **Edit layout** button, then the countdown widget itself. With none configured the panel offers **Set a countdown** — the countdown is optional — and the tab always renders, because every install has a TV layout whether or not it has a countdown |
+| **TV dashboard** (`/settings/tv-dashboard`) | which layout the TV shows, the order and switches of the products, and the countdown the wall display shows — emoji, label, target | the names of the widgets the layout places, then the product list, then the countdown widget itself. With none configured the panel offers **Set a countdown** — the countdown is optional — and the tab always renders, because every install has a TV layout whether or not it has a countdown |
 | **Ownership** (`/settings/ownership`) | the legal entities that own assets (`config/entities.json`) — slug, name, form, jurisdiction | *Assets by owner*: each entity's assets as favicons, and the assets nobody owns under a **No owner** chip, each linking to its Identity card |
 | **Task projects** (`/settings/task-projects`) | the read-only connection, then the project map — asset, task prefix, database — **editable**; a deployed build shows the map as a read-only list | the asset's favicon beside its row; after an Add, the remaining steps that saving the file does not do |
 
@@ -250,8 +250,7 @@ muted text on the Wall ("No data yet") — see [doc 14](14-design.md).
 
 **Everything on the TV is drawn from a saved layout document, not hard-coded in
 this route's source.**
-[Doc 14](14-design.md) specifies that the operator arranges tiles from a fixed library
-and never creates new tile types;
+The operator chooses among ready-made layouts and never creates new tile types;
 a new tile type is a code change ([doc 14](14-design.md)). The layout
 is a `WallLayout`: rows top to bottom, each holding widgets with a weight
 each, and one row taking the remaining screen height. A row may also hold a
@@ -260,12 +259,12 @@ full height beside several ([doc 14](14-design.md) § Regions).
 
 - **The contract** is [`scripts/wall-layout.mts`](../scripts/wall-layout.mts),
   which [`apps/tower/shared/wall-layout.ts`](../apps/tower/shared/wall-layout.ts)
-  re-exports with its types: the widget library (each type with its operator label, default and
+  re-exports with its types: the widget library (each type with its operator label,
   minimum width, whether only one may exist, whether it may hide when empty, and
   which settings it supports), the layout document, the one validator for "can the
-  Wall draw this", the non-blocking warnings, and the version history a Save and
-  a Revert produce. It is shared by three parts — the renderer, the editor, and
-  the config write path — so all three apply the same rules.
+  Wall draw this", and the version history a choice produces. It is shared by
+  three parts — the renderer, the setting, and the config write path — so all
+  three apply the same rules.
 - **Where it is stored**: `config/tower.json` at pointer `/wall`, as the current
   layout plus the versions it replaced, newest first, capped at twenty. It is
   read into the polled payload by `parseWallConfig`, exactly as the countdown is
@@ -277,8 +276,8 @@ full height beside several ([doc 14](14-design.md) § Regions).
   A fresh install's `/wall` is `null` or absent; both mean nothing saved and
   use this same default. Personal views, workspace defaults and `?view=` do
   not change the Wall, including in the demo. A saved layout remains in use.
-  The editor offers independent Health and decisions, Revenue and visitors,
-  and Portfolio overview presets through stable `WallPresetId` keys. `/wall`
+  Settings offers independent Portfolio overview, Revenue and visitors, and
+  Health and decisions presets through stable `WallPresetId` keys. `/wall`
   is a declared document, so the config write path treats a stored `null` as absent and
   the first Save creates the key
   ([`config/tower.README.md`](../config/tower.README.md)).
@@ -289,11 +288,11 @@ full height beside several ([doc 14](14-design.md) § Regions).
   agents, Visitors by channel and Next up; the default places the first six, the
   business and product presets place Product health, The agents and Visitors by
   channel, the business preset places Next up across the TV under the strip,
-  and the rest are available for a layout that adds them.
+  and the rest are drawn when a saved layout names them.
   Seven older types (alerts, portfolio net, System, clock, meetings,
   countdown, the asset cards) are **retired types**: a saved layout that names
   one is still read — never
-  rejected, never blank — and drawn as the default, the editor shows this in one warning
+  rejected, never blank — and drawn as the default, Settings shows this in one warning
   chip, and its Save is checked against the value as saved (`WallConfig.retired`,
   which exists only on the read side and is rejected by every write path). A new layout
   naming a retired type is rejected like any layout the Wall cannot draw.
@@ -308,36 +307,27 @@ full height beside several ([doc 14](14-design.md) § Regions).
   Every current widget draws its own empty state (a timeline with no problems shows Nothing broken,
   a work chart with no task data shows Tasks unknown), so none is marked today; the rule remains
   for a future widget that needs it.
-- **The renderer is `WallCanvas`, and the editor's preview is the same
-  component** — a preview drawn by a second renderer could differ from what the TV shows.
-  Selection and drag controls are passed to it through one render-prop slot; `/wall`
-  passes none and imports no editing code, because edit mode never runs on
-  the TV.
+- **The renderer is `WallCanvas`**, and `/wall` imports no code that changes a
+  layout: the TV draws one and never arranges one.
 - **A layout the Wall could not draw is rejected before it is written, on every
   write path.** The contract's validator runs inside the shared changeset pipeline
   (`scripts/wall-layout.mjs`, called by `scripts/config-documents.mjs`), so the
   dev config write path, `PUT /api/config`, the ingest's `applyConfigOps` and
   `pnpm config:apply` all reject it with the validator's own message — the same
-  text the editor prints under Save — and `parseDashboardConfig` fails
+  text Settings prints beside the field — and `parseDashboardConfig` fails
   `vite build` on a compiled `config/tower.json` it cannot parse, while a stored
   document it cannot parse falls back to the compiled copy.
   The layout is written whole, at `/wall` or `/wall/layout`: a row or a width
   cannot be validated on its own, outside its document.
-- **The layout is edited at `/wall/edit`**: a page inside
-  the shell, reached from `/settings` → TV dashboard and from the command
-  palette, and never from the TV. It draws `WallCanvas` at 1920×1080
-  scaled to the pane and the window, and the operator arranges widgets on that
-  picture: widgets dragged to the edge where they should go (stack, beside, new row),
-  dividers dragged to resize, a Move menu on every widget for a keyboard or a
-  tap, Undo and Redo over every change. It saves through the ordinary settings
-  write path with a one-line version note, and keeps the versions it replaced
-  with a Revert per entry. The Add a widget drawer's "Start from" lists each
-  independent Wall preset by its layout label; picking one replaces the whole
-  arrangement as one step Undo reverses, and a version saved as a preset is
-  named "Started from \<layout>" when no note is written. The preview is a **query container**, so the
-  type scale and every widget's breakpoints use the 1920 box rather than the
-  browser window, and the arrangement on screen matches the TV's at any width;
-  `pnpm audit:wall-fit` remains the check that measures the real screen, and it is the
+- **The layout is chosen at `/settings/tv-dashboard`**, under **What the TV
+  shows**, and never from the TV; `/wall/edit` redirects there. The choices are
+  the three presets and, when the installation has saved a layout that is none
+  of them, **Your layout**. A choice saves through the ordinary settings write
+  path as it is picked, with Undo beside it. It replaces the arrangement and
+  keeps the saved weather, tile appearance and row background. The layout it
+  replaces joins the history only when it is neither a preset nor already
+  there, so changing presets cannot push an installation's own layout out of
+  the twenty. `pnpm audit:wall-fit` measures the real screen, and it is the
   only check that catches a font the kiosk failed to load.
 
 ## Alerts page
@@ -521,7 +511,7 @@ is a link somebody can send.
 | Surface | Operator question | Financial content |
 |---|---|---|
 | Wall revenue and asset rows | What happened yesterday? | The month's revenue with its projection and yesterday's saved ad revenue estimate or its missing-report state (`RevenueHero`); each asset's month so far → pace when supported |
-| Asset Overview | How is this asset doing? | A brief monthly financial snapshot linked to its Money tab |
+| Asset Overview | How is this asset doing? | A brief monthly financial snapshot linked to its Money tab; revenue per 1,000 page views and per session over the last 28 settled days, marked as estimates |
 | An asset's Money tab | What is this asset earning and costing? | Daily ad revenue, reported-day average, monthly booked net, separate estimates and entry audit |
 | The Money page | Where is the startup making and spending money? | Selected-month revenue/cost/net and reconciliation, daily revenue across reporting sources, asset contributions, shared overhead, monthly history and cost configuration |
 
@@ -535,6 +525,22 @@ showing an artificially low daily average. Coverage is measured against currentl
 and assets with reports in the selected month; it is not a measure of historical connection
 uptime. Provider revisions are read from the revenue ledger's current figures
 (`current_revenue`), for every source alike, without changing stored history.
+
+Revenue per 1,000 page views and per session have one derivation,
+`revenueRates` (`apps/tower/shared/revenue-rates.ts`). The Tower Worker computes it for the
+asset page's Overview payload and for each asset in the Wall payload, so both carry the same
+figures. Overview draws them; no Wall view does.
+It divides the period's total revenue by the period's Google Analytics count, on the revenue
+sources' reporting clock. The period is 28 days and ends on the newest day whose revenue
+report is due and whose count is no longer provisional, at most three days before the
+newest due report. The count is converted once, from the days Google Analytics dated it. Where
+those days start on the revenue clock's day before, a revenue day that shares hours with a
+provisional one waits too, and the limit is four days. Every day needs revenue from each source that owed it and a reported
+count; one missing day leaves the rate null, and the payload counts the missing days. Reported zero revenue is
+a rate of zero. A period with no page views, or with sources in more than one currency, has
+no rate. An asset with no revenue source has neither. The nightly page check's
+dollars at risk uses its own basis: the page's share of landing-page sessions times the
+mean revenue of the days that have a report.
 
 Monthly summaries remain above the daily chart; asset contribution rows link to
 their own Money tabs. The monthly revenue/cost/net trajectory and ledger
@@ -692,8 +698,8 @@ Ntasks (`apps/tower/e2e/ntasks-fixture.ts`).
 of one task and the steps an agent follows to file it through Ntasks's MCP tools
 ([File a finding as a task](guides/keep-tasks-in-ntasks.md#file-a-finding-as-a-task)).
 `TaskComposer` is the operator's path to the *same* task. A **File task** button sits
-beside Copy Markdown on the executive findings, the query decisions, the page
-decisions and the alert rows on `/alerts`, and it is what **New task**
+beside Copy Markdown on the executive findings and the alert rows on `/alerts`,
+and it is what **New task**
 on `/tasks` opens for work no finding produced. It opens a slide-over prefilled
 with the title, project, priority, labels and metadata the copied text contains,
 because both are produced by one function (`taskHandoffPrefill`,
@@ -727,9 +733,10 @@ each have their own flag, so there is no single firing for `noticeos_key` to
 identify, and work on a portfolio-wide condition is one task the operator writes
 rather than one generated task per asset.
 
-**The badge for the `page` and `alert` kinds**: a filed `page` task shows on
-its page decision row (`PageDecisions`). No alert row draws the badge for an
-`alert` task yet.
+**The badge for the other kinds**: a task filed about one search query or one
+page shows on its row under **Deploys with no outcome check**
+(`DeploysWithoutCheck.tsx`). No alert row draws the badge for an `alert` task
+yet.
 
 Tasks remain **coordination state, not signals** ([doc 01](01-architecture.md),
 [doc 06](06-operations.md)): nothing on this board enters the nightly report envelope,
@@ -806,13 +813,14 @@ in [the Tower's README](../apps/tower/README.md).
 
 `/assets/:id` opens **Overview**. The tab bar always includes **Overview**,
 **Growth**, **Money**, **Tasks** and **Results**. **All sections** lists all
-12 sections. Opening a section from the menu or a direct link also selects
+11 sections. Opening a section from the menu or a direct link also selects
 it in the tab bar. Only the selected panel is mounted.
 
 The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
-`/codebase`, `/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
+`/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
 after the product ID. **Results** keeps the `/activity` address. The range
-picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
+picker appears on **Overview**, **Growth** and **Money**. An address that names
+no section, such as an old `/codebase` link, opens **Overview**.
 
 | Tab | What it holds |
 |---|---|
@@ -820,8 +828,7 @@ picker appears on **Overview**, **Growth**, **Money** and **Codebase**.
 | **Growth** | Audience and search charts over the range, what else is collected, and product use |
 | **Journeys** | The steps people take through the product and where they stop |
 | **Money** | This asset's ledger and P&L |
-| **Search** | The tracked-panel board, query decisions, page decisions and the search context |
-| **Codebase** | One sentence on how the code changed in 30 days beside the asset's visitors, five figures (lines of code, repeated code, unused code, hard-to-change functions, test coverage by size), a row of three checks the asset's own workflow sends (**Build**, **Tests**, **Vulnerable packages**), lines of code over time with deploys marked, the languages, and the latest report's findings (repeated blocks, hard-to-change functions, unused, vulnerable packages), each with **Make a task**; before the first report, the ways to send one ([doc 27](27-codebase-health.md)) |
+| **Search** | **Queries that moved**, the tracked-panel board and the search context |
 | **Health** | The five facts of Home's Product health (Up, Speed, Errors, Search, Code) as five word buttons, each opening the readings behind it in place; a fact with no reading shows "Not measured yet" with the link that connects it (`HealthTab.tsx`) |
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
@@ -849,8 +856,16 @@ that shows the panel's results:
 
 - **Tracked queries** — the terms the weekly DataForSEO collection buys a live result
   page for ([`config/serp-panel.json`](../config/serp-panel.README.md)). Add,
-  relabel with the bet the term measures, remove; one changeset each, with its
-  Undo.
+  relabel with the bet the term measures, set an end date, remove; one changeset
+  each, with its Undo. A term whose end date has passed shows **Ended**, is not
+  collected and is left out of the count and the cost; **Keep** removes the date.
+- **Proposed search terms** — the terms an agent asked to track, above the tracked
+  list. Each proposal shows its terms, the reason, the end date and the estimated
+  weekly and monthly cost. **Accept** adds the terms and **Decline** adds nothing;
+  each is one changeset with its Undo. When **Accept** is disabled, the row shows
+  why: **End date passed**, **Already tracked**, or how far over the limit the
+  terms would go. Someone who cannot edit the workspace sees the proposals
+  without the buttons.
 - **Panel refresh** — this asset's row on the standing refresh roster
   ([`config/signal-panels.json`](../config/signal-panels.README.md)): on or off,
   the reason, the note, the date.
@@ -919,14 +934,14 @@ why the Wall does not draw the ring are specified in
 [doc 14](14-design.md).
 
 **Deep links keep working.** Every anchor the page has ever produced —
-`#setup`, `#insights`, `#growth-evidence`, `#performance`, `#query-visibility`,
-`#page-decisions`, `#product-use`, `#alerts`, `#alert-history`, `#timeline`,
+`#setup`, `#insights`, `#growth-evidence`, `#performance`, `#product-use`, `#alerts`, `#alert-history`, `#timeline`,
 `#details`, `#integrations`, `#configuration` — maps to its tab: the hash
 selects the tab (a `replace` navigation, so Back still leaves the page), then
 scrolls to the section where a section still has that id (`#alerts`, `#alert-history`
-and `#details` only select their tab). A hash the page does not recognise is left unchanged. The
+and `#details` only select their tab). `#query-visibility` and `#page-decisions`
+open **Search movers** on **Overview**. A hash the page does not recognise is left unchanged. The
 outcome-check form opens on **Results** with details from the selected finding
-or search query. Links ending in `#timeline` scroll to **Timeline** on that tab.
+or deploy. Links ending in `#timeline` scroll to **Timeline** on that tab.
 
 ### The Settings tab is asset management
 
@@ -968,6 +983,17 @@ config write path with an Undo, and a stale write rejected with a visible messag
   exists to show what a change would have done — which is the reason to change
   these values at all, and the one thing neither this tab nor `/settings` can
   show.
+- **Figures** — **Download CSV** fetches `GET /api/assets/:id/figures` and saves
+  it as `<asset id>-figures-<date>.csv`. The values come from the readers the
+  asset's own page uses, over every day the store keeps
+  (`apps/tower/worker/figures-export-route.ts`). In a hosted workspace the
+  action is `figures.export` ([doc 23](23-configuration-ownership.md)): only
+  an owner holds it, and it is checked before the asset is read. A standalone
+  installation has no login and checks no action, so anyone who can open it
+  can download the file; its
+  [network or access proxy](/start/run-with-docker#open-the-tower-to-your-network)
+  decides who that is. The demo and a backup preview have no card. The columns
+  are listed under [Download the figures](/tower/sites#download-the-figures).
 - **Archive** — the one action here whose effects reach beyond the Tower, so it follows doc 14
   principle 1 rather than principle 5: an inline confirmation lists what stops as
   glyph rows (data collection, alerts, its card on Home and the TV dashboard)
@@ -1016,13 +1042,16 @@ config write path with an Undo, and a stale write rejected with a visible messag
 - **Erase history** — only on a removed asset, after **Restore**.
   **Erase history…** opens an inline confirmation that lists what is deleted
   as glyph rows (its reports and readings; its alerts; its revenue and cost
-  records; its changes and notes) and the chip *Past portfolio totals drop by
-  its amounts. This cannot be undone.* **Erase history** stays disabled until
+  records; its changes and notes), the sentence *What it spent on paid data
+  this month still counts toward the monthly data cap, without its name.* and
+  the chip *Past portfolio totals drop by its amounts. This cannot be
+  undone.* **Erase history** stays disabled until
   the asset's name is typed. It sends `POST /api/assets/:id/erase` with
   `{ "confirm": "<asset id>" }`, which calls `noticeos.erase_removed_asset`
   in one transaction (migration 0042,
   [db/postgres/README.md](../db/postgres/README.md#erase-history)): every row
-  the asset recorded is deleted, its `assets` row and icon stay, and the
+  the asset recorded is deleted, its `assets` row and icon stay, the month's
+  paid data spend stays in the cap as one amount that names no asset, and the
   change record notes `asset.erase` with who erased it and how many rows went.
   A monitored or archived asset is refused with `asset_not_removed`. A
   view-only member, a backup preview and the demo see the button disabled.
@@ -1033,6 +1062,8 @@ config write path with an Undo, and a stale write rejected with a visible messag
   shows the computed stage and no progress-stage picker. **Begin monitoring**
   releases an explicit **Pre-launch** hold. **Archive** and **Restore** record
   human decisions as `config` annotations with `lifecycle:<from>><to>` refs.
+  The status change writes that annotation itself, in the same transaction and
+  with the same timestamp.
   Restore reads the most recent archive to preserve a pre-launch hold;
   otherwise the active stage is computed again from collection history.
   Earlier stage changes remain on **Results**.
@@ -1053,68 +1084,17 @@ operator's questions rather than by how the system is built:
    by default): GA4 daily active-user bars, then
    separate date-aligned Google/Bing web-search clicks and impressions.
    Sunday-start weekly bands remain aligned across all charts; the longer axis
-   labels calendar months to avoid thirteen colliding week captions. A
-   responsive query-decision table follows with one row per normalized query.
-   Each row shows whether to act, investigate, protect, or wait; names the
-   concrete condition; keeps the source evidence visible; and proposes one
-   bounded next step. A low-contrast row rail, surface, icon, and chip treatment
-   separates observed loss (red), actionable opportunity (amber),
-   investigation (info), protect/growth (positive), and wait (neutral).
-   Every row can copy an agent-ready Markdown brief containing asset
-   identity, the decision rationale, exact evidence and comparison windows,
-   the suggested action, source names, and limitations. Google and Bing retain
-   observed impressions,
-   equal-window change, and average position; DataForSEO adds modelled
-   monthly demand in the asset's saved market (United States · English by
-   default), current organic position, difficulty, and AI
-   Overview citation evidence. A first DataForSEO snapshot is useful
-   immediately; locally observed rank movement appears only after the same
-   query/page pair exists in a second snapshot. The Search tab shows three
-   decision rows, with additional queries and source
-   limitations progressively disclosed.
-   Whether a query has been picked up is shown by the
-   **task somebody filed from it**, not by whether the operator copied its
-   Markdown. The row renders the same `HandoffBeadBadge` the
-   finding card does — task id plus open/closed, muted, no state word — joined
-   by the handoff's own `noticeos_key` through the task snapshot, so it appears
-   within one snapshot cycle of the task being created in Ntasks. A filed row
-   sorts *below* unfiled rows inside its own priority band and the
-   rows shown before the list is expanded use an unfiled example of a decision kind where one exists, so work nobody has picked
-   up always stays on top. A row with no task renders **no filing
-   marker at all**. `decisions` stores only its own display states,
-   `marked` and `dismissed`.
-   The searcher's
-   intent and the number of visits the current rank is worth are the
-   inputs an act-vs-wait judgement is made from. The intent renders as a
-   short lowercase token beside the query — it describes the query, so it is
-   deliberately not a second chip of equal weight beside the decision chip — and the
-   visit estimate is added to the market evidence line as modelled demand, never
-   merged with observed impressions.
-   Where an asset runs a tracked
-   SERP panel ([doc 08 §S1b](08-seo-geo-signals.md)), the query table no longer
-   recommends copy changes that searchers will not see. Two rules are added to the nine
-   positional ones, and both deliberately recommend doing *less*: a decision that
-   would have recommended "sharpen the title" on a query whose AI Overview does not
-   cite the asset moves from **act** to **investigate** — the searcher's click goes
-   to the AI Overview above the results, so a rewrite causes churn and gains no visits — and a query the overview
-   *does* cite becomes **protect** whichever way its rank is moving, because the
-   most reliable way to lose a citation is to rewrite the cited passage.
-   A decline is still shown: it is included in the protect recommendation.
-   The evidence is a **✧** glyph beside the decision chip, in three styles — solid
-   for cited, outline for shown-and-not-cited, faded for a result page read with no
-   overview on it. No severity color: an AI Overview is a fact about the result
-   page, not an alert. The glyph is absent for an untracked query, which is
-   why the checked-and-clear case gets its own faded mark rather than nothing —
-   no glyph must always mean *unknown*. Untracked queries, and queries whose
-   overview failed to load, are handled exactly as they were before the panel existed.
+   labels calendar months to avoid thirteen colliding week captions. The
+   Search tab lists the queries whose impressions moved most between two equal
+   seven-date windows (**Queries that moved**), each with its position now and
+   before; Google and Bing keep their own rows and are never added.
    Below the three headline charts, an
    **Also collected** row draws more of the data the 15-minute collectors
    write: GA4 sessions, page views, and events, plus
    Search Console click rate and average position. Each is a label, a current
    value, and one neutral `Spark` — smaller than the charts above, because it gives
    context for them and is not meant to be read first. Average position
-   is lower-is-better, so its direction chip shows *improvement*, the same
-   inversion the query table already applies: an up arrow means improvement
+   is lower-is-better, so its direction chip shows *improvement*: an up arrow means improvement
    on every surface even where the underlying number fell, and the tile also shows this
    in words. A series with fewer than three observations is omitted rather than
    drawn as an empty tile;
@@ -1137,49 +1117,18 @@ operator's questions rather than by how the system is built:
 5. full integration evidence;
 6. **Settings**, the asset's own management tab (see above).
 
-**Page decisions** is the query table's counterpart at the
-level an operator edits: one row per page present in both seven-date Search
-Console windows, in the same act / investigate / protect / wait categories, with the
-same evidence-and-next-step columns and the same copyable task handoff.
-It shares the query table's decision categories and none of its rules — a page is
-judged on movement in its own clicks, impressions, and average position — and it
-applies the two tracked-panel rules through the page's leading query, so a page
-whose largest query has an AI Overview above the results is moved out of the copy-work
-category exactly as that query is. The page data has no query dimension, so
-its totals cannot be grounding-decontaminated; the row shows the exclusion
-applied to the leading-query join instead, labelled so nobody reads it as a
-correction to the numbers above it.
+**What only agents read.** The MCP `property_report` returns the page's whole read
+model, and three parts of it are drawn on no screen: the page-by-page comparison
+of the same two windows (`executive.searchPages`), the ranked keywords
+(`executive.searchQueries.dataforseo`) and the pages the newest nightly page
+check found a fault on (`pageFaults`, [doc 08](08-seo-geo-signals.md)), each
+fault joined by page URL to the search evidence the saved analysis holds for
+that page. Missing evidence is stated as unknown, never as no impressions.
 
-**Page decisions** also lists every page the newest nightly page check found a
-fault on ([doc 08, page structure](08-seo-geo-signals.md)): a missing title, meta
-description or main heading, more than one main heading, or a canonical link
-that names another page. The fault is joined by page URL to the saved analysis's
-own page evidence, with no Search Console query of its own, and the page's
-traffic decides the category:
-
-- A page that already has a decision, from its own movement or because an AI
-  Overview cites it, stays in that category. The row adds the repair as a second
-  step after "Also:".
-- A page with no other decision goes to **Act next** at 175 or more Google
-  impressions in the latest week, the floor the list already applies before it
-  recommends a title edit. When an AI Overview sits above its largest query and
-  does not cite it, it goes to **Investigate** instead.
-- Below that floor the page goes to **Wait**. A page with no reported
-  impressions is listed there and says so, with its visits from all sources
-  where the check recorded them.
-- A page the analysis cannot speak for also goes to **Wait**, and says that
-  instead: reported in only one of the two weeks, or not covered by the saved
-  analysis. Missing evidence is never shown as no impressions.
-
-The analysis keeps the 16 pages it ranks and, beside them, the search evidence
-of the 50 most-shown pages it does not rank, so a faulty page with steady
-traffic is judged on its own numbers.
-
-A page row has the same filed-task badge
-as the query table, joined on the page URL: `page` is a handoff kind in every
-list that must match — the code that writes handoffs, the snapshot reader, the ingest validator, and the
-Tower's own reader — and a test in `scripts/handoff-kinds.test.mjs`
-fails the build when one of them is missing a kind (the fourth kind is `alert`).
+`page` and `query` are handoff kinds in every list that must match: the snapshot
+reader, the ingest validator, and the Tower's own reader. A test in
+`scripts/handoff-kinds.test.mjs` fails the build when one of them is missing a
+kind (the other two are `finding` and `alert`).
 Every anchor on the page also works as an inbound deep link, so a link mailed or pasted from
 elsewhere opens the named section rather than doing nothing. The
 Data sources list's **Connect account** opens `/integrations`.

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { CredentialSummary, IntegrationHealthItem } from "@noticeos/contract";
 import { NO_READS, type ConnectionReads } from "@shared/connection-status";
 import type { AssetCard, AttentionItem, CardDataSource } from "@shared/wall";
-import { alertMark, needsYouRows, siteMark, wallIssues } from "@/lib/wall-issues";
+import { alertMark, siteMark, wallIssues } from "@/lib/wall-issues";
 
 const NOW = Date.parse("2026-09-22T19:30:00.000Z");
 const MINUTE = 60_000;
@@ -105,18 +105,6 @@ describe("the Wall's issue list", () => {
     expect(siteMark(issues, "acorn.example")).toEqual({ severity: "error", label: "Report alert", more: 0 });
   });
 
-  it("shows the top three and counts the rest", () => {
-    const issues = wallIssues({
-      assets: SITES,
-      attention: [alert({}), alert({ firedAt: ago(HOUR), firstFiredAt: ago(HOUR) }), homeDown("northwind.example", "Northwind", 10), homeDown("acorn.example", "Acorn Atlas", 5)],
-      connections: NO_READS,
-      nowMs: NOW,
-    });
-    const rows = needsYouRows(issues);
-    expect(rows.total).toBe(4);
-    expect(rows.shown.map((issue) => issue.site)).toEqual(["Acorn Atlas", "Northwind", "Meadow Board"]);
-  });
-
   it("names a rollback failure as its own condition", () => {
     const issues = wallIssues({
       assets: SITES,
@@ -131,7 +119,7 @@ describe("the Wall's issue list", () => {
     const late = asset("ferns.example", "Fern Index", { pulseReceivedAt: ago(62 * HOUR) });
     const alone = wallIssues({ assets: [late], attention: [], connections: NO_READS, nowMs: NOW });
     expect(alone).toEqual([
-      expect.objectContaining({ severity: "warn", site: "Fern Index", mark: "Report late", line: "No nightly report in 62h" }),
+      expect.objectContaining({ severity: "warn", site: "Fern Index", mark: "Report late", line: "No nightly report for 2 days" }),
     ]);
     const flagged = wallIssues({
       assets: [late],
@@ -242,5 +230,6 @@ describe("the Wall's issue list", () => {
   it("derives the mark from a flow metric or a security rule", () => {
     expect(alertMark(alert({}))).toBe("Plans saved low");
     expect(alertMark(alert({ ruleId: "hygiene-security-headers" }))).toBe("Headers changed");
+    expect(alertMark(alert({ ruleId: "search-review-missing" }))).toBe("Review missing");
   });
 });

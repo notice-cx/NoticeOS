@@ -1700,7 +1700,7 @@ test('the analysis summary names the asset’s own panel market, never an assume
     assert.ok(german.caveats.some((line) => line.startsWith('The tracked SERP panel is a top-20 read in the Germany · German market')));
     assert.ok(german.executiveSnapshot.methodology.some((line) => line.includes('in the Germany · German market')));
     const unset = await analyzeArchiveFixture({ readValueEvents: fixtureValueEvents, asset: 'meadow.example', input, output: path.join(root, 'none') });
-    assert.ok(unset.caveats.some((line) => line.includes('top-20 read in the asset’s default market')));
+    assert.ok(unset.caveats.some((line) => line.includes('top-20 read in the product’s default market')));
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

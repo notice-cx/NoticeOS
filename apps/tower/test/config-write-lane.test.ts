@@ -655,14 +655,17 @@ describe("adding and removing an asset's config entries", () => {
     const root = await tempRepoWithRegisters();
     const constants = { ...CONSTANTS, portfolio_brief: { asset_ids: ["meadow.example", "ferns.example"] } };
     await fs.writeFile(path.join(root, installed("config/constants.json")), JSON.stringify(constants, null, 2) + "\n", "utf8");
+    const proposal = (asset: string) => ({ asset, terms: [`${asset} hours`], reason: "Decide on a page.", proposedAt: "2026-09-04T12:00:00.000Z" });
+    const serpPanel = { ...REGISTERS.serpPanel, proposals: { p1: proposal("meadow.example"), p2: proposal("ferns.example") } };
+    await fs.writeFile(path.join(root, installed("config/serp-panel.json")), JSON.stringify(serpPanel, null, 2) + "\n", "utf8");
     git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "review selection");
+    git(root, "commit", "-q", "-m", "review selection and proposed terms");
     const saved = new Map<string, unknown>([
       ["config/integrations.json", REGISTERS.integrations],
       ["config/counters.json", REGISTERS.counters],
       ["config/pull.json", REGISTERS.pull],
       ["config/signal-panels.json", REGISTERS.signalPanels],
-      ["config/serp-panel.json", REGISTERS.serpPanel],
+      ["config/serp-panel.json", serpPanel],
       ["config/entities.json", REGISTERS.entities],
       ["config/constants.json", constants],
     ]);
@@ -676,7 +679,7 @@ describe("adding and removing an asset's config entries", () => {
     expect(await readJson(root, "config/integrations.json")).toEqual({ ...REGISTERS.integrations, assets: {} });
     expect(await readJson(root, "config/counters.json")).toEqual({ assets: {} });
     expect(await readJson(root, "config/signal-panels.json")).toEqual({ ...REGISTERS.signalPanels, assets: {} });
-    expect(await readJson(root, "config/serp-panel.json")).toEqual({ assets: {} });
+    expect(await readJson(root, "config/serp-panel.json")).toEqual({ assets: {}, proposals: { p2: proposal("ferns.example") } });
     // Another asset's endpoint and another asset's owner are as they were.
     expect(await readJson(root, "config/pull.json")).toEqual([REGISTERS.pull[1]]);
     expect(await readJson(root, "config/entities.json")).toEqual({
@@ -699,7 +702,7 @@ describe("adding and removing an asset's config entries", () => {
       ...REGISTERS.signalPanels,
       assets: { "meadow.example": panelRow },
     });
-    expect(await readJson(root, "config/serp-panel.json")).toEqual(REGISTERS.serpPanel);
+    expect(await readJson(root, "config/serp-panel.json")).toEqual(serpPanel);
     expect(await readJson(root, "config/entities.json")).toEqual(REGISTERS.entities);
     // The endpoint file takes a row only at its end.
     expect(await readJson(root, "config/pull.json")).toEqual([REGISTERS.pull[1], REGISTERS.pull[0]]);

@@ -61,7 +61,9 @@ import { type Ga4CustomDimensionConfig, LOCAL_STORE_FAILED, runGa4JourneyDumps, 
 import { signalObjectScope } from './signal-objects.js';
 import { SignalError } from './signal-store.js';
 import type { JourneyConfig } from './ga4-journeys.js';
+import { runSearchReviewCheck } from './search-review-check.js';
 import { runSiteIcons } from './site-icons.js';
+import { dateInTimeZone } from './time-zone.js';
 import { runWatchWindows } from './watch-windows.js';
 import { createWorkflowRecorder, settleWorkflowSteps, type WorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
 import { redactLogText } from '../../../scripts/os-log.mjs';
@@ -149,6 +151,7 @@ function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   return runDataForSeoDumps(env, {
     laneRegister: cfg.laneRegister,
     serpPanelConfig: cfg.serpPanelConfig,
+    osTimeZone: cfg.osTimeZone,
     configSources: cfg.configSources,
     monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
     ...narrow,
@@ -240,11 +243,13 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
   'asset-zero': { steps: { report: (env) => runAssetZeroPulse(env) } },
   'watch-windows': { steps: { outcomes: (env) => runWatchWindows(env) } },
   // The daily tick also reads each site's declared icons, a second home-page
-  // GET of its own, isolated from the checks.
+  // GET of its own, isolated from the checks, and compares each collected
+  // search report with its review task, which asks nobody.
   hygiene: {
     steps: {
       hygiene: (env, cfg) => runHygieneChecks(env, { laneRegister: cfg.laneRegister }),
       icons: (env) => runSiteIcons(env),
+      'search-reviews': (env) => runSearchReviewCheck(env),
     },
   },
   clarity: { steps: { clarity: (env, cfg) => runClarityDumps(env, { laneRegister: cfg.laneRegister }) } },
@@ -269,6 +274,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
           : runDataForSeoRecovery(env, {
               laneRegister: cfg.laneRegister,
               serpPanelConfig: cfg.serpPanelConfig,
+              osTimeZone: cfg.osTimeZone,
               configSources: cfg.configSources,
               monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
             }),
@@ -484,20 +490,21 @@ export async function runCollectNow(
   } else if (plan.step.step === 'search') {
     sites = [];
     const eligible: string[] = [];
+    const today = dateInTimeZone(Date.parse(startedAt), cfg.osTimeZone);
     for (const asset of assets) {
       // The collector's own membership rule, asked per asset as
       // `POST /api/signal-collect` asks it; a declined site is skipped as the
       // sweep skips it, and so is a site without every named family.
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
-      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, cfg.serpPanelConfig).includes(family))) continue;
+      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family))) continue;
       eligible.push(asset);
     }
     // A named-family press is priced before it runs: it starts only when the
     // budget gate would let every family it names through, so a press over the
     // cap buys nothing and leaves no failed report behind.
     if (families && eligible.length > 0) {
-      const reserveUsd = eligible.flatMap((asset) => families.map((family) => dataForSeoReserveUsd(asset, family, cfg.serpPanelConfig)))
+      const reserveUsd = eligible.flatMap((asset) => families.map((family) => dataForSeoReserveUsd(asset, family, today, cfg.serpPanelConfig)))
         .reduce((sum, usd) => sum + usd, 0);
       if (!await canReserveDataForSeo(env.STORE, Date.parse(startedAt), reserveUsd, cfg.dataForSeoMonthlyCapUsd)) {
         return { ok: false, provider, error: 'over-cap', job };

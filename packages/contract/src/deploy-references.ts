@@ -11,6 +11,9 @@ export function isTaskId(value: unknown): value is string {
 export interface DeployReferences {
   /** Null when the deploy names no task, or its note names several. */
   task: string | null;
+  /** Every task the deploy names. One naming several opens no check, and is
+   * still when the change began for each of them. */
+  tasks: string[];
   /** The commit in `ref`, or null. A commit written in the note stays there. */
   commit: string | null;
 }
@@ -20,12 +23,19 @@ export interface DeployReferences {
  * `ref` is something else, usually its commit, may name the task in its note
  * the way a commit footer does: `Refs: <task-id>`. A note naming several tasks
  * names none: nothing says which of them the numbers belong to.
+ *
+ * A release name such as `release-42` has the shape of a task id, so one task on
+ * the `Refs:` line wins over a `ref` that is no task of the asset's own project.
+ * `prefix` is that project's; without it, a `ref` counts as a task of the
+ * project the `Refs:` line names.
  */
-export function deployReferences(change: { kind: string; ref: string | null; note: string | null }): DeployReferences {
-  if (change.kind !== 'deploy') return { task: null, commit: null };
+export function deployReferences(
+  change: { kind: string; ref: string | null; note: string | null },
+  prefix: string | null = null,
+): DeployReferences {
+  if (change.kind !== 'deploy') return { task: null, tasks: [], commit: null };
   const ref = change.ref?.trim() ?? '';
   const commit = /^[0-9a-f]{7,40}$/i.test(ref) ? ref : null;
-  if (isTaskId(ref)) return { task: ref, commit };
   const named = new Set<string>();
   for (const [, list] of (change.note ?? '').matchAll(/\bRefs:[ \t]*([^\n]+)/gi)) {
     for (const word of list!.split(/[\s,;]+/)) {
@@ -34,6 +44,8 @@ export function deployReferences(change: { kind: string; ref: string | null; not
       named.add(id);
     }
   }
-  const [task] = named;
-  return { task: named.size === 1 ? task! : null, commit };
+  const noted = named.size === 1 ? [...named][0]! : null;
+  const refIsTask = isTaskId(ref) && (noted === null || ref.startsWith(`${prefix ?? noted.slice(0, noted.indexOf('-'))}-`));
+  if (refIsTask) named.add(ref);
+  return { task: refIsTask ? ref : noted, tasks: [...named], commit };
 }

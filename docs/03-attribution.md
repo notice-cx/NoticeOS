@@ -133,7 +133,7 @@ as change-filtered.
 ### A check registered from a deploy
 
 A `deploy` annotation that names a task registers the task's check without a
-form when the task was filed from a page decision or a query decision
+form when the task was filed about one page or one search query
 (`workers/ingest/src/deploy-checks.ts`). The page or query is the finding key the
 newest task snapshot holds for that task on that asset, so no request goes to
 Ntasks. The check is the one the form proposes for a change on that day:
@@ -148,6 +148,15 @@ The check's `ref` is the annotation, its `readback_bead` is the task, and its no
 carries the annotation's note and commit. A task has one such check: a later
 deploy of the same task registers nothing, and neither does a deploy whose task
 already has a check that somebody registered by hand.
+
+The baseline and the `ref` come from the task's first recorded deploy on that
+asset. When that deploy is more than 28 days old, nothing is registered, and it
+stays on the list described below, where a person can register its check.
+
+When an earlier deploy of the task is recorded afterwards, a check that has no
+reading yet is closed as replaced, and a new one opens from the earlier deploy,
+unless that deploy is more than 28 days old. A check that has a reading, or that
+somebody registered by hand, stays as it is.
 
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,

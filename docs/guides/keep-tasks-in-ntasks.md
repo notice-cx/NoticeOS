@@ -84,6 +84,7 @@ For an Ntasks that cannot register the Tower, **Register the Tower by hand** on 
 
 - A browser not signed in sees **Sign in to see your tasks** on the **Tasks** page. **Sign in** there, or **Sign in to Ntasks** in **Settings** > **Task projects**, opens Ntasks's page that names the Tower and what it may do; after **Allow**, the browser returns to the page it started from. Sign-in needs Ntasks with HTTP API version 2 or later, including after the Tower registers itself.
 - In a Notice Cloud workspace the **Tasks** pages open without this sign-in. **Sign in to Ntasks** shows on a task that waits for a person and on the list of waiting requests. The first press at an address registers that address in Ntasks and replaces a client ID saved for another one, such as the address of an installation the workspace was moved from.
+- In a Notice Cloud workspace an owner or operator can use **File task** without this sign-in. A viewer sees the button disabled, with the reason.
 - The sign-in lasts in that browser across reloads. The **Ntasks** row of **Settings** > **Task projects** shows the person's Ntasks name and **Sign out of Ntasks**, which removes the sign-in from that browser. Revoking the Tower's access for everyone stays on Ntasks's **Connected apps** page.
 - When Ntasks no longer accepts the sign-in, such as after **Revoke**, the **Tasks** page asks to sign in again.
 - Ntasks stops a decision sent through the Tower's own task routes with the installation's credential, and the Tower shows Ntasks's refusal.
@@ -91,7 +92,7 @@ For an Ntasks that cannot register the Tower, **Register the Tower by hand** on 
 ## While Ntasks does not answer
 
 - The **Tasks** pages show the copy Ntasks last gave, with **Ntasks is not answering** and the time it was read. They offer no actions until it answers.
-- A comment or a close that could not be sent keeps its text in its box. When Ntasks did not answer, the refusal ends with **Nothing was saved.** When Ntasks did not answer in time, it ends with **The change may have landed; reload before sending it again.** instead, because the change may have been saved.
+- **File a task** keeps the draft when Ntasks does not answer. The refusal ends with **The change may have been saved. Send it again unchanged; Ntasks saves it only once.** Pressing **File task** again with the same draft gives the task that was already saved, or files it. **Nothing was saved.** appears when the request never reached Ntasks, such as when none is connected.
 - A change Ntasks answers but does not offer yet is refused with **Ntasks does not accept this change yet, so nothing was saved.**
 - While the installation's ingest has not said where its tasks live, a change is refused and the runner files no task snapshot.
 - The runner files no new task snapshot, so Home keeps the last one with the time it was taken.
@@ -118,5 +119,7 @@ To restore, use an Ntasks checkout of the version the backup was taken from: `no
 ## How the snapshot stays current
 
 Once a minute the runner reads Ntasks's change feed from where it last stopped, at most 1,000 changes per minute. It rereads the boards of each project the feed names, and of any project whose boards are more than 15 minutes old, together with every task of that project carrying a handoff or panel-review label, closed at any time. The task snapshot is built from those reads, so a finding card shows its task and a site shows its panel triage. Where Ntasks does not answer the label read, the card shows the task as not asked.
+
+The change feed also says when an agent or a person claimed a task. **Live feed** on the TV shows the claim at that time, and the snapshot keeps the newest 300 claims, so a restart loses none and repeats none. A task whose claim the feed has not named shows no claim line.
 
 While Ntasks is connected, the runner files panel reviews and outcome reviews in Ntasks and posts each outcome's result as a comment there, recorded as `service:<credential name>/os-up-panel-filer`, `/outcome-review-filer` and `/outcome-task-updates`. A panel review filed there carries its due date, so the connected Ntasks must take `dueAt` on a new task; one that does not refuses the filing, and the runner logs the refusal. While the installation's ingest has not said where its tasks live, the runner files nothing and results stay queued.

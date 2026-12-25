@@ -105,6 +105,9 @@ jobs:
           subject-name: ${{ steps.repository.outputs.name }}
           subject-digest: ${{ steps.index.outputs.digest }}
           push-to-registry: true
+          # The record lists an image on the organization's Linked artifacts page,
+          # which nothing here reads. It needs artifact-metadata: write.
+          create-storage-record: false
 
   # The codebase report's measurement image (deploy/codebase-report), built
   # and published the same way as the app image, under the app image's name
@@ -178,3 +181,4 @@ jobs:
           subject-name: ${{ steps.repository.outputs.name }}-codebase-report
           subject-digest: ${{ steps.index.outputs.digest }}
           push-to-registry: true
+          create-storage-record: false # As for the app image.

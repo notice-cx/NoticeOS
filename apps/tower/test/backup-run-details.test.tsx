@@ -57,7 +57,7 @@ describe('backup run evidence', () => {
     expect(screen.getByText('/example/state/.local/backups/2026-09-09')).toBeVisible();
     expect(screen.getByText('/example/Drive/backups/2026-09-09')).toBeVisible();
     const table = screen.getByRole('table', { name: 'Captured backup contents' });
-    expect(within(table).getByRole('row', { name: /Asset databases/ })).toHaveTextContent('None selected');
+    expect(within(table).getByRole('row', { name: /Product databases/ })).toHaveTextContent('None selected');
     expect(within(table).getByRole('row', { name: /Recovery keys and settings/ })).toHaveTextContent('Excluded');
     expect(screen.getByText('Cloud upload: unverified')).toBeVisible();
     expect(screen.getByText('Restore test: unverified')).toBeVisible();

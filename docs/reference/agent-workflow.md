@@ -40,13 +40,16 @@ none.
 
 ## CodeRabbit rate limits and pre-merge checks
 
-CodeRabbit reviews about 10 pull request changes an hour per author, and the
+CodeRabbit includes a limited number of reviews per pull request author, and the
 maintainers' agents all open pull requests as one author, so each new pull
-request and each push consumes one review from that shared hourly limit. Collect every fix known for
+request and each push consumes one review from that shared allowance. The more
+reviews the author had in the last seven days, the slower it refills: in a busy
+week, about one review an hour
+([rate limits](https://docs.coderabbit.ai/management/rate-limits)). Collect every fix known for
 a pull request into one commit and one push. A nit or a Docstring Coverage
 warning alone is answered on its thread or combined into the next push, never
 pushed by itself. A reply to CodeRabbit's rate-limit notices or
-acknowledgements consumes part of that hourly limit too, so send none.
+acknowledgements consumes part of that allowance too, so send none.
 
 CodeRabbit also runs four pre-merge checks on every pull request and lists
 their results in its summary comment. Write the pull request so each passes on
@@ -66,6 +69,63 @@ the first push:
 CodeRabbit compares each new sentence in the docs with the code and with the
 page that defines the term. Use that page's wording, and state the case that
 looks like an exception.
+
+### When CodeRabbit did not review the final commit
+
+A rate-limited CodeRabbit check ends as neutral, with the title
+`Review rate limited`. GitHub counts neutral as passed, so the pull request can
+merge without a review. `pnpm prs:unreviewed` lists the open pull requests, and
+those merged in the last seven days, whose final commit nobody but the author
+has reviewed. The session that owns a pull request gets it reviewed:
+
+1. **While it is open.** The command shows when a review can be requested. From
+   then on, post one new comment, `@coderabbitai review`; do not reply to the
+   rate-limit notice. One request uses one review of the shared allowance, so
+   request one at a time, for the riskiest change first. Do not turn auto-merge
+   off to wait for it, and do not push to get a review.
+2. **After it merged.** CodeRabbit reviews open pull requests only. An agent or
+   a person who did not write the change reads the merged diff, then comments on
+   the pull request: `Reviewed after merge at <commit>. <what was checked and
+   found>`. Each fault found is an Ntasks task or a new pull request. The comment
+   takes the pull request off the list.
+
+When a batch of pull requests has merged, its last session runs
+`pnpm prs:unreviewed` and files one Ntasks task for the merged changes it lists.
+
+### Clear a stale CodeRabbit change request
+
+A CodeRabbit review that requested changes blocks the merge until CodeRabbit
+reviews again or the review is dismissed, even after its findings are fixed. The
+owner has given agents standing permission to dismiss a stale one without asking
+again. It is stale when all of these are true:
+
+- The review names an older commit than the pull request's newest one. Both are
+  in `gh pr view <number> --json headRefOid,reviews`.
+- In the code at the newest commit, each of its findings is fixed, or its thread
+  says why it does not apply. Every review thread is resolved.
+- CI passed on the newest commit.
+- The newest commit has every approval that the branch rules require, from
+  someone other than the author.
+
+Dismiss that one review and give the reason:
+
+```sh
+gh api repos/{owner}/{repo}/pulls/<number>/reviews --jq '.[] | select(.state == "CHANGES_REQUESTED") | [.id, .user.login, .commit_id] | @tsv'
+gh api -X PUT repos/{owner}/{repo}/pulls/<number>/reviews/<review id>/dismissals -f event=DISMISS \
+  -f message='Stale: it reviewed <old commit>. Its findings are fixed in <commit>, the threads are resolved and CI passed.'
+```
+
+Then confirm with `gh pr view <number> --json reviewDecision,mergeStateStatus,autoMergeRequest`
+that nothing requests changes and auto-merge is on, and that the pull request
+goes through the merge queue. Turn auto-merge on again if it is off.
+
+If a finding still applies, fix it. If a required approval is missing, get that
+approval. In both cases the review stays. This permission covers CodeRabbit's
+stale change requests only: it does not cover another reviewer's review, a change
+to the branch rules, a merge around the queue, or CodeRabbit's approve and
+resolve commands on your own pull request. Paid reviews stay off. Do not spend
+the shared allowance on repeated quota checks, repeated review requests or
+pushes made only to get a review.
 
 ## CI and local verification
 
@@ -132,9 +192,11 @@ The `build` job is the required verdict in both
 `lane`s. It fails when a job the scope needed did not pass. Changes to the
 image release workflow or its scripts and the nightly run also test publication
 of two synthetic platform images to a temporary local registry.
-Changes to how the app image installs, starts, publishes or updates
-(`deploy/compose/`, the workspace file, the lockfile, the runner's start, the
-setup and update commands, the release scripts) and the nightly run also build
+A pull request that must pass the merge queue does not build the app image: the
+queue checks it, and a broken image fails `build` there and stops the merge.
+Outside the PR `lane`, changes to how the app image installs, starts, publishes or
+updates (`deploy/compose/`, the workspace file, the lockfile, the runner's start,
+the setup and update commands, the release scripts) and the nightly run also build
 the image, publish it to a temporary local registry, and check what Docker pulls
 from there with `scripts/ci-start-release-image.sh`: a new installation starts
 from it, and an existing one updates to it. That existing one runs the same
@@ -161,6 +223,35 @@ reaches those contracts: recursive pnpm commands visit workspaces, not
 contracts are tested. Passing CI does not make a change safe: CI checks that
 the code builds and its tests pass, while the failures that cost money are bad
 outcomes after shipping, which only the post-ship outcome checks catch.
+
+### Failures on main and in the merge queue
+
+`pnpm ci:failures` reads the `CI` and `Release image` runs of the last 14 days
+(`-- --days N` for more) and lists each failing case once, however many runs it
+failed. Cases that started to fail, and cases that failed again after passing,
+come first. Each entry links its first and most recent failure, the last run
+that passed before it, and the first run that passed after it. A commit whose
+image was skipped because CI failed on it is listed under the last published
+image, not as a failure of its own.
+
+The command changes nothing: a failed check stays failed until a run passes. An
+agent with the `ntasks` tools keeps the tasks in step with the list:
+
+1. **A case fails for the first time.** Search the open and recently closed tasks
+   for the case's name (`list_tasks` with `query`). If none has it, file one bug
+   with the case's name in its description and the links of the first failure and
+   the last passing run, and claim it if you fix it now.
+2. **It fails again.** Comment on that task only when something changed: another
+   cause, another case, or a fix that did not hold. File no second task.
+3. **It passes.** Close the task with the fix's commit and the link of the first
+   run that passed after it. A case that passes with no fix is a random failure:
+   its task stays open until the cause is fixed.
+4. **It comes back after the task closed.** File a new bug that names the closed
+   one as related.
+
+GitHub keeps a run's logs for 90 days; an older failure shows only its failed
+step. Reading the logs needs a `gh` login, and GitHub Actions has no Ntasks
+credential, so an agent runs these steps and no workflow does.
 
 ### Parallel batches and verification
 

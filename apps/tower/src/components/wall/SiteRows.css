@@ -79,3 +79,38 @@
 
 .wall-metric-today:not(.wall-metric-number) .wall-metric-title > span:first-of-type { flex: none; overflow: visible; }
 .wall-metric-today:not(.wall-metric-number) .wall-metric-context { min-width: 0; white-space: normal; text-align: right; }
+
+/* On the TV a short list shares out the region's height, so its charts and
+   figures grow with each row's share; from the row count that fills the region
+   on, a row keeps its own height and the list scrolls. */
+@container wall (width >= calc(1800px - 1.5rem)) {
+  .wall-portfolio-list { flex: 1; }
+  .wall-portfolio-row { flex: 1 0 auto; }
+  .wall-portfolio-metrics { flex: 1; }
+  .wall-portfolio-metrics > :is([data-live], [data-site-work]) { display: flex; }
+  .wall-portfolio-row[data-metrics-configured] [data-wall-metric-cell] > * { height: 100%; }
+  .wall-portfolio .wall-metric {
+    --portfolio-row: calc(100cqh / var(--portfolio-rows, 4));
+    height: auto;
+    min-height: var(--metric-height);
+    --metric-value-size: clamp(2.25rem, min(var(--portfolio-row) * .2, 17cqi), 4rem);
+    --metric-small-value-size: clamp(1.75rem, 10cqi, 2.5rem);
+  }
+  /* A tile's content never makes its row taller; only Today, whose words wrap, may. */
+  .wall-portfolio .wall-metric:not(.wall-metric-today:not(.wall-metric-number)) { contain: size; }
+  .wall-portfolio .wall-metric-today:not(.wall-metric-number) .wall-metric-value { font-size: max(2rem, calc(var(--metric-value-size) - .25rem)); }
+  .wall-portfolio .wall-metric-bars { flex: 1 1 var(--metric-chart-height); }
+}
+/* One asset has the region to itself: four or five tiles stand in two equal lines. */
+@container wall-sites (width >= 72rem) and (height >= 26rem) {
+  .wall-portfolio-row:only-child:not([data-metrics-configured]) > .wall-portfolio-metrics:has(> :nth-child(4)) {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
+    > * { grid-column: span 2; width: auto; }
+    > :nth-child(n + 4), &:not(:has(> :nth-child(5))) > * { grid-column: span 3; }
+    .wall-metric { --metric-note-size: 1.0625rem; }
+    .wall-task-status { gap: .75rem; }
+    .wall-task-status-facts dd { font-size: 2.75rem; }
+    .wall-task-status-facts dt { font-size: var(--metric-note-size); }
+    .wall-asset-work-week strong { font-size: 1.75rem; }
+  }
+}

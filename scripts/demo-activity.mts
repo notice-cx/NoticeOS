@@ -775,7 +775,7 @@ export function createDemoActivity(input: DemoScenario): {
       const cycleStart = shiftDemoDay(referenceDate, firstMonday - anchor + cycle * 7 + index);
       const taskKey = `demo-v2-${hash.slice(0, 12)}-${asset.prefix}-${cycleStart}`;
       tasks.push({ asset: asset.id, key: taskKey, phase: phase === 0 ? 'create' : phase === 2 ? 'start' : 'complete',
-        title, description: `${title} using the demo’s sample data.\n\n## Why\n\n${why}\n\n## Fix\n\n${fix}\n\n## Where\n\n[${asset.name} in NoticeOS](/assets/${asset.id})`,
+        title, description: `${title} using the demo’s sample data.\n\n## Why\n\n${why}\n\n## Fix\n\n${fix}\n\n## Where\n\n[${asset.name} in Notice](/assets/${asset.id})`,
         acceptance: `- [ ] ${criterion}${ship ? '\n- [ ] The synthetic change has a registered 28-day comparison.' : ''}`,
         closeReason: ship
           ? 'Synthetic change recorded with a 28-day comparison. No live deployment or measured business improvement.'

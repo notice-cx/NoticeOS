@@ -10,6 +10,7 @@ import type { NewTask } from "@/lib/api";
 
 const lane = vi.hoisted(() => ({
   calls: [] as NewTask[],
+  keys: [] as (string | undefined)[],
   fail: null as string | null,
   capability: { live: true, reason: null } as TasksCapabilities,
   service: { connected: true, origin: "https://ntasks.example.com", projects: [], required: true } as TaskServiceStatus,
@@ -24,8 +25,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchTasksCapabilities: async () => lane.capability,
     fetchTaskService: async () => { lane.serviceReads += 1; return lane.servicePending ?? lane.service; },
     fetchTaskProjects: async () => [],
-    createTask: async (input: NewTask) => {
+    createTask: async (input: NewTask, key?: string) => {
       lane.calls.push(input);
+      lane.keys.push(key);
       if (lane.fail) throw new Error(lane.fail);
       return { id: "md-9zz", project: input.project };
     },
@@ -51,7 +53,7 @@ import {
 } from "@/components/TaskComposer";
 import { taskHandoffPrefill, taskHandoffSection } from "@/lib/task-handoff";
 import { alertTaskHandoff } from "@/lib/attention";
-import { queryTaskHandoff } from "@/lib/query-decision-markdown";
+import { findingTaskHandoff } from "@/components/ExecutiveInsightRow";
 import { RECOMMENDATION_RECHECK } from "@shared/recommendation-validity";
 import { resetTaskSourceMock, taskSourceMock } from "./task-source-mock";
 
@@ -67,6 +69,7 @@ afterEach(() => {
   settings.data = undefined;
   settings.isPending = false;
   lane.calls.length = 0;
+  lane.keys.length = 0;
   lane.fail = null;
   lane.capability = { live: true, reason: null };
   lane.service = { connected: true, origin: "https://ntasks.example.com", projects: [], required: true };
@@ -193,7 +196,7 @@ describe('hosted composer fields', () => {
   it('does not dispatch linked content through read-only hosted permission', async () => {
     lane.capability = { live: true, writable: false, reason: null, projectSelection: true, operations: ['create'] };
     renderComposer({ project: 'meadow.example', title: 'Linked finding', labels: ['noticeos'], metadata: { noticeos_kind: 'finding' } });
-    await screen.findByText('Tasks are read-only in this workspace.');
+    await screen.findByText(READ_ONLY_TASKS_HINT);
     expect(fileTask()).toBeDisabled(); expect(lane.calls).toEqual([]);
   });
 });
@@ -204,27 +207,23 @@ function parseCommand(markdown: string) {
 }
 
 describe("the composer's prefill is the copied MCP task", () => {
-  const asset = { id: "meadow.example", displayName: "Meadow Board", domain: "meadow.example" };
-
   const cases = [
     {
-      name: "a query decision",
-      handoff: queryTaskHandoff({
-        row: {
-          query: "jarra del buen beber",
-          key: "jarra del buen beber",
-          google: null,
-          bing: null,
-          dataforseo: null,
-        },
-        assessment: {
-          lane: "act",
-          kind: "recover",
-          label: "Recover visibility",
-          action: "Confirm the page still exists and is indexed.",
-        },
-        asset,
-      })!,
+      name: "a finding",
+      handoff: findingTaskHandoff({
+        key: "search-opportunity",
+        kind: "recommendation",
+        title: "Expand pages already earning search demand",
+        summary: "Several pages earn impressions but capture few clicks.",
+        whyItMatters: "Improving these pages can grow qualified discovery.",
+        primary: { value: "1,003", label: "Captured impressions" },
+        confidence: "high",
+        windowStart: "2026-05-01",
+        windowEnd: "2026-07-29",
+        evidence: [],
+        sources: ["gsc/search-analytics"],
+        caveat: "Search demand does not prove that every page merits expansion.",
+      }, "meadow.example")!,
     },
     {
       name: "an alert row",
@@ -554,6 +553,27 @@ describe("TaskComposer", () => {
     expect(await screen.findByText("bd: unknown parent md-nope")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("sends the same draft again under the same retry key, and an edited one under a new key", async () => {
+    lane.fail = "The answer was lost.";
+    renderComposer(prefill);
+    const file = async (attempt: number) => {
+      fireEvent.click(fileTask());
+      await waitFor(() => expect(lane.keys).toHaveLength(attempt));
+      await waitFor(() => expect(fileTask()).toBeEnabled());
+    };
+    await file(1);
+    await file(2);
+    fireEvent.change(field("Title"), { target: { value: "Another title" } });
+    await file(3);
+
+    const [first, again, edited] = lane.keys;
+    expect(first).toMatch(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/);
+    expect(again).toBe(first);
+    expect(lane.calls[1]).toEqual(lane.calls[0]);
+    expect(edited).not.toBe(first);
+    expect(lane.calls[2]).not.toHaveProperty("idempotencyKey");
+  });
 });
 
 describe("FileTaskButton", () => {
@@ -568,20 +588,20 @@ describe("FileTaskButton", () => {
     ) };
   };
 
-  it("opens the composer, and mounts no form until it does", () => {
-    render1({ prefill: null, onFile: async () => ({ id: "ro-1", project: "root-os" }), projects: SPOKES });
+  it("opens the composer, and mounts no form until it does", async () => {
+    render1({ prefill: null, projects: SPOKES });
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "File task" }));
+    const trigger = screen.getByRole("button", { name: "File task" });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "File a task" })).toBeInTheDocument();
   });
 
   it("is disabled with what to do where nothing can write", () => {
-    render1({
-      prefill: null,
-      capabilities: { live: false, reason: READ_ONLY_DEPLOYMENT },
-      projects: SPOKES,
-    });
+    const client = new QueryClient();
+    client.setQueryData(["tasks-live"], { live: false, reason: READ_ONLY_DEPLOYMENT });
+    render1({ prefill: null, projects: SPOKES }, client);
 
     const button = screen.getByRole("button", { name: "File task" });
     expect(button).toBeDisabled();
@@ -650,24 +670,8 @@ describe("FileTaskButton", () => {
     await waitFor(() => expect(lane.calls).toEqual([expect.objectContaining({ title: "Review the revised report" })]));
   });
 
-  it.each(["capabilities", "onFile"] as const)("keeps the explicit %s override without a task service", async override => {
-    lane.service = { connected: false, origin: null, projects: null, required: true };
-    const client = new QueryClient();
-    client.setQueryData(["task-service"], lane.service);
-    const props = override === "capabilities" ? { capabilities: { live: true, reason: null } }
-      : { onFile: async () => ({ id: "md-1", project: "meadow.example" }) };
-    render1({ ...props, projects: SPOKES }, client);
-    expect(lane.serviceReads).toBe(0);
-    expect(screen.getByRole("button", { name: "File task" })).toBeEnabled();
-    expect(screen.queryByRole("link", { name: "Connect Ntasks" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "File task" }));
-    const dialog = screen.getByRole("dialog", { name: "File a task" });
-    expect(within(dialog).getByRole("button", { name: "File task" })).toBeEnabled();
-    expect(lane.serviceReads).toBe(0);
-  });
-
   it("names what it is filing, so a table of them does not read as one button", () => {
-    render1({ prefill: null, subject: "/recipes", onFile: async () => ({ id: "md-1", project: "meadow.example" }) });
+    render1({ prefill: null, subject: "/recipes" });
     expect(
       screen.getByRole("button", { name: "File task for /recipes" }),
     ).toBeInTheDocument();

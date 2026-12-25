@@ -66,11 +66,6 @@ export interface WallWidgetSpec {
     type: WallWidgetType;
     /** Operator-facing name, the same the desk uses. */
     label: string;
-    /** What the widget shows, as the library panel's facets — two to five
-     * nouns, never a sentence. */
-    shows: readonly string[];
-    /** The weight a freshly added widget gets. */
-    defaultWidth: number;
     /** The track floor the renderer applies (`minmax(<rem>, <width>fr)`); 0 = none. */
     minWidthRem: number;
     /**
@@ -81,8 +76,6 @@ export interface WallWidgetSpec {
     maxWidthRem: number | null;
     /** At most one per layout — the fact it shows is portfolio-wide. */
     unique: boolean;
-    /** Belongs in the row that takes the remaining screen height. */
-    prefersFill: boolean;
     /**
      * Its place in the one column the Wall becomes on a portrait tablet or a
      * phone: the strip, revenue, the site rows, then what is broken (the last
@@ -97,12 +90,9 @@ export interface WallWidgetSpec {
     hidesWhenEmpty: boolean;
     /** The settings keys this widget honours. */
     settings: readonly WallSettingKey[];
-    /** Where this widget's OWN configuration lives when it is not a widget
-     * setting — the editor's panel renders that form instead of fields. */
-    configuredAt?: string;
 }
 export interface WallWidget {
-    /** Stable within the layout; the editor's selection and the renderer's key. */
+    /** Stable within the layout; the renderer's key. */
     id: string;
     type: WallWidgetType;
     /** Grid fraction — see the header above. */
@@ -118,7 +108,7 @@ export interface WallWidget {
  * column — the types say so and the validator refuses it.
  */
 export interface WallColumn {
-    /** Shares the widget id space: the editor selects and keys it the same way. */
+    /** Shares the widget id space. */
     id: string;
     type: 'column';
     /** Grid fraction of its row, exactly as a widget's. */
@@ -194,7 +184,7 @@ export interface WallLayout {
 export interface WallLayoutVersion {
     /** ISO-8601 instant of the save that retired it. */
     savedAt: string;
-    /** The operator's own words at Save; the editor requires one. */
+    /** Why it was replaced, in the words of the save that did it. */
     reason: string;
     layout: WallLayout;
 }
@@ -209,7 +199,7 @@ export interface WallConfig {
 /** What `parseWallConfig` did with a saved `/wall` that names a retired
  * widget. */
 export interface WallRetired {
-    /** The `/wall` value exactly as saved. The editor's Save is guarded by it,
+    /** The `/wall` value exactly as saved. A Save is guarded by it,
      * because the guard compares against the store, not against the default
      * drawn in its place. */
     saved: unknown;
@@ -228,30 +218,18 @@ export declare const WALL_WIDGET_LIBRARY: Readonly<Record<WallWidgetType, WallWi
 export declare function wallWidgetSpec(type: WallWidgetType): WallWidgetSpec;
 /** A slot that is a column rather than a widget. */
 export declare function isWallColumn(slot: WallSlot): slot is WallColumn;
-/** One row of the layout wherever it sits. */
-export interface WallRowPlace {
-    row: WallRow | WallColumnRow;
-    /** Its index among its siblings: the layout's rows, or its column's rows. */
-    index: number;
-    /** The column holding it and the top-level row holding that; null at the top. */
-    column: WallColumn | null;
-    parent: WallRow | null;
-}
-/** Every row in reading order: each top-level row, then its columns' rows. */
-export declare function wallRowPlaces(layout: WallLayout): WallRowPlace[];
 /** Every widget on the Wall, columns' included, in reading order. */
 export declare function wallLayoutWidgets(layout: WallLayout): WallWidget[];
 /**
  * The default Wall: header, work and attention above portfolio rows, and a narrower column
  * containing revenue and the live feed. Custom saved layouts keep their
- * arrangement; this is also available in the editor's presets.
+ * arrangement; this is also one of the presets.
  */
 export declare const DEFAULT_WALL_LAYOUT: WallLayout;
 /**
- * The editor's independent Start from choices. Preset keys remain stable for
- * existing editor links and saved version descriptions. A saved layout always
- * wins. Written in the validator's own key order,
- * so `sameWallLayout` recognises one after a round trip through the store.
+ * The arrangements Settings offers. A saved layout always wins over the
+ * default. Written in the validator's own key order, so `sameWallLayout`
+ * recognises one after a round trip through the store.
  */
 export type WallPresetId = 'business' | 'product' | 'everything';
 export declare const WALL_PRESETS: Readonly<Record<WallPresetId, WallLayout>>;
@@ -262,28 +240,25 @@ export declare const EMPTY_WALL_CONFIG: WallConfig;
  * all: a retired widget is drawn as the default, never refused.
  */
 export declare function wallLayoutNamesRetired(value: unknown): boolean;
-/** A width the editor can produce: inside the bounds, on the step grid. */
+/** A width a layout may hold: inside the bounds, on the step grid. */
 export declare function isWallWidth(value: unknown): value is number;
 /**
  * The one rule for "can the Wall draw this". Returns the layout NORMALISED —
  * widths rounded onto the step grid, settings without unknown keys — so the
  * value the lane writes is the value the validator accepted.
  *
- * Reasons are operator sentences: the editor prints them under Save and every
+ * Reasons are operator sentences: Settings shows them and every
  * write door returns them as the refusal, so the operator reads the same words
  * in the browser and in the terminal.
  */
 export declare function validateWallLayout(value: unknown): WallLayoutCheck;
-/**
- * Non-blocking observations the editor shows beside Save. A layout can be
- * drawn and still be a poor Wall; these name the state and leave the decision
- * with the operator. States, not sentences: each is what the TV will look
- * like, drawn as a caution chip, and the fix is a control already beside it.
- */
-export declare function wallLayoutWarnings(layout: WallLayout): string[];
-/** The editor's one warning for a saved layout that named a retired widget:
- * the state the TV is in, as a chip beside Save. */
+/** The one warning for a saved layout that named a retired widget: the state
+ * the TV is in, as a chip beside the choice. */
 export declare const WALL_RETIRED_WARNING = "Old layout retired, new default shown";
+/** The default, drawn in place of a saved layout the Wall cannot draw. It keeps
+ * that layout's weather: weather asks two outside services, so a saved Off
+ * must hold whatever is drawn. */
+export declare function replacementWallLayout(saved: unknown): WallLayout;
 /** Read `/wall` out of a parsed `config/tower.json`. Absent → the default;
  * present but undrawable → throws with the validator's own sentence, so a bad
  * file fails the build the way a bad countdown does (`parseDashboardConfig`).
@@ -291,28 +266,16 @@ export declare const WALL_RETIRED_WARNING = "Old layout retired, new default sho
  * A layout naming a retired widget is the one exception: the current layout
  * becomes the default, an older version naming one leaves the history (it
  * could only be reverted to the default), and `retired` keeps the value as
- * saved for the editor's Save guard. */
+ * saved for the Save guard. */
 export declare function parseWallConfig(value: unknown): WallConfig;
 /** Equivalent layout documents, including saved preview preferences. */
 export declare function sameWallLayout(a: WallLayout, b: WallLayout): boolean;
 /**
  * The `WallConfig` a Save produces: the new layout becomes current and the one
  * it replaces goes to the top of the history with the operator's reason. Saving
- * an identical layout is not a version — the editor should not offer it.
+ * an identical layout is not a version.
  */
 export declare function withSavedWallLayout(config: WallConfig, layout: WallLayout, reason: string, savedAt: string): WallConfig;
-/**
- * Revert is a Save whose layout is an older version — the current layout is
- * retired into the history like any other, so a revert can itself be undone.
- * The reverted entry stays in the history: it is a record of what the Wall
- * showed, not a stack to pop.
- */
-export declare function withRevertedWallLayout(config: WallConfig, historyIndex: number, savedAt: string): WallConfig;
-/** A widget id no other widget or column in the layout uses — `<type>`, then
- * `<type>-2`… */
-export declare function nextWallWidgetId(layout: WallLayout, type: WallWidgetType | 'column'): string;
-/** A row id no other row uses, a column's rows included. */
-export declare function nextWallRowId(layout: WallLayout): string;
 /**
  * The refusal a changeset's `/wall` ops earn, or `null`. This is the rule at
  * every door: `validateSchemaAndSafety` calls it, so the terminal

@@ -32,6 +32,17 @@ describe("a failed backup", () => {
   });
 });
 
+it("names the workspace, the date and the renewal of a collection permission about to end", () => {
+  const guide = "https://example.com/renew";
+  const { headline, hint, evidence } = translateAlert(facts({ ruleId: "collection-permission-ending",
+    ruleInputs: { workspace: "Alder Studio", expiresAt: "2027-12-21T08:00:00Z", guide, urgent: false } }));
+  expect(headline).toBe("Scheduled collection for Alder Studio stops on Dec 21, 2027");
+  expect(hint).toBe("renew its permission to keep it running");
+  expect(evidence.map((item) => [item.source, item.detail, item.at])).toEqual([
+    ["Permission ends", "", "2027-12-21T08:00:00Z"], ["Renew on the server", guide, null],
+  ]);
+});
+
 it.each([
   ["codebase-duplication", "9.5% of the code is repeated.", "9.5% of the code is repeated"],
   ["codebase-growth", "The code grew 32% in 32 days (48,097 → 63,717 lines).", "The code grew 32% in 32 days — 48,097 → 63,717 lines"],
@@ -41,11 +52,21 @@ it.each([
 
 describe("a late report's age", () => {
   const now = Date.parse("2026-12-20T12:30:00Z");
-  const late = facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 49, lastReceivedAt: "2026-12-17T16:00:00Z" } });
+  const late = facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 25, lastReceivedAt: "2026-12-17T16:00:00Z" } });
 
   it("is counted to now, whenever the rule last read it", () => {
-    expect(translateAlert(late).headline).toBe("No nightly report in 49h");
-    expect(translateAlert(reportAgedNow(late, now)).headline).toBe("No nightly report in 68h");
+    expect(translateAlert(late).headline).toBe("No nightly report in 25h");
+    expect(translateAlert(reportAgedNow(late, now)).headline).toBe("No nightly report for 2 days");
+  });
+
+  it.each([
+    [47, "No nightly report in 47h"],
+    [47.6, "No nightly report for 2 days"],
+    [71, "No nightly report for 2 days"],
+    [72, "No nightly report for 3 days"],
+    [4151, "No nightly report for 172 days"],
+  ])("reads in whole days from two days on: %s hours", (ageHours, headline) => {
+    expect(translateAlert(facts({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours } })).headline).toBe(headline);
   });
 
   it("stays as stored without one usable arrival", () => {
@@ -66,4 +87,18 @@ describe("a page check on a missing or hidden page", () => {
     expect(reason("earlier-check")).toBe("An earlier check found this page without the fault");
     expect(reason()).toBeUndefined();
   });
+});
+
+it("names the search report whose review is missing by its own day, and where to file it", () => {
+  const { headline, hint, evidence } = translateAlert(facts({
+    ruleId: "search-review-missing", message: "The 2026-12-14 search report has no review task",
+    ruleInputs: { reportDate: "2026-12-14", landedAt: "2026-12-14T12:47:31Z", newestReviewDate: "2026-12-07", tasksReadAt: "2026-12-16T03:59:00Z" },
+  }));
+  expect(headline).toBe("No review task for the Dec\u00a014 search report");
+  expect(hint).toBe("run Search review tasks on Workflows");
+  expect(evidence.map((item) => [item.source, item.detail, item.at])).toEqual([
+    ["Report collected", "", "2026-12-14T12:47:31Z"],
+    ["Newest review", "for the Dec\u00a07 report", null],
+    ["Tasks read", "", "2026-12-16T03:59:00Z"],
+  ]);
 });

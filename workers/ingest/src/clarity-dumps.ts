@@ -50,12 +50,7 @@ const PROVIDER_ROW_CAP = 1_000;
 /** Clarity's trailing window. Three days is the whole history the API offers. */
 const WINDOW_DAYS = 3;
 
-/**
- * The canonical slot is the per-asset map, because Clarity issues a token per
- * project. The older single-project binding is declared in the provider
- * catalog as this field's `legacyAssetBinding`, and `resolveCredential` folds
- * it into the map as that one asset's key.
- */
+/** One map of asset to token, because Clarity issues a token per project. */
 const TOKEN_MAP_SLOT = 'CLARITY_TOKENS';
 
 export const CLARITY_REPORT = 'url-3d';
@@ -63,13 +58,6 @@ const REPORT = CLARITY_REPORT;
 
 interface ClarityTarget extends DumpTarget {
   integration: 'clarity';
-}
-
-/** One asset's token, and which slot supplied it, so `credential_ref` records
- * the map or the single-project binding truthfully. */
-interface ClarityToken {
-  token: string;
-  slot: string;
 }
 
 interface PortfolioCandidate {
@@ -91,9 +79,6 @@ export interface ClarityDumpsOptions {
   fetchImpl?: typeof fetch;
   /** Raw `CLARITY_TOKENS` JSON (tests inject their own). */
   rawTokens?: string;
-  /** Asset id → the binding name that supplied its key, for a token folded out
-   * of the legacy single-asset binding. Tests inject their own. */
-  legacySlots?: Record<string, string>;
   /** `config/integrations.json` as this cron fire read it; the compiled copy
    * when absent. Read for the Not using rule (`laneDeclined`). */
   laneRegister?: LaneRegister;
@@ -111,16 +96,10 @@ export async function runClarityDumps(
   // The window is trailing-from-now, so the snapshot is dated by the call.
   const reportDate = requestedAt.slice(0, 10);
   const fetchImpl = options.fetchImpl ?? fetch;
-  // The resolver answers with the whole per-asset map, folds the older
-  // single-asset binding into it, and says which asset it answered for, so the
-  // manifest names the slot that actually held the token.
   const resolved = await resolveCredential(env, 'clarity');
   const health = await tryHealthConnection(env, 'clarity', resolved);
   const monitoring = beginCollection(env.STORE, health);
-  const tokens = resolveClarityTokens(
-    options.rawTokens ?? resolved.fields[TOKEN_MAP_SLOT],
-    options.legacySlots ?? resolved.legacySlots,
-  );
+  const tokens = resolveClarityTokens(options.rawTokens ?? resolved.fields[TOKEN_MAP_SLOT]);
 
   // Declined on its Data sources row (Not using): not asked for, and not
   // counted as a token-less skip either.
@@ -131,8 +110,8 @@ export async function runClarityDumps(
   let skipped = 0;
 
   for (const candidate of candidates) {
-    const held = tokens.get(candidate.asset);
-    if (!held) {
+    const token = tokens.get(candidate.asset);
+    if (token === undefined) {
       // Documented silent skip: an error row per asset per day would be an
       // alarm about a decision the operator already made.
       skipped += 1;
@@ -141,8 +120,8 @@ export async function runClarityDumps(
     outcomes.push(
       await collectProject(
         env,
-        clarityTarget(candidate, sourcedCredentialRef(held.slot, resolved.source)),
-        held.token,
+        clarityTarget(candidate, sourcedCredentialRef(TOKEN_MAP_SLOT, resolved.source)),
+        token,
         reportDate,
         requestedAt,
         fetchImpl,
@@ -190,16 +169,9 @@ export async function runClarityDumps(
   return { ...result, ...collectionMonitoring(monitoring) };
 }
 
-/**
- * Asset → project token, out of the one map the resolver answered with.
- * `legacySlots` names the assets whose key came from the older single-asset
- * binding, so `credential_ref` records the slot that held it.
- */
-export function resolveClarityTokens(
-  rawMap: string | undefined,
-  legacySlots: Record<string, string>,
-): Map<string, ClarityToken> {
-  const tokens = new Map<string, ClarityToken>();
+/** Asset → project token, out of the one map the resolver answered with. */
+export function resolveClarityTokens(rawMap: string | undefined): Map<string, string> {
+  const tokens = new Map<string, string>();
   if (!rawMap || rawMap.trim().length === 0) return tokens;
 
   let parsed: unknown;
@@ -225,7 +197,7 @@ export function resolveClarityTokens(
         `${TOKEN_MAP_SLOT}["${asset}"] must be a non-empty project token.`,
       );
     }
-    tokens.set(asset, { token: value.trim(), slot: legacySlots[asset] ?? TOKEN_MAP_SLOT });
+    tokens.set(asset, value.trim());
   }
   return tokens;
 }

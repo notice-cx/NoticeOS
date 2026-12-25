@@ -63,6 +63,8 @@ export interface QueuedSearch {
   /** What the search asks, on its date: the base of its spend records' keys. */
   identity: string;
   ticket: QueueTicket | null;
+  /** Its term has ended: what was handed in is collected, and nothing more is handed in. */
+  ended?: boolean;
 }
 
 /** DataForSEO's list of the searches it accepted, by tag, from one moment on. */
@@ -87,13 +89,16 @@ export interface SearchQueue {
   /** A free call. Null when no answer came. */
   ask(path: string, question?: Record<string, unknown>): Promise<{ status: number; body: unknown } | null>;
   /** Pays for one search and sends it. `lost` when DataForSEO's answer never
-   * came or says nothing; `refused` holds an answer that turned the search down. */
-  handIn(requestKey: string): Promise<{ taskId: string; costUsd: number } | { refused: unknown } | 'lost'>;
+   * came or says nothing; `ended` when the tracked term has ended, so nothing was
+   * sent; `refused` holds an answer that turned the search down. */
+  handIn(requestKey: string): Promise<{ taskId: string; costUsd: number } | { refused: unknown } | 'lost' | 'ended'>;
 }
 
 /** `costUsd` is what the search cost in all, over every hand-in. */
 export type QueueStep =
   | { kind: 'waiting' }
+  /** The term ended before the search was handed in, or handed in again. */
+  | { kind: 'ended'; costUsd: number }
   /** `status` and `body` are the provider's own, also for a task it could not do. */
   | { kind: 'answered'; status: number; body: unknown; attempts: number; costUsd: number; taskId?: string }
   | { kind: 'unanswered'; error: SignalError; costUsd: number; costUnconfirmed?: true };
@@ -211,9 +216,11 @@ export async function advanceQueuedSearch(queue: SearchQueue, search: QueuedSear
       }
       await settleDataForSeo(queue.store, open.attemptId, 0);
     }
+    if (search.ended) return { kind: 'ended', costUsd: before };
     if (ending) return { kind: 'unanswered', error: unfinished(), costUsd: before };
     const sent = await queue.handIn(requestKey);
     if (sent === 'lost') return { kind: 'waiting' };
+    if (sent === 'ended') return { kind: 'ended', costUsd: before };
     if ('refused' in sent) return { kind: 'answered', status: 200, body: sent.refused, attempts: attempt, costUsd: before };
     await keepTicket(queue, search, record({ id: sent.taskId, costUsd: sent.costUsd }, queue.clock()));
     return { kind: 'waiting' };

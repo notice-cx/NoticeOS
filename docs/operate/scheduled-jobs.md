@@ -28,7 +28,7 @@ Times are the product defaults, in UTC. Your installation shows the saved schedu
 | Nightly reports | 02:30 | Collects the daily provider reports, including Bing Webmaster |
 | Notice report | 03:00 | The installation's own report about itself |
 | Outcome checks | 03:30 | Reads the follow-up window of each shipped change |
-| Search accessibility checks | 04:00 | Robots, sitemap, indexing and security-header checks. Reads each home page’s icons and saves an eligible `og:image` from the same site. |
+| Search accessibility checks | 04:00 | Robots, sitemap, indexing and security-header checks. Reads each home page’s icons and saves an eligible `og:image` from the same site. Raises an alert when a collected search report still has no review task after 36 hours. |
 | Backups | 04:00 | The nightly backup; see [Backups and restore](/operate/backups-and-restore) |
 | Page speed | 04:15 | Reads each asset's Chrome UX Report page speed; runs once a Chrome UX Report key is connected |
 | Clarity recordings summary | 04:30 | Summarises Microsoft Clarity data |

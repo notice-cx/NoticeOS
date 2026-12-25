@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// A copy of Ntasks's spec/naming.json: the examples every implementation of the rule must pass.
-import naming from './naming.json' with { type: 'json' };
-import { actorIdentity, actorKey, modelIdentity } from '../src/actor-names.mjs';
+import { actorIdentity, actorKey, modelIdentity } from '@notice-cx/ntasks-ui/actors';
+import naming from '@notice-cx/ntasks-ui/naming.json' with { type: 'json' };
 
 describe('actorIdentity', () => {
   it.each(naming.actors)('gives every actor in naming.json its kind and display name: $actor', (example) => {

@@ -77,7 +77,10 @@ describe('Erase history', () => {
     expect(confirm?.textContent).toContain('Its alerts');
     expect(confirm?.textContent).toContain('Its revenue and cost records');
     expect(confirm?.textContent).toContain('Its changes and notes');
+    expect(confirm?.textContent).toContain('Its report files and data panels');
+    expect(confirm?.querySelector('[data-erase-files]')?.textContent).toMatch(/deleted within an hour, and backups keep their copies until they expire, 30 days by default/u);
     expect(confirm?.textContent).toContain('Past portfolio totals drop by its amounts');
+    expect(confirm?.querySelector('[data-erase-keeps]')?.textContent).toContain('still counts toward the monthly data cap');
     const name = screen.getByRole('textbox', { name: /Type Meadow Board to confirm/ });
     expect(name).toBeRequired();
     const erase = screen.getByRole('button', { name: 'Erase history' });
@@ -95,6 +98,19 @@ describe('Erase history', () => {
     expect(init?.method).toBe('POST');
     expect(JSON.parse(String(init?.body))).toEqual({ confirm: 'meadow.example' });
     await waitFor(() => expect(document.querySelector('[data-erase-confirm]')).toBeNull());
+  });
+});
+
+describe('Erased files', () => {
+  it.each([
+    ['deleting', 'History erased, deleting its filesThis takes up to an hour.'],
+    ['left', 'History erased, some files are leftNotice keeps trying to delete them.'],
+    ['deleted', 'History and files deleted Sep 1, 2026'],
+  ] as const)('shows when they are %s', (state, text) => {
+    const { renderAs } = hosted({ workspaceRole: 'viewer' });
+    renderAs(<ArchiveCard asset={withAsset({ status: 'retired', storedStatus: 'retired', removed: true, erasedFiles: { state, at: '2026-09-01T10:00:00.000Z' } })}
+      timeline={everyTabPayload().annotations} settingsRestore={RESTORE} />);
+    expect(screen.getByRole('status').textContent).toBe(text);
   });
 });
 

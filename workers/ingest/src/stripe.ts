@@ -7,7 +7,7 @@
 import { subscriptionSnapshot } from './stripe-subscriptions.js';
 import { stripeSnapshotRecord, type SalesBreakdown } from '@noticeos/contract/stripe-report';
 import type { Transaction } from '@noticeos/postgres';
-import type { ScheduledRunResult } from '@noticeos/contract';
+import type { ScheduledRunResult, StripeBlockedRead } from '@noticeos/contract';
 import { calendarDayStart } from '@noticeos/contract/reporting-calendar';
 import { STRIPE_REVENUE_SOURCE } from '@noticeos/contract/revenue-sources';
 import { readStripeProductMapping, STRIPE_ACCOUNT_ID, STRIPE_REVENUE_LANE, stripeProductId, stripeProductTargets, stripeRevenueAssignments, type StripeProductMapping } from '@noticeos/contract/configuration';
@@ -38,9 +38,7 @@ const REVENUE_TYPES = new Set(['charge', 'payment', 'refund', 'payment_refund', 
 /** What one Stripe GET answered. Transport failures throw. */
 type StripeAnswer =
   | { kind: 'ok'; body: unknown }
-  | { kind: 'refused'; status: number }
-  | { kind: 'rate-limited'; status: number }
-  | { kind: 'failed'; status: number };
+  | { kind: 'refused' | 'rate-limited' | 'failed'; status: number; requestId?: string };
 
 /** One GET with the key in the Authorization header, never in the URL, so no
  * error message or log line can carry it. */
@@ -49,19 +47,16 @@ async function stripeGet(apiKey: string, path: string, fetchImpl: typeof fetch, 
     headers: { authorization: `Bearer ${apiKey}`, 'Stripe-Version': '2026-10-28.endive', ...(account ? { 'Stripe-Account': account } : {}) },
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (response.status === 401 || response.status === 403) {
-    await response.body?.cancel();
-    return { kind: 'refused', status: response.status };
-  }
-  if (response.status === 429) {
-    await response.body?.cancel();
-    return { kind: 'rate-limited', status: response.status };
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    return { kind: 'failed', status: response.status };
-  }
-  return { kind: 'ok', body: await response.json().catch(() => null) };
+  if (response.ok) return { kind: 'ok', body: await response.json().catch(() => null) };
+  await response.body?.cancel();
+  const { status } = response;
+  const requestId = response.headers.get('request-id') ?? '';
+  return {
+    kind: status === 401 || status === 403 ? 'refused' : status === 429 ? 'rate-limited' : 'failed',
+    status,
+    // Shown to the operator, so only the shape Stripe gives a request ID passes.
+    ...(/^req_[A-Za-z0-9]{1,64}$/.test(requestId) ? { requestId } : {}),
+  };
 }
 
 /**
@@ -192,13 +187,17 @@ export function stripeTargets(register: LaneRegister = LANE_REGISTER): Target[] 
 }
 
 class StripeFailure extends Error {
-  constructor(readonly code: string, message: string) { super(message); this.name = 'StripeFailure'; }
+  constructor(readonly code: string, message: string, readonly answer: { status?: number; requestId?: string } = {}) {
+    super(message);
+    this.name = 'StripeFailure';
+  }
 }
 
 function failureFrom(answer: Exclude<StripeAnswer, { kind: 'ok' }>): StripeFailure {
-  if (answer.kind === 'rate-limited') return new StripeFailure('stripe_rate_limit', 'Stripe asked Notice to slow down.');
-  if (answer.kind === 'refused') return new StripeFailure(`stripe_http_${answer.status}`, `Stripe refused the key (HTTP ${answer.status}).`);
-  return new StripeFailure(`stripe_http_${answer.status}`, `Stripe answered HTTP ${answer.status}.`);
+  const { kind, ...evidence } = answer;
+  if (kind === 'rate-limited') return new StripeFailure('stripe_rate_limit', 'Stripe asked Notice to slow down.', evidence);
+  if (kind === 'refused') return new StripeFailure(`stripe_http_${answer.status}`, `Stripe refused the key (HTTP ${answer.status}).`, evidence);
+  return new StripeFailure(`stripe_http_${answer.status}`, `Stripe answered HTTP ${answer.status}.`, evidence);
 }
 
 function stripeRecord(value: unknown): Record<string, unknown> | null {
@@ -274,9 +273,12 @@ async function readTransactions(apiKey: string, gte: number, lt: number, fetchIm
 }
 
 export async function discoverStripeProducts(apiKey: string, fetchImpl: typeof fetch) {
+  let read: StripeBlockedRead['read'] = 'balance';
   try {
     await liveStripeBalance(apiKey, fetchImpl);
+    read = 'account';
     const account = await stripeAccount(apiKey, fetchImpl);
+    read = 'products';
     const products = await readStripeList(apiKey, '/products', {}, fetchImpl);
     const sites = products.map(({ id, name, active }) => {
       if (!stripeProductId(id) || typeof name !== 'string' || typeof active !== 'boolean') {
@@ -286,8 +288,9 @@ export async function discoverStripeProducts(apiKey: string, fetchImpl: typeof f
     });
     return { ok: true, kind: 'account', stripeAccountId: account.id, sites } as const;
   } catch (error) {
-    return { ok: false, reason: error instanceof StripeFailure && error.code === 'stripe_live_key_required' ? 'test-mode'
-      : stripeRefused(error) ? 'refused' : 'unreachable' } as const;
+    if (error instanceof StripeFailure && error.code === 'stripe_live_key_required') return { ok: false, reason: 'test-mode' } as const;
+    const blockedRead: StripeBlockedRead = { read, ...(error instanceof StripeFailure ? error.answer : {}) };
+    return { ok: false, reason: stripeRefused(error) ? 'refused' : 'unreachable', blockedRead } as const;
   }
 }
 
@@ -690,7 +693,7 @@ export async function runStripeRevenue(env: IngestEnv, options: StripeOptions = 
       reason: 'stripe_scope_incomplete', connected: true, outcomes: [] };
   }
   if (resolved.source === 'demo' || (!mapping && targets.length === 0)) {
-    return { outcome: 'skipped', detail: 'No assets are assigned to Stripe.', connected: true, outcomes: [] };
+    return { outcome: 'skipped', detail: 'No products are assigned to Stripe.', connected: true, outcomes: [] };
   }
   // An archived site's account is not read. The shared-account check below
   // still counts it, so its sales are never credited to another site; the
@@ -730,7 +733,7 @@ export async function runStripeRevenue(env: IngestEnv, options: StripeOptions = 
   if (targets.length > 1) {
     // One key reads one account: two sites naming it would each be credited
     // with the other's sales.
-    for (const target of targets) await fail(target, new StripeFailure('stripe_mapping_shared', 'More than one asset names a Stripe account; one key reads one account.'));
+    for (const target of targets) await fail(target, new StripeFailure('stripe_mapping_shared', 'More than one product names a Stripe account; one key reads one account.'));
   } else {
     const target = targets[0]!;
     // Receipts already filed under this account stay with their original asset.
