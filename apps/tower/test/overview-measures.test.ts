@@ -106,6 +106,14 @@ describe("the rule's own normal", () => {
     expect(product.comparison?.against).toBe("vs prior 7 reports");
   });
 
+  it("says why the figure is missing when the latest report holds no count of a full day", () => {
+    const data = overview((body) => {
+      body.metrics = [{ name: "signups", last24h: null, avg7d: 40, total: null, series: days(13, () => 40, "2026-07-04") }];
+    });
+    const product = overviewMeasures(data, 28, NOW).find((measure) => measure.key === "product")!;
+    expect(product).toMatchObject({ value: null, comparison: null, absent: "no full-day count in the latest report" });
+  });
+
   it("states no daily band for a pooled or percentage rule", () => {
     const data = overview((body) => {
       body.metrics = [{ name: "signups", last24h: 12, avg7d: 40, total: 900, series: days(14, () => 40) }];

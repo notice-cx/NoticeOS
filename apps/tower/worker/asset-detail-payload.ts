@@ -26,6 +26,7 @@ import type {
 import {
   countersCadenceHours,
   readCounterReadings,
+  reportedTotal,
   resolveCounterCards,
   type CounterReading,
   type CountersConfig,
@@ -1057,6 +1058,7 @@ interface MetricEntry {
   last24h?: unknown;
   avg7d?: unknown;
   total?: unknown;
+  period?: Metric["period"];
 }
 
 /** Each metric of a report. A daily count known not to cover its day is left
@@ -1066,7 +1068,7 @@ function parseMetrics(envelope: string): Record<string, MetricEntry> {
     const v = JSON.parse(envelope) as { generatedAt?: unknown; metrics?: unknown };
     const m = v?.metrics;
     if (!m || typeof m !== "object") return {};
-    return Object.fromEntries(Object.entries(m as Record<string, (MetricEntry & Pick<Metric, "period">) | null>)
+    return Object.fromEntries(Object.entries(m as Record<string, MetricEntry | null>)
       .map(([name, metric]) => {
         const { last24h, ...rest } = metric ?? {};
         return [name, countsItsDay(rest, String(v.generatedAt)) ? { last24h, ...rest } : rest];
@@ -1980,7 +1982,7 @@ async function assembleAssetDetail(
         name,
         last24h: num(entry.last24h),
         avg7d: num(entry.avg7d),
-        total: num(entry.total),
+        total: num(reportedTotal(entry)),
         series,
       });
     }
@@ -1995,7 +1997,7 @@ async function assembleAssetDetail(
         heading: counters.assets[id]?.heading?.trim() || "All-time totals",
         cadenceHours: countersCadenceHours(schedules ?? null),
         cards: resolveCounterCards(counters.assets[id]?.cards, counterReadings, {
-          metrics: latestMetrics as Record<string, { total?: unknown } | undefined>,
+          metrics: latestMetrics,
           receivedAt: latest?.receivedAt ?? null,
         }),
       }

@@ -43,8 +43,20 @@ export interface CounterReading {
 /** The nightly fallback's raw material: the asset's LATEST report envelope
  * `metrics` map and that report's received_at (the age such a card carries). */
 export interface NightlyTotals {
-  metrics: Record<string, { total?: unknown } | undefined>;
+  metrics: Record<string, ReportedMetric | undefined>;
   receivedAt: string | null;
+}
+
+interface ReportedMetric {
+  total?: unknown;
+  period?: { complete?: unknown };
+}
+
+/** The all-time total a report states for a metric. A report is refused without
+ * one, so a reporter whose query failed still sends a number, usually 0: the
+ * total of a metric marked incomplete is no reading. */
+export function reportedTotal(metric: ReportedMetric | undefined): unknown {
+  return metric?.period?.complete === false ? undefined : metric?.total;
 }
 
 function num(v: unknown): number | null {
@@ -135,7 +147,7 @@ export function resolveWallCounters(
   const count = (value: unknown): boolean => typeof value === "number" && Number.isInteger(value) && value >= 0;
   const available = new Set<string>();
   for (const [metric, reading] of readings ?? []) if (count(reading.value)) available.add(metric);
-  for (const [metric, entry] of Object.entries(nightly.metrics)) if (count(entry?.total)) available.add(metric);
+  for (const [metric, entry] of Object.entries(nightly.metrics)) if (count(reportedTotal(entry))) available.add(metric);
   const discovered = [...available].filter((metric) => !selected.has(metric)).sort().map((metric) => {
     const words = humanizeMetric(metric);
     return { metric, label: words.charAt(0).toUpperCase() + words.slice(1) };
@@ -185,7 +197,7 @@ export function resolveCounterCards(
     // An unparseable value is an absent reading, dropped before the freshness
     // comparison so it cannot win the lane from a readable nightly total.
     const fast = stored && scraped !== null ? { value: scraped, observedAt: stored.observedAt } : null;
-    const total = num(nightly.metrics[metric]?.total);
+    const total = num(reportedTotal(nightly.metrics[metric]));
     const nightlyAt = total !== null ? nightly.receivedAt : null;
 
     const fromCounters = (r: { value: number; observedAt: string }): CounterCard => ({

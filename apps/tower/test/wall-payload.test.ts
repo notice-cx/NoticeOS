@@ -2118,6 +2118,15 @@ describe("resolveCounterCards — which lane owns the number", () => {
     });
   });
 
+  it("does not use the total of a count the report marks incomplete", () => {
+    const failed = { metrics: { signups: { total: 0, period: { complete: false } } }, receivedAt: "2026-07-05T08:00:00.000Z" };
+    expect(resolveCounterCards(CARD, undefined, failed)[0]).toMatchObject({ value: null, observedAt: null, source: null });
+    // An older reading keeps the card, with its own time.
+    expect(resolveCounterCards(CARD, reading("2026-07-05T06:00:00.000Z"), failed)[0]).toMatchObject({
+      value: 4310, observedAt: "2026-07-05T06:00:00.000Z", source: "counters",
+    });
+  });
+
   // Freshness ranks readable lanes; it does not promote an unreadable one.
   const unreadable = (metric: string, value: unknown, observedAt: string): CounterReading => ({
     metric,
@@ -2167,6 +2176,7 @@ describe("Wall counter catalog", () => {
       metrics: {
         zero: { total: 0 }, daily: {}, negative: { total: -1 }, fraction: { total: 1.5 },
         nan: { total: Number.NaN }, text: { total: "12" }, empty: { total: "" }, absent: undefined,
+        failed: { total: 0, period: { complete: false } },
       },
     }, 0.25);
     expect(catalog).toEqual({ heading: "Catalog", cadenceHours: 0.25, defaultMetrics: ["missing"], cards: [
