@@ -383,11 +383,12 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     const handle = await io.open(note, 'wx', 0o600);
     try {
       if (containerMode) await handle.chown(worker.operatorUid, worker.operatorGid);
-      await handle.writeFile(JSON.stringify({ format: OFFSITE_COPY_NOTE, directory: offsiteBackupDir }));
+      await handle.writeFile(JSON.stringify({ format: OFFSITE_COPY_NOTE, directory: path.resolve(offsiteBackupDir) }));
       await handle.sync();
     } finally { await handle.close(); }
-    await io.mkdir(dir, { mode: 0o700 });
+    // A network share can make the folder and still answer with an error.
     temporary.add(dir);
+    await io.mkdir(dir, { mode: 0o700 });
     return dir;
   }
 
@@ -403,8 +404,13 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         catch (error) { if (!(error instanceof SyntaxError)) throw error; }
         if (noted?.format === OFFSITE_COPY_NOTE) {
           // Another folder was in use then. Its copy waits until that folder is in use again.
-          if (noted.directory !== offsiteBackupDir) continue;
-          await io.rm(path.join(offsiteBackupDir, `.backup-${id}`), { recursive: true, force: true });
+          if (noted.directory !== path.resolve(offsiteBackupDir)) continue;
+          // On a cloned server the original can still be writing this copy. Once
+          // it has another name, that run fails and never saves what is left as a set.
+          const removing = path.join(offsiteBackupDir, `.removing-${id}`);
+          try { await io.rename(path.join(offsiteBackupDir, `.backup-${id}`), removing); }
+          catch (error) { if (error.code !== 'ENOENT') throw error; }
+          await io.rm(removing, { recursive: true, force: true });
         }
         // A note that was cut off itself is older than its copy, so there is none.
         await io.rm(note, { force: true });

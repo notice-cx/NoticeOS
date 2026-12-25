@@ -1577,9 +1577,39 @@ test('a partial offsite copy that cannot be removed is reported and noted until 
   const second = await f.run({ ...at('05:00:00'), fs: { ...stuck, cp: fs.cp } });
   assert.equal(second.stages.offsite.status, 'completed', 'an old leftover does not stop the new copy');
   assert.equal(second.stages.cleanup.status, 'failed');
-  assert.deepEqual(await kept(f.offsite), [left]);
+  // As after a crash between the two steps of a removal: the copy has its other name, and its note.
+  assert.deepEqual(await kept(f.offsite), [left.replace('.backup-', '.removing-')]);
+  assert.deepEqual(await kept(f.backupRoot), [left.replace('.backup-', '.offsite-copy-') + '.json']);
   assert.equal((await f.run(at('06:00:00'))).ok, true);
   for (const base of [f.offsite, f.backupRoot]) assert.deepEqual(await kept(base), []);
+});
+
+test('a copy that a cloned server removes while it is being finished is never saved as a set', async (t) => {
+  const f = await fixture(t), clone = await fixture(t);
+  let cloned;
+  const result = await f.run({ fs: { ...fs, rename: async (from, to) => {
+    if (path.dirname(to) !== f.offsite || cloned) return fs.rename(from, to);
+    // The clone has this run's note. Its removal has taken the database dump when this run gives the copy its date.
+    const [note] = (await fs.readdir(f.backupRoot)).filter(name => name.startsWith('.offsite-copy-'));
+    await fs.mkdir(clone.backupRoot, { recursive: true });
+    await fs.copyFile(path.join(f.backupRoot, note), path.join(clone.backupRoot, note));
+    const halfway = Promise.withResolvers(), dated = Promise.withResolvers();
+    cloned = runBackup({ ...clone.settings, offsiteBackupDir: f.offsite }, { ...clone.adapters, fs: { ...fs, rm: async (file, options) => {
+      if (path.dirname(file) === f.offsite && path.basename(file).includes(note.slice('.offsite-copy-'.length, -'.json'.length))) {
+        await fs.rm(path.join(file, 'noticeos-database.dump'));
+        halfway.resolve();
+        await dated.promise;
+      }
+      return fs.rm(file, options);
+    } } });
+    await halfway.promise;
+    try { return await fs.rename(from, to); } finally { dated.resolve(); }
+  } } });
+  assert.equal(result.stages.offsite.status, 'failed');
+  assert.equal((await cloned).ok, true);
+  // Only the clone's own set is there, and it is whole.
+  assert.deepEqual(await fs.readdir(f.offsite), [DAY]);
+  assert.ok((await fs.readdir(path.join(f.offsite, DAY))).includes('noticeos-database.dump'));
 });
 
 test('failed claim cleanup is reported and does not permanently block the same runner', async (t) => {
