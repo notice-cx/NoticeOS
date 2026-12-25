@@ -74,6 +74,7 @@ export async function handleWatchWindowRequest(
       // every average outright.
       ...(record.scope !== undefined ? { scope: record.scope } : {}),
       note: blankToNull(record.note),
+      ...(record.readback_bead !== undefined ? { readback_bead: record.readback_bead } : {}),
     } as CreateWatchWindowInput);
   } catch {
     // Keep the service boundary opaque: the browser gets a code, not ingest's

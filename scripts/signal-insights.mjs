@@ -4,6 +4,7 @@
 // Missing rows never imply zero and never produce a deprecation recommendation.
 
 import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mjs';
+import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mjs';
 import { readProductUseStages } from '../packages/contract/src/product-use.mjs';
 import { marketLabel } from '../packages/contract/src/search-market.mjs';
 
@@ -5314,13 +5315,14 @@ function stepLabel(step) {
 }
 
 /** Every funnel in one archive, steps in order. */
-function funnelsIn(snapshotRows) {
+function funnelsIn(snapshot) {
   const byId = new Map();
-  for (const row of snapshotRows) {
+  for (const row of snapshot.rows) {
     const id = text(row.funnel_id);
     if (!id) continue;
-    const entry = byId.get(id) ?? { id, name: text(row.name) || id, steps: [], sampled: false };
+    const entry = byId.get(id) ?? { id, name: text(row.name) || id, steps: [], sampled: false, definitionId: null };
     entry.sampled ||= number(row.sampled_events) > 0;
+    entry.definitionId ||= nullableText(row.definition_id);
     entry.steps.push({
       step: number(row.step),
       event: text(row.event),
@@ -5330,25 +5332,31 @@ function funnelsIn(snapshotRows) {
     byId.set(id, entry);
   }
   return [...byId.values()].map((funnel) => {
-    const steps = funnel.steps.sort((left, right) => left.step - right.step).slice(0, FUNNEL_STEP_LIMIT);
+    const ordered = funnel.steps.sort((left, right) => left.step - right.step);
+    const steps = ordered.slice(0, FUNNEL_STEP_LIMIT);
     const start = steps[0]?.people ?? 0;
     let largestDrop = null;
     for (let index = 1; index < steps.length; index++) {
       const before = steps[index - 1].people;
       if (before <= 0) continue;
-      const stepConversion = steps[index].people / before;
-      if (largestDrop === null || stepConversion < largestDrop.stepConversion) {
+      // The step where the most people stop, not the lowest share: a late step
+      // few people reach can keep a small share and lose almost nobody.
+      const lostPeople = Math.max(0, before - steps[index].people);
+      if (largestDrop === null || lostPeople > largestDrop.lostPeople) {
         largestDrop = {
           fromStep: steps[index - 1].step,
           toStep: steps[index].step,
-          lostPeople: Math.max(0, before - steps[index].people),
-          stepConversion,
+          lostPeople,
+          stepConversion: steps[index].people / before,
         };
       }
     }
     return {
       id: funnel.id,
       name: funnel.name,
+      // An archive written before the definition was kept still says what it
+      // measured: its own steps and window, counted the one way there was.
+      definitionId: funnel.definitionId ?? posthogFunnelDefinitionId(ordered, snapshot.window),
       steps,
       start,
       conversion: !funnel.sampled && start > 0 && steps.length > 1 ? steps.at(-1).people / start : null,
@@ -5372,12 +5380,16 @@ function posthogFunnels(families, snapshot) {
   const allRows = rows(families, 'posthog-funnels');
   const priorRows = allRows.filter((row) => text(row.report_date) === priorDate);
   const prior = priorRows.length > 0 ? posthogAt(allRows, 'funnels', priorDate) : null;
-  const priorFunnels = new Map(prior ? funnelsIn(prior.rows).map((funnel) => [funnel.id, funnel]) : []);
-  const current = funnelsIn(snapshot.rows).sort(
+  const priorFunnels = new Map(prior ? funnelsIn(prior).map((funnel) => [funnel.id, funnel]) : []);
+  const current = funnelsIn(snapshot).sort(
     (left, right) => right.start - left.start || left.name.localeCompare(right.name),
   );
   const block = current.slice(0, FUNNEL_PRODUCT_LIMIT).map((funnel) => {
-    const earlier = priorFunnels.get(funnel.id) ?? null;
+    const held = priorFunnels.get(funnel.id) ?? null;
+    // The id only says which funnel the owner tracks. Its steps can be edited
+    // under the same id, and two weeks compare only when both counted the same.
+    const changed = held !== null && held.definitionId !== funnel.definitionId;
+    const earlier = changed ? null : held;
     return {
       id: funnel.id,
       name: funnel.name,
@@ -5397,6 +5409,7 @@ function posthogFunnels(families, snapshot) {
               : null,
           }
         : null,
+      ...(changed ? { changedSincePrior: true } : {}),
     };
   });
   if (current.length === 0) {
@@ -5434,7 +5447,9 @@ function posthogFunnels(families, snapshot) {
         ? ` The ${funnel.prior.windowStart}–${funnel.prior.windowEnd} read has no matching steps to compare.`
         : ` In ${funnel.prior.windowStart}–${funnel.prior.windowEnd} the same step kept ${formatPercent(before)}` +
           (worsened ? ` — down ${formatDecimal((before - drop.stepConversion) * 100)} points.` : '.')
-      : ` No read of this funnel ended on ${priorDate}, so there is no week-over-week comparison yet.`;
+      : funnel.changedSincePrior
+        ? ` The funnel changed after the read that ended on ${priorDate}, so the two weeks are not compared.`
+        : ` No read of this funnel ended on ${priorDate}, so there is no week-over-week comparison yet.`;
     const suffix = funnel.id.replace(/[^a-z0-9-]+/gi, '-').toLowerCase();
     return card({
       key: `${key}-${suffix}`,
@@ -5466,7 +5481,9 @@ function posthogFunnels(families, snapshot) {
           before === null ? 'No comparison' : formatPercent(before),
           funnel.prior
             ? `${funnel.prior.windowStart}–${funnel.prior.windowEnd}`
-            : `No funnel read ended on ${priorDate}.`,
+            : funnel.changedSincePrior
+              ? `The funnel changed after ${priorDate}.`
+              : `No funnel read ended on ${priorDate}.`,
         ),
       ],
       sources: [source('posthog', 'funnels')],
@@ -5475,14 +5492,14 @@ function posthogFunnels(families, snapshot) {
     });
   });
   const worst = [...judged].sort(
-    (left, right) => left.largestDrop.stepConversion - right.largestDrop.stepConversion,
+    (left, right) => right.largestDrop.lostPeople - left.largestDrop.lostPeople,
   )[0];
   return {
     check: check(
       key,
       label,
       'fired',
-      `${formatInt(judged.length)} funnel(s) ranked; the deepest drop keeps ${formatPercent(worst.largestDrop.stepConversion, 0)} in ${worst.name}.`,
+      `${formatInt(judged.length)} funnel(s) ranked; the largest drop loses ${formatInt(worst.largestDrop.lostPeople)} people in ${worst.name}.`,
     ),
     cards,
     block,

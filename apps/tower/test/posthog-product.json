@@ -518,7 +518,7 @@
       "key": "posthog-funnel-drop",
       "label": "Funnels",
       "state": "fired",
-      "detail": "1 funnel(s) ranked; the deepest drop keeps 8% in Calculator."
+      "detail": "1 funnel(s) ranked; the largest drop loses 14,162 people in Calculator."
     },
     {
       "key": "posthog-once-event-repeats",

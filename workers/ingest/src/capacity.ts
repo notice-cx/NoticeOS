@@ -20,6 +20,8 @@ interface CatalogEntry {
   arrival: string | null;
   /** Arrival lives on a parent row, joined inside the same workspace. */
   arrivalVia?: { table: string; column: string; key: string };
+  /** What a retention rule leaves here (`model.json` retention's `keep`). */
+  kept?: string;
 }
 
 const CATALOG = (tableCatalog as { tables: Record<string, CatalogEntry> }).tables;
@@ -48,6 +50,8 @@ export interface TableCapacity {
   relationBytes: number | null;
   largestColumn: { name: string; bytes: number } | null;
   arrival: string | null;
+  /** What the table's retention rule leaves in place; null where none removes rows. */
+  kept: string | null;
   firstAt: string | null;
   lastAt: string | null;
   rowsShortWindow: number | null;
@@ -279,6 +283,7 @@ async function measureTable(
     relationBytes,
     largestColumn: largest,
     arrival: arrivalExpr ? entry?.arrival ?? null : null,
+    kept: entry?.kept ?? null,
     firstAt,
     lastAt,
     rowsShortWindow: arrivalExpr ? num(row.short_n) : null,

@@ -4158,13 +4158,13 @@ test('PostHog speed: only segments with 500 measurements on a top page are judge
 });
 
 test('PostHog funnels: the largest drop, compared with the read seven days earlier when one exists', () => {
-  const steps = (people, reportDate) =>
+  const steps = (people, reportDate, start = '2026-09-16') =>
     posthogRows(
       people.map((count, index) => ({
         funnel_id: 'signup', name: 'Signup', step: index + 1,
         event: index === 0 ? '$pageview' : `step_${index + 1}`, path: index === 0 ? '/join' : '', people: count,
       })),
-      { reportDate, start: '2026-09-16', end: reportDate },
+      { reportDate, start, end: reportDate },
     );
 
   const alone = productOf(new Map([['posthog-funnels', steps([1_000, 800, 200], '2026-09-22')]]));
@@ -4177,7 +4177,7 @@ test('PostHog funnels: the largest drop, compared with the read seven days earli
   assert.equal(alone.product.funnels[0].steps[1].path, null);
 
   const worse = productOf(
-    new Map([['posthog-funnels', [...steps([1_000, 800, 320], '2026-09-15'), ...steps([1_000, 800, 200], '2026-09-22')]]]),
+    new Map([['posthog-funnels', [...steps([1_000, 800, 320], '2026-09-15', '2026-09-09'), ...steps([1_000, 800, 200], '2026-09-22')]]]),
   );
   const worseCard = worse.items.find((item) => item.key === 'posthog-funnel-drop-signup');
   assert.equal(worseCard.kind, 'warning', '40% → 25% is fifteen points worse');

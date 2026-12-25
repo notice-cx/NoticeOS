@@ -903,7 +903,9 @@ stops before returning its result, repeat it with the same plan and ID before
 adding another workspace. It returns the existing grant ID while the database
 still has one workspace and the original owner and grant are current.
 Use its `workspaceId` and `serviceId` in deployment settings. Starting or
-switching the customer runtime is a separate operator step.
+switching the customer runtime is a separate operator step. The grant expires
+one year after activation:
+[renew it](#renew-a-workspaces-scheduler-grant) before then.
 
 After adding another workspace, the database no longer supports standalone
 owner activation or the standalone runtime. For rollback, use the preserved
@@ -964,10 +966,11 @@ pnpm db:provision-workspace activate /absolute/private-owner-plan.json <enrollme
    declaration, so append the plan's `workspaceId` and `serviceId` to the
    attached runtime's `workspaces`. Add the first owner's address if the
    runtime uses an explicit `mailRecipients` list. If `ntasksOrigin` is absent,
-   set it to the plan's Ntasks origin. If Google daily collection is enabled,
-   let the existing declaration finish any pending catch-up before changing
-   the list of workspaces. Restart the same local customer runtime with its
-   existing Tower address and runtime folder.
+   set it to the plan's Ntasks origin. Restart the same local customer
+   runtime with its existing Tower address and runtime folder. After the
+   restart, each earlier workspace still gets the latest collection it missed
+   in the last 24 hours. The new workspace gets none from before its
+   activation.
 5. The new owner signs in through the Tower and connects the team's
    project-scoped credential under **Integrations → Ntasks**. The first
    team's membership and connection continue to use its existing workspace.
@@ -978,12 +981,49 @@ verification and activation within six days of preparation. Before the
 enrollment expires, correct a refused input and repeat that action with the
 same enrollment ID. If preparation committed and you lost the ID, use
 `pnpm db:provision-workspace recover /absolute/private-owner-plan.json` with
-the original plan to retrieve the pending ID. An expired workspace stays
-inactive, with its original project reserved. To start a separate rehearsal,
-use a new workspace ID, slug and Ntasks project.
+the original plan to retrieve the pending ID.
 
-The scheduler grant expires one year after activation. The workspace's
-scheduled jobs then need a renewed grant. This command does not renew grants.
+### Replace an expired enrollment
+
+An expired enrollment opens nothing. The workspace stays inactive, with its
+address and Ntasks project reserved. `reissue` gives the same workspace a new
+enrollment for six days. It needs the database login of the schema owner,
+`noticeos_owner`: provide its connection URL for the plan's database on
+standard input, from a hidden prompt or a private file. Keep it out of the
+plan.
+
+```sh
+pnpm db:provision-workspace reissue /absolute/private-owner-plan.json
+```
+
+The plan must still match the waiting workspace: its ID, address, name, owner
+email and Ntasks project. The command changes nothing when they differ, when
+the enrollment is still valid, or when the workspace already has a member, an
+invitation or a grant. It also brings the workspace's starting settings up to
+the installed release, which activation checks.
+
+Continue with the enrollment ID it prints: `send-code`, `verify-code`, then
+`activate`. The old ID and every code sent for it no longer work.
+
+## Renew a workspace's scheduler grant
+
+A workspace's scheduled jobs run under a grant that expires one year after
+activation. When it expires, they stop. `renew` moves the expiry to one year
+from today, and also works on a grant that has already expired:
+
+```sh
+pnpm db:provision-workspace renew /absolute/private-owner-plan.json <service-id>
+```
+
+For a workspace enrolled with `db:adopt-owner`, use
+`pnpm db:adopt-owner -- renew` with its own plan. `<service-id>` is the
+`serviceId` that `activate` printed. The service ID and what the grant allows
+stay the same, so no setting changes and the runtime needs no restart. Keep
+the printed `previousExpiresAt` and `expiresAt` as the record of the renewal.
+
+The command refuses a revoked grant, another workspace's grant and a workspace
+that is not active. To renew the separate grant that files tasks, give its
+service ID from `taskFollowups`.
 
 ---
 

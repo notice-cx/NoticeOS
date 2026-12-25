@@ -172,5 +172,13 @@ describe("FunnelListEditor", () => {
       await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
       expect(onSave.mock.calls[0]![0]).toMatchObject({ value: [] });
     });
+
+    it("names each saved funnel that is not picked up, with why, and never offers it", () => {
+      writable(true);
+      render(withClient(<FunnelListEditor current={[CALCULATOR]} saved={[CALCULATOR]} skipped={[{ name: "Mobile signup", reason: "It filters every step." }]} refusal={refusal} makeOp={makeOp([CALCULATOR])} onSave={vi.fn()} />));
+      expect(screen.getByText("Not picked up from PostHog")).toBeTruthy();
+      expect(document.querySelector("[data-funnels-skipped] li")).toHaveTextContent("Mobile signup · It filters every step.");
+      expect(screen.queryByLabelText("Add funnel")).toBeNull();
+    });
   });
 });
