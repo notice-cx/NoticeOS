@@ -126,6 +126,8 @@ export function everyTabPayload(): AssetDetailPayload {
     scheduledLanes: null,
     countersConfig: null,
     panelConfig: {
+      proposals: [],
+      today: "2026-08-06",
       trackedQueries: null,
       roster: {
         enabled: true,

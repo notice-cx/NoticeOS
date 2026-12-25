@@ -464,7 +464,9 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   [`packages/contract`](../packages/contract/src/metered-spend.ts): each
   collected report's `provider_cost_usd` plus the
   [`research_log`](../db/postgres/migrations/0001_baseline.sql) rows bought one
-  question at a time, disjoint by `actor`.
+  question at a time, disjoint by `actor`. **Erase history** deletes the rows
+  an asset's share is summed from and records that share of the current month
+  in `research_log` as one amount that names no asset.
 
 ## Connecting Google
 

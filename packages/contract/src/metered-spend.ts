@@ -26,6 +26,11 @@ export const METERED_DATA_PROVIDER = 'dataforseo';
  * already counted from its report runs, so summing both would double-bill. */
 export const RESEARCH_COLLECTOR_ACTOR = 'collector';
 
+/** The actor on the rows Erase history leaves in the research log: what an
+ * erased asset spent this month, without its name. They count toward the cap
+ * and are no lookup, so a list of purchases leaves them out. */
+export const ERASED_SPEND_ACTOR = 'erased-history';
+
 /** How the store keeps a provider cost: US dollars beside a state
  * (`cost_usd`, `cost_state` on archive_runs and research_log). A positive
  * figure is reported. A zero from the metered provider is a price the writer
@@ -59,9 +64,10 @@ export interface MeteredDataSpend {
   /** Biggest spender first, asset id as the tiebreak. Includes an asset with
    * unknown-priced calls even when its known-dollar subtotal is zero. */
   byAsset: MeteredSpendAsset[];
-  /** Research bought about no property — a market scan. `research_log.asset_id`
-   * is nullable (a sentinel asset id would join into every per-property read
-   * model), so the money is carried here rather than invented onto an asset. */
+  /** Money that names no asset: research about no property (a market scan), and
+   * what an erased asset spent this month. `research_log.asset_id` is nullable
+   * (a sentinel asset id would join into every per-property read model), so the
+   * money is carried here rather than invented onto an asset. */
   unattributedUsd: number;
   unattributedUnknownPrices: number;
 }
@@ -134,6 +140,48 @@ function meteredCostParams(now: Date | string, window: MeteredSpendWindow = 'mon
 
 export function meteredBudgetParams(now: Date | string, capUsd: number, requireSavedCap: boolean) {
   return [...meteredCostParams(now), capUsd, String(requireSavedCap)];
+}
+
+/** One write transaction's statements, as the kept spend needs them. */
+export interface MeteredSpendWrite extends MeteredSpendQuery {
+  readonly workspaceId: string;
+  execute(sql: string, params?: readonly (string | number)[]): Promise<number>;
+}
+
+/** Held until the transaction ends by everything that checks, records or keeps
+ * the workspace's metered money, so no two of them read one balance. */
+export async function lockMeteredBudget(tx: MeteredSpendWrite): Promise<void> {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`noticeos.dataforseo-budget:${tx.workspaceId}`]);
+}
+
+/**
+ * What one asset adds to this month's cap, read before Erase history deletes
+ * the rows it is summed from. The returned write puts the amount back as spend
+ * that names no asset, dated by its month alone. A purchase whose price is
+ * unconfirmed can never be settled after the erase, so it counts at the amount
+ * reserved for it. The two locks keep a purchase, a settlement or a new row of
+ * the asset from landing between this read and the delete.
+ */
+export async function assetSpendToKeep(tx: MeteredSpendWrite, asset: string): Promise<() => Promise<void>> {
+  await lockMeteredBudget(tx);
+  await tx.query('SELECT 1 AS locked FROM noticeos.assets WHERE asset_id = $1 FOR UPDATE', [asset]);
+  const now = new Date();
+  const [spend] = await tx.query<{ spent: string; held: string; unknown: string }>(
+    `SELECT coalesce(sum(spent), 0)::text AS spent, coalesce(sum(held), 0)::text AS held, coalesce(sum(unknown), 0)::text AS unknown
+       FROM (${METERED_COSTS_SQL}) costs WHERE asset = $5`, [...meteredCostParams(now), asset]);
+  if (!spend) throw new Error('The spend to keep is unavailable.');
+  return async () => {
+    await tx.execute(
+      `INSERT INTO noticeos.research_log
+         (workspace_id, asset_id, provider, endpoint, params_sha256, question, cost_usd, cost_state, actor, bought_at)
+       SELECT $1::uuid, NULL, $2, $3, repeat('0', 64), 'Spent this month by a product whose history was erased',
+              kept.cost, kept.state, $3, $4::timestamptz
+         FROM (SELECT $5::numeric + $6::numeric AS cost, CASE WHEN $6::numeric > 0 THEN 'estimated' ELSE 'reported' END AS state
+                WHERE $5::numeric + $6::numeric > 0
+               UNION ALL
+               SELECT NULL, 'unknown' FROM generate_series(1, $7::int)) kept`,
+      [tx.workspaceId, METERED_DATA_PROVIDER, ERASED_SPEND_ACTOR, meteredSpendSince(now), spend.spent, spend.held, spend.unknown]);
+  };
 }
 
 function finite(value: unknown): number {

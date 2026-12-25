@@ -3,6 +3,7 @@ import { loadStripeReport } from './stripe-report';
 import { moneyFigure, minorToMajorUnits, type MinorMoneyFigure } from '@noticeos/contract/money';
 import { assetDisplayName } from "@noticeos/contract/asset-name";
 import { savedSearchMarket } from "@noticeos/contract/dataforseo";
+import { pendingSearchTerms } from "@noticeos/contract/search-terms";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import { readSite, type SiteRecord } from "./asset-registry";
 import { loadWorkspaceGoal } from "./product-goal";
@@ -1755,6 +1756,8 @@ async function assembleAssetDetail(
   // rows from disagreeing.
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
+  // End dates are the operator's own calendar days.
+  const today = revenueCalendarDate(now, osTimeZone);
   // The Wall's own set, so the card and this page cannot disagree.
   const declaredNoReport = new Set(noNightlyReport ?? []);
   const declared = declaredNoReport.has(id);
@@ -2102,6 +2105,8 @@ async function assembleAssetDetail(
     countersConfig: (counters.assets[id] as JsonValue | undefined) ?? null,
     panelConfig: {
       trackedQueries: trackedQueriesOf(serpPanel.assets[id]),
+      proposals: pendingSearchTerms(serpPanel, id),
+      today,
       roster: (signalPanels.assets[id] as JsonValue | undefined) ?? null,
     },
     ...(asset.isOs === 1

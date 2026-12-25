@@ -113,6 +113,19 @@ The daily home page check reads `og:image` and its URL variants. It tries one HT
 
 Notice serves the saved copy from the product’s workspace. A temporary outage of the page or image leaves the previous cover in place. Removing the preview from the page clears the automatic cover. If no suitable cover is available, the product shows its pattern. Trail Notes and Pinwell keep their built-in illustrations in the demo.
 
+## Tracked search terms
+
+The **Tracked search terms** card on an asset's **Settings** tab lists the Google searches whose result pages Notice collects every week, on a phone and on a desktop. Its header shows how many terms are tracked, the limit of 31 and the estimated weekly cost.
+
+A term can have an **End date**, the last day it is tracked. After that day the term shows **Ended**: Notice stops paying for it, and it no longer counts toward the limit or the cost. **Keep** removes the end date and tracks the term again.
+
+An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the-agent-can-do)). Each proposal shows its terms, the agent's reason, the end date and the estimated weekly and monthly cost. An asset's first tracked term also starts a monthly keyword ideas report, about $0.02 a month, which the proposal lists separately.
+
+- **Accept** adds the terms. A term you started tracking in the meantime is marked **Already tracked** and is not added twice.
+- **Decline** adds nothing.
+- Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
+- **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
+
 ## Where each asset shows
 
 Each asset has three switches:
@@ -131,7 +144,7 @@ Archive removes an asset from the sidebar, search navigation, Home, the Portfoli
 
 **Remove product…** on the **Remove** card is for an asset you no longer want. Its confirmation lists what it does: it stops data collection and alerts, stops the asset's tracked search terms and shows their weekly cost, clears the asset's settings and takes the asset off every list. **Remove product** archives the asset if it is not archived and deletes its settings. The asset then appears in no list: not on **Portfolio**, under **Arrange**, **Settings** > **TV dashboard** or **Settings** > **AI** > **AI portfolio review**, where a saved selection no longer holds it, and `list_properties` no longer returns it to an agent. Its own page still opens at its address and shows **Identity** and **Restore**. Stored records and financial history are preserved, and the asset's money stays in the month's figures. The toast's **Undo** puts the settings back. Later, adding the asset's domain again opens it at **Restore**, which starts its settings again as a new asset's and resumes monitoring. Cost rows recorded for the asset, a provider's product mapping and the asset's task project stay until you change them: the confirmation names each one still booking or linked, under *Remove leaves these as they are*, with a link to the page where you change it. When the asset has saved keys, such as a Microsoft Clarity token, tick **Also delete its saved keys** to delete them with the removal; **Undo** does not bring them back. An agent's `list_panels` no longer lists the asset's panel.
 
-**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
+**Erase history…** appears on a removed asset's **Erase history** card, after **Restore**. Its confirmation lists what it deletes: the asset's reports and readings, its alerts, its revenue and cost records, and its changes and notes. Past portfolio totals drop by the asset's amounts, and the erase cannot be undone. What the asset spent on paid data this month still counts toward the **Monthly data cap**: Notice keeps the amount and the month, not the asset's name or its searches. Type the asset's name, then press **Erase history**. The asset keeps its name and domain, and **Restore** still starts it again as a new asset. Erase history needs migration 0042 on the installation's database.
 
 An asset that is not retired and has its switches off still collects data, raises alerts and files tasks. Its problems are still counted on Home and listed under **Problems** and on Alerts, its tasks stay on the Tasks board, and its money and visitors stay in the month's figures. **Revenue this month** on the TV counts every asset's money. **Live feed** shows tasks and other stored activity from all assets that have not been archived, even when their **TV** switches are off.
 

@@ -866,8 +866,19 @@ describe("buildAssetDetailPayload", () => {
     const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
     expect(p.panelConfig).toEqual({
       trackedQueries: ["meadow"],
+      proposals: [],
+      today: "2026-07-05",
       roster: SIGNAL_PANELS.assets["meadow.example"],
     });
+  });
+
+  it("carries only this asset's proposed terms, and the workspace's own day", async () => {
+    const proposal = { asset: "meadow.example", terms: ["meadow map"], reason: "Decide on the map page.", proposedAt: "2026-07-04T09:00:00.000Z" };
+    const serpPanel = { assets: { "meadow.example": { queries: ["meadow"] } }, proposals: { p1: proposal, p2: { ...proposal, asset: "northwind.example" } } };
+    const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", { ...DEPS, serpPanel, osTimeZone: "Pacific/Auckland" }))!;
+    expect(p.panelConfig.proposals).toEqual([{ id: "p1", ...proposal }]);
+    // Noon UTC is already the next day in Auckland.
+    expect(p.panelConfig.today).toBe("2026-07-06");
   });
 
   it("keeps an asset that buys no panel apart from one whose panel lists nothing", async () => {
@@ -887,7 +898,7 @@ describe("buildAssetDetailPayload", () => {
 
   it("says an asset is in neither panel register rather than inventing a row", async () => {
     const p = (await buildAssetDetailPayload(ctx.call, "root-os", DEPS))!;
-    expect(p.panelConfig).toEqual({ trackedQueries: null, roster: null });
+    expect(p.panelConfig).toMatchObject({ trackedQueries: null, proposals: [], roster: null });
   });
 
   it("surfaces open ingest-freshness / pull-failure flags on the wiring panel", async () => {

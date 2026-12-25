@@ -30,7 +30,6 @@ import type {
   DeleteSiteTokenInput,
   DeleteSiteTokenResult,
   IntegrationCredentialsPayload,
-  IntegrationProvider,
   IntegrationProviderAssetRef,
   IntegrationProviderStatus,
   PutCredentialInput,
@@ -41,7 +40,7 @@ import type {
   SetCredentialExpiryResult,
 } from "@noticeos/contract";
 import { holdsSiteKeys, INTEGRATION_PROVIDERS, integrationProvider } from "@noticeos/contract";
-import { legacyBindingAsset, STRIPE_REVENUE_LANE, stripeProductTargets, stripeRevenueAssignments } from "@noticeos/contract/configuration";
+import { STRIPE_REVENUE_LANE, stripeProductTargets, stripeRevenueAssignments } from "@noticeos/contract/configuration";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { ENV_IMPORT_ELSEWHERE_DETAIL, type EnvImportAvailability } from "../shared/env-import";
 import { JSON_HEADERS, crossOrigin, isJsonRequest, jsonError } from "./http";
@@ -97,30 +96,6 @@ export type ProviderMeterReader = (
   now: Date,
 ) => Promise<ProviderMeterReading>;
 
-/** The catalog entry as this installation reads it: an older single-asset
- * binding carries the asset it serves (`legacyBindingAsset` over the
- * installation's own register), so the catalog itself names no site. */
-function providerForInstallation(
-  provider: IntegrationProvider,
-  config: IntegrationsConfig,
-): IntegrationProvider {
-  if (!provider.fields.some((field) => field.legacyAssetBinding !== undefined)) return provider;
-  return {
-    ...provider,
-    fields: provider.fields.map((field) =>
-      field.legacyAssetBinding === undefined
-        ? field
-        : {
-            ...field,
-            legacyAssetBinding: {
-              ...field.legacyAssetBinding,
-              asset: legacyBindingAsset(field.legacyAssetBinding.lane, config),
-            },
-          },
-    ),
-  };
-}
-
 export async function handleIntegrationProvidersRequest(
   request: Request,
   ingest: Pick<IntegrationCredentialWriter, 'listCredentialSummaries'>,
@@ -144,7 +119,7 @@ export async function handleIntegrationProvidersRequest(
     if (credential === undefined) continue;
     const stripe = provider.id === "stripe";
     providers.push({
-      provider: providerForInstallation(provider, config),
+      provider,
       credential,
       assets: stripe
         ? (config.stripeProducts ? stripeProductTargets(config.stripeProducts) : stripeRevenueAssignments(config)).map(({ asset }) => ({ id: asset, lanes: [STRIPE_REVENUE_LANE] }))
