@@ -229,6 +229,24 @@ describe('saved daily earnings', () => {
     } finally { await raw.close(); }
   });
 
+  it('owes the restore day of a site restored just before midnight on the reporting clock', async () => {
+    const ctx = await createTestStore();
+    const at = '2026-09-22T19:30:00Z';
+    try {
+      await addSites(ctx, [{ id: 'meadow.example', domain: null, displayName: 'Meadow Board', status: 'live', senseOnly: 0, createdAt: at }]);
+      await storeChanges(ctx.call, [
+        { asset: 'meadow.example', at: '2026-09-10T15:00:00Z', kind: 'config', ref: 'lifecycle:live>retired' },
+        // Sep 14 at 23:59:59 in New York, already Sep 15 in UTC.
+        { asset: 'meadow.example', at: '2026-09-15T03:59:59.900Z', kind: 'config', ref: 'lifecycle:retired>live' },
+      ]);
+      await writeMediavine(ctx.call, [{ id: 'run-meadow', asset: 'meadow.example', siteId: 'mv-meadow', start: '2026-09-01', end: '2026-09-21',
+        attemptedAt: at, days: [['2026-09-09', 100], ['2026-09-15', 100]] }]);
+      const september = await loadPortfolioDailyRevenue(ctx.call, '2026-09', new Date(at), 'America/New_York');
+      expect(september.sources[0]!.archived).toEqual([{ from: '2026-09-10', to: '2026-09-13' }]);
+      expect(september.coverage.find(day => day.date === '2026-09-14')?.missingAssets).toEqual(['meadow.example']);
+    } finally { await ctx.close(); }
+  });
+
   it('uses the current revision, keeps exact zero, names its source, and ends yesterday on the source\'s clock', async () => {
     const ctx = await createTestStore();
     const raw = ctx;

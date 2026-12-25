@@ -253,11 +253,13 @@ function processAlive(pid) {
 // ─── The Tower ───────────────────────────────────────────────────────────────
 
 /** The Tower's dev server — the same child the stack's runner runs, on this folder.
- * Its database address rides in its environment, never its arguments. */
+ * Its database address rides in its environment, never its arguments.
+ * Vite allows one dev server per checkout unless told otherwise. This one has its
+ * own port, folder and database, so it may run beside the checkout's other servers. */
 function spawnTower(plan, logStream, database) {
   const child = spawn(
     'pnpm',
-    ['--filter', '@noticeos/tower', 'exec', 'vite', '--port', String(plan.port), '--strictPort', '--host', '127.0.0.1'],
+    ['--filter', '@noticeos/tower', 'exec', 'vite', '--port', String(plan.port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'],
     { cwd: plan.root, env: towerEnv(plan, process.env, database), stdio: ['ignore', 'pipe', 'pipe'], detached: true },
   );
   logRedacted(child.stdout, logStream);
