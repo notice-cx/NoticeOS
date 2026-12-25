@@ -641,16 +641,45 @@ it.each(['2026-12-19', '2026-12-20'] as const)(
     } finally { network.mockRestore(); }
   });
 
-it('keeps a paid panel repairable while the list has too many terms, and restores it once the list is shortened', async () => {
+it.each([
+  ['', terms(SERP_PANEL_QUERY_LIMIT + 1)],
+  [', one of them on its last day', [...terms(SERP_PANEL_QUERY_LIMIT), { query: 'meadow parking', until: '2026-12-22' }]],
+] as const)('keeps a paid panel repairable while the list has too many terms%s, and restores it once the list is shortened', async (_, tooMany) => {
   const network = offline();
   try {
     const provider = connected();
     await lostHostedArchive(await reseeded(terms(2)), provider.fetchImpl);
     const searches = provider.calls.length;
-    expect(await (await reseeded(terms(SERP_PANEL_QUERY_LIMIT + 1)))('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl))
+    expect(await (await reseeded([...tooMany]))('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl))
       .toMatchObject({ attempted: 1, failed: 1, outcomes: [{ asset: CUT, reportDate: '2026-12-21', errorCode: 'config_invalid' }] });
     expect(await (await reseeded(terms(2)))('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl))
       .toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+    expect(provider.calls).toHaveLength(searches);
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
+
+it('restores a panel as incomplete when the paid answer of a term that ended since was never saved', async () => {
+  const network = offline();
+  try {
+    const run = await reseeded([...terms(2), { query: 'meadow parking', until: '2026-12-21' }]);
+    const provider = connected();
+    const put = env.RAW_SIGNALS.put.bind(env.RAW_SIGNALS);
+    const unsaved = vi.spyOn(env.RAW_SIGNALS, 'put').mockImplementation((key, value, options) =>
+      key.includes(DATAFORSEO_CHECKPOINT_PREFIX + '/') && provider.calls.at(-1)?.task.keyword === 'meadow parking' && provider.calls.at(-1)?.task.device === 'desktop'
+        ? Promise.reject(new Error('Synthetic storage failure')) : put(key, value, options));
+    try {
+      expect((await run('dataforseo', '2026-12-21T12:45:00Z', provider.fetchImpl)).outcomes)
+        .toContainEqual(expect.objectContaining({ asset: CUT, errorCode: LOCAL_STORE_FAILED }));
+    } finally { unsaved.mockRestore(); }
+    const searches = provider.calls.length;
+
+    expect(await run('dataforseo-recovery', '2026-12-22T12:15:00Z', provider.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1, costUsd: 0,
+      outcomes: [{ asset: CUT, reportDate: '2026-12-21', status: 'success' }] });
+    expect(await pgRows(`SELECT status, error_code AS code, request_count::int AS searches, cost_usd::float AS cost FROM noticeos.archive_runs
+      WHERE asset_id=$1 AND report='serp-panel' AND requested_at >= '2026-12-22' ORDER BY run_seq`, [CUT])).toEqual([
+      { status: 'success', code: null, searches: 5, cost: 0 }, { status: 'error', code: 'dataforseo_partial_checkpoint_incomplete', searches: 0, cost: 0 }]);
+    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', provider.fetchImpl)).toMatchObject(nothingToDo);
     expect(provider.calls).toHaveLength(searches);
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }

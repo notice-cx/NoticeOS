@@ -1399,20 +1399,20 @@ class CompetitorReportLost extends SignalError {
 /** What a report would ask the provider. The competitors are read from the
  * newest report of a day before `reportDate`: every part, repair and retry of
  * one collection then builds the same requests, so none of them buys a paid
- * answer a second time. Terms that ended by `endedBy` are planned and do not
- * count towards the panel's limit: a repair buys nothing, and a term added in
- * the place of an ended one can put both on its list. */
+ * answer a second time. Terms that ended before `current` are planned and do
+ * not count towards the panel's limit: a repair buys nothing, and a term added
+ * in the place of an ended one can put both on its list. */
 async function reportRequests(
   env: IngestEnv,
   { target, report }: PlannedReport,
   reportDate: string,
   panel: SerpPanelConfig,
   today: string,
-  endedBy = BEFORE_ANY_END,
+  current = BEFORE_ANY_END,
 ): Promise<PlannedRequest[]> {
   if (report.competitors === undefined) {
     const requests = report.requests(target, reportDate, panel, today, []);
-    if (report.name === 'serp-panel') panelWithinCostCeiling(requests.filter(({ until }) => !endedOn(until, endedBy)), target.asset);
+    if (report.name === 'serp-panel') panelWithinCostCeiling(requests.filter(({ until }) => until === undefined || until >= current), target.asset);
     return requests;
   }
   const [newest] = await env.STORE.read((tx) => tx.query<{ key: string }>(
@@ -1630,7 +1630,6 @@ async function paidPastReports(
 /** The dates among these for which every response a repair needs was paid for,
  * or for which that cannot be told. */
 async function repairPaidDates(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, dates: string[], today: string): Promise<string[]> {
-  const { target, report } = item;
   const plans: { date: string; own: { keys: string[]; mayBeMissing: boolean }[] }[] = [];
   const unknown: string[] = [];
   for (const date of dates) {
@@ -1642,17 +1641,21 @@ async function repairPaidDates(env: IngestEnv, item: PlannedReport, panel: SerpP
       if (!(error instanceof SignalError)) unknown.push(date);
       continue;
     }
-    plans.push({ date, own: await Promise.all(requests.map(async ({ body, mayBeMissing }) => {
-      const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
-      // That day's search may have been bought live or through the queue, whatever this run buys with.
-      const keys = report.name === 'serp-panel' ? [identity, ...queueRequestKeys(identity)] : [identity];
-      return { mayBeMissing, keys: await Promise.all(keys.map(customerDataForSeoRequestKey)) };
-    })) });
+    plans.push({ date, own: await Promise.all(requests.map(async ({ body, mayBeMissing }) =>
+      ({ mayBeMissing, keys: await chargeKeysOf(item, date, body) }))) });
   }
-  const paidKeys = await paidRequestKeys(env.STORE, target.asset, plans.flatMap(({ own }) => own.flatMap(({ keys }) => keys)));
+  const paidKeys = await paidRequestKeys(env.STORE, item.target.asset, plans.flatMap(({ own }) => own.flatMap(({ keys }) => keys)));
   const paid = ({ keys }: { keys: string[] }) => keys.some((key) => paidKeys.has(key));
   return [...unknown, ...plans.filter(({ own }) => own.some(paid) && own.every((request) => request.mayBeMissing || paid(request)))
     .map(({ date }) => date)];
+}
+
+/** The keys under which a customer server can have paid for this request. A
+ * search of that day may have been bought live or through the queue, whatever
+ * this run buys with. */
+async function chargeKeysOf({ target, report }: PlannedReport, date: string, body: Record<string, unknown>): Promise<string[]> {
+  const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
+  return await Promise.all((report.name === 'serp-panel' ? [identity, ...queueRequestKeys(identity)] : [identity]).map(customerDataForSeoRequestKey));
 }
 
 /** The reports with a saved response under this date. */
@@ -2266,9 +2269,6 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 
-/** Whether `day` is the last day of a term, or a later one. */
-const endedOn = (until: string | undefined, day: string): boolean => until !== undefined && until <= day;
-
 /** The requests whose saved responses a repair of `date` reads. The workspace's
  * own day can be the one before that UTC day, and a late collection is filed
  * under the day it was due. A term that ended by `today` may therefore not have
@@ -2281,7 +2281,7 @@ async function repairRequests(env: IngestEnv, item: PlannedReport, panel: SerpPa
     // This date always starts from the same competitor report, so no later repair can finish it.
     throw error instanceof CompetitorReportLost ? new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, error.message) : error;
   }
-  return requests.map((request) => ({ ...request, mayBeMissing: isPanel && endedOn(request.until, today) }));
+  return requests.map((request) => ({ ...request, mayBeMissing: isPanel && request.until !== undefined && request.until <= today }));
 }
 
 /** Null when the dates to repair could not be found: nothing was repaired, and
@@ -2305,12 +2305,16 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     signal?.throwIfAborted();
     const keys: string[] = [];
     const pages: DumpPage[] = [];
-    let providerRows = 0, bytes = 0, truncated = report.name === 'serp-panel';
+    let providerRows = 0, bytes = 0, unsaved = 0, truncated = report.name === 'serp-panel';
     try {
       for (const { body, label, mayBeMissing } of await repairRequests(env, item, panel, date, requestedAt.slice(0, 10))) {
         signal?.throwIfAborted();
         const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
-        if (mayBeMissing && await env.RAW_SIGNALS.head(key) === null) continue;
+        if (mayBeMissing && await env.RAW_SIGNALS.head(key) === null) {
+          // A term that had ended was never asked for, unless its charge shows that the answer was lost.
+          if ((await paidRequestKeys(env.STORE, target.asset, await chargeKeysOf(item, date, body))).size > 0) unsaved += 1;
+          continue;
+        }
         const saved = await confirmedDataForSeoCheckpoint(env, objects, key, target, report, date, body, label, ARCHIVE_BYTE_LIMIT - bytes);
         if (!saved) throw new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, 'The original report cannot be reconstructed from confirmed saved responses.');
         const { checkpoint } = saved;
@@ -2326,6 +2330,13 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
         requestedAt, dataState: 'provider-snapshot', collected: { pages, providerRows, providerTruncated: truncated }, knownZeroCost: true });
       if (!report.independentRequests && outcome.objectKey) {
         await removeRepairedCheckpoints(env, objects, outcome, keys);
+      }
+      // No later repair can find a lost answer. The others are worth keeping, marked as a collection marks a partial panel.
+      if (unsaved > 0) {
+        await archiveDumpFailure(env.STORE, { target, report: report.name, reportDate: date, requestedAt, dataState: 'provider-snapshot',
+          error: new SignalError('dataforseo_partial_checkpoint_incomplete',
+            `${unsaved} of ${pages.length + unsaved} calls unanswered · ${pages.length} answered · A paid answer was not saved.`),
+          providerCostUsd: 0, knownZeroCost: true });
       }
       recovered.push({ ...outcome, costUsd: 0, retries: 0 });
     } catch (error) {
