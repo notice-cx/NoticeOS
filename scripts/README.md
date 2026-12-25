@@ -1736,8 +1736,9 @@ node scripts/docs-pictures.mjs --ntasks /absolute/new-ntasks
 ```
 
 It writes to `docs/images`. `--out <folder>` writes elsewhere, and
-`--only tower-money,wall-tv` takes only those pictures. `PICTURES` in the script
-lists each picture with its page and size. After retaking one, read its alt text
+`--only tower-money,wall-tv` takes only those pictures. Every picture shows
+2:30 PM, whenever it is taken (`PICTURE_HOUR`). `PICTURES` in the script lists
+each picture with its page and size. After retaking one, read its alt text
 against the new picture.
 
 ## One bounded local demo replay
