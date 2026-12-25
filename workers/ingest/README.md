@@ -2637,8 +2637,8 @@ each search has two retries of its own, so one slow search does not use up the
 allowance of the others. After three searches of a run have failed for good, the
 fault is the provider's rather than one search's, and the rest of the panel
 shares the family's two retries. A retry makes the same reservation as a first
-try, at the call's own price ($0.004 for a tracked search), before it is sent, so
-a repair can never be the call that crosses the cap.
+try, at the call's planned price, before it is sent. A retry that does not fit
+under the cap is not made.
 
 What counts as "about the call": HTTP 5xx, DataForSEO's own 5xxxx codes, and a
 call that produced no response at all (dropped connection, our timeout:
