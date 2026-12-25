@@ -1191,10 +1191,11 @@ result page can take a minute or more. A run therefore starts no search in its
 last five and a half minutes, keeps each paid answer, and leaves the rest to the
 next part, which starts after the other jobs that are due. Parts follow each
 other until every asset is done, also after a restart: a search that was paid for
-is read from its saved answer, and one whose price DataForSEO never confirmed is
-not sent again that week, also not by the **Missed search reports** job after an
-outage. A panel with such a search is archived with the answers it has and
-recorded as an incomplete report. A part ends early when the server has no
+is read from its saved answer, and a request whose price DataForSEO never
+confirmed is not sent again that week, also not by the **Missed search reports**
+job after an outage. A panel with such a search is archived with the answers it has and
+recorded as an incomplete report; a report that is a single request is missing
+until the next Monday. A part ends early when the server has no
 connection, or after three requests without a usable answer; the next part then
 waits 1, 2, 4, 8 and at most 15 minutes. After every three failed parts the next
 one starts at the next report, so a site whose searches keep failing is tried
