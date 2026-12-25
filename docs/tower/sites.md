@@ -10,7 +10,7 @@ The **Products** tab in **Portfolio** compares the websites and apps you added t
 Choose a **Product type** when adding a product. Notice supports **Website (marketing/landing)**, **Web app (SaaS)** and **Mobile app**. The default is **Website (marketing/landing)**. Each type requires a domain. To change the type later, open **Settings** → **Identity**.
 
 
-![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
+![A product's own page in the synthetic demo: Weeknight Pantry's Overview, with an approval that waits, the month's booked net, revenue per 1,000 page views and per session, the change in ad revenue split into visits and revenue per visit, recipe saves, and 28 days of ad revenue, visitors and search clicks with a logged change marked on the ad revenue chart.](../images/tower-site.webp)
 
 ## What you see
 
