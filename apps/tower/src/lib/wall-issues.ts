@@ -15,7 +15,7 @@
 import { owesNightlyReport } from "@noticeos/contract/reporting";
 import { INTEGRATION_MONITORS, type IntegrationHealthItem } from "@noticeos/contract/integration-health";
 import { isRetired } from "@shared/asset-setup";
-import { humanizeMetric, translateAlert } from "@shared/alert-language";
+import { humanizeMetric, lateReportLine, translateAlert } from "@shared/alert-language";
 import { sourceReadings, type ConnectionReads, type SourceReading } from "@shared/connection-status";
 import { isAmber } from "@shared/freshness";
 import { productCount } from "@shared/site-noun";
@@ -90,13 +90,11 @@ export const REPORT_LATE_MARK = "Report late";
 
 /** Whole hours since the site's last report arrived, on the clock the screen
  * is read on; null without a readable arrival. A site's health row and its
- * "No nightly report in …h" line both age from this, so they agree. */
+ * "No nightly report" line both age from this, so they agree. */
 export function reportAgeHours(receivedAt: string | null, nowMs: number): number | null {
   const receivedMs = receivedAt === null ? Number.NaN : Date.parse(receivedAt);
   return Number.isFinite(receivedMs) ? Math.max(0, Math.floor((nowMs - receivedMs) / HOUR_MS)) : null;
 }
-
-const reportLateLine = (hours: number) => `No nightly report in ${hours}h`;
 
 /** An alert's mark, by rule id. Every label is three words or fewer. */
 export function alertMark(item: Pick<AttentionItem, "ruleId" | "ruleInputs" | "metric" | "kind" | "message">): string {
@@ -266,7 +264,7 @@ export function wallIssues({ assets: every, attention, connections, calendarStat
       site: siteLabel(names),
       // Narrowed to one site, the sentence names that site, not the first
       // member the alert was grouped under.
-      line: lateHours !== null ? reportLateLine(lateHours) : translateAlert({
+      line: lateHours !== null ? lateReportLine(lateHours) : translateAlert({
         ...item,
         ...(ids.length === 1 ? { asset: ids[0]!, assetDisplayName: names[0]! } : {}),
         members: shownMembers && shownMembers.length > 1 ? shownMembers : undefined,
@@ -309,7 +307,7 @@ export function wallIssues({ assets: every, attention, connections, calendarStat
         severity: "warn",
         assets: [asset.id],
         site: asset.displayName,
-        line: reportLateLine(reportAgeHours(received, nowMs) ?? 0),
+        line: lateReportLine(reportAgeHours(received, nowMs) ?? 0),
         mark: REPORT_LATE_MARK,
         since: new Date(receivedMs + CADENCE_HOURS.pulse * AMBER_MULTIPLIER * HOUR_MS).toISOString(),
         conditions: ["signal-freshness"],

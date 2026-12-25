@@ -131,7 +131,7 @@ describe("the Wall's issue list", () => {
     const late = asset("ferns.example", "Fern Index", { pulseReceivedAt: ago(62 * HOUR) });
     const alone = wallIssues({ assets: [late], attention: [], connections: NO_READS, nowMs: NOW });
     expect(alone).toEqual([
-      expect.objectContaining({ severity: "warn", site: "Fern Index", mark: "Report late", line: "No nightly report in 62h" }),
+      expect.objectContaining({ severity: "warn", site: "Fern Index", mark: "Report late", line: "No nightly report for 2 days" }),
     ]);
     const flagged = wallIssues({
       assets: [late],

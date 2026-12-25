@@ -163,7 +163,7 @@ describe("the one system state", () => {
   });
 
   it("does not duplicate source/report rows or an already represented OS condition", () => {
-    const existing = { key: "report-os", severity: "warn" as const, assets: ["os"], site: "System", line: "No nightly report in 62h", mark: "Report late", since: iso(-HOUR), conditions: [] };
+    const existing = { key: "report-os", severity: "warn" as const, assets: ["os"], site: "System", line: "No nightly report for 2 days", mark: "Report late", since: iso(-HOUR), conditions: [] };
     expect(withSystemIssues([existing], { ...HEALTHY, hasPulse: false, ingest: { ...HEALTHY.ingest, stale: 2 } }, NOW)).toEqual([
       { ...existing, severity: "error", conditions: ["os-runner-health"] },
     ]);
