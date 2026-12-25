@@ -13,7 +13,7 @@ import {stopLocalSecretReads} from './worker-config-folder.mjs';
 import {findPostgres,LOOPBACK_HBA} from './postgres-dev.mjs';
 import {openOnLoopbackPort} from './postgres-test-cluster.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
-import { poolRetirement } from './test/postgres-pool-retirement.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 import {applyMigrations} from './postgres-migrate.mjs';
 import {REPO_ROOT} from './test-config-isolation.mjs';
 import {openTaskDirectory} from '../packages/postgres/src/task-directory.mjs';
@@ -23,14 +23,14 @@ import {v4Miniflare} from './miniflare-v4.mjs';
 const require=createRequire(path.join(REPO_ROOT,'packages/postgres/package.json'));
 const {Pool}=require('pg');
 
-test('fixture pool retirement joins delayed client end after pool end resolves',async()=>{
+test('a wrapped fixture pool ends only once every client connection has closed',async()=>{
   const pool=new EventEmitter(),client=new EventEmitter(),second=new EventEmitter();
   let poolEnded=false,retired=false;
   pool.end=async()=>{poolEnded=true;};
-  const retire=poolRetirement(pool);
+  closingPool(pool);
   pool.emit('connect',client);
   pool.emit('connect',second);
-  const closing=retire().then(()=>{retired=true;});
+  const closing=pool.end().then(()=>{retired=true;});
   await Promise.resolve();
   assert.equal(poolEnded,true);
   assert.equal(retired,false,'Cluster cleanup cannot begin while a client transport is retiring');
@@ -124,10 +124,10 @@ async function workerProof(root,connectionString,facts,revoke){
 test('platform task directory has immutable ownership and no customer grants',{timeout:60000},async t=>{
   const tools = findPostgres();
   const root=mkdtempSync(path.join(os.tmpdir(),'n-directory-'));
-  let owner,admin,reader;const readers=[],retirePools=[];
+  let owner,admin,reader;const readers=[],pools=[];
   const fixtureErrors=[];
   function watchPool(pool,owner){
-    retirePools.push(poolRetirement(pool));
+    pools.push(closingPool(pool));
     pool.on('error',(error,client)=>{
       const evidence={owner,pid:client?.processID,code:error.code,message:error.message};
       fixtureErrors.push(evidence);
@@ -384,7 +384,7 @@ test('platform task directory has immutable ownership and no customer grants',{t
     assert.equal((await read).workspaceId,b);await close;
     await assert.rejects(reader.project(b,pb),{name:'TaskDirectoryRefused',message:'Task directory is closed'});
   }finally{
-    const closed=await Promise.allSettled([...readers.map(client=>client.close()),...retirePools.map(retire=>retire())]);
+    const closed=await Promise.allSettled([...readers.map(client=>client.close()),...pools.map(pool=>pool.end())]);
     await owner?.close();assert.equal(existsSync(path.join(root,'pg','data','postmaster.pid')),false);
     rmSync(root,{recursive:true,force:true});
     assert.deepEqual(fixtureErrors,[]);

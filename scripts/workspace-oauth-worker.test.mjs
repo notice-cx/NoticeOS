@@ -15,6 +15,7 @@ import { openEmailCodeLogin, EMAIL_CODE_PATHS } from '../packages/postgres/src/e
 import { GOOGLE_INTEGRATION_START, GOOGLE_INTEGRATION_CALLBACK } from './workspace-operations.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const identityRequire = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = identityRequire('pg');
@@ -48,7 +49,7 @@ test('hosted OAuth original HTTP/RPC proof commits custody before scoped provide
       }};`);
     const driver = await bundle(root, 'driver', driverEntry);
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return; applyMigrations(owner);
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 }));
     const password = randomBytes(32).toString('base64url');
     await admin.query('ALTER ROLE noticeos_identity LOGIN');
     await admin.query(`ALTER ROLE noticeos_identity PASSWORD '${password}'`);

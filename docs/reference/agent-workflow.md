@@ -139,6 +139,10 @@ the image, publish it to a temporary local registry, and check what Docker pulls
 from there with `scripts/ci-start-release-image.sh`: a new installation starts
 from it, and an existing one updates to it. That existing one runs the same
 version under another image ID.
+Changes to `deploy/compose/` or to a script with `backup` in its name, and the
+nightly run, restart an installation of that image
+(`scripts/container-compose.test.mjs`), then back one up and restore it on Linux
+(`scripts/container-backup-compose.test.mjs`).
 The `docs` workflow builds the asset whenever `docs/` changes and a
 push to `main` publishes it. Once CI passes on a push to `main`, the
 `Release image` workflow builds that commit's app image and pushes it under a
