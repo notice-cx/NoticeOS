@@ -325,6 +325,9 @@ The model reads saved Mediavine reports and GA4 sessions; viewing the Wall
 does not contact either provider. Backfill about twelve weeks of revenue for
 initial calibration and a complete previous-month comparison. At least 21
 matched traffic/revenue days and two observations of every weekday are needed.
+GA4 sessions are converted once, from the GA4 property's time zone to the days the
+revenue source reports. A revenue day is left out of the calibration while any of
+its GA4 hours can still change.
 Each weekday uses its latest four traffic observations, weighted toward recent
 weeks. Earnings use the median revenue per session from up to seven days with
 similar traffic in the last eight weeks. Weekend behavior is estimated from the
@@ -1124,9 +1127,10 @@ counts the ones left for the next run in `retryNotAsked`.
 
 `workers/ingest/src/dataforseo-dumps.ts` runs Mondays at 12:45 UTC for each
 non-OS asset whose lifecycle is neither `pre-launch` nor `retired`. The
-canonical domain comes from Postgres. Each asset gets five independently durable
-domain-driven report families, plus a sixth where an operator has chosen head
-terms to track:
+canonical domain comes from Postgres. Each report family is stored on its own, so
+one that fails does not discard the others. The families are weekly unless the
+list says otherwise, and the tracked panel runs only where an operator has chosen
+head terms:
 
 - `ranked-keywords`: up to the top 1,000 current Google results in the asset's saved market
   (United States · English by default), ordered by
@@ -1134,8 +1138,12 @@ terms to track:
   SERP features, estimated visits/cost, rank-change fields, and AIO references;
 - `backlinks-summary` and `backlinks-new-lost`: current authority/link stock
   plus DataForSEO's weekly-grouped 90-day movement series;
-- `llm-mentions-google` and `llm-mentions-chatgpt`: platform totals and the
-  leading source domains from the current target-metrics endpoint;
+- `llm-mentions-google` and `llm-mentions-chatgpt`, every 28 days: platform totals
+  and the leading source domains from the current target-metrics endpoint;
+- `keyword-ideas` and `serp-competitors`, every 28 days: searches related to the
+  tracked head terms, and the sites that rank for the same searches as the asset
+  ([doc 08](08-seo-geo-signals.md)). An asset without head terms gets no
+  `keyword-ideas` report;
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
@@ -1173,7 +1181,7 @@ malformed panel fails that one asset with `config_invalid` while every other
 asset still collects.
 
 The cron only starts a check; it does not mean the same snapshot is bought
-again. Every family declares a seven-day `cadenceDays` in the collector's
+again. Every family declares its `cadenceDays`, 7 or 28, in the collector's
 machine-readable report registry, exported as
 `DATAFORSEO_REPORT_CADENCE_DAYS`. An automated cron or startup catch-up checks
 the newest `success`/`unchanged` manifest for each asset and family, skips it
