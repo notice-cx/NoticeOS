@@ -3,13 +3,13 @@
 // (the Tower's Service Binding) are two ways to be allowed to write, not two
 // ways to write; the rules live here so the lanes cannot drift apart.
 
+import { LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
 import type {
   AnnotationKind,
   AnnotationRow,
   CreateAnnotationInput,
   CreateAnnotationResult,
 } from '@noticeos/contract';
-import { LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-audit';
 import { assetKnown } from './asset-registry.js';
