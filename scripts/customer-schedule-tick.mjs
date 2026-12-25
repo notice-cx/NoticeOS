@@ -673,7 +673,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && (receipt.state === 'uncertain' || !answer));
     } finally { active.delete(runner); await runner.close(); }
   }
-  return { tick: clock.tick, status: clock.status, planFrom: clock.planFrom, start: clock.start, whenIdle: clock.whenIdle,
+  return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
       const refusal = typeof asset !== 'string' || !isGa4VisitorReport(report) || others.length || Object.keys(rest).length
@@ -684,5 +684,6 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     } : undefined,
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
+    planFrom: clock.planFrom,
     async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };
 }
