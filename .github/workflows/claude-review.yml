@@ -102,6 +102,7 @@ jobs:
       main: ${{ steps.change.outputs.main }}
       conflict: ${{ steps.change.outputs.conflict }}
       files: ${{ steps.change.outputs.files }}
+      carried: ${{ steps.change.outputs.carried }}
       unreadable: ${{ steps.change.outputs.unreadable }}
     steps:
       # main is the working folder, with the pull request in a folder of its own.
@@ -139,7 +140,7 @@ jobs:
           status=0
           tree=$(git merge-tree --write-tree --no-messages "$main" "$HEAD_SHA") || status=$?
           if [ "$status" -eq 1 ]; then
-            printf 'conflict=true\nfiles=[]\nunreadable=[]\n' >> "$GITHUB_OUTPUT"
+            printf 'conflict=true\nfiles=[]\ncarried=[]\nunreadable=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           [ "$status" -eq 0 ]
@@ -150,7 +151,10 @@ jobs:
           git diff --ignore-submodules=none --no-renames --name-only -z "$main" "$merged" | jq -Rsc 'split("\u0000") | map(select(length > 0))' > "$RUNNER_TEMP/review/files.json"
           unreadable=$(git diff --ignore-submodules=none --no-renames --numstat -z "$main" "$merged" |
             jq -Rsc 'split("\u0000") | map(select(startswith("-\t-\t")) | ltrimstr("-\t-\t") | select(test("\\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$"; "i") | not))')
-          printf 'files=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$unreadable" >> "$GITHUB_OUTPUT"
+          # What the branch changed since it left main. A change that main has taken is not
+          # in files.json, but the merge brings it back when main has undone it by then.
+          carried=$(git diff --ignore-submodules=none --no-renames --name-only -z "$main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))')
+          printf 'files=%s\ncarried=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$carried" "$unreadable" >> "$GITHUB_OUTPUT"
       - name: Review this commit
         id: review
         if: steps.change.outputs.conflict != 'true'
@@ -243,6 +247,7 @@ jobs:
           MAIN_SHA: ${{ needs.review.outputs.main }}
           CONFLICT: ${{ needs.review.outputs.conflict }}
           FILES: ${{ needs.review.outputs.files }}
+          CARRIED: ${{ needs.review.outputs.carried }}
           UNREADABLE: ${{ needs.review.outputs.unreadable }}
           REVIEW: ${{ needs.review.outputs.review }}
         with:
@@ -261,8 +266,10 @@ jobs:
               JSON.stringify(review.files.sort()) === JSON.stringify(files);
             // What reviewers and agents follow, what can reach the credential and what
             // can hide a later change. scripts/review-gaps.mjs has the same pattern.
-            const rules = files.filter(file =>
-              /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file));
+            const isRule = file =>
+              /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file);
+            const rules = files.filter(isRule);
+            const carried = JSON.parse(process.env.CARRIED).filter(file => isRule(file) && !files.includes(file));
             const unreadable = JSON.parse(process.env.UNREADABLE);
             let evidence = review.evidence?.trim();
             let event = 'COMMENT';
@@ -277,13 +284,15 @@ jobs:
               title = 'Claude requested changes';
             } else if (review.verdict === 'approve' && !complete) {
               evidence = 'Claude could not confirm it reviewed every changed file. Run the review again before relying on the findings below.\n\n' + evidence;
-            } else if (review.verdict === 'approve' && (rules.length > 0 || unreadable.length > 0)) {
+            } else if (review.verdict === 'approve' && (rules.length > 0 || unreadable.length > 0 || carried.length > 0)) {
               title = 'Claude found no blocker, but cannot approve this change';
               clearsOwnRequests = true;
-              const reason = unreadable.length > 0
-                ? `Git shows no content for ${unreadable.map(file => `\`${file}\``).join(', ')}`
-                : 'It changes rules that reviewers and agents follow';
-              evidence = `${reason}, so it needs an approval from CodeRabbit or from a person who did not write it.\n\n${evidence}`;
+              const named = list => list.map(file => `\`${file}\``).join(', ');
+              const needsPerson = 'so it needs an approval from CodeRabbit or from a person who did not write it.';
+              const reason = unreadable.length > 0 ? `Git shows no content for ${named(unreadable)}, ${needsPerson}`
+                : rules.length > 0 ? `It changes rules that reviewers and agents follow, ${needsPerson}`
+                : `Its branch still holds a change to ${named(carried)}, which main already has. Merge main into the branch and push. The review then starts again.`;
+              evidence = `${reason}\n\n${evidence}`;
             } else if (review.verdict === 'approve') {
               event = 'APPROVE';
               title = 'Claude approved';
