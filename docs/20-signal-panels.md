@@ -250,8 +250,8 @@ was built:
   Check the asset's row in the stored `signal-panels` roster: the asset
   may be deliberately off the roster, and the entry records why. The operator can
   read that row — and turn it on — from the Tower, on that asset's
-  **Growth** tab (`/assets/<id>/growth`, section *Tracked panels*); see
-  [Who edits the roster](#who-edits-the-roster-the-tower-s-growth-tab) below.
+  **Settings** tab (`/assets/<id>/settings`, card **Tracked search terms**); see
+  [Who edits the roster](#who-edits-the-roster-the-tower-s-settings-tab) below.
 
 If the panel is stale, say so in whatever you produce. A conclusion drawn from a
 three-week-old panel and labeled as this week's is worse than no conclusion.
@@ -773,31 +773,31 @@ add a collector here.
   schedule at startup, so a new cron takes effect after `pnpm os:update` or
   `pnpm os:restart`.
 
-## Who edits the roster: the Tower's Growth tab
+## Who edits the roster: the Tower's Settings tab
 
 Both stored documents this doc points at, `signal-panels` and `serp-panel`, are edited from
-one place in the Tower — the asset's own **Growth** tab
-(`/assets/<id>/growth`), in a *Tracked panels* section under the board that
-displays the panel:
+one place in the Tower — the **Tracked search terms** card on the asset's own
+**Settings** tab (`/assets/<id>/settings`). The **Search** tab shows the results:
 
 | What | Stored document | What the surface may do |
 |---|---|---|
 | **Tracked queries** — the terms for which the weekly DataForSEO collection buys a live result page | `serp-panel` `/assets/<id>/queries`, seeded from [`config/serp-panel.json`](../config/serp-panel.json) | add, relabel, set or remove an end date, remove, one changeset each with Undo. The FIRST term creates the asset's whole entry (a JSON-pointer write never creates structure) and the LAST removal deletes it again, because an empty `queries` array is a config error there while absence is a valid state |
-| **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `note`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
-| **Proposed search terms** — the terms an agent asked to track with `propose_search_terms`, on the **Settings** tab | `serp-panel` `/proposals/<id>` | **Accept**, which adds the terms to the tracked list, or **Decline**, which adds nothing; one changeset each with Undo ([rules](../config/serp-panel.README.md#proposed-terms)) |
+| **Panel refresh** — this roster's own row | `signal-panels` `/assets/<id>`, seeded from [`config/signal-panels.json`](../config/signal-panels.json) | change `enabled`, `reason`, `task`, `since`. Never remove — a row is removed with its asset, through the Settings tab's Delete — and Add only when the row is missing, which repairs the membership invariant rather than growing the roster |
+| **Proposed search terms** — the terms an agent asked to track with `propose_search_terms` | `serp-panel` `/proposals/<id>` | **Accept**, which adds the terms to the tracked list, or **Decline**, which adds nothing; one changeset each with Undo ([rules](../config/serp-panel.README.md#proposed-terms)) |
 
 Neither file can be written whole: both stay out of the config write path's
-`ALLOWED_FILES`, and the section's edits are permitted by the register
+`ALLOWED_FILES`, and the card's edits are permitted by the register
 declarations in `scripts/config-registers.mjs`, which the write path also
-checks to reject any other edit. The
-refresh block, the cadence and `freshnessMaxAgeDays` are still hand edits.
+checks to reject any other edit. The days of history a refresh reads and
+`freshnessMaxAgeDays` are edited on `/settings`; the cadence is set in
+`scripts/runner/config.mjs`.
 
 **The two are handled differently on purpose.** Turning the roster on costs
 nothing — a refresh pass makes zero provider calls, at any cadence — while
 adding a tracked query is a standing weekly bill *and* a standing weekly review
-obligation, so the section shows the cost of that one: a meter above the Add
+obligation, so the card shows the cost of that one: a meter above the Add
 control shows the panel's weekly cost and its size against the query limit, and
-the section names the spending cap that already exists (the portfolio's
+the card names the spending cap that already exists (the portfolio's
 `monthly_caps.data_usd`, on `/settings`) rather than adding a second one.
 
 ## What this does not carry yet

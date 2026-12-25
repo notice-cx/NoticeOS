@@ -2790,8 +2790,8 @@ calls, so the biggest panel that fits inside $0.25 is **31 terms** (62 calls,
 $0.248), and `SERP_PANEL_QUERY_LIMIT` is computed from `MAX_REPORT_COST_USD`
 rather than hand-set: adding a dimension halves it, and raising it means
 raising the reserve. Those four numbers live in
-`packages/contract/src/search-terms.mts` and are re-exported here: the Tower's
-Growth tab edits the panel and has to state what a term costs before an
+`packages/contract/src/search-terms.mts` and are re-exported here: the asset's
+Settings tab edits the panel and has to state what a term costs before an
 operator adds one, so a second copy of the price would be a number the two
 halves could disagree about. The enforcement is only here — the collector is
 what refuses an oversized panel, and raising the reserve is argued in
