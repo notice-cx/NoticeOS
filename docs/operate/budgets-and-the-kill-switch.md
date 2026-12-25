@@ -14,6 +14,7 @@ Notice enforces **one hard cap**: the monthly metered data spend.
 - The setting is **Monthly data cap**, under **Settings** > **General** > **Budget**. The product default is **$25** a month.
 - Before every paid DataForSEO read, the amount is reserved against the cap. If the reservation would cross the cap, the read does not happen and the job records that it paused. The cap fails closed: an unreadable cap means no spend.
 - The Budget section shows a meter of this month's metered spend against the cap, and what happens when it is reached.
+- Erasing a removed asset's history does not lower this month's spend. The amount stays counted without the asset's name.
 
 On standalone installations, [Portfolio briefing](/tower/workflows#portfolio-briefing) uses the **OpenAI-compatible model** connected on **Integrations**. Refreshing the briefing can incur provider charges. Set a limit with the provider. Notice does not cap model use or measure provider bills and local computing costs. Disconnecting the model prevents new briefings.
 

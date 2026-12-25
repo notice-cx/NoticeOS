@@ -74,7 +74,7 @@ test('one endpoint in both protocol eras: a 401 to sign in, then discovery, one 
   const { tools } = (await (await f.mcp(post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }))).json()).result;
   assert.deepEqual((await (await f.mcp(modern('tools/list'))).json()).result.tools, tools, 'one tool list in both eras');
   // A hosted workspace has no task service: no task tool is listed.
-  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, 'get_journeys']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_workspaces', 'get_task_guide', ...READ_MODEL_TOOL_NAMES, 'propose_search_terms', 'get_journeys']);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.additionalProperties, false, tool.name);
     assert.equal(tool.inputSchema.required.includes('workspace'), !['list_workspaces', 'get_task_guide'].includes(tool.name), `${tool.name} names its workspace`);

@@ -377,7 +377,7 @@ describe("HealthRoute — month-to-date data spend", () => {
 
   // Research bought about no single property is real money on the same
   // account and the cap gate counts it, so the split has to reach the headline.
-  it("names the research that belongs to no one asset, so the split adds up", async () => {
+  it("names the spend that belongs to no one asset, so the split adds up", async () => {
     const { container, findByText, findByRole } = renderRoute({
       ...MATRIX,
       assets: [{ id: "meadow.example", displayName: "Meadow Board", isOs: false }],
@@ -395,7 +395,7 @@ describe("HealthRoute — month-to-date data spend", () => {
     await findByText("$6.50");
     expect(
       openSpend().querySelector("[data-spend-unattributed]")?.textContent,
-    ).toBe("Unassigned research$0.30");
+    ).toBe("Not linked to a product$0.30");
     expect(container.textContent).toContain("of $25 in Jul");
 
   });

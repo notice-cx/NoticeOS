@@ -40,6 +40,7 @@ export * from './create-watch-window.js';
 export * from './job-runs.js';
 export * from './workflows.js';
 export * from './dataforseo.js';
+export * from './search-terms.mjs';
 export * from './metered-spend.js';
 export * from './flag-open.js';
 export * from './intended-change.js';

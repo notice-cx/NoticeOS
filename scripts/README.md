@@ -1612,8 +1612,8 @@ button, so this lane starts with a human downloading a file. The Tower's
 ([doc 11](../docs/11-integrations.md#bing-ai-performance-boundary)); this
 command imports the same files from a shell and rebuilds the asset's panels.
 It posts to the ingest door (8791), which a Compose installation does not
-publish to its host ([Port map](#port-map)), so there it does not answer and the
-Tower page is the way in:
+publish to its host ([Port map](#port-map)), so there the command stops and
+names the Tower page:
 
 ```bash
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv

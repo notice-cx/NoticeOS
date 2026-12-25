@@ -18,6 +18,7 @@ import { deepEqual } from './config-documents.mjs';
 import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mjs';
 import { analysisAssignmentRequest, analysisWorkflowRequest } from './analysis-workflow-request.mjs';
 import { hostedTaskRequest, hostedTaskProof } from './hosted-task-request.mjs';
+import { PROPOSE_SEARCH_TERMS } from './search-term-tools.mjs';
 export { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 export { workspaceProfile };
 export class WorkspaceEntryRefused extends Error {
@@ -258,6 +259,24 @@ export async function storedResearchArguments(input, request, method) {
     if (!deepEqual(expected, duplicate))
         refuse();
     await ingestOperation(method, request);
+    return expected;
+}
+/** The proposal an agent's own call names. The claimed actor is dropped: the
+ * receiver takes it from the token it admits. */
+export async function searchTermProposalArguments(input, request) {
+    if (!(request instanceof Request))
+        refuse();
+    const parsed = await storedResearchReadRequest(request);
+    if (parsed?.method !== 'mcp' || parsed.tool !== PROPOSE_SEARCH_TERMS)
+        refuse();
+    const expected = parsed.body.params.arguments;
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+        refuse();
+    const { actor: _claimedActor, ...claimed } = input;
+    const duplicate = Object.fromEntries(Object.entries(claimed).filter(([, value]) => value !== undefined));
+    if (!deepEqual(expected, duplicate))
+        refuse();
+    await ingestOperation('proposeSearchTerms', request);
     return expected;
 }
 /** Original request selectors plus the server's fixed current range. The

@@ -14,6 +14,7 @@
 // `unchanged`, and where two exports overlap a day the panel resolves the day
 // to the newest one (scripts/signal-archive.mjs).
 
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { describeBingAiExportFile } from '../packages/contract/src/bing-ai-export-files.mjs';
@@ -26,6 +27,9 @@ import {
 } from './signal-panels-refresh.mjs';
 
 export { DEFAULT_DOOR };
+
+/** The file that says this checkout runs a Compose installation (scripts/installation-layout.mjs). */
+const COMPOSE_SELECTOR = new URL('../.local/stack.json', import.meta.url);
 
 function usage() {
   console.log(`Usage:
@@ -152,6 +156,18 @@ export function importLine(result) {
   );
 }
 
+/** Why the import cannot run here, or null when it can. A Compose installation's
+ * door answers only inside its app container, so on its host the import would
+ * fail while every service is healthy. Another door is the caller's own choice. */
+export function composeHostRefusal(door, selectorFile = COMPOSE_SELECTOR) {
+  if (door !== DEFAULT_DOOR || !existsSync(selectorFile)) return null;
+  return (
+    'This checkout runs a Compose installation, and this command cannot reach the ingest inside its app container. ' +
+    'Import the files in the Tower: open Integrations, select Connect or Manage on Bing Webmaster Tools, ' +
+    'and drop them on Drop Bing AI Performance CSVs.'
+  );
+}
+
 export async function importBingAiExports(options, deps = {}) {
   const token = deps.token ?? (await operatorToken());
   const imported = [];
@@ -194,8 +210,15 @@ export function importIncomplete(refreshed) {
 const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
-    const { refreshed } = await importBingAiExports(parseArgs(process.argv.slice(2)));
-    if (importIncomplete(refreshed)) process.exitCode = 1;
+    const options = parseArgs(process.argv.slice(2));
+    const refusal = composeHostRefusal(options.door);
+    if (refusal) {
+      console.error(refusal);
+      process.exitCode = 1;
+    } else {
+      const { refreshed } = await importBingAiExports(options);
+      if (importIncomplete(refreshed)) process.exitCode = 1;
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     usage();

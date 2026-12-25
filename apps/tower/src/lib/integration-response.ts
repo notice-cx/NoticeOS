@@ -34,15 +34,15 @@ export function decodeTempoMppSetup(value: unknown): TempoMppSetup {
 }
 
 /** Provider declarations are already shipped for the form. Check that the
- * response uses that same declaration, permitting only its resolved legacy
- * asset metadata. Do not import a server schema or replace received values. */
-function providerDeclaration(value: unknown, expected: unknown, legacy = false): boolean {
+ * response uses that same declaration. Do not import a server schema or
+ * replace received values. */
+function providerDeclaration(value: unknown, expected: unknown): boolean {
   if (Array.isArray(expected)) return Array.isArray(value) && value.length === expected.length
     && expected.every((item, index) => providerDeclaration(value[index], item));
   if (!record(expected)) return value === expected;
   if (!record(value)) return false;
-  return Object.keys(value).every(key => Object.hasOwn(expected, key) || legacy && key === 'asset' && nullable(string)(value[key]))
-    && Object.entries(expected).every(([key, item]) => Object.hasOwn(value, key) && providerDeclaration(value[key], item, key === 'legacyAssetBinding'));
+  return Object.keys(value).every(key => Object.hasOwn(expected, key))
+    && Object.entries(expected).every(([key, item]) => Object.hasOwn(value, key) && providerDeclaration(value[key], item));
 }
 const metadata = (value: unknown) => fields(value, {
   account: nullable(string), scopes: strings, connectedAt: nullable(instant), expiresAt: nullable(instant), expirySource: nullable(oneOf(['flow', 'operator'])),

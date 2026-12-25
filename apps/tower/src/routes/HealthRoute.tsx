@@ -556,7 +556,7 @@ function DataSpend({
               data-spend-unattributed
             >
               <span className="min-w-0 break-words text-muted-foreground">
-                Unassigned research
+                Not linked to a product
               </span>
               <span className="shrink-0 tabular-nums text-foreground">
                 {formatUsd(spend.unattributedUsd, { cents: true })}

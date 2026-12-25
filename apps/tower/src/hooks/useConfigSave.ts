@@ -107,13 +107,6 @@ export interface SaveRequest {
   /** The changeset slug for file ops; also the commit subject. */
   slug?: string;
   /**
-   * Write the timeline event this save is, once the store has actually moved.
-   * It receives the ops that landed, so the Undo path records the move back.
-   * A refusal here is reported on its own line and never turns a save that
-   * worked into a save that failed.
-   */
-  record?: (written: SettingOp[]) => Promise<void>;
-  /**
    * The way back, when it is not every op inverted. A data source declined
    * from a blank note cannot have the blank written back, so its Undo puts the
    * posture back and leaves the reason as the cell's history (`undeclineOps`,
@@ -131,9 +124,9 @@ export function useConfigSave() {
   /** Returns whether the write landed, so a field can keep the operator's typed
    * value on screen when it did not. */
   return useCallback(
-    async ({ ops, label, slug, record, undo }: SaveRequest): Promise<boolean> => {
+    async ({ ops, label, slug, undo }: SaveRequest): Promise<boolean> => {
       try {
-        await write(ops, slug, record);
+        await write(ops, slug);
       } catch (err) {
         toast.error(refusalMessage(err));
         return false;
@@ -147,7 +140,7 @@ export function useConfigSave() {
           onClick: () => {
             void (async () => {
               try {
-                await write(back, slug, record);
+                await write(back, slug);
               } catch (err) {
                 toast.error(refusalMessage(err));
                 return;
@@ -191,9 +184,9 @@ export type FieldUndoOutcome = { undone: true } | { undone: false; refusal: stri
 export function useFieldConfigSave() {
   const write = useConfigWrite();
   return useCallback(
-    async ({ ops, slug, record, undo }: SaveRequest): Promise<FieldSaveOutcome> => {
+    async ({ ops, slug, undo }: SaveRequest): Promise<FieldSaveOutcome> => {
       try {
-        await write(ops, slug, record);
+        await write(ops, slug);
       } catch (err) {
         return { saved: false, refusal: refusalMessage(err) };
       }
@@ -202,7 +195,7 @@ export function useFieldConfigSave() {
         saved: true,
         undo: async () => {
           try {
-            await write(back, slug, record);
+            await write(back, slug);
           } catch (err) {
             return { undone: false, refusal: refusalMessage(err) };
           }
@@ -245,7 +238,7 @@ export function useInlineConfigSave() {
 
 /**
  * The write both hooks above share: files through the lane, store columns
- * through the Worker, the timeline record after, and the refresh. Which reads
+ * through the Worker, and the refresh. Which reads
  * a save refreshes, and how long it waits, come from `config-backed-queries.ts`,
  * which `useCollectionSave` reads too: a file save restarts the local Worker
  * and a store-backed save restarts nothing, so `useConfigSaveDelay` answers
@@ -261,22 +254,12 @@ function useConfigWrite() {
     async (
       ops: SettingOp[],
       slug?: string,
-      record?: (written: SettingOp[]) => Promise<void>,
     ) => {
       const { fileOps, storeOps } = splitOps(ops);
       if (fileOps.length > 0) warnConfigExport(await saveConfig(fileOps, slug), toast);
       for (const op of storeOps) {
         await patchAssetColumn(op.asset, op.column, op.value, op.expect);
         if (op.column === "status") refreshAssetLifecycleQueries(queryClient);
-      }
-      if (record) {
-        // After the write, never instead of it: an event recorded for a change
-        // the store refused would be a timeline of things that did not happen.
-        try {
-          await record(ops);
-        } catch (err) {
-          toast.error(`Not recorded on the timeline — ${refusalMessage(err)}`);
-        }
       }
       // A store column write (`store-asset-set`) touches no file, so it
       // refreshes immediately; a `file-json-set` may not have touched one either.

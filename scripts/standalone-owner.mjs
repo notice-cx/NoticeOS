@@ -208,7 +208,7 @@ async function runOwnerEnrollment(args, input, { newWorkspace = false, smtpLaunc
     // Here the last argument is the grant's service ID, not an enrollment.
     if (action === 'renew') {
       return await provisioning.renewServiceGrant({ workspaceId: plan.workspaceId, serviceId: enrollmentId })
-        .catch(() => { throw new Error(renewalRefused); });
+        .catch(({ step, code }) => { throw Object.assign(new Error(renewalRefused), { step, code }); });
     }
     if (action === 'activate') {
       if (!project) return await provisioning.activateStandaloneOwner({ ...binding, enrollmentId, intendedEmail: plan.intendedEmail });
@@ -231,8 +231,9 @@ export async function ownerEnrollmentMain(args, { newWorkspace = false } = {}) {
     process.stdout.write(JSON.stringify(await runOwnerEnrollment(args, process.stdin, { newWorkspace })) + '\n');
     return 0;
   } catch (error) {
+    const failed = error?.step ? ` This step failed: ${error.step}${error.code ? ` (error ${error.code})` : ''}.` : '';
     if (error instanceof EnrollmentReissueRefused || [ownerLoginRequired, renewalRefused].includes(error?.message)) {
-      process.stderr.write(error.message + '\n');
+      process.stderr.write(error.message + failed + '\n');
       return 1;
     }
     const safe = new Set([invalid().message, newWorkspaceInvalid().message, 'Configure delivery to the intended email before requesting an enrollment code.',
@@ -241,7 +242,7 @@ export async function ownerEnrollmentMain(args, { newWorkspace = false } = {}) {
       || error instanceof WorkspaceAddressRefused || safe.has(error?.message) ? error.message
       : newWorkspace ? 'Local workspace owner enrollment refused. Check the workspace ID, verified email and project binding.'
         : 'Standalone owner enrollment refused. Check the selected workspace, verified email and project binding.';
-    process.stderr.write(message + '\n');
+    process.stderr.write(message + failed + '\n');
     return newWorkspace && error instanceof PlatformProjectReserved ? 2 : 1;
   }
 }

@@ -8,7 +8,7 @@ import { env } from 'cloudflare:test';
 import { DATAFORSEO_CHECKPOINT_UNREADABLE, DATAFORSEO_UNRECOVERABLE_ERROR } from '@noticeos/contract';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, type DataForSeoCollection } from '../src/dataforseo-dumps.js';
+import { DATAFORSEO_CHECKPOINT_PREFIX, runDataForSeoDumps, type DataForSeoCollection, type SerpPanelConfig } from '../src/dataforseo-dumps.js';
 import { forgetConfigCache, seedConfigDocuments } from '../src/config-store.js';
 import { runCustomerDataForSeo } from '../src/customer-dataforseo.js';
 import { putCredential, resolveCredential } from '../src/credentials.js';
@@ -60,10 +60,10 @@ async function standaloneHistory() {
     scheduledAssets: families(CUT, FRESH) })).toMatchObject({ succeeded: 1, failed: 1 });
 }
 
-async function hostedRunner(report = 'serp-panel') {
+async function hostedRunner(report = 'serp-panel', panel: SerpPanelConfig = PANEL, osTimeZone = 'UTC') {
   const customer = { ...env, NOTICEOS_WORKSPACE_PROFILE: 'hosted' };
   expect((await seedConfigDocuments(env, { documents: {
-    'config/constants.json': { monthly_caps: { data_usd: 25 } }, 'config/serp-panel.json': PANEL,
+    'config/constants.json': { monthly_caps: { data_usd: 25 }, os_time_zone: osTimeZone, flag_defaults: {} }, 'config/serp-panel.json': panel,
   }, actor: 'config:seed' }, at('2026-12-14T00:00:00Z'))).ok).toBe(true);
   expect(await putCredential(customer, { provider: 'dataforseo',
     fields: { DATAFORSEO_LOGIN: 'fixture-login', DATAFORSEO_PASSWORD: 'fixture-password' } })).toMatchObject({ ok: true });
@@ -303,6 +303,26 @@ it('does not buy an owed panel again while its paid responses wait for a repair 
       costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-22', status: 'success' }] });
     expect(panelCalls(recovery.calls)).toBe(2);
     expect(await owedPanels()).toBeNull();
+    expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
+
+it('does not buy that panel again either when a term of it had ended by the workspace’s own day', async () => {
+  const network = offline();
+  try {
+    // Tuesday's recovery runs at 01:15 on Dec 23 in Auckland, so it leaves the
+    // ended term out of the report it pays for under Dec 22.
+    const run = await hostedRunner('serp-panel', { assets: { ...PANEL.assets,
+      [CUT]: { queries: [...PANEL.assets[CUT].queries, { query: 'meadow parking', until: '2026-12-22' }] } } }, 'Pacific/Auckland');
+    await paidButNotArchived(run);
+
+    const recovery = connected();
+    expect(await run('dataforseo-recovery', '2026-12-23T12:15:00Z', recovery.fetchImpl, rejectingQueries(repairDates)))
+      .toMatchObject({ attempted: 1, repairDiscoveryFailed: true, outcomes: [{ asset: MISSED }] });
+    expect(await owedPanels()).toEqual({ [CUT]: ['serp-panel'] });
+    expect(await run('dataforseo-recovery', '2026-12-24T12:15:00Z', recovery.fetchImpl)).toMatchObject({ attempted: 1, succeeded: 1,
+      costUsd: 0, outcomes: [{ asset: CUT, reportDate: '2026-12-22', status: 'success' }] });
+    expect(panelCalls(recovery.calls)).toBe(2);
     expect(network).not.toHaveBeenCalled();
   } finally { network.mockRestore(); }
 });

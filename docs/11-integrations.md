@@ -464,7 +464,9 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   [`packages/contract`](../packages/contract/src/metered-spend.ts): each
   collected report's `provider_cost_usd` plus the
   [`research_log`](../db/postgres/migrations/0001_baseline.sql) rows bought one
-  question at a time, disjoint by `actor`.
+  question at a time, disjoint by `actor`. **Erase history** deletes the rows
+  an asset's share is summed from and records that share of the current month
+  in `research_log` as one amount that names no asset.
 
 ## Connecting Google
 
@@ -1372,8 +1374,8 @@ filename, POSTs the bytes to the ingest's loopback endpoint
 (`POST /api/bing-ai-export`, operator-authed) and refreshes the asset's panel
 dir. That endpoint is on the ingest door, port 8791, which a Compose
 installation never publishes outside its app container, so on a Compose
-installation's host the command stops with "the ingest door did not answer";
-the Tower page reaches the ingest from inside the app and works there. Both
+installation's host the command stops and names the Tower page, which reaches
+the ingest from inside the app and works there. Both
 routes run one import, which holds the size limit and every refusal.
 The archive uses the standard format — gzip JSON in private R2 with an append-only
 `archive_runs` row, integration `bing-webmaster`, reports `ai-overview` /

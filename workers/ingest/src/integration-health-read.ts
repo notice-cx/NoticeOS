@@ -24,7 +24,8 @@ import { dataForSeoCandidates, dataForSeoTarget, dataForSeoFamiliesFor, DATAFORS
 import { clarityCandidates, resolveClarityTokens, CLARITY_REPORT } from './clarity-dumps.js';
 import { POSTHOG_KEY_SLOT, posthogCandidates, resolvePosthogKeys } from './posthog-dumps.js';
 import { POSTHOG_ACCOUNT_KEY_SLOT } from './posthog-account.js';
-import { DATAFORSEO_OVERDUE_GRACE_HOURS, POSTHOG_FAMILIES, mediavineSyncOn, siteHost } from '@noticeos/contract';
+import { DATAFORSEO_OVERDUE_GRACE_HOURS, OS_TIME_ZONE, POSTHOG_FAMILIES, mediavineSyncOn, savedOsTimeZone, siteHost } from '@noticeos/contract';
+import { dateInTimeZone } from './time-zone.js';
 import { cellDeclined, posthogSettings, registerMappedAssets, type LaneRegister } from './lane-mapping.js';
 import { eligibleAssets } from './hygiene.js';
 import { CRUX_DAILY_CAPABILITY } from './crux.js';
@@ -215,6 +216,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
   let register: LaneRegister;
   let custom: Ga4CustomDimensionConfig;
   let panel: SerpPanelConfig;
+  let today: string;
   let journeyConfig: JourneyConfig;
   let realtimeSchedule: { enabled: boolean; cron: string } = { enabled: true, cron: "* * * * *" };
   let mercurySchedule = { enabled: true, cron: '40 * * * *' };
@@ -226,6 +228,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     register = reads[0]!.body as LaneRegister;
     custom = reads[1]!.body as Ga4CustomDimensionConfig;
     panel = reads[2]!.body as SerpPanelConfig;
+    today = dateInTimeZone(nowMs, savedOsTimeZone(reads[3]?.body, OS_TIME_ZONE));
     const schedules = (reads[3]?.body as { schedules?: ScheduleOverrides } | undefined)?.schedules;
     realtimeSchedule = schedules?.['ga4-realtime'] ?? realtimeSchedule;
     mercurySchedule = schedules?.mercury ?? mercurySchedule;
@@ -507,9 +510,9 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       } else if (provider === 'dataforseo') {
         await add({ connection, capability: 'dataforseo-credit' });
         for (const target of await dataForSeoCandidates(env.STORE)) await archive(connection, 'dataforseo-research', target.asset, dataForSeoTarget(target, '', register).propertyRef, 'dataforseo',
-          dataForSeoFamiliesFor(target.asset, panel).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS })), cellDeclined(register.assets[target.asset]?.dataforseo));
+          dataForSeoFamiliesFor(target.asset, today, panel).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS })), cellDeclined(register.assets[target.asset]?.dataforseo));
       } else if (provider === 'clarity') {
-        const tokens = resolveClarityTokens(credential.fields.CLARITY_TOKENS, credential.legacySlots);
+        const tokens = resolveClarityTokens(credential.fields.CLARITY_TOKENS);
         for (const target of await clarityCandidates(env.STORE)) if (tokens.has(target.asset)) await archive(connection, 'clarity-export', target.asset, target.domain, 'clarity', [{ report: CLARITY_REPORT, cadenceDays: 1 }], cellDeclined(register.assets[target.asset]?.clarity));
       } else if (provider === 'posthog') {
         // One daily obligation per family an asset is actually due: a key AND a
