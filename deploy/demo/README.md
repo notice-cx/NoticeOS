@@ -264,7 +264,7 @@ five fictional assets, so every Home and Wall view shows data: a subscription
 product whose nightly report has stopped, a licensed tool whose saves broke, a
 recipe asset whose traffic is rising with its season, an outdoor guide losing
 traffic after a redesign the outcome check rejected, and a product weeks old;
-two of them have ad income. Last night's synthetic backup failed, open
+two of them have ad income. One synthetic backup failed last week, open
 decisions range from hours to weeks old, and each project's board has work
 done this week, in progress and blocked. The work is credited to two named
 agents: `claude` builds, records the model it used (Opus 5.5 for urgent work,
