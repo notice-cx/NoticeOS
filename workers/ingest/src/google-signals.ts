@@ -87,6 +87,7 @@ import {
 } from './signal-store.js';
 import { arrayField, asRecord, stringField, utcDay } from './shared.js';
 import { withoutArchived } from './asset-registry.js';
+import { isolateState } from './isolate-state.js';
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const GOOGLE_REFRESH_INTERVAL_MS = INTEGRATION_CADENCE_HOURS.googleSignals * 3_600_000;
@@ -903,6 +904,10 @@ interface RegisterAccountChoiceEvent {
   choices: { asset: string; integration: GoogleIntegrationId; account: string }[];
 }
 
+/** The account choices already logged, so each is logged once. */
+const reportedAccountChoices = new Set<string>();
+isolateState('Google account choices logged', { forget: () => reportedAccountChoices.clear(), held: () => reportedAccountChoices.size > 0 });
+
 /**
  * With no sign-in, a register mapping the blob does not name is authenticated
  * by one of the blob's service accounts, and `credentialRef` names that
@@ -914,7 +919,6 @@ interface RegisterAccountChoiceEvent {
  * again. A blob with no account has no key to offer, so the register adds
  * nothing.
  */
-const reportedAccountChoices = new Set<string>();
 function serviceAccountRegisterTargets(
   map: GoogleAccountMap,
   mappings: RegisterMapping[],
