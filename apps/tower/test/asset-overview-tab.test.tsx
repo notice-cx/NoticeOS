@@ -389,8 +389,8 @@ function noTraffic(): AssetDetailPayload {
 const WEEKLY_RANKINGS = {
   observedAt: "2026-07-01", costUsd: 0.1,
   rankings: { keywords: 312, top3: 4, top10: 21, top20: 60, estimatedVisits: 880, estimatedPaidTrafficCost: 410, aiOverviewReferences: 2 },
-  backlinks: null, ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
-  referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+  backlinks: null, ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
+  referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
 };
 
 /** Thirty days of ad revenue estimates ending on the fixture's last day,

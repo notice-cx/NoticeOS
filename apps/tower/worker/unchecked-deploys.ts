@@ -1,3 +1,4 @@
+import { replacedCheckSql } from "@noticeos/contract/deploy-checks";
 import { deployReferences } from "@noticeos/contract/deploy-references";
 import { WATCH_VERDICT_DAYS } from "@noticeos/contract/watch-proposal";
 import type { WorkspaceStore } from "@noticeos/postgres";
@@ -40,7 +41,8 @@ export async function readUncheckedDeploys(
 
   const checks = await store.read((tx) =>
     tx.query<{ refKind: string; ref: string; task: string | null }>(
-      `SELECT ref_kind AS "refKind", ref, readback_bead AS task FROM noticeos.watch_windows WHERE asset_id = $1`,
+      `SELECT ref_kind AS "refKind", ref, readback_bead AS task FROM noticeos.watch_windows w
+        WHERE asset_id = $1 AND NOT ${replacedCheckSql("w")}`,
       [asset],
     ),
   );

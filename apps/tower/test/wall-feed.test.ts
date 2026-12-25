@@ -463,7 +463,7 @@ needsPostgres("buildWallFeed", () => {
       expect.objectContaining({ id: "mediavine_runs:still-waiting", asset: "money.example.com", tone: "neutral", count: 1 }),
     ]);
     expect(items).toContainEqual(expect.objectContaining({ id: "mediavine_runs:provider-error", kind: "source-failed", tone: "error" }));
-    expect(items).toContainEqual(expect.objectContaining({ kind: "collected", text: "Mediavine · 2 of 3 assets" }));
+    expect(items).toContainEqual(expect.objectContaining({ kind: "collected", text: "Mediavine · 2 of 3 products" }));
   });
 
   it("excludes archived noise before small source caps, including task and money reads", async () => {
@@ -491,7 +491,7 @@ needsPostgres("buildWallFeed", () => {
     expect(feed.items.some(row => row.asset === "recipes.example.com" || row.site === "Recipes")).toBe(false);
     expect(feed.items.some(row => row.text.includes("Recipe cards") || row.text.includes("recipe card layout"))).toBe(false);
     expect(feed.items.find(row => row.kind === "revenue" && /reported/i.test(row.text))?.text).toBe("Reported $14.15 for Sep 21");
-    expect(feed.items.some(row => row.text === "Google · 2 assets, none failed")).toBe(true);
+    expect(feed.items.some(row => row.text === "Google · 2 products, none failed")).toBe(true);
     expect(feed.items.some(row => row.kind === "task-filed" && row.site === "Medley")).toBe(true);
   });
 
@@ -501,22 +501,22 @@ needsPostgres("buildWallFeed", () => {
     expect(lines(feed.items)).toEqual([
       "19:24 task-done Recipes · Recipe cards load faster",
       "19:11 task-filed Medley · Catalog import skips closed stores",
-      "18:59 collected - · Google · 3 assets, none failed",
+      "18:59 collected - · Google · 3 products, none failed",
       "18:40 source-failed Codes · Analytics daily reports: access denied",
       "18:38 task-done Codes · Lookup page shows the local time",
       "18:15 insights Recipes · Recipe pages gained 40 clicks",
-      "18:15 insights - · Insights refreshed for 2 assets",
-      "18:00 collected Medley · Bing · 1 asset, none failed",
+      "18:15 insights - · Insights refreshed for 2 products",
+      "18:00 collected Medley · Bing · 1 product, none failed",
       "18:00 source-back Medley · Bing daily reports working again",
       "17:40 task-chosen Recipes · Pick the recipe card layout",
       "17:30 alert Recipes · Plans saved well below normal",
       "17:05 task-claimed Recipes · Recipe cards load faster",
-      "16:15 revenue - · 2 assets reported $55.25 for Sep 21",
-      "16:14 collected - · Mediavine · 2 assets, none failed",
+      "16:15 revenue - · 2 products reported $55.25 for Sep 21",
+      "16:14 collected - · Mediavine · 2 products, none failed",
       "16:14 source-waiting Money · Waiting for Sep 21 ad revenue",
       "16:00 resolved Medley · Catalog imports stalled",
       "15:30 cost Recipes · DataForSEO · $0.12 for 1 lookup",
-      "15:02 collected - · DataForSEO · 2 assets, none failed",
+      "15:02 collected - · DataForSEO · 2 products, none failed",
       "15:02 cost - · DataForSEO · $0.41 for 2 reports",
       "14:25 task-done System · Feed reads the store",
       "14:20 task-done System · Feed folds runs",
@@ -526,8 +526,8 @@ needsPostgres("buildWallFeed", () => {
       "13:00 cost System · Booked $12.00 infra cost for September",
       "12:00 setting-saved - · Moved the feed to the right",
       "11:05 job-failed - · Backups failed",
-      "11:00 collected Recipes · Asset checks · 1 asset, none failed",
-      "10:00 report - · Nightly reports from 4 assets",
+      "11:00 collected Recipes · Product checks · 1 product, none failed",
+      "10:00 report - · Nightly reports from 4 products",
       "03:00 change Medley · Checkout outage",
       "02:40 deployed System · New version abc1234def is live",
     ]);
@@ -707,8 +707,8 @@ needsPostgres("buildWallFeed", () => {
     const { items } = await buildWallFeed(pg.call, DEPS);
     const byText = (text: string) => items.find((item) => item.text === text)!;
     expect(byText("Feed reads the store")).toMatchObject({ count: 1, asset: "os.example.com", tone: "healthy", label: "Task done" });
-    expect(byText("2 assets reported $55.25 for Sep 21")).toMatchObject({ count: 2, tone: "revenue" });
-    expect(byText("Nightly reports from 4 assets")).toMatchObject({ count: 4, tone: "neutral" });
+    expect(byText("2 products reported $55.25 for Sep 21")).toMatchObject({ count: 2, tone: "revenue" });
+    expect(byText("Nightly reports from 4 products")).toMatchObject({ count: 4, tone: "neutral" });
     // The failed Google run is its own line beside the Google collection, once
     // (its health transition and its run are one event).
     const failed = items.filter((item) => item.kind === "source-failed");
@@ -783,7 +783,7 @@ needsPostgres("buildWallFeed", () => {
 });
 
 needsPostgres("buildWallFeed with independent stores", () => {
-  it("counts assets with the shared helper: one asset, one of two, two of three", async () => {
+  it("counts products with the shared helper: one product, one of two, two of three", async () => {
     const collected = async (runs: [string, string, boolean][]) => {
       const store = await createTestStore();
       try {
@@ -795,10 +795,10 @@ needsPostgres("buildWallFeed with independent stores", () => {
         await store.close();
       }
     };
-    expect(await collected([["a.example.com", "18:59", true]])).toEqual(["Google · 1 asset, none failed"]);
-    expect(await collected([["a.example.com", "18:59", true], ["b.example.com", "18:55", false]])).toEqual(["Google · 1 of 2 assets"]);
+    expect(await collected([["a.example.com", "18:59", true]])).toEqual(["Google · 1 product, none failed"]);
+    expect(await collected([["a.example.com", "18:59", true], ["b.example.com", "18:55", false]])).toEqual(["Google · 1 of 2 products"]);
     expect(await collected([["a.example.com", "18:59", true], ["b.example.com", "18:58", true], ["c.example.com", "18:55", false]]))
-      .toEqual(["Google · 2 of 3 assets"]);
+      .toEqual(["Google · 2 of 3 products"]);
   });
 
   it("keeps partial daily collection and archive failures visible on the same asset", async () => {

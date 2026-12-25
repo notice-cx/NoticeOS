@@ -1,5 +1,5 @@
 import type { SignalTrend } from './wall';
-import { reportingCalendarTrend } from './reporting-calendar';
+import { calendarDayStart, reportingCalendarTrend } from './reporting-calendar';
 
 const DAY = 86_400_000;
 export const REVENUE_HISTORY_DAYS = 84;
@@ -55,15 +55,26 @@ export function revenueExpectedThrough(now: Date, clock: RevenueReportingClock):
   return shiftRevenueDate(today, minutes >= clock.readyAfterMinute ? -1 : -2);
 }
 
+/** A trend on the revenue calendar, unfinished from the day on which the
+ * provider's first unfinished day begins. */
+export function onRevenueCalendar(reported: SignalTrend, timeZone: string): SignalTrend {
+  const trend = reportingCalendarTrend(reported, timeZone);
+  if (trend === reported || !reported.timeZone || !reported.provisionalFrom) return trend;
+  return { ...trend, provisionalFrom: revenueClock(new Date(calendarDayStart(reported.provisionalFrom, reported.timeZone)), timeZone).today };
+}
+
 /** A stored-data forecast, never a financial-ledger row. Weekday traffic uses
  * the latest four occurrences, weighted 4/3/2/1. Earnings use the median rate
  * of up to seven nearest traffic days in the last eight weeks.
  *
  * `clock` is the source's explicit reporting contract. It decides which
  * month is projected and which reports are expected; ledger booking periods
- * and ordinary timestamps remain independent. */
-export function projectRevenue(now: Date, clock: RevenueReportingClock, revenue: RevenueDay[], traffic: SignalTrend, holidays: RevenueHoliday[] = []): RevenueProjection {
-  traffic = reportingCalendarTrend(traffic, clock.timeZone);
+ * and ordinary timestamps remain independent.
+ *
+ * `reported` is dated as the provider counted it, so it is put on the revenue
+ * calendar once. */
+export function projectRevenue(now: Date, clock: RevenueReportingClock, revenue: RevenueDay[], reported: SignalTrend, holidays: RevenueHoliday[] = []): RevenueProjection {
+  const traffic = onRevenueCalendar(reported, clock.timeZone);
   const { today } = revenueClock(now, clock.timeZone);
   const period = today.slice(0, 7);
   const monthStart = `${period}-01`;
@@ -93,8 +104,11 @@ export function projectRevenue(now: Date, clock: RevenueReportingClock, revenue:
   // yesterday's traffic may still be settling when its revenue is in. Traffic
   // only feeds the rate history and weekday pattern, both from final days, so
   // one settling day is accepted, but only when the provider marks it
-  // provisional; a stalled collector still waits.
-  const trafficThrough = traffic.provisionalFrom !== null && traffic.provisionalFrom <= expectedThrough ? shiftRevenueDate(expectedThrough, -1) : expectedThrough;
+  // provisional; a stalled collector still waits. A settling day that begins on
+  // the revenue calendar's day before leaves that day unfinished too.
+  const settling = traffic.provisionalFrom !== null && traffic.provisionalFrom <= expectedThrough
+    ? 1 + Number(traffic.provisionalFrom < reported.provisionalFrom!) : 0;
+  const trafficThrough = shiftRevenueDate(expectedThrough, -settling);
   if (!latestTraffic || latestTraffic < trafficThrough) return { ...base, status: 'waiting-traffic', reason: 'Waiting for complete traffic days.' };
   const matched = [...days].flatMap(([date, amountMinor]) => {
     const count = sessions.get(date);

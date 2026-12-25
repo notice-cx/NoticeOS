@@ -159,7 +159,7 @@ describe('DataForSEO weekly archives', () => {
         asset: 'meadow.example',
         report: 'llm-mentions-google',
         latestReportDate: '2026-07-27',
-        nextDueDate: '2026-08-03',
+        nextDueDate: '2026-08-24',
       });
     } finally {
       log.mockRestore();
@@ -295,7 +295,7 @@ describe('DataForSEO weekly archives', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
-      monthlyCapUsd: 0.24,
+      monthlyCapUsd: 0.01,
     });
     expect(result).toMatchObject({
       attempted: EXPECTED_ATTEMPTS,

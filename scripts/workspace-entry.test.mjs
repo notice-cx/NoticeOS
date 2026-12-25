@@ -39,6 +39,7 @@ function fixture() {
           return role ? { principalId: principal, sessionId: session, expiresAt: expiry,
             workspaceId, role, workspaceStatus: states.get(workspaceId) } : null;
         },
+        async workspaceActors(workspaceId) { return [{ principalId: principal, displayName: `Member of ${workspaceId}` }]; },
         async workspaceSummary(workspaceId) { calls.summaries++; return { workspaceId, displayName: 'Fixture', status: states.get(workspaceId) }; },
         async agentAuthority(request, workspaceId) {
           calls.agents = (calls.agents ?? 0) + 1;
@@ -59,6 +60,21 @@ function fixture() {
   return { calls, adapters, memberships, states, expiry: value => { expiry = value; } };
 }
 const use = async call => call.withStore({}, async store => ({ workspace: store.workspaceId, actor: call.context.principalId }));
+
+test('names come only from the admitted workspace, during its call, and never from a demo', async () => {
+  const f = fixture();
+  const names = async call => (await call.members()).map(member => member.displayName);
+  for (const workspace of [a, b]) {
+    assert.deepEqual(await withWorkspaceEntry(env, request({ workspace }), names, f.adapters), [`Member of ${workspace}`]);
+  }
+  f.memberships.delete(b);
+  await assert.rejects(withWorkspaceEntry(env, request({ workspace: b }), names, f.adapters));
+  let kept;
+  await withWorkspaceEntry(env, request(), async call => { kept = call; }, f.adapters);
+  await assert.rejects(kept.members());
+  await assert.rejects(withWorkspaceEntry({ ...env, NOTICEOS_WORKSPACE_PROFILE: 'demo' }, request({ workspace: null }), names, f.adapters));
+  assert.equal(f.calls.closed, f.calls.opened);
+});
 
 test('D1 selection, export and private SQL reads use fresh owner admission and demo refusal', async () => {
   const accountId = 'a'.repeat(32), databaseId = randomUUID(), runId = randomUUID();

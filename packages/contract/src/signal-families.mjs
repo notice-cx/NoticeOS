@@ -7,8 +7,6 @@ export const DATAFORSEO_BASE_REPORTS = [
     'backlinks-new-lost',
     'backlinks-referring-domains',
     'backlinks-anchors',
-    'llm-mentions-google',
-    'llm-mentions-chatgpt',
 ];
 export const DATAFORSEO_PANEL_REPORT = 'serp-panel';
 /**
@@ -20,6 +18,8 @@ export const DATAFORSEO_PANEL_REPORT = 'serp-panel';
 export const DATAFORSEO_PERIODIC_REPORTS = [
     'keyword-ideas',
     'serp-competitors',
+    'llm-mentions-google',
+    'llm-mentions-chatgpt',
 ];
 // ── GA4 visitor reports ─────────────────────────────────────────────────────
 /** The two GA4 reports that describe visitors by screen, browser and source.

@@ -312,11 +312,14 @@ const SEARCH_INTELLIGENCE = {
     lostReferringDomains: 3,
   },
   ai: {
+    googleReadOn: "2026-06-08",
+    chatgptReadOn: "2026-06-15",
     googleMentions: 12,
     googleSearchVolume: 5400,
     chatgptMentions: 3,
     chatgptSearchVolume: 900,
   },
+  ideasReadOn: "2026-06-22",
 };
 
 const PRODUCT_USE = {
@@ -1589,7 +1592,8 @@ describe("buildAssetDetailPayload", () => {
       .executive?.searchIntelligence;
     expect(intelligence?.backlinks).toBeNull();
     expect(intelligence?.rankings.keywords).toBe(184);
-    expect(intelligence?.ai.chatgptMentions).toBe(3);
+    expect(intelligence?.ai).toMatchObject({ chatgptMentions: 3, googleReadOn: "2026-06-08", chatgptReadOn: "2026-06-15" });
+    expect(intelligence).toMatchObject({ ideasReadOn: "2026-06-22", competitorsReadOn: null });
   });
 
   it("keeps an unreported AI mention figure unknown, keeping the rest of the section", async () => {
@@ -1605,7 +1609,10 @@ describe("buildAssetDetailPayload", () => {
     const intelligence = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!
       .executive?.searchIntelligence;
     expect(intelligence?.rankings.keywords).toBe(184);
+    // A snapshot saved before the reads were dated names no day.
     expect(intelligence?.ai).toEqual({
+      googleReadOn: null,
+      chatgptReadOn: null,
       googleMentions: null,
       googleSearchVolume: null,
       chatgptMentions: 0,
@@ -2597,6 +2604,21 @@ describe("buildAssetDetailPayload", () => {
         expect(await unchecked()).toHaveLength(1);
         await check(spec(deploy));
         expect(await unchecked()).toBeUndefined();
+      });
+
+      it("lists the first deploy again once the check a later one opened was replaced, and shows no such check", async () => {
+        const first = await insertAnnotation(ctx, "meadow.example", "2026-05-20T09:00:00.000Z", "deploy", "md-1w2", "Titles");
+        const later = await insertAnnotation(ctx, "meadow.example", "2026-06-28T09:00:00.000Z", "deploy", "md-1w2", "Titles again");
+        const opened = { id: "deploy-3f0c", ref_kind: "annotation" as const, ref: String(later) };
+        await check({ ...opened, status: "closed", outcome: "unmeasurable", closed_at: "2026-07-01T10:00:00.000Z" });
+        const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+        expect(p.annotations.unchecked).toEqual([{ taskId: "md-1w2", changeId: first }]);
+        expect(p.watches.closed).toEqual([]);
+        // One that closed with a result for its task is a result.
+        await check({ ...opened, id: "deploy-77aa", status: "closed", outcome: "unmeasurable", closed_at: "2026-07-01T11:00:00.000Z", readback_bead: "md-1w2" });
+        const after = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+        expect(after.annotations.unchecked).toBeUndefined();
+        expect(after.watches.closed.map((watch) => watch.id)).toEqual(["deploy-77aa"]);
       });
 
       it("still counts a closed check the page no longer lists", async () => {

@@ -7,6 +7,8 @@ const DAY_MS = 86_400_000;
 const WARN_DAYS = 30;
 // An error is also sent as a message, so the last week does not depend on someone opening Alerts.
 const URGENT_DAYS = 7;
+// The server has no checkout, so the alert names the guide's steps, not a repository command.
+const GUIDE = 'https://github.com/notice-cx/NoticeOS/blob/main/deploy/cloud/server.md#renew-the-yearly-collection-permission';
 
 /** Warn before the yearly permission a workspace's scheduled jobs run under
  * ends: no job runs after that date, so nothing else could say so. A renewal
@@ -29,11 +31,8 @@ export async function checkCollectionPermission(tx: Transaction, permission: { s
   }
   const [workspace] = await tx.query<{ name: string }>('SELECT display_name AS name FROM noticeos.workspaces WHERE workspace_id = $1::uuid', [tx.workspaceId]);
   const name = workspace?.name ?? 'this workspace';
-  // Only a workspace that began as its own installation has the System row this
-  // alert stands on, and that one is renewed with the command that adopted it.
-  const command = `pnpm db:adopt-owner -- renew <owner-plan.json> ${serviceId}`;
-  const message = `Scheduled collection for ${name} stops on ${expiresAt.slice(0, 10)}. Renew it on the server: ${command}`;
-  const reading = { severity, message, ruleInputs: JSON.stringify({ workspace: name, expiresAt, command, urgent: severity === 'error' }) };
+  const message = `Scheduled collection for ${name} stops on ${expiresAt.slice(0, 10)}. Renew it on the server: ${GUIDE}`;
+  const reading = { severity, message, ruleInputs: JSON.stringify({ workspace: name, expiresAt, serviceId, guide: GUIDE, urgent: severity === 'error' }) };
   if (!await appendReadingToOpen(tx, asset, RULE, { ...reading, observedAt: now })) {
     await raiseAlertUnlessOpen(tx, { ...reading, asset, ruleId: RULE, metric: 'Collection permission', kind: 'anomaly', firedAt: now });
   }

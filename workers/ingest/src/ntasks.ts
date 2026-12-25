@@ -4,6 +4,7 @@
 
 import type { ConnectionFailure, ProbeResult } from '@noticeos/contract';
 import { isLocalAddress } from './local-model.js';
+import type { AccessReply } from './ntasks-access.js';
 import { NTASKS_BACKUP_SCOPE_QUERY, NTASKS_BACKUP_TOKEN, ntasksBackupAccess, ntasksBackupCredential, ntasksEndpoint } from '../../../scripts/ntasks-backup-access.mjs';
 
 export const NTASKS_URL = 'NTASKS_URL';
@@ -259,17 +260,19 @@ export async function checkNtasks(fields: Record<string, string>, fetchImpl: typ
 }
 
 /** Ntasks reports the grant's current projects and their owning workspace.
- * A hosted connection uses a project-granted service credential. */
-export async function readHostedNtasksProjects(env: IngestEnv, fields: Record<string, string>, fetchImpl: typeof fetch = fetch) {
+ * A hosted connection uses a project-granted service credential. `access` may
+ * answer who the key is from what an earlier request asked (ntasks-access.ts). */
+export async function readHostedNtasksProjects(env: IngestEnv, fields: Record<string, string>, fetchImpl: typeof fetch = fetch,
+  access: (ask: () => Promise<AccessReply>) => Promise<AccessReply> = ask => ask()) {
   const { origin, workspaceId } = hostedNtasksAddress(env, fields);
-  const [account, catalog] = await Promise.all(['/api/access/me', '/api/tasks/projects']
-    .map(path => callNtasks(fields, { method: 'GET', path, workspaceId }, fetchImpl)));
-  for (const reply of [account!, catalog!]) {
-    if (reply.status === 401 || reply.status === 403) throw new TaskServiceError({ kind: 'access', status: reply.status });
-    if (reply.status !== 200) throw new TaskServiceError({ kind: 'http', status: reply.status });
+  const get = (path: string) => callNtasks(fields, { method: 'GET', path, workspaceId }, fetchImpl);
+  const [account, catalog] = await Promise.all([access(() => get('/api/access/me')), get('/api/tasks/projects')]);
+  for (const { status } of [catalog, account]) {
+    if (status === 401 || status === 403) throw new TaskServiceError({ kind: 'access', status });
+    if (status !== 200) throw new TaskServiceError({ kind: status === 429 ? 'rate-limited' : 'http', status });
   }
-  const grants = account!.body as { kind?: unknown; projects?: { workspaceId?: unknown; projectId?: unknown; access?: unknown }[] } | null;
-  const projects = (catalog!.body as { projects?: readonly (Record<string, unknown> & {
+  const grants = account.body as { kind?: unknown; projects?: { workspaceId?: unknown; projectId?: unknown; access?: unknown }[] } | null;
+  const projects = (catalog.body as { projects?: readonly (Record<string, unknown> & {
     projectId: string; logicalKey: string; displayName: string; prefix: string;
   })[] } | null)?.projects;
   if (grants?.kind !== 'service' || !Array.isArray(grants.projects) || !Array.isArray(projects) || projects.length === 0 || projects.length > 64

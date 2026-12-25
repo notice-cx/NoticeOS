@@ -4,7 +4,7 @@ import type { FileJsonDeleteOp, FileJsonInsertOp, FileJsonSetOp, JsonValue } fro
  * what the collector asks for, `/proposals/<id>` is what waits for an answer. */
 export declare const SEARCH_TERMS_FILE = "config/serp-panel.json";
 /** What the budget gate reserves for one report family before it calls. The
- * panel's query ceiling is derived from it. */
+ * tracked-query panel reserves {@link serpPanelReserveUsd} instead. */
 export declare const MAX_REPORT_COST_USD = 0.25;
 /**
  * The devices every tracked query is collected on, in call order. Both,
@@ -15,21 +15,26 @@ export declare const MAX_REPORT_COST_USD = 0.25;
  * documented request field, archived verbatim with every page.
  */
 export declare const SERP_PANEL_DEVICES: readonly ["mobile", "desktop"];
-/** How many results of each page the panel asks for. */
+/** How many results of each page the panel asks for: two pages of ten. */
 export declare const SERP_PANEL_DEPTH = 20;
-/** The quoted price of one live/advanced SERP call at `SERP_PANEL_DEPTH`. The
- * quoted figure, not the lower observed one: a ceiling built on the cheaper
- * number would let the family outspend its reserve on a normal week. */
-export declare const SERP_PANEL_CALL_USD = 0.004;
 /**
- * How many terms a panel may track: exactly what one report's reserve buys,
- * derived rather than chosen, so adding a device halves it and raising it is
- * a decision about `MAX_REPORT_COST_USD`. The collector enforces it.
+ * Whether DataForSEO checks each search for replaced ("poisoned") results and
+ * puts the real ones back. It charges one more page for every search checked,
+ * replaced results or not. Off, replaced results arrive as if they were real.
  */
-export declare const SERP_PANEL_QUERY_LIMIT: number;
+export declare const SERP_PANEL_RESTORES_REPLACED = true;
+/** The most one tracked search can cost: its pages, the check for replaced
+ * results, and the page price that a loaded AI Overview adds. */
+export declare function serpPanelCallUsd(restoresReplaced?: boolean): number;
+export declare const SERP_PANEL_CALL_USD: number;
+/** How many terms a panel may track. The collector enforces it. */
+export declare const SERP_PANEL_QUERY_LIMIT = 31;
 /** What one tracked term costs per weekly sweep: one metered result page per
  * device. The one place a surface reads "what does adding a query cost". */
 export declare const SERP_PANEL_TERM_WEEKLY_USD: number;
+/** What the budget gate asks to be free before it starts a panel of `terms`
+ * terms: the most that panel can cost, so one that starts can also finish. */
+export declare function serpPanelReserveUsd(terms: number): number;
 export interface SearchTermCost {
     weeklyUsd: number;
     monthlyUsd: number;

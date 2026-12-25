@@ -240,6 +240,20 @@ test('an operator reissues an expired enrollment and renews a scheduler grant, e
         assert.equal(longer.expiresAt, longer.previousExpiresAt);
         assert.deepEqual(longer.actions, ['workflows.run', 'tasks.write']);
         assert.deepEqual(stored(other.plan), neighbour);
+
+        // The Cloud server has no checkout: its guide renews with this program, from two private files.
+        const guide = readFileSync(path.join(import.meta.dirname, '../deploy/cloud/server.md'), 'utf8');
+        const program = guide.match(/notice_tool --input-type=module - .*<<'JS'\n([\s\S]*?)\n *JS\n/u)[1];
+        const file = (name, value) => { const to = path.join(root, name); writeFileSync(to, JSON.stringify(value), { mode: 0o600 }); return to; };
+        const files = [file('credentials.json', { noticeos_platform: { loopback: platformDatabaseUrl }, noticeos_identity: { loopback: identityDatabaseUrl } }),
+          file('customer-runtime.json', { towerOrigin: 'https://cloud.example.com', identitySecret })];
+        const renewByGuide = serviceId => execFileSync(process.execPath, ['--input-type=module', '-', ...files, mine.workspaceId, serviceId],
+          { cwd: path.join(import.meta.dirname, '..'), input: program, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+        change("expires_at=now()+interval '9 days', actions=ARRAY['workflows.run']");
+        assert.match(renewByGuide(mine.serviceId), /previousExpiresAt/u);
+        assert.deepEqual(owner.sql(`SELECT expires_at > now() + interval '363 days' AS renewed FROM noticeos_platform.workspace_service_grants WHERE service_id='${mine.serviceId}'`), [{ renewed: 't' }]);
+        assert.throws(() => renewByGuide(theirs.serviceId), /Platform provisioning refused/u);
+        assert.deepEqual(stored(other.plan), neighbour);
       } finally { await schedules.close(); }
     });
   } finally {

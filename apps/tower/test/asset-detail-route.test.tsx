@@ -8,6 +8,7 @@ import type {
   AssetDetailPayload,
   ProductUseSnapshot,
   SearchIntelligenceSnapshot,
+  SerpCompetitor,
 } from "@shared/asset-detail";
 import { type WatchQueryHistory } from "@noticeos/contract";
 import { integrationProvider } from "@noticeos/contract/integrations";
@@ -1686,8 +1687,8 @@ describe("AssetDetailRoute — inbound deep links", () => {
         observedAt: "2026-07-29", costUsd: 0,
         rankings: { keywords: 0, top3: 0, top10: 0, top20: 0, estimatedVisits: 0, estimatedPaidTrafficCost: 0, aiOverviewReferences: 0 },
         backlinks: { rank: 0, backlinks: 0, referringDomains: 0, newReferringDomains: 0, lostReferringDomains: 0 },
-        ai: { googleMentions: 0, googleSearchVolume: 0, chatgptMentions: 0, chatgptSearchVolume: 0 },
-        referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+        ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: 0, googleSearchVolume: 0, chatgptMentions: 0, chatgptSearchVolume: 0 },
+        referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
       },
     };
     if (hash === RESTORE_HASH) data.asset.status = "retired";
@@ -5290,8 +5291,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const confirm = container.querySelector("[data-remove-confirm]")!;
     expect([...confirm.querySelectorAll("[data-remove-effect]")].map((row) => row.getAttribute("data-remove-effect")))
       .toEqual(["collection", "terms", "settings", "lists"]);
-    // Three terms on two devices, at the provider's price for one result page.
-    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.02/);
+    // Three terms on two devices, at the most one search can cost.
+    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.05/);
     expect(confirm.querySelector("[data-remove-keeps]")).not.toBeNull();
     expect(writes(fetchMock)).toEqual([]);
   });
@@ -5569,10 +5570,10 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
-    // 2 terms x 2 devices x $0.004 = $0.02.
+    // 2 terms x 2 devices x $0.008 = $0.03.
     const settings = container.querySelector<HTMLElement>("#tracked-panels")!;
     expect(settings.textContent).toContain("2 of 31 terms");
-    expect(settings.textContent).toContain("$0.02 a week");
+    expect(settings.textContent).toContain("$0.03 a week");
     const queries = settings.querySelector<HTMLDetailsElement>("details")!;
     expect(queries.open).toBe(false);
     expect(queries.querySelector("summary")!.textContent).toContain("Manage search terms");
@@ -5644,7 +5645,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   it("blocks Collect when a hold leaves less than the first run requires", async () => {
     const fetchMock = stubCollect(
       payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
-      spendWith(24.5, {}, 0.250_001),
+      spendWith(24.75, {}, 0.218_001),
       { ok: false, provider: "dataforseo", error: "over-cap", job: "dataforseo" },
     );
     const { container, findByText, findByRole } = renderRoute("meadow.example", "", "settings");
@@ -5653,8 +5654,8 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     fireEvent.click(await findByRole("button", { name: "Collect now" }));
     const estimate = container.querySelector<HTMLElement>("[data-collect-estimate]")!;
     await waitFor(() => expect(estimate.textContent).toContain("At most"));
-    expect(estimate.querySelector("[data-collect-cost]")!.textContent).toBe("$0.25");
-    expect(estimate).toHaveTextContent(/Held pending price\s*\$0\.250001\s*Available\s*\$0\.249999/u);
+    expect(estimate.querySelector("[data-collect-cost]")!.textContent).toBe("$0.03");
+    expect(estimate).toHaveTextContent(/Held pending price\s*\$0\.218001\s*Available\s*\$0\.031999/u);
     expect(estimate.querySelector('[data-collect-refusal="over-cap"]')!.textContent).toContain("Over the monthly data cap");
     const collect = within(estimate).getByRole("button", { name: "Collect" });
     expect(collect).toBeDisabled();
@@ -6043,15 +6044,15 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   it("shows a proposal with its terms, reason, end date and estimated cost, apart from what is tracked", async () => {
     const { container, list } = await openProposal(proposed());
     for (const text of [...PROPOSAL.terms, PROPOSAL.reason, "Oct 31"]) expect(list.textContent).toContain(text);
-    // 2 terms x 2 devices x $0.004 = $0.016 a week, 52 weeks over 12 months.
-    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    // 2 terms x 2 devices x $0.008 = $0.032 a week, 52 weeks over 12 months.
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.03 a week.*\$0\.14 a month/);
     expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
     expect(list.querySelector("[data-proposal-first-term]")).toBeNull();
   });
 
   it("names the monthly report a first tracked term also starts, apart from the terms' own cost", async () => {
     const { list } = await openProposal(proposed({ trackedQueries: [{ query: "anvil specs", until: "2026-08-05" }] }));
-    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.03 a week.*\$0\.14 a month/);
     expect(list.querySelector("[data-proposal-first-term]")!.textContent).toMatch(/keyword ideas report.*\$0\.02 a month/);
   });
 
@@ -6224,6 +6225,8 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
       lostReferringDomains: 4,
     },
     ai: {
+      googleReadOn: "2026-07-27" as string | null,
+      chatgptReadOn: "2026-07-27" as string | null,
       googleMentions: 5,
       googleSearchVolume: 27000,
       chatgptMentions: 3,
@@ -6231,8 +6234,10 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     },
     referringDomains: [],
     anchors: null,
+    ideasReadOn: null as string | null,
+    competitorsReadOn: null as string | null,
     keywordIdeas: [],
-    competitors: [],
+    competitors: [] as SerpCompetitor[],
   };
 
   function withIntelligence(
@@ -6305,6 +6310,7 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
       200,
       withIntelligence({
         ai: {
+          ...INTELLIGENCE.ai,
           googleMentions: null,
           googleSearchVolume: null,
           chatgptMentions: 3,
@@ -6322,6 +6328,37 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     expect(cell(container, "google-demand")).toContain("not reported");
     expect(cell(container, "google-demand")).not.toMatch(/\b0\b/);
     expect(cell(container, "chatgpt-demand")).toContain("8,100");
+  });
+
+  it("says when the AI mentions were read and how old they are", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    const read = async (googleReadOn: string | null, chatgptReadOn: string | null) => {
+      stubFetch(200, withIntelligence({ observedAt: ago(3), ai: { ...INTELLIGENCE.ai, googleReadOn, chatgptReadOn } }));
+      const { container, findByText, unmount } = renderRoute("meadow.example", "", "search");
+      await findByText("Search context");
+      const words = cell(container, "ai-mentions");
+      unmount();
+      return words;
+    };
+    const together = await read(ago(24), ago(24));
+    expect(together).toContain(`5 Google · 3 ChatGPT · read ${formatCalendarDate(ago(24))} (24 days ago)`);
+    // One platform's read failed and was made a week later.
+    expect(await read(ago(24), ago(17))).toContain(
+      `5 Google, read ${formatCalendarDate(ago(24))} (24 days ago) · 3 ChatGPT, read ${formatCalendarDate(ago(17))} (17 days ago)`,
+    );
+    expect(await read(null, null)).toMatch(/3 ChatGPT$/);
+  });
+
+  it("dates the competitors and the opportunities by their own reads", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    stubFetch(200, withIntelligence({
+      observedAt: ago(3), ideasReadOn: ago(24), competitorsReadOn: ago(17),
+      competitors: [{ domain: "rival.example", intersections: 12, competitorKeywords: 400, overlapShare: 0.03, avgPosition: 14.2 }],
+    }));
+    const { container, findByText } = renderRoute("meadow.example", "", "search");
+    await findByText("Search context");
+    expect(cell(container, "ideas")).toContain(`terms we do not rank for · read ${formatCalendarDate(ago(24))} (24 days ago)`);
+    expect(cell(container, "competitors")).toContain(`overlap ours · read ${formatCalendarDate(ago(17))} (17 days ago)`);
   });
 });
 

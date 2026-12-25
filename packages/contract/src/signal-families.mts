@@ -8,8 +8,6 @@ export const DATAFORSEO_BASE_REPORTS = [
   'backlinks-new-lost',
   'backlinks-referring-domains',
   'backlinks-anchors',
-  'llm-mentions-google',
-  'llm-mentions-chatgpt',
 ] as const;
 
 export const DATAFORSEO_PANEL_REPORT = 'serp-panel' as const;
@@ -23,6 +21,8 @@ export const DATAFORSEO_PANEL_REPORT = 'serp-panel' as const;
 export const DATAFORSEO_PERIODIC_REPORTS = [
   'keyword-ideas',
   'serp-competitors',
+  'llm-mentions-google',
+  'llm-mentions-chatgpt',
 ] as const;
 
 // ── GA4 visitor reports ─────────────────────────────────────────────────────

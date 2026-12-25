@@ -83,7 +83,7 @@ export function backupRunOutcome(value) {
 }
 const FAILED_STAGES = {
     preparation: 'Backup preparation', postgres: 'Operational database', r2: 'Stored files', taskHub: 'Tasks',
-    assets: 'Asset databases', history: 'Analytical history', recovery: 'Recovery credentials',
+    assets: 'Product databases', history: 'Analytical history', recovery: 'Recovery credentials',
     instructions: 'Restore instructions', publication: 'Save to this installation', offsite: 'Offsite copy',
     retention: 'Backup retention', cleanup: 'Backup cleanup',
 };

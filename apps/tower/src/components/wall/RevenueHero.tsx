@@ -87,7 +87,7 @@ export function RevenueHero({ portfolio, assets, nowMs, timeZone, widget }: Reve
   const note = model.waiting || model.revenue === null && model.previousMonth ? <>
     {model.waiting ? <span data-revenue-waiting>{model.waiting}</span> : null}
     {model.revenue === null && model.previousMonth ? <span data-revenue-previous-month>
-    {formatPeriodMonthYear(model.previousMonth.period)} {formatUsd(model.previousMonth.revenue)}{model.previousMonth.reported < model.previousMonth.sites ? <> · {model.previousMonth.reported} of {model.previousMonth.sites} assets</> : null}
+    {formatPeriodMonthYear(model.previousMonth.period)} {formatUsd(model.previousMonth.revenue)}{model.previousMonth.reported < model.previousMonth.sites ? <> · {model.previousMonth.reported} of {model.previousMonth.sites} products</> : null}
   </span> : null}</> : undefined;
   const estimated = model.state === "forecast";
   const title = model.revenue === null ? `${month} revenue` : `${month} ${estimated ? "estimated" : "confirmed"} revenue`;

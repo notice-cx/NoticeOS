@@ -33,13 +33,13 @@ describe("a failed backup", () => {
 });
 
 it("names the workspace, the date and the renewal of a collection permission about to end", () => {
-  const command = "pnpm db:adopt-owner -- renew <owner-plan.json> fixture-service";
+  const guide = "https://example.com/renew";
   const { headline, hint, evidence } = translateAlert(facts({ ruleId: "collection-permission-ending",
-    ruleInputs: { workspace: "Alder Studio", expiresAt: "2027-12-21T08:00:00Z", command, urgent: false } }));
+    ruleInputs: { workspace: "Alder Studio", expiresAt: "2027-12-21T08:00:00Z", guide, urgent: false } }));
   expect(headline).toBe("Scheduled collection for Alder Studio stops on Dec 21, 2027");
   expect(hint).toBe("renew its permission to keep it running");
   expect(evidence.map((item) => [item.source, item.detail, item.at])).toEqual([
-    ["Permission ends", "", "2027-12-21T08:00:00Z"], ["Renew on the server", command, null],
+    ["Permission ends", "", "2027-12-21T08:00:00Z"], ["Renew on the server", guide, null],
   ]);
 });
 

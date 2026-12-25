@@ -30,7 +30,7 @@ import { jobFailureLines, lastSuccesses, runsOf, sourceFailureLines, sourceKey,
   type FailedRun, type FailingSpan, type FailureLine, type JobSuccess, type Source, type SourceFailure, type SourceSuccess } from "./wall-failures";
 import { osDeployOutcome, type OsDeployOutcome } from "../../../scripts/os-deploy-events.mjs";
 import { translateAlert } from "../shared/alert-language";
-import { nameList, siteCount } from "../shared/site-noun";
+import { nameList, productCount } from "../shared/site-noun";
 import {
   WALL_FEED_FOLD_MS,
   WALL_FEED_LABEL,
@@ -409,11 +409,11 @@ interface FeedEvent {
 
 const ms = (iso: string): number => Date.parse(iso);
 
-/** Any other noun's count. A count of sites goes through `siteCount`
+/** Any other noun's count. A count of sites goes through `productCount`
  * (shared/site-noun.ts). */
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-const across = (text: string, sites: number) => (sites > 1 ? `${text} across ${siteCount(sites)}` : text);
+const across = (text: string, sites: number) => (sites > 1 ? `${text} across ${productCount(sites)}` : text);
 
 function usd(minor: number): string {
   const whole = minor % 100 === 0 && Math.abs(minor) >= 10_000;
@@ -454,7 +454,7 @@ function collector(integration: string): string {
     case "mediavine":
       return "Mediavine";
     case "hygiene":
-      return "Asset checks";
+      return "Product checks";
     default:
       return integration;
   }
@@ -691,10 +691,10 @@ function collectedLines(attempts: readonly Attempt[]): FeedEvent[] {
     const failed = new Set(list.filter((attempt) => !attempt.ok && attempt.atMs >= from && attempt.atMs <= to).map((attempt) => attempt.asset));
     const partial = [...failed].filter(asset => ok.has(asset)).length;
     const failedOnly = failed.size - partial;
-    const sites = siteCount(ok.size);
+    const sites = productCount(ok.size);
     const result = partial > 0
       ? `${sites} collected · ${failedOnly ? `${partial} partial · ${failedOnly} failed` : `${partial} with failures`}`
-      : failedOnly > 0 ? `${ok.size} of ${siteCount(ok.size + failedOnly)}`
+      : failedOnly > 0 ? `${ok.size} of ${productCount(ok.size + failedOnly)}`
         : provider === GOOGLE_ARCHIVES ? `${sites} collected` : `${sites}, none failed`;
     lines.push({
       // Its own namespace: a source coming back shares the run's id.
@@ -1046,7 +1046,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
     if (row.outcome === "incomplete") {
       if (latest) add({ id, atMs: ms(row.at), kind: "source-waiting", asset: row.asset,
         text: `Waiting for ${monthDay(row.reportDate)} ad revenue`, tone: "neutral", foldKey: `ad-revenue-waiting:${row.reportDate}`,
-        many: (_n, sites) => `Waiting for ${monthDay(row.reportDate)} ad revenue · ${siteCount(sites)}` });
+        many: (_n, sites) => `Waiting for ${monthDay(row.reportDate)} ad revenue · ${productCount(sites)}` });
       continue;
     }
     const ok = row.outcome === "success";
@@ -1174,7 +1174,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: ms(newest.at),
       kind: "revenue",
       asset: reports.length === 1 ? newest.asset : null,
-      text: reports.length === 1 ? `Reported ${usd(minor)} for ${monthDay(day)}` : `${siteCount(reports.length)} reported ${usd(minor)} for ${monthDay(day)}`,
+      text: reports.length === 1 ? `Reported ${usd(minor)} for ${monthDay(day)}` : `${productCount(reports.length)} reported ${usd(minor)} for ${monthDay(day)}`,
       tone: "revenue",
       count: reports.length,
       foldKey: null,
@@ -1255,7 +1255,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: top.atMs,
       kind: "insights",
       asset: assets.size === 1 ? top.asset : null,
-      text: assets.size === 1 ? "Insights refreshed" : `Insights refreshed for ${siteCount(assets.size)}`,
+      text: assets.size === 1 ? "Insights refreshed" : `Insights refreshed for ${productCount(assets.size)}`,
       tone: "neutral",
       count: run.length,
       foldKey: null,
@@ -1277,7 +1277,7 @@ export async function buildWallFeed(store: WorkspaceStore, deps: WallFeedDeps): 
       atMs: ms(newest.at),
       kind: "report",
       asset: assets.size === 1 ? newest.asset : null,
-      text: assets.size === 1 ? "Nightly report received" : `Nightly reports from ${siteCount(assets.size)}`,
+      text: assets.size === 1 ? "Nightly report received" : `Nightly reports from ${productCount(assets.size)}`,
       tone: "neutral",
       count: list.length,
       foldKey: null,

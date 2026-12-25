@@ -4118,6 +4118,16 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
     }
   });
 
+  it("never takes a check replaced before a reading for the latest result", async () => {
+    for (const [id, at] of [["w-result", "2026-06-20T04:00:00Z"], ["deploy-3f0c", "2026-06-25T04:00:00Z"]] as const) {
+      await storeWatchWindow(ctx.call, {
+        id, asset: "meadow.example", ref: id, offsets: [28], read: [], baselineStart: "2026-05-01", baselineEnd: "2026-05-28",
+        registeredAt: "2026-05-28T10:00:00Z", closed: { outcome: "unmeasurable", at, note: null },
+      });
+    }
+    expect((await readPortfolioWatches(ctx.call)).get("meadow.example")!.latest!.id).toBe("w-result");
+  });
+
   it("reads each source once for every asset", async () => {
     await writeInsightSnapshots(ctx.call, [
       insight("meadow-1", "meadow.example", "2026-07-05T04:00:00.000Z", { product: PRODUCT }),

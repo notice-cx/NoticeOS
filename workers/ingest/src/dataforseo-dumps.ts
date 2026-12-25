@@ -43,12 +43,14 @@ import {
   SERP_PANEL_DEPTH,
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT,
+  SERP_PANEL_RESTORES_REPLACED,
   dataForSeoReportsFor,
   meteredSpendSince,
   searchPanelTracked,
   searchTermEnded,
   searchTermUntil,
   searchTermUntilUnreadable,
+  serpPanelReserveUsd,
   siteHost,
   type DataForSeoReport,
 } from '@noticeos/contract';
@@ -601,6 +603,8 @@ const REPORTS: ReportSpec[] = [
             // A live call otherwise returns Google's redirect links in place of
             // the ranked pages. Resolving them here is part of the call's price.
             resolve_goto_urls: true,
+            // Named, because the provider's default is on and it is charged for.
+            resolve_poisoned_results: SERP_PANEL_RESTORES_REPLACED,
             tag: `${target.asset}:serp-panel`,
           },
           // Omitted, not empty, when the panel labels nothing: an unlabelled
@@ -620,7 +624,9 @@ function llmReport(platform: LlmPlatform): ReportSpec {
   return {
     name,
     path: DATAFORSEO_REPORT_PATHS.llmMentions,
-    cadenceDays: DATAFORSEO_WEEKLY_CADENCE_DAYS,
+    // DataForSEO takes 60 days to refresh this data in full, so a weekly read
+    // mostly buys the same answer again.
+    cadenceDays: DATAFORSEO_MONTHLY_CADENCE_DAYS,
     requests: (target) => [
       {
         body: {
@@ -675,14 +681,13 @@ interface TrackedQuery {
   until: string | null;
 }
 
-/** The panel's own cost rule: one metered call per (query, device), so the
- * biggest legal panel must fit the reserve the budget gate takes. Not applied
- * to `keyword-ideas`, which seeds one call from the same config. */
+/** The panel's own size rule: one metered call per (query, device), so a panel
+ * has a ceiling. Not applied to `keyword-ideas`, which seeds one call from the
+ * same config. */
 function panelWithinCostCeiling(
   queries: readonly TrackedQuery[],
   asset: string,
 ): readonly TrackedQuery[] {
-  // Raising the cap means raising the per-report reserve it is derived from.
   if (queries.length > SERP_PANEL_QUERY_LIMIT) {
     throw new SignalError(
       'config_invalid',
@@ -690,6 +695,15 @@ function panelWithinCostCeiling(
     );
   }
   return queries;
+}
+
+/** What the budget gate asks to be free before it starts a report. A panel
+ * whose settings cannot be read is refused by the collection itself. */
+export function dataForSeoReserveUsd(asset: string, report: string, today: string,
+  panel: SerpPanelConfig = SERP_PANEL_CONFIG): number {
+  if (report !== 'serp-panel') return MAX_REPORT_COST_USD;
+  try { return serpPanelReserveUsd(Math.min(Math.max(trackedQueries(panel, asset, today).length, 1), SERP_PANEL_QUERY_LIMIT)); }
+  catch { return MAX_REPORT_COST_USD; }
 }
 
 /** The terms tracked on `today`, a date in the workspace's time zone: one whose
@@ -1048,7 +1062,9 @@ async function collectDueReports(
     lane.assertHeld();
     options.signal?.throwIfAborted();
     if (collection && requestClock() >= collection.stopAtMs) break;
-    if (!options.fenceUnsettled && !collection?.closing && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
+    // A tracked panel asks for its own room, once its saved answers are read.
+    if (!options.fenceUnsettled && !collection?.closing && report.name !== 'serp-panel'
+      && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
       lane.assertHeld();
       const outcome = await archiveDumpFailure(env.STORE, {
         monitoring,
@@ -1434,7 +1450,7 @@ async function collectReport(
   const temporaryCheckpoints = budget.fenceUnsettled && spec.independentRequests !== true;
   const resumeCheckpoints = temporaryCheckpoints || spec.independentRequests === true;
   const temporaryKeys: string[] = [];
-  let needsPanelAllowance = budget.fenceUnsettled && spec.name === 'serp-panel';
+  let needsPanelAllowance = spec.name === 'serp-panel';
   try {
     const objects = await signalObjectScope(env);
     // Built inside the boundary so a malformed panel is archived as this
@@ -1453,7 +1469,8 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    for (const [index, { body, label, until }] of requests.entries()) {
+    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null }[] = [];
+    for (const { body, label, until } of requests) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
         : null;
@@ -1465,7 +1482,12 @@ async function collectReport(
           }, objects)
         : null;
       // A later part keeps a refusal an earlier one was given: asking again could bill again.
-      if (checkpoint && (checkpoint.taskError === null || (collection !== undefined && collection.part > 1))) {
+      const kept = checkpoint && (checkpoint.taskError === null || (collection !== undefined && collection.part > 1));
+      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null });
+    }
+    const missing = planned.filter(({ checkpoint, until }) => checkpoint === null && !termEnded(budget, until)).length;
+    for (const { body, label, until, checkpointKey, checkpoint } of planned) {
+      if (checkpoint) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
         rankedKeywordsTruncated ||= checkpoint.rankedKeywordsTruncated === true;
@@ -1490,13 +1512,11 @@ async function collectReport(
         continue;
       }
 
-      // A cached repair needs no headroom. The panel allowance only applies
-      // when at least one remaining request would go to the provider.
+      // A panel that starts can also finish: the cap must have room for every
+      // search it still misses. Saved answers need none.
       if (needsPanelAllowance) {
         needsPanelAllowance = false;
-        // The part that started this panel found room for all of it.
-        const allowanceUsd = resumedRequests > 0 ? (requests.length - index) * SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
-        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), allowanceUsd, budget.monthlyCapUsd, true)) {
+        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * SERP_PANEL_CALL_USD, budget.monthlyCapUsd, budget.fenceUnsettled)) {
           throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
         }
       }
