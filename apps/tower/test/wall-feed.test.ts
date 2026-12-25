@@ -34,7 +34,7 @@ import {
 } from "../worker/wall-feed";
 import { WALL_FEED_KINDS, WALL_FEED_TASK_MAX_WORDS, feedSentence, feedWindowStart, feedWordCount, type WallFeedItem } from "../shared/wall-feed";
 import { osDeployAnnotation } from "../../../scripts/os-deploy-events.mjs";
-import { REALTIME_ATTEMPT_EVIDENCE } from "@noticeos/contract";
+import { REALTIME_ATTEMPT_EVIDENCE, declineSearchTermsChange, proposeSearchTermsOp } from "@noticeos/contract";
 import { type AlertRow, storeAlerts, storeReports } from "./alert-rows";
 import { writeSignalRun } from "./collected-metrics";
 import { storeChanges } from "./change-rows";
@@ -744,6 +744,29 @@ needsPostgres("buildWallFeed", () => {
     }
     const names = new Map([["recipes.example.com", "Recipes"], ["medley.example.com", "Medley"], ["codes.example.com", "Codes"], ["money.example.com", "Money"], ["os.example.com", "System"], ["lantern.example.com", "Lantern"]]);
     for (const item of items.filter((i) => i.asset)) expect(item.site).toBe(names.get(item.asset!));
+  });
+
+  it("names the asset search terms were proposed for, on its own line, and never the client that sent them", async () => {
+    const proposal = { asset: "recipes.example.com", terms: ["dinner ideas"], reason: "Decide the title.", proposedAt: at("18:00") };
+    const later = { ...proposal, asset: "medley.example.com" };
+    await pg.store.inWorkspace(pg.workspaceId, async (tx) => {
+      await tx.execute(
+        `INSERT INTO noticeos.config_documents (workspace_id, document_key, body, version, updated_at, updated_by)
+         VALUES ($1::uuid, 'serp-panel', '{}', 4, $2::timestamptz, 'operator')`, [tx.workspaceId, at("18:03")]);
+      const changes: [unknown[], string | null, string][] = [
+        [[proposeSearchTermsOp({}, "one", proposal)], "Proposed by the agent client 5d1c", at("18:01")],
+        [[proposeSearchTermsOp({ proposals: { one: proposal } }, "two", later)], null, at("18:02")],
+        [declineSearchTermsChange({ ...later, id: "two" }).ops, "Declined search terms", at("18:03")],
+      ];
+      for (const [index, [ops, reason, changedAt]] of changes.entries()) await tx.execute(
+        `INSERT INTO noticeos.config_changes (workspace_id, document_key, ops, reason, actor, version_before, version_after, changed_at)
+         VALUES ($1::uuid, 'serp-panel', $2::jsonb, $3, 'codex', $4, $5, $6::timestamptz)`,
+        [tx.workspaceId, JSON.stringify(ops), reason, index + 1, index + 2, changedAt]);
+    });
+    const { items } = await buildWallFeed(pg.call, DEPS);
+    expect(items.filter((item) => item.kind === "setting-saved" && item.at >= at("18:00")).map((item) => item.text)).toEqual([
+      "Declined search terms", "Search terms proposed for medley.example.com", "Search terms proposed for recipes.example.com",
+    ]);
   });
 
   it("honours a later since and a smaller limit, and never reaches before the window", async () => {

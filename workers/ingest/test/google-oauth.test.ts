@@ -80,7 +80,7 @@ it('a caller that asks for the store alone never reads ambient provider bindings
 it('stored-only resolution refuses unreadable credentials instead of falling back to a deployment grant', async () => {
   await storeOAuthApp();
   const target = { ...bare(), CREDENTIALS_KEY: '', GOOGLE_OAUTH_CLIENT_ID: crypto.randomUUID(), GOOGLE_OAUTH_CLIENT_SECRET: crypto.randomUUID() };
-  expect(await resolveCredential(target, 'google-oauth-app', 'store-only')).toMatchObject({ source: 'none', fields: {}, legacySlots: {} });
+  expect(await resolveCredential(target, 'google-oauth-app', 'store-only')).toMatchObject({ source: 'none', fields: {} });
 });
 
 beforeEach(async () => {

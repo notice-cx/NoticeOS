@@ -13,6 +13,7 @@ import {
   readStripeProductMapping,
   readTempoMppSettings,
 } from "@noticeos/contract/configuration";
+import { SEARCH_TERMS_FILE } from "@noticeos/contract/search-terms";
 import type { FileJsonDeleteOp, FileJsonInsertOp, FileOp, JsonValue } from "./changeset";
 import { changesetSlug, toPointer } from "./changeset";
 import { defaultAssetEntryOps } from "./asset-wizard";
@@ -30,7 +31,7 @@ const ASSET_LIST_FILE = "config/integrations.json";
 /** The other registers keyed by asset id at `/assets`. */
 const ASSET_ENTRY_FILES = [
   "config/signal-panels.json",
-  "config/serp-panel.json",
+  SEARCH_TERMS_FILE,
   "config/counters.json",
   "config/value-events.json",
   "config/ga4-custom-dimensions.json",
@@ -64,6 +65,8 @@ export function assetRemoved(
 export interface AssetSettingsDocuments {
   /** Each file's `/assets` map, by repo path. */
   assets: Readonly<Record<AssetEntryFile, Readonly<Record<string, unknown>> | null>>;
+  /** `config/serp-panel.json` `/proposals`: each names its asset. */
+  proposals: Readonly<Record<string, unknown>> | null;
   /** `config/pull.json`, whole: an array of entries naming their asset. */
   pull: readonly unknown[];
   /** `config/entities.json` `/entities`, in file order. */
@@ -97,6 +100,7 @@ export function assetSettingsDocuments(saved: ReadonlyMap<string, unknown>): Ass
   const pull = saved.get(PULL_FILE);
   return {
     assets,
+    proposals: objectAt(saved.get(SEARCH_TERMS_FILE), "proposals"),
     pull: Array.isArray(pull) ? pull : [],
     entities: (listAt(saved.get(ENTITIES_FILE), "entities") ?? []) as EntityRow[],
     display: objectAt(saved.get(SITE_DISPLAY_FILE), "sites"),
@@ -171,6 +175,15 @@ export function assetRemovalChange(
     );
   };
   for (const file of ASSET_ENTRY_FILES) removeEntry(file);
+
+  for (const [id, proposal] of Object.entries(documents.proposals ?? {})) {
+    if (assetOf(proposal) !== asset) continue;
+    const pointer = toPointer(["proposals", id]);
+    remove(
+      { kind: "file-json-delete", file: SEARCH_TERMS_FILE, pointer, expect: proposal as JsonValue },
+      { kind: "file-json-insert", file: SEARCH_TERMS_FILE, pointer, value: proposal as JsonValue },
+    );
+  }
 
   // Highest index first, so no delete moves a row a later delete names. The
   // file takes a new row only at its end, and nothing reads its order.

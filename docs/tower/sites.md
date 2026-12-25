@@ -115,6 +115,19 @@ The daily home page check reads `og:image` and its URL variants. It tries one HT
 
 Notice serves the saved copy from the product’s workspace. A temporary outage of the page or image leaves the previous cover in place. Removing the preview from the page clears the automatic cover. If no suitable cover is available, the product shows its pattern. Trail Notes and Pinwell keep their built-in illustrations in the demo.
 
+## Tracked search terms
+
+The **Tracked search terms** card on an asset's **Settings** tab lists the Google searches whose result pages Notice collects every week, on a phone and on a desktop. Its header shows how many terms are tracked, the limit of 31 and the estimated weekly cost.
+
+A term can have an **End date**, the last day it is tracked. After that day the term shows **Ended**: Notice stops paying for it, and it no longer counts toward the limit or the cost. **Keep** removes the end date and tracks the term again.
+
+An agent can propose terms ([Connect an agent](/guides/connect-an-agent#what-the-agent-can-do)). Each proposal shows its terms, the agent's reason, the end date and the estimated weekly and monthly cost. An asset's first tracked term also starts a monthly keyword ideas report, about $0.02 a month, which the proposal lists separately.
+
+- **Accept** adds the terms. A term you started tracking in the meantime is marked **Already tracked** and is not added twice.
+- **Decline** adds nothing.
+- Nothing is collected or billed while a proposal waits. Both choices can be undone from the message that confirms them.
+- **Accept** is disabled when the end date has passed, every term is already tracked, or the terms would go over the limit. The proposal shows which.
+
 ## Where each asset shows
 
 Each asset has three switches:

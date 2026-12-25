@@ -402,8 +402,11 @@ projects: a request that names an unmapped project or one of its tasks is
 refused. While the credential reaches an unmapped project, a viewer's
 workspace-wide reads are refused unless they name a mapped project: Home,
 search, wins, the burndown and model statistics. The Area list and the change
-list leave the unmapped projects out. Standalone installations continue to use
-their existing Ntasks connection.
+list leave the unmapped projects out. A mapped task's links and history leave
+out the tasks of unmapped projects, and the ID a task had before it moved to an
+unmapped project is refused. The saved task summary is one copy for the whole
+workspace, so it leaves out those links for owners and operators too.
+Standalone installations continue to use their existing Ntasks connection.
 
 The hosted Wall and Work pages return the saved task summary, which counts only
 the mapped projects. Each read also

@@ -13,6 +13,7 @@ import type { MediavineSettings } from '../packages/contract/src/mediavine.js';
 import type { RuleBacktestInput } from '../packages/contract/src/rule-backtest.js';
 import type { WatchQueryHistoryInput } from '../packages/contract/src/create-watch-window.js';
 import { type ApplyConfigOpsInput } from '../packages/contract/src/configuration.mjs';
+import type { SearchTermRequest } from '../packages/contract/src/search-terms.mjs';
 export { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 export { workspaceProfile, type WorkspaceProfile };
 export type WorkspaceEntryBindings = Partial<Record<typeof PRODUCT_ENV.workspaceProfile.name | typeof PRODUCT_ENV.workspaceOrigin.name | typeof PRODUCT_ENV.workspaceDatabase.name | typeof PRODUCT_ENV.identityDatabase.name | typeof PRODUCT_ENV.identitySecret.name | typeof PRODUCT_ENV.demoWorkspace.name | 'NOTICEOS_LOCAL_SITE_REPORTS', string>>;
@@ -105,6 +106,9 @@ export declare function storedResearchArguments(input: unknown, request: Request
     params: unknown;
     windowDays?: number;
 }>;
+/** The proposal an agent's own call names. The claimed actor is dropped: the
+ * receiver takes it from the token it admits. */
+export declare function searchTermProposalArguments(input: unknown, request: Request): Promise<SearchTermRequest>;
 /** Original request selectors plus the server's fixed current range. The
  * duplicate RPC input cannot select another asset, query, metric or archive. */
 export declare function watchQueryHistoryArguments(input: unknown, request: Request, nowMs?: number): Promise<WatchQueryHistoryInput>;
