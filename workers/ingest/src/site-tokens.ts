@@ -35,7 +35,7 @@ export async function putSiteToken(env: IngestEnv, input: PutSiteTokenInput): Pr
   const known = asset !== '' && (await env.STORE.read((tx) =>
     tx.query(`SELECT 1 AS known FROM noticeos.assets WHERE asset_id = $1 AND NOT is_os`, [asset]),
   )).length > 0;
-  if (!known) return { ok: false, error: 'validation', issues: [{ path: 'asset', code: 'unknown_asset', message: 'That asset is not one of this installation’s.' }] };
+  if (!known) return { ok: false, error: 'validation', issues: [{ path: 'asset', code: 'unknown_asset', message: 'That product is not one of this installation’s.' }] };
 
   const current = await resolveCredential(env, provider.id);
   let map: Record<string, string> = {};
@@ -85,7 +85,7 @@ export async function deleteSiteToken(env: IngestEnv, input: DeleteSiteTokenInpu
   if (provider === null) return { ok: false, error: 'unknown_provider', provider: String(input?.provider) };
   if (!holdsSiteKeys(provider)) return { ok: false, error: 'not_supported', provider: provider.id };
   const asset = typeof input.asset === 'string' ? input.asset.trim() : '';
-  if (asset === '') return { ok: false, error: 'validation', issues: [{ path: 'asset', code: 'required', message: 'The asset is required.' }] };
+  if (asset === '') return { ok: false, error: 'validation', issues: [{ path: 'asset', code: 'required', message: 'The product is required.' }] };
 
   // Only what the store holds: a key from the legacy environment bindings is
   // the operator's file to edit, not a row this write can change.

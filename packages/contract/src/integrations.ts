@@ -935,7 +935,7 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
     connect: { kind: 'key', credential: 'api-key' },
     authPaths: [
       { kind: 'account-key', label: 'Personal API key', fields: ['POSTHOG_API_KEY'] },
-      { kind: 'site-keys', label: 'A key per asset', fields: ['POSTHOG_KEYS'] },
+      { kind: 'site-keys', label: 'A key per product', fields: ['POSTHOG_KEYS'] },
     ],
     fields: [
       {
@@ -952,7 +952,7 @@ export const INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = [
       {
         // The older map of site → key, kept for the installs that hold one.
         name: 'POSTHOG_KEYS',
-        label: 'Keys per asset',
+        label: 'Keys per product',
         secret: true,
         kind: 'asset-map',
         required: false,

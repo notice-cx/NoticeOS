@@ -467,7 +467,7 @@ export function executiveInsightMarkdown(
   return [
     `# ${meta.label}: ${insight.title}`,
     "",
-    ...(asset ? [`- **Asset:** \`${asset}\``, ""] : []),
+    ...(asset ? [`- **Product:** \`${asset}\``, ""] : []),
     "## Meaning / next move",
     "",
     insight.summary,

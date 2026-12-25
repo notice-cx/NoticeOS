@@ -730,7 +730,7 @@ describe("PUT /api/integrations/:provider/site-token", () => {
   });
 
   it("names the refused field, and carries a store that cannot hold it as a 503", async () => {
-    const refused = stubIngest({ siteToken: { ok: false, error: "validation", issues: [{ path: "asset", code: "unknown_asset", message: "That asset is not one of this installation’s." }] } });
+    const refused = stubIngest({ siteToken: { ok: false, error: "validation", issues: [{ path: "asset", code: "unknown_asset", message: "That product is not one of this installation’s." }] } });
     const response = await handleIntegrationSiteTokenRequest(put({ asset: "nope.example", token: SECRET }), url(), refused.ingest, "clarity");
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ field: "asset" });

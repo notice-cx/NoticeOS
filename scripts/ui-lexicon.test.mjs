@@ -383,20 +383,25 @@ test('SQL table-name exemptions do not exempt nearby user-facing vocabulary', ()
 });
 
 // ---------------------------------------------------------------------------
-// Asset names the item and Portfolio names the collection. Existing code,
+// Product names the item and Portfolio names the collection. Existing code,
 // paths, storage values, and provider objects keep their technical names.
 // The AST reader separates these from visible labels; exact exceptions cover
 // provider terms and technical fragments embedded in prose. Counts use the
 // shared helper so the singular and plural stay consistent.
 
 const SITE_NOUN = /\bsites?\b/gi;
+/** In the Tower's own text the item is never an asset either. The Settings
+ * declarations and the job names below still use that word. */
+const TOWER_NOUN = /\b(?:asset|site)s?\b/gi;
+/** Sentences handed to the model that writes the briefing, never to a person. */
+const MODEL_EVIDENCE = new Set(['apps/tower/worker/portfolio-brief-evidence.ts', 'apps/tower/worker/portfolio-brief-readings.ts']);
 
 /** A prop whose value a person reads or hears — even one lowercase word. */
 const PROSE_CONTEXT =
   /^(?:label|title|aria-label|ariaLabel|placeholder|hint|caption|heading|description|detail|empty|emptyHint|message|headline|note|explanation|seriesUnavailable)[=:]$/;
 
 /** Singular and plural side by side in a conditional: a count noun. */
-const COUNT_NOUN = /\?\s*(["'`])(?:asset|site)s?\1\s*:\s*(["'`])(?:asset|site)s?\2/gi;
+const COUNT_NOUN = /\?\s*(["'`])(?:asset|product|site)s?\1\s*:\s*(["'`])(?:asset|product|site)s?\2/gi;
 
 /** The one place a count of sites may choose its own noun. */
 const SITE_COUNT_HELPER = 'apps/tower/shared/site-noun.ts';
@@ -416,20 +421,20 @@ const SITE_NOUN_FILES = [
  */
 const SITE_NOUN_IDENTIFIERS = [
   'Search Console site',
-  'Search Console sites',
   'Mediavine site',
   'site id from Mediavine', // Provider identifier.
-  'site search',
-  'Provider site', // The Search Console/Bing mapping, not the asset.
-  'Second Site', // A fixture's proper name, inferred from second-site.com.
+  'Provider site', // The Search Console/Bing mapping, not the product.
   'sites:', // Existing Tailwind container variants.
   'config/tower.json sites', // The persisted configuration key, in diagnostics.
+  'db · assets row', // The table a value is read from, as a source reference.
+  'Not relevant for this asset', // The saved value of a choice whose label says product.
+  'NoticeOS asset name lookup', // The name a request sends to the page it reads.
 ];
 
 let ts;
 const typescript = () => (ts ??= loadTypeScript([REPO_ROOT]));
 
-/** Is this `asset` hit, at `at` in one visible string, code? */
+/** Is this hit, at `at` in one visible string, code? */
 function siteNounIsCode(entry, at, word) {
   const { text } = entry;
   const before = at > 0 ? text[at - 1] : '';
@@ -450,7 +455,7 @@ function siteNounIsCode(entry, at, word) {
   return coveredByPhrase(text.slice(from, at + 70), from, at, SITE_NOUN_IDENTIFIERS);
 }
 
-/** Every place one Tower source file says asset to a person. */
+/** Every place one source file calls a product something else to a person. */
 function siteNounOffenders(name, source) {
   const found = [];
   const lineAt = (at) => source.slice(0, at).split('\n').length;
@@ -459,12 +464,13 @@ function siteNounOffenders(name, source) {
   // lowercase token, so it is read off the source with comments removed.
   if (name !== SITE_COUNT_HELPER) {
     for (const m of commentsBlanked(source).matchAll(COUNT_NOUN)) {
-      found.push(`${name}:${lineAt(m.index)}  "${m[0]}"  (a count: siteCount() or siteNoun() from @shared/site-noun)`);
+      found.push(`${name}:${lineAt(m.index)}  "${m[0]}"  (a count: productCount() or productNoun() from @shared/site-noun)`);
     }
   }
 
+  const noun = name.startsWith('apps/tower/') && !MODEL_EVIDENCE.has(name) ? TOWER_NOUN : SITE_NOUN;
   for (const entry of extractVisibleStrings(source, name, typescript())) {
-    for (const hit of entry.text.matchAll(SITE_NOUN)) {
+    for (const hit of entry.text.matchAll(noun)) {
       if (siteNounIsCode(entry, hit.index, hit[0])) continue;
       found.push(`${name}:${entry.line}  "${hit[0]}"  (${entry.context})\n      …${entry.text.slice(0, 140)}…`);
     }
@@ -472,7 +478,7 @@ function siteNounOffenders(name, source) {
   return found;
 }
 
-test('no shipped desk string calls an asset a site, and every asset count uses the helper', () => {
+test('no shipped desk string calls a product a site or an asset, and every product count uses the helper', () => {
   assert.ok(SITE_NOUN_FILES.includes(SITE_COUNT_HELPER), `${SITE_COUNT_HELPER} must be in the scan`);
   const offenders = SITE_NOUN_FILES.flatMap((name) =>
     siteNounOffenders(name, readFileSync(path.join(REPO_ROOT, name), 'utf8')),
@@ -480,8 +486,8 @@ test('no shipped desk string calls an asset a site, and every asset count uses t
   assert.deepEqual(
     offenders,
     [],
-    `these shipped desk strings still say site where a person reads it:\n  ${offenders.join('\n  ')}\n` +
-      'A person reads *asset*: "Portfolio", "1 asset", "this asset", "Every asset". Code keeps existing names — ' +
+    `these shipped desk strings still say site or asset where a person reads it:\n  ${offenders.join('\n  ')}\n` +
+      'A person reads *product*: "Portfolio", "1 product", "this product", "Every product". Code keeps existing names — ' +
       'a route or API path, SQL, a query key, a DOM id or a task label passes on its own shape. ' +
       'An identifier inside a multi-word string goes in SITE_NOUN_IDENTIFIERS with its reason; ' +
       'never widen a rule to let copy through.',
@@ -493,9 +499,10 @@ test('no shipped desk string calls an asset a site, and every asset count uses t
 test('the site-noun guard tells copy from code', () => {
   const copy = [
     'const a = () => <PageHeader title="Sites" />;',
+    'const a = () => <p>This asset is archived.</p>;',
     'const a = () => <p>No site matches.</p>;',
     'const a = () => <select aria-label="site" />;',
-    'const a = (n: number) => `${n} ${n === 1 ? "asset" : "assets"}`;',
+    'const a = (n: number) => `${n} ${n === 1 ? "product" : "products"}`;',
     'const a = { label: "All sites" };',
     'const a = (n: number) => `${n} ${n === 1 ? "site" : "sites"}`;',
     'const a = () => <option value="all">Every site</option>;',
@@ -511,7 +518,7 @@ test('the site-noun guard tells copy from code', () => {
     'const a = (id: string) => <div data-status-for={`asset-setup:${id}`} />;',
     'const a = () => <select id="alerts-asset" />;',
   ];
-  const offendersIn = (line) => siteNounOffenders('probe.tsx', line).length;
+  const offendersIn = (line) => siteNounOffenders('apps/tower/src/probe.tsx', line).length;
   for (const line of copy) assert.ok(offendersIn(line) > 0, `copy must fail: ${line}`);
   for (const line of code) assert.equal(offendersIn(line), 0, `code must pass: ${line}`);
 });

@@ -124,7 +124,7 @@ describe('ExecutiveBrief', () => {
   });
 
   it.each([
-    ['/assets/example.com/product', 'Review asset'], ['/tasks?project=example.com', 'Review tasks'],
+    ['/assets/example.com/product', 'Review product'], ['/tasks?project=example.com', 'Review tasks'],
     ['/financials', 'Review financials'], ['/health', 'Review health'],
   ])('keeps one supplied %s action destination under Details', (href, label) => {
     const read = single();

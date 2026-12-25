@@ -100,7 +100,7 @@ export function WallHealth({ assets, issues, nowMs = null, snapshot, timeZone }:
               would pull every visible header one column left of its dots. */}
           <div role="row" className="col-span-full grid grid-cols-subgrid items-end px-3 pb-1">
             <span role="columnheader">
-              <span className="sr-only">Asset</span>
+              <span className="sr-only">Product</span>
             </span>
             {WALL_HEALTH_FACTS.map((fact) => (
               <span key={fact.key} role="columnheader" className="text-center text-[length:var(--wall-health-head)] leading-tight text-muted-foreground">

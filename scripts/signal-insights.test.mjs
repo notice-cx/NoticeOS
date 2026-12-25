@@ -1397,7 +1397,7 @@ test('recommends consolidating a query only when two pages each hold a fifth of 
   const item = cardFor(split, 'query-cannibalization');
   assert.equal(item?.kind, 'recommendation');
   assert.equal(item.primary.value, '300');
-  assert.match(item.title, /2 of the asset’s own pages compete/);
+  assert.match(item.title, /2 of the product’s own pages compete/);
   assert.match(item.summary, /300 impressions across 3 reported dates/);
   assert.equal(item.evidence[0].label, '/');
   assert.equal(item.evidence[0].value, '180');
@@ -2038,7 +2038,7 @@ test('recommends a locale review for a country clicking at half the rest-of-asse
   assert.equal(item?.kind, 'recommendation');
   assert.equal(item.primary.value, '1.0%');
   assert.match(item.title, /Review the KOR locale: 6\.5% of impressions/);
-  assert.match(item.summary, /against the 2\.0% the rest of the asset earns/);
+  assert.match(item.summary, /against the 2\.0% the rest of the product earns/);
   assert.ok(
     item.evidence.some(
       (row) =>
@@ -2382,7 +2382,7 @@ test('sets aside one-SERP-block queries rather than recommending consolidation (
     ],
   ]);
   const item = cardFor(genuine, 'query-cannibalization');
-  assert.match(item?.title ?? '', /2 of the asset’s own pages compete/);
+  assert.match(item?.title ?? '', /2 of the product’s own pages compete/);
   assert.ok(
     !item.evidence.some((row) => row.label === 'Single-SERP-block queries set aside'),
     'nothing was set aside, so nothing is claimed to have been',
@@ -2509,7 +2509,7 @@ test('withholds a striking-distance term whose tracked overview does not cite us
   );
   assert.equal(withheldRow?.value, '1');
   assert.match(withheldRow.detail, /where to find free meal plans/);
-  assert.match(withheldRow.detail, /does not cite this asset/);
+  assert.match(withheldRow.detail, /does not cite this product/);
   assert.deepEqual(walled.sources, ['gsc/page-query', 'dataforseo/serp-panel']);
   assert.match(walled.caveat, /withheld rather than recommended/);
 
@@ -2520,9 +2520,9 @@ test('withholds a striking-distance term whose tracked overview does not cite us
       [panelRow('where to find free meal plans', true, true)],
       {
         label: 'AI Overview on this term',
-        value: 'Cites this asset',
+        value: 'Cites this product',
         detail:
-          'An AI Overview holds this result page and cites this asset · tracked panel observed 2026-07-28',
+          'An AI Overview holds this result page and cites this product · tracked panel observed 2026-07-28',
       },
     ],
     [
@@ -3215,7 +3215,7 @@ test('search findings name the asset’s own saved market, and a neutral one whe
   assert.doesNotMatch(JSON.stringify(unset), ASSUMED_US);
   for (const key of namedCards) {
     const item = unset.items.find((entry) => entry.key === key);
-    assert.match(`${item.summary} ${item.caveat}`, /the asset’s default market/, key);
+    assert.match(`${item.summary} ${item.caveat}`, /the product’s default market/, key);
   }
 });
 
