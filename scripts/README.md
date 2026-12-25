@@ -1402,6 +1402,26 @@ every generation published in the last 30 days and the newest
 generation, take the highest-numbered manifest under `generations/` and give
 DuckDB the files it lists, never a glob of `data/`.
 
+A run reads only the archives that are new or changed, and those it needs to
+write a changed file again: the same family's archives of that month. It keeps
+each archive's inode, size, modification time and change time in
+`.archive-marks.json` in the history folder and skips an archive while all four
+are the same. The system sets the change time on every write, so an archive
+rewritten in place with other bytes is noticed even with its old size and
+modification time. The limits:
+
+- An archive written less than 2 seconds before a run is read again by the next
+  run.
+- `bing-webmaster-ai-overview`, `posthog-web-daily` and `index-coverage` are one
+  file each, so a change in one of them reads all archives it is made from.
+- A file system that keeps no change time of its own can hide a rewrite that
+  keeps both the size and the modification time. If a run later reads that
+  archive to write its month, it fails and publishes nothing, and the next run
+  reads every archive.
+
+To have every archive read, delete `.archive-marks.json`. A change to the archive
+rules does the same.
+
 `signals:analyze-history` reads one generation into one CSV per report
 family, `executive.json`, `summary.json` and `report.json`, bounded in a
 child process (`--memory-mb`, `--duckdb-memory-mb`, `--temp-disk-mb`,

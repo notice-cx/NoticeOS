@@ -16,6 +16,8 @@
 //   data/<dataset>/<period>/<fingerprint>.parquet
 //                                  a file is never rewritten; a later
 //                                  generation names a new file instead
+//   .archive-marks.json            how each archive file looked when its bytes
+//                                  were last read; safe to delete
 //   .lock                          held while a run writes or removes
 //   .spill-<pid>/                  DuckDB scratch; reclaimed when its process is gone
 //
@@ -92,6 +94,26 @@
 // run that changes nothing writes nothing. A file's name is a hash of exactly
 // the rows it holds, so an incremental run and a rebuild of the same archive
 // name the same files, and the manifest's `content` hash is equal.
+//
+// Which archives a run reads
+//
+// A run reads an archive's bytes when the archive is new or may have changed,
+// and to write a period file it belongs to. It takes every other archive's hash
+// from the previous register. An archive may have changed unless its file has
+// the inode, size, modification time and change time that .archive-marks.json
+// recorded when a run last read it. The system sets the change time on every
+// write, and a program that restores the modification time cannot restore it, so
+// an archive rewritten in place with other bytes is read again.
+//
+// The marks have these limits. A file written less than MARK_AGE_MS before a run
+// gets no mark, because a second write in the same clock step would look the
+// same; the next run reads it once more. Only a run that publishes saves marks. A
+// file system that keeps no change time of its own can hide a rewrite that keeps
+// both the size and the modification time. A run that later reads such a file
+// fails on its hash and deletes the marks, so the next run reads every archive;
+// deleting the file by hand does the same. A changed derivation also reads every
+// archive. A family resolved whole, and index coverage, read all of their own
+// archives when one of them changes.
 //
 // A family's schema is its columns and their types; `schema_id` is their hash,
 // so a new column or a changed type is a new schema id, and every file of the
@@ -194,6 +216,12 @@ const UNDATED = 'undated';
 /** The register's period for an archive that could not be read. */
 const UNREADABLE = 'unreadable';
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Where a run keeps the marks of the archives it read. */
+const MARKS = '.archive-marks.json';
+/** How long before a run a file must have been written for its mark to tell a
+ * later write apart: the coarsest file systems step their clock by 2 seconds. */
+const MARK_AGE_MS = 2_000;
 
 /** One row of the sources register, in column order. */
 const SOURCE_COLUMNS = [
@@ -369,12 +397,36 @@ function checkedArchive(bytes, asset, source, counts) {
   }
 }
 
+/** What a write to `file` always changes, as text. */
+async function markOf(file) {
+  const { ino, size, mtimeNs, ctimeNs } = await fs.stat(file, { bigint: true });
+  return { text: `${ino} ${size} ${mtimeNs} ${ctimeNs}`, changedAt: Number(ctimeNs / 1_000_000n) };
+}
+
+/** The saved marks: archive path -> its mark, then the hash of its bytes. None
+ * when the file is missing or damaged, and then every archive is read. */
+async function readMarks(output) {
+  try {
+    return new Map(Object.entries(JSON.parse(await fs.readFile(path.join(output, MARKS), 'utf8'))));
+  } catch {
+    return new Map();
+  }
+}
+
+async function writeMarks(output, marks) {
+  const temporary = path.join(output, `${MARKS}.tmp`);
+  await fs.writeFile(temporary, `${JSON.stringify(Object.fromEntries(marks))}\n`);
+  await fs.rename(temporary, path.join(output, MARKS));
+}
+
 /**
- * Every archive under `input`, hashed, identified and — when its fingerprint
- * is new — read once for its row count and columns. The previous register
- * answers for an archive whose bytes and confirmation did not change.
+ * Every archive under `input`, identified and — when its fingerprint is new —
+ * read once for its row count and columns. The previous register answers for an
+ * archive whose bytes and confirmation did not change, and `marks` tells which
+ * files' bytes need no reading to know that. `marks.next` collects the marks
+ * this run can vouch for.
  */
-async function scanArchives({ asset, input, downloads, previous, counts, durable, readBytes }) {
+async function scanArchives({ asset, input, downloads, previous, counts, durable, readBytes, marks }) {
   const records = [];
   const local = (await archiveFiles(input)).map(file => posixPath(path.relative(input, file)));
   for (const relative of [...new Set([...local, ...durable.keys()])].sort()) {
@@ -393,8 +445,19 @@ async function scanArchives({ asset, input, downloads, previous, counts, durable
         rows: prior.rows, columns: JSON.parse(prior.columns), envelope: prior.envelope });
       continue;
     }
-    const bytes = await readBytes(relative);
-    const hash = sha256(bytes);
+    const file = path.join(input, relative);
+    const mark = backed ? null : await markOf(file);
+    const unchanged = mark !== null && prior !== undefined && marks.held.get(relative) === `${mark.text} ${prior.sha256}`;
+    let bytes = null;
+    if (!unchanged) {
+      bytes = await readBytes(relative);
+      counts.hashed += 1;
+    }
+    const hash = unchanged ? prior.sha256 : sha256(bytes);
+    if (mark !== null && (unchanged
+      || (marks.startedAt - mark.changedAt >= MARK_AGE_MS && (await markOf(file)).text === mark.text))) {
+      marks.next.set(relative, `${mark.text} ${hash}`);
+    }
     const known = prior?.sha256 === hash ? prior : null;
     let archive = null;
     let identity;
@@ -409,7 +472,7 @@ async function scanArchives({ asset, input, downloads, previous, counts, durable
         ? { integration: archive.integration, report: archive.report, reportDate: archive.reportDate }
         : { reason: checked.reason };
     }
-    const base = { path: relative, sha256: hash, bytes: bytes.length };
+    const base = { path: relative, sha256: hash, bytes: unchanged ? prior.bytes : bytes.length };
     if (identity.reason !== undefined) {
       records.push({ ...base, state: 'unreadable', reason: identity.reason });
       continue;
@@ -425,7 +488,7 @@ async function scanArchives({ asset, input, downloads, previous, counts, durable
       rows = known.rows;
       columns = JSON.parse(known.columns);
     } else {
-      archive ??= checkedArchive(bytes, asset, relative, counts).archive;
+      archive ??= checkedArchive(bytes ?? await sameBytes(base, readBytes), asset, relative, counts).archive;
       const read = archiveRows(archive, downloads.confirmations);
       rows = read.length;
       columns = observeColumns(read);
@@ -472,12 +535,20 @@ async function scanArchives({ asset, input, downloads, previous, counts, durable
   return { records, missing };
 }
 
-/** One source archive's rows, read again and checked against the scan. */
-async function sourceRows(record, { readBytes, asset, confirmations, counts }) {
+class ArchiveChanged extends Error {}
+
+/** An archive's bytes, checked against the hash the scan gave it. */
+async function sameBytes(record, readBytes) {
   const bytes = await readBytes(record.path);
   if (sha256(bytes) !== record.sha256) {
-    throw new Error(`${record.path} changed while this run read it. Nothing was published; run again.`);
+    throw new ArchiveChanged(`${record.path} changed while this run read it. Nothing was published; run again.`);
   }
+  return bytes;
+}
+
+/** One source archive's rows, read again and checked against the scan. */
+async function sourceRows(record, { readBytes, asset, confirmations, counts }) {
+  const bytes = await sameBytes(record, readBytes);
   const lineage = {
     source_family: record.family,
     source_path: record.path,
@@ -581,7 +652,8 @@ async function removeAbandonedSpills(output) {
  * turns a filled table into a Parquet file (tests interrupt a run with it);
  * `deps.beforeRemove(relative)` sees each removal before it happens (tests
  * interrupt the removal with it); `deps.now()` is the publication clock, and
- * the clock the kept generations are judged by.
+ * the clock the kept generations and the age of an archive's last write are
+ * judged by.
  */
 export async function publishSignalHistory(
   { asset, input, output, readArchive },
@@ -638,7 +710,8 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
   const connection = await instance.connect();
   try {
     const downloads = await readDownloads(from);
-    const counts = { read: 0 };
+    const counts = { read: 0, hashed: 0 };
+    const marks = { held: readArchive ? new Map() : await readMarks(to), next: new Map(), startedAt: Date.parse(now()) };
     const durable = durablePaths(asset, from, downloads, readArchive);
     const readBytes = relative => durable.has(relative) ? readArchive(durable.get(relative)) : fs.readFile(path.join(from, relative));
     const scan = await scanArchives({
@@ -647,7 +720,7 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
       downloads,
       previous: await readPreviousSources(connection, to, reusable, Boolean(readArchive)),
       counts,
-      durable, readBytes,
+      durable, readBytes, marks,
     });
     const context = { connection, output: to, derivation, writeFile, written: { files: [], tables: 0 } };
     const reading = { readBytes, asset, confirmations: downloads.confirmations, counts };
@@ -768,10 +841,12 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
     };
     manifest.content = contentOf(manifest);
     const fileCount = sourceFiles.length + datasets.reduce((total, dataset) => total + dataset.files.length, 0);
-    // How much work the run did: the archives found, and how many times one was
-    // parsed (a new archive twice: once for its columns, once to write it).
+    // How much work the run did: the archives found, how many of them the scan
+    // read, and how many times one was parsed (a new archive twice: once for its
+    // columns, once to write it).
     const summary = {
       archivesFound: scan.records.length,
+      archivesRead: counts.hashed,
       archivesParsed: counts.read,
       written: context.written.files,
       kept: fileCount - context.written.files.length,
@@ -783,8 +858,12 @@ async function publishGeneration({ asset, from, to, output, now, readArchive, wr
     if (previous && previous.content === manifest.content && previous.downloadsFolder === manifest.downloadsFolder) {
       return { published: false, generation: previous.generation, manifest: previous, ...summary };
     }
+    if (!readArchive) await writeMarks(to, marks.next);
     await publishManifest(to, manifest);
     return { published: true, generation: manifest.generation, manifest, ...summary };
+  } catch (error) {
+    if (error instanceof ArchiveChanged) await fs.rm(path.join(to, MARKS), { force: true });
+    throw error;
   } finally {
     connection.closeSync();
     instance.closeSync();
