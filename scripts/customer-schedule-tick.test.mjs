@@ -577,6 +577,45 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
 });
 
+test('a person’s run that waits while its site or job is dropped ends with the reason, once for each site', async () => {
+  const minute = 60_000, hour = Date.parse('2026-11-17T10:00:00Z');
+  const left = /stopped collecting this site/u, paused = /was paused/u, removed = /connection or setting/u;
+  const timed = (job, assets, enabled = true) => ({ job, schedule: { enabled, cron: '0 * * * *' }, assets });
+  const report = (asset, name) => ({ asset, archive: { provider: 'ga4', report: name } });
+  const archives = assets => ({ job: 'signal-dumps', schedule: { enabled: true, cron: '0 5 * * *' }, assets,
+    archives: assets.flatMap(asset => [report(asset, 'events'), report(asset, 'pages')]) });
+  for (const [job, before, after, expected] of [
+    ['hygiene', timed('hygiene', ['one', 'two']), timed('hygiene', ['two']), [['one', left], ['two']]],
+    ['hygiene', timed('hygiene', ['one']), null, [['one', left]]],
+    ['hygiene', timed('hygiene', ['one', 'two']), timed('hygiene', ['one', 'two'], false), [['one', paused], ['two', paused]]],
+    ['stripe', timed('stripe', [null]), null, [[null, removed]]],
+    ['dataforseo', timed('dataforseo', [null]), timed('dataforseo', [null], false), [[null, paused]]],
+    ['signal-dumps', archives(['one', 'two']), archives(['two']), [['one', left], ['two'], ['two']]],
+  ]) {
+    let now = hour + minute, changed = false;
+    const held = Promise.withResolvers(), runs = [];
+    const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now, warn() {},
+      read: async () => [{ job: 'counters', schedule: { enabled: true, cron: '1 10 * * *' }, assets: ['one'] },
+        { job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: ['one'], availableFrom: Infinity },
+        ...(changed ? after ? [after] : [] : [before])],
+      async run(call) {
+        if (call.job === 'counters') return held.promise;
+        // Nothing was collected, so no report is built again either.
+        if (call.manual || call.job === 'panel-refresh') runs.push([call.asset, call.dropped]);
+      } });
+    try {
+      await clock.tick();
+      assert.deepEqual(await clock.start('east', job, 1), { job, outcome: 'waiting' });
+      changed = true; now = hour + 60 * minute;
+      await clock.tick();
+      held.resolve();
+      await clock.whenIdle();
+      assert.deepEqual(runs.map(([asset]) => asset), expected.map(([asset]) => asset), job);
+      runs.forEach(([, dropped], index) => (expected[index][1] ? assert.match(dropped, expected[index][1]) : assert.equal(dropped, undefined)));
+    } finally { held.resolve(); await clock.close(); }
+  }
+});
+
 test('an import rebuild waits for a report already running, reaches one workspace only, and says how it ended', async () => {
   let now = Date.parse('2026-11-17T13:10:00Z'), planned = true;
   const held = Promise.withResolvers(), begun = Promise.withResolvers();
