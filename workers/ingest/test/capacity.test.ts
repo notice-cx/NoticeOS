@@ -82,9 +82,11 @@ describe('GET /api/capacity', () => {
     expect(inventory.tables.filter((t) => t.shape === 'undeclared')).toEqual([]);
     // Every table whose catalog names an arrival column is dated by it.
     for (const t of inventory.tables) {
-      const entry = (tableCatalog as { tables: Record<string, { arrival: string | null }> }).tables[t.name];
+      const entry = (tableCatalog as { tables: Record<string, { arrival: string | null; kept?: string }> }).tables[t.name];
       expect(t.arrival, t.name).toBe(entry?.arrival ?? null);
+      expect(t.kept, t.name).toBe(entry?.kept ?? null);
     }
+    expect(inventory.tables.find((t) => t.name === 'realtime_traffic_readings')).toMatchObject({ shape: 'cache', kept: '9 days' });
     expect(inventory.store.bytes).toBeGreaterThan(0);
     expect(inventory.windows).toMatchObject({ shortDays: CAPACITY_SHORT_DAYS, longDays: CAPACITY_LONG_DAYS });
   });

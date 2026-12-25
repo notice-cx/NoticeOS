@@ -43,6 +43,7 @@ function inventory(overrides = {}) {
         valueBytes: 39 * 1024 * 1024,
         largestColumn: { name: 'payload', bytes: 38 * 1024 * 1024 },
         arrival: 'created_at',
+        kept: null,
         firstAt: '2026-07-06T00:00:00.000Z',
         lastAt: '2026-09-24T00:00:00.000Z',
         rowsShortWindow: 14,
@@ -53,12 +54,30 @@ function inventory(overrides = {}) {
         scanMs: 30,
       },
       {
+        name: 'visitor_minutes',
+        shape: 'cache',
+        rows: 900,
+        valueBytes: 1024 * 1024,
+        largestColumn: null,
+        arrival: 'observed_at',
+        kept: '9 days',
+        firstAt: '2026-09-15T00:00:00.000Z',
+        lastAt: '2026-09-24T00:00:00.000Z',
+        rowsShortWindow: 700,
+        rowsLongWindow: 900,
+        bytesLongWindow: 1024 * 1024,
+        rowsPerDay: 100,
+        bytesPerDay: 2048,
+        scanMs: 1,
+      },
+      {
         name: 'integration_leases',
         shape: 'state',
         rows: 3,
         valueBytes: 300,
         largestColumn: null,
         arrival: null,
+        kept: null,
         firstAt: null,
         lastAt: null,
         rowsShortWindow: null,
@@ -141,7 +160,9 @@ test('the report states the store, every table, the snapshots, the archive and t
   assert.match(text, /store {7}50\.0 MB on disk · 40\.0 MB in stored values · 10\.0 MB indexes/u);
   assert.match(text, /\+120\.5 rows\/day and \+2\.0 KB\/day into tables that keep every row \(≈ 730\.0 KB\/year/u);
   assert.match(text, /not in this store \(migration not applied\): notifications/u);
-  assert.match(text, /property_insight_snapshots +history +500 +39\.0 MB +2 +100\.0 KB +payload 38\.0 MB +2026-07-06/u);
+  assert.match(text, /property_insight_snapshots +history +500 +39\.0 MB +2 +100\.0 KB +payload 38\.0 MB +2026-07-06 +—$/mu);
+  // A table old rows leave names how long it keeps them.
+  assert.match(text, /visitor_minutes +cache +900 +1\.0 MB +100 +2\.0 KB +— +2026-09-15 +9 days$/mu);
   // A table with no arrival column says so instead of claiming zero growth.
   assert.match(text, /integration_leases +state +3 +300 B +— +— +— +—/u);
   assert.match(text, /kept but unread: 498 rows/u);
