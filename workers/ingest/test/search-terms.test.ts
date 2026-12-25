@@ -46,9 +46,9 @@ describe('proposing search terms', () => {
     if (!result.ok) throw new Error(result.detail);
     expect(result.proposal).toMatchObject({ ...request, proposedAt: '2026-11-12T13:00:00.000Z' });
     expect(result.skipped).toEqual([{ term: 'Tracked', because: 'tracked' }]);
-    // Two terms on two devices at $0.004 a page, once a week.
-    expect(result.estimatedCost.weeklyUsd).toBeCloseTo(0.016);
-    expect(result.estimatedCost.monthlyUsd).toBeCloseTo(0.016 * 52 / 12);
+    // Two terms on two devices at $0.008 a search, once a week.
+    expect(result.estimatedCost.weeklyUsd).toBeCloseTo(0.032, 5);
+    expect(result.estimatedCost.monthlyUsd).toBeCloseTo(0.032 * 52 / 12, 5);
     const document = await saved();
     expect(pendingSearchTerms(document, ASSET)).toEqual([result.proposal]);
     expect(document.assets).toEqual({ [ASSET]: { queries: ['tracked'] } });

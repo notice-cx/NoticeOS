@@ -21,7 +21,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **MS Clarity data-export API** | session behavior aggregates (rage/dead clicks, quickbacks, script errors, scroll) | Sense (UX signals), hypothesis grounding | API token per project | Free, but **10 calls/project/DAY hard cap**; trailing 72h only; ≤3 dims; 1,000 rows, no pagination | one call returns ALL metric blocks per dimension split, so URL + Device = full read in 2 calls; ALWAYS snapshot to store and analyze from disk; counts only — element detail needs dashboard replays; `clarity.ms` is adblock-DNS-listed (undercounts ~15–25%, rankings stay valid; can also block NoticeOS's own probes) | optional data source — degrade without an error, flag staleness |
 | **PostHog query API** ([below](#posthog)) | product behaviour: daily visits, event taxonomy, errors, rage clicks, real-visitor page speed (LCP/INP/CLS/FCP p75), declared funnels | Sense (UX and product signals), Decide (hypothesis grounding) | one read-only personal API key for the account (Project, Insight and Query read), connected on `/integrations`; region, projects and saved funnels discovered | Free per query | 2,400 requests/hour, 240/minute, 3 concurrent queries, a 10-second execution cap and an hourly bytes-read budget per project; seven bounded, server-aggregated queries per asset per day, run one at a time | keep the last archive, mark the source degraded, record the rejected or skipped family; a 429 stops the run and stores a project retry delay; missing rows are not zeros |
 | **Chrome UX Report API** ([below](#chrome-ux-report)) | page speed by origin: the 75th percentile of LCP, INP and CLS that real Chrome users saw over the trailing 28 days, for phones and desktops | Sense (S5 asset checks) | one Google Cloud API key with the Chrome UX Report API enabled, connected on `/integrations` | Free | 150 queries/minute per Google Cloud project; two queries per asset per day, four when the bare domain has no data and its `www.` host is asked | keep the last reading; an asset with too little Chrome traffic is recorded as no data, never as zero; a refused key stops the run |
-| **DataForSEO** | top ranked keywords with demand/difficulty/CPC/SERP features, backlink stock + 90-day new/lost movement, Google/ChatGPT mention metrics, and live result pages for an operator-chosen head-term panel | Sense (S1/S1b/S3/S4), Decide (opportunity sizing, the AI-Overview gate) | one shared API login/password; launched domains are discovered from Postgres; tracked terms from `config/serp-panel.json` | Metered: roughly $0.26–$0.29 per asset per weekly run, plus ~$0.004 per tracked panel term per device; each report records exact provider cost | five bounded calls/week/launched asset plus one per tracked query **per device**; the asset's saved market (United States · English by default), phone and desktop; up to 1,000 ranked keywords in one call (the largest page the provider returns), a 31-term panel ceiling and a 20-result panel depth. A $0.25/report reserve makes the $25/month portfolio data cap fail closed before a call, and the provider card shows how much of that cap is left this month, counted from the costs the reports themselves recorded, plus the prepaid account credit with the date it was read — refreshed by ONE free `appendix/user_data` read at the end of every successful sweep, which is metered spend of zero and is never retried | retain the latest stored snapshot, mark the data source degraded, and never interpolate missing rankings, links, AI mentions, or AI-Overview state |
+| **DataForSEO** | top ranked keywords with demand/difficulty/CPC/SERP features, backlink stock + 90-day new/lost movement, Google/ChatGPT mention metrics, and live result pages for an operator-chosen head-term panel | Sense (S1/S1b/S3/S4), Decide (opportunity sizing, the AI-Overview gate) | one shared API login/password; launched domains are discovered from Postgres; tracked terms from `config/serp-panel.json` | Metered: roughly $0.26–$0.29 per asset per weekly run, plus at most $0.008 per tracked panel term per device; each report records exact provider cost | five bounded calls/week/launched asset plus one per tracked query **per device**; the asset's saved market (United States · English by default), phone and desktop; up to 1,000 ranked keywords in one call (the largest page the provider returns), a 31-term panel ceiling and a 20-result panel depth. A $0.25/report reserve makes the $25/month portfolio data cap fail closed before a call, and the provider card shows how much of that cap is left this month, counted from the costs the reports themselves recorded, plus the prepaid account credit with the date it was read — refreshed by ONE free `appendix/user_data` read at the end of every successful sweep, which is metered spend of zero and is never retried | retain the latest stored snapshot, mark the data source degraded, and never interpolate missing rankings, links, AI mentions, or AI-Overview state |
 | **Ahrefs** | DR (free tier), asset metrics (plan-gated) | Decide (sizing), Attribute (links) | MCP (existing) | Plan-dependent; many endpoints return 403 on the current plan | treat as best-effort enrichment only | fall back to DataForSEO backlinks |
 | **Cloudflare** | R2 (raw archives), Analytics Engine (the default report counter for assets without a database), D1 asset-database backups ([below](#cloudflare-d1-backups)); GraphQL analytics (edge traffic, crawler hits); **AI Gateway** (budget enforcement, fallbacks); health checks | everything; Act (deploys); doc 06 (caps) | API tokens, scoped per account | Infra ≈ free tier today; AI Gateway free (and its budget enforcement prevents overspend) | AE free tier covers the report counters' volume; GraphQL analytics rate-limited but generous | infra failure = incident, not degradation |
 | **GitHub App** | PR create/read, checks, deploy webhooks, file contents | Act, Sense (deploy annotations) | App private key (the most sensitive credential — doc 06 rotation) | Free | 5k req/hr/installation — ample | Act pauses; Sense keeps running |
@@ -1140,8 +1140,9 @@ terms to track:
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
   [`config/serp-panel.json`](../config/serp-panel.json) — the one place a
-  tracked-query list is written down, capped at 31 per asset (what the $0.25
-  per-report reserve buys at two devices). An asset with **no panel is
+  tracked-query list is written down, capped at 31 per asset. Each request names
+  the check that restores replaced organic results
+  (`resolve_poisoned_results: true`). An asset with **no panel is
   skipped without an error**: no call,
   no manifest row, no attempt, because absence of config is not a failed
   collection. The live/advanced endpoint takes one task per request and the
@@ -1162,11 +1163,12 @@ Responses use the same immutable gzip-JSON R2 envelope and append-only Postgres
 manifest as the daily provider archive. Every provider response retains its
 exact cost. The manifest also indexes that compact cost so
 the scheduler can stop before a call could cross the existing $25/month data
-cap; a conservative $0.25 reserve is required before every call. Missing
+cap; a conservative $0.25 reserve is required before every report, and a
+tracked panel needs room for all of its searches at their planned price. Missing
 credentials, budget exhaustion, provider errors, and partial runs are shown
 explicitly as red/degraded in the same asset integration icon. A tracked panel
-costs ~$0.004 per term (~$0.08/week for a 20-term panel) and needs the same $0.25
-reserve as every other family — the gate has no exception for panels, and a
+costs at most $0.008 per term and device ($0.32 a week for a 20-term panel;
+[how the price is made up](08-seo-geo-signals.md#cost-envelope)). A
 malformed panel fails that one asset with `config_invalid` while every other
 asset still collects.
 
@@ -1264,8 +1266,8 @@ family is marked truncated in the manifest rather than implying complete
 keyword coverage. A response whose row counts disagree with its own totals is
 recorded as a failed run, not as a short result. DataForSEO bills each call
 per task plus per returned row ([pricing](https://dataforseo.com/pricing)); the
-budget gate reserves $0.25 per report family before calling, and each report
-records the exact cost it was charged.
+budget gate reserves $0.25 per report family before calling (a tracked panel, the
+planned price of its searches), and each report records the exact cost it was charged.
 
 The analysis tool keeps missing rows unknown and outputs provider dimensions and
 metrics without inventing totals. Its `row_grain` column distinguishes the

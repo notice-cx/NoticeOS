@@ -5291,8 +5291,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const confirm = container.querySelector("[data-remove-confirm]")!;
     expect([...confirm.querySelectorAll("[data-remove-effect]")].map((row) => row.getAttribute("data-remove-effect")))
       .toEqual(["collection", "terms", "settings", "lists"]);
-    // Three terms on two devices, at the provider's price for one result page.
-    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.02/);
+    // Three terms on two devices, at the most one search can cost.
+    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.05/);
     expect(confirm.querySelector("[data-remove-keeps]")).not.toBeNull();
     expect(writes(fetchMock)).toEqual([]);
   });
@@ -5570,10 +5570,10 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     const { container, findByText } = renderRoute("meadow.example", "", "settings");
 
     await findByText("Tracked search terms");
-    // 2 terms x 2 devices x $0.004 = $0.02.
+    // 2 terms x 2 devices x $0.008 = $0.03.
     const settings = container.querySelector<HTMLElement>("#tracked-panels")!;
     expect(settings.textContent).toContain("2 of 31 terms");
-    expect(settings.textContent).toContain("$0.02 a week");
+    expect(settings.textContent).toContain("$0.03 a week");
     const queries = settings.querySelector<HTMLDetailsElement>("details")!;
     expect(queries.open).toBe(false);
     expect(queries.querySelector("summary")!.textContent).toContain("Manage search terms");
@@ -5645,7 +5645,7 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   it("blocks Collect when a hold leaves less than the first run requires", async () => {
     const fetchMock = stubCollect(
       payload({ panelConfig: { ...NO_PROPOSALS, trackedQueries: PANEL, roster: ROSTER }, portfolio: CAPPED }),
-      spendWith(24.5, {}, 0.250_001),
+      spendWith(24.75, {}, 0.218_001),
       { ok: false, provider: "dataforseo", error: "over-cap", job: "dataforseo" },
     );
     const { container, findByText, findByRole } = renderRoute("meadow.example", "", "settings");
@@ -5654,8 +5654,8 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     fireEvent.click(await findByRole("button", { name: "Collect now" }));
     const estimate = container.querySelector<HTMLElement>("[data-collect-estimate]")!;
     await waitFor(() => expect(estimate.textContent).toContain("At most"));
-    expect(estimate.querySelector("[data-collect-cost]")!.textContent).toBe("$0.25");
-    expect(estimate).toHaveTextContent(/Held pending price\s*\$0\.250001\s*Available\s*\$0\.249999/u);
+    expect(estimate.querySelector("[data-collect-cost]")!.textContent).toBe("$0.03");
+    expect(estimate).toHaveTextContent(/Held pending price\s*\$0\.218001\s*Available\s*\$0\.031999/u);
     expect(estimate.querySelector('[data-collect-refusal="over-cap"]')!.textContent).toContain("Over the monthly data cap");
     const collect = within(estimate).getByRole("button", { name: "Collect" });
     expect(collect).toBeDisabled();
@@ -6044,15 +6044,15 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
   it("shows a proposal with its terms, reason, end date and estimated cost, apart from what is tracked", async () => {
     const { container, list } = await openProposal(proposed());
     for (const text of [...PROPOSAL.terms, PROPOSAL.reason, "Oct 31"]) expect(list.textContent).toContain(text);
-    // 2 terms x 2 devices x $0.004 = $0.016 a week, 52 weeks over 12 months.
-    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    // 2 terms x 2 devices x $0.008 = $0.032 a week, 52 weeks over 12 months.
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.03 a week.*\$0\.14 a month/);
     expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
     expect(list.querySelector("[data-proposal-first-term]")).toBeNull();
   });
 
   it("names the monthly report a first tracked term also starts, apart from the terms' own cost", async () => {
     const { list } = await openProposal(proposed({ trackedQueries: [{ query: "anvil specs", until: "2026-08-05" }] }));
-    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.03 a week.*\$0\.14 a month/);
     expect(list.querySelector("[data-proposal-first-term]")!.textContent).toMatch(/keyword ideas report.*\$0\.02 a month/);
   });
 
