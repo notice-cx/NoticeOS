@@ -15,7 +15,7 @@ type Row = { readonly [key: string]: unknown };
 type ItemState = WorkflowStepOutput['items'][number]['state'];
 
 const METRICS: Readonly<Record<string, string>> = {
-  attempted: 'Attempted', succeeded: 'Succeeded', failed: 'Failed', skipped: 'Skipped', unchanged: 'Unchanged',
+  attempted: 'Attempted', succeeded: 'Succeeded', failed: 'Failed', skipped: 'Skipped', unchanged: 'Unchanged', unfinished: 'Still to collect',
   checked: 'Checked', found: 'Found', fresh: 'Fresh', sent: 'Sent', stale: 'Stale',
   notExpected: 'Not expected', fired: 'Alerts created', refreshed: 'Alerts refreshed', resolved: 'Alerts resolved',
   egressGated: 'Alerts withheld', filed: 'Tasks filed', closed: 'Closed', drift: 'Projects with drift',
