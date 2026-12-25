@@ -2950,6 +2950,222 @@ function measurementIntegrityInsight(families) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Direct visits beside every other channel's visits to the same pages
+// ---------------------------------------------------------------------------
+// A direct visit is one GA4 has no source for, so a rise in Direct says nothing
+// about who came. What can be compared is what visitors did: on one landing
+// page, in one window, did direct visitors engage like the visitors other
+// channels sent? Pages differ too much to compare across, so a page counts only
+// where both arrived, by the smaller of its two session counts; both rates then
+// carry the same page weights and one denominator, the matched sessions.
+//
+// The rule states the gap and never its cause. GA4's event counts (first_visit,
+// user_engagement) cover every channel at once, so none is divided by direct
+// sessions or read as direct visitors. The answer is kept in the snapshot's
+// `directTraffic` whether or not a card is raised, with what it could not
+// compare.
+const DIRECT_WINDOW_DAYS = 28;
+// At 100 matched sessions a rate is good to about ten points, so two rates 30
+// points apart differ by more than chance.
+const DIRECT_MIN_MATCHED_SESSIONS = 100;
+const DIRECT_ENGAGEMENT_GAP = 0.3;
+
+/** Sessions, engaged sessions and new visitors of one side of the comparison. */
+function visitTotals() {
+  return { sessions: 0, engaged: 0, newUsers: 0 };
+}
+
+function addVisits(totals, row) {
+  totals.sessions += number(row.sessions);
+  totals.engaged += number(row.engagedSessions);
+  totals.newUsers += number(row.newUsers);
+}
+
+/** Direct sessions and the rest of the attributed ones, one week beside the
+ * week before it, or null without two whole settled weeks. */
+function directWeekOverWeek(families) {
+  const input = settledAttributionRows(families, 'ga4-traffic-acquisition').rows;
+  const weeks = weekOverWeekDates(input);
+  if (!weeks) return null;
+  const totals = { direct: [0, 0], others: [0, 0] };
+  for (const row of input) {
+    const channel = text(row.sessionDefaultChannelGroup).trim();
+    if (unattributed(channel)) continue;
+    const date = text(row.report_date);
+    const week = weeks.previous.has(date) ? 0 : weeks.current.has(date) ? 1 : null;
+    if (week === null) continue;
+    totals[channel.toLowerCase() === 'direct' ? 'direct' : 'others'][week] += number(row.sessions);
+  }
+  return { ...totals, weeks };
+}
+
+function directTrafficReading(families) {
+  const label = 'Direct visits against other channels on the same pages';
+  const answer = (state, detail, missing = []) => ({
+    reading: { ...check('direct-engagement-gap', label, state, detail), missing },
+    card: null,
+  });
+  const settled = settledAttributionRows(families, 'ga4-landing-page-acquisition');
+  const settledDates = [...new Set(settled.rows.map((row) => text(row.report_date)).filter(Boolean))].sort();
+  const newest = settledDates.at(-1);
+  if (!newest) {
+    return settled.provisionalDates.length > 0
+      ? answer('not-enough-data', 'GA4 was still attributing every collected day, so none is read yet.')
+      : answer('not-collected', 'No GA4 landing pages by channel have been collected yet.');
+  }
+  const from = shiftDate(newest, -(DIRECT_WINDOW_DAYS - 1));
+  // A row without both counts is unread, never a session nobody engaged in.
+  const input = settled.rows.filter(
+    (row) =>
+      text(row.report_date) >= from &&
+      reportedCount(row, 'sessions') !== null &&
+      reportedCount(row, 'engagedSessions') !== null,
+  );
+  const window = dateWindow(input);
+  if (!window) return answer('not-collected', 'The collected landing pages by channel do not say how many sessions were engaged.');
+
+  const pages = new Map();
+  const all = { direct: visitTotals(), others: visitTotals() };
+  for (const row of input) {
+    const channel = text(row.sessionDefaultChannelGroup).trim();
+    if (unattributed(channel)) continue;
+    const side = channel.toLowerCase() === 'direct' ? 'direct' : 'others';
+    addVisits(all[side], row);
+    const landing = text(row.landingPage).trim();
+    if (unattributed(landing)) continue;
+    const entry = pages.get(landing) ?? { landing, direct: visitTotals(), others: visitTotals() };
+    addVisits(entry[side], row);
+    pages.set(landing, entry);
+  }
+  const shared = [...pages.values()]
+    .filter((page) => page.direct.sessions > 0 && page.others.sessions > 0)
+    .map((page) => {
+      const weight = Math.min(page.direct.sessions, page.others.sessions);
+      const directRate = page.direct.engaged / page.direct.sessions;
+      const othersRate = page.others.engaged / page.others.sessions;
+      return { ...page, weight, directRate, othersRate, shortfall: weight * (othersRate - directRate) };
+    });
+  const matched = shared.reduce((sum, page) => sum + page.weight, 0);
+  const sharedVisits = { direct: visitTotals(), others: visitTotals() };
+  for (const page of shared) {
+    for (const side of ['direct', 'others']) {
+      for (const field of ['sessions', 'engaged', 'newUsers']) sharedVisits[side][field] += page[side][field];
+    }
+  }
+  const alone = all.direct.sessions - sharedVisits.direct.sessions;
+  const truncated = input.some((row) => isTrue(row.provider_truncated));
+  const sharedPages = `${formatInt(shared.length)} landing page${shared.length === 1 ? '' : 's'}`;
+  const missing = [
+    ...(alone > 0
+      ? [`${formatInt(alone)} of ${formatInt(all.direct.sessions)} direct sessions landed on pages no other channel is reported on, so nothing compares them.`]
+      : []),
+    rows(families, 'ga4-visitor-devices').length > 0
+      ? 'Devices and browsers are not part of this comparison; the visitor device report splits direct visits by them.'
+      : 'Devices and browsers by channel are not collected for this window.',
+    'GA4’s first_visit and user_engagement counts cover every channel, so they cannot say how many direct visitors were new or engaged.',
+    ...(truncated ? ['GA4 cut this report at its row limit, so some landing pages are missing.'] : []),
+  ];
+  if (matched < DIRECT_MIN_MATCHED_SESSIONS) {
+    return answer(
+      'not-enough-data',
+      `${formatInt(matched)} matched sessions on ${sharedPages} that both direct and other visitors reached, ` +
+        `${window.start} to ${window.end}. The comparison needs ${formatInt(DIRECT_MIN_MATCHED_SESSIONS)}.`,
+      missing,
+    );
+  }
+  const rate = (field) => shared.reduce((sum, page) => sum + page.weight * page[field], 0) / matched;
+  const directRate = rate('directRate');
+  const othersRate = rate('othersRate');
+  const gap = othersRate - directRate;
+  const measured =
+    `${formatPercent(directRate)} of direct sessions were engaged against ${formatPercent(othersRate)} from other channels, ` +
+    `over ${formatInt(matched)} matched sessions on ${sharedPages} both reached, ${window.start} to ${window.end}.`;
+  if (gap < DIRECT_ENGAGEMENT_GAP) return answer('clear', measured, missing);
+
+  const points = formatInt(gap * 100);
+  const share = channelShare(families, 'direct');
+  const trend = directWeekOverWeek(families);
+  const widest = [...shared].sort(
+    (left, right) => right.shortfall - left.shortfall || left.landing.localeCompare(right.landing),
+  )[0];
+  const engagedOf = ({ engaged, sessions }) => `${formatInt(engaged)} of ${formatInt(sessions)} sessions engaged`;
+  const everyRowStatesNewUsers = input.every((row) => reportedCount(row, 'newUsers') !== null);
+  return {
+    reading: { ...check('direct-engagement-gap', label, 'fired', measured), missing },
+    card: card({
+      key: 'direct-engagement-gap',
+      kind: 'warning',
+      title: `Direct visits engage ${points} points less than other visits to the same pages`,
+      summary: `${measured} The reports measure this gap and do not show its cause.`,
+      whyItMatters:
+        `${share ? `Direct is ${formatPercent(share.share)} of all sessions here, so` : 'Direct sessions count in every total, so'} ` +
+        'session totals and rates over all channels move with these visits. Judge search and referral results by their own channels, not by the total.',
+      primary: { value: `−${points} pts`, label: 'engaged sessions, direct against other channels' },
+      confidence: 'medium',
+      window,
+      evidence: [
+        evidence('Direct, same pages', formatPercent(directRate), `${engagedOf(sharedVisits.direct)} before weighting`),
+        evidence('Other channels, same pages', formatPercent(othersRate), `${engagedOf(sharedVisits.others)} before weighting`),
+        evidence(
+          'Matched sessions',
+          formatInt(matched),
+          `The smaller of the two session counts on each shared landing page, added up over ${sharedPages}. Both rates use these weights.`,
+        ),
+        evidence(
+          'Widest gap',
+          pagePath(widest.landing),
+          `Direct ${engagedOf(widest.direct)}; other channels ${engagedOf(widest.others)}`,
+        ),
+        ...(trend
+          ? [
+              evidence(
+                'Direct sessions, week over week',
+                `${formatInt(trend.direct[0])} → ${formatInt(trend.direct[1])}`,
+                `Other channels ${formatInt(trend.others[0])} → ${formatInt(trend.others[1])}; ` +
+                  `${trend.weeks.previousStart}–${trend.weeks.previousEnd} against ${trend.weeks.currentStart}–${trend.weeks.currentEnd}`,
+              ),
+            ]
+          : []),
+        ...(everyRowStatesNewUsers
+          ? [
+              evidence(
+                'New visitors, same pages',
+                formatInt(sharedVisits.direct.newUsers),
+                `In ${formatInt(sharedVisits.direct.sessions)} direct sessions; other channels ` +
+                  `${formatInt(sharedVisits.others.newUsers)} in ${formatInt(sharedVisits.others.sessions)}`,
+              ),
+            ]
+          : []),
+        evidence(
+          'Possible causes',
+          'None confirmed',
+          'Links opened from apps, messages or documents, a source tag lost on a redirect, or pages opened with nobody reading them. ' +
+            'Each would look like this here.',
+        ),
+        evidence('Not compared', `${formatInt(missing.length)} limits`, missing.join(' ')),
+        ...provisionalDaysEvidence(settled.provisionalDates),
+        ruleTag('direct-engagement-gap'),
+      ],
+      sources: [
+        source('ga4', 'landing-page-acquisition'),
+        ...(share || trend ? [source('ga4', 'traffic-acquisition')] : []),
+      ],
+      caveat:
+        'GA4 files a session under Direct when it has no source for it, so Direct mixes unlike visits. This is a difference in behavior, not a finding about who the visitors are, and no session is removed from any report.',
+    }),
+  };
+}
+
+/** One channel's share of every settled session, or null with none reported. */
+function channelShare(families, channel) {
+  return sessionShare(
+    settledAttributionRows(families, 'ga4-traffic-acquisition').rows,
+    'sessionDefaultChannelGroup',
+    (value) => value.toLowerCase() === channel,
+  );
+}
+
 // Meta copy written in the site's language rather than the searcher's shows as
 // one country clicking far below the rest. A locale problem is a
 // minority-of-traffic problem by construction, so the share gate sits at 5%.
@@ -5503,6 +5719,7 @@ export function buildExecutiveSnapshot({
   // the same readings.
   const posthog = posthogProduct(families, archives);
   const journeys = journeysSnapshot(families, asset, valueEvents, generatedAt);
+  const directTraffic = directTrafficReading(families);
   // Order inside a kind is the tie-break the eight-card cap uses, so it is a
   // priority list, not a call order. Measurement faults lead: if the ruler is
   // wrong, every card below it is bounded by that.
@@ -5510,6 +5727,7 @@ export function buildExecutiveSnapshot({
     measurementIntegrityInsight(families),
     valueEventInsight(families, asset, valueEvents),
     concentrationRiskInsight(families),
+    directTraffic.card,
     // Above the card it bounds: when two observers name different worst pages,
     // the operator must meet the divergence first.
     errorObserverDisagreementInsight(families),
@@ -5566,6 +5784,9 @@ export function buildExecutiveSnapshot({
     productUse: productUseSnapshot(families, asset, valueEvents),
     ...(journeys ? { journeys } : {}),
     channels: channelSnapshot(families),
+    // The rule's answer even when it raises no card, so a comparison that could
+    // not be made reads as that and never as nothing found.
+    directTraffic: directTraffic.reading,
     searchIntelligence: searchIntelligenceSnapshot(families),
     // Absent, not null, for a property with no panel: the key's presence is the
     // claim that a panel exists.
@@ -5590,6 +5811,7 @@ export function buildExecutiveSnapshot({
       'Page decisions compare the same two seven-date windows the query movers do, at page grain. A page row carries no query, so the grounding-query exclusion cannot be applied to its clicks and impressions — it is applied only to the leading query joined onto each page, and the lane says so rather than letting one row imply the other was corrected.',
       'Reclamation matches compare an operator-supplied export of open outreach targets against GA4 referral hosts. Without that export the rule is silent, and it never marks a link won: that stays a human confirmation on the page.',
       'Measurement-integrity findings bound the rest of the page rather than adding to it, and the OS only reports them — the measurement channel is operator-only by invariant.',
+      `Direct visits are compared with other channels’ visits to the same landing pages in the same window of up to ${DIRECT_WINDOW_DAYS} settled days, each page weighted by the smaller of its two session counts. A gap of ${formatPercent(DIRECT_ENGAGEMENT_GAP, 0)} or more in engaged sessions, over at least ${formatInt(DIRECT_MIN_MATCHED_SESSIONS)} matched sessions, raises a finding that states the gap and not its cause; directTraffic holds the answer and what could not be compared either way. No session is filtered.`,
       'Rules over GA4’s channel and source/medium reports read settled days only. A day GA4 was still attributing when it was collected (provisional=1, until a collection two days after it) reads high on Unassigned and low on the real channels, so it is set aside rather than labelled, and each card built beside such days names them. A report holding only unsettled days raises no finding until it settles.',
     'Where two observers rank the same problem — Clarity’s sampled trailing 72-hour script errors and GA4’s js_error events over completed dates — a disagreement about the worst page is reported as its own finding, with each observer’s page, unit, and window stated separately. The units are not convertible, so the OS never merges, averages, or ranks the two observers against each other.',
       'JavaScript error messages are ranked as masked buckets rather than raw text, which carries each occurrence’s URL, build hash, and line number. GA4 answers for that parameter only after an operator registered it and backfills nothing, so events reported earlier carry no message, are counted in their own row rather than ranked, and can never be triaged. An asset whose message dimension is unregistered has no such rows at all, and its error card claims exactly what it claimed before the triage family existed.',

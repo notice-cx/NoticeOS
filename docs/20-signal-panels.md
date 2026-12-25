@@ -429,6 +429,26 @@ report, for one asset and at most 31 days at a time:
 pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
 
+### Direct visits beside other channels
+
+`executive.json` holds `directTraffic`, one comparison of direct sessions with
+every other attributed channel's sessions on the same landing pages, over up to
+28 settled days. Each landing page counts by the smaller of its two session
+counts. Read `state` first:
+
+| `state` | Meaning |
+|---|---|
+| `fired` | Direct sessions were engaged at least 30 percentage points less often. The `direct-engagement-gap` finding carries the figures. |
+| `clear` | The two were compared and the difference is smaller. |
+| `not-enough-data` | Fewer than 100 matched sessions, or no settled day yet. `detail` says which. |
+| `not-collected` | No landing pages by channel, or none that state engaged sessions. |
+
+`detail` states both rates, the matched sessions and the window. `missing` lists
+what the comparison leaves out, such as direct sessions on pages no other channel
+reached. The finding measures a difference in behavior. It does not establish
+its cause, so confirm one, for example with the two visitor reports above,
+before you act on it.
+
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read
 again. The command names the days still missing, and running it again collects

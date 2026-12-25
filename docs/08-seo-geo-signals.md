@@ -358,6 +358,12 @@ quota. Full behavior, reporting rules, and the parser's documented limits:
   ([doc 11](11-integrations.md#chrome-ux-report)). No alert rule reads it yet.
 - TLS certificate expiry is not checked: the Worker's `fetch` does not expose
   the peer certificate.
+- **A collected search report with no review task** raises
+  `search-review-missing` (warn). The same nightly job compares each asset's
+  newest complete DataForSEO collection with the newest task snapshot, and
+  raises the alert when no review names that collection 36 hours after it was
+  stored. It closes when the review is filed. Details:
+  [workers/ingest/README](../workers/ingest/README.md#search-reports-without-a-review-task).
 
 - **Static-HTML depth check**: words-of-visible-content in the served HTML.
   AI crawlers don't render JS; a home page can serve under a hundred words for
@@ -486,6 +492,17 @@ finding each encodes:
 - **`concentration-risk`** (warning) — organic search ≥85% of ≥100 sessions,
   the single-channel threshold [doc 00](00-objective-and-roi.md) lists as the
   #1 devaluation factor.
+- **`direct-engagement-gap`** (warning) — direct sessions were engaged at least
+  30 percentage points less often than other channels' sessions on the same
+  landing pages, over up to 28 settled days. Each page counts by the smaller of
+  its two session counts, so both rates share one denominator, the matched
+  sessions, and the rule needs 100 of them. The card states the gap, lists
+  possible causes as unconfirmed, and names what the reports cannot compare. It
+  never says who the visitors were, never turns `first_visit` or
+  `user_engagement` counts into direct visitors (GA4 counts those events over
+  every channel), and removes no session from any report. Its answer is in
+  `executive.json` as `directTraffic` even when no card is raised
+  ([doc 20](20-signal-panels.md#direct-visits-beside-other-channels)).
 - **`query-cannibalization`** (recommendation) — ≥2 of the asset's own pages
   each holding ≥20% of one query's impressions, above the striking-distance
   volume minimum (25/reported date, never below 100). A homepage can outrank its
