@@ -19,6 +19,13 @@ export interface PreparedWorkspace {
     readonly workspaceId: string;
     readonly enrollmentId: string;
 }
+export interface RenewedServiceGrant {
+    readonly workspaceId: string;
+    readonly serviceId: string;
+    readonly actions: readonly string[];
+    readonly previousExpiresAt: string;
+    readonly expiresAt: string;
+}
 export interface PlatformProvisioning {
     prepare(input: unknown, project?: unknown): Promise<PreparedWorkspace>;
     recoverPreparation(input: unknown, project: unknown): Promise<PreparedWorkspace>;
@@ -30,6 +37,7 @@ export interface PlatformProvisioning {
     activateStandaloneOwner(input: unknown): Promise<PreparedWorkspace & {
         readonly serviceId: string;
     }>;
+    renewServiceGrant(input: unknown): Promise<RenewedServiceGrant>;
     close(): Promise<void>;
 }
 export declare class PlatformProvisioningRefused extends Error {

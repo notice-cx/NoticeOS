@@ -73,6 +73,18 @@ The hosted Tower exposes only the three fixed email-code paths in
 [`identity-protocol.mts`](../scripts/identity-protocol.mts), not the auth
 library's general handler. Enrollment links contain a mailbox-bound enrollment
 ID; the browser entry must remove that selector before requesting a code.
+
+A code works only for what it was requested for: ordinary sign-in, or one
+enrollment or invitation. Entered anywhere else it is refused, the same way as
+a wrong code. Each use counts its own wrong tries, so a refused try never uses
+up another code. A code also stops working after five minutes, after three
+wrong tries and once it has been used. An expired or revoked enrollment opens
+nothing: no code is sent for it, and a code sent earlier no longer enrolls
+anyone. An enrollment never makes someone an owner on its own. That
+takes a code from the invited mailbox and then the operator's `activate`, with
+a check of the Ntasks project. The operator can
+[replace an expired enrollment](../scripts/README.md#replace-an-expired-enrollment).
+
 Sign-out checks the tab's captured session and revokes that server session. It
 does not expire the shared browser cookie, because a delayed response could
 otherwise erase a newer login from another tab. The revoked cookie grants no

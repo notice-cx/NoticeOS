@@ -138,6 +138,9 @@ interface EngineOptions {
   readonly readOnlySession?: true;
   readonly peer?: string;
   readonly eligible?: boolean;
+  /** The one thing a code is for: ordinary sign-in, or one enrollment. A code
+   * is stored, counted, replaced and spent only under its own use. */
+  readonly codeUse?: string;
   readonly deliver?: (message: EmailCodeMessage) => void;
   /** Capture only. The membership module delivers after its outer commit. */
   readonly invitation?: (message: InvitationMessage) => void;
@@ -233,7 +236,12 @@ export function identityEngine(database: Kysely<IdentityDatabase> | Transaction<
       ...(options.peer ? { ipAddress: { ipAddressHeaders: ['x-noticeos-trusted-peer'] } } : {}),
     },
     ...(options.emailCode || options.agents ? { rateLimit: { enabled: Boolean(options.peer) && !options.validateSchema, storage: 'database' as const, modelName: 'auth_rate_limit', fields: { key: 'key', count: 'count', lastRequest: 'last_request' } } } : {}),
-    user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account, verification: IDENTITY_NAMES.verification,
+    user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account,
+    // The library names a code by mailbox alone and lets this option choose the
+    // stored name. When that name is absent it also tries the mailbox-only one,
+    // so every use is named, ordinary sign-in included, and that one stays empty.
+    verification: { ...IDENTITY_NAMES.verification,
+      ...(options.codeUse ? { storeIdentifier: { hash: async (identifier: string) => `${options.codeUse}:${identifier}` } } : {}) },
     session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false },
       ...(options.readOnlySession ? { deferSessionRefresh: true } : {}) },
     plugins: [organization({ allowUserToCreateOrganization: false, requireEmailVerificationOnInvitation: true,

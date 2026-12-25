@@ -84,6 +84,15 @@ async function paidCollections(store, job, from) {
   }).sort((a, b) => a.scheduledAt < b.scheduledAt ? 1 : -1);
 }
 
+/** When the first run this grant scheduled was due, or Infinity before any.
+ * A report is left out: it is built at once for a time that passed before the
+ * workspace had its grant. */
+async function firstRunDue(store, serviceId) {
+  const [{ first }] = await store.read(tx => tx.query(`SELECT min(occurrence COLLATE "C") AS first FROM noticeos.hosted_job_occurrences
+    WHERE service_id=$1::uuid AND lane<>'panel-refresh' AND occurrence ~ '^[0-9]{4}-'`, [serviceId]));
+  return first === null ? Infinity : Date.parse(first.split('/')[0]);
+}
+
 /** The journal's name for the part of a paid collection to run now, or null
  * when nothing is left of it. A part the journal has not closed is named again:
  * the journal runs it once at most, and closes one whose runner is gone. */
@@ -153,6 +162,10 @@ function latest(schedule, at) {
  * `workspaces` are always scheduled. `list` returns the bindings to schedule
  * beside them as of now: one that appears is planned on that tick, and one
  * that leaves loses its waiting work while a job already running finishes.
+ *
+ * A restart owes a workspace the latest run it missed since `resumeSince`,
+ * when this app began to collect. `read` may name a later start as
+ * `startedAt`: a workspace, or its new grant, is owed nothing from before it.
  *
  * `run` resolves to 'busy' when another runner holds the occurrence, to
  * 'unfinished' when a paid collection has more to collect, and rejects with
@@ -297,16 +310,17 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         const previous = entry.jobs;
         entry.discovery = at + entry.retryDelay;
         entry.retryDelay = Math.min(15 * MINUTE, entry.retryDelay * 2);
-        const result = await read(entry.binding);
-        const { jobs: selected, googleScopePending = false, analysisPending = false } = Array.isArray(result) ? { jobs: result } : result;
+        const restarted = entry.initial && entry.resumes;
+        const result = await read(entry.binding, { restarted });
+        const { jobs: selected, googleScopePending = false, analysisPending = false, startedAt = -Infinity } = Array.isArray(result) ? { jobs: result } : result;
+        const ownSince = restarted && Number.isFinite(resumeSince) ? Math.max(resumeSince, startedAt) : undefined;
         entry.analysisPending = analysisPending;
         const recoveringGoogleSince = googleScopePending ? undefined : entry.googleScopeUnavailableSince;
         // After the workspace list was unreachable, a workspace is planned as after a restart:
         // no due time is carried over, and only the bounded catch-up below reaches into the past.
         const lost = entry.lostAt !== undefined;
         if (googleScopePending) {
-          entry.googleScopeUnavailableSince ??= entry.initial && entry.resumes && Number.isFinite(resumeSince)
-            ? Math.min(at, resumeSince) : entry.lostAt ?? at;
+          entry.googleScopeUnavailableSince ??= ownSince === undefined ? entry.lostAt ?? at : Math.min(at, ownSince);
         } else entry.googleScopeUnavailableSince = undefined;
         for (const [key, call] of entry.queued) {
           // After a list outage a waiting analysis whose list cannot be read is planned afresh with its job,
@@ -325,9 +339,9 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
             && scheduleTimezone(old.schedule) === scheduleTimezone(item.schedule);
           let due = matching ? old.due : next(item.schedule, at - 1);
           const recoverGoogle = item.job === 'signal-dumps' && (!old || matching) ? recoveringGoogleSince : undefined;
-          const restartSince = item.job === 'backup' ? backupResumeSince : CATCH_UP_JOBS.includes(item.job) ? resumeSince : undefined;
+          const restartSince = item.job === 'backup' ? backupResumeSince : CATCH_UP_JOBS.includes(item.job) ? ownSince : undefined;
           const lostSince = CATCH_UP_JOBS.includes(item.job) ? entry.lostAt : undefined;
-          const since = recoverGoogle ?? (entry.initial && entry.resumes ? restartSince : lostSince);
+          const since = recoverGoogle ?? (restarted ? restartSince : lostSince);
           const resuming = Number.isFinite(since);
           const newlyScheduledAnalysis = scheduledAnalysisId(item.job) !== null && !matching;
           if (resuming || (entry.initial || lost) && item.job === 'panel-refresh' || newlyScheduledAnalysis) {
@@ -497,7 +511,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
   const active = new Set();
   const clock = customerScheduleClock({ workspaces, now, resumeSince, backupResumeSince, limits, provider: customerJobProvider,
     list: () => readScheduleServices({ connectionString: grantConnectionString }),
-    async read(binding) {
+    async read(binding, { restarted }) {
       const { store, grant } = resources(binding);
       try {
         const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer schedule'),
@@ -539,7 +553,8 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
               try { scheduled.push(...await analysis.targets(store)); }
               catch { analysisPending = true; console.warn('Saved analysis schedules are unavailable.'); }
             }
-            return { jobs: scheduled, googleScopePending, analysisPending };
+            return { jobs: scheduled, googleScopePending, analysisPending,
+              ...(restarted ? { startedAt: await firstRunDue(store, binding.serviceId) } : {}) };
           });
       } finally { await Promise.all([store.close(), grant.close()]); }
     },

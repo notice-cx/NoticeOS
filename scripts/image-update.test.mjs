@@ -117,8 +117,9 @@ function installation(t, { app = OLD, images = {}, drift = false, roles = 'roles
   return { dir, root, selectorFile, run, calls, env, state };
 }
 
+const roomy = () => ({ bsize: 4096, bavail: 5_000_000, files: 2_000_000, ffree: 1_000_000 });
 const move = (own, extra = {}, deps = {}) => moveVersion({ rollback: false, confirm: null, selectorFile: own.selectorFile, ...extra },
-  { run: own.run, env: own.env, out: quiet, root: own.root, interactive: false, ...deps });
+  { run: own.run, env: own.env, out: quiet, root: own.root, interactive: false, disk: roomy, ...deps });
 
 test('an app already on the newest image has nothing to update, and nothing is touched', async (t) => {
   const own = installation(t, { images: { 'ghcr.io/example/noticeos:main': { id: OLD, revision: 'e'.repeat(40), schema: SCHEMA } } });
@@ -151,6 +152,40 @@ test('an image that is not a published release, a rollback with nothing before i
   let said = '';
   assert.equal(await main(['--config', checkout.selectorFile], { env: { PATH: process.env.PATH }, out: quiet, err: { write: (text) => { said += text; } } }), 1);
   assert.match(said, /^noticeos update: /u);
+});
+
+test('a disk too full after the download stops an update, and a rollback still runs', async (t) => {
+  const own = installation(t, { taskServerLeaves: true, images: { 'ghcr.io/example/noticeos:main': { id: NEW, revision: 'f'.repeat(40), schema: SCHEMA } } });
+  const settings = readFileSync(path.join(own.dir, 'installation.env'), 'utf8');
+  for (const short of [{ bavail: 262_143 }, { ffree: 9_999 }]) {
+    await assert.rejects(move(own, { confirm: 'update' }, { disk: () => ({ ...roomy(), ...short }) }), /too little to change the app safely\. Nothing was changed\./u);
+  }
+  assert.equal(readFileSync(path.join(own.dir, 'installation.env'), 'utf8'), settings);
+  assert.deepEqual(own.state, { image: OLD, taskServer: 'running' });
+  assert.ok(own.calls.every((args) => !['up', 'stop', 'rm', 'pull'].some((word) => args.includes(word))));
+
+  assert.equal(await move(own, { confirm: 'update' }, { disk: () => ({ ...roomy(), files: 0, ffree: 0 }) }), 0, 'a file system that counts no files is not short of them');
+  assert.equal(await move(own, { rollback: true, confirm: 'rollback' }, { disk: () => ({ ...roomy(), bavail: 0, ffree: 0 }) }), 0);
+  assert.equal(own.state.image, OLD);
+});
+
+test('a database image Docker could not unpack stops the update before any service does, even when the fetch exits 0', async (t) => {
+  const own = installation(t, { taskServerLeaves: true, images: { 'ghcr.io/example/noticeos:main': { id: NEW, revision: 'f'.repeat(40), schema: SCHEMA } } });
+  const settings = readFileSync(path.join(own.dir, 'installation.env'), 'utf8');
+  const run = async (command, args, options) => {
+    const result = await own.run(command, args, options);
+    if (args.includes('pull')) return { code: 0, stdout: 'postgres:next\n', stderr: 'failed to register layer: write /usr/x: no space left on device' };
+    if (args.includes('config') && args.includes('json') && args[args.indexOf('-f') + 1].includes('stack.next')) {
+      const model = JSON.parse(result.stdout);
+      model.services.postgres = { image: 'postgres:next' };
+      return { code: 0, stdout: JSON.stringify(model) };
+    }
+    return result;
+  };
+  await assert.rejects(move(own, { confirm: 'update' }, { run }), /could not fetch and unpack postgres:next\. Nothing was changed\./u);
+  assert.equal(readFileSync(path.join(own.dir, 'installation.env'), 'utf8'), settings);
+  assert.deepEqual(own.state, { image: OLD, taskServer: 'running' });
+  assert.ok(own.calls.every((args) => !args.includes('up') && !args.includes('stop')));
 });
 
 test('an update past the task server recreates the app first, then stops the task server and keeps it; a rollback runs it again before the earlier app', async (t) => {
