@@ -4156,6 +4156,99 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   });
 
+  /** The deploy above, naming the task it shipped, with no check on it. */
+  function withUncheckedDeploy(handoffTasks: AssetDetailPayload["handoffTasks"] = []) {
+    const base = withChange();
+    const newer = { ...base.annotations.items[0]!, id: 42, at: new Date(changeMs + 5 * DAY_MS).toISOString(), note: "Unrelated release" };
+    return {
+      ...base,
+      handoffTasks,
+      annotations: {
+        items: [newer, { ...base.annotations.items[0]!, ref: "md-1w2" }],
+        olderCount: 0,
+        unchecked: [{ changeId: 41, taskId: "md-1w2" }],
+      },
+    };
+  }
+
+  it("lists a deploy with no check and opens the form on that deploy, its date and its task", async () => {
+    const fetchMock = stubFetch(200, withUncheckedDeploy());
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
+
+    const list = await findByRole("region", { name: "Deploys with no outcome check" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(list).toHaveTextContent("July title batch");
+    expect(within(list).getByRole("link", { name: "md-1w2" })).toHaveAttribute("href", expect.stringContaining("/tasks/md-1w2"));
+    fireEvent.click(within(list).getByRole("button", { name: "Watch the outcome for md-1w2" }));
+
+    expect(await screen.findByLabelText("What changed")).toHaveValue("41");
+    expect(container.querySelector("[data-watch-task]")).toHaveTextContent("Result goes to md-1w2");
+    expect(container.querySelector("[data-watch-scope]")).toBeNull();
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => {
+      expect(postedBody(fetchMock)).toMatchObject({
+        ref_kind: "annotation",
+        ref: "41",
+        baseline_start: day(changeMs - 28 * DAY_MS),
+        baseline_end: day(changeMs - DAY_MS),
+        note: "July title batch",
+        readback_bead: "md-1w2",
+      });
+      expect(postedBody(fetchMock)).not.toHaveProperty("scope");
+    });
+  });
+
+  it("drops the deploy's task when the operator picks another change", async () => {
+    const fetchMock = stubFetch(200, withUncheckedDeploy());
+    const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    fireEvent.change(await findByLabelText("What changed"), { target: { value: "42" } });
+    expect(container.querySelector("[data-watch-task]")).toBeNull();
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => {
+      expect(postedBody(fetchMock)).toMatchObject({ ref: "42" });
+      expect(postedBody(fetchMock)).not.toHaveProperty("readback_bead");
+    });
+  });
+
+  it("keeps the form to the page the deploy's task was filed about", async () => {
+    const page = "https://meadow.example/meal-plans";
+    const fetchMock = stubFetch(200, withUncheckedDeploy([
+      { kind: "page", key: page, taskId: "md-1w2", status: "closed", closedAt: null },
+    ]));
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    await screen.findByLabelText("What changed");
+    expect(container.querySelector('[data-watch-scope="page"]')).toHaveTextContent(`Only ${page}`);
+    expect(container.querySelector("[data-watch-calibration]")?.getAttribute("data-watch-calibration-state")).toBe("uncalibrated");
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => {
+      expect(postedBody(fetchMock)).toMatchObject({
+        metric_integration: "gsc",
+        metric: "clicks",
+        scope: { page },
+        thresholds: { ship: { direction: "up", min_delta_pct: 10 }, kill: { direction: "down", min_delta_pct: 10 } },
+      });
+    });
+  });
+
+  it("links an open check to the task its result goes to", async () => {
+    const base = withChange();
+    stubFetch(200, { ...base, watches: { ...base.watches, open: [{
+      id: "watch-deploy", metricIntegration: "gsc", metric: "clicks", scope: { page: "https://meadow.example/meal-plans" },
+      refKind: "annotation", ref: "41", registeredAt: new Date(changeMs).toISOString(), nextCheckDate: day(Date.now() + DAY_MS),
+      readings: 0, checks: 3, status: "open", outcome: null, outcomeNote: null, closedAt: null,
+      note: "July title batch · Commit a1b2c3d", readbackTaskId: "md-1w2",
+    }] } } satisfies AssetDetailPayload);
+    const { container } = renderRoute("meadow.example", "", "activity");
+    await screen.findByRole("heading", { name: "Outcome checks" });
+    openRow("Google clicks");
+    const row = container.querySelector('[data-watch-id="watch-deploy"]')!;
+    expect(row).toHaveTextContent("event 41");
+    expect(row.querySelector('[data-task-id-link="md-1w2"]')).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Outcome checks" })).toHaveTextContent("Commit a1b2c3d");
+  });
+
   it("draws the plan before it is registered: win, loss, checks and verdict", async () => {
     stubFetch(200, withChange());
     const { container, findByRole } = renderRoute("meadow.example", "", "activity");

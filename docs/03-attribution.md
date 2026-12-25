@@ -130,6 +130,34 @@ comparison pair crossing a recorded change. If that calendar is absent or
 truncated, the Tower labels the number `HISTORICAL ONLY` and never presents it
 as change-filtered.
 
+### A check registered from a deploy
+
+A `deploy` annotation that names a task registers the task's check without a
+form when the task was filed from a page decision or a query decision
+(`workers/ingest/src/deploy-checks.ts`). The page or query is the finding key the
+newest task snapshot holds for that task on that asset, so no request goes to
+Ntasks. The check is the one the form proposes for a change on that day:
+
+- Google clicks for that one page or query
+- the 28 days that end the day before the deploy as the baseline
+- reads at 7, 14 and 28 days, counted from registration
+- an improvement and a decline threshold of the same size: 10% for a page; for a
+  query, the calibrated number above, or 10% without enough history
+
+The check's `ref` is the annotation, its `readback_bead` is the task, and its note
+carries the annotation's note and commit. A task has one such check: a later
+deploy of the same task registers nothing, and neither does a deploy whose task
+already has a check that somebody registered by hand.
+
+Nothing is registered when the task is not in the newest snapshot for that
+asset, belongs to another asset, or was filed from an alert or a finding card,
+whose key names a rule and not a page, a query or a metric. For 90 days, the
+asset's **Results** tab lists each deploy that names one of the asset's own tasks
+and has no check, under **Deploys with no outcome check**. A check that cannot be stored never prevents the annotation; sending the
+same annotation again tries the registration again.
+
+### Closing a window
+
 Three rules for closing a window follow directly from the facts at the top of
 this doc:
 

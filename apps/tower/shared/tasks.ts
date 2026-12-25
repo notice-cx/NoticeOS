@@ -17,10 +17,7 @@ export const TASKS_CLOSED_WINDOW_DAYS = 7;
  * board's own read stays a week. The task servers refuse a longer one. */
 export const TASKS_CLOSED_HISTORY_DAYS = 56;
 
-/** Task ids share the lane's prefix/hash grammar, including gate and child ids. */
-export function isTaskId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-z0-9]+-{1,2}[a-z0-9]+(\.[0-9]+)*$/i.test(value);
-}
+export { isTaskId } from "@noticeos/contract/deploy-references";
 
 /** One dependency edge, flattened. A board row carries a plain edge and a
  * task's own read the other task's title and status; the lane normalizes both
