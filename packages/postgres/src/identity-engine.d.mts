@@ -153,6 +153,9 @@ interface EngineOptions {
     readonly readOnlySession?: true;
     readonly peer?: string;
     readonly eligible?: boolean;
+    /** The one thing a code is for: ordinary sign-in, or one enrollment. A code
+     * is stored, counted, replaced and spent only under its own use. */
+    readonly codeUse?: string;
     readonly deliver?: (message: EmailCodeMessage) => void;
     /** Capture only. The membership module delivers after its outer commit. */
     readonly invitation?: (message: InvitationMessage) => void;

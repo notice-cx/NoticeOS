@@ -28,12 +28,20 @@ export interface PreparedWorkspace {
   readonly workspaceId: string;
   readonly enrollmentId: string;
 }
+export interface RenewedServiceGrant {
+  readonly workspaceId: string;
+  readonly serviceId: string;
+  readonly actions: readonly string[];
+  readonly previousExpiresAt: string;
+  readonly expiresAt: string;
+}
 export interface PlatformProvisioning {
   prepare(input: unknown, project?: unknown): Promise<PreparedWorkspace>;
   recoverPreparation(input: unknown, project: unknown): Promise<PreparedWorkspace>;
   activate(input: unknown, scheduler?: { serviceId: string; intendedEmail: string }): Promise<PreparedWorkspace>;
   prepareStandaloneOwner(input: unknown): Promise<PreparedWorkspace>;
   activateStandaloneOwner(input: unknown): Promise<PreparedWorkspace & { readonly serviceId: string }>;
+  renewServiceGrant(input: unknown): Promise<RenewedServiceGrant>;
   close(): Promise<void>;
 }
 export class PlatformProvisioningRefused extends Error {
@@ -205,7 +213,7 @@ export function openPlatformProvisioning(input: PlatformProvisioningOptions): Pl
   let opening: Promise<Kysely<IdentityDatabase>> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
-  const pending = new Set<Promise<PreparedWorkspace>>();
+  const pending = new Set<Promise<unknown>>();
   async function connected(): Promise<Kysely<IdentityDatabase>> {
     if (opening) return opening;
     opening = (async () => {
@@ -232,7 +240,7 @@ export function openPlatformProvisioning(input: PlatformProvisioningOptions): Pl
     })();
     return opening;
   }
-  async function transaction<T extends PreparedWorkspace>(work: (db: Kysely<IdentityDatabase>, signal: AbortSignal, deadline: number) => Promise<T>): Promise<T> {
+  async function transaction<T>(work: (db: Kysely<IdentityDatabase>, signal: AbortSignal, deadline: number) => Promise<T>): Promise<T> {
     const controller = new AbortController();
     const deadline = Date.now() + 60000;
     const timer = setTimeout(() => controller.abort(), 60000);
@@ -245,7 +253,7 @@ export function openPlatformProvisioning(input: PlatformProvisioningOptions): Pl
     }
     finally { clearTimeout(timer); }
   }
-  function track<T extends PreparedWorkspace>(work: Promise<T>): Promise<T> {
+  function track<T>(work: Promise<T>): Promise<T> {
     pending.add(work);
     void work.then(() => pending.delete(work), () => pending.delete(work));
     return work;
@@ -415,6 +423,44 @@ export function openPlatformProvisioning(input: PlatformProvisioningOptions): Pl
         }
         return Object.freeze({ workspaceId: command.workspaceId, enrollmentId: command.enrollmentId, serviceId: row.service_id });
       })));
+    },
+    renewServiceGrant(input: unknown) {
+      if (closed) return Promise.reject(new PlatformProvisioningRefused());
+      let command: Readonly<{ workspaceId: string; serviceId: string }>;
+      try {
+        const row = record(input, ['workspaceId', 'serviceId']);
+        command = Object.freeze({ workspaceId: uuid(row.workspaceId), serviceId: uuid(row.serviceId) });
+      } catch { return Promise.reject(new PlatformProvisioningRefused()); }
+      return track(transaction(async (db, signal) => {
+        // Only the identity login may read a workspace's lifecycle. Every job
+        // checks it again, so a workspace suspended after this read stays stopped.
+        const identity = await openIdentityDatabase({ connectionString: options.identityConnectionString, trustedOrigin: options.trustedOrigin,
+          localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret });
+        try {
+          const active = await sql`SELECT 1 FROM noticeos_identity.workspace_summary(${command.workspaceId}::uuid) w
+            WHERE w.status='active'`.execute(identity.database);
+          if (active.rows.length !== 1 || signal.aborted) refuse();
+        } finally { await identity.database.destroy(); }
+        return db.transaction().execute(async trx => {
+          // The same service ID stays: a job claimed under it can still finish.
+          // Actions never change here, a revoked grant stays revoked, and a
+          // renewal never brings a later end forward.
+          const result = await sql<{ actions: string[]; previous: Date; expires: Date }>`
+            WITH held AS (
+              SELECT service_id, expires_at FROM noticeos_platform.workspace_service_grants
+              WHERE workspace_id=${command.workspaceId}::uuid AND service_id=${command.serviceId}::uuid AND revoked_at IS NULL
+                AND actions IN (ARRAY['workflows.run'], ARRAY['workflows.run','tasks.write'], ARRAY['tasks.write','workflows.run'])
+              FOR UPDATE)
+            UPDATE noticeos_platform.workspace_service_grants g
+              SET expires_at=greatest(g.expires_at, clock_timestamp() + interval '1 year')
+              FROM held WHERE g.service_id=held.service_id
+              RETURNING g.actions, held.expires_at AS previous, g.expires_at AS expires`.execute(trx);
+          const row = result.rows[0];
+          if (!row || result.rows.length !== 1 || signal.aborted) refuse();
+          return Object.freeze({ ...command, actions: Object.freeze([...row.actions]),
+            previousExpiresAt: new Date(row.previous).toISOString(), expiresAt: new Date(row.expires).toISOString() });
+        });
+      }));
     },
     close() {
       if (closing) return closing;

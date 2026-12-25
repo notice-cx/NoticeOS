@@ -469,6 +469,53 @@ export function openPlatformProvisioning(input) {
                 return Object.freeze({ workspaceId: command.workspaceId, enrollmentId: command.enrollmentId, serviceId: row.service_id });
             })));
         },
+        renewServiceGrant(input) {
+            if (closed)
+                return Promise.reject(new PlatformProvisioningRefused());
+            let command;
+            try {
+                const row = record(input, ['workspaceId', 'serviceId']);
+                command = Object.freeze({ workspaceId: uuid(row.workspaceId), serviceId: uuid(row.serviceId) });
+            }
+            catch {
+                return Promise.reject(new PlatformProvisioningRefused());
+            }
+            return track(transaction(async (db, signal) => {
+                // Only the identity login may read a workspace's lifecycle. Every job
+                // checks it again, so a workspace suspended after this read stays stopped.
+                const identity = await openIdentityDatabase({ connectionString: options.identityConnectionString, trustedOrigin: options.trustedOrigin,
+                    localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret });
+                try {
+                    const active = await sql `SELECT 1 FROM noticeos_identity.workspace_summary(${command.workspaceId}::uuid) w
+            WHERE w.status='active'`.execute(identity.database);
+                    if (active.rows.length !== 1 || signal.aborted)
+                        refuse();
+                }
+                finally {
+                    await identity.database.destroy();
+                }
+                return db.transaction().execute(async (trx) => {
+                    // The same service ID stays: a job claimed under it can still finish.
+                    // Actions never change here, a revoked grant stays revoked, and a
+                    // renewal never brings a later end forward.
+                    const result = await sql `
+            WITH held AS (
+              SELECT service_id, expires_at FROM noticeos_platform.workspace_service_grants
+              WHERE workspace_id=${command.workspaceId}::uuid AND service_id=${command.serviceId}::uuid AND revoked_at IS NULL
+                AND actions IN (ARRAY['workflows.run'], ARRAY['workflows.run','tasks.write'], ARRAY['tasks.write','workflows.run'])
+              FOR UPDATE)
+            UPDATE noticeos_platform.workspace_service_grants g
+              SET expires_at=greatest(g.expires_at, clock_timestamp() + interval '1 year')
+              FROM held WHERE g.service_id=held.service_id
+              RETURNING g.actions, held.expires_at AS previous, g.expires_at AS expires`.execute(trx);
+                    const row = result.rows[0];
+                    if (!row || result.rows.length !== 1 || signal.aborted)
+                        refuse();
+                    return Object.freeze({ ...command, actions: Object.freeze([...row.actions]),
+                        previousExpiresAt: new Date(row.previous).toISOString(), expiresAt: new Date(row.expires).toISOString() });
+                });
+            }));
+        },
         close() {
             if (closing)
                 return closing;

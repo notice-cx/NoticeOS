@@ -189,7 +189,7 @@ export function openEmailCodeLogin(options) {
             }
             const engine = identityEngine(trx, options, { transaction: false, emailCode: true, validateSchema: false,
                 ...(action === 'logout' ? { readOnlySession: true } : {}),
-                peer, eligible: eligible.allowed, deliver: (message) => { mail.push(message); } });
+                peer, eligible: eligible.allowed, codeUse: enrollment ? `${enrollment.kind}:${enrollment.id}` : 'sign-in', deliver: (message) => { mail.push(message); } });
             if (action === 'logout') {
                 const session = await engine.api.getSession({ headers: request.headers, query: { disableCookieCache: true, disableRefresh: true } });
                 if (session && session.session.id !== expectedSession)

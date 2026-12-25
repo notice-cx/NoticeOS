@@ -31,6 +31,49 @@ socket=${NOTICEOS_DOCKER_SOCKET:-/var/run/docker.sock}
 fail() { printf 'noticeos: %s\n' "$1" >&2; exit 1; }
 absolute() { case $1 in /*) printf '%s' "$1" ;; '~') printf '%s' "$HOME" ;; '~/'*) printf '%s/%s' "$HOME" "${1#'~/'}" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
 
+# The image the installation's app runs; with no app container, the one installation.env names.
+installed_image() {
+  app=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=noticeos)
+  if [ -n "$app" ]; then docker inspect --format '{{.Image}}' "$app"
+  else sed -n 's/^NOTICEOS_APP_IMAGE="\(.*\)"$/\1/p' "$dir/installation.env"; fi
+}
+
+# Stops before a download the disk could not hold. A container's own disk is
+# the one Docker keeps images on, also where Docker runs in a virtual machine.
+# The next version is taken to be as large as the one the app runs, sharing
+# nothing with it, with half its size again for the download. 2 GiB stays free
+# for the database. When a newer version is already here, only those 2 GiB count.
+require_room() {
+  current=$(installed_image)
+  [ -n "$current" ] || fail "neither the app nor installation.env names the installation's image."
+  here=$(docker image inspect --format '{{.Id}}' "$1" 2>/dev/null) || here=
+  if [ -n "$here" ] && [ "$here" != "$current" ]; then fetched=1; else fetched=0; fi
+  measured=$(docker run --rm --network none --user 0:0 --entrypoint sh "$current" -c 'df -Pk / && df -Pi / && du -skx / && du -sx --inodes /') \
+    || fail "could not measure the disk Docker keeps images on; Docker's message above says why. Nothing was fetched or changed."
+  short=$(printf '%s\n' "$measured" | awk -v fetched="$fetched" '
+    NR == 2 { free = $4 } NR == 4 { slots = $2; open = $4 } NR == 5 { size = $1 } NR == 6 { files = $1 }
+    END {
+      if (free !~ /^[0-9]+$/ || size !~ /^[0-9]+$/ || files !~ /^[0-9]+$/) { print "could not read how much of the disk Docker keeps images on is free."; exit }
+      need = (fetched ? 0 : size * 1.5) + 2 * 1048576
+      if (free + 0 < need) printf "the disk Docker keeps images on has %.1f GB free, and this needs %.1f GB.\n", free * 1024 / 1e9, need * 1024 / 1e9
+      # Some file systems have no fixed number of files and report none.
+      else if (slots + 0 > 0 && !fetched && open + 0 < files) printf "the disk Docker keeps images on has room for %d more files, and this needs %d.\n", open, files
+    }')
+  [ -z "$short" ] || fail "$short Nothing was fetched or changed. docker system df shows what Docker holds."
+}
+
+# Docker can name an image, run out of disk while it unpacks it, and still exit 0.
+fetch() {
+  if ! said=$(docker pull --quiet "$1" 2>&1); then
+    printf '%s\n' "$said" >&2
+    fail "could not fetch $1; check the connection and that Docker is running."
+  fi
+  if printf '%s\n' "$said" | grep -qiE 'no space left on device|(failed|error|unable) (to |while )?(register|extract|unpack|apply|process)'; then
+    printf '%s\n' "$said" >&2
+    fail "Docker fetched $1 but could not unpack it. Nothing was changed."
+  fi
+}
+
 command -v docker >/dev/null 2>&1 || fail 'Docker is not installed; install Docker Desktop or Docker Engine first.'
 [ $# -gt 0 ] || fail 'name a command: setup, status, logs, start, stop, restart, apply, backup, capacity, customer-check, customer-google-setup, customer-archive, refresh-anomalies, refresh-comparison, run-job, collect, update, rollback, migrate or mcp.'
 verb=$1
@@ -81,7 +124,8 @@ case $verb in
   setup|update|migrate)
     image=${NOTICEOS_IMAGE:-$repository:main}
     if [ -z "${NOTICEOS_IMAGE:-}" ] || ! docker image inspect "$image" >/dev/null 2>&1; then
-      docker pull --quiet "$image" >/dev/null || fail "could not fetch $image; check the connection and that Docker is running."
+      [ "$verb" = setup ] || require_room "$image"
+      fetch "$image"
     fi
     if [ "$verb" = migrate ]; then
       # Migrations reach Postgres on the installation's own network.
@@ -89,10 +133,8 @@ case $verb in
       [ -n "$network" ] || fail "the installation's network is missing; $launcher start brings the stack up."
     fi ;;
   status|logs|start|stop|restart|apply|backup|capacity|customer-check|customer-google-setup|customer-archive|refresh-anomalies|refresh-comparison|run-job|collect|rollback)
-    # The version the installation runs reads it; with no app container, the one installation.env names.
-    app=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=noticeos)
-    if [ -n "$app" ]; then image=$(docker inspect --format '{{.Image}}' "$app"); else
-      image=$(sed -n 's/^NOTICEOS_APP_IMAGE="\(.*\)"$/\1/p' "$dir/installation.env"); fi
+    # The version the installation runs reads it.
+    image=$(installed_image)
     [ -n "$image" ] || fail "neither the app nor installation.env names the installation's image." ;;
   mcp)
     if [ -t 0 ]; then

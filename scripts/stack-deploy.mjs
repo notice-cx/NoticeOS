@@ -25,6 +25,7 @@ import { readSelector, validateSelector, parseServices } from './stack-control.m
 import { writeStackFile as atomic } from './stack-operation-files.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
 import { runCommand } from './run-command.mjs';
+import { unpackFailed } from './docker-unpack.mjs';
 
 const REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const IMAGE = /^sha256:[a-f0-9]{64}$/u;
@@ -261,6 +262,8 @@ export async function pullReleaseImage({ root = ROOT, dockerHost, platform, run 
   let pulled;
   try { pulled = await run('docker', ['--host',dockerHost,'pull','--quiet','--platform',platform,reference], { env: ownEnv(env), timeoutMs: 900_000 }); }
   catch { pulled = { code: 1 }; }
+  // Building here would need still more of the same disk.
+  if (unpackFailed(pulled)) fail('Docker could not unpack the published image; the disk it keeps images on may be full. Nothing was changed.');
   if (pulled.code !== 0) return null;
   const id = (await call(run, selector, ['image','inspect','--format','{{.Id}}',reference], env, 'Image inspection')).trim();
   const image = await imageMetadata(run, selector, id, env);
