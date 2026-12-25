@@ -20,6 +20,10 @@ export function stepResult(result: unknown): StepVerdict {
   if ((result as Probe)?.operation === 'portfolio-brief' && typeof (result as Probe)?.skipped === 'string') {
     return { state: 'skipped', summary: (result as Probe)!.skipped as string };
   }
+  // An operation that did nothing may say why.
+  if ((result as Probe)?.state === 'skipped' && typeof (result as Probe)?.summary === 'string') {
+    return { state: 'skipped', summary: (result as Probe)!.summary as string };
+  }
   const failed = typeof (result as Probe)?.failed === 'number' ? (result as Probe)!.failed as number : Array.isArray((result as Probe)?.failed) ? ((result as Probe)!.failed as unknown[]).length : 0;
   if (result === false || (result as Probe)?.outcome === 'failed' || (result as Probe)?.ok === false || failed > 0 ||
       (typeof (result as Probe)?.code === 'number' && (result as Probe)!.code !== 0) ||

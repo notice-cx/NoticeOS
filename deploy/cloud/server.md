@@ -159,8 +159,9 @@ messages.
    If it stops because the disk is too full, nothing was fetched and the app
    still runs. `sh prune-images.sh --dry-run` lists the unused images
    [`prune-images.sh`](prune-images.sh) would remove. It keeps every image a
-   container uses and the newest unused one of each repository, and never
-   touches volumes. Remove them with `sh prune-images.sh`, then update again.
+   container uses and the version before it, and never touches volumes. Remove
+   them with `sh prune-images.sh`, then update again. If it says that this was
+   its first run, it removed nothing yet: run it once more.
 
    If it stops at database changes, apply them, then run `update` again
    ([Apply database changes first](../../docs/start/install-with-docker.md#apply-database-changes-first)):

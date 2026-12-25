@@ -292,8 +292,10 @@ server and the saved key keeps its state. Restart the app after a change.
 **Run now** on a workflow's page runs the jobs this server schedules for that
 workspace, on the same sites and within the same limits. One job runs at a
 time in each workspace, and a requested run goes ahead of scheduled work that
-is waiting. Viewers cannot start runs. Backups cover every workspace on the
-server, so run one by hand with `noticeos backup`.
+is waiting. When its job is paused, or stops collecting a site, before the run
+starts, the job's history shows it as **Skipped** with the reason. Viewers
+cannot start runs. Backups cover every workspace on the server, so run one by
+hand with `noticeos backup`.
 
 `noticeos collect` works in customer mode for one thing: past days of the two
 Google Analytics visitor reports, for one site of the one declared workspace and

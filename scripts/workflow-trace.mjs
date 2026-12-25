@@ -14,6 +14,10 @@ export function stepResult(result) {
     if (result?.operation === 'portfolio-brief' && typeof result?.skipped === 'string') {
         return { state: 'skipped', summary: result.skipped };
     }
+    // An operation that did nothing may say why.
+    if (result?.state === 'skipped' && typeof result?.summary === 'string') {
+        return { state: 'skipped', summary: result.summary };
+    }
     const failed = typeof result?.failed === 'number' ? result.failed : Array.isArray(result?.failed) ? result.failed.length : 0;
     if (result === false || result?.outcome === 'failed' || result?.ok === false || failed > 0 ||
         (typeof result?.code === 'number' && result.code !== 0) ||
