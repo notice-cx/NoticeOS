@@ -183,8 +183,8 @@ is what keeps total spend within a $25 cap.
 
 **Two cadences, two separate checks.** The read models check whether a
 `report_date` is complete against `DATAFORSEO_BASE_REPORTS`. Six families are
-read every 28 days at most: these two, the two about competitors and the two AI
-mention families in S3. Each is
+read every 28 days: these two, the two AI mention families in S3 and, at most
+that often, the two about competitors. Each is
 expected to be absent from three `report_date`s in four, so listing it there
 would mark three weeks in four incomplete. "Was this week complete?" and
 "which families may be requested for this asset?" are separate questions:
