@@ -743,7 +743,7 @@ add a collector here.
   exports. The parser accepts only the exact header rows of real exports,
   because guessing which column is which could corrupt data without any error.
 - **The refresh** — the part this doc is about — runs at 13:10 UTC daily
-  (`scripts/os-up.mjs` `CONFIG.panelRefreshCron`), after the daily archive
+  (`scripts/runner/config.mjs` `CONFIG.panelRefreshCron`), after the daily archive
   collections have started. The weekly search collection can end hours later. When
   it ends, the refresh runs once more, unless the next one is due within the
   hour. It goes through each asset in the stored `signal-panels`
