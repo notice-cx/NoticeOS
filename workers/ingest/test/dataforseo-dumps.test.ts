@@ -173,6 +173,9 @@ describe('DataForSEO weekly archives', () => {
       new Set([7, 28]),
     );
     const { fetchImpl, calls } = providerFetch();
+    // The lists about competitors have their first turn after the competitor report.
+    const besidesLists = (run: { outcomes: { report: string }[] }) =>
+      run.outcomes.filter(({ report }) => !DATAFORSEO_COMPETITOR_REPORTS.includes(report));
     const cold = await runDataForSeoDumps(env, {
       nowMs: NOW,
       fetchImpl,
@@ -189,7 +192,8 @@ describe('DataForSEO weekly archives', () => {
       login: 'operator-login',
       password: 'operator-password',
     });
-    expect(early).toMatchObject({ attempted: 0, failed: 0, costUsd: 0 });
+    expect(besidesLists(early)).toEqual([]);
+    expect(early).toMatchObject({ failed: 0, costUsd: 0 });
     expect(calls).toHaveLength(firstCallCount);
 
     const due = await runDataForSeoDumps(env, {
@@ -199,9 +203,8 @@ describe('DataForSEO weekly archives', () => {
       password: 'operator-password',
     });
     // The steady-state Monday: every weekly family, and NOT the 28-day ones.
-    // The lists about competitors have their first turn after the competitor report.
     expect(due.failed).toBe(0);
-    const others = due.outcomes.filter(({ report }) => !DATAFORSEO_COMPETITOR_REPORTS.includes(report));
+    const others = besidesLists(due);
     expect(others).toHaveLength(WEEKLY_ATTEMPTS);
     expect(others.length).toBeLessThan(EXPECTED_ATTEMPTS);
     for (const outcome of others) {
