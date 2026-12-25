@@ -658,9 +658,11 @@ maximum number of rows.
   question cites the asset later.
 - **How often.** Every 28 days at most. A request for one of the two reports
   before its 28 days are over is refused, also when the last paid answer could not
-  be used. When every answer was paid for and saved but the report could not be
-  stored, a request on the same day (UTC) finishes the report from the saved
-  answers and costs nothing.
+  be used. When every answer was paid for but the report could not be stored, a
+  request on the same day (UTC) finishes the report from the saved answers and
+  costs nothing. A standalone installation does not save the answer for the
+  questions, so there this holds for the terms only, and the questions wait for
+  the 28 days.
 - **Budget.** $0.25 is reserved before each request, and a request that could cross
   the monthly cap is not sent. The cap is $25 unless the settings hold another one
   (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a
@@ -668,7 +670,9 @@ maximum number of rows.
 - **Hosted servers.** A server that lists the paid reports of each site in
   `paidDataForSeo.assets[].families` collects only the ones named there. Add
   `competitor-terms` and `competitor-questions` to that list after the update that
-  brings them, and remove them before going back to an earlier release.
+  brings them, and remove them before going back to an earlier release. The
+  monthly cap there is the lower of `paidDataForSeo.approvedMonthlyCapUsd` and the
+  cap saved in the settings. Without a saved cap, nothing is collected.
 
 ## What today's reports cost and decide
 
