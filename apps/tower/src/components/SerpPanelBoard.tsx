@@ -431,7 +431,7 @@ function PanelRow({
         <RankTrack rank={row.bestRank} trackedDepth={whollyUnread ? null : trackedDepth} />
         {/* A blank slot for a surface whose overview never loaded, so the
             desktop mark cannot slide under the phone column. */}
-        <AiOverviewGlyphs readings={row.devices} unknownSurface="blank" />
+        <AiOverviewGlyphs readings={row.devices} />
         <span className="sr-only">
           {ranked ? "ranked" : "no result inside tracked depth"}
         </span>

@@ -133,7 +133,7 @@ as change-filtered.
 ### A check registered from a deploy
 
 A `deploy` annotation that names a task registers the task's check without a
-form when the task was filed from a page decision or a query decision
+form when the task was filed about one page or one search query
 (`workers/ingest/src/deploy-checks.ts`). The page or query is the finding key the
 newest task snapshot holds for that task on that asset, so no request goes to
 Ntasks. The check is the one the form proposes for a change on that day:

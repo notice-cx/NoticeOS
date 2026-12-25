@@ -11,7 +11,6 @@ import type { Liveness, SignalVerification } from "./signal-liveness";
 import type {
   CounterCard,
   LedgerFigure,
-  PanelReview,
   FlagKind,
   Severity,
   SeriesPoint,
@@ -25,7 +24,6 @@ import type { AssetIntegrations } from "./integrations";
 import type { JsonValue } from "./changeset";
 import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
-import type { CodebaseSlice } from "./codebase";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
 import { LIFECYCLE_ANNOTATION_KIND, LIFECYCLE_REF_PREFIX } from "@noticeos/contract/configuration";
@@ -877,6 +875,7 @@ export interface DataForSeoQueryVisibility {
 export interface SearchQueryTrends {
   google: SearchQueryProviderTrend | null;
   bing: SearchQueryProviderTrend | null;
+  /** Read by agents through the MCP `property_report`; no screen draws it. */
   dataforseo: DataForSeoQueryVisibility | null;
 }
 
@@ -1241,9 +1240,9 @@ export interface ExecutiveSnapshot {
   /** Compact query movement derived from the same immutable archives. Older
    * snapshots are normalized to null by the payload parser. */
   searchQueries: SearchQueryTrends | null;
-  /** The same comparison at page grain — the evidence the page decision table
-   * is built on. Null on older snapshots and on any asset without two complete
-   * weeks. */
+  /** The same comparison at page grain, for agents through the MCP
+   * `property_report`; no screen draws it. Null on older snapshots and on any
+   * asset without two complete weeks. */
   searchPages: SearchPageTrends | null;
   /** Exact rolling product-use aggregates when the asset declares a
    * deterministic event map. Older snapshots normalize to null. */
@@ -1588,9 +1587,15 @@ export interface FetchFailure extends FlagReading {
   ongoing: boolean;
 }
 
+export interface CodeLinesReport {
+  /** The report's UTC date. */
+  date: string;
+  /** null: that report did not count lines, which is unknown, never zero. */
+  lines: number | null;
+}
+
 export interface AssetDetailPayload {
   journeys: import('@noticeos/contract/journeys').JourneySnapshot | null;
-  sessionExploration: import('@noticeos/contract/session-exploration').SessionExplorationSnapshot[];
   /** Funnels the asset counts itself, built from its stored reports. */
   firstPartyFunnels: import('@noticeos/contract/journeys').JourneyFunnelResult[];
   generatedAt: string;
@@ -1631,9 +1636,9 @@ export interface AssetDetailPayload {
   /** Latest exact-family archive attempts, separate from the saved analysis's
    * generation clock. Missing on older payloads means unavailable. */
   recommendationEvidence?: RecommendationSourceEvidence | null;
-  /** The site's codebase reports: the last 90 days of measures and the newest
-   * report in full (`worker/codebase-history.ts`). */
-  codebase: CodebaseSlice;
+  /** Lines of code in each day's newest code report over the last 90 days,
+   * oldest first. A day without a report is absent. */
+  codeLines: CodeLinesReport[];
   /** The 30 newest nightly reports, per metric. A site's stock totals are
    * `counters` below, resolved to their freshest lane. */
   metrics: PulseMetric[];
@@ -1666,7 +1671,7 @@ export interface AssetDetailPayload {
    */
   handoffTasks: HandoffTask[] | null;
   /** The asset's human-action posture from the same task snapshot that
-   * supplied `handoffTasks` and `panelReview`. Tasks are coordination state,
+   * supplied `handoffTasks`. Tasks are coordination state,
    * not asset signals; this slice never feeds health or growth derivations. */
   operator: AssetOperatorPosture;
   /** What changed on this asset, newest first, plus a count of older rows the
@@ -1687,7 +1692,8 @@ export interface AssetDetailPayload {
    * guard's first night for this asset. */
   hygiene: HygieneHistory | null;
   /** Pages the newest nightly page check found a fault on, each with its search
-   * evidence from the saved analysis. null until a check has read a page. */
+   * evidence from the saved analysis, for agents through the MCP
+   * `property_report`; no screen draws it. null until a check has read a page. */
   pageFaults: import("./page-faults").PageFaults | null;
   /** This site's most recent failed nightly-report fetches, newest first: the
    * readings of its `asset-pull-failed` alerts (`flag_evidence`). [] when none. */
@@ -1697,21 +1703,11 @@ export interface AssetDetailPayload {
   integrations: AssetIntegrations;
   /** The GA4 lane's two operator declarations, editable on the Sources tab. */
   ga4Config: AssetGa4Config;
-  /** This asset's serp-panel review obligation, or null — the same two fields
-   * the Wall's cards carry, derived by the same functions over the same reads,
-   * so the page a Wall badge points at states the obligation. The same three
-   * absences collapse to null as on the card. An asset with no
-   * `config/serp-panel.json` entry is not an absence; it states the read in its
-   * own noun (`panelReviewNouns`). */
-  panelReview: PanelReview | null;
-  /** The newest panel DAY collected for this asset ('YYYY-MM-DD') — the day
-   * a finished review has to be about for it to still count. */
-  latestPanelDate: string | null;
   freshness: FreshnessLanes;
 }
 
 // ---------------------------------------------------------------------------
-// Page-grain decisions
+// Page comparisons
 // ---------------------------------------------------------------------------
 
 /** The page's largest query by impressions in the current window, off the

@@ -61,7 +61,6 @@ const emptyTrend = () => ({
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
     journeys: null,
-    sessionExploration: [],
     firstPartyFunnels: [],
     generatedAt: "2026-07-06T11:00:00.000Z",
     osTimeZone: "America/Los_Angeles",
@@ -247,7 +246,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     hygiene: null,
     pageFaults: null,
     fetchFailures: [],
-    codebase: { history: [], latest: null },
+    codeLines: [],
     integrations: {
       sources: [],
       lanes: [],
@@ -264,8 +263,6 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       flagFiredAt: null,
       annotationAt: "2026-07-02T09:00:00.000Z",
     },
-    panelReview: null,
-    latestPanelDate: null,
     ...over,
   };
 }

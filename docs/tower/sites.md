@@ -49,7 +49,6 @@ When a check has a final reading and a numerical goal, the result shows both per
 - **Journeys** shows how many people reach each step and where they leave. Select a step for weekly history. The chart identifies whether percentages use all visitors or only people who entered the journey.
 - **Money** separates the current month’s revenue, cost and net from the daily chart. Change **Revenue period** to adjust the chart. Estimates stay separate from booked amounts.
 - **Search**: **Queries that moved**, each drawn at its position on the results page now and before; the tracked terms, each with its rank over time; then **Search context**: links, AI mentions, competitors and opportunities.
-- **Codebase** shows changes in code size, repeated or unused code, hard-to-change functions and vulnerable packages. When task creation is available, **Make a task** starts a task from a finding. See [Measure your codebase](/guides/measure-your-codebase).
 - **Health** puts problems first. Expand a check to see the readings behind it. See [The Health tab](#the-health-tab).
 - **Alerts**: the last 30 days as a timeline, one row per condition, then **Open** with each reading against its normal range, **Snoozed**, **No longer current** and **History**.
 - **Tasks** groups work under **Waiting for you**, **In progress**, **Blocked** and **Ready**. Select a task to open it or choose **Open in Tasks** for the project. See [Tasks](/tower/tasks).
@@ -77,9 +76,9 @@ Select a check to expand its readings in place. Select it again to collapse them
 - **Speed**: the slowest group of visitors (**fast**, **OK** or **slow**), then up to three groups, each with its page, how long the main content took to show, such as **main content in 2.4 s**, and its rating.
 - **Errors**: how many people hit an error, or **People who hit an error: not counted**, then up to three errors, each with how many people hit it.
 - **Search**: visits from search a day over the last four weeks as bars, with a dashed line at the daily average of the four weeks before; then visits from search in the last four weeks with the four before and the change, such as **1,240 visits from search in the last 4 weeks, 1,100 the 4 before (+13%)**; the latest sitemap check with how many addresses it lists; and how many AI crawlers are allowed, naming the blocked ones.
-- **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **Too early to compare with a month before**.
+- **Code**: a line of lines of code over the last 90 days once there are three reports, then the lines of code on the newest report's date and how much they grew or shrank in about 30 days, or **No comparable report from a month before**.
 
-If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**. Retired products and products that haven’t launched have no current readings.
+If a reading is missing, expand it and choose **Review data sources →**. For **Code**, choose **Set up the code report →**, which opens [Measure your codebase](/guides/measure-your-codebase). Retired products and products that haven’t launched have no current readings.
 
 ## What you can do
 
@@ -93,7 +92,6 @@ If a reading is missing, expand it and choose **Review data sources →**. For *
 - Hover, focus or tap a mark on the Overview chart to read the change or outcome check behind it.
 - On **Results**, select **Log a change** in **Timeline**. Choose **Something happened** to record a change or **Watch an outcome** to register an outcome check.
 - On **Health**, press one of the five buttons to show its readings; press it again to hide them.
-- On **Codebase**, **Make a task** under **Vulnerable packages** opens the task form with a title such as **Fix 3 vulnerable packages in Northwind** filled in.
 - On **Data sources**, **Connect** opens the connect panel and **Not using** records a reason for skipping a source.
 - On **Settings**, the cards hold everything that applies to this one asset.
 - On **Identity**, **Read again** reads the asset's home page now, the same read the **Search accessibility checks** job makes once a day, and shows what it found and when.

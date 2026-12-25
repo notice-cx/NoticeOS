@@ -10,8 +10,7 @@ strategy. The Tower is for the recurring work; it is not a general chatbot.
 
 ## What is built
 
-**File task.** Every handoff surface (findings, query decisions, page
-decisions and alert rows) has a **File task** button beside its Markdown copy.
+**File task.** Every handoff surface (findings and alert rows) has a **File task** button beside its Markdown copy.
 It opens a composer prefilled with the title, labels and `noticeos_*` metadata,
 and files the task in the asset's own task project through the `bd` commands the
 local Tower runs for the operator. The copied Markdown contains the same task as

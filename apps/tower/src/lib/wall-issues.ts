@@ -318,7 +318,6 @@ export function wallIssues({ assets: every, attention, connections, calendarStat
     if (panelReviewState(asset.panelReview, asset.latestPanelDate, nowMs) === "overdue") {
       issues.push({
         key: `review-${asset.id}`,
-        // The review badge's own tone for a missed due date (PanelReviewBadge).
         severity: "error",
         assets: [asset.id],
         site: asset.displayName,

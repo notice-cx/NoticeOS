@@ -473,7 +473,7 @@ function codebaseChecks(prefix: string, age: number): Pick<Record<DemoCodebaseMe
 }
 
 /** The sites that send a codebase report: every site but the one still
- * setting up, whose Codebase tab shows how to send its first. */
+ * setting up, which has not sent its first. */
 export function demoCodebaseReporting(asset: Pick<DemoAsset, 'prefix'>): boolean {
   return asset.prefix in CODEBASE_PROFILES;
 }
@@ -722,7 +722,7 @@ export function generateDemoScenario({ seed, cutoff, release, timeZone = 'UTC', 
     });
   }
   // Each reporting site's weekly measurement over its whole history, and the
-  // latest one before the cutoff, so the Codebase tab opens on a current report.
+  // latest one before the cutoff, so the newest report is a current one.
   const codebaseRuns: DemoCodebaseRun[] = [];
   for (const asset of assets.filter(entry => demoCodebaseReporting(entry))) {
     const weekday = demoCodebaseWeekday(asset);

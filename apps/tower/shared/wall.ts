@@ -610,22 +610,6 @@ export function panelReviewState(
   return nowMs > dueAt ? "overdue" : "pending";
 }
 
-/**
- * Which panel day the marker is about. On a pending or overdue review, the
- * newest day collected; only a `reviewed` marker names the review's own day,
- * because there it is the day that was read.
- */
-export function panelDayOf(
-  review: PanelReview | null | undefined,
-  latestPanelDate: string | null,
-  state: PanelReviewState,
-): string | null {
-  if (!review) return latestPanelDate;
-  return state === "reviewed"
-    ? (review.panelDate ?? latestPanelDate)
-    : (latestPanelDate ?? review.panelDate);
-}
-
 /** One assets-band card. Order is fixed (seed order), never sorted. */
 export interface AssetCard {
   /** Absent on older payloads; defaults to website. */

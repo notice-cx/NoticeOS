@@ -133,7 +133,7 @@ in Ntasks's `get_task_guide`, which its MCP server sends to every connected
 agent.
 
 **Observations are not commitments.** The analyzer never writes to the
-register: insight cards and query decisions are regenerated from archives on
+register: insight cards are regenerated from archives on
 every run; a task exists only when a person files one. A finding renders its
 task once one exists, joined by `noticeos_key`.
 
@@ -180,15 +180,15 @@ that raised the work, and `noticeos_key` is the join back to the exact row:
 | `noticeos_kind` | Surface | `noticeos_key` | `noticeos_rule` |
 |---|---|---|---|
 | `finding` | the asset page's executive findings | the finding's card key (`ExecutiveInsight.key`) | the same card key |
-| `query` | the asset page's query decisions | the normalized query, byte-exact | the decision kind (`recover`, `near-win`, …) |
-| `page` | the asset page's page decisions | the absolute page **URL**, never its path — two assets can share `/recipes` | the page decision kind |
+| `query` | an agent's task about one search query; no page files one | the normalized query, byte-exact | the reason, such as `recover` |
+| `page` | an agent's task about one page; no page of the Tower files one | the absolute page **URL**, never its path — two assets can share `/recipes` | the reason |
 | `alert` | `/alerts` and the desk's attention table | `flags.id` as a string | the flag's `rule_id` |
 
 `alert` is the one key that is a database id rather than a string the operator
 would recognize, deliberately: one rule fires many times on one asset, and only
 the flag id names the firing the operator was looking at.
 
-Every one of those surfaces carries a **File task** button beside its Copy
+The findings and the alerts carry a **File task** button beside its Copy
 Markdown: it opens a composer on the task the copied Markdown describes
 (`taskHandoffPrefill`) and files it in the asset's own Ntasks project. Copy
 Markdown stays for agents and is the only path in a deployed build.

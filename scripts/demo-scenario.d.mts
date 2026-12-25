@@ -270,7 +270,7 @@ export declare const DEMO_DEPENDENCY_CLEANUP_AGE = -122;
  * days before the reference day, most of it copied components. */
 export declare const DEMO_CODE_SURGE_DAYS = 60;
 /** The sites that send a codebase report: every site but the one still
- * setting up, whose Codebase tab shows how to send its first. */
+ * setting up, which has not sent its first. */
 export declare function demoCodebaseReporting(asset: Pick<DemoAsset, 'prefix'>): boolean;
 /** The UTC weekday each site's weekly measurement runs on, Sunday 0. */
 export declare function demoCodebaseWeekday(asset: Pick<DemoAsset, 'prefix'>): number;

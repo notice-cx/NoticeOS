@@ -99,7 +99,7 @@ The same standalone operations have HTTP endpoints:
 | `PUT /api/assets/:asset/journeys/:id` | Save `{journey, edit_token, dry_run?}`; the journey's `id` must match the path |
 | `POST /api/integrations/ga4/collect` | Collect active funnels for `{assets: ["example.com"], families: ["journeys"]}` through the GA4 archive collector; the panel refresh publishes the results. The request takes no dates |
 
-Saving does not establish that a funnel is measurable. Browser and server events must identify the same person, and a completion event must represent the stated outcome. Ordered GA4 users are separate from session exploration, which requires a supported session-path source.
+Saving does not establish that a funnel is measurable. Browser and server events must identify the same person, and a completion event must represent the stated outcome. The Tower draws ordered funnels only; a journey of kind `exploration` is saved without a chart.
 
 Journey writes use the standalone operator's existing configuration access. A hosted MCP connection offers `get_journeys` and not `save_journey`, because an agent may not change what a hosted workspace measures. The demo offers neither.
 

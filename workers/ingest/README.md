@@ -1432,7 +1432,7 @@ that measured nothing has not found nothing wrong.
 
 The reading also records four structural faults per page (no title, no meta
 description, other than one `<h1>`, and a canonical that names another page) as
-evidence for the Tower's page decisions. Title and description **length** are not
+evidence that agents read through the MCP `property_report`. Title and description **length** are not
 checked: Google truncates by pixel width and rewrites titles at will.
 `STRUCTURAL_FIXTURES` in `test/hygiene.test.ts` has a page that breaks exactly one
 of the four, for each of them.

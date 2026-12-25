@@ -5,7 +5,8 @@
 // number here is made up.
 
 import type { WorkspaceStore } from "@noticeos/postgres";
-import type { CodebaseHistoryPoint, CodebaseMeasures, CodebaseReport, CodebaseSlice } from "../shared/codebase";
+import type { CodebaseReport } from "@noticeos/contract/codebase";
+import type { CodebaseMeasures } from "@noticeos/contract/codebase-measures";
 
 export const CODEBASE_TOOLS = { scc: "3.5.0", jscpd: "5.3.2", lizard: "1.17.31" };
 
@@ -78,30 +79,6 @@ export function codebaseReport(asset: string, today: string, measures: CodebaseM
   };
 }
 
-/** Thirteen weekly reports ending `today`, oldest first. */
-export function weeklyHistory(today: string, weeks = 13): CodebaseHistoryPoint[] {
-  return Array.from({ length: weeks }, (_, index) => {
-    const week = weeks - 1 - index;
-    return {
-      date: dayBefore(today, week * 7),
-      commit: commitOf(week + 1),
-      ref: "main",
-      generatedAt: `${dayBefore(today, week * 7)}T03:12:44.000Z`,
-      measures: weeklyMeasures(week),
-      tools: CODEBASE_TOOLS,
-    };
-  });
-}
-
-export function codebaseSlice(asset: string, today: string): CodebaseSlice {
-  return {
-    history: weeklyHistory(today),
-    latest: { date: today, revision: 1, receivedAt: `${today}T03:13:00.000Z`, report: codebaseReport(asset, today) },
-  };
-}
-
-export const NO_CODEBASE: CodebaseSlice = { history: [], latest: null };
-
 /** One stored report: a day's envelope, and when it arrived. */
 export interface StoredCodebaseReport {
   asset: string;
@@ -135,11 +112,13 @@ export async function storeCodebaseReports(store: WorkspaceStore, reports: reado
   });
 }
 
-/** Weekly stored reports ending `today`, each its own week's measures and commit. */
+/** Weekly stored reports ending `today`, oldest first, each its own week's measures and commit. */
 export function weeklyStoredReports(asset: string, today: string, weeks = 13): StoredCodebaseReport[] {
-  return weeklyHistory(today, weeks).map((point) => {
-    const report = codebaseReport(asset, point.date, point.measures);
-    report.repository.commit = point.commit;
-    return { asset, date: point.date, report, commit: point.commit };
+  return Array.from({ length: weeks }, (_, index) => {
+    const week = weeks - 1 - index;
+    const date = dayBefore(today, week * 7);
+    const report = codebaseReport(asset, date, weeklyMeasures(week));
+    report.repository.commit = commitOf(week + 1);
+    return { asset, date, report, commit: report.repository.commit };
   });
 }

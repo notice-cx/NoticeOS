@@ -6,7 +6,7 @@ import {
   type AssetDetailResponse,
   type AssetDetailView,
 } from "@shared/asset-detail-views";
-import { codebaseSlice } from "./codebase-fixture";
+import { dayBefore } from "./codebase-fixture";
 
 /**
  * One asset report with something on every tab, for the suites that draw the
@@ -106,7 +106,6 @@ export function everyTabPayload(): AssetDetailPayload {
   return {
     stripeSubscriptions: null,
     journeys: null,
-    sessionExploration: [],
     firstPartyFunnels: [],
     generatedAt: "2026-07-05T12:00:00.000Z",
     osTimeZone: "America/Los_Angeles",
@@ -554,7 +553,7 @@ export function everyTabPayload(): AssetDetailPayload {
     hygiene: null,
     pageFaults: null,
     fetchFailures: [],
-    codebase: codebaseSlice("meadow.example", "2026-07-05"),
+    codeLines: Array.from({ length: 13 }, (_, week) => ({ date: dayBefore("2026-07-05", (12 - week) * 7), lines: 41_010 + week * 600 })),
     integrations: {
       sources: [],
       lanes: [gscLane],
@@ -571,8 +570,6 @@ export function everyTabPayload(): AssetDetailPayload {
       flagFiredAt: "2026-07-05T02:30:00.000Z",
       annotationAt: "2026-07-04T09:00:00.000Z",
     },
-    panelReview: null,
-    latestPanelDate: null,
   };
 }
 

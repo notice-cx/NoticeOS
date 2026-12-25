@@ -36,7 +36,7 @@ import { loadNotifiedAt, openFlagsSql, settledAtSql, settledFlagsSql, snoozedFla
 import { readUncheckedDeploys } from "./unchecked-deploys";
 import { readWatchWindows } from "./watch-window-reader";
 import { readPulseCoverage } from "./pulse-history";
-import { readCodebaseSlice, readLatestChecks, summarizeChecks } from "./codebase-history";
+import { readCodeLines, readLatestChecks } from "./codebase-history";
 import { NegativeByPage } from "@noticeos/contract";
 import { effectiveReleaseAnnotations, releaseFromNote, releaseDetail } from '@noticeos/contract/release-annotations';
 import { cents } from "./ledger-history";
@@ -119,12 +119,10 @@ import { snapshotInbox } from "./task-source";
 import { type SeriesPoint, type Severity } from "../shared/wall";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { loadDecisions } from "./decision-actions";
-import { loadIntegrationEvidence, recentSincePeriod, serpPanelAssets } from './integration-evidence';
+import { loadIntegrationEvidence, recentSincePeriod } from './integration-evidence';
 import { parseProductSnapshot } from '../shared/product-snapshot';
-import { cardPanelReviewsOf, loadLatestPanelLandings } from "./panel-review";
 import { emptySignalTrendSet, loadSignalTrends } from "./signal-trends";
 import { assetJourneys, readJourneyBinding } from './asset-journeys';
-import { readAssetSessionExploration } from './asset-session-exploration';
 import { readAssetFirstPartyFunnels } from './asset-first-party-funnels';
 import { readJourneyDefinitions } from '@noticeos/contract/journeys';
 
@@ -870,23 +868,21 @@ async function readPageFaults(
   asset: string,
   now: Date,
   payload: string | null,
-  pages: SearchPageTrends | null,
 ): Promise<PageFaults | null> {
   const since = new Date(now.getTime() - HYGIENE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
   const [row] = await store.read((tx) =>
     tx.query<{ observedAt: string; detailJson: string }>(PAGE_CHECK_SQL, [asset, since]),
   );
   if (!row) return null;
-  const published = pages === null
-    ? null
-    : (parsedDetail(payload ?? "")?.searchPages as { pages: unknown[]; otherPages?: unknown });
+  const published = parsedDetail(payload ?? "")?.searchPages as { pages: unknown[]; otherPages?: unknown } | undefined;
+  const pages = parseSearchPages(published);
   // A ranked row the parser dropped would otherwise read as a page with no
   // impressions.
-  const complete = published !== null && published.pages.length === pages?.pages.length;
+  const complete = pages !== null && published!.pages.length === pages.pages.length;
   return joinPageFaults(
     { observedAt: javascriptInstant(row.observedAt), detail: parsedDetail(row.detailJson) },
     pages,
-    complete ? parseOtherSearchPages(published.otherPages) : null,
+    complete ? parseOtherSearchPages(published!.otherPages) : null,
   );
 }
 
@@ -1756,7 +1752,6 @@ async function assembleAssetDetail(
   // rows from disagreeing.
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
-  const panelAssetIds = serpPanelAssets(serpPanel);
   // The Wall's own set, so the card and this page cannot disagree.
   const declaredNoReport = new Set(noNightlyReport ?? []);
   const declared = declaredNoReport.has(id);
@@ -1770,7 +1765,7 @@ async function assembleAssetDetail(
     closedRead,
     ledgerRead,
     decisions,
-    tasksRead,
+    taskSnapshot,
     performance,
     executiveRead,
     annotations,
@@ -1785,7 +1780,7 @@ async function assembleAssetDetail(
     dailyRevenue,
     stripeSubscriptions,
     counterReadings,
-    codebase,
+    codeLines,
     codeChecks,
     productGoal,
   ] = await Promise.all([
@@ -1851,23 +1846,19 @@ async function assembleAssetDetail(
     // Operator decisions, unjoined: a decision's `key` is the query/finding
     // identity the client already renders. A missing row means untouched.
     wants("decisions") ? loadDecisions(store, id) : null,
-    // One snapshot feeds every task-hub fact on this page — the operator
-    // inbox, the handoff markers and the panel review — so they cannot
-    // describe three different presents. The review marker is gated on the
-    // landing, exactly as the card is.
-    wants("tasks")
-      ? Promise.all([loadLatestTaskSnapshot(store), loadLatestPanelLandings(store, nowMs, panelAssetIds, id)])
-      : null,
+    // One snapshot feeds both the operator inbox and the handoff markers, so
+    // they cannot describe two different presents.
+    wants("tasks") ? loadLatestTaskSnapshot(store) : null,
     // `asset` narrows the same query the Wall runs — one derivation, one
     // ordering, one set of window semantics.
     wants("performance")
-      ? loadSignalTrends(store, PROPERTY_SIGNAL_CHART_DAYS, { includeSecondarySeries: true, asset: id, nowMs, timeZone: view === 'codebase' ? 'UTC' : osTimeZone })
+      ? loadSignalTrends(store, PROPERTY_SIGNAL_CHART_DAYS, { includeSecondarySeries: true, asset: id, nowMs, timeZone: osTimeZone })
           .then((map) => map.get(id) ?? emptySignalTrendSet())
       : null,
     // Only the analyzer's bounded snapshot crosses into this read model: the
     // site's newest, by the order the store keeps two by
     // (`noticeos.insight_snapshot_is_kept`), as the text it was published as.
-    wants("executive") || wants("journeys")
+    wants("executive") || wants("pageFaults") || wants("journeys")
       ? (async () => {
           const [row] = await store.read((tx) =>
             tx.query<{ payload: string }>(
@@ -1884,10 +1875,9 @@ async function assembleAssetDetail(
             ...(wants("executive") ? {
               executive,
               recommendationEvidence: executive ? await readRecommendationSources(store, id, nowMs) : null,
-              pageFaults: await readPageFaults(store, id, now, row?.payload ?? null, executive?.searchPages ?? null),
             } : {}),
+            ...(wants("pageFaults") ? { pageFaults: await readPageFaults(store, id, now, row?.payload ?? null) } : {}),
             ...(wants("journeys") ? {
-              sessionExploration: await readAssetSessionExploration(store, id, valueEvents.assets[id]?.journeys, now, osTimeZone),
               firstPartyFunnels: await readAssetFirstPartyFunnels(store, id, valueEvents.assets[id]?.journeys, now),
               journeys: assetJourneys(row?.payload ?? null, valueEvents.assets[id]?.journeys,
                 await readJourneyBinding(store, id, integrations.assets[id]?.ga4)),
@@ -1927,8 +1917,8 @@ async function assembleAssetDetail(
     wants("counters") && (counters.assets[id]?.cards?.length ?? 0) > 0
       ? readCounterReadings(store, id).then((map) => map.get(id) ?? new Map<string, CounterReading>())
       : null,
-    wants("codebase") ? readCodebaseSlice(store, id, now) : null,
-    wants("metrics") && !wants("codebase") ? readLatestChecks(store, id) : null,
+    wants("codeLines") ? readCodeLines(store, id, now) : null,
+    wants("metrics") ? readLatestChecks(store, id) : null,
     wants("metrics") && !asset.isOs && asset.status !== "retired" ? loadWorkspaceGoal(store, asset, nowMs) : null,
   ]);
 
@@ -2090,14 +2080,6 @@ async function assembleAssetDetail(
     openWarn: info.openWarn,
   };
 
-  // --- serp-panel review obligation -------------------------------------------
-  // The card's two fields, from the card's own two readers (`./panel-review`),
-  // so a page and the card that linked to it cannot state different
-  // obligations. Gated on the landing, exactly as the card is; every
-  // collecting asset owes the read, panel or no panel. config/serp-panel.json
-  // only picks the noun the marker uses.
-  const [taskSnapshot, panelLandings] = tasksRead ?? [null, null];
-  const latestPanelDate = panelLandings?.get(id) ?? null;
   // Drawn where a check is opened, so only a view that carries the form reads it.
   const unchecked = annotations && wants("watchHistory")
     ? await readUncheckedDeploys(store, id, annotations.items,
@@ -2148,7 +2130,7 @@ async function assembleAssetDetail(
       metrics,
       productGoal,
       productEvidence: {
-        code: codebase?.latest ? summarizeChecks(codebase.latest.report) : codeChecks,
+        code: codeChecks,
         ...feedbackSummary(latest?.envelope),
       },
     } : {}),
@@ -2159,7 +2141,7 @@ async function assembleAssetDetail(
     ...(wants("stripe") ? { stripeSubscriptions } : {}),
     osTimeZone,
     ...(decisions ? { decisions } : {}),
-    ...(tasksRead
+    ...(wants("tasks")
       ? {
           handoffTasks: handoffTasksOf(taskSnapshot, id),
           // The task source's inbox for this site (`./task-source`).
@@ -2171,7 +2153,7 @@ async function assembleAssetDetail(
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),
     ...(wants("fetchFailures") ? { fetchFailures } : {}),
-    ...(codebase ? { codebase } : {}),
+    ...(codeLines ? { codeLines } : {}),
     integrations: integrationsSection,
     ga4Config: {
       valueEvents: stringListEntry(valueEvents.assets[id]?.valueEvents),
@@ -2180,14 +2162,6 @@ async function assembleAssetDetail(
       journeys: readJourneyDefinitions(valueEvents.assets[id]?.journeys)?.map((journey) => ({ ...journey })) ?? null,
       valueEventsEntryExists: valueEvents.assets[id] !== undefined,
     },
-    ...(tasksRead
-      ? {
-          panelReview: latestPanelDate
-            ? (cardPanelReviewsOf(taskSnapshot, panelAssetIds, id).get(id) ?? null)
-            : null,
-          latestPanelDate,
-        }
-      : {}),
     freshness: {
       pulseReceivedAt: lastPulse?.receivedAt ?? null,
       // Over current rows only: a superseded estimate cannot set how old the lane is.

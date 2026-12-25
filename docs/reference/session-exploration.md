@@ -1,12 +1,12 @@
 # Session exploration reports
 
-The asset's Journeys tab displays stored session paths separately from GA4 ordered-user funnels. It shows the percentage of eligible sessions reaching each section, sessions reaching two or more distinct sections, returns, recorded exits and weekly history. Section audiences overlap; the paths themselves are mutually exclusive. These counts are not GA4 active users, page views, ad impressions or revenue.
+An asset can send daily session-path counts in its report. NoticeOS checks them and stores them with the report. No Tower page draws them: the Journeys tab shows ordered user funnels, and lists a saved exploration journey without a chart. The paths of one day are mutually exclusive. These counts are not GA4 active users, page views, ad impressions or revenue.
 
 ## Publisher contract
 
-Include `sessionExploration` in the existing report envelope sent to `POST /api/pulse`, authenticated with the asset's existing report token, or returned by its existing envelope-format report endpoint. The existing ingest job validates and stores it with the report. Viewing Journeys reads stored reports and makes no provider request. No database migration is required.
+Include `sessionExploration` in the existing report envelope sent to `POST /api/pulse`, authenticated with the asset's existing report token, or returned by its existing envelope-format report endpoint. The existing ingest job validates and stores it with the report. No database migration is required.
 
-Create or read an exploration journey through the existing journey API or MCP tools, and use its `id` and `version` in `journeyId` and `journeyVersion`. A report for an earlier saved version remains stored but is excluded from the current journey. `definitionId` is a separate publisher version: change it whenever session eligibility, classification, consent coverage or session rules change. Do not reuse a version for different measurement semantics.
+Create or read an exploration journey through the existing journey API or MCP tools, and use its `id` and `version` in `journeyId` and `journeyVersion`. `definitionId` is a separate publisher version: change it whenever session eligibility, classification, consent coverage or session rules change. Do not reuse a version for different measurement semantics.
 
 For a new first-party definition, use `kind: "exploration"`, `source: "first-party"`
 and `steps: []`. No GA4 event conditions are required. The journey service assigns
@@ -14,9 +14,6 @@ version 1 on creation; include `edit_token: null` and `dry_run: true` to prepare
 the definition before saving it. Keep its status `planned` until collection is approved.
 Set `reportingLagDays` to the publisher's declared delay: `2` means the latest
 settled report date is two calendar days before today. The default is `1`.
-The 7- and 28-day windows use that fixed cutoff, display their dates, and retain
-overdue missing days as gaps. Complete compatible weekly history remains visible
-when the current period is incomplete.
 
 An asset with an existing metrics scrape can add a separate report endpoint
 inside the same pull row:
@@ -85,6 +82,4 @@ A report supports at most 32 sections, 128 path buckets and eight section positi
 
 A new report for the same journey/date replaces that day's whole histogram. The newest received revision wins; retries never add sessions. Reports for other days or journeys and envelopes omitting exploration do not erase earlier histograms. A malformed latest historical report leaves that day unavailable rather than restoring stale counts.
 
-The Tower reads up to 64 days of stored reports for current/prior 7- and 28-day periods and eight completed Monday–Sunday weeks. It combines matching publisher definitions and timeouts within a period. Daily paths use the selected display timezone; shifted boundaries and timezone-created gaps use estimated averages, with the number of estimated days displayed. Missing days, missing paths and truncated or unknown endings retain partial coverage; incompatible definitions make the period unavailable. Comparisons and history points require complete compatible periods. At most the 128 largest paths are displayed in a period; omitted paths remain part of the session denominator and reduce displayed coverage.
-
-This contract enables local implementation and synthetic verification. Activating new capture, changing tracking or consent, enabling exports and reading provider accounts remain separate operator actions. Existing GA4 event/page totals cannot reconstruct same-session branches. The producer must supply actual session sequences before the view can display real paths.
+This contract enables local implementation and synthetic verification. Activating new capture, changing tracking or consent, enabling exports and reading provider accounts remain separate operator actions. Existing GA4 event and page totals cannot reconstruct same-session branches; the producer must supply actual session sequences.
