@@ -22,8 +22,8 @@
 //   * A schema is its columns and their types, and its id their hash
 //     (`schemaOf`); a derivation id hashes the files that decide what a row
 //     is (`derivationFrom`).
-//   * One run at a time holds the folder's lock; a lock whose process is gone
-//     is taken over (`holdLock`).
+//   * One run at a time holds the folder's lock; a lock whose run is gone is
+//     taken over (`holdLock`).
 //   * Every generation published in the last KEEP_GENERATIONS_DAYS days, and
 //     the newest, is kept; the rest are removed, manifests first, then every
 //     data file no kept manifest names (`keptGenerations`, `pruneHistory`).
@@ -370,8 +370,90 @@ function alive(pid) {
 }
 
 /**
- * Hold `file` as one process's lock. It appears whole, by an exclusive link,
- * holding this process's id; a lock whose process is gone is taken over.
+ * When the process with this number started, as text that no other process
+ * with the same number has, before or after a restart of the machine. Null
+ * where the system does not say; only Linux does.
+ */
+async function startOf(pid) {
+  try {
+    const boot = await fs.readFile('/proc/sys/kernel/random/boot_id', 'utf8');
+    const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8');
+    // The second field is the command in brackets, which may hold spaces and
+    // brackets of its own; the start time is the 22nd.
+    const started = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return `${boot.trim()}.${started}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The tokens of the locks this process is taking or holds now. */
+const heldHere = new Set();
+
+/**
+ * Whether the run that wrote a lock or a reservation still has it. A process
+ * number alone does not say so: a container gives its app the same number
+ * after every start, and any system gives an old number to a new process. So
+ * what carries this process's own number counts only with a token this process
+ * has, and what carries another's only while that process is the one that wrote
+ * it, as far as the system says when it started.
+ */
+async function stillHeld({ pid, token, started }) {
+  if (!Number.isInteger(pid)) return false;
+  if (pid === process.pid) return heldHere.has(token);
+  if (!alive(pid)) return false;
+  if (typeof started !== 'string') return true;
+  const running = await startOf(pid);
+  return running === null || running === started;
+}
+
+/** What a lock or a reservation says about its run; empty when it was cut short. */
+async function ownerOf(file) {
+  try {
+    return JSON.parse(await fs.readFile(file, 'utf8')) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Link this run's reservation to `file`, once nothing that is still held is in the way. */
+async function takeLock(file, temporary, busy) {
+  const prefix = `${path.basename(file)}.`;
+  const contenders = [];
+  for (const name of await fs.readdir(path.dirname(file))) {
+    if (!name.startsWith(prefix)) continue;
+    const match = /^(\d+)\.([0-9a-f]{8})\.tmp$/u.exec(name.slice(prefix.length));
+    if (!match) continue;
+    const candidate = path.join(path.dirname(file), name);
+    if (candidate === temporary) continue;
+    const pid = Number(match[1]);
+    const { started } = await ownerOf(candidate);
+    if (await stillHeld({ pid, token: match[2], started })) contenders.push(pid);
+    else await fs.rm(candidate, { force: true });
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await fs.link(temporary, file);
+      return;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+    }
+    const owner = await ownerOf(file);
+    if (await stillHeld(owner)) throw busy(owner.pid);
+    if (contenders.length) throw busy(contenders[0]);
+    // Its owner is gone: whatever it left is not being written any more.
+    await fs.rm(file, { force: true });
+  }
+  throw busy(null);
+}
+
+/**
+ * Hold `file` as one run's lock. It appears whole, by an exclusive link,
+ * holding this process's number, when the process started and a token of this
+ * call; a lock whose run is gone is taken over (`stillHeld`), also one that a
+ * stopped run with this process's own number left. The runs that share a file
+ * must see each other's process numbers, and only one thread of a process may
+ * take it.
  * Contenders publish unique reservations before inspecting the shared lock.
  * Reclaiming requires no other live contender, so a stale read cannot remove
  * another contender's newly acquired lock. Simultaneous reclaims may both
@@ -380,48 +462,32 @@ function alive(pid) {
  * process holds it, or — `holder` null — when another took it first.
  */
 export async function holdLock(file, busy) {
-  const temporary = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify({ pid: process.pid, since: new Date().toISOString() })}\n`, { flag: 'wx' });
+  const token = randomBytes(4).toString('hex');
+  const temporary = `${file}.${process.pid}.${token}.tmp`;
+  const reservation = { pid: process.pid, since: new Date().toISOString(), token, started: await startOf(process.pid) };
+  heldHere.add(token);
   try {
-    const prefix = `${path.basename(file)}.`;
-    const contenders = [];
-    for (const name of await fs.readdir(path.dirname(file))) {
-      if (!name.startsWith(prefix)) continue;
-      const match = /^(\d+)\.[0-9a-f]{8}\.tmp$/u.exec(name.slice(prefix.length));
-      if (!match) continue;
-      const candidate = path.join(path.dirname(file), name);
-      if (candidate === temporary) continue;
-      const pid = Number(match[1]);
-      if (alive(pid)) contenders.push(pid);
-      else await fs.rm(candidate, { force: true });
+    try {
+      await fs.writeFile(temporary, `${JSON.stringify(reservation)}\n`, { flag: 'wx' });
+      await takeLock(file, temporary, busy);
+    } finally {
+      await fs.rm(temporary, { force: true });
     }
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await fs.link(temporary, file);
-        let released = false;
-        return async () => {
-          if (released) return;
-          released = true;
-          await fs.rm(file, { force: true });
-        };
-      } catch (error) {
-        if (error?.code !== 'EEXIST') throw error;
-      }
-      let holder = null;
-      try {
-        holder = JSON.parse(await fs.readFile(file, 'utf8')).pid;
-      } catch {
-        holder = null;
-      }
-      if (Number.isInteger(holder) && alive(holder)) throw busy(holder);
-      if (contenders.length) throw busy(contenders[0]);
-      // Its owner is gone: whatever it left is not being written any more.
-      await fs.rm(file, { force: true });
-    }
-    throw busy(null);
-  } finally {
-    await fs.rm(temporary, { force: true });
+  } catch (error) {
+    heldHere.delete(token);
+    throw error;
   }
+  let released = false;
+  return async () => {
+    if (released) return;
+    released = true;
+    try {
+      await fs.rm(file, { force: true });
+    } finally {
+      // Only now: until the file is gone, another call must not take it over.
+      heldHere.delete(token);
+    }
+  };
 }
 
 /**
