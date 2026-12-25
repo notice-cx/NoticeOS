@@ -1140,6 +1140,10 @@ head terms:
   plus DataForSEO's weekly-grouped 90-day movement series;
 - `llm-mentions-google` and `llm-mentions-chatgpt`, every 28 days: platform totals
   and the leading source domains from the current target-metrics endpoint;
+- `keyword-ideas` and `serp-competitors`, every 28 days: searches related to the
+  tracked head terms, and the sites that rank for the same searches as the asset
+  ([doc 08](08-seo-geo-signals.md)). An asset without head terms gets no
+  `keyword-ideas` report;
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
@@ -1175,7 +1179,7 @@ malformed panel fails that one asset with `config_invalid` while every other
 asset still collects.
 
 The cron only starts a check; it does not mean the same snapshot is bought
-again. Every family declares a seven-day `cadenceDays` in the collector's
+again. Every family declares its `cadenceDays`, 7 or 28, in the collector's
 machine-readable report registry, exported as
 `DATAFORSEO_REPORT_CADENCE_DAYS`. An automated cron or startup catch-up checks
 the newest `success`/`unchanged` manifest for each asset and family, skips it
