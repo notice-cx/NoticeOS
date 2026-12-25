@@ -74,8 +74,13 @@ test('with other databases and state folders named around it, the demo connects 
       urls: [runtime.workspaceDatabaseUrl, runtime.tasks.identity.connectionString, runtime.activity.connectionString, runtime.activity.grantConnectionString] }));
     process.exit();
   `);
-  const child = spawnSync(process.execPath, [start], { cwd: installation, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: temp, ...named }, timeout: 150_000 });
-  assert.equal(child.status, 0, child.stderr);
+  // Not spawnSync: it would hold this process, and with it the server that counts.
+  const child = spawn(process.execPath, [start], { cwd: installation, env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: temp, ...named }, stdio: ['ignore', 'ignore', 'pipe'] });
+  t.after(() => child.kill('SIGKILL'));
+  let failed = '';
+  child.stderr.on('data', (bytes) => { failed += bytes; });
+  const code = await new Promise((resolve) => { child.once('close', resolve); });
+  assert.equal(code, 0, failed);
   const result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
   fs.rmSync(resultFile);
 
@@ -85,6 +90,8 @@ test('with other databases and state folders named around it, the demo connects 
   assert.notEqual(result.port, String(port));
   for (const each of result.urls) assert.equal(new URL(each).host, `127.0.0.1:${result.port}`);
   assert.equal(connections, 0, 'nothing connected to the other database');
+  await new Promise((resolve, reject) => { net.connect(port, '127.0.0.1').once('error', reject).once('close', resolve).resume(); });
+  assert.equal(connections, 1, 'a connection to the other database is counted');
   assert.deepEqual(fs.readdirSync(installation).sort(), ['.dev.vars', '.env'], 'nothing was written in the other folder');
   assertOnlyOwnFolderRemoved(temp);
 });
