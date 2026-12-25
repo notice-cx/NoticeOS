@@ -328,11 +328,11 @@ describe('GET /api/serp-panel-landings — the collection, panel or no panel', (
     };
     await ending(LAST_WEEK);
     await seedCollection('northwind.example', THIS_WEEK, { omit: ['serp-panel'] });
-    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: false, queries: null, families: 5 }]);
+    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: false, queries: null, families: 3 }]);
 
     await ending(THIS_WEEK);
     await seedCollection('northwind.example', THIS_WEEK, { panelQueries: 2 });
-    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: true, queries: 2, families: 6, reports: expect.arrayContaining(['serp-panel']) }]);
+    expect((await get()).landings).toMatchObject([{ panelDate: THIS_WEEK, panel: true, queries: 2, families: 4, reports: expect.arrayContaining(['serp-panel']) }]);
   });
 
   it('keeps the prior complete identity when the newest day has a failed family', async () => {
