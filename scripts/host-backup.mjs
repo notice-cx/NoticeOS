@@ -21,7 +21,7 @@ import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, 
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
   assertAnalyticalHistoryReplacement, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
 import { packDirectory, assertArchive, fileDigest } from './backup-archive.mjs';
-import { REPORT_FILES, REPORT_FILES_LIST, keepReportFile, previousReportFiles, writeReportFilesList } from './backup-report-files.mjs';
+import { REPORT_FILES, REPORT_FILES_ARCHIVE, REPORT_FILES_LIST, keepReportFile, previousReportFiles, writeReportFilesList } from './backup-report-files.mjs';
 
 /** A container set's bootstrap key, database credentials and task-service
  * settings. It stays in the local set; the offsite copy leaves it out. */
@@ -30,7 +30,6 @@ const RECOVERY_DIR = 'recovery';
 /** The offsite copy's R2 store as one file, so a sync folder uploads one file a
  * night and not one per stored object. It unpacks to the folder `report-files/`,
  * which is what the local set holds. */
-const REPORT_FILES_ARCHIVE = `${REPORT_FILES}.tar.gz`;
 /** A set's own record: whether it is complete, and what proves its larger parts. */
 const BACKUP_RECORD = 'backup.json';
 const TASKS_FILE = 'ntasks-tasks.json';

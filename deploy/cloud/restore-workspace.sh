@@ -62,7 +62,7 @@ tool() {
 }
 
 if [ -n "$set_folder" ]; then
-  for file in backup.json noticeos-database.dump report-files.tar.gz; do
+  for file in backup.json noticeos-database.dump; do
     [ -f "$set_folder/$file" ] || fail "The backup has no $file."
   done
   # The backup is read in a Postgres of its own, which is removed at the end.

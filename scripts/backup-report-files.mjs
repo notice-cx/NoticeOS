@@ -11,6 +11,8 @@ import { backupSetDay, isBackupRetry } from './backup-retention.mjs';
 export const REPORT_FILES = 'report-files';
 /** One line per file, as `sha256sum` writes and checks them from the set's folder. */
 export const REPORT_FILES_LIST = `${REPORT_FILES}.sha256`;
+/** The same folder as one file, in an offsite copy and in a set of an older version. */
+export const REPORT_FILES_ARCHIVE = `${REPORT_FILES}.tar.gz`;
 
 /** The report files folder of the newest set under `root` that recorded one, or null. */
 export async function previousReportFiles(root, { io = fs } = {}) {
