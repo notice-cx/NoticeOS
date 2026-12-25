@@ -182,8 +182,9 @@ versus ~$0.87 at weekly — small on its own, but keeping each family's cost low
 is what keeps total spend within a $25 cap.
 
 **Two cadences, two separate checks.** The read models check whether a
-`report_date` is complete against `DATAFORSEO_BASE_REPORTS`. Four families are
-read every 28 days: these two and the two AI mention families in S3. Each is
+`report_date` is complete against `DATAFORSEO_BASE_REPORTS`. Six families are
+read every 28 days: these two, the two AI mention families in S3 and, at most
+that often, the two about competitors. Each is
 expected to be absent from three `report_date`s in four, so listing it there
 would mark three weeks in four incomplete. "Was this week complete?" and
 "which families may be requested for this asset?" are separate questions:
@@ -191,11 +192,14 @@ would mark three weeks in four incomplete. "Was this week complete?" and
 `dataForSeoFamiliesFor` (reading the REPORTS registry and its `appliesTo`)
 handles the second.
 
-**Deliberately not built.** `domain_intersection` (the content gap — they rank,
-we don't) needs a chosen competitor per asset. `serp-competitors` now supplies
-one, so it is the first addition recommended under
-[Paid reports that would change a decision](#paid-reports-that-would-change-a-decision).
-Local-pack and Google Business Profile families
+**Two more families start from the competitor report.** `competitor-terms` lists
+searches a close competitor ranks for and the asset does not.
+`competitor-questions` lists questions where an AI answer names the closest
+competitor and not the asset. [Paid reports about
+competitors](#paid-reports-about-competitors) says what they cost and how they
+are used.
+
+**Deliberately not built.** Local-pack and Google Business Profile families
 are not collected — no portfolio asset is a local business. Historical SERP
 families are not collected because the archive builds its own history every
 Monday and paying for backfill would duplicate it.
@@ -622,45 +626,57 @@ terms on two devices, and $0.496 for the largest panel, 31 terms. A panel that
 starts can therefore also finish. The limit of 31 terms is set on its own;
 raising it raises what one asset can spend in a week.
 
-## Paid reports that would change a decision
+## Paid reports about competitors
 
-**Two more DataForSEO reports are worth adding, for about $2.57 a month across
-five assets.** Neither report is collected today, and each needs the operator's
-approval before it is built. The AI mention totals are read every 28 days instead
-of weekly, which saves about $3.29 a month and covers both.
+**Two reports show what to write next, for about $1.48 a month across five
+assets.** Both are on the asset's **Search** tab and in the weekly search review.
 
 Prices are DataForSEO's published prices on December 24, 2026. Monthly figures
 assume five assets with 25 tracked terms each, 4.35 weeks in a month, and the
 maximum number of rows.
 
-### Worth adding
+| Report | Decision it changes | Cost a month | What one run asks for |
+| --- | --- | --- | --- |
+| **Terms competitors rank for** (`competitor-terms`, [`domain_intersection`](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/)) | Which page to build or extend next | $0.39 | Up to 100 terms for each of the three closest competitors |
+| **Questions where AI names a competitor** (`competitor-questions`, [`llm_mentions/search_mentions`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/search_mentions/live/)) | Which page should answer a question directly | $1.09 | Up to 100 questions that name the closest competitor |
 
-| Report | Decision it changes | Cost a month | How often | Where a person sees it |
-| --- | --- | --- | --- | --- |
-| **Terms competitors rank for and the asset does not** ([`domain_intersection`](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/)) | Which page to build or extend next | $0.39 | Every 28 days, for the three closest competitors, 100 terms each | **Search** tab, **Opportunities** |
-| **Questions where an AI answer cites a competitor** ([`llm_mentions/search_mentions`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/search_mentions/live/)) | Which page should answer a question directly | $2.17 | Every 28 days, two lists of 100 questions: answers that cite the asset, and answers that cite its competitors instead | **Search** tab, **AI mentions** |
+- **Which competitors.** They come from the newest `serp-competitors` report of
+  an earlier day. The closest competitor is the one with the largest share of its
+  terms in common with the asset. A site that ranks for fewer than 100 terms is
+  left out. An asset without a competitor report, or without a competitor of that
+  size, gets no list and costs nothing.
+- **Which terms.** The competitor is on the first results page and the asset does
+  not rank. The term has at least 50 and fewer than 500,000 searches a month and a
+  difficulty of 50 or less. The **Search** tab shows up to 15 of them, the most
+  searched first, and leaves out terms that share no word with what the asset
+  already ranks for. Words of up to three characters and common words such as
+  "best" do not count. If the asset ranks for no other words yet, no term is left
+  out for that reason. Pick one term and file a task for its page. Search Console
+  clicks and impressions for the term show whether it worked.
+- **Which questions.** Google's AI Overviews or ChatGPT name the competitor as a
+  source and not the asset. Questions that ask the same thing in other words are
+  one line. The tracked searches show whether the AI Overview for a tracked
+  question cites the asset later.
+- **How often.** Every 28 days at most. A request for one of the two reports
+  before its 28 days are over is refused, also when the last paid answer could not
+  be used. When every answer was paid for but the report could not be stored, a
+  request on the same day (UTC) finishes the report from the saved answers and
+  costs nothing. That request can still be refused when less than $0.25 is left
+  under the monthly cap. A standalone installation does not save the answer for
+  the questions, so there this holds for the terms only, and the questions wait
+  for the 28 days.
+- **Budget.** $0.25 is reserved before each request, and a request that could cross
+  the monthly cap is not sent. The cap is $25 unless the settings hold another one
+  (`monthly_caps.data_usd`). For one asset, a run of the terms costs $0.07 and a
+  run of the questions $0.20.
+- **Hosted servers.** A server that lists the paid reports of each site in
+  `paidDataForSeo.assets[].families` collects only the ones named there. Add
+  `competitor-terms` and `competitor-questions` to that list after the update that
+  brings them, and remove them before going back to an earlier release. The
+  monthly cap there is the lower of `paidDataForSeo.approvedMonthlyCapUsd` and the
+  cap saved in the settings. Without a saved cap, nothing is collected.
 
-How each one would be used:
-
-- **Competitor terms.** The three domains come from the newest
-  `serp-competitors` report. An asset without that report gets no list and costs
-  nothing. Each row names the term, its searches, its difficulty and the
-  competitor's page. The person picks one term and files a task for that page.
-  Search Console clicks and impressions for the term show whether it worked.
-- **AI questions.** The totals collected today give how often an asset is cited,
-  without the questions. A list of questions names the page to improve. Coverage
-  for a small asset is not known, so a one-time read of one asset for $0.40
-  comes first. The tracked searches then show whether the AI Overview for a
-  tracked question cites the asset.
-- **Storage and review.** Both would use the existing collector: the answer is
-  kept in the raw archive, the report is published in the asset's data panel,
-  and the weekly `panel-review` task lists it.
-- **Budget.** Both would use the existing check: $0.25 is reserved before a
-  report, and a report that could cross the $25 monthly cap is not requested.
-  Competitor terms cost $0.07 for each asset. The two lists of AI questions are
-  separate reports of $0.20 each, so both stay under the reserve.
-
-### What today's reports cost and decide
+## What today's reports cost and decide
 
 | Collected today | Endpoint | Decision | Cost a month |
 | --- | --- | --- | --- |
@@ -668,15 +684,16 @@ How each one would be used:
 | Tracked searches | [`serp/google/organic/live/advanced`](https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/) | Whether to change, protect or leave a page | $6.52 to $8.70 |
 | AI mention totals, Google and ChatGPT | [`llm_mentions/target_metrics`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/target_metrics/live/) | Whether AI visibility is growing | $1.10 |
 | Links: totals, new and lost, linking domains, anchors | [Backlinks API](https://docs.dataforseo.com/v3/backlinks/overview/) | Whether a loss or a spam pattern needs a look | about $2.25 |
+| Terms and questions of competitors | [`domain_intersection`](https://docs.dataforseo.com/v3/dataforseo_labs/google/domain_intersection/live/), [`search_mentions`](https://docs.dataforseo.com/v3/ai_optimization/llm_mentions/search_mentions/live/) | Which page to build, extend or answer a question on | $1.48 |
 | Keyword ideas and closest competitors | [`keyword_ideas`](https://docs.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live/), [`competitors_domain`](https://docs.dataforseo.com/v3/dataforseo_labs/google/competitors_domain/live/) | What to track or build | $0.21 |
 
-Together that is about $13 to $15 of the $25 monthly cap.
+Together that is about $14.50 to $16.50 of the $25 monthly cap.
 
 The tracked searches can cost less with no decision lost: the same request
 through DataForSEO's queue, which answers in minutes instead of seconds, costs
 $1.96 to $2.61 instead of $6.52 to $8.70.
 
-### Not worth adding
+## Paid reports not worth adding
 
 | Report | Why it is not |
 | --- | --- |

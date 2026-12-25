@@ -1133,6 +1133,11 @@ head terms:
   tracked head terms, and the sites that rank for the same searches as the asset
   ([doc 08](08-seo-geo-signals.md)). An asset without head terms gets no
   `keyword-ideas` report;
+- `competitor-terms` and `competitor-questions`, every 28 days at most: searches
+  that one of the three closest competitors ranks for and the asset does not, and
+  questions where an AI answer names the closest competitor and not the asset. An
+  asset without a competitor report from an earlier day is skipped without an
+  error ([how they work and what they cost](08-seo-geo-signals.md#paid-reports-about-competitors));
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
