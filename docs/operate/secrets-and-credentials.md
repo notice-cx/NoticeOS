@@ -59,12 +59,22 @@ There is no import command; use the button. The move is optional. Not moving cos
 
 ## Check every credential
 
-1. In the checkout, run the check:
+1. In the checkout, run the check. It sends one real probe for every configured credential except Clarity and Discord:
 
    ```sh
-   pnpm creds:check                        # every configured credential, one real probe each
-   pnpm creds:check --lane dataforseo      # one provider only
-   pnpm creds:check --origin http://127.0.0.1:6000   # a Tower on another port
+   pnpm creds:check
+   ```
+
+   To check one provider only, name it:
+
+   ```sh
+   pnpm creds:check --lane dataforseo
+   ```
+
+   When the Tower runs on another port, give its address:
+
+   ```sh
+   pnpm creds:check --origin http://127.0.0.1:6100
    ```
 
 Each row shows whether the credential came from the store or the environment, and shows a live data sample or the provider's actual error and the likely fix. It never prints a secret value.

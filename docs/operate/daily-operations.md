@@ -13,16 +13,16 @@ An installation runs as a **stack**: a few Docker containers that start and stop
 
 Every `pnpm os:*` command acts on the stack that `.local/stack.json` selects; `pnpm os:setup` writes it. Run them from the checkout.
 
-```sh
-pnpm os:status                 # each service's state and health, migrations, the app's commit
-pnpm os:logs -- --lines 200    # recent logs, secrets redacted
-pnpm os:logs -- --follow       # follow the logs while you reproduce something
-pnpm os:logs -- noticeos       # one service only
-pnpm os:capacity               # store size and growth per table, read-only
-pnpm os:restart                # restart in dependency order, waiting for health
-pnpm os:apply                  # apply your edits to installation.env, after you confirm
-pnpm os:update                 # move the app to main after a verified merge
-```
+| Command | What it does |
+| --- | --- |
+| `pnpm os:status` | Shows each service's state and health, the migrations and the app's commit. |
+| `pnpm os:logs -- --lines 200` | Shows the recent logs, with secrets redacted. |
+| `pnpm os:logs -- --follow` | Follows the logs while you reproduce something. |
+| `pnpm os:logs -- noticeos` | Shows the logs of one service only. |
+| `pnpm os:capacity` | Shows the store's size and growth per table, read-only. |
+| `pnpm os:restart` | Restarts in dependency order and waits for health. |
+| `pnpm os:apply` | Applies your edits to `installation.env`, after you confirm. |
+| `pnpm os:update` | Moves the app to `main` after a verified merge. |
 
 An installation [set up with Docker alone](/start/install-with-docker) has no checkout. Run the same commands through its folder's launcher, with the same options and no `--`:
 

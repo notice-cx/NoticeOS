@@ -45,13 +45,13 @@ A standalone installation has no login. It listens on `127.0.0.1`, so nothing ou
 
 ### Options
 
-```sh
-pnpm os:setup -- --dir ~/noticeos-test     # keep the installation in another folder (default ~/noticeos)
-pnpm os:setup -- --offsite ~/Sync/Backups  # copy each night's backup into a folder that a sync client copies off the machine
-pnpm os:setup -- --tower-port 6000         # serve the Tower on another port
-pnpm os:setup -- --build                   # build the app image here instead of fetching the published one
-pnpm os:setup -- --without-backup          # set up without the backup worker
-```
+| Command | What it does |
+| --- | --- |
+| `pnpm os:setup -- --dir ~/noticeos-test` | Keeps the installation in another folder. The default is `~/noticeos`. |
+| `pnpm os:setup -- --offsite ~/Sync/Backups` | Copies each night's backup into a folder that a sync client copies off the machine. The folder must exist. Use a different folder for each installation. |
+| `pnpm os:setup -- --tower-port 6100` | Serves the Tower on another port. |
+| `pnpm os:setup -- --build` | Builds the app image here instead of fetching the published one. |
+| `pnpm os:setup -- --without-backup` | Sets up without the backup worker. |
 
 The Tower uses port 5173 and Postgres 5432, both on `127.0.0.1`. Setup checks this machine and Docker for whether each is free, uses the next free port when one is taken and prints the Tower's.
 

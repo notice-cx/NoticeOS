@@ -51,7 +51,7 @@ docker run --rm ghcr.io/notice-cx/noticeos:main launcher | sh -s -- setup --dir 
 | Option | What it does |
 | --- | --- |
 | `--dir <folder>` | Keep the installation in another folder (default `~/noticeos`) |
-| `--offsite <folder>` | Copy each night's backup into a folder that a sync client copies off the machine; the folder must exist |
+| `--offsite <folder>` | Copy each night's backup into a folder that a sync client copies off the machine; the folder must exist. Use a different folder for each installation |
 | `--tower-port <n>` | Serve the Tower on another port |
 | `--project <name>` | Another Compose project name (default `noticeos`), for a second installation on one machine |
 | `--without-backup` | Set up without the backup worker |
@@ -154,12 +154,22 @@ Update stops without changing anything while a service is not healthy or an edit
 
 ### Apply database changes first
 
-Update applies no migration. When the new version includes database changes the database does not have yet, it stops before changing anything and prints the reason. Take a backup, then migrate, then update again:
+Update applies no migration. When the new version includes database changes the database does not have yet, it stops before changing anything and prints the reason. Take a backup and look at what is pending. `migrate` alone changes nothing:
 
 ```sh
 ~/noticeos/noticeos backup
-~/noticeos/noticeos migrate             # what is pending, read-only
-~/noticeos/noticeos migrate --apply     # prompts you to type the database's name
+~/noticeos/noticeos migrate
+```
+
+Apply the changes. This asks you to type the database's name first:
+
+```sh
+~/noticeos/noticeos migrate --apply
+```
+
+Then update again:
+
+```sh
 ~/noticeos/noticeos update
 ```
 

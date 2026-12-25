@@ -511,7 +511,7 @@ is a link somebody can send.
 | Surface | Operator question | Financial content |
 |---|---|---|
 | Wall revenue and asset rows | What happened yesterday? | The month's revenue with its projection and yesterday's saved ad revenue estimate or its missing-report state (`RevenueHero`); each asset's month so far → pace when supported |
-| Asset Overview | How is this asset doing? | A brief monthly financial snapshot linked to its Money tab; revenue per 1,000 page views and per session over the last 28 settled days, marked as estimates |
+| Asset Overview | How is this asset doing? | A brief monthly financial snapshot linked to its Money tab; revenue per 1,000 page views and per session over the last 28 settled days, and the change in ad revenue against the 28 days before, marked as estimates |
 | An asset's Money tab | What is this asset earning and costing? | Daily ad revenue, reported-day average, monthly booked net, separate estimates and entry audit |
 | The Money page | Where is the startup making and spending money? | Selected-month revenue/cost/net and reconciliation, daily revenue across reporting sources, asset contributions, shared overhead, monthly history and cost configuration |
 
@@ -528,8 +528,7 @@ uptime. Provider revisions are read from the revenue ledger's current figures
 
 Revenue per 1,000 page views and per session have one derivation,
 `revenueRates` (`apps/tower/shared/revenue-rates.ts`). The Tower Worker computes it for the
-asset page's Overview payload and for each asset in the Wall payload, so both carry the same
-figures. Overview draws them; no Wall view does.
+asset page's Overview payload. The Wall payload does not carry it, and no Wall view shows it.
 It divides the period's total revenue by the period's Google Analytics count, on the revenue
 sources' reporting clock. The period is 28 days and ends on the newest day whose revenue
 report is due and whose count is no longer provisional, at most three days before the
