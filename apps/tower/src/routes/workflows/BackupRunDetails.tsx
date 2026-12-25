@@ -11,7 +11,7 @@ const PART: Record<BackupPart, PartFace> = {
   postgres: { name: 'Operational database', unit: 'databases', folder: 'noticeos-database.dump' },
   r2: { name: 'Reports and stored files', unit: 'files', folder: 'report-files.tar.gz' },
   taskHub: { name: 'Tasks', unit: 'exports', folder: 'ntasks-tasks.json' },
-  assets: { name: 'Asset databases', unit: 'databases', folder: 'asset-databases/' },
+  assets: { name: 'Product databases', unit: 'databases', folder: 'asset-databases/' },
   history: { name: 'Historical reports', unit: 'sets', folder: 'history/' },
   recovery: { name: 'Recovery keys and settings', unit: 'files', folder: 'recovery/' },
 };
@@ -45,14 +45,14 @@ export function BackupRunDetails({ run, captured, pending }: { run: WorkflowRun 
   const recorded = run && captured?.runId === run.id ? captured : null;
   if (!recorded) return <section aria-label="Backup contents" className="space-y-3 py-2">
     <h2 className="text-lg font-semibold">{pending ? 'Loading backup contents' : run?.state === 'running' ? 'Backup in progress' : !run ? 'No backup run available' : 'Backup contents unavailable'}</h2>
-    {!pending && run?.state !== 'running' ? <p className="text-sm text-muted-foreground">{!run ? 'Select a recorded run to inspect its contents and destinations.' : 'This run has no matching contents or destination record. Its success status alone does not establish which assets or offsite copies it contains.'}</p> : null}
+    {!pending && run?.state !== 'running' ? <p className="text-sm text-muted-foreground">{!run ? 'Select a recorded run to inspect its contents and destinations.' : 'This run has no matching contents or destination record. Its success status alone does not establish which products or offsite copies it contains.'}</p> : null}
   </section>;
   const { evidence } = recorded;
   const sites = evidence.parts.find(part => part.id === 'assets')!;
   return <section aria-label="Backup contents" className="space-y-5">
     <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
       <div><h2 className="text-2xl font-semibold">{evidence.complete ? 'Local backup complete' : 'Backup incomplete'}</h2>
-        {sites.status === 'not_configured' ? <p className="mt-1 text-sm text-muted-foreground">No asset databases were selected for this run.</p> : null}</div>
+        {sites.status === 'not_configured' ? <p className="mt-1 text-sm text-muted-foreground">No product databases were selected for this run.</p> : null}</div>
       <time dateTime={evidence.finishedAt} title={utcRunReference(evidence.finishedAt)} className="text-sm text-muted-foreground tabular-nums">{formatNextRun(evidence.finishedAt)}</time>
     </div>
     <div className="grid min-w-0 items-stretch gap-3 md:grid-cols-[1fr_auto_1fr]">

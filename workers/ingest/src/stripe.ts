@@ -693,7 +693,7 @@ export async function runStripeRevenue(env: IngestEnv, options: StripeOptions = 
       reason: 'stripe_scope_incomplete', connected: true, outcomes: [] };
   }
   if (resolved.source === 'demo' || (!mapping && targets.length === 0)) {
-    return { outcome: 'skipped', detail: 'No assets are assigned to Stripe.', connected: true, outcomes: [] };
+    return { outcome: 'skipped', detail: 'No products are assigned to Stripe.', connected: true, outcomes: [] };
   }
   // An archived site's account is not read. The shared-account check below
   // still counts it, so its sales are never credited to another site; the
@@ -733,7 +733,7 @@ export async function runStripeRevenue(env: IngestEnv, options: StripeOptions = 
   if (targets.length > 1) {
     // One key reads one account: two sites naming it would each be credited
     // with the other's sales.
-    for (const target of targets) await fail(target, new StripeFailure('stripe_mapping_shared', 'More than one asset names a Stripe account; one key reads one account.'));
+    for (const target of targets) await fail(target, new StripeFailure('stripe_mapping_shared', 'More than one product names a Stripe account; one key reads one account.'));
   } else {
     const target = targets[0]!;
     // Receipts already filed under this account stay with their original asset.

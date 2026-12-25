@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { PulseEnvelope } from "@noticeos/contract";
 import { SYSTEM_NAME } from "@noticeos/contract/asset-name";
+import { ERASED_FILES_OWNER, erasedFilesKey, readErasedFiles } from "@noticeos/contract/erased-history";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
+import { recordMutation } from "@noticeos/postgres/mutation-audit";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PullConfigEntry } from "../worker/asset-config";
 import {
@@ -705,6 +707,31 @@ describe("buildAssetDetailPayload", () => {
       ["file-json-insert", "config/integrations.json", "/assets/old.example"],
       ["file-json-insert", "config/signal-panels.json", "/assets/old.example"],
     ]);
+  });
+
+  it("says where the files of an erased product stand", async () => {
+    await insertAsset(ctx, "old.example", "Old Thing", "retired", 1, 0);
+    const shown = async (minutes = 0) => (await buildAssetDetailPayload(ctx.call, "old.example",
+      { ...DEPS, now: new Date(Date.now() + minutes * 60_000) }))!.asset.erasedFiles;
+    expect(await shown()).toBeUndefined();
+
+    await ctx.call.write((tx) => recordMutation(tx, null, { event: "asset.erase", assetId: "old.example", subject: { deletedCount: 0 } }));
+    const { erase, erasedAt } = (await ctx.call.read((tx) => readErasedFiles(tx, "old.example")))[0]!;
+    expect(await shown(59)).toEqual({ state: "deleting", at: erasedAt });
+    // No pass has finished it: it is never shown as done because time passed.
+    expect(await shown(61)).toEqual({ state: "left", at: erasedAt });
+
+    const progress = async (finishedAt: string | null) => ctx.call.write((tx) => tx.execute(
+      `INSERT INTO noticeos.integration_leases (workspace_id, lease_key, owner, expires_at, sites) VALUES ($1::uuid, $2, $3, now(), $4::jsonb)
+       ON CONFLICT (workspace_id, lease_key) DO UPDATE SET sites = excluded.sites`,
+      [tx.workspaceId, erasedFilesKey("old.example"), ERASED_FILES_OWNER, JSON.stringify({ erase, triedAt: erasedAt, left: null, foldersGone: true, finishedAt })]));
+    await progress(null);
+    expect(await shown(61)).toMatchObject({ state: "left" });
+    await progress(erasedAt);
+    expect(await shown(61)).toEqual({ state: "deleted", at: erasedAt });
+    // Another erase starts anew.
+    await ctx.call.write((tx) => recordMutation(tx, null, { event: "asset.erase", assetId: "old.example", subject: { deletedCount: 0 } }));
+    expect(await shown()).toMatchObject({ state: "deleting" });
   });
 
   it("offers no removal for the System, and none is needed for an archived asset the settings still name", async () => {

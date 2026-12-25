@@ -295,7 +295,7 @@ describe('DataForSEO weekly archives', () => {
       fetchImpl,
       login: 'operator-login',
       password: 'operator-password',
-      monthlyCapUsd: 0.24,
+      monthlyCapUsd: 0.01,
     });
     expect(result).toMatchObject({
       attempted: EXPECTED_ATTEMPTS,

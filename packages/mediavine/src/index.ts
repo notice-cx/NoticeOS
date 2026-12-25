@@ -38,7 +38,7 @@ const invalid = () => new MediavineError('invalid', 'Mediavine returned an unexp
 const invalidSignIn = () => new MediavineError('invalid', 'Mediavine returned an unexpected answer to sign-in. No revenue was changed.');
 const permissionDenied = (scope: PermissionScope) => new MediavineError('permission', scope === 'site'
   ? 'Mediavine refused access to this site’s report. Check its permissions in Mediavine.'
-  : 'Mediavine refused access. Check your account’s asset permissions and reconnect.', null, scope);
+  : 'Mediavine refused access. Check your account’s site permissions and reconnect.', null, scope);
 function object(value: unknown): Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw invalid();
   return value as Record<string, unknown>;

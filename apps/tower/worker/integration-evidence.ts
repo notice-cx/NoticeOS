@@ -724,7 +724,7 @@ export function nightlyReportState(
         {
           polarity: "supporting",
           source: "No nightly report",
-          detail: "Off in this asset's Settings",
+          detail: "Off in this product's Settings",
           at: null,
         },
       ],

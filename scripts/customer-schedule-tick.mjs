@@ -14,6 +14,7 @@ import { analysisId } from './analysis-workflow-request.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs';
 import { createPanelRebuilds } from './panel-rebuilds.mjs';
+import { customerErasedFiles } from './customer-erased-files.mjs';
 
 // This module imports nothing that only Node provides beyond node:crypto, so a
 // Node timer and a Worker scheduled handler can call the same tick.
@@ -548,6 +549,8 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       return pending;
     },
     whenIdle,
+    /** The workspaces whose service was admitted when they were last planned. */
+    bindings: () => entries.filter(entry => entry.planned).map(entry => entry.binding),
     async close() {
       stopped = true;
       for (const { queued, rebuilds } of entries) {
@@ -790,7 +793,9 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (reporting) return { rebuilt: Boolean(report) };
     } finally { active.delete(runner); await runner.close(); }
   }
-  return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
+  const erasedFiles = reports?.deleteFolders && customerErasedFiles({ worker, bindings: clock.bindings, deleteFolders: reports.deleteFolders, log, now });
+  return { async tick() { await clock.tick(); erasedFiles?.tick(); }, status: clock.status, start: clock.start,
+    async whenIdle() { await clock.whenIdle(); await erasedFiles?.whenIdle(); },
     ...(reports ? { rebuildPanels: clock.rebuildPanels, panelRebuilds: clock.panelRebuilds } : {}),
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
@@ -803,5 +808,5 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
     planFrom: clock.planFrom, personWaiting: clock.personWaiting,
-    async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };
+    async close() { await Promise.all([clock.close(), erasedFiles?.close(), ...Array.from(active, runner => runner.close())]); } };
 }

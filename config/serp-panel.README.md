@@ -99,8 +99,9 @@ tool ([Proposed terms](#proposed-terms)).
   page with no overview says *no*. The CSV keeps that as empty-vs-`false`, and
   the `search-striking-distance` finding treats unknown like an untracked query.
 - **Cost uses the saved monthly cap.** Each query is one metered call per device
-  (`SERP_PANEL_CALL_USD`, about $0.004). The collector checks the existing $0.25
-  allowance for a report, then reserves each call before sending it. Known bills
+  (`SERP_PANEL_CALL_USD`, $0.008: the most one search can cost). The collector
+  starts a panel only when the cap has room for every search it still misses,
+  then reserves each call before sending it. Known bills
   replace their reservations and count in the UTC month of the request. An
   unanswered call keeps its reserve in that month. Both devices still share
   one archive and its full reported cost.
@@ -112,10 +113,9 @@ tool ([Proposed terms](#proposed-terms)).
 Each rule fails that **one asset's** panel for the run with a
 `config_invalid` manifest row; every other asset still collects.
 
-- **≤ 31 queries that have not ended, and that number is derived, not chosen**: the biggest legal
-  panel is whatever the $0.25 reserve buys (31 × 2 devices × ~$0.004). Adding
-  a device halves the ceiling; raising it means raising the reserve, a
-  decision about money. A panel past the ceiling is a config error, not a
+- **≤ 31 queries that have not ended** (`SERP_PANEL_QUERY_LIMIT`): the biggest legal panel can cost
+  $0.496 a week (31 × 2 devices × $0.008). Raising the limit raises that amount,
+  a decision about money. A panel past the ceiling is a config error, not a
   silently trimmed list; the Settings tab refuses the 32nd term in the form too.
 - **No empty `queries` array, no blank strings.** An empty panel is a mistake
   worth seeing.
@@ -146,8 +146,8 @@ document under `/proposals/<id>` until the owner answers it, and nothing in
   term is blank or over 120 characters, when the end date has passed, or when
   the asset's tracked and waiting terms together would pass 31.
 - **The cost shown is an estimate**: terms × devices × `SERP_PANEL_CALL_USD`
-  a week, and 52 of those weeks divided by 12 a month. One term is $0.008 a
-  week, about $0.03 a month. An asset's first tracked term also starts its
+  a week, and 52 of those weeks divided by 12 a month. One term is $0.016 a
+  week, about $0.07 a month. An asset's first tracked term also starts its
   monthly `keyword-ideas` report, about $0.02 a call; the proposal says so and
   leaves it out of the estimate.
 - **Accept**, on the asset's Settings tab, adds the terms with their end date

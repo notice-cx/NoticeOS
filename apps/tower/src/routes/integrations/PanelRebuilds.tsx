@@ -17,8 +17,8 @@ const STATES: Readonly<Record<Shown, { label: string; tone: StateTone; glyph: Re
   finished: { label: 'Rebuilt', tone: 'affirmative', glyph: <Check className="size-3" /> },
   failed: { label: 'Rebuild failed', tone: 'critical', glyph: <TriangleAlert className="size-3" />, detail: NEXT_DAILY_RUN },
   skipped: { label: 'Not rebuilt', tone: 'caution', glyph: <Minus className="size-3" />,
-    detail: 'Nothing was rebuilt. The daily run may be paused or not cover this asset.' },
-  archived: { label: 'Not rebuilt', tone: 'na', glyph: <Minus className="size-3" />, detail: 'This asset is archived.' },
+    detail: 'Nothing was rebuilt. The daily run may be paused or not cover this product.' },
+  archived: { label: 'Not rebuilt', tone: 'na', glyph: <Minus className="size-3" />, detail: 'This product is archived.' },
   unknown: { label: 'Not confirmed', tone: 'caution', glyph: <CircleHelp className="size-3" />, detail: NEXT_DAILY_RUN },
 };
 

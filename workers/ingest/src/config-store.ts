@@ -400,7 +400,7 @@ export async function applyConfigOps(
           "SELECT asset_id FROM noticeos.assets WHERE asset_id = ANY($1::text[]) AND NOT is_os AND status <> 'retired' FOR SHARE",
           [tempoAssets],
         );
-        if (assets.length !== tempoAssets.length) throw new ChangesetError('Select an available asset for each Tempo MPP realm.');
+        if (assets.length !== tempoAssets.length) throw new ChangesetError('Select an available product for each Tempo MPP realm.');
       }
       const changed = await tx.execute(
         `INSERT INTO noticeos.config_documents AS d (workspace_id, document_key, body, version, updated_at, updated_by)

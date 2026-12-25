@@ -54,17 +54,17 @@ export function readFirstPartyFunnelReports(v, generatedAt) {
     }
     return reports;
 }
-const VISITORS = { users: null, quality: 'unavailable', reason: 'The asset reports this journey from its first step.' };
+const VISITORS = { users: null, quality: 'unavailable', reason: 'The product reports this journey from its first step.' };
 function period(definition, reports, kind, startDate, days) {
     const endDate = offset(startDate, days - 1);
     const rows = reports.filter(r => r.date >= startDate && r.date <= endDate);
     const unavailable = (reason) => ({ kind, startDate, endDate, complete: true, quality: 'unavailable', reason,
         steps: definition.steps.map(step => ({ id: step.id, users: null })), visitors: VISITORS });
     if (rows.length < days)
-        return unavailable(`The asset reported ${rows.length} of ${days} days.`);
+        return unavailable(`The product reported ${rows.length} of ${days} days.`);
     const first = rows[0];
     if (rows.some(r => r.definitionId !== first.definitionId || r.unit !== first.unit || r.timeZone !== first.timeZone)) {
-        return unavailable('The asset changed how it counts this journey within these dates.');
+        return unavailable('The product changed how it counts this journey within these dates.');
     }
     return { kind, startDate, endDate, complete: true, quality: 'complete', visitors: VISITORS,
         steps: definition.steps.map((step, index) => ({ id: step.id, users: rows.reduce((sum, r) => sum + r.steps[index].count, 0) })) };

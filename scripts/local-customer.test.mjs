@@ -16,7 +16,7 @@ import { startPlan } from './start.mjs';
 import { PostgresUnavailable } from './postgres-dev.mjs';
 import { openDevelopmentStart } from './start-development.mjs';
 import { assertCustomerSchedule, prepareCustomerSchedule } from './test-fixtures/customer-schedule.mjs';
-import { prepareCustomerReports, prepareReportObjects, verifyCustomerReports, verifyImportRebuild } from './test-fixtures/customer-report.mjs';
+import { prepareCustomerReports, prepareReportObjects, verifyCustomerErase, verifyCustomerReports, verifyImportRebuild } from './test-fixtures/customer-report.mjs';
 import { assertCustomerAgents } from './test-fixtures/customer-agents.mjs';
 import { customerArchiveFixture } from './test-fixtures/customer-archive.mjs';
 import { useCustomerProfileBrowser } from './test-fixtures/customer-profile-browser.mjs';
@@ -411,6 +411,7 @@ test('local customer Tower uses real invitations, workspace selection and durabl
     assert.equal((await unpublished.json()).executive, null);
     await t.test('a Bing AI export drop rebuilds its asset’s panel once, in its own workspace only', () => verifyImportRebuild({ origin, db, app,
       eastOwner: eastHeaders, eastInWest: headers, westOwner: westHeaders, westInEast: { ...westHeaders, [WORKSPACE_SELECTION_HEADER]: east.workspaceId } }));
+    await t.test('Erase history deletes an asset’s files in its own workspace only', () => verifyCustomerErase({ origin, db, app, resources, eastOwner: eastHeaders }));
     const resumed = await (await readSession(ownEast.cookie, west.workspaceId)).json();
     assert.equal(resumed.session.sessionId, ownEast.sessionId);
     assert.equal(resumed.selectedWorkspace.role, 'viewer');
