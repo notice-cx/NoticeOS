@@ -46,12 +46,13 @@ function exitCode(code, signal) {
  * `Infinity` for none); `stdin` (optional string or Buffer, sent exactly and
  * closed); `inherit` (the command uses this terminal and nothing
  * is collected); `onOutput(text)` (each piece of either stream as it arrives,
- * as well as collected).
+ * as well as collected); `signal` (an AbortSignal: aborting it ends the command
+ * with SIGTERM, which `docker` hands on to its Compose plugin, and resolves).
  */
 export function runCommand(
   command,
   args,
-  { cwd, env = process.env, timeoutMs = 30_000, inherit = false, onOutput = null, stdin = null } = {},
+  { cwd, env = process.env, timeoutMs = 30_000, inherit = false, onOutput = null, stdin = null, signal = undefined } = {},
 ) {
   return new Promise((resolve) => {
     let stdout = '';
@@ -71,7 +72,7 @@ export function runCommand(
       if (stdin !== null && ((!Buffer.isBuffer(stdin) && typeof stdin !== 'string') || inherit)) {
         throw new TypeError('Command stdin requires a string or Buffer and collected output.');
       }
-      child = spawn(command, args, { cwd, env, stdio: inherit ? 'inherit' : [stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+      child = spawn(command, args, { cwd, env, signal, stdio: inherit ? 'inherit' : [stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     } catch (error) {
       settle({ code: 127, stdout, stderr: error.message, timedOut, error });
       return;
