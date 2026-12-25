@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { packDirectory } from './backup-archive.mjs';
+import { fileDigest, packDirectory } from './backup-archive.mjs';
 
 async function scratch(t) {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'backup-archive-'));
@@ -64,4 +64,20 @@ test('a symbolic link in the folder refuses the archive before any file is writt
   const archive = path.join(base, 'store.tar.gz');
   await assert.rejects(packDirectory(source, archive));
   await assert.rejects(fs.lstat(archive), { code: 'ENOENT' });
+});
+
+test('a file that was changed, added or removed after it was listed refuses the archive', async (t) => {
+  const base = await scratch(t), source = path.join(base, 'store');
+  await fs.mkdir(source);
+  for (const name of ['a', 'b']) await fs.writeFile(path.join(source, name), `file ${name}`);
+  const expected = new Map();
+  for (const name of ['a', 'b']) expected.set(name, await fileDigest(path.join(source, name)));
+  assert.equal((await packDirectory(source, path.join(base, 'listed.tar.gz'), { expected })).files, 2);
+
+  await fs.writeFile(path.join(source, 'b'), 'file B');
+  await assert.rejects(packDirectory(source, path.join(base, 'changed.tar.gz'), { expected }), /^Error: b: differs/u);
+  await fs.rename(path.join(source, 'b'), path.join(source, 'c'));
+  await assert.rejects(packDirectory(source, path.join(base, 'renamed.tar.gz'), { expected }), /^Error: c: differs/u);
+  await fs.rm(path.join(source, 'c'));
+  await assert.rejects(packDirectory(source, path.join(base, 'removed.tar.gz'), { expected }), /exactly the files/u);
 });

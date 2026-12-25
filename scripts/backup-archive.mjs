@@ -62,7 +62,7 @@ function* entryHeaders(name, size, mtime, type = '0', mode = 0o600) {
   yield header({ prefix: '', name: Buffer.from(name).subarray(0, 100) }, size, type, mtime, mode);
 }
 
-async function* entries(directory, names, { io, root, mtime, count }) {
+async function* entries(directory, names, { io, root, mtime, count, expected }) {
   // The folder itself, so an archive of no files still unpacks to the folder.
   yield* entryHeaders(`${root}/`, 0, mtime, '5', 0o700);
   for (const name of names) {
@@ -71,14 +71,17 @@ async function* entries(directory, names, { io, root, mtime, count }) {
       const { size } = await handle.stat();
       if (size > LARGEST_ENTRY) throw new Error(`${name}: larger than one archive entry holds`);
       yield* entryHeaders(path.posix.join(root, name.split(path.sep).join('/')), size, mtime);
+      const hash = createHash('sha256');
       for (let position = 0; position < size;) {
         // A fresh buffer each time: the stream may still hold the last one.
         const chunk = Buffer.allocUnsafe(Math.min(1 << 20, size - position));
         const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
         if (!bytesRead) throw new Error(`${name}: file changed while it was archived`);
         position += bytesRead;
+        hash.update(chunk.subarray(0, bytesRead));
         yield chunk.subarray(0, bytesRead);
       }
+      if (expected && hash.digest('hex') !== expected.get(name)?.sha256) throw new Error(`${name}: differs from the file this run kept`);
       yield* padding(size);
       count.files += 1;
     } finally { await handle.close(); }
@@ -101,13 +104,18 @@ async function storedArchive(archive, io, unpacked) {
   return { bytes: size, sha256: hash.digest('hex') };
 }
 
+/** A file's size and SHA-256. A symbolic link is refused. */
+export const fileDigest = (file, { io = fs } = {}) => storedArchive(file, io);
+
 /**
  * Pack every file under `directory` into the new private file `archive`, each
  * under the folder name `root`, then read the archive back whole. Returns the
  * file count with the archive's size and SHA-256. A folder entry that is not a
- * regular file or folder refuses the archive.
+ * regular file or folder refuses the archive. Given `expected` (name to
+ * SHA-256), so does a file that is missing, added or changed. `owner` is given
+ * the archive through its descriptor, before any of it is written.
  */
-export async function packDirectory(directory, archive, { io = fs, root = path.basename(directory), mtime = 0 } = {}) {
+export async function packDirectory(directory, archive, { io = fs, root = path.basename(directory), mtime = 0, expected, owner } = {}) {
   const names = [];
   for (const name of (await io.readdir(directory, { recursive: true })).sort()) {
     const entry = await io.lstat(path.join(directory, name));
@@ -115,10 +123,12 @@ export async function packDirectory(directory, archive, { io = fs, root = path.b
     if (!entry.isFile()) throw new Error(`${name}: only files and folders can be archived`);
     names.push(name);
   }
+  if (expected && names.length !== expected.size) throw new Error('The folder does not hold exactly the files this run kept');
   const count = { files: 0, written: 0, unpacked: 0 };
   const output = await io.open(archive, 'wx', 0o600);
   try {
-    await pipeline(Readable.from(entries(directory, names, { io, root, mtime, count }), { objectMode: false }),
+    if (owner) await output.chown(owner.operatorUid, owner.operatorGid);
+    await pipeline(Readable.from(entries(directory, names, { io, root, mtime, count, expected }), { objectMode: false }),
       async function* (source) { for await (const chunk of source) { count.written += chunk.length; yield chunk; } },
       createGzip(), output.createWriteStream());
   } finally { await output.close(); }

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { Cron } from 'croner';
+import { REPORT_FILES_ARCHIVE, REPORT_FILES_LIST } from './backup-report-files.mjs';
 import { CUSTOMER_DATAFORSEO_JOBS } from './customer-collection-policy.mjs';
 import { customerJobStep } from './customer-collection.mjs';
 import { hostedJobDefinitionHash } from './hosted-job-definition.mjs';
@@ -326,6 +327,44 @@ function fileOf(row, products) {
   return products.some(product => label === product || parts.includes(encodeURIComponent(product)));
 }
 
+/** The report files of a backup, checked against its record: their names, and how to
+ * copy some of them into a folder. A set from the server's own backups folder holds
+ * them as files with a list of their hashes. An offsite copy, and a set of an older
+ * version, holds one archive. */
+function savedReportFiles(set, record) {
+  const changed = () => refuse('The report files differ from the backup record. Copy the backup again.');
+  const checked = (name, hash) => {
+    const file = path.join(set, name);
+    if (!fs.existsSync(file)) refuse(`The backup has no ${name}.`);
+    if (sha256(file) !== hash) changed();
+    return file;
+  };
+  if (record?.sha256) {
+    const archive = checked(REPORT_FILES_ARCHIVE, record.sha256);
+    return {
+      names: command('tar', ['-tzf', archive]).split('\n').filter(entry => entry && !entry.endsWith('/')),
+      copy(names, folder) {
+        fs.writeFileSync(path.join(folder, 'names'), names.join('\n'));
+        command('tar', ['-xzf', archive, '-C', folder, '-T', path.join(folder, 'names')]);
+      },
+    };
+  }
+  if (!record?.list) refuse('The backup has no report files.');
+  const names = fs.readFileSync(checked(REPORT_FILES_LIST, record.list.sha256), 'utf8').split('\n').filter(Boolean).map(line => {
+    checked(line.slice(66), line.slice(0, 64));
+    return line.slice(66);
+  });
+  return {
+    names,
+    copy(chosen, folder) {
+      for (const name of chosen) {
+        fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+        fs.copyFileSync(path.join(set, name), path.join(folder, name));
+      }
+    },
+  };
+}
+
 /** Puts back the workspace's report files that this server no longer has. A file
  * that is still whole stays as it is, and no other workspace's file is read. An
  * erased product's file stays away unless a stored record names it. One of a product
@@ -335,16 +374,11 @@ function fileOf(row, products) {
  *
  * Every workspace's files share one index, and the app fails a save while another
  * process writes to it. So all entries go in together, in milliseconds, after `quiet`. */
-export async function restoreFiles({ archive, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, commit, scratch }) {
-  const names = command('tar', ['-tzf', archive]).split('\n').filter(entry => entry && !entry.endsWith('/'));
+export async function restoreFiles({ saved: { names, copy }, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, commit, scratch }) {
   const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === ARCHIVE_STORE);
   const blobs = new Map(names.filter(entry => entry.includes('/blobs/')).map(entry => [path.posix.basename(entry), entry]));
   const folder = fs.mkdtempSync(path.join(scratch, 'files-'));
-  const extract = entries => {
-    if (!entries.length) return;
-    fs.writeFileSync(path.join(folder, 'names'), entries.join('\n'));
-    command('tar', ['-xzf', archive, '-C', folder, '-T', path.join(folder, 'names')]);
-  };
+  const extract = entries => { if (entries.length) copy(entries, folder); };
   const result = { returned: 0, bytes: 0, whole: 0, keys: new Set() };
   try {
     extract(indexes);
@@ -357,7 +391,7 @@ export async function restoreFiles({ archive, live, workspaceId, erased = [], br
         if (!wanted.length) continue;
         const lost = wanted.find(row => !blobs.has(row.blob_id));
         if (lost) refuse(`The backup names the report file ${lost.key} but does not hold it.`);
-        // Every file of a bucket is in one folder, below the archive's own.
+        // Every file of a bucket is in one folder, below the backup's own.
         const bucket = path.join(live, ...path.posix.dirname(blobs.get(wanted[0].blob_id)).split('/').slice(1));
         if (!fs.existsSync(target)) refuse('This server has no store for the report files of the backup.');
         const store = new DatabaseSync(target, { readOnly: !commit });
@@ -503,8 +537,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
     } else {
       const about = readJson(path.join(set, 'backup.json'));
       if (about.complete !== true) refuse('The backup is not complete. Use a complete one.');
-      const archive = path.join(set, 'report-files.tar.gz');
-      if (sha256(archive) !== about.reportFiles.sha256) refuse('The report files differ from the backup record. Copy the backup again.');
+      const reportFiles = savedReportFiles(set, about.reportFiles);
       const { copy, updated } = await timed('read the backup', () => loadCopy(server, path.join(set, 'noticeos-database.dump'), psql));
       if (updated.length) say(`The backup is from before ${updated.length} database updates. Its copy was brought up to date.`);
       if (!copy.sql(`SELECT 1 FROM noticeos.workspaces WHERE workspace_id = '${workspaceId}'`).length) refuse('The backup does not have this workspace.');
@@ -517,7 +550,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       products = productsWithHistory(copy, workspaceId);
       manifest = saveRows(copy, { workspaceId, folder: source, tables, database, takenAt });
       saved = settingsOf(copy, workspaceId);
-      report = { archive, left, copy };
+      report = { saved: reportFiles, left, copy };
     }
     // An erase wins over a restore: what was erased comes back only for a product that is named.
     const today = erasures(live, workspaceId, manifest.takenAt), inQuestion = today.filter(row => row.since && products.includes(row.product));
@@ -556,7 +589,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       ...SETTINGS_OF_TODAY.filter(key => key in settings).map(key => [key, settings[key]])]) : saved;
 
     // Files first: a file without a row does nothing, and a row must not name a missing file.
-    const objects = report && await timed('put report files back', () => restoreFiles({ archive: report.archive, live: files, workspaceId, erased, broughtBack, named: report.named, quiet: quiet(), commit, scratch,
+    const objects = report && await timed('put report files back', () => restoreFiles({ saved: report.saved, live: files, workspaceId, erased, broughtBack, named: report.named, quiet: quiet(), commit, scratch,
       planned: rows => writeJson(filesPut, [...(fs.existsSync(filesPut) ? readJson(filesPut) : []), ...rows]) }));
     const due = paidTimesSince(manifest.takenAt, now(), [saved?.schedules ?? {}, settings?.schedules ?? {}]);
     if (commit) {

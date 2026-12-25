@@ -45,8 +45,10 @@ when a product was erased after it and then added again.
 - Free disk for a second copy of the database while the command runs, and 1 GB
   of free memory.
 - The workspace's id, and the backup's folder with `backup.json`,
-  `noticeos-database.dump` and `report-files.tar.gz`. A copy from the offsite
-  folder works too: `recovery/` is not needed, because the server still has its key.
+  `noticeos-database.dump`, `report-files/` and `report-files.sha256`. A copy
+  from the offsite folder works too. It holds the report files as one file,
+  `report-files.tar.gz`. `recovery/` is not needed, because the server still has
+  its key.
 - `restore-workspace.sh` from a merged commit, in a folder of its own on the server.
 
 List the workspaces and the backups:

@@ -175,7 +175,10 @@ export async function verifyContainerRecovery(output, options = {}) {
   }
 }
 
-export async function ownContainerBackup(output, worker, { fs: io = fs } = {}) {
+/** Give a finished set to the operator, private. A file with another hard link
+ * is refused, because a change here would reach the other name too. The names in
+ * `shared` may have one when their owner and mode need no change. */
+export async function ownContainerBackup(output, worker, { fs: io = fs, shared = new Set() } = {}) {
   outputChecked(output);
   const visit = async directory => {
     const entries = await io.readdir(directory, { withFileTypes: true });
@@ -184,7 +187,12 @@ export async function ownContainerBackup(output, worker, { fs: io = fs } = {}) {
       const file = path.join(directory, entry.name);
       if (entry.isDirectory()) await visit(file);
       else {
-        const stat = await io.lstat(file); if (stat.nlink !== 1) refusal();
+        const stat = await io.lstat(file);
+        if (stat.nlink !== 1) {
+          if (!shared.has(path.relative(output, file)) || stat.uid !== worker.operatorUid || stat.gid !== worker.operatorGid
+            || (stat.mode & 0o777) !== 0o600) refusal();
+          continue;
+        }
         await io.chmod(file, 0o600); await io.chown(file, worker.operatorUid, worker.operatorGid);
       }
     }

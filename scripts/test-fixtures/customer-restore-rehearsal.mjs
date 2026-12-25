@@ -2,17 +2,17 @@
 // invented customers, and one of them working through the whole restore.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { packDirectory } from '../backup-archive.mjs';
+import { fileDigest } from '../backup-archive.mjs';
+import { REPORT_FILES, writeReportFilesList } from '../backup-report-files.mjs';
 import { composeArchiveBucket } from '../../deploy/compose/customer-entry.mjs';
 import { REPO_ROOT } from '../test-config-isolation.mjs';
 import { Miniflare } from '../worker-entry-test-fixture.mjs';
 
 export const FILES = 1000;
 const FILE_BYTES = 20_000, SITES = 10, RUNS = 30, DAYS = 1000, READINGS = SITES * RUNS * DAYS;
-const sha = value => createHash('sha256').update(value).digest('hex');
 export const reportKey = (who, index) => `workspaces/${who.id}/raw/ga4/${String(index).padStart(5, '0')}.json`;
 export const reportText = (who, index) => `${who.name} ${index} `.padEnd(FILE_BYTES, 'x');
 export const archiveHost = state => new Miniflare({ modules: true, script: 'export default {}', telemetry: { enabled: false },
@@ -71,18 +71,20 @@ export async function rehearse({ t, base, state, project, image, ownerSql, north
     headers: { origin, 'content-type': 'application/json', ...who.headers }, body: JSON.stringify({ kind: 'external', at: new Date().toISOString(), note: text }) }).then(response => response.status);
   assert.deepEqual([await read(north), await read(south)], [200, 200]);
 
-  // The set as the nightly backup writes it, with only what its offsite copy also has.
-  const set = path.join(base, 'backup-set'), files = path.join(set, 'report-files'), store = path.join(state, '.wrangler/state/v3/r2');
+  // The set as the nightly backup writes it, without the parts this restore does not read.
+  const set = path.join(base, 'backup-set'), files = path.join(set, REPORT_FILES), store = path.join(state, '.wrangler/state/v3/r2');
   fs.mkdirSync(set, { mode: 0o700 });
   const startedAt = new Date().toISOString(), dumped = performance.now();
   docker('exec', '-u', 'postgres', postgres, 'pg_dump', '--host=/var/run/postgresql', '--username=postgres', '--format=custom', '--file=/tmp/set.dump', 'noticeos');
   docker('cp', `${postgres}:/tmp/set.dump`, path.join(set, 'noticeos-database.dump'));
   docker('run', '--rm', '--network', 'none', '--user', `${process.getuid()}:${process.getgid()}`, '-v', `${store}:/files`, '-v', `${set}:/set`, '--entrypoint', 'sh', image, '-c',
     'cp -R /files /set/report-files && find /set/report-files -name "*.sqlite*" -delete && cd /files && find . -name "*.sqlite" | while read -r db; do sqlite3 "file:$db?mode=rw" ".timeout 5000" ".backup /set/report-files/$db"; done');
-  const packed = await packDirectory(files, path.join(set, 'report-files.tar.gz'));
-  fs.rmSync(files, { recursive: true });
+  const kept = new Map();
+  for (const entry of fs.readdirSync(files, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) kept.set(path.relative(files, path.join(entry.parentPath, entry.name)), await fileDigest(path.join(entry.parentPath, entry.name)));
+  }
   fs.writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt, complete: true,
-    reportFiles: { sha256: sha(fs.readFileSync(path.join(set, 'report-files.tar.gz'))), files: packed.files } }));
+    reportFiles: { folder: REPORT_FILES, ...await writeReportFilesList(set, kept) } }));
   const backupSeconds = (performance.now() - dumped) / 1000;
 
   // After the backup: North loses a site's readings, a note and report files, and signs a helper out for good.

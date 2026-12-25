@@ -39,7 +39,9 @@ with sign-in on holds:
 
 - `noticeos-database.dump`: both workspaces, the sign-in accounts and the job
   history.
-- `report-files.tar.gz`: the stored provider reports.
+- `report-files/`: the stored provider reports, with their SHA-256 hashes in
+  `report-files.sha256`. A report that did not change is a hard link to the copy
+  in an earlier set, so each set takes space only for what is new.
 - `ntasks-tasks.json`: the rows of the connected Ntasks.
 - `recovery/`: the key that opens the saved connections (`bootstrap.json`), the
   sign-in settings (`customer-runtime.json`) and the SMTP relay file

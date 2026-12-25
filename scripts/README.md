@@ -608,15 +608,15 @@ distinguishes a set, the run, the handoff and restore verification.
   the declared `<home>/postgres/profile.json` Compose project; it never
   discovers a project, starts a service or applies a migration
   ([profile and restore contract](../db/postgres/host/README.md#backup-and-restore)).
-- **R2:** `.wrangler/state/v3/r2/` is copied into a working `report-files/`
-  folder: blobs as plain copies, SQLite metadata through `sqlite3`'s
-  online-backup API (opened read-write because a WAL database cannot be read
+- **R2:** `.wrangler/state/v3/r2/` is copied into `<date>/report-files/`:
+  blobs as plain copies, SQLite metadata through `sqlite3`'s online-backup API (opened read-write because a WAL database cannot be read
   without its `-shm` index; never `?immutable=1`, which exits 0 on a snapshot
-  missing committed data). When every file copied, the folder is packed into
-  `<date>/report-files.tar.gz` (`backup-archive.mjs`), the archive is read back
-  whole, and `backup.json` records its file count, size and SHA-256. The set
-  holds the archive and no `report-files/` folder, so a sync folder uploads one
-  file for the store.
+  missing committed data). A blob with the same bytes as the copy in the newest
+  earlier set is a hard link to that copy (`backup-report-files.mjs`), so a set
+  adds only the blobs that arrived since; where a link fails, the blob is copied.
+  Each kept file is read back and compared with its source.
+  `<date>/report-files.sha256` lists every file's SHA-256, and `backup.json`
+  records the number of files, their size and the list's SHA-256.
 - **Tasks:** while Ntasks is connected, the export the runner takes from it
   for this run goes to `<date>/ntasks-tasks.json`; with no task service
   connected the set records that it has no tasks.
@@ -648,9 +648,12 @@ distinguishes a set, the run, the handoff and restore verification.
   ([`config/host-backup.README.md`](../config/host-backup.README.md)); the
   product default names none. The set's name there can differ from the
   local one when the two folders hold different sets of that day; the backup
-  report lists both paths. The copied `report-files.tar.gz` must
-  have the size and SHA-256 that `backup.json` records, or the handoff fails. A completed handoff
-  proves the local copy, not remote synchronization or a restore.
+  report lists both paths. `report-files/` is packed into one
+  `report-files.tar.gz` there (`backup-archive.mjs`), so a sync folder uploads
+  one file for the store and the copy needs no other set. The handoff fails when
+  a packed file differs from `report-files.sha256` or the archive does not read
+  back complete. That copy's `backup.json` records the archive's size and
+  SHA-256. A completed handoff proves the local copy, not remote synchronization or a restore.
 - **Retention:** after a complete run and handoff, rotation applies to whole
   dated sets in both trees; host settings can keep daily and weekly complete
   sets, else the 30-day cutoff applies. It counts days, not sets. Failed stages
@@ -662,10 +665,10 @@ distinguishes a set, the run, the handoff and restore verification.
 prepare the Postgres roles and an empty owner-owned database, then restore its
 dump without applying the migrations first
 ([Postgres procedure](../db/postgres/host/README.md#backup-and-restore));
-unpack `<date>/report-files.tar.gz` with `tar -xzf` and restore the contents of
-the `report-files/` it creates as a complete tree without stale SQLite sidecars
-(a set saved before the archive holds `<date>/r2/` already and needs no
-unpacking); and
+unpack `report-files.tar.gz` with `tar -xzf` when the set holds one, run
+`sha256sum -c report-files.sha256` in the dated folder, and copy the contents of
+`report-files/` as a complete tree without stale SQLite sidecars (older sets hold
+the archive without that list, or the folder `<date>/r2/`); and
 reconcile rows, ledger totals and archive references before enabling the app.
 Each store's snapshot is consistent on its own, not as one transaction.
 Replacing live stores requires explicit operator approval and a stopped
