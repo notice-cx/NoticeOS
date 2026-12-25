@@ -9,7 +9,8 @@ import type {
   CreateAnnotationInput,
   CreateAnnotationResult,
 } from '@noticeos/contract';
-import { javascriptInstant } from '@noticeos/postgres';
+import { LIFECYCLE_REF_PREFIX } from '@noticeos/contract/configuration';
+import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-audit';
 import { assetKnown } from './asset-registry.js';
 import {
@@ -80,6 +81,11 @@ export async function writeAnnotation(
       : pastInstant(issues, input.at, 'at', nowMs, FUTURE_SKEW_MS);
   const ref = optionalString(issues, input.ref, 'ref', ANNOTATION_REF_MAX);
   const note = optionalString(issues, input.note, 'note', ANNOTATION_NOTE_MAX);
+  // Daily revenue reads these as the days a site was archived, so only the
+  // status write itself (asset-state.ts) records one.
+  if (ref?.startsWith(LIFECYCLE_REF_PREFIX)) {
+    issues.add('ref', 'reserved', `A ref that starts with ${LIFECYCLE_REF_PREFIX} is recorded by the status change itself`);
+  }
 
   if (!issues.ok || !asset || !kind || !at) {
     return { ok: false, error: 'validation', issues: issues.list };
@@ -109,18 +115,30 @@ export async function writeAnnotation(
     );
     if (existing) return { ok: true, created: false, annotation: asRow(existing) };
 
-    const [inserted] = await tx.query<StoredAnnotation>(
-      `INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note)
-       VALUES ($1::uuid, $2, $3::timestamptz, $4, $5, $6)
-       RETURNING ${COLUMNS}`,
-      [tx.workspaceId, asset, at, kind, ref, note],
-    );
-    if (!inserted) {
-      // A write that produced no row is never reported as a write that worked.
-      throw new Error('annotation_write_failed: insert returned no row');
-    }
-    await recordMutation(tx, actor, { event: 'annotation.create', assetId: asset,
-      subject: { annotationNumber: String(inserted.id), kind } });
-    return { ok: true, created: true, annotation: asRow(inserted) };
+    return { ok: true, created: true, annotation: await insertAnnotation(tx, { asset, at, kind, ref, note }, actor) };
   });
+}
+
+/** Write one timeline event inside the caller's transaction, so the event and
+ * the change it records are stored together or not at all. */
+export async function insertAnnotation(
+  tx: Transaction,
+  { asset, at, kind, ref, note = null }: {
+    asset: string; at: string; kind: AnnotationKind; ref: string | null; note?: string | null;
+  },
+  actor: MutationActor | null,
+): Promise<AnnotationRow> {
+  const [inserted] = await tx.query<StoredAnnotation>(
+    `INSERT INTO noticeos.annotations (workspace_id, asset_id, at, kind, ref, note)
+     VALUES ($1::uuid, $2, $3::timestamptz, $4, $5, $6)
+     RETURNING ${COLUMNS}`,
+    [tx.workspaceId, asset, at, kind, ref, note],
+  );
+  if (!inserted) {
+    // A write that produced no row is never reported as a write that worked.
+    throw new Error('annotation_write_failed: insert returned no row');
+  }
+  await recordMutation(tx, actor, { event: 'annotation.create', assetId: asset,
+    subject: { annotationNumber: String(inserted.id), kind } });
+  return asRow(inserted);
 }

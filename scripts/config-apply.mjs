@@ -24,7 +24,7 @@ import {
   writeDocumentFile,
   validateSchemaAndSafety,
 } from './config-apply-core.mjs';
-import { LIFECYCLE_ANNOTATION_KIND, lifecycleMoveRef } from '../packages/contract/src/configuration.mjs';
+import { lifecycleMoveRef } from '../packages/contract/src/configuration.mjs';
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { CONFIG_APPLY_PATH, configStoreRequest, readConfigSnapshot } from './config-store-client.mjs';
 import { ansi as c } from './ansi.mjs';
@@ -192,22 +192,6 @@ export function storeLane({
     return typeof status === 'string' && status !== '' ? status : null;
   }
 
-  /** Write the move as a timeline row, through the same door, with the kind
-   * and ref shape the Tower records. */
-  async function recordLifecycleMove(asset, move, at) {
-    const ref = lifecycleMoveRef(move);
-    const kind = LIFECYCLE_ANNOTATION_KIND;
-    await throughTheDoor(async () =>
-      doorRequest(fetchImpl, doorUrl(door, 'api/annotations', {}), {
-        token: await authorization(),
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ asset, at, kind, ref }),
-      }),
-    );
-    return ref;
-  }
-
   return {
     /** The value the store holds now, or MISSING when there is no such asset. */
     async column(asset, column) {
@@ -218,19 +202,16 @@ export function storeLane({
     },
 
     /**
-     * Apply one `store-asset-set` op. A `status` op also records the move on
-     * the timeline, which Restore reads to decide which stage to bring an
-     * archived asset back to. Returns what was recorded, or null when there
-     * was no move. A refusal of the record comes back in `error` rather than
-     * thrown: the column has moved by then, and failing the run would archive
-     * nothing and report a change that happened as one that did not.
+     * Apply one `store-asset-set` op. The ingest records a stage move on the
+     * timeline in the same transaction, which Restore reads to decide which
+     * stage to bring an archived asset back to. Returns the ref it recorded,
+     * or null when there was no move.
      */
     async set(asset, column, value) {
       // Read before the write, out of the cache the expect guard filled.
       const expected = (await readRow(asset)).columns?.[column];
       if (expected === undefined) throw new ChangesetError('Asset column guard unavailable. Nothing applied.');
       const from = column === 'status' ? await statusBefore(asset) : null;
-      const at = new Date().toISOString();
 
       const saved = await throughTheDoor(async () => {
         const response = await doorRequest(fetchImpl, doorUrl(door, 'api/asset-state', {}), {
@@ -245,14 +226,10 @@ export function storeLane({
       const row = await readRow(asset);
       row.columns = { ...row.columns, [column]: saved.value };
 
-      // Nothing to record: another column, an unreadable starting stage, or a
-      // move that lands where it already was.
-      if (column !== 'status' || from === null || from === value) return null;
-      try {
-        return { ref: await recordLifecycleMove(asset, { from, to: value }, at), error: null };
-      } catch (err) {
-        return { ref: lifecycleMoveRef({ from, to: value }), error: err.message };
-      }
+      // Another column, an unreadable starting stage, or a move that lands
+      // where it already was.
+      if (from === null || from === saved.value) return null;
+      return lifecycleMoveRef({ from, to: saved.value });
     },
   };
 }
@@ -402,14 +379,9 @@ export async function applyChangeset(cs, prepared, store, opts = {}) {
   for (const r of resolved) {
     if (r.op.kind !== 'store-asset-set') continue;
     const { asset, column, value } = r.op;
-    const record = await store.set(asset, column, value);
+    const recorded = await store.set(asset, column, value);
     out(`  ${c.green('updated')} ${asset}.${column} → ${show(value)}`);
-    // The record and the value can succeed separately.
-    if (record?.error) {
-      out(`  ${c.yellow('not recorded')} ${asset} ${record.ref} — ${record.error}`);
-    } else if (record) {
-      out(`  ${c.green('recorded')} ${asset} ${c.dim(record.ref)} on the timeline`);
-    }
+    if (recorded) out(`  ${c.green('recorded')} ${asset} ${c.dim(recorded)} on the timeline`);
   }
 
   return { changedFiles, exported: true };

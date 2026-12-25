@@ -394,6 +394,8 @@ apply this table instead of treating any series as exact:
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
   webhook returns the existing row instead of duplicating a timeline event.
+  Archive and Restore events (`lifecycle:` refs) are written by the status
+  change itself; the route refuses them.
 
 ## Central store
 
