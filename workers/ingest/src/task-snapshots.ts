@@ -212,6 +212,8 @@ interface StoredPanelReview {
   dueAt: string | null;
   status: 'open' | 'closed';
   closedAt: string | null;
+  /** Present only when the poller sent it. */
+  newestPanelDate?: string;
 }
 
 /** The normalized handoff. `closedAt` is always a key; null unless closed. */
@@ -558,6 +560,8 @@ function parsePanelReview(
   const status = enumValue(issues, raw.status, `${path}.status`, TASK_PANEL_REVIEW_STATUSES);
   const dueAt = optionalInstant(issues, raw.dueAt, `${path}.dueAt`);
   const closedAt = optionalInstant(issues, raw.closedAt, `${path}.closedAt`);
+  const newestPanelDate = raw.newestPanelDate === undefined || raw.newestPanelDate === null
+    ? null : isoDate(issues, raw.newestPanelDate, `${path}.newestPanelDate`);
 
   if (beadId === null || panelDate === null || status === null) return null;
   // An open review with a close time is a contradiction, not skew: stored as-is
@@ -566,7 +570,7 @@ function parsePanelReview(
     issues.add(`${path}.closedAt`, 'custom', `${path}.closedAt must be absent on an open review`);
     return null;
   }
-  return { beadId, panelDate, dueAt, status, closedAt };
+  return { beadId, panelDate, dueAt, status, closedAt, ...(newestPanelDate === null ? {} : { newestPanelDate }) };
 }
 
 /** One handoff row this validator has no vocabulary for. Held so a snapshot

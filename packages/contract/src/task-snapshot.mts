@@ -224,6 +224,10 @@ export interface BeadsPanelReviewInput {
   status: 'open' | 'closed';
   /** Set only on a closed review. */
   closedAt?: string | null;
+  /** The newest collection day any of the property's reviews is about, open or
+   * closed. The review above can be an older one still open while a newer one is
+   * finished. Absent from an older poller. */
+  newestPanelDate?: string | null;
 }
 
 /**

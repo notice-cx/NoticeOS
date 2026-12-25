@@ -138,6 +138,7 @@ export const RULE_LABELS: Record<string, string> = {
   "hygiene-sitemap": "Sitemap check",
   "hygiene-page-structure": "Page check",
   "hygiene-security-headers": "Security headers check",
+  "search-review-missing": "Search review check",
   "os-egress-down": "Network unavailable",
   "watch-window-closed": "Outcome check completed",
 };
