@@ -80,8 +80,9 @@ Reviewers can propose term changes when they affect a recurring decision.
   page with no overview says *no*. The CSV keeps that as empty-vs-`false`, and
   the query decisions treat unknown like an untracked query.
 - **Cost uses the saved monthly cap.** Each query is one metered call per device
-  (`SERP_PANEL_CALL_USD`, about $0.004). The collector checks the existing $0.25
-  allowance for a report, then reserves each call before sending it. Known bills
+  (`SERP_PANEL_CALL_USD`, $0.008: the most one search can cost). The collector
+  starts a panel only when the cap has room for every search it still misses,
+  then reserves each call before sending it. Known bills
   replace their reservations and count in the UTC month of the request. An
   unanswered call keeps its reserve in that month. Both devices still share
   one archive and its full reported cost.
@@ -93,10 +94,9 @@ Reviewers can propose term changes when they affect a recurring decision.
 Each rule fails that **one asset's** panel for the run with a
 `config_invalid` manifest row; every other asset still collects.
 
-- **≤ 31 queries, and that number is derived, not chosen**: the biggest legal
-  panel is whatever the $0.25 reserve buys (31 × 2 devices × ~$0.004). Adding
-  a device halves the ceiling; raising it means raising the reserve, a
-  decision about money. A panel past the ceiling is a config error, not a
+- **≤ 31 queries** (`SERP_PANEL_QUERY_LIMIT`): the biggest legal panel can cost
+  $0.496 a week (31 × 2 devices × $0.008). Raising the limit raises that amount,
+  a decision about money. A panel past the ceiling is a config error, not a
   silently trimmed list; the Growth tab refuses the 32nd term in the form too.
 - **No empty `queries` array, no blank strings.** An empty panel is a mistake
   worth seeing.

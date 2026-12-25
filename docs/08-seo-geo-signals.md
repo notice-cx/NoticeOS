@@ -122,12 +122,11 @@ inventory of the week's other families — is written into the task by
 snapshot as `panelReview` so the Tower can show an asset whose review is
 overdue.
 
-**Cost:** each tracked query is one metered call **per device** (~$0.004 each);
-a panel of 25 terms is roughly $0.20 a Monday, under $1/month against the $25
-cap. It reserves the same per-report amount as every other family before
-calling and fails closed under the same portfolio cap — there is no
-panel-specific exception in the gate, which is why the second device halves the
-query ceiling rather than widening the reserve.
+**Cost:** each tracked query is one metered call **per device**, planned at
+$0.008; a panel of 25 terms is at most $0.40 a Monday, about $1.74 a month
+against the $25 cap. A panel starts only when the cap has room for all of its
+searches, and it fails closed under the same portfolio cap as every other
+family.
 
 A hand-picked panel of 10–31 head terms and strategic bets provides the
 mobile/desktop monitoring of neighbouring results and exact citations:
@@ -609,21 +608,20 @@ projects to a few dollars a month for a small portfolio, below the $25/month
 data cap. Exact cost is indexed per report; the scheduler reserves $0.25 before
 each call and fails closed rather than crossing the cap. S2/S5/GA4 remain free.
 
-The S1b panel is planned at $0.004 per (tracked query, **device**) and costs
-nothing for the assets without one. The published price is higher since
-December 21, 2026: $0.006 for the two result pages Notice requests, and $0.008
-when Google shows an AI Overview. The added $0.002 pays for a check that
-restores replaced organic results; DataForSEO makes it on every request unless
-the request sends `resolve_poisoned_results: false`. The estimates in the
-product use the planned price, so they are too low. The monthly cap counts the
-price DataForSEO returns with each answer.
+The S1b panel is planned at $0.008 per (tracked query, **device**) and costs
+nothing for the assets without one. That is the most one search can cost since
+December 21, 2026: $0.002 for each of the two result pages Notice requests,
+$0.002 for a check that restores replaced organic results, and $0.002 when
+Google shows an AI Overview. Notice asks for the check by name
+(`resolve_poisoned_results: true`). Without it, replaced results are stored as
+if they were real rankings. The estimates in the product use the planned price,
+and the monthly cap counts the price DataForSEO returns with each answer.
 
-The query ceiling follows from the planned price. A panel at a 40-query ceiling
-would cost $0.32 at two devices — more than the $0.25 the gate reserves for one
-family, i.e. a family spending more than the reserve its own gate took, without
-any error. So the ceiling is *derived*: 31 terms, which is what $0.25 pays for
-at two devices and the planned price. Adding a dimension halves it again; raising it requires a decision to
-change the reserve, not only a new number.
+A panel does not use the fixed $0.25 reserve. Before it starts, the gate asks
+for the planned price of every search the panel still misses: $0.40 for 25
+terms on two devices, and $0.496 for the largest panel, 31 terms. A panel that
+starts can therefore also finish. The limit of 31 terms is set on its own;
+raising it raises what one asset can spend in a week.
 
 ## Paid reports that would change a decision
 

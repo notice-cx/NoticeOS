@@ -48,7 +48,6 @@ import {
   serpPanelReserveUsd,
   siteHost,
   type DataForSeoReport,
-  type SerpPanelDelivery,
 } from '@noticeos/contract';
 import type { CredentialSource } from '@noticeos/contract';
 import {
@@ -678,10 +677,9 @@ function panelWithinCostCeiling(
 
 /** What the budget gate asks to be free before it starts a report. A panel
  * whose settings cannot be read is refused by the collection itself. */
-export function dataForSeoReserveUsd(asset: string, report: string, panel: SerpPanelConfig = SERP_PANEL_CONFIG,
-  delivery?: SerpPanelDelivery): number {
+export function dataForSeoReserveUsd(asset: string, report: string, panel: SerpPanelConfig = SERP_PANEL_CONFIG): number {
   if (report !== 'serp-panel') return MAX_REPORT_COST_USD;
-  try { return serpPanelReserveUsd(Math.min(trackedQueries(panel, asset).length, SERP_PANEL_QUERY_LIMIT), delivery); }
+  try { return serpPanelReserveUsd(Math.min(trackedQueries(panel, asset).length, SERP_PANEL_QUERY_LIMIT)); }
   catch { return MAX_REPORT_COST_USD; }
 }
 

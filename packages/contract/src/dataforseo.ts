@@ -141,31 +141,23 @@ export const SERP_PANEL_DEVICES = ['mobile', 'desktop'] as const;
 export const SERP_PANEL_DEPTH = 20;
 
 /**
- * How DataForSEO is asked for the panel. `live` answers each search in the call
- * that asks for it. `queue` hands every search in and collects the answers
- * later, at less than a third of the price.
- */
-export type SerpPanelDelivery = 'live' | 'queue';
-export const SERP_PANEL_DELIVERY: SerpPanelDelivery = 'live';
-
-/**
  * Whether DataForSEO checks each search for replaced ("poisoned") results and
  * puts the real ones back. It charges one more page for every search checked,
  * replaced results or not. Off, replaced results arrive as if they were real.
  */
 export const SERP_PANEL_RESTORES_REPLACED = true;
 
-/** The published price of one page of ten results at normal priority. */
-const SERP_PAGE_USD: Readonly<Record<SerpPanelDelivery, number>> = { live: 0.002, queue: 0.0006 };
+/** The published price of one page of ten live results. */
+const SERP_PAGE_USD = 0.002;
 
 /** The most one tracked search can cost: its pages, the check for replaced
  * results, and the page price that a loaded AI Overview adds. */
-export function serpPanelCallUsd(delivery: SerpPanelDelivery, restoresReplaced: boolean = SERP_PANEL_RESTORES_REPLACED): number {
+export function serpPanelCallUsd(restoresReplaced: boolean = SERP_PANEL_RESTORES_REPLACED): number {
   const pages = SERP_PANEL_DEPTH / 10 + (restoresReplaced ? 1 : 0) + 1;
-  return Number((pages * SERP_PAGE_USD[delivery]).toFixed(6));
+  return Number((pages * SERP_PAGE_USD).toFixed(6));
 }
 
-export const SERP_PANEL_CALL_USD = serpPanelCallUsd(SERP_PANEL_DELIVERY);
+export const SERP_PANEL_CALL_USD = serpPanelCallUsd();
 
 /** How many terms a panel may track. The collector enforces it. */
 export const SERP_PANEL_QUERY_LIMIT = 31;
@@ -176,6 +168,6 @@ export const SERP_PANEL_TERM_WEEKLY_USD = SERP_PANEL_DEVICES.length * SERP_PANEL
 
 /** What the budget gate asks to be free before it starts a panel of `terms`
  * terms: the most that panel can cost, so one that starts can also finish. */
-export function serpPanelReserveUsd(terms: number, delivery: SerpPanelDelivery = SERP_PANEL_DELIVERY): number {
-  return Number((terms * SERP_PANEL_DEVICES.length * serpPanelCallUsd(delivery)).toFixed(6));
+export function serpPanelReserveUsd(terms: number): number {
+  return Number((terms * SERP_PANEL_DEVICES.length * SERP_PANEL_CALL_USD).toFixed(6));
 }

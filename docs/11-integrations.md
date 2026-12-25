@@ -1138,8 +1138,9 @@ terms to track:
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
   [`config/serp-panel.json`](../config/serp-panel.json) — the one place a
-  tracked-query list is written down, capped at 31 per asset (what the $0.25
-  per-report reserve buys at two devices). An asset with **no panel is
+  tracked-query list is written down, capped at 31 per asset. Each request names
+  the check that restores replaced organic results
+  (`resolve_poisoned_results: true`). An asset with **no panel is
   skipped without an error**: no call,
   no manifest row, no attempt, because absence of config is not a failed
   collection. The live/advanced endpoint takes one task per request and the
@@ -1160,11 +1161,12 @@ Responses use the same immutable gzip-JSON R2 envelope and append-only Postgres
 manifest as the daily provider archive. Every provider response retains its
 exact cost. The manifest also indexes that compact cost so
 the scheduler can stop before a call could cross the existing $25/month data
-cap; a conservative $0.25 reserve is required before every call. Missing
+cap; a conservative $0.25 reserve is required before every report, and a
+tracked panel needs room for all of its searches at their planned price. Missing
 credentials, budget exhaustion, provider errors, and partial runs are shown
 explicitly as red/degraded in the same asset integration icon. A tracked panel
-costs ~$0.004 per term (~$0.08/week for a 20-term panel) and needs the same $0.25
-reserve as every other family — the gate has no exception for panels, and a
+costs at most $0.008 per term and device ($0.32 a week for a 20-term panel;
+[how the price is made up](08-seo-geo-signals.md#cost-envelope)). A
 malformed panel fails that one asset with `config_invalid` while every other
 asset still collects.
 
@@ -1260,8 +1262,8 @@ family is marked truncated in the manifest rather than implying complete
 keyword coverage. A response whose row counts disagree with its own totals is
 recorded as a failed run, not as a short result. DataForSEO bills each call
 per task plus per returned row ([pricing](https://dataforseo.com/pricing)); the
-budget gate reserves $0.25 per report family before calling, and each report
-records the exact cost it was charged.
+budget gate reserves $0.25 per report family before calling (a tracked panel, the
+planned price of its searches), and each report records the exact cost it was charged.
 
 The analysis tool keeps missing rows unknown and outputs provider dimensions and
 metrics without inventing totals. Its `row_grain` column distinguishes the
