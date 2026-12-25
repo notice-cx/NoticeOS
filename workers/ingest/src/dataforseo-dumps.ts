@@ -381,6 +381,8 @@ export interface DataForSeoDumpsOptions {
   signal?: AbortSignal;
   /** The customer schedule requires a saved cap and stops on an unconfirmed bill. */
   fenceUnsettled?: true;
+  /** When a late run was due, if its reports are filed under that day. */
+  dueAt?: string;
   collection?: DataForSeoCollection;
   /** A scheduled sweep and its automatic retry must never take over outage recovery. */
   preserveRecoveryLock?: true;
@@ -855,7 +857,8 @@ async function collectDueReports(
   const recovery = owed !== null || repairCheckpoints;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
-  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10)) : (collection?.dueAt ?? requestedAt).slice(0, 10);
+  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10))
+    : (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   const fetchImpl = options.fetchImpl ?? fetch;
   // A caller that handed us a login is a test, so the source is `env` by definition.
   const approval = options.approvedCredential;

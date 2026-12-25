@@ -1163,8 +1163,10 @@ recorded as an incomplete report. A part ends early when the server has no
 connection, or after three requests without a usable answer; the next part then
 waits 1, 2, 4, 8 and at most 15 minutes. After every three failed parts the next
 one starts at the next report, so a site whose searches keep failing is tried
-again after the other sites. While the job is paused nothing is bought, and the
-collection goes on once the job is on again. A second collection starts only when
+again after the other sites. A part also ends after its current search when
+something a person asked for is waiting, such as past days or a briefing; the
+collection goes on when that has run. While the job is paused nothing is bought,
+and the collection goes on once the job is on again. A second collection starts only when
 the one before it has ended.
 
 Every part files its reports under the day the collection was due, and
@@ -1179,11 +1181,11 @@ On a standalone installation the collection is one run. If the app stops or
 crashes during it, the next start runs it again. On the same day (UTC) that run
 collects the reports that are still missing and reads the result pages already
 paid for from their saved answers; only the request the stop cut off is sent
-again. On a later day it buys nothing, and records each missing report as failed
-under the day the collection began, with the interruption as its reason. A report
-whose paid answer the collector could not use is not bought again that day. A
-collection that bought nothing before the stop is collected on the later day,
-also when a person collected one site by hand in between.
+again. On a later day it buys nothing, and records each missing report as failed,
+with the interruption as its reason. A report whose paid answer the collector
+could not use is not bought again that day. A collection that bought nothing
+before the stop is collected on the later day, also when a person collected one
+site by hand in between.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under
