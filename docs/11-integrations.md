@@ -672,18 +672,26 @@ from the panel files is [doc 20](20-signal-panels.md).
   scheduled request for the date four days ago.
 - **GA4:** Daily report families read the newest completed date and a final
   revision on day four. Missing or failed dates can add recovery requests.
+  When the installation was down from the day a date's final revision was due
+  until that date left the seven-day recovery window, a later run reads the date
+  again, for dates up to 35 days back. This also applies to Search Console.
   The rolling 28-day aggregate runs once per day. Pagination adds requests
   when the response spans multiple pages. Custom-dimension reports depend
   on the property’s registrations.
   The two visitor reports store at most 151 and 251 rows a day. An operator
   can also collect their past days, at one request per report and day
   ([doc 20](20-signal-panels.md#the-ga4-visitor-reports-telling-bots-from-people)).
-- **Bing Webmaster:** one shared site-list request, then four requests per
+  A day of more than 5,000 rows takes one request per 5,000. The load stops
+  between two requests once Google's remaining allowance is at its reserve, and
+  the unfinished day stays in the missing list.
+- **Bing Webmaster:** one shared site-list request, repeated once when it gets
+  no answer, then four requests per
   verified asset a day, six on the asset's own seventh day, because the
   top-query and top-page reports are weekly snapshots.
 - **Ceilings:** 8 MiB per provider response, 32 MiB per archive, 50k rows per
   GSC report/day and 250k per GA4 report/day. A capped report is stored as
-  `provider_truncated=1`, never described as complete. The ceilings follow
+  `provider_truncated=1`, never described as complete. A GA4 report whose page of
+  25,000 rows is larger than 8 MiB is read again in pages of 5,000. The ceilings follow
   Google's
   [Search Analytics extraction guidance](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data)
   and the [GA4 Data API pagination contract](https://developers.google.com/analytics/devguides/reporting/data/v1/basics).

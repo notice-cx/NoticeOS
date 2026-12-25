@@ -27,7 +27,7 @@ interface Ga4Request {
 /** A property whose every day has `rows` combinations: row `i` has `rows - i`
  * sessions, 2 engaged, 10 seconds and 3 views. */
 function property({ rows = 3, remaining = 199_000, cost, answer }: {
-  rows?: number;
+  rows?: number | ((day: string) => number);
   /** The day's tokens left, as each answer reports them. */
   remaining?: number | ((read: number) => number);
   /** What a visitor read costs of the 14,000 tokens an hour one project gets,
@@ -53,7 +53,7 @@ function property({ rows = 3, remaining = 199_000, cost, answer }: {
     if (cost !== undefined && (hour -= visitors ? cost : 10) < 0) {
       return Response.json({ error: { status: 'RESOURCE_EXHAUSTED', message: 'Exhausted property tokens per project per hour.' } }, { status: 429 });
     }
-    const total = visitors ? rows : 0;
+    const total = !visitors ? 0 : typeof rows === 'number' ? rows : rows(request.dateRanges[0]!.startDate);
     const offset = Number(request.offset);
     return Response.json({
       dimensionHeaders: request.dimensions,
@@ -67,7 +67,7 @@ function property({ rows = 3, remaining = 199_000, cost, answer }: {
         ...(cost === undefined ? {} : { tokensPerProjectPerHour: { consumed: visitors ? cost : 10, remaining: hour } }) },
     });
   }) as typeof fetch;
-  return { fetchImpl, reads };
+  return { fetchImpl, reads, hourLeft: () => hour };
 }
 
 interface Envelope {
@@ -194,13 +194,33 @@ describe('past days of a GA4 visitor report', () => {
     expect(reads).toHaveLength(27);
   });
 
+  it('stops between two pages of a day while the hour’s reserve is left, and the daily reports still run', async () => {
+    const { fetchImpl, reads, hourLeft } = property({ cost: 300, rows: (day) => day < '2026-12-21' ? 60_000 : 3 });
+    const result = await pastDays({ fetchImpl, end: '2026-12-02' });
+    expect(result).toMatchObject({ collected: 3, stopped: 'allowance', code: null });
+    expect(result!.missing).toHaveLength(12);
+    expect(result!.missing[0]).toBe('2026-11-21');
+    expect(hourLeft()).toBeGreaterThanOrEqual(2_800 - 300);
+    reads.length = 0;
+    const daily = await runSignalDumps(env, { laneRegister, nowMs: NOW, fetchImpl, revisionDays: 1 });
+    expect(daily).toMatchObject({ failed: 0, deferredByQuota: 0 });
+    expect(reads).toHaveLength(4);
+  });
+
+  it('leaves the daily job’s requests as they are when the allowance is low', async () => {
+    const { fetchImpl, reads } = property({ rows: 5_200, remaining: 30_000 });
+    const daily = await runSignalDumps(env, { laneRegister, nowMs: NOW, fetchImpl, revisionDays: 1 });
+    expect(daily.failed).toBe(0);
+    expect(reads.map(({ offset }) => offset)).toEqual(['0', '5000', '0', '5000', '0', '5000', '0', '5000']);
+  });
+
   it('goes on after one answer with 0 tokens left that the answer before it does not explain', async () => {
     const { fetchImpl } = property({ remaining: (read) => read === 2 ? 0 : 199_000 });
     expect(await pastDays({ fetchImpl })).toMatchObject({ collected: 5, missing: [], stopped: null });
   });
 
   it.each([
-    ['stops when a day’s first page was already low and its last page says 0', 30_000, 'allowance', 1],
+    ['stops after a day’s first page that is already low', 30_000, 'allowance', 0],
     ['goes on when nothing on a day’s first page explains the 0 on its last', 199_000, null, 2],
   ])('%s', async (_, first, stopped, collected) => {
     const { fetchImpl } = property({ rows: 5_200, remaining: (read) => read === 1 ? first : read === 2 ? 0 : 199_000 });
