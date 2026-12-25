@@ -149,6 +149,10 @@ carries the annotation's note and commit. A task has one such check: a later
 deploy of the same task registers nothing, and neither does a deploy whose task
 already has a check that somebody registered by hand.
 
+The baseline and the `ref` come from the task's first recorded deploy on that
+asset. When that deploy is more than 28 days old, nothing is registered, and it
+stays on the list described below, where a person can register its check.
+
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,
 whose key names a rule and not a page, a query or a metric. For 90 days, the
