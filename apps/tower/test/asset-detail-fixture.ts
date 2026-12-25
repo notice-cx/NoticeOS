@@ -354,6 +354,8 @@ export function everyTabPayload(): AssetDetailPayload {
           lostReferringDomains: 5,
         },
         ai: {
+          googleReadOn: null,
+          chatgptReadOn: null,
           googleMentions: 4,
           googleSearchVolume: 5400,
           chatgptMentions: 2,

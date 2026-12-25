@@ -597,7 +597,9 @@ function llmReport(platform: LlmPlatform): ReportSpec {
   return {
     name,
     path: DATAFORSEO_REPORT_PATHS.llmMentions,
-    cadenceDays: DATAFORSEO_WEEKLY_CADENCE_DAYS,
+    // DataForSEO takes 60 days to refresh this data in full, so a weekly read
+    // mostly buys the same answer again.
+    cadenceDays: DATAFORSEO_MONTHLY_CADENCE_DAYS,
     requests: (target) => [
       {
         body: {

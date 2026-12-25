@@ -22,7 +22,7 @@ it("freezes only evidence available on the review date and preserves observed ab
     schemaVersion: 1, asset, serpPanel: panel,
     searchIntelligence: { observedAt: day, costUsd: 0,
       rankings: { keywords: 0, top3: 0, top10: 0, top20: 0, estimatedVisits: 0, estimatedPaidTrafficCost: 0, aiOverviewReferences: 0 },
-      ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: 0, chatgptSearchVolume: null } },
+      ai: { googleMentions: null, googleSearchVolume: null, chatgptMentions: 0, chatgptSearchVolume: null, chatgptReadOn: "2026-10-12" } },
   };
   await writeInsightSnapshots(call, [
     { id: "original", asset, generated_at: asOf, created_at: asOf, payload: JSON.stringify(payload) },
@@ -33,7 +33,8 @@ it("freezes only evidence available on the review date and preserves observed ab
     snapshotId: "original", observedAt: day, readings: [{ value: true }, { value: false }, { value: "Canada · French" }],
   }]);
   expect(seo.coverage).toContainEqual(expect.objectContaining({ source: "Google AI mentions", status: "unavailable" }));
-  expect(seo.citations.find(c => c.source === "ChatGPT AI mentions")?.readings[0]?.value).toBe(0);
+  // Read less often than the rankings beside them, so they carry their own date.
+  expect(seo.citations.find(c => c.source === "ChatGPT AI mentions")).toMatchObject({ observedAt: "2026-10-12", readings: [{ value: 0 }] });
   const weekly = await buildAnalysisEvidence(call, { template: "weekly-search-review", assetIds: [asset], asOf: nextDay });
   expect(weekly.citations.some(c => c.source === "Tracked Google results" || c.source.includes("AI mentions"))).toBe(false);
   await expect(buildAnalysisEvidence(call, { template: "weekly-search-review", assetIds: [asset, "unregistered.example"], asOf })).rejects.toThrow();

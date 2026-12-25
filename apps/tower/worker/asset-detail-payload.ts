@@ -497,7 +497,7 @@ const RANKING_KEYS: ReadonlyArray<keyof SearchIntelligence["rankings"]> = [
 const BACKLINK_KEYS: ReadonlyArray<
   keyof NonNullable<SearchIntelligence["backlinks"]>
 > = ["rank", "backlinks", "referringDomains", "newReferringDomains", "lostReferringDomains"];
-const AI_KEYS: ReadonlyArray<keyof SearchIntelligence["ai"]> = [
+const AI_KEYS: ReadonlyArray<Exclude<keyof SearchIntelligence["ai"], "googleReadOn" | "chatgptReadOn">> = [
   "googleMentions",
   "googleSearchVolume",
   "chatgptMentions",
@@ -547,6 +547,9 @@ function pickReportedNumbers<K extends string>(
   return picked;
 }
 
+/** A read's calendar day, or null when the snapshot does not name one. */
+const readOn = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+
 /** `backlinks` is the one family an asset can genuinely lack (no link report
  * retained), so absent and explicit null both mean null. Every other family is
  * required: a missing or renamed key drops the whole section rather than
@@ -575,7 +578,7 @@ export function parseSearchIntelligence(
     costUsd,
     rankings,
     backlinks,
-    ai,
+    ai: { ...ai, googleReadOn: readOn(snapshot.ai?.googleReadOn), chatgptReadOn: readOn(snapshot.ai?.chatgptReadOn) },
     referringDomains: Array.isArray(snapshot.referringDomains)
       ? snapshot.referringDomains
       : [],

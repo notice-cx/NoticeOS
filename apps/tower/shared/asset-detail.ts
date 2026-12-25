@@ -1130,6 +1130,10 @@ export interface SearchIntelligenceSnapshot {
   /** Null when the provider stated no figure or the family was never
    * collected: unknown, never zero. */
   ai: {
+    /** The day each platform's totals were read, YYYY-MM-DD: older than
+     * `observedAt` in most weeks. Null when never read, or saved without it. */
+    googleReadOn: string | null;
+    chatgptReadOn: string | null;
     googleMentions: number | null;
     googleSearchVolume: number | null;
     chatgptMentions: number | null;

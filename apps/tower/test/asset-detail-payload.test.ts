@@ -311,6 +311,8 @@ const SEARCH_INTELLIGENCE = {
     lostReferringDomains: 3,
   },
   ai: {
+    googleReadOn: "2026-06-08",
+    chatgptReadOn: "2026-06-15",
     googleMentions: 12,
     googleSearchVolume: 5400,
     chatgptMentions: 3,
@@ -1552,7 +1554,7 @@ describe("buildAssetDetailPayload", () => {
       .executive?.searchIntelligence;
     expect(intelligence?.backlinks).toBeNull();
     expect(intelligence?.rankings.keywords).toBe(184);
-    expect(intelligence?.ai.chatgptMentions).toBe(3);
+    expect(intelligence?.ai).toMatchObject({ chatgptMentions: 3, googleReadOn: "2026-06-08", chatgptReadOn: "2026-06-15" });
   });
 
   it("keeps an unreported AI mention figure unknown, keeping the rest of the section", async () => {
@@ -1568,7 +1570,10 @@ describe("buildAssetDetailPayload", () => {
     const intelligence = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!
       .executive?.searchIntelligence;
     expect(intelligence?.rankings.keywords).toBe(184);
+    // A snapshot saved before the reads were dated names no day.
     expect(intelligence?.ai).toEqual({
+      googleReadOn: null,
+      chatgptReadOn: null,
       googleMentions: null,
       googleSearchVolume: null,
       chatgptMentions: 0,
