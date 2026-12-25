@@ -247,7 +247,9 @@ export function identityEngine(database: Kysely<IdentityDatabase> | Transaction<
     user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account,
     // The library names a code by mailbox alone and lets this option choose the
     // stored name. When that name is absent it also tries the mailbox-only one,
-    // so every use is named, ordinary sign-in included, and that one stays empty.
+    // so every use is named, ordinary sign-in included, and nothing is stored
+    // there. A code sent by a release before this naming is: it works for any
+    // use until it expires.
     verification: { ...IDENTITY_NAMES.verification,
       ...(options.codeUse ? { storeIdentifier: { hash: async (identifier: string) => `${options.codeUse}:${identifier}` } } : {}) },
     session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false },

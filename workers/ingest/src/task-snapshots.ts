@@ -16,6 +16,7 @@ import { BEADS_HANDOFF_KINDS } from '@noticeos/contract/task-snapshot';
 import { BEADS_ATTENTION_TASKS_MAX, BEADS_CLOSES_MAX, BEADS_DEPENDENCIES_MAX, BEADS_PRIORITY_MAX } from '@noticeos/contract/task-snapshot';
 import { TASK_CHOICE_KEYS, TASK_CHOICE_LIMITS, taskChoiceOf, taskChoicesOf, type TaskChoice, type TaskChoiceKey, type TaskChoices } from '@noticeos/contract/task-choices';
 import { isTaskResolution, TASK_RESOLUTIONS, type TaskResolution } from '@noticeos/contract/task-resolution';
+import type { TaskClaim } from '../../../scripts/task-claims.mjs';
 import { taskCardOf, type TaskCard } from '@noticeos/contract/task-card';
 import { isTaskChangeClass, TASK_CHANGE_CLASSES, type TaskChangeClass } from '@noticeos/contract/task-change-class';
 import type { BeadsIssueInput, BeadsEpicInput, BeadsCountsInput, BeadsProjectInput, BeadsPanelReviewInput, BeadsHandoffInput, BeadsSnapshotInput, BeadsHandoffKind, BeadsWorkerInput, BeadsWorkEventInput } from '@noticeos/contract/task-snapshot';
@@ -137,6 +138,8 @@ export type TaskSnapshotResult =
 export interface HostedTaskSnapshotSource {
   readonly mapping: string;
   readonly cursor: number;
+  /** The claims read up to `cursor`, which no later read returns again. */
+  readonly claims: readonly TaskClaim[];
   readonly checkedAt: string;
   readonly boardReadAt: string;
 }
@@ -212,6 +215,8 @@ interface StoredPanelReview {
   dueAt: string | null;
   status: 'open' | 'closed';
   closedAt: string | null;
+  /** Present only when the poller sent it. */
+  newestPanelDate?: string;
 }
 
 /** The normalized handoff. `closedAt` is always a key; null unless closed. */
@@ -558,6 +563,8 @@ function parsePanelReview(
   const status = enumValue(issues, raw.status, `${path}.status`, TASK_PANEL_REVIEW_STATUSES);
   const dueAt = optionalInstant(issues, raw.dueAt, `${path}.dueAt`);
   const closedAt = optionalInstant(issues, raw.closedAt, `${path}.closedAt`);
+  const newestPanelDate = raw.newestPanelDate === undefined || raw.newestPanelDate === null
+    ? null : isoDate(issues, raw.newestPanelDate, `${path}.newestPanelDate`);
 
   if (beadId === null || panelDate === null || status === null) return null;
   // An open review with a close time is a contradiction, not skew: stored as-is
@@ -566,7 +573,7 @@ function parsePanelReview(
     issues.add(`${path}.closedAt`, 'custom', `${path}.closedAt must be absent on an open review`);
     return null;
   }
-  return { beadId, panelDate, dueAt, status, closedAt };
+  return { beadId, panelDate, dueAt, status, closedAt, ...(newestPanelDate === null ? {} : { newestPanelDate }) };
 }
 
 /** One handoff row this validator has no vocabulary for. Held so a snapshot

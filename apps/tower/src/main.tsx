@@ -3,6 +3,8 @@ import { BrowserEntry, createPageEntryFactory } from '@/BrowserEntry';
 import { CloudWelcome } from '@/CloudWelcome';
 import { armBootSplash } from "@/lib/boot-splash";
 import "@/index.css";
+// Here rather than beside AppShell, where it would be a stylesheet of its own.
+import "../public/brand/shell.css";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("#root not found");

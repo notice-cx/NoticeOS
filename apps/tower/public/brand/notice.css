@@ -6,19 +6,43 @@
    Dark is the default, and `[data-theme="dark"]` draws one subtree dark inside
    a light page (the television preview on a light desk). `data-theme` is this
    file's own switch, as `[data-theme="light"]` is below. */
+/* Inter in two files, one design: the letters and signs of Western and
+   Central European text, which every page needs, and the complete font, which
+   a browser fetches only when a page holds another character it covers, such
+   as Greek or Cyrillic. docs/brand.md has the command that makes the first. */
+@font-face {
+  font-family: Inter;
+  src: url("../fonts/InterVariable-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0218-021B, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2153-2154, U+2190-2199, U+21B5, U+21E7, U+2212, U+2215,
+    U+221A, U+221E, U+2248, U+2260, U+2264-2265, U+2318, U+25B2-25B3, U+25BC-25BD, U+25CB, U+25CF, U+25E6, U+2713, U+FEFF, U+FFFD;
+}
 @font-face {
   font-family: Inter;
   src: url("../fonts/InterVariable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
+  unicode-range: U+0180-0217, U+021C-02C5, U+02C7-02D9, U+02DB, U+02DD-052F, U+0E3F, U+1D00-1FFE, U+2070-20AB, U+20AD-2121, U+2126-2152, U+2155-2189,
+    U+21A9-21B4, U+21BA-21E5, U+21EA-2211, U+222B-2236, U+2295-2298, U+2303-2305, U+2325-232B, U+2380-238B, U+23CE-23CF, U+2423-2468,
+    U+24B6-24EA, U+25A0-25B1, U+25B6-25BB, U+25C0-25CA, U+25EF-26A0, U+2717, U+2756-2788, U+27EF-27FA, U+2913, U+2A38, U+2B06-2B24, U+2C7C-2C7F;
 }
 /* The wordmark's face, served from this app (SIL Open Font License 1.1,
-   fonts/StackSansNotch-LICENSE.txt); never a font CDN. */
+   fonts/StackSansNotch-LICENSE.txt); never a font CDN. The six letters of the
+   name are in this file, so the wordmark is drawn right with the first paint. */
+@font-face {
+  font-family: "Stack Sans Notch";
+  src: url("data:font/woff2;base64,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") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+004E, U+0063, U+0065, U+0069, U+006F, U+0074;
+}
 @font-face {
   font-family: "Stack Sans Notch";
   src: url("../fonts/StackSansNotch-Variable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
+  unicode-range: U+0020-004D, U+004F-0062, U+0064, U+0066-0068, U+006A-006E, U+0070-0073, U+0075-024F, U+2000-206F;
 }
 .notice-wordmark {
   display: inline-flex;
