@@ -153,6 +153,11 @@ The baseline and the `ref` come from the task's first recorded deploy on that
 asset. When that deploy is more than 28 days old, nothing is registered, and it
 stays on the list described below, where a person can register its check.
 
+When an earlier deploy of the task is recorded afterwards, a check that has no
+reading yet is closed as replaced, and a new one opens from the earlier deploy,
+unless that deploy is more than 28 days old. A check that has a reading, or that
+somebody registered by hand, stays as it is.
+
 Nothing is registered when the task is not in the newest snapshot for that
 asset, belongs to another asset, or was filed from an alert or a finding card,
 whose key names a rule and not a page, a query or a metric. For 90 days, the

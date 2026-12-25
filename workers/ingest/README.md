@@ -392,11 +392,16 @@ which the Tower's timeline, alert correlation and freshness read.
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
   commit or a release name (`release-42`, which lacks the asset's task prefix).
   The check's baseline, `ref` and note come from the task's first recorded deploy
-  on that asset, also when that one names several tasks. When that deploy is more than 28 days old, no check opens. The
-  check goes through `writeWatchWindow`, once per task. The answer describes the
-  annotation only; a check that is refused or cannot be stored is logged as
-  `deploy_check_refused` or `deploy_check_failed`, and an identical re-post tries
-  again. See
+  on that asset, also when that one names several tasks. When that deploy is more
+  than 28 days old, no check opens. The check goes through `writeWatchWindow`,
+  once per task, and its id starts with `deploy-`. When an earlier deploy of the
+  task is recorded afterwards and nothing has read the check yet, the check is
+  closed as replaced and one opens from the earlier deploy, unless that deploy is
+  too old for one. A replaced check owes its task no result and no page lists it.
+  A check with a reading, or one somebody registered, never changes. The answer
+  describes the annotation only; a check that is refused or cannot be stored is
+  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
+  re-post tries again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
