@@ -15,7 +15,7 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
-import { restoreSession } from './workspace-restore.mjs';
+import { restoreSession } from './workspace-database.mjs';
 
 test('a server whose settings file names a workspace without records', { timeout: 120_000 }, async t => {
   const root = testFixtureRoot('n-left-out-'), port = await availableCustomerPort(), origin = `http://127.0.0.1:${port}`;

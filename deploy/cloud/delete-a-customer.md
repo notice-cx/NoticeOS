@@ -130,6 +130,10 @@ data is removed at most 7 days after the deletion, on the server and in the
 offsite folder. With a second weekly backup it is 14 days. This assumes that
 each nightly backup completes, because a failed one removes no older copy.
 
+An installation that sets `analyticalHistoryDirectory` in `host-backup.json`
+also keeps the deleted workspace's archived rows in that folder and in its
+backups. No command removes them there. Notice Cloud sets it to `null`.
+
 ## After a restore of an older backup
 
 A backup from before a deletion brings the deleted data back. When you

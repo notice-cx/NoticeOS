@@ -13,7 +13,7 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { Miniflare } from './worker-entry-test-fixture.mjs';
-import { restoreSession } from './workspace-restore.mjs';
+import { restoreSession } from './workspace-database.mjs';
 
 const MANY = 200; // Enough that the store's index was split over several pages.
 // The local file store drops connections when hundreds arrive at once.
@@ -79,7 +79,13 @@ test('a deleted customer is gone from the server, and the other one is unchanged
         ${sealedProviderSql(who.id, credentialsKey, 'google', { GOOGLE_OAUTH_REFRESH_TOKEN: `google of ${who.slug}` })}
         UPDATE noticeos.integration_connections SET account='${who.email}' WHERE workspace_id='${who.id}';`);
       await store(who, `workspaces/${who.id}/raw/ga4/shop/one.json`, `${who.slug} report`);
-      await store(who, `raw/ga4/shop/${who.slug}-older.json`, `${who.slug} older report`);
+      // Only the list of paid questions names the older file of south.
+      if (who === north) await store(who, `raw/ga4/shop/${who.slug}-older.json`, `${who.slug} older report`);
+      else {
+        await bucket.put(`raw/ga4/shop/${who.slug}-older.json`, `${who.slug} older report`);
+        live.run(`INSERT INTO noticeos.research_log (workspace_id,asset_id,provider,endpoint,params_sha256,question,cost_state,object_key,actor,bought_at)
+          SELECT '${who.id}','shop',integration,'fixture','${sha('a')}','A question','unknown','raw/ga4/shop/${who.slug}-older.json','fixture',now() FROM noticeos_ref.integrations LIMIT 1;`);
+      }
       await bucket.put(`workspaces/${who.id}/portfolio/summary-v1.json`, `${who.slug} summary`);
       await inGroups(Array.from({ length: MANY }, (_, index) => index), index => bucket.put(`workspaces/${who.id}/raw/many/${index}.json`, `${who.slug} ${index}`));
       const large = await bucket.createMultipartUpload(`workspaces/${who.id}/raw/large.json`);
@@ -184,9 +190,13 @@ test('a deleted customer is gone from the server, and the other one is unchanged
       live.run(`UPDATE noticeos.annotations SET note='A note'; UPDATE noticeos.integration_connections SET account='${south.email}' WHERE provider='google';`);
       assert.deepEqual(await everything(), before);
 
+      // A connection to something other than Google is shown and stays.
+      live.run(`INSERT INTO noticeos.integration_connections (workspace_id,provider,scope,created_at,updated_at,account) VALUES ('${south.id}','example','shared',now(),now(),'${agency.email}');`);
       cancelled.length = 0;
       await person(agency.email);
       assert.deepEqual(cancelled.map(([, token]) => token), ['adsense of south']);
+      assert.match(said.join('\n'), /Stays: 1 row of noticeos\.integration_connections in South & Co with this address in it/u);
+      assert.deepEqual(live.sql(`DELETE FROM noticeos.integration_connections WHERE provider = 'example' RETURNING account`), [{ account: agency.email }]);
       const now = await everything(), theirs = line => line.includes(agency.id) || line.includes(agency.email);
       assert.deepEqual(now.rows.filter(theirs), []);
       const others = line => !theirs(line) && !/integration_connections|connection_secrets|auth_invitation/u.test(line);

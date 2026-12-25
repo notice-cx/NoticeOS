@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { forgetDeletion, noteDeletion } from './customer-deleted-workspaces.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { unsealCredential } from './sealed-credential.mjs';
-import { ARCHIVE_STORE, describeDatabase, isBucket, RestoreRefused, restoreSession, waitForJobs } from './workspace-restore.mjs';
+import { ARCHIVE_STORE, describeDatabase, isBucket, RestoreRefused, restoreSession, waitForJobs } from './workspace-database.mjs';
 
 export class DeleteRefused extends Error {}
 const refuse = message => { throw new DeleteRefused(message); };
@@ -136,7 +136,7 @@ export function deletePersonScript(email) {
   SELECT string_agg(display_name, ', ') INTO alone FROM (${ownedAlone('going')}) a;
   IF alone IS NOT NULL THEN RAISE EXCEPTION 'They became the only owner of %. Nothing was deleted.', alone; END IF; END $$;`,
     ...deletePeople(),
-    counted('noticeos.integration_connections', `DELETE FROM noticeos.integration_connections WHERE lower(account) = ${literal(email)}`),
+    counted('noticeos.integration_connections', `DELETE FROM noticeos.integration_connections WHERE provider IN ('google', 'adsense') AND lower(account) = ${literal(email)}`),
     SUMMED, 'COMMIT;', ''].join('\n');
 }
 const personRows = email => `SELECT id, lower(email) AS email FROM noticeos_identity.auth_user WHERE lower(email) = ${literal(email)}
@@ -149,7 +149,8 @@ function olderFiles(live, workspaceId) {
   const named = live.sql(`SELECT object_key AS key FROM noticeos.archive_objects WHERE workspace_id = '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/')
     UNION SELECT object_key FROM noticeos.research_log WHERE workspace_id = '${workspaceId}' AND object_key IS NOT NULL AND NOT starts_with(object_key, 'workspaces/')`).map(row => row.key);
   if (!named.length) return { all: false, named };
-  const shared = live.sql(`SELECT 1 FROM noticeos.archive_objects WHERE workspace_id <> '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/') LIMIT 1`).length > 0;
+  const shared = live.sql(`SELECT 1 FROM noticeos.archive_objects WHERE workspace_id <> '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/')
+    UNION ALL SELECT 1 FROM noticeos.research_log WHERE workspace_id <> '${workspaceId}' AND NOT starts_with(object_key, 'workspaces/') LIMIT 1`).length > 0;
   return { all: !shared, named: shared ? named : [] };
 }
 
@@ -336,12 +337,12 @@ export async function deleteWorkspace(action, { live, workspaceId, files, report
 }
 
 /** Where a record of a workspace that stays still contains the address: a note
- * or a setting somebody wrote. */
+ * or a setting somebody wrote, or a connection to something other than Google. */
 function mentions(live, database, email) {
   const written = new Set(live.sql(`SELECT DISTINCT table_name AS name FROM information_schema.columns WHERE table_schema = 'noticeos' AND data_type IN ('text', 'json', 'jsonb', 'ARRAY')`).map(row => row.name));
-  return live.sql(Object.keys(database.tables).filter(table => written.has(table) && table !== 'integration_connections').map(table =>
+  return live.sql(Object.keys(database.tables).filter(table => written.has(table)).map(table =>
     `SELECT 'noticeos.${table}' AS subject, w.display_name AS workspace, count(*) AS changed FROM noticeos."${table}" t JOIN noticeos.workspaces w USING (workspace_id)
-      WHERE strpos(lower(t::text), ${literal(email)}) > 0 GROUP BY 2`).join(' UNION ALL '));
+      WHERE strpos(lower(t::text), ${literal(email)}) > 0${table === 'integration_connections' ? " AND t.provider NOT IN ('google', 'adsense')" : ''} GROUP BY 2`).join(' UNION ALL '));
 }
 
 export async function deletePerson(action, { live, settings, credentialsKey, withoutGoogle = false, ask, fetchImpl = fetch, say = console.log, before = async () => {}, now = Date.now }) {
