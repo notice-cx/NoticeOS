@@ -88,13 +88,17 @@ Claude never approves two kinds of change:
 
 - **A change to the rules that reviewers and agents follow:** `.github/`,
   `.coderabbit.yaml`, this page, and in any folder `.claude/`, `AGENTS.md`,
-  `CLAUDE.md` and `.gitattributes`.
+  `CLAUDE.md`, `.gitattributes`, `.gitmodules` and `.mcp.json`.
 - **A file whose change git does not show,** such as an archive, or source code
   with a NUL character in it. Pictures and fonts are the exception.
 
-Claude gives one verdict per commit. Run the review again only when it gave none,
-for example after an outage at Claude or GitHub or after the pull request's base
-branch changed to `main`:
+Claude gives one verdict per commit. Run the review again in two cases only:
+
+- It gave no verdict, for example after an outage at Claude or GitHub or after the
+  pull request's base branch changed to `main`.
+- GitHub removed its approval without a push, for example because a related pull
+  request merged and changed what this one still adds.
+
 
 ```sh
 gh workflow run claude-review.yml -f pull=<number>

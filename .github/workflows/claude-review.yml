@@ -57,9 +57,10 @@ jobs:
 
             // One verdict per commit: a second look could undo a finding nobody fixed.
             const reviews = await github.paginate(github.rest.pulls.listReviews, { ...target, per_page: 100 });
-            const verdict = reviews.filter(review =>
-              review.user?.login === 'github-actions[bot]' && review.state !== 'COMMENTED').at(-1);
-            if (verdict?.commit_id === pr.head.sha && verdict.state !== 'DISMISSED') {
+            const verdicts = reviews.filter(review =>
+              review.user?.login === 'github-actions[bot]' && review.state !== 'COMMENTED');
+            const verdict = verdicts.at(-1);
+            if (verdicts.some(({ commit_id, state }) => commit_id === pr.head.sha && state !== 'DISMISSED')) {
               core.notice('Claude already gave its verdict on this commit. Push a fix for its findings.');
               return;
             }
@@ -101,7 +102,7 @@ jobs:
       files: ${{ steps.change.outputs.files }}
       unreadable: ${{ steps.change.outputs.unreadable }}
     steps:
-      # main is the working folder: Claude takes its settings and rules from there.
+      # main is the working folder, with the pull request in a folder of its own.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -112,6 +113,7 @@ jobs:
       # Git prints no content for a file that it calls binary, which one NUL character
       # or a .gitattributes line is enough for. Only pictures and fonts may be like
       # that; any other such file is unreadable. Invisible characters are spelled out.
+      # .gitmodules can hide a submodule's change, unless each command shows it.
       - name: Prepare the change and the pull request's files
         id: change
         shell: bash
@@ -123,10 +125,10 @@ jobs:
           if [ -n "$EARLIER" ]; then printf '%s\n' "$EARLIER" > "$RUNNER_TEMP/review/earlier.md"; fi
           git fetch --quiet --no-tags origin "$HEAD_SHA"
           git -c core.symlinks=false worktree add --quiet --detach pr-head "$HEAD_SHA"
-          git diff --no-ext-diff --no-textconv "origin/main...$HEAD_SHA" |
+          git diff --ignore-submodules=none --no-ext-diff --no-textconv "origin/main...$HEAD_SHA" |
             perl -MEncode -pe '$_ = decode("UTF-8", $_); s/([^\P{C}\n\t]|\p{Default_Ignorable_Code_Point})/sprintf "<U+%04X>", ord $1/ge; $_ = encode("UTF-8", $_)' > "$RUNNER_TEMP/review/changes.diff"
-          git diff --no-renames --name-only -z "origin/main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))' > "$RUNNER_TEMP/review/files.json"
-          unreadable=$(git diff --no-renames --numstat -z "origin/main...$HEAD_SHA" |
+          git diff --ignore-submodules=none --no-renames --name-only -z "origin/main...$HEAD_SHA" | jq -Rsc 'split("\u0000") | map(select(length > 0))' > "$RUNNER_TEMP/review/files.json"
+          unreadable=$(git diff --ignore-submodules=none --no-renames --numstat -z "origin/main...$HEAD_SHA" |
             jq -Rsc 'split("\u0000") | map(select(startswith("-\t-\t")) | ltrimstr("-\t-\t") | select(test("\\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$"; "i") | not))')
           printf 'files=%s\nunreadable=%s\n' "$(< "$RUNNER_TEMP/review/files.json")" "$unreadable" >> "$GITHUB_OUTPUT"
       - name: Review this commit
@@ -195,9 +197,12 @@ jobs:
             Return changes for confirmed blockers, incomplete for missing context or
             partial coverage, and approve only after reviewing the entire change
             without blockers. Verify the behavior independently of CI or other reviews.
+          # Keep --setting-sources user. Without it, a CLAUDE.md or .claude/ of the pull
+          # request becomes an instruction to Claude, and a hook or an .mcp.json in the
+          # working folder runs a command that can read the credential.
           claude_args: >-
             --tools "Read,Grep,Glob" --permission-mode dontAsk
-            --setting-sources user --disallowedTools "mcp__*"
+            --setting-sources user --strict-mcp-config --disallowedTools "mcp__*"
             --add-dir "${{ runner.temp }}/review"
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["approve","changes","incomplete"]},"files":{"type":"array","items":{"type":"string"}},"evidence":{"type":"string"}},"required":["verdict","files","evidence"],"additionalProperties":false}'
 
@@ -234,7 +239,7 @@ jobs:
             // What reviewers and agents follow, what can reach the credential and what
             // can hide a later change. scripts/review-gaps.mjs has the same pattern.
             const rules = files.filter(file =>
-              /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes)$/i.test(file));
+              /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i.test(file));
             const unreadable = JSON.parse(process.env.UNREADABLE);
             let evidence = review.evidence?.trim();
             let event = 'COMMENT';
@@ -260,12 +265,14 @@ jobs:
             }
 
             // Allow Markdown emphasis and lists without publishing model-supplied
-            // mentions, links, embedded images or HTML from the pull request. A character
-            // reference still becomes a mention or a link, so an invisible space breaks
-            // those, in inline code too, where other apps could read a command.
+            // mentions, links, embedded images or HTML from the pull request. GitHub
+            // makes a mention or a link from a character reference too. So an invisible
+            // space breaks those, in inline code as well, where other apps could read a
+            // command, and an & is only an &. A table splits inline code at a |, so code
+            // with one in it counts as plain text.
             const details = evidence
-              .replace(/@|#(?=\d)|:(?=\/\/)|\bwww(?=\.)/gi, '$&\u200b')
-              .replace(/(?<![\\`])`[^`\n]+`(?!`)|[`<\[]/g, part =>
+              .replace(/@|#(?=\d)|:(?=\/\/)|\bwww(?=\.)|\bGH(?=-\d)/gi, '$&\u200b')
+              .replace(/(?<![\\`])`[^`|\n]+`(?!`)|[&`<\[]/g, part =>
                 part.length > 1 ? part : `&#${part.charCodeAt(0)};`
               );
             const commit = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${head}`;

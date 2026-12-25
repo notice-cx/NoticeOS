@@ -20,7 +20,7 @@ export const REVIEWED = 'Reviewed after merge';
 const CODERABBIT = 'coderabbitai';
 const CLAUDE = 'github-actions';
 /** The files whose change the Claude review may not approve: the same pattern as in claude-review.yml. */
-export const REVIEW_RULES = /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes)$/i;
+export const REVIEW_RULES = /^\.github\/|^\.coderabbit\.yaml$|^docs\/reference\/agent-workflow\.md$|(^|\/)\.claude\/|(^|\/)(AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitmodules|\.mcp\.json)$/i;
 const ASK = /^@coderabbitai\s+(?:full\s+)?review\b/iu;
 
 const QUERY = `query($owner: String!, $name: String!, $state: PullRequestState!, $endCursor: String) {
@@ -52,7 +52,8 @@ const read = (review) => review.state !== 'COMMENTED' || (review.author?.login !
 
 // Any workflow of this repository can approve as github-actions, so on a change
 // to the review rules that approval is not from the Claude review. A file list
-// that GitHub cut short may hide such a change.
+// that GitHub cut short may hide such a change. GitHub names a renamed file by
+// its new path only, so a rules file that moved away is not noticed here.
 const changesRules = ({ files }) => files.totalCount > files.nodes.length || files.nodes.some(({ path }) => REVIEW_RULES.test(path));
 
 /** What a pull request still lacks, or null when its final commit was read,
