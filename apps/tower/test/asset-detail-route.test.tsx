@@ -5555,8 +5555,8 @@ describe("AssetDetailRoute — the Settings tab removes an asset", () => {
     const confirm = container.querySelector("[data-remove-confirm]")!;
     expect([...confirm.querySelectorAll("[data-remove-effect]")].map((row) => row.getAttribute("data-remove-effect")))
       .toEqual(["collection", "terms", "settings", "lists"]);
-    // Three terms on two devices, at the provider's price for one result page.
-    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.02/);
+    // Three terms on two devices, at the most one search can cost.
+    expect(confirm.querySelector('[data-remove-effect="terms"]')!.textContent).toMatch(/\b3\b.*\$0\.05/);
     expect(confirm.querySelector("[data-remove-keeps]")).not.toBeNull();
     expect(writes(fetchMock)).toEqual([]);
   });
