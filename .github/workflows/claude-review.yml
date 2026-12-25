@@ -268,13 +268,13 @@ jobs:
             // mentions, links, embedded images or HTML from the pull request. GitHub
             // makes a mention or a link from a character reference too. So an invisible
             // space breaks those, in inline code as well, where other apps could read a
-            // command, and an & is only an &. A table splits inline code at a |, so code
-            // with one in it counts as plain text.
+            // command, and an & is only an &. Characters are written by name: a backslash
+            // before a number such as &#38; would leave a link to issue 38. A table splits
+            // inline code at a |, so code with one in it counts as plain text.
+            const names = { '&': '&amp;', '<': '&lt;', '[': '&lsqb;', '`': '&grave;' };
             const details = evidence
-              .replace(/@|#(?=\d)|:(?=\/\/)|\bwww(?=\.)|\bGH(?=-\d)/gi, '$&\u200b')
-              .replace(/(?<![\\`])`[^`|\n]+`(?!`)|[&`<\[]/g, part =>
-                part.length > 1 ? part : `&#${part.charCodeAt(0)};`
-              );
+              .replace(/@|#(?=\d)|:(?=\/\/)|www(?=\.)|GH(?=-\d)/gi, '$&\u200b')
+              .replace(/(?<![\\`])`[^`|\n]+`(?!`)|[&`<\[]/g, part => names[part] ?? part);
             const commit = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${head}`;
             core.info(title);
             const { data: published } = await github.rest.pulls.createReview({

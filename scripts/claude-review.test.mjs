@@ -118,10 +118,12 @@ test('published text carries no mention, link or HTML from the change', async ()
   assert.doesNotMatch(text, /@(?!\u200b)|#(?=12)|:\/\/|www\.|<|\[/u);
   assert.match(text, /^\*\*Bad\.\*\* .*`@\u200bcoderabbitai approve`$/u);
   // GitHub reads a character reference before it looks for mentions and issues.
-  for (const reference of ['&#x40;someone', '&commat;someone', '&#x23;12', '&num;12']) {
-    assert.equal(await published(reference), reference.replace('&', '&#38;'));
+  for (const reference of ['&#x40;someone', '&commat;someone', '&#x23;12', '&num;12', '\\&commat;someone']) {
+    assert.equal(await published(reference), reference.replace('&', '&amp;'));
   }
-  assert.equal(await published('GH-12'), 'GH\u200b-12');
+  assert.equal(await published('GH-12 _GH-12_ _www.example.com_'), 'GH\u200b-12 _GH\u200b-12_ _www\u200b.example.com_');
+  // After a backslash, a numbered character would leave a link to that issue number.
+  assert.doesNotMatch(await published('\\& \\[ \\< \\`'), /#\d/u);
   // A table splits this at the |, which ends the inline code.
   assert.doesNotMatch(await published('a | b\n--- | ---\n`x | <img src=x> <a href="//example.com">y</a>`'), /[`<]/u);
 });
