@@ -1,0 +1,33 @@
+name: Browser packages
+
+# The browser jobs keep the Ubuntu packages Chromium needs in a cache named
+# after the Playwright version (.github/actions/journey-browser). A pull request
+# or a merge queue group can read a copy that main saved, but not one that
+# another pull request or group saved, and a push to main that the queue already
+# tested runs no browser job. This saves main's copy as soon as a merge changes
+# the Tower's dependencies, Playwright among them. With the packages already
+# saved, the run changes nothing.
+on:
+  push:
+    branches: [main]
+    paths: [apps/tower/package.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-packages
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/journey-browser

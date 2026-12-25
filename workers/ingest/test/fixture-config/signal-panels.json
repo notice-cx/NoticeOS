@@ -4,7 +4,7 @@
   "version": 1,
   "updated": "2026-08-05",
   "refresh": {
-    "cadenceRef": "scripts/os-up.mjs CONFIG.panelRefreshCron",
+    "cadenceRef": "scripts/runner/config.mjs CONFIG.panelRefreshCron",
     "windowDays": 35,
     "freshnessMaxAgeDays": 7,
     "providerCallsPerPass": 0,

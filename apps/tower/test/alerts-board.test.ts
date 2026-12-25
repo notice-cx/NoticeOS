@@ -111,9 +111,19 @@ describe("alertNormal — a reading against its rule's own normal", () => {
     expect(alertNormal(item({ ruleId: "ingest-freshness", ruleInputs: { state: "never-reported", thresholdHours: 48 } }))).toBeNull();
   });
 
-  it("reads a late report against the hours the rule allows, and quota against its token reserve", () => {
-    expect(alertNormal(item({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ageHours: 62, thresholdHours: 48 } })))
-      .toMatchObject({ value: 62, low: 0, high: 48, bad: "above" });
+  it("reads a late report in the unit of its headline, against the age the rule allows", () => {
+    const late = (inputs: Record<string, unknown>) => alertNormal(item({ ruleId: "ingest-freshness", ruleInputs: { state: "stale", ...inputs } }))!;
+    expect(late({ ageHours: 30, thresholdHours: 24 })).toMatchObject({ value: 30, low: 0, high: 24, unit: "hours", bad: "above" });
+    const days = late({ ageHours: 60, ageHoursNow: 4_151.4, thresholdHours: 48 });
+    expect(days).toMatchObject({ low: 0, high: 2, unit: "days", bad: "above", level: { value: 2, label: "fires after 2 days" } });
+    expect([days.format!(days.value), days.format!(days.high!)]).toEqual(["172", "2"]);
+    // Half an hour past the limit rounds to 2 days and is still above it.
+    const justLate = late({ ageHours: 48.4, thresholdHours: 48 });
+    expect(justLate.format!(justLate.value)).toBe("2");
+    expect(justLate.value).toBeGreaterThan(justLate.high!);
+  });
+
+  it("reads quota against its token reserve", () => {
     const quota = alertNormal(item({
       ruleId: "ga4-quota-pressure",
       ruleInputs: { pressured: [{ remaining: 30_000, threshold: 40_000 }, { remaining: 3_000, threshold: 8_000 }] },
@@ -126,6 +136,14 @@ describe("alertNormal — a reading against its rule's own normal", () => {
 
 describe("readingNights — the nights behind a condition", () => {
   const inputs = (observed: number) => ({ metric: "signups", observed, baselinePerDay: 39.3, alpha: 0.01 });
+
+  it("draws a late report's earlier nights in the unit its row reads in now", () => {
+    const night = (day: string, ageHours: number) => ({ at: `2026-09-${day}T06:00:00.000Z`, message: null, ruleInputs: { ageHours, thresholdHours: 48 } });
+    const readings = [night("22", 72), night("21", 48), night("20", 36)];
+    const nights = (ageHours: number) => readingNights(item({ ruleId: "ingest-freshness", ruleInputs: { ageHours, thresholdHours: 48 }, readings }))!.map(({ v }) => v);
+    expect(nights(75)).toEqual([1.5, 2, 3]);
+    expect(nights(40)).toEqual([36, 48, 72]);
+  });
 
   it("draws one bar a night, oldest first, the latest reading of a night winning", () => {
     expect(readingNights(item({

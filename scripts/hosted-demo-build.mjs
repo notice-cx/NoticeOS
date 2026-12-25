@@ -22,6 +22,15 @@ function inventory(root, relative = '') {
     return [name];
   });
 }
+/** Keeps `file` as it is now: the returned function writes its bytes back, or
+ * removes a file that was not there. */
+export function keepFile(file) {
+  const before = existsSync(file) ? readFileSync(file) : null;
+  return () => {
+    if (before === null) rmSync(file, { force: true });
+    else { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, before); }
+  };
+}
 /** Trusted build-time defaults root is useful for disposable fixture builds;
  * it never changes the source code or request-selected configuration. */
 export async function buildHostedDemo(options) {
@@ -74,6 +83,9 @@ export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 
   process.env.NOTICEOS_WORKER_CONFIG_ROOT = work; process.env.NOTICEOS_WORKSPACE_PROFILE = profile;
   const towerSource = path.join(ROOT, 'apps/tower');
   const buildRoot = developmentRelease ? mkdtempSync(path.join(path.dirname(out), 'tower-project-')) : towerSource;
+  // Cloudflare's Vite plugin writes there which build `vite preview` serves.
+  // `out` can be a temporary folder, so this build must not stay named in it.
+  const keepPreviewBuild = developmentRelease ? undefined : keepFile(path.join(towerSource, '.wrangler/deploy/config.json'));
   let release, towerConfig;
   try {
     if (developmentRelease) {
@@ -100,6 +112,7 @@ export async function buildHostedApp({ out, configurationRoot = path.join(ROOT, 
     if (!towerConfig) refuse('the Tower build wrote no worker configuration');
   } finally {
     if (developmentRelease) rmSync(buildRoot, { recursive: true, force: true });
+    keepPreviewBuild?.();
     for (const key of selectors) if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];
   }
   const ingestOut = path.join(out, 'ingest');
