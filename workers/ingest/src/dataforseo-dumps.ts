@@ -965,7 +965,7 @@ async function collectDueReports(
   // Only the first part of a recovery looks for repairs, and a later one is not
   // told whether that worked.
   const laterRecoveryPart = owed !== null && (collection?.part ?? 1) > 1;
-  const awaitingRepair = repairs === null || laterRecoveryPart ? await paidPastReports(env.STORE, due, panel, reportDate) : [];
+  const awaitingRepair = repairs === null || laterRecoveryPart ? await paidPastReports(env.STORE, due, panel, reportDate, requestedAt.slice(0, 10)) : [];
   const repairDiscovery = repairs === null || awaitingRepair.length > 0 ? { repairDiscoveryFailed: true as const } : {};
   const open = due.filter((item) => !awaitingRepair.includes(item));
   const left = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : open;
@@ -1339,12 +1339,15 @@ async function paidRequestKeys(store: WorkspaceStore, asset: string, keys: strin
  * Repairing such a date makes the report fresh, so a run that could not look for
  * repairs must not buy it again: the new report date gives the request a new
  * key, and the purchase fence misses it. Any other date is never repaired, so
- * holding the report back for it would leave it owed with nothing to end that. */
+ * holding the report back for it would leave it owed with nothing to end that.
+ * `today` is the day of the run, which `repairCandidates` counts back from: a
+ * late report is filed under an earlier `reportDate`. */
 async function paidPastReports(
   store: WorkspaceStore,
   plan: PlannedReport[],
   panel: SerpPanelConfig,
   reportDate: string,
+  today: string,
 ): Promise<PlannedReport[]> {
   const paid: PlannedReport[] = [];
   for (const item of plan) {
@@ -1360,7 +1363,7 @@ async function paidPastReports(
     const bought = new Set((await store.read((tx) => tx.query<{ date: string }>(
       `SELECT DISTINCT (reserved_at AT TIME ZONE 'UTC')::date::text AS date FROM noticeos.dataforseo_request_charges
         WHERE asset_id = $1 AND provider_completed AND reserved_at >= $2::date - $3::int`,
-      [target.asset, reportDate, CHECKPOINT_ORPHAN_LOOKBACK_DAYS],
+      [target.asset, today, CHECKPOINT_ORPHAN_LOOKBACK_DAYS],
     ))).map((row) => row.date));
     const past = Array.from({ length: report.cadenceDays - 1 }, (_, index) => reportDateOffset(reportDate, -index - 1))
       // A request paid for after midnight belongs to the day before.

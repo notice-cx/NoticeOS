@@ -339,6 +339,8 @@ it.each([
   ['2026-12-29', 'nothing is on record', 1],
   ['2026-12-30', 'nothing is on record', 2],
   ['2026-12-29', 'nothing is on record and it was paid for a day later', 2],
+  ['2026-12-29', 'nothing is on record and an outage on Dec 28 left it owed for that day', 1],
+  ['2026-12-30', 'nothing is on record and an outage on Dec 28 left it owed for that day', 2],
 ] as const)('holds a monthly report paid for on Dec 22 back only while a repair can still find it: on %s, when %s, it attempts %i',
   async (day, record, attempted) => {
     const network = offline();
@@ -350,6 +352,10 @@ it.each([
         .toHaveLength(recorded ? 1 : 0);
       if (record.endsWith('a day later')) {
         await asOwner("UPDATE noticeos.dataforseo_request_charges SET reserved_at = reserved_at + interval '1 day'");
+      }
+      if (record.includes('an outage on Dec 28')) {
+        await run('dataforseo', '2026-12-28T12:45:00Z', reportOutage('serp-competitors', [CUT, MISSED]));
+        await nothingWasSent();
       }
       const recovery = connected();
       // The report was due on Dec 21, so after a week it is asked for under a new date.
