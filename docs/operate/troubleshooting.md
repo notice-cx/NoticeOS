@@ -123,6 +123,9 @@ Leave those out, or [install from source](/start/install-from-source).
 **"port N is in use; choose another".**
 The port you named with `--tower-port` is taken. Name another, or leave it out and setup picks the next free one.
 
+**"browsers refuse to open port N; choose another".**
+Browsers block some ports, such as 6000, because other services use them. Name another port with `--tower-port`.
+
 **"the offsite folder … does not exist; a missing sync folder is never made locally".**
 Mount or create the sync folder first, then run setup again.
 
