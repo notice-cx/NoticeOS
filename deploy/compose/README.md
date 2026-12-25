@@ -654,8 +654,8 @@ application endpoints. Preparation budgets 4 GiB while retaining 8 GiB free;
 owned contexts are removed after completion, or retained if a build times out.
 
 After an update, `/wall` reloads when its next request detects the new release
-(normally within a minute, because it polls once a minute). `/wall/edit` and the
-Tower's other pages show an update prompt instead of reloading, so drafts stay
+(normally within a minute, because it polls once a minute). The Tower's
+other pages show an update prompt instead of reloading, so drafts stay
 open. Prepared images disable Vite's development reload
 channel so a server reconnect does not override that behavior. A browser
 running code from before this feature needs one manual refresh to install it.

@@ -98,36 +98,6 @@ function PostureIcon({ posture }: { posture: ScheduledLanePosture }) {
   return <CheckCircle2 className="size-4 text-muted-foreground" aria-hidden />;
 }
 
-export function ScheduledLanesSummary({
-  lanes,
-  nowMs,
-  className,
-}: {
-  lanes: ScheduledLane[];
-  nowMs: number;
-  className?: string;
-}) {
-  const posture = scheduledLanePosture(lanes, nowMs);
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 items-center gap-2 text-sm",
-        posture === "failed" || posture === "silent"
-          ? "font-semibold text-error"
-          : posture === "skipped" || posture === "unknown"
-            ? "font-semibold text-warn"
-            : "text-muted-foreground",
-        className,
-      )}
-      data-material-condition="scheduled-lane-health"
-      data-visual-state={posture}
-    >
-      <PostureIcon posture={posture} />
-      <span className="wrap-anywhere">{scheduledLaneHeadline(lanes, nowMs)}</span>
-    </div>
-  );
-}
-
 const OUTCOME_RANK = { failed: 0, skipped: 1, ran: 2 } as const;
 
 export function ScheduledLanesPanel({

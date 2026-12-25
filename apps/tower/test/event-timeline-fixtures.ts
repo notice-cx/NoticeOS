@@ -1,6 +1,6 @@
-import type { EventTimelineProps, TimelineEvent, TimelineLane, TimelineSpan } from "./EventTimeline";
+import type { EventTimelineProps, TimelineEvent, TimelineLane, TimelineSpan } from "@/components/viz/EventTimeline";
 
-// Demo data for the gallery and the tests: a fixed now, on the UTC clock, so
+// Invented data: a fixed now, on the UTC clock, so
 // "6 PM yesterday" lands on the same tick on every machine.
 
 export const EVENT_TIMELINE_NOW_MS = Date.parse("2026-10-11T15:00:00.000Z");

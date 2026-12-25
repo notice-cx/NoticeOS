@@ -5,7 +5,7 @@ import { taskActorLabel } from "@shared/tasks";
 import type { AssetCard, OperatorPosture, WallDecision, WallDecisionAsk, WallNextUp, WallWorking } from "@shared/wall";
 import { sumWorkWeeks } from "@shared/work";
 import { PropertyFavicon } from "@/components/PropertyFavicon";
-import { LAST_WEEK_BY_TODAY, WorkWeekChip } from "@/components/viz/WorkFlow";
+import { LAST_WEEK_BY_TODAY, WorkWeekChip } from "@/components/viz/WorkWeekChip";
 import { formatInt } from "@/lib/format";
 import { operatorState } from "@/lib/operator-posture";
 import { taskPath } from "@/lib/task-path";

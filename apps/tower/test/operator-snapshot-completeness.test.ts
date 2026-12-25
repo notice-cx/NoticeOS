@@ -4,7 +4,7 @@ import { TASK_RESOLUTIONS } from "@noticeos/contract/task-resolution";
 import { loadLatestTaskSnapshot } from "../worker/task-snapshot";
 import { snapshotNeedsYou } from "../worker/task-source";
 import { buildWorkPayload } from "../worker/work-payload";
-import { operatorLabel, operatorState } from "../src/lib/operator-posture";
+import { operatorState } from "../src/lib/operator-posture";
 import { type TestStore, createTestStore } from "./postgres-store";
 import { seedSnapshot, workProject } from "./panel-fixtures";
 
@@ -40,7 +40,6 @@ describe("partial operator snapshots from the task poller", () => {
       waiting: rows?.length ?? 0, urgent, measuredProjects: 0, urgentMeasuredProjects: 0, projectCount: 1,
     });
     expect(operatorState(posture, NOW.getTime())).toMatchObject({ complete: false, urgentComplete: false, needsAttention: true });
-    expect(operatorLabel(posture, NOW.getTime())).toBe(rows?.length ? `Urgency unknown · at least ${rows.length} need attention` : "Inbox unknown");
     const work = await buildWorkPayload(ctx.call, { now: NOW });
     expect(work.projects[0]!.counts.waiting).toBeNull();
     expect(work.projects[0]!.waiting.map((row) => row.id)).toEqual((rows ?? []).map((row) => row.id));
@@ -55,7 +54,6 @@ describe("partial operator snapshots from the task poller", () => {
     ]);
     const posture = snapshotNeedsYou(await loadLatestTaskSnapshot(ctx.call));
     expect(posture).toMatchObject({ waiting: 13, urgent: 6, measuredProjects: 1, urgentMeasuredProjects: 1, projectCount: 3 });
-    expect(operatorLabel(posture, NOW.getTime())).toBe("at least 6 urgent · at least 13 need attention");
   });
 
   it("carries a waiting task's choices and a person's pick, and leaves out what it cannot read", async () => {
@@ -136,6 +134,5 @@ describe("partial operator snapshots from the task poller", () => {
     await seedSnapshot(ctx, CAPTURED, [workProject({ counts: { waiting: 0 }, waitingUrgent: 0, waiting: [] })]);
     const posture = snapshotNeedsYou(await loadLatestTaskSnapshot(ctx.call));
     expect(operatorState(posture, NOW.getTime())).toMatchObject({ complete: true, urgentComplete: true, needsAttention: false });
-    expect(operatorLabel(posture, NOW.getTime())).toBe("0 need attention");
   });
 });
