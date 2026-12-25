@@ -71,7 +71,7 @@ export function capacityLines(inventory) {
     `  schema      ${store.tables} tables, ${store.views.length} views${store.missingTables.length > 0 ? ` · not in this store (migration not applied): ${store.missingTables.join(', ')}` : ''}`,
     `  scan        ${formatMs(store.scanMs)} to read every table once`,
     '',
-    `  ${pad('table', 30)}${pad('kind', 9)}${pad('rows', 12)}${pad('values', 11)}${pad('+rows/day', 11)}${pad('+bytes/day', 12)}${pad('largest column', 22)}first row`,
+    `  ${pad('table', 30)}${pad('kind', 9)}${pad('rows', 12)}${pad('values', 11)}${pad('+rows/day', 11)}${pad('+bytes/day', 12)}${pad('largest column', 22)}${pad('first row', 12)}kept`,
   );
   for (const table of inventory.tables) {
     lines.push(
@@ -79,7 +79,7 @@ export function capacityLines(inventory) {
         `${pad(table.rowsPerDay === null ? '—' : formatCount(table.rowsPerDay), 11)}` +
         `${pad(table.bytesPerDay === null ? '—' : formatBytes(table.bytesPerDay), 12)}` +
         `${pad(table.largestColumn ? `${table.largestColumn.name} ${formatBytes(table.largestColumn.bytes)}` : '—', 22)}` +
-        `${table.firstAt ? table.firstAt.slice(0, 10) : '—'}`,
+        `${pad(table.firstAt ? table.firstAt.slice(0, 10) : '—', 12)}${table.kept ?? '—'}`,
     );
   }
 
@@ -114,7 +114,9 @@ export function capacityLines(inventory) {
       );
     }
     const bucket = archive.bucket;
-    if ('error' in bucket) {
+    if (bucket === null) {
+      lines.push('              bucket: not measured per workspace; every workspace on this server shares it');
+    } else if ('error' in bucket) {
       lines.push(`              bucket listing failed: ${bucket.error}`);
     } else {
       lines.push(

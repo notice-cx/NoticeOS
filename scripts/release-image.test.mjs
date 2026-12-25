@@ -44,6 +44,16 @@ test('an image that claims another commit, schema, source or platform is refused
   await assert.rejects(pull(registry({ architecture: 'amd64' })), /was not built from this checkout's source/u);
 });
 
+test('an image Docker could not unpack is refused, never deployed and never built here instead', async () => {
+  for (const code of [0, 1]) {
+    const docker = registry();
+    const run = async (command, args) => args.includes('pull')
+      ? { code, stdout: `${RELEASE_REPOSITORY}:${COMMIT}\n`, stderr: 'failed to register layer: write /app/x: no space left on device' } : docker.run(command, args);
+    await assert.rejects(mainImage({ out: quiet, pull: async () => pull({ run }), make: async () => assert.fail('it built anyway') }),
+      /could not unpack the published image; .* Nothing was changed\./u);
+  }
+});
+
 test('with nothing published it builds here and says why; --build never asks the registry', async () => {
   assert.equal(await pull(registry({ published: false })), null);
   const built = { image: ID, built: true };

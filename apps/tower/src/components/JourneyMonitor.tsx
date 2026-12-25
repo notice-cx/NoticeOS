@@ -46,8 +46,8 @@ function useAnimatedNumber(target: number | null) {
             return;
         }
         let frame = 0;
-        const start = performance.now();
-        const tick = (now: number) => { const p = Math.min(1, (now - start) / 500); setValue(before + (target - before) * (1 - (1 - p) ** 3)); if (p < 1)
+        let start: number | undefined;
+        const tick = (now: number) => { start ??= now; const p = Math.min(1, (now - start) / 500); setValue(before + (target - before) * (1 - (1 - p) ** 3)); if (p < 1)
             frame = requestAnimationFrame(tick); };
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);

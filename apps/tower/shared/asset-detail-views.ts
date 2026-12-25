@@ -51,6 +51,8 @@ interface SectionFields {
   ledger: Pick<AssetDetailPayload, "ledger">;
   stripe: Pick<AssetDetailPayload, "stripeSubscriptions">;
   dailyRevenue: Pick<AssetDetailPayload, "dailyRevenue">;
+  /** Derived from `performance` and `dailyRevenue`: a view that carries it carries both. */
+  revenueRates: Pick<AssetDetailPayload, "revenueRates">;
   decisions: Pick<AssetDetailPayload, "decisions">;
   /** Everything read off one task-hub snapshot, kept together so the inbox
    * and the handoff markers cannot disagree. */
@@ -71,7 +73,7 @@ export type AssetDetailSection = keyof SectionFields;
 
 /** Which sections each tab draws. `AssetDetailFor<V>` is derived from this. */
 export const ASSET_VIEW_SECTIONS = {
-  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "decisions", "tasks", "annotations"],
+  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations"],
   growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations"],
   journeys: ["journeys"],
   financials: ["ledger", "dailyRevenue", "stripe"],
@@ -98,6 +100,7 @@ export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof 
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],
+  revenueRates: ["revenueRates"],
   stripe: ["stripeSubscriptions"],
   decisions: ["decisions"],
   tasks: ["handoffTasks", "operator"],

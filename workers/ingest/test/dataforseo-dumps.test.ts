@@ -37,6 +37,12 @@ describe('DataForSEO weekly archives', () => {
     });
     if (returned !== Math.min(total, 1_000)) {
       expect(result.outcomes).toMatchObject([{ status: 'error', errorCode: 'dataforseo_invalid_response', objectKey: null }]);
+      // The record names each count, and the paid answer is kept beside the day's others.
+      const message = `DataForSEO ranked-keyword counts disagree with the returned rows (${returned} rows, items_count ${returned}, total_count ${total}).`;
+      expect((await pgFirst<{ message: string }>(`SELECT error_message AS message FROM noticeos.archive_runs WHERE status = 'error'`))?.message).toBe(message);
+      const date = new Date(NOW).toISOString().slice(0, 10);
+      const kept = await env.RAW_SIGNALS.get(`workspaces/${await env.STORE.workspaceId()}/checkpoints/dataforseo-refused/meadow.example/${date}/ranked-keywords.json`);
+      expect(await kept!.json()).toMatchObject({ reason: message, response: { cost: 0.11, tasks: [{ result: [{ total_count: total, items }] }] } });
     } else {
       expect(result.outcomes).toMatchObject([{ status: 'success', providerRows: returned, providerTruncated: truncated }]);
       const object = await env.RAW_SIGNALS.get(result.outcomes[0]!.objectKey!);

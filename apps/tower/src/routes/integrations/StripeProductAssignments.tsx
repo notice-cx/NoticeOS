@@ -1,5 +1,5 @@
 import { type FormEvent, useId, useState } from "react";
-import type { IntegrationProviderStatus } from "@noticeos/contract";
+import type { IntegrationProviderStatus, StripeBlockedRead } from "@noticeos/contract";
 import { STRIPE_PRODUCTS_POINTER, TOWER_CONFIG_FILES, type StripeProductMapping } from "@noticeos/contract/configuration";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/field";
@@ -7,6 +7,20 @@ import { useAccountSites } from "@/hooks/useAccountSites";
 import { useConfigSave } from "@/hooks/useConfigSave";
 import { CONFIG_READ_ONLY_FALLBACK, useConfigWritable } from "@/hooks/useConfigWritable";
 import { cn } from "@/lib/utils";
+
+/** The permission each read needs, as Stripe's key page names it. */
+const READ_PERMISSION: Record<StripeBlockedRead["read"], string> = {
+  account: "Accounts (Accounts v2 is a separate permission)",
+  balance: "Balance",
+  products: "Products",
+};
+
+function blockedReadMessage({ read, status }: StripeBlockedRead): string {
+  if (status === 401) return `Stripe did not accept this key on the ${read} read (HTTP 401). Replace the key, then retry.`;
+  if (status === 403) return `Stripe blocked the ${read} read (HTTP 403). In Stripe, give this key Read access to ${READ_PERMISSION[read]}, then retry.`;
+  if (status !== undefined) return `Stripe products could not be loaded. The ${read} read failed (HTTP ${status}).`;
+  return `Stripe products could not be loaded. The ${read} read did not finish.`;
+}
 
 export function StripeProductAssignments({ status, onClose }: {
   status: IntegrationProviderStatus;
@@ -17,14 +31,18 @@ export function StripeProductAssignments({ status, onClose }: {
   const discovery = data?.discovery;
   if (query.isPending || (query.isFetching && !query.isFetchedAfterMount)) return <p role="status" data-status-for="integration:stripe" className="text-sm text-muted-foreground">Loading Stripe products…</p>;
   if (!data || !discovery?.ok || !discovery.stripeAccountId) {
+    const blocked = discovery?.ok === false ? discovery.blockedRead : undefined;
     return (
       <div className="grid gap-3">
         <p role="alert" data-status-for="integration:stripe" className="text-sm text-error">
           {discovery?.ok === false && discovery.reason === "test-mode" ? "This Stripe key is in test mode. Revenue tracking requires a live key."
-            : discovery?.ok === false && discovery.reason === "refused" ? "Stripe refused access. Check the key’s read permissions."
             : discovery?.ok === false && discovery.reason === "not-approved" ? "Stripe is off on this server. Its administrator can turn it on."
+            : blocked ? blockedReadMessage(blocked)
             : "Stripe products could not be loaded."}
         </p>
+        {blocked?.requestId ? (
+          <p className="text-sm text-muted-foreground">Stripe request ID: <code className="select-all break-all">{blocked.requestId}</code></p>
+        ) : null}
         <div><Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Retry</Button></div>
       </div>
     );

@@ -353,9 +353,9 @@ test('the two product-analytics assets carry a product block the Tower reads: Pi
       assert.ok(Math.max(...errors.top.map(row => row.count)) / errors.total < 0.5);
       const [funnel] = product.funnels;
       assert.deepEqual(funnel.steps.map(step => step.event), ['Visited', 'Opened a recipe', 'Saved it', 'Signed up']);
-      const conversions = funnel.steps.slice(1).map((step, i) => step.people / funnel.steps[i].people);
-      assert.equal(funnel.largestDrop.stepConversion, Math.min(...conversions));
-      assert.equal(funnel.largestDrop.lostPeople, funnel.steps[funnel.largestDrop.fromStep - 1].people - funnel.steps[funnel.largestDrop.toStep - 1].people);
+      const lost = funnel.steps.slice(1).map((step, i) => funnel.steps[i].people - step.people);
+      assert.equal(funnel.largestDrop.lostPeople, Math.max(...lost));
+      assert.equal(funnel.largestDrop.stepConversion, funnel.steps[funnel.largestDrop.toStep - 1].people / funnel.steps[funnel.largestDrop.fromStep - 1].people);
     }
   }
 });

@@ -306,6 +306,8 @@ export interface SurfaceSpan {
   end: string;
   /** Under twelve words: what is being watched and when the verdict lands. */
   label: string;
+  /** Its check is overdue, so the span is drawn as a warning. */
+  late?: boolean;
 }
 
 export interface PlacedSpan {

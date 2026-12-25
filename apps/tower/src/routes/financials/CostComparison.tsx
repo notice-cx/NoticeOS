@@ -53,13 +53,13 @@ function PreviousMonth({ period, previousPeriod, lines, recurringCosts }: {
           {costSourceLabel(row.source, [...recurringCosts, ...data.recurringCosts]) ?? "No source"}
           <span className="block text-xs font-normal text-muted-foreground">{costFamilyLabel(row.family)} · {row.currency}</span>
         </div>
-        <ComparisonAmounts {...row} />
+        <ComparisonAmounts previous={row.previous} current={row.current} difference={row.difference} currency={row.currency} />
       </li>)}
     </ul>
     <div className="grid gap-3 border-t border-border/60 pt-3" aria-label="Recorded cost totals">
       {comparison.totals.map((total) => <div key={total.currency}>
         <p className="mb-1.5 mt-0 text-sm font-medium">Total · {total.currency}</p>
-        <ComparisonAmounts {...total} />
+        <ComparisonAmounts previous={total.previous} current={total.current} difference={total.difference} currency={total.currency} />
       </div>)}
     </div>
     <p className="m-0 text-xs text-muted-foreground">Largest recorded differences first. No record means unknown, so added or absent sources have no calculated difference.</p>

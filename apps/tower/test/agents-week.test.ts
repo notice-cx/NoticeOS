@@ -95,6 +95,35 @@ describe("agentsWeek counts", () => {
   });
 });
 
+describe("agentsWeek open checks", () => {
+  const timely = { nextCheckDate: "2026-10-22", finalCheckDate: "2026-11-08" };
+  const lateInterim = { nextCheckDate: "2026-10-10", finalCheckDate: "2026-11-08" };
+  const lateFinal = { nextCheckDate: "2026-10-16", finalCheckDate: "2026-10-16" };
+  const undated = { nextCheckDate: null, finalCheckDate: null };
+  const site = (id: string, openChecks: CardWatches["openChecks"], over: Partial<AssetCard> = {}) =>
+    card(id, { displayName: id[0]!.toUpperCase(), watches: { open: openChecks!.length, openChecks, latest: null }, ...over });
+
+  it("counts late and undated checks across assets and leads the lines with the worst", () => {
+    const work = payload([project("a.example.com", [closed("Newer work", "2026-10-19T08:00:00.000Z", "Shipped")])]);
+    const week = agentsWeek([site("a.example.com", [lateInterim, timely]), site("b.example.com", [lateFinal, undated])], work, NOW);
+    expect(week).toMatchObject({ watching: 4, checks: { overdue: 2, final: 1, interim: 1, undated: 1 } });
+    // The final check goes first although the interim one has waited longer.
+    expect(week.latest).toEqual([
+      { title: "Outcome check", site: "B", project: "b.example.com", line: "Final check 3 days overdue", late: true },
+      expect.objectContaining({ title: "Newer work" }),
+    ]);
+  });
+
+  it("names no late check when all are timely, undated, archived or from an older payload", () => {
+    const week = agentsWeek([
+      site("a.example.com", [timely, undated]),
+      site("b.example.com", [lateFinal], { status: "retired" }),
+      card("c.example.com", { watches: watches(3, null) }),
+    ], null, NOW);
+    expect(week).toMatchObject({ watching: 6, checks: { overdue: 0, undated: 1 }, latest: [] });
+  });
+});
+
 describe("agentsWeek lines", () => {
   it("lists up to three: closes with evidence and outcomes, newest first, then pending ones", () => {
     const cards = [
@@ -103,9 +132,9 @@ describe("agentsWeek lines", () => {
     ];
     const work = payload([
       project("a.example.com", [
-        closed("Faster sign-up page", "2026-10-19T08:00:00.000Z", "Sign-up loads in half the time · 3f2a1bc"),
+        closed("Faster sign-up page", "2026-10-19T08:00:00.000Z", "Sign-up loads in half the time · 3f2a1bc", { by: "agent:Claude Code (ntasks)" }),
         closed("No proof", "2026-10-19T09:00:00.000Z", null),
-        closed("Dropped idea", "2026-10-19T10:00:00.000Z", "duplicate of another task", { resolution: "duplicate" }),
+        closed("Dropped idea", "2026-10-19T10:00:00.000Z", "duplicate of another task", { by: "codex", resolution: "duplicate" }),
         { ...closed("Claimed", "2026-10-19T11:00:00.000Z", "x"), kind: "claimed" },
       ]),
       project("unknown.example.com", [closed("Fix the menu", "2026-10-17T08:00:00.000Z", "3f2a1bc · https://example.com/pr/1")]),
@@ -113,8 +142,8 @@ describe("agentsWeek lines", () => {
     const week = agentsWeek(cards, work, NOW);
     // A finished task's line carries its id, which opens its page; a bet's has none.
     expect(week.latest).toEqual([
-      { title: "Dropped idea", site: "Acorn", line: "duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
-      { title: "Faster sign-up page", site: "Acorn", line: "Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
+      { title: "Dropped idea", site: "Acorn", line: "Codex · duplicate of another task", project: "a.example.com", task: "t-Dropped idea" },
+      { title: "Faster sign-up page", site: "Acorn", line: "Claude Code · Sign-up loads in half the time", project: "a.example.com", task: "t-Faster sign-up page" },
       { title: "Latest check", site: "Acorn", project: "a.example.com", line: "Worked" },
     ]);
     expect(agentsWeek(cards, null, NOW).latest).toEqual([

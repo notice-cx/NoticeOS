@@ -16,6 +16,7 @@
 
 import { readDevSecretBindings } from './dev-secrets.mjs';
 import { ansi as c } from './ansi.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 /** Where the runner puts the loopback-only ingest door
  * (scripts/runner/config.mjs CONFIG.ingestPort). */
@@ -131,7 +132,7 @@ async function main() {
   process.exitCode = status === 200 && (body.unreadable?.length ?? 0) === 0 ? 0 : 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   main().catch((error) => {
     process.stderr.write(`${c.red('✘')} ${error.message}\n`);
     process.exitCode = 1;

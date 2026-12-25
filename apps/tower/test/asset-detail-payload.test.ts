@@ -950,7 +950,7 @@ describe("buildAssetDetailPayload", () => {
     expect(p.wiring.lastPulseDate).toBe("2026-07-05");
   });
 
-  it("shows a count that did not cover its day as missing, not as a low day", async () => {
+  it("shows a count that did not cover its day, and the total of an incomplete one, as missing", async () => {
     await seedReportsAndAlerts(ctx);
     const send = (date: string, period: { start: string; end: string; complete: boolean }) => storeReport(ctx.call, {
       asset: "meadow.example", date, receivedAt: `${date}T03:00:00.000Z`,
@@ -960,7 +960,8 @@ describe("buildAssetDetailPayload", () => {
     await send("2026-07-04", { start: "2026-07-04T00:00:00Z", end: "2026-07-04T03:00:00Z", complete: true });
     await send("2026-07-05", { start: "2026-07-04T00:00:00Z", end: "2026-07-05T00:00:00Z", complete: false });
     const p = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
-    expect(p.metrics.find((m) => m.name === "signups")).toEqual({ name: "signups", last24h: null, avg7d: 10, total: 4240, series: [] });
+    expect(p.metrics.find((m) => m.name === "signups")).toEqual({ name: "signups", last24h: null, avg7d: 10, total: null, series: [] });
+    expect(p.counters?.cards.find((card) => card.metric === "signups")).toMatchObject({ value: null, source: null });
     expect(p.metrics.find((m) => m.name === "plansSaved")).toMatchObject({ last24h: 7, series: [{ v: 7 }, { v: 7 }] });
   });
 
@@ -1999,6 +2000,7 @@ describe("buildAssetDetailPayload", () => {
       metricIntegration: "gsc",
       metric: "clicks",
       nextCheckDate: "2026-07-04",
+      finalCheckDate: "2026-07-18",
       readings: 1,
       checks: 3,
       status: "open",
@@ -2006,6 +2008,12 @@ describe("buildAssetDetailPayload", () => {
       note: "June title batch",
     });
     expect(p.watches.closed).toEqual([]);
+    expect(p.watches.open[0]).not.toHaveProperty("archived");
+
+    // The daily job skips an archived site, so its open checks say so.
+    await ctx.call.write((tx) => tx.execute("UPDATE noticeos.assets SET status = 'retired' WHERE asset_id = 'meadow.example'"));
+    const archived = (await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS))!;
+    expect(archived.watches.open).toEqual([{ ...p.watches.open[0], archived: true }]);
   });
 
   it("carries this asset's own series so a threshold can be calibrated from it", async () => {
@@ -3392,6 +3400,7 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   counters: ["counters"],
   ledger: ["ledger"],
   dailyRevenue: ["dailyRevenue"],
+  revenueRates: ["revenueRates"],
   stripe: ["stripeSubscriptions"],
   decisions: ["decisions"],
   tasks: ["handoffTasks", "operator"],

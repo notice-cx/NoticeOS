@@ -1,6 +1,7 @@
 import type { MoneySourceLine } from "./financials";
 import type { StripeSubscriptionReport } from '@noticeos/contract/stripe-report';
 import type { DailyRevenueHistory } from "./daily-revenue";
+import type { RevenueRates } from "./revenue-rates";
 import type { Liveness, SignalVerification } from "./signal-liveness";
 
 // The AssetDetail contract: the payload GET /api/assets/:id returns. Pure types
@@ -533,6 +534,11 @@ export interface WatchWindowItem {
   /** Calendar date of the earliest registered check the evaluator has not read
    * yet. null when every check has been read (or the registration named none). */
   nextCheckDate: string | null;
+  /** Calendar date of the last registered check, whose reading closes the
+   * window. Absent on an older payload. */
+  finalCheckDate?: string | null;
+  /** The site is archived: the evaluator leaves the check open and unread. */
+  archived?: boolean;
   /** Checks already recorded, out of the number registration asked for. */
   readings: number;
   checks: number;
@@ -979,6 +985,9 @@ export interface ProductFunnel {
   /** Last step ÷ first step; null with fewer than two steps or no starters. */
   conversion: number | null;
   largestDrop: ProductFunnelDrop | null;
+  /** The read that ended seven days earlier had this funnel with other steps
+   * or another way of counting, so `prior` is null and nothing is compared. */
+  changedSincePrior?: boolean;
   /** The same funnel in the read that ended seven days earlier. null when no
    * such read exists — "no comparison yet", never "no change". */
   prior: {
@@ -1654,6 +1663,9 @@ export interface AssetDetailPayload {
   flags: FlagsSection;
   ledger: LedgerSlice;
   dailyRevenue?: DailyRevenueHistory;
+  /** Revenue per 1,000 page views and per session over the last 28 settled days
+   * (`revenueRates`). Null for an asset with no revenue source; absent on an older payload. */
+  revenueRates?: RevenueRates | null;
   stripeSubscriptions?: StripeSubscriptionReport | null;
   /** The operator's clock the Worker read days in: config/constants.json
    * `os_time_zone` as saved. The page's own date math uses this. */

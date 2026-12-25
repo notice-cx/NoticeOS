@@ -15,6 +15,7 @@
 //               pnpm signals:refresh -- --asset example.com
 // Run by the runner: scripts/runner/config.mjs CONFIG.panelRefreshCron.
 
+import { invokedDirectly } from './invoked-directly.mjs';
 import { applyProductDataAvailability, productDataRows } from './product-data-pack.mjs';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -111,7 +112,10 @@ export async function readCollectionHealth({ tower = DEFAULT_TOWER_ORIGIN, fetch
  * Each report family's collection state for one site, keyed
  * `<integration>/<report>`: the state of its newest report day (an item with
  * no day stands for the family's newest attempt), the last success, and the
- * days that are failing now.
+ * days that are failing now. The journeys family holds one report per saved
+ * journey, each collected on its own, so it is failing while any of them is,
+ * and each failing day names its journey. `withoutCounts` is how many reports
+ * were collected with no complete counts in the answer.
  */
 export function familyCollection(asset, items) {
   const byFamily = new Map();
@@ -126,7 +130,10 @@ export function familyCollection(asset, items) {
     || (right.lastSuccessAt ?? '').localeCompare(left.lastSuccessAt ?? '');
   const collection = new Map();
   for (const [key, family] of byFamily) {
-    const [latest] = [...family].sort(newestFirst);
+    const newest = [...Map.groupBy([...family].sort(newestFirst), (item) => item.report).values()].map(([first]) => first);
+    const latest = newest.find((item) => item.state === 'failing') ?? newest[0];
+    const grouped = (item) => reportFamily(ARCHIVE_MONITORS[item.capability], item.report) !== item.report;
+    const withoutCounts = family.reduce((total, item) => total + (item.withoutCounts ?? 0), 0);
     collection.set(key, {
       state: latest.state,
       reportDate: latest.reportDate ?? null,
@@ -134,7 +141,8 @@ export function familyCollection(asset, items) {
       code: latest.code ?? null,
       lastSuccessAt: family.map((item) => item.lastSuccessAt).filter(Boolean).sort().at(-1) ?? null,
       failing: family.filter((item) => item.state === 'failing').sort(newestFirst).slice(0, FAILED_DAYS_LISTED)
-        .map((item) => ({ reportDate: item.reportDate ?? null, failure: item.failure ?? null, code: item.code ?? null })),
+        .map((item) => ({ ...(grouped(item) ? { report: item.report } : {}), reportDate: item.reportDate ?? null, failure: item.failure ?? null, code: item.code ?? null })),
+      ...(withoutCounts > 0 ? { withoutCounts } : {}),
     });
   }
   return collection;
@@ -471,35 +479,38 @@ export async function localStabilityReport(downloadsRoot, asset, manifest, readA
     if (recent.length > 4) recent.shift();
   }
   let read = 0;
-  const assessed = [];
   const trackedSearchRosters = [];
-  const orderedFamilies = [...families].sort(([a], [b]) =>
-    Number(b === TRACKED_SEARCH_FAMILY) - Number(a === TRACKED_SEARCH_FAMILY) || a.localeCompare(b));
-  for (const [family, recent] of orderedFamilies) {
-    const readings = [];
-    for (const row of recent.reverse()) {
-      const unknown = { family, reportDate: row.reportDate, collectedAt: null, providerDates: [], comparisonKey: null, resultHash: null };
-      if (read >= STABILITY_ARCHIVES) { readings.push(unknown); continue; }
-      read++;
-      try {
-        const bytes = await readLimitedArchive(downloadsRoot, asset, row, STABILITY_ARCHIVE_BYTES, readArchive);
-        if (!bytes) { readings.push(unknown); continue; }
-        const archive = parseArchive(bytes.toString('utf8'), { asset, source: 'local stability evidence' });
-        if (archive.integration !== row.integration || archive.report !== row.report || archive.reportDate !== row.reportDate) {
-          readings.push(unknown); continue;
-        }
-        if (family === TRACKED_SEARCH_FAMILY) {
-          const requests = archivedSerpRequests(archive);
-          if (requests !== null) trackedSearchRosters.push({ reportDate: archive.reportDate, requests });
-        }
-        readings.push(archiveComparisonEvidence(archive));
-      } catch (error) {
-        if (readArchive && typeof row.objectKey === 'string') throw error;
-        readings.push(unknown);
+  const assessments = new Map([...families.keys()].map((family) => [family, []]));
+  // Every family's newest file, then every family's one before it, and so on:
+  // past the limit each family loses its oldest comparison, and no family all
+  // of its comparisons to the ones before it in the alphabet. The tracked
+  // search family goes first, because its files also hold the request roster.
+  const files = [...families].flatMap(([family, recent]) => recent.reverse().map((row, age) => ({ family, row, age })))
+    .sort((a, b) => Number(b.family === TRACKED_SEARCH_FAMILY) - Number(a.family === TRACKED_SEARCH_FAMILY)
+      || a.age - b.age || a.family.localeCompare(b.family));
+  for (const { family, row } of files) {
+    const readings = assessments.get(family);
+    const unknown = { family, reportDate: row.reportDate, collectedAt: null, providerDates: [], comparisonKey: null, resultHash: null };
+    if (read >= STABILITY_ARCHIVES) { readings.push(unknown); continue; }
+    read++;
+    try {
+      const bytes = await readLimitedArchive(downloadsRoot, asset, row, STABILITY_ARCHIVE_BYTES, readArchive);
+      if (!bytes) { readings.push(unknown); continue; }
+      const archive = parseArchive(bytes.toString('utf8'), { asset, source: 'local stability evidence' });
+      if (archive.integration !== row.integration || archive.report !== row.report || archive.reportDate !== row.reportDate) {
+        readings.push(unknown); continue;
       }
+      if (family === TRACKED_SEARCH_FAMILY) {
+        const requests = archivedSerpRequests(archive);
+        if (requests !== null) trackedSearchRosters.push({ reportDate: archive.reportDate, requests });
+      }
+      readings.push(archiveComparisonEvidence(archive));
+    } catch (error) {
+      if (readArchive && typeof row.objectKey === 'string') throw error;
+      readings.push(unknown);
     }
-    assessed.push({ family, ...comparablePeriodStability(readings) });
   }
+  const assessed = [...assessments].map(([family, readings]) => ({ family, ...comparablePeriodStability(readings) }));
   return { schemaVersion: 1, asset, limits: { archives: STABILITY_ARCHIVES, archivesPerFamily: 4, archiveBytes: STABILITY_ARCHIVE_BYTES },
     archivesRead: read, families: assessed.sort((a, b) => a.family.localeCompare(b.family)), trackedSearchRosters };
 }
@@ -811,8 +822,7 @@ export async function refreshPanels(options, deps = {}) {
   return { results, failures, archived };
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     const { failures } = await refreshPanels(parseArgs(process.argv.slice(2)));

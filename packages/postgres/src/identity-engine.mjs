@@ -192,7 +192,14 @@ export function identityEngine(database, input, options) {
             ...(options.peer ? { ipAddress: { ipAddressHeaders: ['x-noticeos-trusted-peer'] } } : {}),
         },
         ...(options.emailCode || options.agents ? { rateLimit: { enabled: Boolean(options.peer) && !options.validateSchema, storage: 'database', modelName: 'auth_rate_limit', fields: { key: 'key', count: 'count', lastRequest: 'last_request' } } } : {}),
-        user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account, verification: IDENTITY_NAMES.verification,
+        user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account,
+        // The library names a code by mailbox alone and lets this option choose the
+        // stored name. When that name is absent it also tries the mailbox-only one,
+        // so every use is named, ordinary sign-in included, and nothing is stored
+        // there. A code sent by a release before this naming is: it works for any
+        // use until it expires.
+        verification: { ...IDENTITY_NAMES.verification,
+            ...(options.codeUse ? { storeIdentifier: { hash: async (identifier) => `${options.codeUse}:${identifier}` } } : {}) },
         session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false },
             ...(options.readOnlySession ? { deferSessionRefresh: true } : {}) },
         plugins: [organization({ allowUserToCreateOrganization: false, requireEmailVerificationOnInvitation: true,

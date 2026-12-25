@@ -36,11 +36,15 @@ export interface FamilyCollection {
     readonly failure: string | null;
     readonly code: string | null;
     readonly lastSuccessAt: string | null;
+    /** `report` names the journey a day belongs to; every other family is one report. */
     readonly failing: readonly {
+        readonly report?: string;
         readonly reportDate: string | null;
         readonly failure: string | null;
         readonly code: string | null;
     }[];
+    /** Reports collected without an error but with no complete counts in the answer. */
+    readonly withoutCounts?: number;
 }
 export interface FamilyReadiness {
     readonly family: string;

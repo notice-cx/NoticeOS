@@ -10,6 +10,7 @@ import type { NewTask } from "@/lib/api";
 
 const lane = vi.hoisted(() => ({
   calls: [] as NewTask[],
+  keys: [] as (string | undefined)[],
   fail: null as string | null,
   capability: { live: true, reason: null } as TasksCapabilities,
   service: { connected: true, origin: "https://ntasks.example.com", projects: [], required: true } as TaskServiceStatus,
@@ -24,8 +25,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
     fetchTasksCapabilities: async () => lane.capability,
     fetchTaskService: async () => { lane.serviceReads += 1; return lane.servicePending ?? lane.service; },
     fetchTaskProjects: async () => [],
-    createTask: async (input: NewTask) => {
+    createTask: async (input: NewTask, key?: string) => {
       lane.calls.push(input);
+      lane.keys.push(key);
       if (lane.fail) throw new Error(lane.fail);
       return { id: "md-9zz", project: input.project };
     },
@@ -67,6 +69,7 @@ afterEach(() => {
   settings.data = undefined;
   settings.isPending = false;
   lane.calls.length = 0;
+  lane.keys.length = 0;
   lane.fail = null;
   lane.capability = { live: true, reason: null };
   lane.service = { connected: true, origin: "https://ntasks.example.com", projects: [], required: true };
@@ -549,6 +552,27 @@ describe("TaskComposer", () => {
 
     expect(await screen.findByText("bd: unknown parent md-nope")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("sends the same draft again under the same retry key, and an edited one under a new key", async () => {
+    lane.fail = "The answer was lost.";
+    renderComposer(prefill);
+    const file = async (attempt: number) => {
+      fireEvent.click(fileTask());
+      await waitFor(() => expect(lane.keys).toHaveLength(attempt));
+      await waitFor(() => expect(fileTask()).toBeEnabled());
+    };
+    await file(1);
+    await file(2);
+    fireEvent.change(field("Title"), { target: { value: "Another title" } });
+    await file(3);
+
+    const [first, again, edited] = lane.keys;
+    expect(first).toMatch(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/);
+    expect(again).toBe(first);
+    expect(lane.calls[1]).toEqual(lane.calls[0]);
+    expect(edited).not.toBe(first);
+    expect(lane.calls[2]).not.toHaveProperty("idempotencyKey");
   });
 });
 

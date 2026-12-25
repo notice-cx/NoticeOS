@@ -75,9 +75,10 @@ workspaces' activity. Raw bucket objects are never downloaded.
 | Bytes added per day | The same window, summed row bytes |
 | Arrival stamp | The column named in [`db/postgres/tables.json`](../db/postgres/tables.json); `signal_observations` joins its run by `(workspace_id, run_seq)` and uses that run's `finished_at` |
 | Table kind | `history` keeps every row; `state` holds one row per thing; `cache` deletes old rows as it adds new ones. Store growth adds `history` tables only |
+| Kept | What the table's retention rule leaves in Postgres, from the catalog, such as `9 days`. A dash means no rule removes its rows |
 | Missing tables | Catalogued tables the store does not have: migrations not applied |
 | Insight snapshots | Per asset: rows, uncompressed payload bytes, largest payload, rows and publish days in 30 days; the two newest rows per asset (read) against every older row still present (kept, unread) |
-| Raw archive | From the manifests: runs by outcome, and distinct objects and bytes per integration (an unchanged run reuses an object, which is counted once). From listing the bucket: objects and bytes per producer prefix, stopping after 100,000 objects |
+| Raw archive | From the manifests: runs by outcome, and distinct objects and bytes per integration (an unchanged run reuses an object, which is counted once). From listing the bucket: objects and bytes per producer prefix, stopping after 100,000 objects; unavailable on a shared store |
 | Job durations (`lanes`) | p50, p95 and max of each scheduled job's runs over 30 days (`job_runs`) — one scheduled operation end to end |
 | Full-scan time | Elapsed time of each table's read transaction, including its connection and query, and their sum |
 | Newest backup | File count and bytes of the newest dated backup folder, from `stat` alone |
@@ -93,9 +94,17 @@ approved retention rule. A customer workspace's job runs
 removes successful runs after 30 days. What stays past that, the runs that did
 not succeed and each job's newest success, is small and is not projected. The
 line that replaces each older job and day (`hosted_job_days`) is `history`, so
-store growth counts it. Export acknowledgements, numbering counters, measurement-series keys,
-capability targets and item dispositions are `state`.
-History growth therefore excludes those bounded state tables and caches.
+store growth counts it. Export acknowledgements, numbering counters,
+measurement-series keys, capability targets and item dispositions are `state`.
+
+A standalone installation's minute visitor readings
+(`realtime_traffic_readings`) are `cache` with nine days kept: the **Today**
+chart reads today and the same day last week, and the job that adds the
+readings removes older ones, at most 1,000 per site in each run. A customer
+server neither adds nor removes them, so readings that a moved database brought
+along stay there, and the first row's date shows it.
+
+History growth excludes these state tables and caches.
 
 ## From the inventory to a sizing
 

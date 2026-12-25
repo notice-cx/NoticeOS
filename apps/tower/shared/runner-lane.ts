@@ -32,6 +32,9 @@ export const RUNNER_DOOR_HEADER_VALUE = "1";
 export const RUNNER_SCHEDULED_PATH = `${RUNNER_PATH_PREFIX}scheduled`;
 /** Prefix for anything proxied verbatim to the ingest's own `fetch` routes. */
 export const RUNNER_INGEST_PREFIX = `${RUNNER_PATH_PREFIX}ingest`;
+/** The Tower Worker's way to the runner itself: the panel rebuilds an import
+ * asks for. The dev server answers it (vite/scheduled-jobs-lane.ts), never a Worker. */
+export const RUNNER_PANEL_REBUILDS_PATH = `${RUNNER_PATH_PREFIX}panel-rebuilds`;
 
 /**
  * The paths that mean "fire a scheduled event" on the ingest: what

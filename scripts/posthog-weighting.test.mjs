@@ -18,8 +18,13 @@ function duckSql(sql) {
   return sql.replace(/\bPREWHERE\b/g, 'WHERE')
     .replace(/\bproperties\.\$/g, 'properties.')
     .replace(/\bmatch\(/g, 'regexp_matches(')
-    .replace(/\bextract\(/g, 'firstGroup(');
+    .replace(/\bextract\(/g, 'firstGroup(')
+    .replace(/\bquantileExact\(0\.75\)\(/g, 'quantileExact75(')
+    .replace(/\bJSONExtract(?:Raw|String)\(properties, '\$web_vitals_INP_event', 'attribution', '(\w+)'\)/g, 'properties.attribution.$1');
 }
+
+const EVENT_PROPERTIES = ['sample_weight', 'session_id', 'pathname', 'device_type', 'os', 'web_vitals_LCP_value', 'web_vitals_INP_value', 'web_vitals_CLS_value', 'web_vitals_FCP_value'];
+const INP_ATTRIBUTION = ['interactionTarget', 'interactionType', 'inputDelay', 'processingDuration', 'presentationDelay'];
 
 const literal = (value) => value === null || value === undefined ? 'NULL' : `'${String(value).replaceAll("'", "''")}'`;
 const numeric = (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'bigint' ? Number(value) : value]));
@@ -49,10 +54,20 @@ async function withEvents(fixtures, check) {
       'CREATE MACRO countIf(matched) AS count(*) FILTER (WHERE matched)',
       'CREATE MACRO splitByChar(separator, x) AS string_split(x, separator)',
       'CREATE MACRO firstGroup(x, pattern) AS regexp_extract(x, pattern, 1)',
-      'CREATE TABLE events (timestamp TIMESTAMP, event VARCHAR, person_id VARCHAR, elements_chain VARCHAR, properties STRUCT(sample_weight VARCHAR, session_id VARCHAR, pathname VARCHAR, device_type VARCHAR))',
+      'CREATE MACRO toFloat(x) AS try_cast(x AS DOUBLE)',
+      // The mergeable form of uniq: the distinct values themselves, then the
+      // number of distinct values across the merged groups.
+      'CREATE MACRO uniqState(x) AS list(DISTINCT x)',
+      'CREATE MACRO uniqMerge(states) AS len(list_distinct(flatten(list(states))))',
+      // ClickHouse's exact quantile is the value at position level × count.
+      'CREATE MACRO quantileExact75(x) AS list_sort(list(x) FILTER (WHERE x IS NOT NULL))[CAST(floor(0.75 * count(x)) AS INTEGER) + 1]',
+      `CREATE TABLE events (timestamp TIMESTAMP, event VARCHAR, person_id VARCHAR, elements_chain VARCHAR, properties STRUCT(${EVENT_PROPERTIES.map((name) => `${name} VARCHAR`).join(', ')}, attribution STRUCT(${INP_ATTRIBUTION.map((name) => `${name} VARCHAR`).join(', ')})))`,
     ]) await connection.run(sql);
-    for (const { event, person, session, weight, date = '2026-01-01', path: pathname, device, element } of fixtures) {
-      await connection.run(`INSERT INTO events VALUES (${literal(`${date} 12:00:00`)}, ${literal(event)}, ${literal(person)}, ${literal(element)}, {'sample_weight': ${literal(weight)}, 'session_id': ${literal(session)}, 'pathname': ${literal(pathname)}, 'device_type': ${literal(device)}})`);
+    for (const { event, person, session, weight, date = '2026-01-01', path: pathname, device, os, element, vitals = {}, attribution = {} } of fixtures) {
+      const values = { sample_weight: weight, session_id: session, pathname, device_type: device, os, web_vitals_LCP_value: vitals.lcp, web_vitals_INP_value: vitals.inp, web_vitals_CLS_value: vitals.cls, web_vitals_FCP_value: vitals.fcp };
+      const properties = EVENT_PROPERTIES.map((name) => `'${name}': ${literal(values[name])}`).join(', ');
+      const interaction = INP_ATTRIBUTION.map((name) => `'${name}': ${literal(attribution[name])}`).join(', ');
+      await connection.run(`INSERT INTO events VALUES (${literal(`${date} 12:00:00`)}, ${literal(event)}, ${literal(person)}, ${literal(element)}, {${properties}, 'attribution': {${interaction}}})`);
     }
     await check(async (family) => (await connection.runAndReadAll(duckSql(posthogQuery(family, { start: '2026-01-01', end: '2026-01-01' }).text))).getRowObjectsJS().map(numeric));
   } finally {
@@ -106,5 +121,53 @@ test('the rage-click query counts a device with no clicks as zero, never null', 
       { ...shared, tag: 'button', text: 'Next', attr: 'next', clicks: 2, people: 2, mobile_clicks: 2, estimated_clicks: 6, estimated_mobile_clicks: 6 },
       { ...shared, tag: 'label', text: 'Age', attr: null, clicks: 1, people: 1, mobile_clicks: 0, estimated_clicks: 3, estimated_mobile_clicks: 0 },
     ]);
+  });
+});
+
+test('a person seen in two sessions of a day counts once, and an uncounted session keeps its pageviews', async () => {
+  await withEvents([
+    { event: '$pageview', person: 'returning', session: 'morning', weight: 5 },
+    { event: '$pageview', person: 'returning', session: 'evening' },
+    { event: '$pageview', person: 'returning', session: null, weight: 3 },
+    // Two people can share one session, as when a visitor signs in.
+    { event: '$pageview', person: 'signed-in', session: 'evening', weight: 2 },
+  ], async (query) => {
+    assert.deepEqual(await query('web-daily'), [{
+      date: '2026-01-01', pageviews: 4, people: 2, sessions: 2,
+      estimated_pageviews: 11, sampled_events: 3, estimated_sessions: 6,
+    }]);
+  });
+});
+
+test('page speed keeps the twenty busiest pages, ranked by every measurement on the page', async () => {
+  const reading = { event: '$web_vitals', person: 'visitor', device: 'Mobile', os: 'iOS' };
+  const repeat = (count, event) => Array.from({ length: count }, () => event);
+  const slow = { interactionTarget: 'button.next', interactionType: 'pointer', inputDelay: 10, processingDuration: 200, presentationDelay: 30 };
+  await withEvents([
+    // The busiest page: four readings of one device with an INP value on three,
+    // and one of another device.
+    ...[100, 400, 200].map((inp) => ({ ...reading, path: '/busy', vitals: { inp, lcp: inp * 10 }, attribution: slow })),
+    { ...reading, path: '/busy', vitals: { lcp: 9000 } },
+    { ...reading, path: '/busy', device: 'Desktop', vitals: { cls: 0.1 } },
+    // Eighteen pages with three events each fill places two to nineteen.
+    ...Array.from({ length: 18 }, (_, index) => repeat(3, { ...reading, path: `/page-${String(index).padStart(2, '0')}`, vitals: { fcp: 1000 } })).flat(),
+    // Events that name no page hold place twenty and are left out of the report.
+    ...repeat(2, { ...reading, path: null, vitals: { inp: 900 }, attribution: slow }),
+    // Place twenty-one, though it has the slowest interaction.
+    { ...reading, path: '/quiet', vitals: { inp: 5000 }, attribution: slow },
+    // Another event on a page is not a measurement of it.
+    ...repeat(9, { event: '$pageview', person: 'visitor', path: '/quiet' }),
+  ], async (query) => {
+    const speed = await query('web-vitals');
+    assert.equal(new Set(speed.map((row) => row.path)).size, 19);
+    assert.ok(speed.every((row) => row.path !== null && row.path !== '/quiet'));
+    assert.deepEqual(speed.filter((row) => row.path === '/busy'), [
+      { path: '/busy', device: 'Mobile', os: 'iOS', lcp_p75: 9000, inp_p75: 400, cls_p75: null, fcp_p75: null, measurements: 4 },
+      { path: '/busy', device: 'Desktop', os: 'iOS', lcp_p75: null, inp_p75: null, cls_p75: 0.1, fcp_p75: null, measurements: 1 },
+    ]);
+    assert.deepEqual(await query('inp-targets'), [{
+      path: '/busy', device: 'Mobile', os: 'iOS', target: 'button.next', interaction_type: 'pointer', measurements: 3,
+      inp_p75: 400, input_delay_p75: 10, processing_p75: 200, presentation_delay_p75: 30,
+    }]);
   });
 });

@@ -5,7 +5,7 @@ import { javascriptInstant, type SqlValue, type WorkspaceStore } from '@noticeos
 // (`noticeos.live_traffic_readings`), so today's line on the Today chart has
 // no hole between Google's processed minutes and the live half hour. The
 // standalone installation's minute history (`realtime_traffic_readings`)
-// stays append-only and is never read or written here.
+// is never read, written or cleaned up here.
 
 /** How long a reading is kept. Today's line needs only today's minutes; two
  * days covers a whole local day in every time zone. */

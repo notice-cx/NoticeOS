@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The Mediavine publisher-portal client in the terminal: status, sites and a revenue sync for one site.
-import { pathToFileURL } from 'node:url';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 export const USAGE = `Usage:
   pnpm mediavine status --asset example.com
@@ -54,7 +54,7 @@ export async function run(options, fetcher = fetch) {
   return result.value;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     console.log(options.help ? USAGE : JSON.stringify(await run(options), null, 2));

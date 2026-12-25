@@ -122,6 +122,8 @@ export function alertMark(item: Pick<AttentionItem, "ruleId" | "ruleInputs" | "m
       return "Page check failed";
     case "hygiene-security-headers":
       return "Headers changed";
+    case "search-review-missing":
+      return "Review missing";
     case "os-egress-down":
       return "Connection down";
     case "watch-window-closed":

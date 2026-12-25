@@ -51,7 +51,11 @@ it('owner shows required email and safe last-owner controls, while Invite carrie
   const ownSelect = screen.getByLabelText('Role for owner@example.test');
   expect(within(ownSelect).getByRole('option', { name: 'operator' })).toBeDisabled();
   expect(screen.getByLabelText('Email *')).toBeRequired();
-  fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'guest@example.test' } });
+  // Chrome turns the Mac's text replacements off in a field whose type is email.
+  expect(screen.getByLabelText('Email *')).toHaveAttribute('type', 'text');
+  fireEvent.change(screen.getByLabelText('Email *'), { target: { value: 'guest' } });
+  expect(screen.getByLabelText('Email *')).toBeInvalid();
+  fireEvent.change(screen.getByLabelText('Email *'), { target: { value: ' guest@example.test ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
   await screen.findByText('Invitation sent.');
   const [input, init] = fetch.mock.calls.find(([, init]) => JSON.parse(String(init?.body)).kind === 'invite')!;

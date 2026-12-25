@@ -193,6 +193,54 @@ describe('a collection schedule on a customer server', () => {
       // Product counters follow a schedule saved for live traffic, so none is left behind.
       expect(scheduleFor(CUSTOMER_SCHEDULED_JOBS[0]!, resumed, true)).toEqual({ enabled: true, cron: '*/15 * * * *' });
     });
+
+  // Timing is written in the browser's zone, so only one on UTC can write the default's own.
+  describe.each([['UTC', 1], ['Asia/Tokyo', 2]])('product counters beside a schedule saved for live traffic, in a browser on %s', (timeZone, hours) => {
+    const productCounters = CUSTOMER_SCHEDULED_JOBS.find(job => job.id === 'site-counters')!;
+    const pausedBoth = { counters: { enabled: false, cron: '0 * * * *' }, 'site-counters': { enabled: false, cron: '*/15 * * * *' } };
+    const dailyTraffic = { counters: { enabled: true, cron: '0 6 * * *' } };
+    const form = (saved: ScheduleOverrides) => mount(<CustomerServer><ScheduleEditor job={productCounters} overrides={saved} writable onClose={() => {}} /></CustomerServer>);
+    const saves = async (saved: ScheduleOverrides) => {
+      await waitFor(() => expect(mock.save).toHaveBeenCalledOnce());
+      const { value } = write();
+      expect(value.counters).toEqual(saved.counters);
+      return scheduleFor(productCounters, value, true);
+    };
+    beforeEach(() => {
+      const options = new Intl.DateTimeFormat('en-US').resolvedOptions();
+      vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ ...options, timeZone });
+      // The zone is re-read at most once a minute: step past the read an earlier case left behind.
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + hours * 3_600_000);
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('resumes them while live traffic stays paused', async () => {
+      form(pausedBoth);
+      fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'enabled' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
+      expect(await saves(pausedBoth)).toEqual({ enabled: true, cron: '*/15 * * * *' });
+    });
+
+    it('keeps the timing picked while live traffic runs once a day', async () => {
+      form(dailyTraffic);
+      fireEvent.change(screen.getByLabelText('Frequency'), { target: { value: 'minutes' } });
+      fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '15' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save schedule' }));
+      expect(await saves(dailyTraffic)).toEqual({ enabled: true, cron: '*/15 * * * *', timezone: timeZone });
+    });
+
+    it('restores their own default, not the schedule of live traffic', async () => {
+      form(pausedBoth);
+      fireEvent.click(screen.getByRole('button', { name: 'Restore default' }));
+      expect(await saves(pausedBoth)).toEqual({ enabled: true, cron: '*/15 * * * *' });
+    });
+
+    it('resumes them from a row of picks too', async () => {
+      mount(<CustomerServer><ScheduleRows jobs={[productCounters]} overrides={pausedBoth} writable /></CustomerServer>);
+      fireEvent.change(screen.getByLabelText('Product counters · how often'), { target: { value: 'minutes' } });
+      expect(await saves(pausedBoth)).toEqual({ enabled: true, cron: '*/15 * * * *' });
+    });
+  });
 });
 
 describe('schedule status read endpoint', () => {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type AssetDetailCore, RESTORE_HASH } from "@shared/asset-detail-views";
 import { sourceReadings, sourcesSummary } from "@shared/connection-status";
+import { countOpenChecks, openCheckTiming, overdueChecksText } from "@shared/watch-windows";
 import { SeverityDot } from "@/components/SeverityDot";
 import { isTabActive, Tabs, type TabSpec } from "@/components/Tabs";
 import { useConnections } from "@/hooks/useConnections";
@@ -194,10 +195,13 @@ export function AssetTabs({
       };
     }
     if (key === "activity" && openWatches > 0) {
+      const counts = countOpenChecks(data.watches.open.map((watch) => openCheckTiming(watch, nowMs)));
+      const overdue = counts.overdue > 0 ? overdueChecksText(counts) : null;
       return {
         ...base,
         count: openWatches,
-        title: `${openWatches} open outcome ${openWatches === 1 ? "check" : "checks"}`,
+        glyph: overdue ? <SeverityDot severity="warn" size="sm" title={overdue} /> : undefined,
+        title: `${openWatches} open outcome ${openWatches === 1 ? "check" : "checks"}${overdue ? ` — ${overdue}` : ""}`,
       };
     }
     if (key === "sources") {

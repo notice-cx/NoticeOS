@@ -230,5 +230,6 @@ describe("the Wall's issue list", () => {
   it("derives the mark from a flow metric or a security rule", () => {
     expect(alertMark(alert({}))).toBe("Plans saved low");
     expect(alertMark(alert({ ruleId: "hygiene-security-headers" }))).toBe("Headers changed");
+    expect(alertMark(alert({ ruleId: "search-review-missing" }))).toBe("Review missing");
   });
 });

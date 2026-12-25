@@ -22,6 +22,7 @@ const REGISTERED = {
   // run still going from before cannot free a later run's lane.
   'dataforseo-dumps.ts': ['laneTokens', 'lanes'],
   'ga4-realtime.ts': ['sharedTokenCache'],
+  'google-signals.ts': ['reportedAccountChoices'],
   'hosted-task-summary.ts': ['attempts'],
 };
 

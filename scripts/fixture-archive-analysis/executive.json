@@ -1035,7 +1035,7 @@
         "key": "posthog-funnel-drop",
         "label": "Funnels",
         "state": "fired",
-        "detail": "1 funnel(s) ranked; the deepest drop keeps 13% in Plan saved."
+        "detail": "1 funnel(s) ranked; the largest drop loses 780 people in Plan saved."
       },
       {
         "key": "posthog-once-event-repeats",

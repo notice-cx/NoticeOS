@@ -137,7 +137,7 @@ export interface JourneyIngest {
   }): Promise<boolean>;
   /** workers/ingest/src/routes/bing-ai-export.ts: the `bingAiExports()` RPC's
    * whole body after the shared request check, run unchanged. */
-  handleBingAiExports(env: JourneyIngestEnv, selected: BingAiExportRequest, nowMs: number): Promise<Response>;
+  handleBingAiExports(env: JourneyIngestEnv, selected: Exclude<BingAiExportRequest, { kind: "rebuilds" }>, nowMs: number): Promise<Response>;
   /** workers/ingest/src/site-discovery.ts: the `discoverSites()` RPC's whole
    * body; only the provider's network answer is the fixture's. */
   discoverSites(env: JourneyIngestEnv, provider: string, options: { fetchImpl: typeof fetch; nowMs: number }): Promise<SiteDiscovery>;
@@ -852,7 +852,11 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     ga4Realtime: refuse,
     // The Bing panel's file drop: the production request check and import
     // over the fixture store and bucket.
-    bingAiExports: async (original) => ingestCode.handleBingAiExports(ingestEnv(), await bingAiExportRequest(original), Date.parse(JOURNEY_NOW)),
+    bingAiExports: async (original) => {
+      const selected = await bingAiExportRequest(original);
+      if (selected.kind === "rebuilds") throw new Error("Panel rebuilds never reach ingest");
+      return ingestCode.handleBingAiExports(ingestEnv(), selected, Date.parse(JOURNEY_NOW));
+    },
   };
 
   /** The GET /api/config-documents?bodies=1 answer the real door gives
