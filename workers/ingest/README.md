@@ -2369,9 +2369,11 @@ asset's current property, so a repeated request reads only the missing days. It
 stops when GA4 reports a token allowance at its reserve, when GA4 refuses for
 quota, on a lost connection or a refused sign-in, after three failed days in a
 row, or after eight minutes, also between two pages of one day. The answer
-always lists the missing days. The one day that an internet outage
-interrupted is also put on the `os-egress-down` alert, so the daily job asks for
-it again.
+always lists the missing days. The job history shows the run as failed when it
+saved no day, or stopped on a refusal, a lost connection or the sign-in
+(`failedPastDays`); one refused day among saved ones does not fail it. The one
+day that an internet outage interrupted is also put on the `os-egress-down`
+alert, so the daily job asks for it again.
 `readPanelSource` lists these days for the next panel build by when they were
 collected, because their report date can be older than the panel's window.
 
