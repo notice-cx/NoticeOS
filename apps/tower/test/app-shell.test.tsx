@@ -189,17 +189,9 @@ describe("the sidebar is the desk's only navigation", () => {
     expect(screen.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
-  it("puts the TV layout's Edit beside the TV dashboard entry, which still opens the TV", () => {
+  it("opens the TV from the footer", () => {
     renderSidebar("/");
     expect(screen.getByRole("link", { name: "TV dashboard" })).toHaveAttribute("href", "/wall");
-    expect(screen.getByRole("link", { name: "Edit the TV layout" })).toHaveAttribute("href", "/wall/edit");
-  });
-
-  it("lights the Edit, and only it, while the TV layout is being arranged", () => {
-    renderSidebar("/wall/edit");
-    expect(screen.getByRole("link", { name: "Edit the TV layout" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "TV dashboard" })).not.toHaveAttribute("aria-current");
-    expect(document.querySelectorAll("[data-app-sidebar] a[aria-current='page']")).toHaveLength(1);
   });
 });
 

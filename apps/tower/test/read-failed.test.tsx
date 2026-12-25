@@ -14,7 +14,6 @@ import { AssetsRoute } from "@/routes/AssetsRoute";
 import { HomeRoute } from "@/routes/HomeRoute";
 import { IntegrationsRoute } from "@/routes/IntegrationsRoute";
 import { SettingsRoute } from "@/routes/SettingsRoute";
-import { WallEditRoute } from "@/routes/WallEditRoute";
 import { WallRoute } from "@/routes/WallRoute";
 import WorkflowsRoute from "@/routes/WorkflowsRoute";
 import { WORKFLOW_DEFINITIONS } from "@shared/workflows";
@@ -88,10 +87,9 @@ describe("a page whose first read failed draws the shared failure", () => {
 
 const workflow = WORKFLOW_DEFINITIONS.find((definition) => definition.surface === "workflow")!;
 
-describe("Settings, the TV layout editor and Workflows draw it too, never a sentence of their own", () => {
+describe("Settings and Workflows draw it too, never a sentence of their own", () => {
   it.each([
     ["Settings", "/settings", "/settings", <SettingsRoute />, "Couldn't load settings", "read:settings", "/api/settings"],
-    ["the TV layout editor", "/wall/edit", "/wall/edit", <WallEditRoute />, "Couldn't load the TV layout", "read:tv-layout", "/api/wall"],
     ["Workflows", "/workflows", "/workflows/:id?", <WorkflowsRoute />, "Couldn't load workflows", "read:workflows", "/api/workflows"],
     ["System health's operations", "/health/operations", "/health/operations/:id?", <WorkflowsRoute surface="system" />, "Couldn't load operations", "read:operations", "/api/workflows"],
     ["one workflow's page", `/workflows/${workflow.id}`, "/workflows/:id?", <WorkflowsRoute />, "Couldn't load this workflow", "read:workflow", "/api/workflows"],

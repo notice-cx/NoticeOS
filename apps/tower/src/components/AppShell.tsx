@@ -2,7 +2,7 @@ import "../../public/brand/shell.css";
 import { useBrowserRuntime, useDemoReadonly, useOwnerPreferences, useWorkspaceReadOnlyReason } from '@/lib/browser-context';
 import { AccountMenu } from '@/components/AccountMenu';
 import { BrandLockup } from "@/components/BrandLockup";
-import { ChevronRight, Moon, PanelLeft, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Search, Sun, X } from "lucide-react";
+import { ChevronRight, Moon, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from "lucide-react";
 import { Suspense, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
@@ -25,7 +25,6 @@ import {
   ASSETS_ROUTE,
   PORTFOLIO_MONEY_ROUTE,
   INTEGRATIONS_ROUTE,
-  TV_EDIT_ITEM,
   TV_ITEM,
   DAILY_ITEMS,
   WORKSPACE_ITEMS,
@@ -152,7 +151,6 @@ export function Sidebar({
   className,
 }: SidebarProps) {
   const intent = useLinkIntent();
-  const readOnly = useWorkspaceReadOnlyReason();
   const navId = useId();
   const toggleName = compact ? "Expand sidebar" : "Collapse sidebar";
   return (
@@ -209,35 +207,15 @@ export function Sidebar({
       </nav>
 
       <div className="flex shrink-0 flex-col gap-0.5 border-t px-3 py-2">
-        <div className={cn("flex gap-0.5", compact ? "flex-col" : "items-center")}>
-          <NavLink
-            to={TV_ITEM.to}
-            // `end`: the editor at /wall/edit lights its own Edit, not the TV.
-            end
-            onClick={onNavigate}
-            {...intent(TV_ITEM.to)}
-            className={({ isActive }) => cn(ITEM_BASE, compact ? "justify-center" : "min-w-0 flex-1", isActive ? ITEM_ACTIVE : ITEM_IDLE)}
-          >
-            <TV_ITEM.icon className="size-4" />
-            <span data-sidebar-label>{TV_ITEM.label}</span>
-          </NavLink>
-          {readOnly ? null : <NavLink
-            to={TV_EDIT_ITEM.to}
-            onClick={onNavigate}
-            {...intent(TV_EDIT_ITEM.to)}
-            aria-label={TV_EDIT_ITEM.label}
-            title={compact ? undefined : TV_EDIT_ITEM.label}
-            className={({ isActive }) =>
-              cn(
-                "flex shrink-0 items-center justify-center rounded-md p-1.5 outline-none max-md:size-11 focus-visible:ring-2 focus-visible:ring-ring",
-                isActive ? ITEM_ACTIVE : ITEM_IDLE,
-              )
-            }
-          >
-            <Pencil aria-hidden className="size-4" />
-            {compact && <span data-sidebar-label>{TV_EDIT_ITEM.label}</span>}
-          </NavLink>}
-        </div>
+        <NavLink
+          to={TV_ITEM.to}
+          onClick={onNavigate}
+          {...intent(TV_ITEM.to)}
+          className={({ isActive }) => cn(ITEM_BASE, compact && "justify-center", isActive ? ITEM_ACTIVE : ITEM_IDLE)}
+        >
+          <TV_ITEM.icon className="size-4" />
+          <span data-sidebar-label>{TV_ITEM.label}</span>
+        </NavLink>
         <div className={cn("flex gap-0.5", compact ? "flex-col items-center" : "items-center")}>
           <nav aria-label="Workspace" className={compact ? "w-full" : "min-w-0 flex-1"}>
             <PageNav item={SETTINGS_ITEM} onNavigate={onNavigate} />

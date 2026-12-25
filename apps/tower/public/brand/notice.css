@@ -4,8 +4,8 @@
    token may point at the brand blue (apps/tower/test/brand-identity.test.ts).
 
    Dark is the default, and `[data-theme="dark"]` draws one subtree dark inside
-   a light page (the television preview on a light desk). `data-theme` is this
-   file's own switch, as `[data-theme="light"]` is below. */
+   a light page. `data-theme` is this file's own switch, as
+   `[data-theme="light"]` is below. */
 @font-face {
   font-family: Inter;
   src: url("../fonts/InterVariable.woff2") format("woff2");

@@ -58,10 +58,8 @@ export const deskRoutes: RouteObject[] = [
   // `/settings/<tab>` the rest (`settings/SettingsTabs.tsx` names them).
   { path: "/settings/:tab?", ...lazyPage(() => import("@/routes/SettingsRoute")) },
   { path: "/profile", ...lazyPage(() => import("@/routes/ProfileRoute")) },
-  // The television's layout is edited on the desk, never on the television:
-  // `/wall/edit` is a shell page, and `/wall` below stays outside the shell
-  // with no edit affordance anywhere on it.
-  { path: "/wall/edit", ...lazyPage(() => import("@/routes/WallEditRoute")) },
+  // The address of the TV's former layout editor: Settings holds the choice.
+  { path: "/wall/edit", element: <AliasRedirect to="/settings/tv-dashboard" /> },
 ];
 
 export const routes: RouteObject[] = [
