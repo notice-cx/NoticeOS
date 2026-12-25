@@ -1,15 +1,20 @@
+import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import type { AssetCard } from "@shared/wall";
 import type { WorkPayload } from "@shared/work";
 import { SectionLabel } from "@/components/surface/SectionLabel";
-import { agentsWeek } from "@/lib/agents-week";
+import { Button } from "@/components/ui/button";
+import { AGENTS_WEEK_LINES, agentsWeek } from "@/lib/agents-week";
 import { formatInt } from "@/lib/format";
 import { taskPath } from "@/lib/task-path";
 import { tabPath } from "@/routes/asset-detail/AssetTabs";
 
 /** Recorded outcomes and task evidence, below the activity statistics. */
 export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCard[]; work: WorkPayload | null; nowMs: number }) {
-  const week = agentsWeek(cards, work, nowMs);
+  const listId = useId();
+  const [all, setAll] = useState(false);
+  const week = agentsWeek(cards, work, nowMs, Infinity);
+  const more = week.latest.length - AGENTS_WEEK_LINES;
   const hasWatches = cards.some((card) => card.watches?.latest || (card.watches?.open ?? 0) > 0);
   if (!hasWatches && week.latest.length === 0) return null;
   return (
@@ -18,8 +23,8 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
         caption={hasWatches ? `${formatInt(week.proven)} confirmed · ${formatInt(week.watching)} being watched` : undefined}
       />
       {week.latest.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-1.5 p-0" data-factory-latest="">
-          {week.latest.map((line, index) => (
+        <ul id={listId} className="m-0 flex list-none flex-col gap-1.5 p-0" data-factory-latest="">
+          {week.latest.slice(0, all ? undefined : AGENTS_WEEK_LINES).map((line, index) => (
             <li key={`${line.title}-${index}`} className="flex flex-wrap items-baseline gap-x-2 text-sm" data-factory-task={line.task}>
               {line.task ? (
                 <Link to={taskPath(line.task, line.project)} className="text-foreground underline-offset-4 hover:underline">{line.title}</Link>
@@ -35,6 +40,11 @@ export function FactoryModule({ cards, work, nowMs }: { cards: readonly AssetCar
             </li>
           ))}
         </ul>
+      ) : null}
+      {more > 0 ? (
+        <Button variant="outline" className="self-start" aria-controls={listId} aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show ${formatInt(more)} more`}
+        </Button>
       ) : null}
     </section>
   );

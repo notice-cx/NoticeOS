@@ -11,6 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { storedClaims, type TaskClaim } from './task-claims.mjs';
 
 /** Every status, the board the Tower asks for when it names none. */
 export const ALL_STATUSES = 'open,in_progress,blocked,deferred,closed';
@@ -67,10 +68,12 @@ export async function readCached(dir: string, key: string): Promise<CachedAnswer
 }
 
 /** Where the change-feed poll stands: the feed's position for one Ntasks
- * address, and when each project's boards were last read. */
+ * address, the claims read up to it, and when each project's boards were last
+ * read. */
 export interface TaskSyncState {
   readonly origin: string;
   readonly cursor: number;
+  readonly claims: readonly TaskClaim[];
   readonly boards: Readonly<Record<string, string>>;
 }
 const SYNC_FILE = 'sync.json';
@@ -81,10 +84,10 @@ export async function readSyncState(dir: string, origin: string): Promise<TaskSy
     // Another address is another feed: its position means nothing here.
     if (parsed?.origin === origin && Number.isSafeInteger(parsed.cursor) && parsed.cursor! >= 0
       && parsed.boards && typeof parsed.boards === 'object' && !Array.isArray(parsed.boards)) {
-      return { origin, cursor: parsed.cursor!, boards: Object.fromEntries(Object.entries(parsed.boards).filter(([, at]) => typeof at === 'string')) };
+      return { origin, cursor: parsed.cursor!, claims: storedClaims(parsed.claims), boards: Object.fromEntries(Object.entries(parsed.boards).filter(([, at]) => typeof at === 'string')) };
     }
   } catch { /* A missing or unreadable state starts the feed again. */ }
-  return { origin, cursor: 0, boards: {} };
+  return { origin, cursor: 0, claims: [], boards: {} };
 }
 
 export async function writeSyncState(dir: string, state: TaskSyncState): Promise<void> {

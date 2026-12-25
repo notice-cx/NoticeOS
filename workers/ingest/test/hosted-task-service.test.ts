@@ -40,6 +40,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
   let seq = 1, interruptedBoard = false, removeGrant = false;
   let captureFailure: 'board-unavailable' | 'board-refused' | 'feed-refused' | null = null;
   let expiredCursor: { after: number; status: 400 | 410 } | null = null;
+  let claim: { seq: number; projectId: string; taskId: string; version: number; kind: string; at: string; changes: object } | null = null;
   const cursors: number[] = [], registered: string[] = [];
   let registers = false, registerFailure = 404;
   const sends: { ntasks: string; token: string; path: string; method: string; key: string | null }[] = [];
@@ -78,7 +79,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
         cursors.push(after);
         if (expiredCursor?.after === after) return new Response('Expired cursor', { status: expiredCursor.status });
       }
-      return Response.json({ events: after < seq ? [{ projectId: actor.projectId, seq }] : [], lastSeq: seq });
+      return Response.json({ events: after < seq ? [...claim && after < claim.seq ? [claim] : [], { projectId: actor.projectId, seq }] : [], lastSeq: seq });
     }
     if (method === 'GET' && url.pathname === '/api/tasks') {
       if (interruptedBoard || captureFailure === 'board-refused' && url.searchParams.has('status')) {
@@ -92,7 +93,8 @@ it('uses separate project grants for the same Tower and saves only complete obse
     }
     if (method === 'POST') return Response.json({ id: `${actor.prefix}-new` }, { status: 201 });
     return Response.json({ readAt: new Date(clock).toISOString(), tasks: url.searchParams.has('label') || url.searchParams.has('status')
-      ? [] : [{ id: `${actor.prefix}-one`, status: 'open', title: `Work for ${actor.prefix}`, priority: 2, issueType: 'task', ready: true, labels: [] }], epics: [] });
+      ? [] : [{ id: `${actor.prefix}-one`, status: 'open', title: `Work for ${actor.prefix}`, priority: 2, issueType: 'task', ready: true, labels: [],
+        ...claim ? { status: 'in_progress', assignee: 'claude', assignment: claim.version, startedAt: '2026-09-06T00:24:04.000Z', ready: false } : {} }], epics: [] });
   };
   const admission = createWorkspaceAdmission({ kind: 'hosted', profile: Symbol('task test'), trustedOrigin: TOWER,
     membership: async (_headers, workspaceId) => ({ workspaceId, principalId: PERSON, sessionId: SESSION,
@@ -181,7 +183,7 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const refresh = (i: number) => refreshHostedTaskSummary(workspaces[i]!, { fetchImpl: fixtureFetch, now: () => clock });
     const read = (i: number) => stores[i]!.read(async tx => (await tx.query<{ payload: string }>(
       'SELECT payload::text FROM noticeos.task_snapshots ORDER BY captured_at DESC, snapshot_id DESC')).map(row => ({
-      payload: JSON.parse(row.payload) as { ntasks: HostedTaskSnapshotSource; projects: { asset: string }[] },
+      payload: JSON.parse(row.payload) as { ntasks: HostedTaskSnapshotSource; projects: { asset: string; recentWork?: unknown[] }[] },
     })));
     await refresh(0);
     await refresh(1);
@@ -227,6 +229,20 @@ it('uses separate project grants for the same Tower and saves only complete obse
     const recovered = await read(0);
     expect(recovered).toHaveLength(1);
     expect(recovered[0]!.payload.ntasks.cursor).toBe(seq);
+    // A claim's time comes from its one change, which later reads never return
+    // again: it is kept with the position through quiet reads and new captures.
+    const claimedAt = new Date(clock).toISOString();
+    seq++;
+    claim = { seq, projectId: north.projectId, taskId: 'north-one', version: 9, kind: 'updated', at: claimedAt,
+      changes: { assignee: 'claude', status: 'in_progress' } };
+    for (const step of ['claimed', 'quiet', 'another change']) {
+      if (step === 'another change') seq++;
+      clock += 61_000;
+      await refresh(0);
+      const [{ payload: now }] = await read(0) as [Awaited<ReturnType<typeof read>>[number]];
+      expect(now.projects[0]!.recentWork, step).toEqual([expect.objectContaining({ kind: 'claimed', taskId: 'north-one', by: 'claude', at: claimedAt })]);
+      expect(now.ntasks, step).toMatchObject({ cursor: seq, claims: [{ task: 'north-one', by: 'claude', at: claimedAt, version: 9 }] });
+    }
     for (const status of [400, 410] as const) {
       expiredCursor = { after: seq, status };
       const cursorStart = cursors.length;

@@ -40,6 +40,7 @@ import { changeLane } from "./vite/change-lane";
 import { compressReplies } from "./vite/compress-replies";
 import { ownPort } from "./vite/own-port";
 import { builtClient } from "./vite/built-client";
+import { brandStylesInPage, firstLoadGroups } from "./vite/first-load";
 import { mcpLane } from "./vite/mcp-lane";
 import { journeyLane } from "./vite/journey-lane";
 import { installationLane } from "./vite/installation-lane";
@@ -163,6 +164,9 @@ export default defineConfig(({ command }) => {
   cacheDir: process.env.NOTICEOS_VITE_CACHE_DIR || undefined,
   build: {
     license: { fileName: "third-party-licenses.md" },
+    // The start file every visit needs (vite/first-load.ts) is above Vite's
+    // 500 KB notice before compression, about 190 KB after it.
+    chunkSizeWarningLimit: 750,
   },
   server: {
     ...(demoLaunch === null ? {} : { host: "127.0.0.1", port: demoLaunch.towerPort, strictPort: true }),
@@ -195,6 +199,7 @@ export default defineConfig(({ command }) => {
       serve: command === "serve" && serverProfile === "standalone" && demoLaunch === null && process.env.NOTICEOS_IMMUTABLE_APP === "1",
     }),
     documentHeadPlugin(serverProfile, path.join(rootDir, "vite/demo-head.html")),
+    brandStylesInPage(path.join(rootDir, "public/brand")),
     ...(demoLaunch === null ? [] : [demoViewerLane(demoLaunch.installation.viewer)]),
     // The local lanes answer only while `vite` serves a standalone profile;
     // hosted and demo settings go through the Worker and INGEST admission.
@@ -282,12 +287,10 @@ export default defineConfig(({ command }) => {
             moduleSideEffects: (id: string) => (CONTRACT_SOURCE.test(id) ? false : undefined),
           },
           output: {
-            // Every icon became its own file, most under 300 bytes: they ship
-            // as one. The routes' shared modules keep the bundler's own split:
-            // a group of them carries everything they import (642 KB), and
-            // Rolldown's entries-aware grouping built a bundle that failed at
-            // startup.
-            codeSplitting: { groups: [{ name: "icons", test: /lucide/u }] },
+            // Home's code in a few files, by how many screens share it
+            // (vite/first-load.ts). A bare group of the shared modules would
+            // carry everything they import, 642 KB that Home never runs.
+            codeSplitting: { groups: firstLoadGroups(path.resolve(rootDir, "src")) },
           },
         },
       },

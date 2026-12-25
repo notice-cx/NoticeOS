@@ -2,6 +2,7 @@
 // building, what they finished this week, what was proven to work, what is
 // still being watched. Read by Home and the TV; nothing here fetches.
 
+import { actorIdentity } from "@noticeos/contract/actor-names";
 import type { WatchOutcome } from "@shared/asset-detail";
 import type { AssetCard, CardWatches } from "@shared/wall";
 import { sumWorkWeeks, type WorkPayload } from "@shared/work";
@@ -62,8 +63,8 @@ function evidenceLine(evidence: string): string {
   return text.length > 0 ? text.join(" · ") : "Done";
 }
 
-/** `lines` caps `latest`: Home's three by default; the TV asks for every line
- * and draws as many as fit its widget. */
+/** `lines` caps `latest`: three by default; the Agents page and the TV ask for
+ * every line, one to show the rest on request, the other to fill its widget. */
 export function agentsWeek(cards: readonly AssetCard[], work: WorkPayload | null, nowMs: number, lines = AGENTS_WEEK_LINES): AgentsWeek {
   const withWork = cards.filter((card) => card.work !== null);
   const building = withWork.length === 0 ? null : withWork.reduce((sum, card) => sum + card.work!.inProgress, 0);
@@ -95,7 +96,7 @@ export function agentsWeek(cards: readonly AssetCard[], work: WorkPayload | null
       const evidence = event.evidence?.trim();
       const at = Date.parse(event.at);
       if (!evidence || !Number.isFinite(at)) continue;
-      dated.push({ title: event.title, site: names.get(project.asset) ?? project.name, line: evidenceLine(evidence), task: event.taskId, project: project.asset, at });
+      dated.push({ title: event.title, site: names.get(project.asset) ?? project.name, line: `${actorIdentity(event.by).name} · ${evidenceLine(evidence)}`, task: event.taskId, project: project.asset, at });
     }
   }
 

@@ -14,6 +14,7 @@
     "scripts/ntasks-board.mts",
     "scripts/task-snapshot-summary.mts",
     "scripts/task-snapshot-values.mts",
+    "scripts/task-claims.mts",
     "scripts/panel-review-summary.mts",
     "scripts/ntasks-activation.mts",
     "scripts/hosted-scheduler.mts",
