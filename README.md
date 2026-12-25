@@ -20,7 +20,7 @@ Connect your goals and product data, see which decisions need you and check whet
 
 </div>
 
-![The Tower's Home page in a desktop browser and on a phone, with the demo's invented products: a failed backup to review first, December's revenue so far as daily bars, and the decisions that wait for an answer.](docs/images/tower-devices.webp)
+![The Tower's Home page in a desktop browser and on a phone, with the demo's invented products: a product without a nightly report for 2 days to review first, December's revenue so far as daily bars, and the decisions that wait for an answer.](docs/images/tower-devices.webp)
 
 - **Know what needs attention.** See collection failures, unusual traffic and missing evidence.
 - **See what makes money.** Compare recorded revenue and costs, with dates and coverage kept visible.
@@ -54,7 +54,7 @@ The screenshots below show the larger five-product simulator.
 <table>
 <tr>
 <td width="50%"><img src="docs/images/tower-tasks.webp" alt="The Tasks page: a decision that waits for an answer, with the recommended choice, then the current task in each area with its state and who holds it."><br><b>Tasks</b>: one list for people and agents. What waits for your answer comes first.</td>
-<td width="50%"><img src="docs/images/health-flow.webp" alt="How the System runs on the System health page: providers feed the collectors, the collectors fill the store, the store serves the Tower and Wall; the two parts at risk are outlined in amber."><br><b>System health</b>: how the System runs, with each part's state and any part with a problem outlined.</td>
+<td width="50%"><img src="docs/images/health-flow.webp" alt="How the System runs on the System health page: providers feed the collectors, the collectors fill the store, the store serves the Tower and Wall; each part shows its state, such as Working, Running or Idle."><br><b>System health</b>: how the System runs, with each part's state and any part with a problem outlined.</td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/tower-money.webp" alt="The Money tab of Portfolio: December's revenue minus cost as the net, the month's days as bars, and each product's margin, revenue, direct cost and net."><br><b>Money</b>: revenue − cost = net for the month, by day and by asset.</td>

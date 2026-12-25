@@ -102,12 +102,12 @@ export function generateDemoWorkflows({ scenario, watch, tasks }: {
     id: 'execute', state: 'succeeded', summary: 'task histories recorded.',
     output: output({ found: tasks.tasks, checked: tasks.snapshots, projects: tasks.projects.map(project => ({ asset: project.asset, ok: true })) }),
   });
-  // Nightly backups of the synthetic store, as the runner records them; last
-  // night's copy failed and nothing has run since.
+  // Nightly backups of the synthetic store, as the runner records them; one
+  // copy failed last week and every one since is good.
   const lastNight = Date.parse(`${cutoff.slice(0, 10)}T04:00:00.000Z`) <= Date.parse(cutoff) ? cutoff.slice(0, 10) : shiftDemoDay(cutoff.slice(0, 10), -1);
   for (let night = 20; night >= 0; night--) {
     const startedAt = `${shiftDemoDay(lastNight, -night)}T04:00:00.000Z`;
-    const failed = night === 0;
+    const failed = night === 6;
     const record = { job: 'backup', at: startedAt, ms: failed ? 41_000 : 96_000 + night * 1_000, outcome: failed ? 'failed' as const : 'ran' as const, detail: `Synthetic scenario ${scenarioHash}` };
     records.push(record);
     runs.push({ job: record.job, startedAt, ms: record.ms, outcome: record.outcome, detail: record.detail });
