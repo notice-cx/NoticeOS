@@ -18,6 +18,7 @@ import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { applyMigrations, readMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const identityRequire = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = identityRequire('pg');
@@ -37,7 +38,7 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
     }
     applyMigrations(owner, { dir: earlier });
     const postmaster = Number(readFileSync(path.join(owner.root, 'data/postmaster.pid'), 'utf8').split('\n')[0]);
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
     const password = randomBytes(32).toString('base64url');
     await admin.query('ALTER ROLE noticeos_identity LOGIN');
     await admin.query(`ALTER ROLE noticeos_identity PASSWORD '${password}'`);
@@ -100,6 +101,9 @@ test('browser bootstrap reads fresh choices through native identity and the ordi
         [PRODUCT_ENV.identityDatabase.name]: sentinelUrl, POSTGRES: { connectionString: sentinelUrl } }),
       worker('invalid', { [PRODUCT_ENV.workspaceProfile.name]: 'not-a-profile' }),
     ] });
+    // The first subtests read identity from this process, whose connections
+    // have a five second limit. Starting four Workers here must not use it up.
+    await runtime.ready;
     const request = async (person, selectedId = null, after = null, target = 'HOSTED', extra = {}) => {
       const headers = { ...(person ? { cookie: person.cookie } : {}), ...(selectedId ? { [WORKSPACE_SELECTION_HEADER]: selectedId } : {}), ...extra };
       const response = await runtime.dispatchFetch('https://fixture-driver/', { method: 'POST', body: JSON.stringify({ target,

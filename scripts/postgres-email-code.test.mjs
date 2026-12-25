@@ -19,6 +19,7 @@ import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { stopLocalSecretReads } from './worker-config-folder.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = require('pg');
@@ -84,8 +85,8 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
   let maintainedRateDdl;
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
-    observer = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
+    observer = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
     const { Kysely, PostgresDialect } = await import(require.resolve('kysely'));
     const { getMigrations } = await import(require.resolve('better-auth/db/migration'));
     const generationOptions = { connectionString: 'postgresql://noticeos_identity@127.0.0.1/fixture', trustedOrigin: origin, sessionSecret: randomBytes(48).toString('base64url') };
@@ -100,7 +101,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
     execFileSync(tools.pgCtl, ['reload', '-D', path.join(owner.root, 'data')], { stdio: 'pipe' });
     const url = new URL(owner.applicationLogin().url()); url.username = 'noticeos_identity'; url.password = password;
     const options = { connectionString: url.href, trustedOrigin: origin, sessionSecret: randomBytes(48).toString('base64url') };
-    runtime = new Pool({ connectionString: url.href, max: 1 });
+    runtime = closingPool(new Pool({ connectionString: url.href, max: 1 }));
     const delivered = [];
     let peer = 1;
     const client = (deliver = async message => { delivered.push(message); }, peerAddress = `192.0.2.${peer++}`) => {

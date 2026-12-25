@@ -246,7 +246,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       for (let tried = 0; tried < entries.length; tried++) {
         const candidate = entries[turn % entries.length];
         turn = (turn + 1) % entries.length;
-        if (!candidate.planned || candidate.load.running >= limits.perWorkspace) continue;
+        if (!candidate.planned || candidate.asking || candidate.load.running >= limits.perWorkspace) continue;
         const waiting = candidate.queued.entries().filter(([, call]) => (call.retryAt ?? -Infinity) <= at
           && (!candidate.analysisPending || scheduledAnalysisId(call.job) === null)
           && !behindCollection(call, candidate.queued)
@@ -287,6 +287,14 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       });
       running.add(work);
     }
+  }
+  // Plans one workspace again before its hour is up, as a tick would, because a
+  // person may have just changed what its jobs are planned from.
+  async function recheck(entry) {
+    await pending;
+    entry.discovery = -Infinity;
+    pending ??= dispatch().finally(() => { pending = undefined; });
+    await pending;
   }
   async function whenIdle() {
     await pending;
@@ -387,6 +395,15 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
         jobs: operations.map(({ job, schedule, due }) => ({ id: job, ...schedule,
           nextRun: Number.isFinite(due) ? new Date(due).toISOString() : null })) };
     },
+    /** Plans a workspace again when `inputs` differ from the last ones named for
+     * it: a reader's fingerprint of the connections, settings and sites its jobs
+     * are planned from. */
+    async planFrom(workspaceId, inputs) {
+      const entry = entries.find(item => item.binding.workspaceId === workspaceId);
+      if (stopped || !entry?.planned || entry.inputs === inputs) return;
+      entry.inputs = inputs;
+      await recheck(entry);
+    },
     /** Runs one scheduled job now for one workspace, on the same targets and
      * within the same limits as its schedule. The caller has already admitted
      * the person asking. Answers once the run has begun, or says that it waits
@@ -396,11 +413,16 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     async start(workspaceId, job, waitMs = START_WAIT_MS, briefing) {
       const entry = entries.find(item => item.binding.workspaceId === workspaceId);
       if (stopped || !entry?.planned) return { error: 'runner_unavailable' };
+      // Work that falls due while the plan is read waits, so what this person asked for still runs first.
+      entry.asking = (entry.asking ?? 0) + 1;
+      try { await recheck(entry); } finally { entry.asking--; }
+      if (stopped || !entry.planned || !entries.includes(entry)) return { error: 'runner_unavailable' };
       const item = entry.jobs.find(item => item.job === job && runsOnRequest(job));
       const targets = item?.archives ?? item?.assets.map(asset => ({ asset }));
-      if (!targets?.length || (job === 'portfolio-brief') !== isBriefing(briefing)) return { error: 'local_job_not_allowed' };
-      if (!item.schedule.enabled) return { error: 'job_paused' };
-      if ([...entry.load.calls, ...entry.queued.values()].some(call => call.job === job)) return { error: 'job_busy' };
+      const refusal = !targets?.length || (job === 'portfolio-brief') !== isBriefing(briefing) ? 'local_job_not_allowed'
+        : !item.schedule.enabled ? 'job_paused'
+        : [...entry.load.calls, ...entry.queued.values()].some(call => call.job === job) ? 'job_busy' : null;
+      if (refusal !== null) { launch(); return { error: refusal }; }
       const scheduledAt = new Date(now()).toISOString(), first = Promise.withResolvers();
       targets.forEach((target, index) => entry.queued.set(JSON.stringify(['manual', job, index]),
         { binding: entry.binding, job, ...target, scheduledAt, manual: true, ...(briefing ? { briefing } : {}),
@@ -671,5 +693,6 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     } : undefined,
     manualBackup: backup && workspaces.length === 1 ? () => run({ binding: workspaces[0], job: 'backup',
       asset: null, scheduledAt: new Date(now()).toISOString(), manual: true }) : undefined,
+    planFrom: clock.planFrom,
     async close() { await Promise.all([clock.close(), ...Array.from(active, runner => runner.close())]); } };
 }

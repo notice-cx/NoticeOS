@@ -16,6 +16,7 @@ import { WORKSPACE_SESSION_HEADER, WORKSPACE_SELECTION_HEADER } from './browser-
 import { openIdentity } from '../packages/postgres/src/identity.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const { Pool } = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'))('pg');
 
@@ -26,7 +27,7 @@ test('ordinary Tower email-code entry preserves invitation, delivery and session
   try {
     const tower = await bundleWorkerFixture(root, 'tower', path.join(REPO_ROOT, 'apps/tower/worker/index.ts'));
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return; applyMigrations(owner);
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 2 }));
     const appUrl = owner.applicationLogin().url(), password = randomBytes(32).toString('base64url');
     await admin.query('ALTER ROLE noticeos_identity LOGIN');
     await admin.query(`ALTER ROLE noticeos_identity PASSWORD '${password}'`);

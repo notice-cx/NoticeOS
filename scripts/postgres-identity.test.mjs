@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import os from 'node:os';
+import { createServer } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import { openIdentity, IDENTITY_NAMES, IdentityRefused } from '../packages/postgres/src/identity.mjs';
@@ -17,6 +18,8 @@ import { applyMigrations, bootstrapWorkspace, readMigrations } from './postgres-
 import { stopLocalSecretReads } from './worker-config-folder.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
+import { atDeadline, fakeClock } from './test-deadline.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const requireIdentity = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = requireIdentity('pg');
@@ -36,6 +39,29 @@ test('identity requires explicit origin, secret and connection before any socket
   }
 });
 
+test('a refused identity connection says which limit refused it, and nothing about where it went', async t => {
+  const refuses = async (answer, reason, wait = opening => opening) => {
+    const server = createServer(answer);
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const connectionString = `postgresql://noticeos_identity:private@127.0.0.1:${server.address().port}/private`;
+    try {
+      if (!answer) await new Promise(resolve => server.close(resolve));
+      await assert.rejects(wait(openIdentity({ trustedOrigin: 'https://example.test', connectionString, sessionSecret: randomBytes(48).toString('hex') })),
+        { name: 'IdentityRefused', message: `Identity connection refused (${reason})` });
+    } finally { if (answer) await new Promise(resolve => server.close(resolve)); }
+  };
+  await refuses(null, 'ECONNREFUSED');
+  // A server at its connection limit answers the start-up packet with an error.
+  await refuses(socket => socket.once('data', () => {
+    const fields = Buffer.from('SFATAL\0VFATAL\0C53300\0Msorry, too many clients already\0\0');
+    const length = Buffer.alloc(4); length.writeInt32BE(fields.length + 4);
+    socket.end(Buffer.concat([Buffer.from('E'), length, fields]));
+  }), '53300');
+  // A busy server that accepts the connection and never answers.
+  fakeClock(t);
+  await refuses(socket => { socket.resume(); }, 'timed out', opening => atDeadline(t, opening, 5_000));
+});
+
 test('owned identity migration, fresh session/membership and Worker lifecycle preserve standalone access', async (t) => {
   const tools = findPostgres();
   const root = mkdtempSync(path.join(os.tmpdir(), 'noticeos-identity-'));
@@ -44,7 +70,7 @@ test('owned identity migration, fresh session/membership and Worker lifecycle pr
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
     const port = owner.loopbackPort;
-    admin = new Pool({ host: owner.socketDir, port, database: 'noticeos_dev', user: 'postgres', max: 1 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port, database: 'noticeos_dev', user: 'postgres', max: 1 }));
     // Compile against the owned empty database, before the append-only migration.
     const generation = await getMigrations({
       database: { dialect: new PostgresDialect({ pool: admin }), type: 'postgres', schemaName: 'noticeos_identity', transaction: true },
@@ -85,7 +111,7 @@ test('owned identity migration, fresh session/membership and Worker lifecycle pr
     const origin = 'https://fixture.example.test';
     const secret = randomBytes(48).toString('base64url');
     const input = { connectionString, trustedOrigin: origin, sessionSecret: secret };
-    enginePool = new Pool({ connectionString, max: 1 });
+    enginePool = closingPool(new Pool({ connectionString, max: 1 }));
     // The fixture engine creates signed sessions; no raw engine is exported by
     // the production adapter or wired to an application HTTP entry.
     const engine = betterAuth({
@@ -184,7 +210,7 @@ test('owned identity migration, fresh session/membership and Worker lifecycle pr
       await assert.rejects(enginePool.query('SET ROLE noticeos_owner'), { code: '42501' });
       await assert.rejects(enginePool.query('INSERT INTO noticeos_identity.auth_organization(id,name,slug,created_at) VALUES($1,$2,$2,now())', [randomUUID(), 'invalid-anchor']), { code: '23503' });
       await assert.rejects(enginePool.query('INSERT INTO noticeos_identity.auth_member(id,organization_id,user_id,role,created_at) VALUES($1,$2,$3,$4,now())', [randomUUID(), a, person.id, 'viewer']), { code: '23505' });
-      await assert.rejects(openIdentity({ ...input, connectionString: appUrl }), IdentityRefused);
+      await assert.rejects(openIdentity({ ...input, connectionString: appUrl }), { name: 'IdentityRefused', message: 'Identity must use its separate non-owner runtime role' });
       await admin.query('CREATE ROLE synthetic_elevated NOLOGIN CREATEROLE');
       await admin.query('GRANT synthetic_elevated TO noticeos_identity');
       await assert.rejects(openIdentity(input), IdentityRefused);
