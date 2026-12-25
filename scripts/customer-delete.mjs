@@ -371,7 +371,7 @@ export async function deletePerson(action, { live, settings, credentialsKey, wit
     ...signIns.map(row => `The ${row.provider} connection of ${row.workspace}, which is signed in with this address. To keep its collection going, ask an owner there to connect another Google account first.`),
     ...unnamed.map(row => `Stays: the ${row.provider} connection of ${row.workspace}. Its Google address is not recorded, so ask an owner there whether it is this one.`),
     'The record of past changes keeps an id number, which leads to nobody.',
-    ...mentioned.map(row => `Stays: ${several(row.changed, 'row')} of ${row.subject} in ${row.workspace} with this address in it. Ask an owner there to change it.`),
+    ...mentioned.map(row => `Stays: ${several(row.changed, 'row')} of ${row.subject} in ${row.workspace} with this address in it. ${row.subject === 'noticeos.config_changes' ? 'That is the record of past changes, which nobody edits.' : 'Ask an owner there to change it.'}`),
     ...(names.length ? [`Stays: their address in ${names.join(', ')} of the server's customer-runtime.json. Take it out by hand.`] : [])].join('\n'));
   if (action === 'check') return { found, signIns, unnamed, mentioned, names };
   if (await address('Type the address again to delete it for good: ') !== email) refuse('That is another address. Nothing was changed.');

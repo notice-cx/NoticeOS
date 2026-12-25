@@ -279,7 +279,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
       const before = delivered.length;
       assert.equal((await login.requestCode(original('request', { email: first.email }), invalid)).status, 202); assert.equal(delivered.length, before);
     });
-    await t.test('logout deletes the current server session; no-cookie logout is harmless', async () => {
+    await t.test('logout ends the current server session and keeps only when it was; no-cookie logout is harmless', async () => {
       const login = client();
       const identity = await openIdentity(options); clients.push(identity);
       const current = await identity.session(new Headers({ cookie: firstCookie }));
@@ -288,10 +288,17 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
         await assert.rejects(login.logout(original('logout', {}, headers)));
         assert.equal((await identity.session(new Headers({ cookie: firstCookie }))).sessionId, current.sessionId);
       }
+      const records = () => query('SELECT id,token,created_at,ip_address,user_agent,expires_at>clock_timestamp() AS open FROM noticeos_identity.auth_session WHERE user_id=$1 ORDER BY id', [current.principalId]);
+      const before = await records(), signedIn = before.find(row => row.id === current.sessionId);
       const response = await login.logout(original('logout', {}, bound)); assert.equal(response.status, 200);
+      const after = await records(), left = after.filter(row => !before.some(({ id }) => id === row.id));
+      assert.equal(after.some(row => row.id === current.sessionId), false);
+      assert.deepEqual(left.map(({ id: _id, token, ...row }) => ({ ...row, token: token === signedIn.token })),
+        [{ created_at: signedIn.created_at, ip_address: null, user_agent: null, open: false, token: false }]);
       assert.equal(response.headers.has('set-cookie'), false, 'late logout cannot erase a newer login cookie');
       assert.equal(await identity.session(new Headers({ cookie: firstCookie })), null);
       assert.equal((await login.logout(original('logout', {}, { origin, [WORKSPACE_SESSION_HEADER]: current.sessionId }))).status, 200);
+      assert.deepEqual(await records(), after);
     });
     await t.test('no-cookie logout retains maintained durable rate accounting', async () => {
       const login = client(undefined, '192.0.2.199');
