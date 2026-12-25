@@ -138,7 +138,8 @@ the fonts load. Include new screens and tabs in its route list.
   (`HeroChart`, `Sparkline`, `KpiStrip`, `PageAnswer`, `FinishLine`),
   `components/viz/` (`BarStrip`, `PaceBar`, `NormalBand`, `PortfolioRows`,
   `HealthGrid`, `EventTimeline`, `FlowGraph`, `DecisionQueue`, `StackedWeeks`,
-  `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`), and
+  `IncidentList`, `ChangeRows`, `FunnelBars`, `StatTile`, `WhyItRanks`,
+  `SourceFreshness`), and
   `components/` (`SegmentBar`, `SessionExploration`, `JourneyMonitor`). Search
   `apps/tower/src/components/` before adding a component; replace an inferior
   component rather than keeping both.

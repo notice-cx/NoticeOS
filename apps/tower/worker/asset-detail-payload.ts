@@ -33,6 +33,7 @@ import {
 import { FLAG_COLUMNS, type FlagDbRow, flagDbRow, flagInstant, parseRuleInputs, toFlagRecord } from "./flag-records";
 import { readFlagReadings, readingsOf, readSiteFetchFailures } from "./flag-evidence";
 import { loadNotifiedAt, openFlagsSql, settledAtSql, settledFlagsSql, snoozedFlagsSql } from "./flag-scope";
+import { readUncheckedDeploys } from "./unchecked-deploys";
 import { readWatchWindows } from "./watch-window-reader";
 import { readPulseCoverage } from "./pulse-history";
 import { readCodebaseSlice, readLatestChecks, summarizeChecks } from "./codebase-history";
@@ -2097,6 +2098,11 @@ async function assembleAssetDetail(
   // only picks the noun the marker uses.
   const [taskSnapshot, panelLandings] = tasksRead ?? [null, null];
   const latestPanelDate = panelLandings?.get(id) ?? null;
+  // Drawn where a check is opened, so only a view that carries the form reads it.
+  const unchecked = annotations && wants("watchHistory")
+    ? await readUncheckedDeploys(store, id, annotations.items,
+      taskSnapshot?.projects.find((project) => project.asset === id)?.prefix ?? null, nowMs)
+    : [];
 
   // A section the view does not draw leaves its fields out entirely;
   // `viewCovers` is how the page tells that from "empty".
@@ -2160,7 +2166,7 @@ async function assembleAssetDetail(
           operator: snapshotInbox(taskSnapshot, id),
         }
       : {}),
-    ...(annotations ? { annotations } : {}),
+    ...(annotations ? { annotations: unchecked.length > 0 ? { ...annotations, unchecked } : annotations } : {}),
     watches: watchHistory ? { ...watchList, history: watchHistory } : { open: watchList.open, closed: watchList.closed },
     ...(wants("reclamation") ? { reclamation } : {}),
     ...(wants("hygiene") ? { hygiene } : {}),

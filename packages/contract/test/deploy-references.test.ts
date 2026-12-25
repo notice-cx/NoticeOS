@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { deployReferences } from '../src/deploy-references.js';
+
+const COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334';
+const read = (ref: string | null, note: string | null = null, kind = 'deploy') => deployReferences({ kind, ref, note });
+
+describe('what a recorded deploy names', () => {
+  it('reads a task in the ref, whatever the note says', () => {
+    expect(read('md-1w2')).toEqual({ task: 'md-1w2', commit: null });
+    expect(read(' md-1w2.3 ', 'Refs: md-9')).toEqual({ task: 'md-1w2.3', commit: null });
+  });
+
+  it('reads the task from a Refs line when the ref is the commit', () => {
+    expect(read(COMMIT, 'Titles\nRefs: md-1w2.3')).toEqual({ task: 'md-1w2.3', commit: COMMIT });
+    expect(read(COMMIT.slice(0, 7), 'Refs: md-1w2, md-1w2.')).toEqual({ task: 'md-1w2', commit: COMMIT.slice(0, 7) });
+    expect(read(null, 'Refs: md-1w2 after the July batch')).toEqual({ task: 'md-1w2', commit: null });
+  });
+
+  it('names no task when the note names several, or none', () => {
+    expect(read(COMMIT, 'Refs: md-1w2, md-4kq').task).toBeNull();
+    expect(read(COMMIT, 'Refs: md-1w2\nRefs: md-4kq').task).toBeNull();
+    expect(read(COMMIT, 'Follows md-1w2').task).toBeNull();
+    expect(read(null).task).toBeNull();
+  });
+
+  it('reads nothing from a change that is not a deploy', () => {
+    expect(read('md-1w2', null, 'config')).toEqual({ task: null, commit: null });
+  });
+});

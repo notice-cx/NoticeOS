@@ -136,10 +136,10 @@ test('restart resumes only the latest eligible collection or backup since that s
     { job: 'freshness', schedule: { enabled: true, cron: '0 * * * *' }, assets: [null] },
     { job: 'backup', schedule: { enabled: true, cron: '0 4 * * *' }, assets: [null] },
   ];
-  async function resumed(since, backupResumeSince) {
+  async function resumed(since, backupResumeSince, startedAt) {
     const calls = [];
     const clock = customerScheduleClock({ workspaces: ['one'], now: () => at, resumeSince: since, backupResumeSince,
-      read: async () => selected, run: async call => calls.push([call.job, call.scheduledAt]) });
+      read: async () => ({ jobs: selected, startedAt }), run: async call => calls.push([call.job, call.scheduledAt]) });
     try { await clock.tick(); await clock.whenIdle(); }
     finally { await clock.close(); }
     return calls;
@@ -151,6 +151,11 @@ test('restart resumes only the latest eligible collection or backup since that s
   assert.deepEqual(await resumed(undefined), []);
   assert.deepEqual(await resumed(undefined, at - 25 * 3_600_000), [['backup', '2026-11-17T04:00:00.000Z']]);
   assert.deepEqual(await resumed(undefined, at - 3_600_000), []);
+  // A workspace that began later than the app is owed only what it missed since then.
+  const began = at - 10 * 60_000;
+  assert.deepEqual(await resumed(at - 3 * 3_600_000, undefined, began), [['counters', '2026-11-17T10:00:00.000Z']]);
+  assert.deepEqual(await resumed(at - 3 * 3_600_000, undefined, Infinity), []);
+  assert.deepEqual(await resumed(undefined, undefined, began), []);
 });
 
 test('a missing Google scope retries and recovers the daily window without delaying other work', async () => {

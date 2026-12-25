@@ -291,6 +291,12 @@ describe("the composer's prefill", () => {
     ).toMatchObject({ scope: { query: "tornado kit specs" } });
   });
 
+  it("carries one page as its scope, and the task that receives the result", () => {
+    const body = watchDraftBody(draft({ scope: { page: "https://meadow.example/meal-plans" }, taskId: "md-1w2" }));
+    expect(body).toMatchObject({ scope: { page: "https://meadow.example/meal-plans" }, readback_bead: "md-1w2" });
+    expect(watchDraftBody(draft({ taskId: null }))).not.toHaveProperty("readback_bead");
+  });
+
   it("flips the predicate for a metric where better means smaller", () => {
     const position = WATCH_SERIES.find((s) => s.metric === "position")!;
     expect(watchDraftBody(draft({ series: position })).thresholds).toEqual({
@@ -612,6 +618,9 @@ describe("threshold calibration", () => {
 
     const analytics = WATCH_SERIES.find((s) => s.integration === "ga4")!;
     expect(watchScopeState(seed, analytics)).toEqual({ kind: "widened", query: "tornado kit specs" });
+    const page = { ...seed, query: null, page: "https://meadow.example/meal-plans" };
+    expect(watchScopeState(page, clicks)).toEqual({ kind: "page", page: page.page });
+    expect(watchScopeState(page, analytics)).toEqual({ kind: "widened", page: page.page });
     // Nothing was narrowed, so nothing is flagged.
     expect(
       watchScopeState({
