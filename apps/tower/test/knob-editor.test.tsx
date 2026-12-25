@@ -9,7 +9,6 @@ import { configSaveReply } from "./config-save-reply";
 import {
   validateProbability,
   validateRegisterField,
-  validateUrl,
 } from "@/lib/knob-validators";
 
 // The Tower's one editable-setting affordance. Sonner is mocked so the suite can
@@ -267,40 +266,6 @@ describe("KnobEditor — a setting saves where it stands", () => {
       expect(screen.getByRole("button", { name: "Automation enabled" })).toBeEnabled(),
     );
     expect(screen.queryByText("no filesystem here")).not.toBeInTheDocument();
-  });
-
-  it("lets the gallery exercise the control without writing anything", async () => {
-    const calls = stubFetch();
-    const saved: SettingOp[] = [];
-    render(
-      withClient(
-        <KnobEditor
-          label="Metrics endpoint"
-          current="https://a.test/metrics"
-          format={(v) => String(v)}
-          makeOp={(value) => ({
-            kind: "file-json-set",
-            file: "config/pull.json",
-            pointer: "/0/url",
-            expect: "https://a.test/metrics",
-            value,
-          })}
-          control={{ type: "text", validate: validateUrl }}
-          onSave={async (op) => {
-            saved.push(op);
-          }}
-        />,
-      ),
-    );
-
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "https://b.test/metrics" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0]).toMatchObject({ value: "https://b.test/metrics" });
-    expect(calls).toEqual([]);
   });
 
   /** A select is as wide as its longest option, so a long option could widen

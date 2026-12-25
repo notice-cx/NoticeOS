@@ -368,3 +368,52 @@ describe('an archive larger than the store keeps', () => {
     expect(await pgCount(`SELECT count(*) AS n FROM ${ARCHIVE_RUNS} WHERE asset = 'meadow.example'`)).toBe(0);
   });
 });
+
+describe('a GA4 report with a page larger than one answer may be', () => {
+  const TOO_LARGE = 'x'.repeat(8 * 1024 * 1024 + 1);
+
+  /** Archives one day of `page-events` with `total` rows, as `answer` returns them or in the usual way. */
+  async function archive(total: number, answer: (request: { limit: number; offset: number }, rows: number[]) => Response | null) {
+    const requests: { limit: number; offset: number; ordered: boolean }[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes('analyticsdata.googleapis.com')) return providerDumpFetch().fetchImpl(input, init);
+      const body = JSON.parse(String(init?.body)) as { limit: string; offset: string; orderBys?: unknown[] };
+      const request = { limit: Number(body.limit), offset: Number(body.offset) };
+      requests.push({ ...request, ordered: body.orderBys !== undefined });
+      const rows = Array.from({ length: Math.max(0, Math.min(total - request.offset, request.limit)) }, (_, index) => request.offset + index);
+      return answer(request, rows) ?? Response.json({ rowCount: total, rows: rows.map(row => ({ dimensionValues: [{ value: `/${row}` }] })) });
+    }) as typeof fetch;
+    const { outcomes } = await runSignalDumps(env, { nowMs: NOW, revisionDays: 1, fetchImpl,
+      googleArchive: { asset: 'meadow.example', integration: 'ga4', report: 'page-events' } });
+    expect(outcomes).toHaveLength(1);
+    return { outcome: outcomes[0]!, requests };
+  }
+
+  it.each([
+    ['its first page', 12_000, 0, 1],
+    ['a later page', 27_000, 25_000, 2],
+  ])('is archived whole in smaller pages when Google’s answer is too large on %s', async (_, total, refusedAt, large) => {
+    const { outcome, requests } = await archive(total, ({ limit, offset }) =>
+      limit === 25_000 && offset === refusedAt ? new Response(TOO_LARGE) : null);
+    expect(outcome).toMatchObject({ status: 'success', providerRows: total, providerTruncated: false });
+    expect(requests.slice(large)).toEqual(Array.from({ length: Math.ceil(total / 5_000) },
+      (_page, index) => ({ limit: 5_000, offset: index * 5_000, ordered: true })));
+    const object = await env.RAW_SIGNALS.get(outcome.objectKey!);
+    const { pages } = JSON.parse(await new Response(object!.body.pipeThrough(new DecompressionStream('gzip'))).text()) as
+      { pages: { response: { rows: { dimensionValues: { value: string }[] }[] } }[] };
+    expect(new Set(pages.flatMap(({ response }) => response.rows.map(row => row.dimensionValues[0]!.value))).size).toBe(total);
+  });
+
+  it('is recorded as too large when a smaller page is as well', async () => {
+    const { outcome, requests } = await archive(12_000, () => new Response(TOO_LARGE));
+    expect(outcome).toMatchObject({ status: 'error', errorCode: 'response_too_large' });
+    expect(requests.map(({ limit }) => limit)).toEqual([25_000, 5_000]);
+  });
+
+  it('stops at the row limit and is recorded as cut short', async () => {
+    const { outcome, requests } = await archive(300_000, ({ limit }, rows) => limit === 25_000 ? new Response(TOO_LARGE)
+      : Response.json({ rowCount: 300_000, rows: rows.map(() => ({})) }));
+    expect(outcome).toMatchObject({ status: 'success', providerRows: 250_000, providerTruncated: true });
+    expect(requests).toHaveLength(51);
+  });
+});

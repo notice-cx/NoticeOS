@@ -370,7 +370,7 @@ apply this table instead of treating any series as exact:
 | Signal | Latency / finalization | Known distortions |
 |---|---|---|
 | GSC | today is always provisional in the live aggregate; the archive requests provider-final rows and revisits each completed date on day four | never alert on incomplete windows; page/query exports are top-row datasets, can omit anonymized/low-volume data, and grouped totals do not always reconcile |
-| GA4 | today is incomplete in the daily chart; recent processed values can still be revised for 24–48h, so a day stays marked provisional until it has been collected on day D+2 (`GA4_SETTLE_DAYS`) | never alert on today's partial value; consent-mode config changes step the series (a consent flip can halve reported sessions — config, not reality); AI-Mode strips referrers (a lower bound, not the true count) |
+| GA4 | today is incomplete in the daily chart; recent processed values can still be revised for 24–48h, so a day stays marked provisional until it has been collected on day D+2 (`GA4_SETTLE_DAYS`) | never alert on today's partial value; consent-mode config changes step the series (a consent flip can halve reported sessions — config, not reality); AI-Mode strips referrers (a lower bound, not the true count); a session with no known source is filed under Direct, so a rise in Direct does not say who visited; `first_visit` and `user_engagement` counts cover every channel and cannot be divided by, or read as, direct sessions |
 | Bing Webmaster | rank-and-traffic data updates daily and currently lags real time by days | stop the series at the latest reported date; never fill the provider-lag tail with zeroes |
 | SERP panels | point-in-time, per-locale/device | volatility is not a trend; algorithm-update calendar overlay required |
 | Ad revenue | Net-45/60 payouts; estimated → reconciled | seasonality 1.5–2× trough-to-peak (Jan/Jul low, Q4 high) — compare seasonally, book reconciled |
@@ -394,6 +394,8 @@ apply this table instead of treating any series as exact:
   it happened, not the time somebody remembered it); a future `at` is rejected;
   identity is `(asset, at, kind, ref)`, so a retried post or replayed CI
   webhook returns the existing row instead of duplicating a timeline event.
+  Archive and Restore events (`lifecycle:` refs) are written by the status
+  change itself; the route refuses them.
 - **A task's deploy**: a `deploy` whose `ref` is a task id, or whose note has a
   `Refs: <task-id>` line, also registers that task's outcome check when the task
   was filed from a page or a query

@@ -381,6 +381,7 @@ test('a development image is built from the checkout as it is, showing Docker\'s
   const build=f.calls.find(call=>call[0]==='build');
   assert.ok(build.includes('cx.noticeos.image-kind=development-dependencies'));
   assert.ok(!build.some(word=>word.startsWith('org.opencontainers.image.revision=')),'never mistaken for an os:update image');
+  assert.ok(build.some(word=>/^cx\.noticeos\.built-from=[a-f0-9]{40}(?:\+edits)?$/u.test(word)),'pnpm os:status can name the checkout it was built from');
   assert.ok(f.contexts.every(dir=>!fs.existsSync(dir)));
   f.control.buildFails=true;
   await assert.rejects(buildDevelopmentImage({...f.options,dockerHost:f.selector.dockerHost,platform:'linux/arm64'}),/Docker's output above says why/);

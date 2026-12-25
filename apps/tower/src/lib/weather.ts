@@ -2,7 +2,6 @@ import { isWeatherLocation, isWeatherReading, isWeatherTimeZone, WEATHER_CONDITI
 
 export interface WeatherClient {
   locate(signal?: AbortSignal): Promise<WeatherLocation>;
-  searchLocations(query: string, signal?: AbortSignal): Promise<WeatherLocation[]>;
   readForecast(location: WeatherLocation, signal?: AbortSignal): Promise<WeatherReading>;
 }
 
@@ -56,20 +55,6 @@ export function createWeatherClient(options: { fetch?: typeof fetch; now?: () =>
       const location = locationOf(value, "cityName", "regionName", "countryName");
       if (!location) throw new Error("Location unavailable");
       return location;
-    },
-    async searchLocations(query, signal) {
-      const name = query.trim();
-      if (name.length < 2) return [];
-      if (name.length > 240) throw new Error("Location search is too long");
-      const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
-      url.search = new URLSearchParams({ name, count: "8", language: "en", format: "json" }).toString();
-      const value = await json(url, signal);
-      if (value.results === undefined) return [];
-      if (!Array.isArray(value.results)) throw new Error("Invalid location results");
-      return value.results.flatMap(item => {
-        const location = locationOf(object(item), "name", "admin1", "country");
-        return location ? [location] : [];
-      });
     },
     async readForecast(location, signal) {
       if (!isWeatherLocation(location)) throw new Error("Invalid weather location");

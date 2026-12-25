@@ -38,18 +38,6 @@ describe("public browser weather client", () => {
     expect(fetcher.mock.calls[0]![1]).not.toHaveProperty("headers");
   });
 
-  it("searches encoded city names and returns disambiguated valid locations only", async () => {
-    const { api, fetcher } = client({ results: [{ name: "Example City", admin1: "Example City", country: "Example Country", latitude: 52, longitude: 13 }, { name: "Broken", latitude: 91, longitude: 0 }] });
-    expect(await api.searchLocations("  Example & City  ")).toEqual([{ name: "Example City, Example Country", latitude: 52, longitude: 13 }]);
-    const url = new URL(String(fetcher.mock.calls[0]![0]));
-    expect(url.origin + url.pathname).toBe("https://geocoding-api.open-meteo.com/v1/search");
-    expect(url.searchParams.get("name")).toBe("Example & City");
-    expect(url.searchParams.get("count")).toBe("8");
-    expect(await api.searchLocations("x")).toEqual([]);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(await client({}).api.searchLocations("Nowhere")).toEqual([]);
-  });
-
   it("reads Celsius current and daily values, keeping real zero and location coordinates", async () => {
     const { api, fetcher } = client(forecast());
     const reading = await api.readForecast(location);
@@ -63,10 +51,7 @@ describe("public browser weather client", () => {
     expect(isWeatherReading(reading)).toBe(true);
   });
 
-  it("rejects joined city names that cannot fit the saved weather configuration", async () => {
-    const name = "x".repeat(150);
-    const { api } = client({ results: [{ name, country: "Example Country", latitude: 0, longitude: 0 }, { name: "Example City", latitude: 0, longitude: 0 }] });
-    expect(await api.searchLocations("Example")).toEqual([{ name: "Example City", latitude: 0, longitude: 0 }]);
+  it("accepts a location name only as long as the saved weather configuration holds", () => {
     expect(isWeatherLocation({ ...location, name: "x".repeat(160) })).toBe(true);
     expect(isWeatherLocation({ ...location, name: "x".repeat(161) })).toBe(false);
   });
@@ -113,8 +98,7 @@ describe("public browser weather client", () => {
   it("rejects failed, malformed and missing-location responses without retrying providers", async () => {
     await expect(client({}, { status: 429 }).api.locate()).rejects.toThrow("unavailable");
     await expect(client({ latitude: 0, longitude: 0 }).api.locate()).rejects.toThrow("Location unavailable");
-    await expect(client({ error: true }).api.searchLocations("Example")).rejects.toThrow();
-    await expect(client({ results: "bad" }).api.searchLocations("Example")).rejects.toThrow();
+    await expect(client({ error: true }).api.locate()).rejects.toThrow("Invalid weather response");
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("CORS blocked"));
     await expect(createWeatherClient({ fetch: fetcher }).locate()).rejects.toThrow("CORS blocked");
     expect(fetcher).toHaveBeenCalledTimes(1);

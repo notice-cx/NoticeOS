@@ -53,8 +53,6 @@ export interface ConnectPanelProps {
   /** The header's status in place of the key's answer, drawn by the caller,
    * or `null` once the next step's rows carry each site's status. */
   status?: ReactNode | null;
-  /** `inline` draws the same panel in place, for the component gallery. */
-  presentation?: "sheet" | "inline";
   /** The body in place of the key form, for a provider connected by signing
    * in on its own consent screen. The sign-in leaves the page and comes back
    * to this panel on the account's sites. */
@@ -96,7 +94,6 @@ export function ConnectPanel({
   next,
   opened = "form",
   status,
-  presentation = "sheet",
   webhookRouting,
   webhookRevision,
   manage,
@@ -301,7 +298,7 @@ export function ConnectPanel({
       </div>
       {next && !rotated ? next(accepted, onClose) : (
         // Focus follows the answer: the form it was in has just gone.
-        <Button type="button" className="mt-auto w-full" onClick={onClose} autoFocus={presentation === "sheet"}>
+        <Button type="button" className="mt-auto w-full" onClick={onClose} autoFocus>
           Done
         </Button>
       )}
@@ -384,22 +381,6 @@ export function ConnectPanel({
     </form>
   );
 
-  if (presentation === "inline") {
-    return (
-      <section
-        aria-labelledby={titleId}
-        className="flex min-h-80 w-full max-w-[430px] flex-col gap-5 py-4"
-        data-connect-panel={provider.id}
-      >
-        <header className="flex min-w-0 items-center gap-3">{header}</header>
-        {blocked}
-        {actions}
-        {when}
-        {confirming ? null : carries}
-        {body}
-      </section>
-    );
-  }
   return (
     <Sheet labelledBy={titleId} onClose={onClose} header={header} data={{ "data-connect-panel": provider.id }}>
       {blocked}

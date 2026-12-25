@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WALL_TV_PREVIEW, parseWallConfig, validateWallLayout, wallLayoutWidgets, withRevertedWallLayout, withSavedWallLayout, type WallLayout } from "@shared/wall-layout";
-import { WALL_WIDGET_MIN_PX, wallEditorReducer, wallEditorState, wallFullComposition } from "@/lib/wall-editor";
+import { DEFAULT_WALL_TV_PREVIEW, parseWallConfig, validateWallLayout, type WallLayout } from "@shared/wall-layout";
 
 const saved: WallLayout = {
   version: 1,
@@ -32,28 +31,7 @@ describe("attention ticker layout compatibility", () => {
     expect(parseWallConfig(JSON.parse(JSON.stringify(config)))).toEqual(config);
   });
 
-  it("moves attention only through explicit full composition and retains settings plus exact Undo/history", () => {
-    const before = structuredClone(saved);
-    const full = wallFullComposition(saved);
-    const find = (layout: WallLayout, type: string) => wallLayoutWidgets(layout).find(widget => widget.type === type)!;
-    const business = full.rows[1]!.widgets[0]!;
-    const side = full.rows[1]!.widgets[1]!;
-    expect(business.type === "column" && business.rows.map(row => row.id)).toEqual(["work", "needs", "sites"]);
-    expect(side.type === "column" && side.rows.map(row => [row.id, row.height])).toEqual([["money", "auto"], ["feed", "fill"]]);
-    expect(full).toMatchObject({ tileTransparency: saved.tileTransparency, tileSurfaces: saved.tileSurfaces, tvPreview: saved.tvPreview, weather: saved.weather });
-    expect(find(full, "sites").settings).toEqual(find(saved, "sites").settings);
-    expect(find(full, "needs").settings).toEqual(find(saved, "needs").settings);
-    const changed = wallEditorReducer(wallEditorState(saved), { type: "replace", layout: full });
-    expect(changed.past).toHaveLength(1);
-    expect(wallEditorReducer(changed, { type: "undo" }).layout).toEqual(saved);
-    const config = withSavedWallLayout({ layout: saved, history: [] }, full, "Use ticker layout", "2026-10-24T01:00:00Z");
-    expect(withRevertedWallLayout(config, 0, "2026-10-24T02:00:00Z").layout).toEqual(saved);
-    find(full, "needs").settings!.assets!.push("other.example.com");
-    expect(saved).toEqual(before);
-  });
-
-  it("uses a single-line ticker floor without changing the saved row height grammar", () => {
-    expect(WALL_WIDGET_MIN_PX.needs).toEqual({ width: 260, height: 40 });
+  it("still reads a saved layout whose attention row took the remaining height", () => {
     const stretched = structuredClone(saved);
     const side = stretched.rows[1]!.widgets[1]!;
     if (side.type !== "column") throw new Error("Expected saved side column");

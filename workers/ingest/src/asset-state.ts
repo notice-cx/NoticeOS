@@ -10,6 +10,7 @@
 // inserts and changes is rows.
 
 import { canSetLifecycleControl, lifecycleControlValue } from '@noticeos/contract/asset-lifecycle';
+import { LIFECYCLE_ANNOTATION_KIND, lifecycleMoveRef } from '@noticeos/contract/configuration';
 import { SITE_ORDER, STORE_COLUMNS, SYSTEM_NAME } from '@noticeos/contract';
 import type {
   AssetRowSummary,
@@ -23,6 +24,7 @@ import type {
 } from '@noticeos/contract';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-audit';
+import { insertAnnotation } from './annotations.js';
 import {
   Issues,
   SITE_ROW_FIELDS,
@@ -151,7 +153,10 @@ function columnValue(
  * resolves every op against current reality and refuses the whole document on
  * any mismatch, and that decision belongs in the CLI, whose file edits this
  * Worker cannot roll back. `updated_at` is stamped from the runtime's clock:
- * it is metadata about when the store changed, and the store is here.
+ * it is metadata about when the store changed, and the store is here. A move
+ * between stages also writes its timeline event, at the same instant and in
+ * the same transaction: Daily revenue reads those events as the days a site
+ * was archived.
  */
 export async function writeAssetColumn(
   env: IngestEnv,
@@ -217,6 +222,10 @@ export async function writeAssetColumn(
     if (!row) return { ok: false, error: 'unknown_asset', asset };
 
     await recordMutation(tx, actor, { event: 'asset.column', assetId: asset, subject: { column } });
+    if (column === 'status' && row.status !== target.status) {
+      await insertAnnotation(tx, { asset, at: updatedAt, kind: LIFECYCLE_ANNOTATION_KIND,
+        ref: lifecycleMoveRef({ from: target.status as AssetStatus, to: row.status as AssetStatus }) }, actor);
+    }
 
     const site = siteRow(row);
     return {

@@ -305,6 +305,16 @@ test('platform preparation is inactive and activation checks locked current evid
       await platform.pool.query('UPDATE noticeos_platform.task_project_directory SET revoked_at=now() WHERE workspace_id=$1 AND project_id=$2', [facts.workspaceId, facts.projectId]);
       await admin.query('UPDATE noticeos_platform.task_project_directory SET revoked_at=NULL WHERE workspace_id=$1 AND project_id=$2', [facts.workspaceId, facts.projectId]);
     });
+    await t.test('a failed database step is named with its code', async () => {
+      const workspaceId = randomUUID();
+      const project = { projectId: randomUUID(), executorRef: randomUUID(), credentialRef: randomUUID(), databaseKey: 'n_' + randomUUID().replaceAll('-', '') };
+      await admin.query('REVOKE SELECT ON noticeos_identity.auth_user FROM noticeos_platform');
+      try {
+        await assert.rejects(module.prepare({ workspaceId, slug: `fixture-${workspaceId}`, displayName: 'Fixture', intendedEmail: 'first@example.test',
+          expiresAt: new Date(Date.now() + 3600000).toISOString() }, project),
+        { ...refused, step: 'look for an older account with this email', code: '42501' });
+      } finally { await admin.query('GRANT SELECT ON noticeos_identity.auth_user TO noticeos_platform'); }
+    });
     await t.test('excess column-update permission is refused by the platform preflight', async () => {
       await admin.query('GRANT UPDATE(email) ON noticeos_identity.auth_user TO noticeos_platform');
       const drifted = openPlatformProvisioning(options); modules.push(drifted);
