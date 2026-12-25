@@ -218,14 +218,25 @@ it('ends a part after three searches that never answered, and asks none of them 
 it('holds the cap across parts, counting a search whose price never came', async () => {
   const lost = `${SITES[0]} 1 mobile`;
   // Room for one panel, but not for the whole of a second one.
-  const monday = await collection({ cap: 0.28, answer: search => search === lost ? new TypeError('fixture connection lost') : undefined });
+  const monday = await collection({ cap: 0.09, answer: search => search === lost ? new TypeError('fixture connection lost') : undefined });
   let last;
   do last = await monday.run({ calls: 3 }); while (last.unfinished);
   expect(monday.searches).toHaveLength(8);
   expect(await archives()).toMatchObject([{ status: 'success', rows: 7 }, { status: 'error', code: 'dataforseo_partial_uncertain' },
     { site: SITES[1], status: 'error', code: 'budget_exhausted' }]);
   const [held] = await pgRows(`SELECT sum(coalesce(provider_cost_usd,reserve_usd))::float AS usd FROM noticeos.dataforseo_request_charges`);
-  expect(held!.usd).toBeCloseTo(0.032);
+  expect(held!.usd).toBeCloseTo(0.036);
+});
+
+it('starts a panel only when the cap has room for every one of its searches', async () => {
+  const full = () => Response.json({ status_code: 20000, cost: 0.008, tasks: [{ status_code: 20000, cost: 0.008,
+    result: [{ items_count: 1, items: [{ type: 'organic', rank_absolute: 1 }] }] }] });
+  // 44 searches at $0.008 cost $0.352. After the first site $0.298 is left.
+  const monday = await collection({ terms: 22, cap: 0.65, answer: full });
+  expect(await monday.run()).toMatchObject({ unfinished: 0 });
+  expect(monday.searches).toHaveLength(44);
+  expect(await archives()).toMatchObject([{ site: SITES[0], status: 'success', rows: 44 },
+    { site: SITES[1], status: 'error', code: 'budget_exhausted', cost: 0 }]);
 });
 
 it('records what an interrupted collection never reached once its time is over, and buys nothing then', async () => {

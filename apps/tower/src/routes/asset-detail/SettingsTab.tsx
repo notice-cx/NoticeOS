@@ -30,10 +30,10 @@ import {
 } from "@shared/config-registers";
 import {
   DATAFORSEO_PANEL_REPORT,
-  MAX_REPORT_COST_USD,
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT,
   SERP_PANEL_TERM_WEEKLY_USD,
+  serpPanelReserveUsd,
 } from "@noticeos/contract/dataforseo";
 import { ArrowRight, Check, ChevronRight, Lock, Pencil, TriangleAlert } from "lucide-react";
 import { scheduleLabel, scheduleTimezone } from "@shared/scheduled-jobs";
@@ -714,7 +714,7 @@ function PanelSettings({
             </span>
           </div>
 
-          {canEdit && tracked > 0 ? <CollectPanelNow assetId={assetId} /> : null}
+          {canEdit && tracked > 0 ? <CollectPanelNow assetId={assetId} terms={tracked} /> : null}
 
           {(canEdit || tracked > 0) && <details className="group">
             {/* The disclosure owns the control, the eyebrow owns the type:
@@ -784,7 +784,8 @@ function PanelSettings({
  * panel, through the collector and budget gate the Monday run uses. Over the
  * cap it is not offered, and the ingest refuses it too.
  */
-function CollectPanelNow({ assetId }: { assetId: string }) {
+function CollectPanelNow({ assetId, terms }: { assetId: string; terms: number }) {
+  const reserveUsd = serpPanelReserveUsd(terms);
   const demoReadonly = useDemoReadonly();
   const { fetchProviderSites, collectProviderSites } = useTowerApi();
   const cache = useQueryClient();
@@ -834,13 +835,13 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
   const budget = spend?.budget;
   const last = spend?.panelRuns[assetId] ?? null;
   const estimateUsd = last?.costUsd ?? null;
-  const overCap = budget !== undefined && budget.availableUsd < MAX_REPORT_COST_USD;
+  const overCap = budget !== undefined && budget.availableUsd < reserveUsd;
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-collect-estimate>
       {spend && budget ? (
         <>
           <Meter
-            value={spend.spentUsd + budget.heldUsd + (estimateUsd ?? MAX_REPORT_COST_USD)}
+            value={spend.spentUsd + budget.heldUsd + (estimateUsd ?? reserveUsd)}
             max={spend.capUsd}
             ariaLabel="This month's data spend with this collection"
           />
@@ -849,7 +850,7 @@ function CollectPanelNow({ assetId }: { assetId: string }) {
               {estimateUsd === null || last === null ? "At most" : `Last run · ${formatCalendarDate(last.reportDate)}`}
             </dt>
             <dd className="text-end tabular-nums" data-collect-cost>
-              {estimateUsd === null ? formatUsd(MAX_REPORT_COST_USD, { cents: true }) : `≈ ${formatUsd(estimateUsd, { cents: true })}`}
+              {estimateUsd === null ? formatUsd(reserveUsd, { cents: true }) : `≈ ${formatUsd(estimateUsd, { cents: true })}`}
             </dd>
             <dt className="text-muted-foreground">This month</dt>
             <dd className="text-end tabular-nums" data-collect-month>

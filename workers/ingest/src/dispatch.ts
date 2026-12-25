@@ -20,7 +20,7 @@ import type {
   SiteIconsReadInput,
   SiteIconsReadResult,
 } from '@noticeos/contract';
-import { MAX_REPORT_COST_USD, OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
+import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { type CountersConfig, runCountersScrape } from './counters.js';
 import {
   type CollectorConfigs,
@@ -35,6 +35,7 @@ import {
   dataForSeoCandidates,
   dataForSeoFamiliesFor,
   dataForSeoMonthlyCap,
+  dataForSeoReserveUsd,
   lateReportDate,
   runDataForSeoDumps,
   runDataForSeoRecovery,
@@ -496,8 +497,9 @@ export async function runCollectNow(
     // budget gate would let every family it names through, so a press over the
     // cap buys nothing and leaves no failed report behind.
     if (families && eligible.length > 0) {
-      if (!await canReserveDataForSeo(env.STORE, Date.parse(startedAt),
-        eligible.length * families.length * MAX_REPORT_COST_USD, cfg.dataForSeoMonthlyCapUsd)) {
+      const reserveUsd = eligible.flatMap((asset) => families.map((family) => dataForSeoReserveUsd(asset, family, cfg.serpPanelConfig)))
+        .reduce((sum, usd) => sum + usd, 0);
+      if (!await canReserveDataForSeo(env.STORE, Date.parse(startedAt), reserveUsd, cfg.dataForSeoMonthlyCapUsd)) {
         return { ok: false, provider, error: 'over-cap', job };
       }
     }
