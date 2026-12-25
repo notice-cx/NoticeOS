@@ -44,13 +44,15 @@ function forgetEnvironment() {
   for (const name of Object.keys(process.env)) if (!KEPT_ENVIRONMENT.has(name)) delete process.env[name];
 }
 
-/** The time of day every picture shows, UTC: the last one that has passed.
+/** The time of day every picture shows, UTC: the last one that passed at least
+ * an hour ago. Moved by only seconds, a job still running as its stamps move
+ * could end before it starts, which its table refuses.
  * The demo's ad network reports a day at 14:10 on the next, so from then on
  * yesterday's money is complete. */
 const PICTURE_HOUR = 'T14:30:00.000Z';
 function pictureShift() {
   const now = Date.now(), today = Date.parse(new Date(now).toISOString().slice(0, 10) + PICTURE_HOUR);
-  return (today <= now ? today : today - 86_400_000) - now;
+  return (today <= now - 3_600_000 ? today : today - 86_400_000) - now;
 }
 /** Moves the clock of the program it runs in. Also sent as text to the demo's
  * Workers and to the browser, so it uses nothing from outside itself. */
@@ -159,7 +161,7 @@ export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
     const stateRoot = path.join(base, 'state'), port = await freePort();
     const { runtimeFile } = await setupHostedDemo({ version: 1, ...story, stateRoot, sourceRoot: ROOT, artifactRoot,
       workerStateRoot: path.join(stateRoot, 'worker'), publicOrigin: ORIGIN, listen: { host: '127.0.0.1', port },
-      // Postgres keeps the real time, up to a day after the pictures'.
+      // Postgres keeps the real time, up to 25 hours after the pictures'.
       serviceExpiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
       postgres: { adminUrl: `postgresql://postgres:${password}@127.0.0.1:${postgres.loopbackPort}/noticeos_dev?sslmode=disable` },
       ntasks: { origin: ntasksOrigin, provisionFile, toolRoot: fs.realpathSync(ntasksRoot) } });
