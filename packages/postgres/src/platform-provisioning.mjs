@@ -483,11 +483,11 @@ export function openPlatformProvisioning(input) {
             return track(transaction(async (db, signal) => {
                 // Only the identity login may read a workspace's lifecycle. Every job
                 // checks it again, so a workspace suspended after this read stays stopped.
-                const identity = await openIdentityDatabase({ connectionString: options.identityConnectionString, trustedOrigin: options.trustedOrigin,
-                    localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret });
+                const identity = await during('open the identity database', openIdentityDatabase({ connectionString: options.identityConnectionString,
+                    trustedOrigin: options.trustedOrigin, localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret }));
                 try {
-                    const active = await sql `SELECT 1 FROM noticeos_identity.workspace_summary(${command.workspaceId}::uuid) w
-            WHERE w.status='active'`.execute(identity.database);
+                    const active = await during('read the workspace status', sql `SELECT 1 FROM noticeos_identity.workspace_summary(${command.workspaceId}::uuid) w
+            WHERE w.status='active'`.execute(identity.database));
                     if (active.rows.length !== 1 || signal.aborted)
                         refuse();
                 }
@@ -498,7 +498,7 @@ export function openPlatformProvisioning(input) {
                     // The same service ID stays: a job claimed under it can still finish.
                     // Actions never change here, a revoked grant stays revoked, and a
                     // renewal never brings a later end forward.
-                    const result = await sql `
+                    const result = await during('renew the scheduler grant', sql `
             WITH held AS (
               SELECT service_id, expires_at FROM noticeos_platform.workspace_service_grants
               WHERE workspace_id=${command.workspaceId}::uuid AND service_id=${command.serviceId}::uuid AND revoked_at IS NULL
@@ -507,7 +507,7 @@ export function openPlatformProvisioning(input) {
             UPDATE noticeos_platform.workspace_service_grants g
               SET expires_at=greatest(g.expires_at, clock_timestamp() + interval '1 year')
               FROM held WHERE g.service_id=held.service_id
-              RETURNING g.actions, held.expires_at AS previous, g.expires_at AS expires`.execute(trx);
+              RETURNING g.actions, held.expires_at AS previous, g.expires_at AS expires`.execute(trx));
                     const row = result.rows[0];
                     if (!row || result.rows.length !== 1 || signal.aborted)
                         refuse();
