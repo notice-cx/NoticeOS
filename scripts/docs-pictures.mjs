@@ -109,6 +109,8 @@ export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
   if (!fs.existsSync(path.join(ntasksRoot, 'dist/index.js'))) {
     throw new Error(`${ntasksRoot} holds no built Ntasks. Build one: node scripts/demo-ntasks-build.mjs --out <new folder>`);
   }
+  // Ntasks' own tools do nothing when they are started through a link.
+  ntasksRoot = fs.realpathSync(ntasksRoot);
   // A short path: Postgres refuses a socket path over about 100 characters.
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'n-pics-')));
   fs.chmodSync(base, 0o700);
@@ -164,7 +166,7 @@ export async function startPictureDemo({ ntasksRoot, say = () => {}, signal }) {
       // Postgres keeps the real time, up to 25 hours after the pictures'.
       serviceExpiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
       postgres: { adminUrl: `postgresql://postgres:${password}@127.0.0.1:${postgres.loopbackPort}/noticeos_dev?sslmode=disable` },
-      ntasks: { origin: ntasksOrigin, provisionFile, toolRoot: fs.realpathSync(ntasksRoot) } });
+      ntasks: { origin: ntasksOrigin, provisionFile, toolRoot: ntasksRoot } });
     signal?.throwIfAborted();
     server = await startHostedDemoServer(readHostedDemoRuntimeFile(runtimeFile), {
       openTasks: async (options, tasks) => openDemoTasks(options, tasks), startActivity: startHostedDemo,
@@ -223,8 +225,8 @@ export async function openDemoBrowser(port, shift = 0) {
 
 // A page at 1280 pixels wide keeps its text readable at the size the
 // documentation draws the picture.
-const DESK = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.25 };
-const TALL_DESK = { ...DESK, viewport: { width: 1280, height: 1040 } };
+const desk = height => ({ viewport: { width: 1280, height }, deviceScaleFactor: 1.25 });
+const DESK = desk(800);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 };
 const TV = { viewport: { width: 1920, height: 1080 } };
 
@@ -240,10 +242,10 @@ export const PICTURES = {
   'tower-tasks': { page: '/tasks' },
   'tower-money': { page: '/financials' },
   'tower-agents': { page: '/agents' },
-  'tower-alerts': { page: '/alerts', size: TALL_DESK },
-  'tower-health': { page: '/health', size: TALL_DESK },
+  'tower-alerts': { page: '/alerts', size: desk(1040) },
+  'tower-health': { page: '/health', size: desk(1000) },
   'health-flow': { page: '/health', part: '[data-system-map]' },
-  'tower-site': { page: '/assets/weeknightpantry.example', size: { ...DESK, viewport: { width: 1280, height: 1095 } } },
+  'tower-site': { page: '/assets/weeknightpantry.example', size: desk(1095) },
   'tower-site-health': { page: '/assets/pinwell.example/health' },
 };
 
@@ -275,12 +277,15 @@ function television({ wall }) {
     </div>`);
 }
 
+/** Pages are photographed this many times larger and scaled down after: the
+ * browser draws a small icon of a photo grainy at the final size. */
+const FINER = 2;
 /** Kept around a `part`, so its edge is not the picture's. */
 const MARGIN = 14;
 
 /** One page of the demo, once its fonts and figures are in and nothing moves. */
 async function photograph(browser, address, options, part) {
-  const page = await browser.page({ ...options, reducedMotion: 'reduce' });
+  const page = await browser.page({ ...options, deviceScaleFactor: (options.deviceScaleFactor ?? 1) * FINER, reducedMotion: 'reduce' });
   try {
     const reply = await page.goto(address);
     if (!reply?.ok()) throw new Error(`${address} answered ${reply?.status() ?? 'nothing'}`);
@@ -305,10 +310,12 @@ export async function takePictures({ port, shift, out, names = Object.keys(PICTU
   const sharp = createRequire(wrangler.resolve('miniflare'))('sharp');
   const browser = await openDemoBrowser(port, shift);
   try {
+    // Or the demo's bar reads "Generated 0s ago" in the first one.
+    await new Promise(resolve => setTimeout(resolve, 2000));
     for (const name of names) {
       signal?.throwIfAborted();
       const { page, part, size = DESK, pages, frame } = PICTURES[name];
-      let picture;
+      let picture, scale = 1;
       if (frame) {
         const taken = {};
         for (const [key, [address, options]] of Object.entries(pages)) taken[key] = await photograph(browser, address, options);
@@ -317,9 +324,10 @@ export async function takePictures({ port, shift, out, names = Object.keys(PICTU
         await canvas.setContent(html);
         picture = await canvas.screenshot();
         await canvas.context().close();
-      } else picture = await photograph(browser, page, size, part);
+      } else [picture, scale] = [await photograph(browser, page, size, part), 1 / FINER];
       const file = path.join(out, `${name}.webp`);
-      await sharp(picture).webp({ quality: 84 }).toFile(file);
+      const { width } = await sharp(picture).metadata();
+      await sharp(picture).resize({ width: Math.round(width * scale) }).webp({ quality: 84 }).toFile(file);
       say(file);
     }
   } finally {
