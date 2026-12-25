@@ -939,7 +939,8 @@ async function collectDueReports(
     scope === null
       ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate)
       : { due: fullPlan, skippedFresh: [] };
-  const due = scope === null && !options.fenceUnsettled ? await withoutRefusedToday(env.STORE, owedNow, panel, reportDate) : owedNow;
+  const due = scope === null && !options.fenceUnsettled
+    ? await withoutRefusedToday(env.STORE, owedNow, panel, reportDate, osTimeZone, collection ? today : null) : owedNow;
   const left = collection ? await withoutRecordedFailures(env.STORE, due, reportDate, collection.dueAt) : due;
   // A report that keeps failing waits for the others instead of ending every
   // part before them.
@@ -1277,40 +1278,52 @@ async function withoutRecordedFailures(
   return due.filter((item) => !recorded.has(planKey(item.target.asset, item.report.name)));
 }
 
-/** The dates among these on which every request of the report was paid for. */
-async function fullyPaidDates(store: WorkspaceStore, { target, report }: PlannedReport, panel: SerpPanelConfig, dates: string[],
-  chargeKey: (identity: string) => string | Promise<string>): Promise<string[]> {
-  const keys = new Map<string, string[]>();
-  for (const date of dates) {
+/** Whether every request of the report was paid for on `reportDate`, as planned
+ * from the terms of one of `termDays`. */
+async function fullyPaid(store: WorkspaceStore, { target, report }: PlannedReport, panel: SerpPanelConfig, reportDate: string,
+  termDays: readonly string[]): Promise<boolean> {
+  const plans: string[][] = [];
+  for (const day of termDays) {
     let requests: PlannedRequest[];
     // Settings that cannot plan a request buy nothing: the collection records the refusal.
-    try { requests = report.requests(target, date, panel); }
-    catch { break; }
-    keys.set(date, await Promise.all(requests.map(async ({ body }) =>
-      chargeKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)))));
+    try { requests = report.requests(target, reportDate, panel, day); }
+    catch { return false; }
+    plans.push(await Promise.all(requests.map(({ body }) => dataForSeoRequestIdentity(target.asset, report.name, reportDate, body))));
   }
   const rows = await store.read((tx) => tx.query<{ key: string }>(
     `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
       WHERE asset_id = $1 AND provider_completed AND request_key = ANY($2::text[])`,
-    [target.asset, Array.from(keys.values()).flat()],
+    [target.asset, plans.flat()],
   ));
   const completed = new Set(rows.map((row) => row.key));
-  return Array.from(keys).filter(([, own]) => own.length > 0 && own.every((key) => completed.has(key))).map(([date]) => date);
+  return plans.some((own) => own.length > 0 && own.every((key) => completed.has(key)));
 }
 
 /** Leaves out the reports DataForSEO already sold today and this collector could
- * not use. Asking again the same day costs the same again. */
-async function withoutRefusedToday(store: WorkspaceStore, due: PlannedReport[], panel: SerpPanelConfig, reportDate: string): Promise<PlannedReport[]> {
+ * not use. Asking again the same day costs the same again.
+ *
+ * What was sold is planned from the terms of the day it was bought, not of now:
+ * the workspace's day can end within one UTC report date, and a term that ended
+ * with it would make the paid request look like another one. `panelTermsDay` is
+ * the day a collection reads its tracked panel for, in every one of its parts. */
+async function withoutRefusedToday(store: WorkspaceStore, due: PlannedReport[], panel: SerpPanelConfig, reportDate: string,
+  osTimeZone: string, panelTermsDay: string | null): Promise<PlannedReport[]> {
   if (due.length === 0) return due;
-  const failed = new Set((await store.read((tx) => tx.query<{ asset: string; report: string }>(
-    `SELECT DISTINCT asset_id AS asset, report FROM noticeos.archive_runs
+  const failed = new Map<string, string[]>();
+  for (const row of await store.read((tx) => tx.query<{ asset: string; report: string; day: string }>(
+    `SELECT DISTINCT asset_id AS asset, report, (clock.at AT TIME ZONE $3)::date::text AS day
+       FROM noticeos.archive_runs CROSS JOIN LATERAL (VALUES (requested_at), (finished_at)) AS clock(at)
       WHERE integration = 'dataforseo' AND report_date = $1::date AND status = 'error' AND error_code <> $2`,
-    [reportDate, LOCAL_STORE_FAILED],
-  ))).map((row) => planKey(row.asset, row.report)));
+    [reportDate, LOCAL_STORE_FAILED, osTimeZone],
+  ))) {
+    const key = planKey(row.asset, row.report);
+    failed.set(key, [...(failed.get(key) ?? []), row.day]);
+  }
   const open: PlannedReport[] = [];
   for (const item of due) {
-    if (failed.has(planKey(item.target.asset, item.report.name))
-      && (await fullyPaidDates(store, item, panel, [reportDate], (identity) => identity)).length > 0) continue;
+    const attempted = failed.get(planKey(item.target.asset, item.report.name));
+    const termDays = attempted && panelTermsDay !== null && item.report.independentRequests === true ? [panelTermsDay] : attempted;
+    if (termDays && await fullyPaid(store, item, panel, reportDate, termDays)) continue;
     open.push(item);
   }
   return open;

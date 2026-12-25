@@ -161,6 +161,27 @@ describe('the end of a tracked term', () => {
     expect(await pgCount(`SELECT count(*) AS n FROM noticeos.dataforseo_request_charges WHERE provider_cost_usd IS NULL`)).toBe(0);
   });
 
+  it('is not paid for again the same day, when the day ended after an answer that could not be used', async () => {
+    const ending: SerpPanelConfig = { assets: { [ASSET]: { queries: ['always', { query: 'to the 12th', until: '2026-11-12' }] } } };
+    let calls = 0;
+    const sweep = async (at: string) => {
+      const before = calls;
+      const nowMs = Date.parse(at);
+      const result = await runDataForSeoDumps(env, { nowMs, requestClock: () => nowMs, login: 'login', password: 'password', serpPanelConfig: ending,
+        osTimeZone: 'Pacific/Auckland', scheduledAssets: new Map([[ASSET, ['serp-panel', 'keyword-ideas']]]),
+        fetchImpl: (async (input: RequestInfo | URL) => {
+          if (!String(input).endsWith('/live') && !String(input).endsWith(SERP_PATH)) return providerFetch().fetchImpl(input);
+          calls += 1;
+          return Response.json({ status_code: 20000, cost: 0.02, tasks: [{ status_code: 20000, cost: 0.02, result: ['unusable'] }] });
+        }) as typeof fetch });
+      return { result, bought: calls - before };
+    };
+    // 11 at night on the 12th in Auckland: two terms on two devices, and one request for ideas.
+    expect(await sweep('2026-11-12T10:00:00.000Z')).toMatchObject({ bought: 5, result: { attempted: 2, failed: 2 } });
+    // An hour into the 13th there, and still the same report date.
+    expect(await sweep('2026-11-12T12:00:00.000Z')).toMatchObject({ bought: 0, result: { attempted: 0, costUsd: 0 } });
+  });
+
   it('ends the panel itself when its last term ends, with no request and no failed report', async () => {
     const ended: SerpPanelConfig = { assets: { [ASSET]: { queries: [{ query: 'to the 11th', until: '2026-11-11' }] } } };
     expect(dataForSeoFamiliesFor(ASSET, '2026-11-11', ended)).toEqual(expect.arrayContaining(['serp-panel', 'keyword-ideas']));
