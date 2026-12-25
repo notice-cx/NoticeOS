@@ -33,7 +33,7 @@ export function DownloadFigures({ asset }: { asset: AssetInfo }) {
       <p className="text-sm text-muted-foreground">
         Daily traffic, search and revenue, and monthly revenue and costs, each with its source.
       </p>
-      <Button type="button" variant="outline" size="sm" disabled={download.isPending} onClick={() => download.mutate()}>
+      <Button type="button" variant="outline" size="sm" className="mt-3" disabled={download.isPending} onClick={() => download.mutate()}>
         <Download className="size-3.5" aria-hidden />
         {download.isPending ? "Preparing…" : "Download CSV"}
       </Button>
