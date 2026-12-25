@@ -78,6 +78,7 @@ describe('Erase history', () => {
     expect(confirm?.textContent).toContain('Its revenue and cost records');
     expect(confirm?.textContent).toContain('Its changes and notes');
     expect(confirm?.textContent).toContain('Past portfolio totals drop by its amounts');
+    expect(confirm?.querySelector('[data-erase-keeps]')?.textContent).toContain('still counts toward the monthly data cap');
     const name = screen.getByRole('textbox', { name: /Type Meadow Board to confirm/ });
     expect(name).toBeRequired();
     const erase = screen.getByRole('button', { name: 'Erase history' });
