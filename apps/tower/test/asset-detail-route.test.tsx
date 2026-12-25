@@ -4198,6 +4198,18 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   });
 
+  it("keeps the line breaks of a deploy's note", async () => {
+    const note = "July title batch\nRefs: md-1w2";
+    const payload = withUncheckedDeploy();
+    payload.annotations.items[1]!.note = note;
+    const fetchMock = stubFetch(200, payload);
+    const { findByRole } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    expect(await screen.findByLabelText("Note")).toHaveValue(note);
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => expect(postedBody(fetchMock)).toMatchObject({ note }));
+  });
+
   it("drops the deploy's task when the operator picks another change", async () => {
     const fetchMock = stubFetch(200, withUncheckedDeploy());
     const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");

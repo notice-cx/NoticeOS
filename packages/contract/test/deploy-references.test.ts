@@ -23,6 +23,14 @@ describe('what a recorded deploy names', () => {
     expect(read(null).task).toBeNull();
   });
 
+  it('reads the Refs line over a release name, and never over a task of the asset itself', () => {
+    expect(read('release-42', 'Titles\nRefs: md-1w2.3')).toEqual({ task: 'md-1w2.3', commit: null });
+    const named = (ref: string, note: string) => deployReferences({ kind: 'deploy', ref, note }, 'md').task;
+    expect(named('release-42', 'Refs: md-1w2.3')).toBe('md-1w2.3');
+    expect(named('md-1w2', 'Refs: nw-9')).toBe('md-1w2');
+    expect(named('md-1w2', 'Refs: md-9')).toBe('md-1w2');
+  });
+
   it('reads nothing from a change that is not a deploy', () => {
     expect(read('md-1w2', null, 'config')).toEqual({ task: null, commit: null });
   });

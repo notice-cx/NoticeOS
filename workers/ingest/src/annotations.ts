@@ -9,7 +9,7 @@ import type {
   CreateAnnotationInput,
   CreateAnnotationResult,
 } from '@noticeos/contract';
-import { javascriptInstant } from '@noticeos/postgres';
+import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-audit';
 import { assetKnown } from './asset-registry.js';
 import {
@@ -53,6 +53,20 @@ function asRow(row: StoredAnnotation): AnnotationRow {
     note: row.note,
     created_at: javascriptInstant(row.created_at),
   };
+}
+
+/** Every event on this asset whose `ref` is this task id or whose note contains
+ * it, oldest first. Containing an id is not naming it: the caller reads each
+ * event for the task it names. */
+export async function annotationsMentioning(tx: Transaction, asset: string, task: string): Promise<AnnotationRow[]> {
+  const rows = await tx.query<StoredAnnotation>(
+    `SELECT ${COLUMNS}
+       FROM noticeos.annotations
+      WHERE asset_id = $1 AND (ref = $2 OR strpos(note, $2) > 0)
+      ORDER BY at ASC, annotation_number ASC`,
+    [asset, task],
+  );
+  return rows.map(asRow);
 }
 
 /**

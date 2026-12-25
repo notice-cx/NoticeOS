@@ -26,7 +26,7 @@ export async function readUncheckedDeploys(
   if (prefix === null) return [];
   const firstDeploy = new Map<string, number>();
   for (const item of items) {
-    const { task } = deployReferences(item);
+    const { task } = deployReferences(item, prefix);
     if (!task?.startsWith(`${prefix}-`) || !(Date.parse(item.at) >= nowMs - REACH_MS)) continue;
     // Newest first, so the last one kept is the first deploy.
     firstDeploy.set(task, item.id);
@@ -44,7 +44,7 @@ export async function readUncheckedDeploys(
   // check on another change that names the task counts as the task's.
   const checked = new Set([
     ...checks.flatMap((check) => [check.ref, check.task]),
-    ...items.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, deployReferences(item).task]),
+    ...items.filter((item) => watched.has(String(item.id))).flatMap((item) => [item.ref, deployReferences(item, prefix).task]),
   ]);
   return [...firstDeploy].filter(([task]) => !checked.has(task)).map(([taskId, changeId]) => ({ taskId, changeId }));
 }

@@ -2,8 +2,8 @@
 // that names a task filed from a page or a query already says what it expects
 // to move, so the check is registered from the task: that page's or query's
 // Search Console clicks, with the baseline, check days and threshold the
-// registration form proposes. A task that names no such series opens nothing;
-// the asset's Results tab offers the form instead.
+// registration form proposes. A task that names no such series, or whose first
+// deploy is too old, opens nothing; the asset's Results tab offers the form.
 
 import type {
   AnnotationRow,
@@ -25,7 +25,7 @@ import {
 } from '@noticeos/contract/watch-proposal';
 import type { Transaction } from '@noticeos/postgres';
 import type { MutationActor } from '@noticeos/postgres/mutation-audit';
-import { writeAnnotation } from './annotations.js';
+import { annotationsMentioning, writeAnnotation } from './annotations.js';
 import { WATCH_NOTE_MAX, writeWatchWindow } from './routes/watch-windows.js';
 import { isRecord } from './shared.js';
 import { findTaskCheck } from './watch-window-store.js';
@@ -33,6 +33,12 @@ import { readWatchQueryHistory } from './watch-windows.js';
 
 /** The number a page or a query is judged on. */
 const CLICKS: WatchSeries = WATCH_SERIES.find((series) => series.integration === 'gsc' && series.metric === 'clicks')!;
+
+/** How old a task's first deploy may be for its check to open by itself. The
+ * reads count from registration, so past this none of the days the check was
+ * meant to compare is read. An older deploy stays on the Results tab's list,
+ * where a person decides. */
+const REACH_MS = WATCH_VERDICT_DAYS[0] * 86_400_000;
 
 /**
  * Record a timeline event and, when it is a task's deploy, open that task's
@@ -64,30 +70,43 @@ export async function recordAnnotation(
   return result;
 }
 
-/** Register the check a deploy's task expects; the refused fields when the
- * registration rules turn it down, otherwise null. */
+/**
+ * Register the check a deploy's task expects; the refused fields when the
+ * registration rules turn it down, otherwise null.
+ *
+ * The check is about the task's first deploy on the asset, whichever deploy was
+ * just recorded: a baseline has to end before the change began, and an earlier
+ * deploy may have opened nothing because no snapshot held the task yet.
+ */
 async function registerDeployCheck(
   env: IngestEnv,
   deploy: AnnotationRow,
   nowMs: number,
   actor: MutationActor | null,
 ): Promise<string[] | null> {
-  const { task, commit } = deployReferences(deploy);
-  if (task === null) return null;
+  if (deployReferences(deploy).task === null) return null;
   // The registration below asks again while holding the task; this read only
   // spares a replayed deploy the query's archive.
-  const scope = await env.STORE.read(async (tx) =>
-    (await findTaskCheck(tx, deploy.asset, task)) ? null : expectedScope(tx, deploy.asset, task),
-  );
-  if (scope === null) return null;
+  const expected = await env.STORE.read(async (tx) => {
+    const projects = await taskProjects(tx, deploy.asset);
+    const prefix = projects.map((project) => project.prefix).find((value) => typeof value === 'string') ?? null;
+    const { task } = deployReferences(deploy, prefix);
+    const scope = task && expectedScope(projects, task);
+    if (!scope || (await findTaskCheck(tx, deploy.asset, task))) return null;
+    const first = (await annotationsMentioning(tx, deploy.asset, task))
+      .find((change) => deployReferences(change, prefix).task === task) ?? deploy;
+    return Date.parse(first.at) < nowMs - REACH_MS ? null : { task, scope, first };
+  });
+  if (expected === null) return null;
 
-  const baseline = watchBaselineFor(deploy.at.slice(0, 10));
+  const { task, scope, first } = expected;
+  const baseline = watchBaselineFor(first.at.slice(0, 10));
   const result = await writeWatchWindow(
     env,
     {
       asset: deploy.asset,
       ref_kind: 'annotation',
-      ref: String(deploy.id),
+      ref: String(first.id),
       metric_integration: CLICKS.integration,
       metric: CLICKS.metric,
       baseline_start: baseline.start,
@@ -95,7 +114,7 @@ async function registerDeployCheck(
       check_offsets: watchCheckOffsets(WATCH_VERDICT_DAYS[0]),
       thresholds: watchThresholdPair(CLICKS, await proposedDeltaPct(env, deploy.asset, scope, baseline, nowMs)),
       scope,
-      note: checkNote(deploy.note, task, commit),
+      note: checkNote(first.note, task, deployReferences(first).commit),
       readback_bead: task,
     },
     nowMs,
@@ -106,14 +125,12 @@ async function registerDeployCheck(
   return result.error === 'validation' ? result.issues.map((issue) => issue.path) : ['asset'];
 }
 
-/**
- * The page or query a task was filed about, from the newest task snapshot's
- * record of the findings on this asset that became tasks. The asset is part of
- * the match: a deploy naming another asset's task finds nothing here. A task
- * filed from any other finding names a rule, not a series, so it stays
- * unknown, as does one the snapshot does not hold.
- */
-async function expectedScope(tx: Transaction, asset: string, task: string): Promise<WatchScopeInput | null> {
+/** The asset's own task projects as the newest task snapshot read them. A
+ * deploy naming another asset's task finds nothing in these. */
+async function taskProjects(
+  tx: Transaction,
+  asset: string,
+): Promise<(Record<string, unknown> & { handoffs: unknown[] })[]> {
   const [newest] = await tx.query<{ projects: string | null }>(
     `SELECT (payload -> 'projects')::text AS projects
        FROM noticeos.task_snapshots
@@ -121,9 +138,19 @@ async function expectedScope(tx: Transaction, asset: string, task: string): Prom
       LIMIT 1`,
   );
   const projects: unknown = JSON.parse(newest?.projects ?? 'null');
-  if (!Array.isArray(projects)) return null;
+  if (!Array.isArray(projects)) return [];
+  return projects.filter((project) =>
+    isRecord(project) && project.asset === asset && project.ok !== false && Array.isArray(project.handoffs));
+}
+
+/**
+ * The page or query a task was filed about, from the snapshot's record of the
+ * findings on the asset that became tasks. A task filed from any other finding
+ * names a rule, not a series, so it stays unknown, as does one the snapshot
+ * does not hold.
+ */
+function expectedScope(projects: readonly { handoffs: unknown[] }[], task: string): WatchScopeInput | null {
   for (const project of projects) {
-    if (!isRecord(project) || project.asset !== asset || project.ok === false || !Array.isArray(project.handoffs)) continue;
     for (const handoff of project.handoffs) {
       if (!isRecord(handoff) || handoff.beadId !== task || typeof handoff.key !== 'string') continue;
       if (handoff.kind === 'query') return { query: handoff.key };
