@@ -13,7 +13,8 @@
 // names by file name. A change to dependencies, the toolchain, CI, config/ or
 // db/, or to a path no rule knows, runs every PR-lane job. The demo's Ntasks
 // suites run in the full lane only: the merge queue catches a break of them
-// before the change lands. The root script suite always runs: it reads every tracked
+// before the change lands. The app image's checks in the root script job wait for
+// the queue too (.github/workflows/ci.yml). The root script suite always runs: it reads every tracked
 // Markdown file (product-name.test.mjs, grep-visible.test.mjs), and a change to a file a test reads runs that test.
 // So a pull request that changes only documentation runs it alone; the docs
 // workflow builds the site.
@@ -59,7 +60,9 @@ export function needsRuntime(files) {
 export const NONE = Object.freeze(Object.fromEntries(JOBS.map((job) => [job, false])));
 
 /** Only active rules for the target branch can justify deferring suites
- * to the queue. On missing evidence, spend the extra runner time. */
+ * to the queue. It must test each change by itself, as one commit: the queue
+ * checks the app image only when the commit it tests changes it. On missing
+ * evidence, spend the extra runner time. */
 export async function laneOf(env, request = fetch) {
   const { GITHUB_EVENT_NAME: event, GITHUB_TOKEN: token, GITHUB_BASE_REF: base, GITHUB_REPOSITORY: repository } = env;
   if (event !== 'pull_request' || !token || !base || !repository) return 'full';
@@ -71,7 +74,8 @@ export async function laneOf(env, request = fetch) {
     });
     if (!response.ok) return 'full';
     const rules = await response.json();
-    const queue = rules.some(rule => rule.type === 'merge_queue');
+    const queue = rules.some(rule => rule.type === 'merge_queue'
+      && rule.parameters?.grouping_strategy === 'ALLGREEN' && rule.parameters.merge_method === 'SQUASH');
     const build = rules.some(rule => rule.type === 'required_status_checks'
       && rule.parameters?.required_status_checks?.some(check => check.context === 'build'));
     return queue && build ? 'pr' : 'full';
