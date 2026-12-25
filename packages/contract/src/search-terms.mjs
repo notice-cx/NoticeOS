@@ -44,6 +44,10 @@ export function searchTermCost(terms) {
     const weeklyUsd = terms * SERP_PANEL_TERM_WEEKLY_USD;
     return { weeklyUsd, monthlyUsd: weeklyUsd * WEEKS_PER_MONTH };
 }
+/** About what one monthly keyword-ideas report costs. A site's first tracked
+ * term starts it, whatever the number of terms, so it is stated beside
+ * `searchTermCost` rather than added to it. */
+export const KEYWORD_IDEAS_REPORT_USD = 0.02;
 // ── what a term is ──────────────────────────────────────────────────────────
 export const SEARCH_TERM_MAX_LENGTH = 120;
 export const SEARCH_TERM_REASON_MAX_LENGTH = 400;

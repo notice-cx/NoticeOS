@@ -147,7 +147,9 @@ document under `/proposals/<id>` until the owner answers it, and nothing in
   the asset's tracked and waiting terms together would pass 31.
 - **The cost shown is an estimate**: terms × devices × `SERP_PANEL_CALL_USD`
   a week, and 52 of those weeks divided by 12 a month. One term is $0.008 a
-  week, about $0.03 a month.
+  week, about $0.03 a month. An asset's first tracked term also starts its
+  monthly `keyword-ideas` report, about $0.02 a call; the proposal says so and
+  leaves it out of the estimate.
 - **Accept**, on the asset's Settings tab, adds the terms with their end date
   and removes the proposal in one change. Terms tracked since the proposal are
   skipped, and the limit is checked again. **Decline** removes the proposal and

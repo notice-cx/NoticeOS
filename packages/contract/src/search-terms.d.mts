@@ -37,6 +37,10 @@ export interface SearchTermCost {
 /** The estimated bill for `terms` tracked terms. The panel is collected once a
  * week, so an average month holds 52/12 collections. */
 export declare function searchTermCost(terms: number): SearchTermCost;
+/** About what one monthly keyword-ideas report costs. A site's first tracked
+ * term starts it, whatever the number of terms, so it is stated beside
+ * `searchTermCost` rather than added to it. */
+export declare const KEYWORD_IDEAS_REPORT_USD = 0.02;
 export declare const SEARCH_TERM_MAX_LENGTH = 120;
 export declare const SEARCH_TERM_REASON_MAX_LENGTH = 400;
 /** Two spellings with one key are one Google search, billed twice. */

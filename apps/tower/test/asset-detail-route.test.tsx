@@ -6222,6 +6222,13 @@ describe("AssetDetailRoute — Settings manages the tracked panel", () => {
     // 2 terms x 2 devices x $0.004 = $0.016 a week, 52 weeks over 12 months.
     expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
     expect(container.querySelector("#tracked-panels")!.textContent).toContain("2 of 31 terms");
+    expect(list.querySelector("[data-proposal-first-term]")).toBeNull();
+  });
+
+  it("names the monthly report a first tracked term also starts, apart from the terms' own cost", async () => {
+    const { list } = await openProposal(proposed({ trackedQueries: [{ query: "anvil specs", until: "2026-08-05" }] }));
+    expect(list.querySelector("[data-proposal-cost]")!.textContent).toMatch(/\$0\.02 a week.*\$0\.07 a month/);
+    expect(list.querySelector("[data-proposal-first-term]")!.textContent).toMatch(/keyword ideas report.*\$0\.02 a month/);
   });
 
   it("Accept adds the terms to the tracked list and answers the proposal in one save", async () => {

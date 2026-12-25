@@ -1,6 +1,7 @@
 import {
   acceptSearchTermsChange,
   declineSearchTermsChange,
+  KEYWORD_IDEAS_REPORT_USD,
   keepSearchTermChange,
   searchTermCost,
   searchTermEnded,
@@ -59,6 +60,7 @@ function Proposal({ proposal, tracked, today }: {
   // Priced for what Accept would add now, not for a term tracked since.
   const cost = searchTermCost(accepted.ok ? accepted.change.added.length : proposal.terms.length);
   const already = new Set((tracked ?? []).filter((row) => !searchTermEnded(row, today)).map((row) => searchTermKey(searchTermOf(row) ?? "")));
+  const first = accepted.ok && already.size === 0;
   const answer = async (change: SearchTermChange, label: string, slug: string) => {
     setSaving(true);
     try {
@@ -78,6 +80,11 @@ function Proposal({ proposal, tracked, today }: {
           {proposal.until === undefined ? "No end date" : `Until ${formatCalendarDate(proposal.until)}`}
         </span>
       </div>
+      {first ? (
+        <p className="m-0 text-xs text-muted-foreground tabular-nums" data-proposal-first-term>
+          The first tracked term also starts a monthly keyword ideas report, ≈ {formatUsd(KEYWORD_IDEAS_REPORT_USD, { cents: true })} a month.
+        </p>
+      ) : null}
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
         {proposal.terms.map((term) => (
           <li key={term} className="rounded border border-border px-2 py-1 text-sm">
