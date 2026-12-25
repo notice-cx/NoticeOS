@@ -47,7 +47,8 @@ export async function rehearse({ t, base, state, project, image, ownerSql, north
   assert.equal((await start(south)).code, 0);
   assert.deepEqual([mailTo(CONTACT).length, mailTo(TO).length], [1, 0]);
   await refused(run('finish', south, [await name(south)]), /The 2 days are not over/u);
-  await sql(`UPDATE noticeos.config_changes SET changed_at = changed_at - interval '48 hours' WHERE document_key='owner-handover'`);
+  const twoDaysPass = () => sql(`UPDATE noticeos.config_changes SET changed_at = changed_at - interval '48 hours' WHERE document_key='owner-handover'`);
+  await twoDaysPass();
 
   // The new person opens the link and enters the code from their mailbox while finish waits.
   let joined;
@@ -68,11 +69,19 @@ export async function rehearse({ t, base, state, project, image, ownerSql, north
     joined.catch(() => {});
   });
   assert.equal(finished.code, 0, finished.stderr);
+  assert.match(finished.stdout, /decided by Ada, task ab-1\.[\s\S]*Told: [\s\S]*Before you go on, look for an objection[\s\S]*is the only owner\./u);
   assert.deepEqual([await read(await joined), await read(old)], [200, 403]);
   assert.equal(await sql(`COPY (SELECT string_agg(u.email || ' ' || m.role, ', ') FROM noticeos_identity.auth_member m JOIN noticeos_identity.auth_user u ON u.id=m.user_id WHERE m.organization_id='${south.id}') TO STDOUT`), `${TO} owner`);
 
-  // An objection ends the other customer's handover.
+  // The other owner signs in and out during the two days, and that ends the handover. So does a written objection.
   assert.equal((await start(north)).code, 0);
-  assert.equal((await run('stop', north, ['The owner wrote that they can read their email.'])).code, 0);
+  await sql('DELETE FROM noticeos_identity.auth_rate_limit');
+  assert.equal((await http(EMAIL_CODE_PATHS.logout, await signIn(north.email, north.id), {})).status, 200);
+  await twoDaysPass();
+  await refused(run('finish', north, [await name(north)]), /signed in on [\s\S]*The handover is over\.[\s\S]*is the only owner\. Everybody in it has the role they had before\./u);
+  assert.equal((await start(north)).code, 0);
+  const stopped = await run('stop', north, ['Bo', 'The owner wrote that they can read their email.']);
+  assert.equal(stopped.code, 0, stopped.stderr);
+  assert.match(stopped.stdout, /had not joined\. \S+ is the only owner\./u);
   await refused(run('finish', north, [await name(north)]), /No handover is running/u);
 }

@@ -360,8 +360,8 @@ test('the application container runs its schedules with no task service, preserv
         const signIn = async (email, workspace) => {
           assert.equal((await post(EMAIL_CODE_PATHS.request, { email })).status, 202);
           const outbox = path.join(state, '.local/compose-customer/customer/mail');
-          const message = fs.readdirSync(outbox).map(file => read(path.join(outbox, file))).find(item => item.to === email);
-          const otp = message?.text.match(/\b([0-9]{6})\.$/u)?.[1];
+          const otp = fs.readdirSync(outbox).map(file => read(path.join(outbox, file))).filter(item => item.to === email)
+            .map(item => item.text.match(/\b([0-9]{6})\.$/u)?.[1]).find(Boolean);
           assert.ok(otp, 'the fixture mailbox receives the ordinary code');
           const verified = await post(EMAIL_CODE_PATHS.verify, { email, otp });
           assert.equal(verified.status, 200);

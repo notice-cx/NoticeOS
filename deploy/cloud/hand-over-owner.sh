@@ -8,7 +8,7 @@
 #   sh hand-over-owner.sh finish <installation folder> <workspace id>
 #
 # check changes nothing and writes to nobody. start tells the old address and all
-# members. finish works 2 days later at the earliest. stop ends it at an objection.
+# members. finish works from 2 to 6 days later. stop ends it at an objection.
 set -eu
 umask 077
 

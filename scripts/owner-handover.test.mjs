@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { handoverMail, handOver, HANDOVER_RECORD } from './owner-handover.mjs';
+import { handoverMail, handOver, HANDOVER_RECORD, LAST_HOURS } from './owner-handover.mjs';
 import { findPostgres } from './postgres-dev.mjs';
 import { applyMigrations } from './postgres-migrate.mjs';
 import { openOnLoopbackPort } from './postgres-test-cluster.mjs';
@@ -14,7 +14,7 @@ import { restoreSession } from './workspace-database.mjs';
 
 const ORIGIN = 'https://notice.example';
 
-test('a workspace changes hands only after two quiet days, and only through the new address’s own code', { timeout: 240_000 }, async t => {
+test('a workspace changes hands only after two quiet days, and nobody shares it before', { timeout: 240_000 }, async t => {
   const root = testFixtureRoot('n-owner-handover-'), tools = findPostgres();
   let cluster;
   try {
@@ -54,10 +54,14 @@ test('a workspace changes hands only after two quiet days, and only through the 
     const finish = (who, options) => run('finish', who, answers(who.name), options);
     const roles = who => live.sql(`SELECT u.email, m.role FROM noticeos_identity.auth_member m JOIN noticeos_identity.auth_user u ON u.id=m.user_id WHERE m.organization_id='${who.id}' ORDER BY m.created_at`).map(row => `${row.email} ${row.role}`);
     const steps = who => live.sql(`SELECT ops->0->>'step' AS step, reason, actor, version_after AS version FROM noticeos.config_changes WHERE workspace_id='${who.id}' AND document_key='${HANDOVER_RECORD}' ORDER BY version_after`);
-    const invitation = who => live.sql(`SELECT id, email, role, status, expires_at > now() + interval '47 hours' AS fresh FROM noticeos_identity.auth_invitation WHERE organization_id='${who.id}'`);
-    /** What the app does when the invited person enters their emailed code. */
-    const join = who => live.run(`${person(who.fresh, who.to)}${member(who.id, who.fresh, 'owner')}
-      UPDATE noticeos_identity.auth_invitation SET status='accepted' WHERE organization_id='${who.id}' AND email='${who.to}';`);
+    const invitation = who => live.sql(`SELECT id, email, role, status, expires_at > now() AS open FROM noticeos_identity.auth_invitation WHERE organization_id='${who.id}'`);
+    /** What the app does when the invited person enters their emailed code: nothing, unless their invitation still works. */
+    const join = who => live.run(`BEGIN; ${person(who.fresh, who.to)}
+      INSERT INTO noticeos_identity.auth_member (organization_id,user_id,role,created_at)
+        SELECT organization_id,'${who.fresh}',role,now() FROM noticeos_identity.auth_invitation WHERE organization_id='${who.id}' AND email='${who.to}' AND status='pending' AND expires_at > now();
+      UPDATE noticeos_identity.auth_invitation SET status='accepted' WHERE organization_id='${who.id}' AND email='${who.to}' AND status='pending' AND expires_at > now(); COMMIT;`);
+    /** They join, and the command breaks off before it sees them. */
+    const joinUnseen = who => assert.rejects(finish(who, { mail: { ...mail, deliver: async () => { join(who); throw new Error('cut off'); } } }), /did not accept the invitation/u);
     const dump = () => execFileSync(path.join(path.dirname(tools.psql), 'pg_dump'), [...live.arguments, '--no-password', '--data-only', '--inserts', '--restrict-key=fixture'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
     await t.test('check changes nothing and names what start would refuse', async () => {
@@ -65,7 +69,7 @@ test('a workspace changes hands only after two quiet days, and only through the 
       live.run(`INSERT INTO noticeos.assets (workspace_id,asset_id,display_name,status,is_os,sense_only,created_at,updated_at) VALUES ('${north.id}','shop','Shop','live',false,false,now(),now())`);
       const before = dump();
       assert.equal((await run('check', north)).obstacle, null);
-      assert.match(said.at(-1), /^Nothing was changed\.[\s\S]*Products: Shop\. Connections: none\.[\s\S]*owner@check\.example, owner, signed out everywhere[\s\S]*Agents the owner allowed: 1\. Their other workspaces: Shared \(viewer\)\.[\s\S]*start is possible\.$/u);
+      assert.match(said.at(-1), /^Nothing was changed\.[\s\S]*Products: Shop\. Connections: none\.[\s\S]*owner@check\.example, owner, signed out everywhere, with no sign-in on record\n[\s\S]*Agents the owner allowed: 1\. Their other workspaces: Shared \(viewer\)\.[\s\S]*start is possible\.$/u);
       assert.equal((await run('check', { id: shared })).obstacle, 'This is the public demo.');
       assert.equal(dump(), before);
       assert.deepEqual(sent, []);
@@ -88,8 +92,9 @@ test('a workspace changes hands only after two quiet days, and only through the 
       }
       const who = customer('answers');
       signIn(who.owner, "now() - interval '1 minute'");
+      live.run(`INSERT INTO noticeos_identity.auth_invitation (organization_id,email,role,status,expires_at,inviter_id) VALUES ('${who.id}','waits@answers.example','viewer','pending',now() + interval '1 day','${who.owner}')`);
       for (const [lines, expected] of [[['not an address'], /not an email address/u], [[`helper@answers.example`], /already in the workspace/u], [[who.to, ''], /Name the person who decided/u],
-        [[who.to, 'Ada', 'Why', 'ab-1', 'objections@notice.example', 'another name'], /something else/u]]) await assert.rejects(run('start', who, answers(...lines)), expected);
+        [[who.to, 'Ada', 'Why', 'ab-1', 'objections@notice.example', 'another name'], /something else/u], [['waits@answers.example'], /invitation as viewer is already waiting for waits@answers\.example, until 20/u]]) await assert.rejects(run('start', who, answers(...lines)), expected);
       await assert.rejects(start(who, { mail: { ...mail, accepts: email => email !== who.to } }), /new@answers\.example is not among them/u);
       await assert.rejects(finish(who), /No handover is running/u);
       await assert.rejects(run('stop', who), /No handover is running/u);
@@ -112,74 +117,127 @@ test('a workspace changes hands only after two quiet days, and only through the 
       assert.deepEqual([sent, invitation(who)], [[], []]);
       later(who, 1);
       await assert.rejects(run('finish', who, answers('another name')), /something else/u);
-      await assert.rejects(finish(who, { mail: { ...mail, deliver: async () => { throw new Error('no'); } } }), /invitation is saved, but the mail service/u);
+      await assert.rejects(finish(who, { mail: { ...mail, deliver: async () => { throw new Error('no'); } } }), /did not accept the invitation/u);
+      said.length = 0;
       assert.deepEqual(await finish(who), { joined: false });
+      assert.match(said[0], /^The handover from owner@north\.example to new@north\.example: decided by Ada, task ab-1\. The mailbox closed\.\nThe messages went out 20.*finish works from 20.* until 20.*\nTold: owner@north\.example, helper@north\.example, reader@north\.example\.\nBefore you go on, look for an objection in the mailbox objections@notice\.example, and for a message that came back/u);
       const [first, ...more] = invitation(who);
-      assert.deepEqual([more, first.email, first.role, first.status, first.fresh], [[], who.to, 'owner', 'pending', 't']);
+      assert.deepEqual([more, first.email, first.role, first.status, first.open], [[], who.to, 'viewer', 'pending', 'f'], 'the link works only while finish waits');
       assert.deepEqual(sent.splice(0), [{ from: mail.from, to: who.to, subject: 'Join your Notice workspace', text: `Join your workspace: ${ORIGIN}/sign-in#invitation=${first.id}` }]);
       assert.equal(roles(who).length, 3, 'an invitation alone changes nobody');
       const others = () => dump().split('\n').filter(line => [other.id, other.owner, other.helper, other.old, who.helper, 'helper@north'].some(text => line.includes(text))).sort();
       const before = others();
       // They join while finish waits.
-      assert.deepEqual(await finish(who, { waitMinutes: 1, mail: { ...mail, deliver: async () => join(who) } }), { joined: true });
+      let meanwhile;
+      assert.deepEqual(await finish(who, { waitMinutes: 1, mail: { ...mail, deliver: async () => { join(who); meanwhile = roles(who); } } }), { joined: true });
+      assert.deepEqual(meanwhile, [`${who.email} owner`, 'helper@north.example operator', 'reader@north.example viewer', `${who.to} viewer`], 'the new address owns nothing before the old owner is out');
+      assert.match(said.at(-1), /^new@north\.example is the only owner\. owner@north\.example is out/u);
       assert.deepEqual(roles(who), ['helper@north.example operator', 'reader@north.example viewer', `${who.to} owner`]);
       assert.deepEqual(live.sql(['auth_session', 'auth_oauth_consent', 'auth_oauth_refresh_token'].map(table => `SELECT 1 FROM noticeos_identity.${table} WHERE user_id='${who.owner}'`).join(' UNION ALL ')
         + ` UNION ALL SELECT 1 FROM noticeos_identity.auth_verification WHERE identifier LIKE '%${who.old}'`), []);
       assert.deepEqual(live.sql(`SELECT email FROM noticeos_identity.auth_user u JOIN noticeos_identity.auth_member m ON m.user_id=u.id WHERE m.organization_id='${shared}' AND u.id='${who.owner}'`), [{ email: who.email }], 'the old account keeps its address and its other workspace');
       assert.deepEqual(others(), before, 'nobody else changes');
-      assert.deepEqual(steps(who).map(row => [row.step, row.actor, row.reason, row.version]), ['start', 'invite', 'invite', 'invite', 'finish'].map((step, index) => [step, 'Ada', 'The mailbox closed.', String(index + 1)]));
+      assert.deepEqual(steps(who).map(row => [row.step, row.actor, row.reason, row.version]), ['start', 'invite', 'invite', 'close', 'invite', 'finish'].map((step, index) => [step, step === 'close' ? 'hand-over-owner.sh' : 'Ada', 'The mailbox closed.', String(index + 1)]));
       await run('check', who);
       assert.match(said.at(-1), /Began: owner@north\.example to new@north\.example\. Task ab-1\. By Ada\.[\s\S]*Done: new@north\.example is the owner/u);
       await assert.rejects(finish(who), /No handover is running/u);
     });
 
-    await t.test('any objection ends it, at every step', async () => {
-      const signed = customer('signs-in');
-      await start(signed); later(signed); signIn(signed.owner);
-      await assert.rejects(finish(signed), /owner@signs-in\.example signed in\. So they can read their email\. The handover is over/u);
-      assert.deepEqual([invitation(signed), steps(signed).map(row => row.step)], [[], ['start', 'stop']]);
+    await t.test('a sign-in after the message ends it, also one that was signed out or has run out', async () => {
+      const before = who => [`${who.email} owner`, `helper@${who.slug}.example operator`, `reader@${who.slug}.example viewer`];
+      for (const [slug, ends] of [['signs-in', undefined], ['signs-out', 'now()'], ['ran-out', "now() - interval '1 second'"]]) {
+        const who = { ...customer(slug), slug };
+        await start(who); later(who); signIn(who.owner, ends);
+        await run('check', who);
+        assert.match(said.at(-1), /signed in on 20.*, after the message\. That ends the handover: run stop\./u);
+        await assert.rejects(finish(who), /signed in on 20.*So they can read their email\. The handover is over\. new@\S+ had not joined\. owner@\S+ is the only owner\. Everybody in it has the role they had before\.$/u);
+        assert.deepEqual([invitation(who), steps(who).map(row => [row.step, row.actor]), roles(who)], [[], [['start', 'Ada'], ['stop', 'hand-over-owner.sh']], before(who)]);
+      }
+      // Only a sign-in after the message counts: the next try starts from here.
+      const again = { ...customer('again'), slug: 'again' };
+      signIn(again.owner, "now() - interval '1 second'");
+      await start(again); later(again);
+      assert.match(said.find(line => line.startsWith('This message goes to owner@again.example')), /owner@again\.example is signed out everywhere, last signed in 20/u);
+      assert.deepEqual(await finish(again), { joined: false });
+    });
 
+    await t.test('after an objection nobody keeps what the handover gave them', async () => {
       const late = customer('late');
-      await start(late); later(late); await finish(late);
+      await start(late); later(late); await finish(late); join(late);
+      assert.equal(roles(late).length, 3, 'a link that is opened an hour later lets nobody in');
       live.run(`UPDATE noticeos_identity.auth_invitation SET status='canceled' WHERE organization_id='${late.id}'`);
       await assert.rejects(finish(late), /took back the invitation/u);
       assert.equal(steps(late).at(-1).step, 'stop');
 
+      // The new address joined, allowed an agent and asked for a code. An invitation of theirs cannot come from the app, and goes all the same.
+      const left = who => live.sql(['auth_session', 'auth_oauth_consent', 'auth_oauth_refresh_token'].map(table => `SELECT 1 FROM noticeos_identity.${table} WHERE user_id='${who.fresh}'`).join(' UNION ALL ')
+        + ` UNION ALL SELECT 1 FROM noticeos_identity.auth_verification WHERE identifier LIKE '%${who.to}' UNION ALL SELECT 1 FROM noticeos_identity.auth_invitation WHERE inviter_id='${who.fresh}' AND status='pending'`).length;
+      const settle = who => {
+        const [{ id }] = invitation(who);
+        live.run(`${agent(who.fresh)} INSERT INTO noticeos_identity.auth_verification (identifier,value,expires_at) VALUES ('invitation:${id}:sign-in-otp-${who.to}','hash',now()),('sign-in:sign-in-otp-${who.to}','hash',now());
+          INSERT INTO noticeos_identity.auth_invitation (organization_id,email,role,status,expires_at,inviter_id) VALUES ('${who.id}','friend@${who.to.split('@')[1]}','owner','pending',now() + interval '1 day','${who.fresh}');`);
+        signIn(who.fresh);
+        assert.equal(left(who), 6);
+      };
       const joined = customer('joined');
-      await start(joined); later(joined); await finish(joined); join(joined); signIn(joined.owner);
-      await assert.rejects(finish(joined), /signed in/u);
-      assert.deepEqual(roles(joined), [`${joined.email} owner`, 'helper@joined.example operator', 'reader@joined.example viewer'], 'the new address loses what the handover gave it');
+      await start(joined); later(joined); await joinUnseen(joined); settle(joined); signIn(joined.owner, 'now()');
+      await assert.rejects(finish(joined), /new@joined\.example was viewer and is out, with the agents they allowed\. owner@joined\.example is the only owner\. Everybody in it has the role they had before\.$/u);
+      assert.deepEqual([roles(joined), left(joined)], [[`${joined.email} owner`, 'helper@joined.example operator', 'reader@joined.example viewer'], 0]);
+
+      // With another workspace here, they keep what serves that one: their sign-in, its code and their agent.
+      const known = customer('known');
+      await start(known); later(known); await joinUnseen(known); settle(known);
+      live.run(member(shared, known.fresh, 'viewer'));
+      await run('stop', known, answers('Bo', 'The helper wrote that this is not the owner.'));
+      assert.deepEqual([roles(known).length, left(known), steps(known).at(-1).actor, steps(known).at(-1).reason], [3, 4, 'Bo', 'The helper wrote that this is not the owner.']);
 
       const written = customer('written');
       await start(written);
-      await assert.rejects(run('stop', written, answers('')), /still running/u);
-      await run('stop', written, answers('The helper wrote that this is not the owner.'));
+      await assert.rejects(run('stop', written, answers('')), /Name the person who ends it\. The handover is still running/u);
+      await assert.rejects(run('stop', written, answers('Bo', '')), /Say who objected\. The handover is still running/u);
+      await run('stop', written, answers('Bo', 'The helper wrote that this is not the owner.'));
       later(written);
       await assert.rejects(finish(written), /No handover is running/u);
-      assert.deepEqual([steps(written).at(-1).reason, roles(written).length], ['The helper wrote that this is not the owner.', 3]);
       await start(written);
       later(written); await finish(written);
-      await run('stop', written, answers('A second objection.'));
+      await run('stop', written, answers('Bo', 'A second objection.'));
       assert.deepEqual(invitation(written).map(row => row.status), ['canceled']);
       sent.length = 0;
     });
 
-    await t.test('a change at the same moment, and an owner added meanwhile, stop finish', async () => {
+    await t.test('the closing sentence comes from a new look, and the workspace keeps its last owner', async () => {
+      const made = customer('made');
+      await start(made); later(made); await joinUnseen(made);
+      // The old owner signed in, made the new address an owner in the app, and left.
+      live.run(`UPDATE noticeos_identity.auth_member SET role='owner' WHERE organization_id='${made.id}' AND user_id='${made.fresh}'; DELETE FROM noticeos_identity.auth_member WHERE organization_id='${made.id}' AND user_id='${made.owner}'`);
+      await assert.rejects(finish(made), /people in the workspace have changed/u);
+      await run('stop', made, answers('Bo', 'They did it themselves.'));
+      assert.match(said.at(-1), /new@made\.example stays, because the workspace would have no owner without them\. new@made\.example is the only owner\. Not as before the handover: new@made\.example is owner now, somebody who was in it is gone\./u);
+      assert.deepEqual(roles(made), ['helper@made.example operator', 'reader@made.example viewer', 'new@made.example owner']);
+
+      const other = customer('other-owner');
+      await start(other); later(other);
+      live.run(`UPDATE noticeos_identity.auth_member SET role='owner' WHERE organization_id='${other.id}' AND user_id='${other.helper}'`);
+      await assert.rejects(finish(other), /people in the workspace have changed/u);
+      await run('stop', other, answers('Bo', 'There is a second owner.'));
+      assert.match(said.at(-1), /Its owners are owner@other-owner\.example, helper@other-owner\.example\. Not as before the handover: helper@other-owner\.example is owner now\./u);
+    });
+
+    await t.test('a change at the same moment stops finish, and the sixth day is the last', async () => {
       const who = customer('moment');
       await start(who); later(who);
       await assert.rejects(run('finish', who, async () => { signIn(who.owner); return who.name; }), /changed at the same moment/u);
       assert.deepEqual([invitation(who), steps(who).map(row => row.step)], [[], ['start']]);
       await assert.rejects(finish(who), /signed in/u);
-      const added = customer('added');
-      await start(added); later(added);
-      live.run(`UPDATE noticeos_identity.auth_member SET role='owner' WHERE organization_id='${added.id}' AND user_id='${added.helper}'`);
-      await assert.rejects(finish(added), /people in the workspace have changed/u);
-      // The new owner may have removed the old one in the app before finish ran again.
-      const removed = customer('removed');
-      await start(removed); later(removed); await finish(removed); join(removed);
-      live.run(`DELETE FROM noticeos_identity.auth_member WHERE organization_id='${removed.id}' AND user_id='${removed.owner}'`);
-      await assert.rejects(run('stop', removed, answers('Late')), /no longer an owner/u);
-      assert.deepEqual(await finish(removed), { joined: true });
+
+      for (const [slug, action] of [['too-late', finish], ['too-late-again', start]]) {
+        const slow = customer(slug);
+        await start(slow); later(slow); await joinUnseen(slow); later(slow, LAST_HOURS - 48);
+        await assert.rejects(action(slow), /The last day to finish was 20.*The handover is over\..*is the only owner\..*To try again, run start\. Everyone gets a new message\./u);
+        assert.deepEqual([roles(slow).length, steps(slow).at(-1).step, steps(slow).at(-1).reason], [3, 'stop', 'Nobody finished it in time.']);
+        await start(slow);
+      }
+      sent.length = 0;
     });
 
     await t.test('the two days begin only when the messages are out', async () => {
@@ -191,7 +249,20 @@ test('a workspace changes hands only after two quiet days, and only through the 
       await assert.rejects(run('start', who, answers(who.to, 'Ada', 'Why', 'ab-1', 'objections@notice.example', who.name, 'yes'), dead), /The 2 days have not begun/u);
       assert.deepEqual(steps(who), []);
       assert.deepEqual((await start(who, dead)).refused.map(row => row.email), [who.old]);
-      assert.deepEqual(live.sql(`SELECT ops->0->'refused' AS refused, jsonb_array_length(ops->0->'told') AS told FROM noticeos.config_changes WHERE workspace_id='${who.id}'`), [{ refused: `["${who.owner}"]`, told: '2' }]);
+      const recorded = JSON.parse(live.sql(`SELECT ops->0->'people' AS people FROM noticeos.config_changes WHERE workspace_id='${who.id}'`)[0].people);
+      assert.deepEqual(recorded.map(row => [row.person, row.role, row.told]), [[who.owner, 'owner', false], [who.helper, 'operator', true], [who.reader, 'viewer', true]]);
+      await run('check', who);
+      assert.match(said.at(-1), /Told: helper@mail\.example, reader@mail\.example\.\nNot told, because the mail service refused the message: owner@mail\.example\./u);
+
+      // With a dead mailbox and nobody else in the workspace, no one there can object.
+      const alone = customer('alone'), only = { mail: { ...mail, deliver: reject([alone.old]) } }, nobody = /Nobody in the workspace could be told\. Only objections@notice\.example got the message, so nobody there knows that they can object\./u;
+      live.run(`DELETE FROM noticeos_identity.auth_member WHERE organization_id='${alone.id}' AND user_id<>'${alone.owner}'`);
+      said.length = 0;
+      await start(alone, only); later(alone);
+      assert.match(said.find(line => line.startsWith('The mail service did not accept')), nobody);
+      said.length = 0;
+      await finish(alone);
+      assert.match(said[0], nobody);
     });
   } finally {
     await cluster?.close();

@@ -145,11 +145,15 @@ that one case. A request, an email from any address, an invoice or an ID scan
 never grants access, and the person who asks is not told whether a workspace
 exists.
 [`hand-over-owner.sh`](../deploy/cloud/lost-mailbox.md) writes to the old address
-and every member and waits two days, and an objection ends it. The new address
-then becomes an owner through its own emailed code. The old owner leaves the
-workspace, is signed out everywhere, and the agents they allowed lose their
-access. Each step is a record in the workspace's configuration history with who
-decided it, when and why.
+and every member and waits two days. An objection ends it, and so does any
+sign-in of the old owner after the message, also one they signed out of again.
+Six days after the message it can no longer be finished. The new address joins
+as a viewer through its own emailed code. One step then makes it the owner,
+takes the old owner out of the workspace, signs them out everywhere and ends the
+access of the agents they allowed. When the handover ends without that step, the
+new address is out again, with everything it gave to others. Each step is a
+record in the workspace's configuration history with who decided it, when and
+why.
 
 | Authority | Allowed scope |
 | --- | --- |

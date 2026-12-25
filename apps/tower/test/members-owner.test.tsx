@@ -74,10 +74,11 @@ it('asks for a second owner until there is one or one is invited', async () => {
   });
   const value = runtime(fetch); mount(value);
   expect(await screen.findByText('Add a second owner.')).toBeVisible();
-  invitations = [{ ...invitation, role: 'owner' }];
+  const owner = { ...invitation, role: 'owner', expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
+  invitations = [owner];
   await act(() => value.queries.invalidateQueries({ queryKey: ['workspace-members'] }));
   await vi.waitFor(() => expect(screen.queryByText('Add a second owner.')).toBeNull());
-  invitations = [];
+  invitations = [{ ...owner, expiresAt: new Date(Date.now() - 1000).toISOString() }];
   await act(() => value.queries.invalidateQueries({ queryKey: ['workspace-members'] }));
   expect(await screen.findByText('Add a second owner.')).toBeVisible();
   members = [member, colleague];

@@ -124,7 +124,7 @@ function OwnerMembers() {
     }
   }
   const oneOwner = roster?.members.nextCursor === null && roster.members.items.filter(member => member.role === 'owner').length === 1;
-  const secondOwnerInvited = !!roster?.invitations.items.some(invitation => invitation.role === 'owner');
+  const secondOwnerInvited = !!roster?.invitations.items.some(invitation => invitation.role === 'owner' && Date.parse(invitation.expiresAt) > Date.now());
   return <>
     <SettingsPanel title="New member" aside={<Button variant="ghost" size="sm" disabled={busy} onClick={() => void refreshAccess()}>Refresh access</Button>}>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void execute({ kind: 'invite', email: email.trim(), role }); }}>

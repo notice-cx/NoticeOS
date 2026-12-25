@@ -81,8 +81,10 @@ WORKSPACE=<workspace id>
    ```
 
    It lists the products, the connections, the people, whether the owner is
-   signed in anywhere, and earlier handovers. The last line says whether `start`
-   is possible.
+   signed in anywhere or when they last signed in, and earlier handovers. A
+   sign-in stays on record for up to 30 days after it ended. The last line says
+   whether `start` is possible. While a handover is running, it says who was
+   told, who was not, and whether the old owner has signed in since.
 
 3. **The owner makes the call** and approves the case on the task, with the
    workspace, the old address and the new one.
@@ -104,6 +106,9 @@ WORKSPACE=<workspace id>
    - **If it does not accept one address,** the command names it and asks whether
      the two days begin without it. That can happen when the old mailbox no longer
      exists.
+   - **If it says that nobody in the workspace could be told,** nobody there can
+     object, and the call is the only check. Write that on the task, and let the
+     owner decide again before you go on.
 
 5. **Wait two days.** At any objection, end it at once:
 
@@ -111,26 +116,45 @@ WORKSPACE=<workspace id>
    sh hand-over-owner.sh stop ~/noticeos "$WORKSPACE"
    ```
 
-6. **Hand over,** at a time when the person has their new mailbox open. Earlier
-   than two days after the messages, the command refuses:
+   It asks who ends it and who objected. It takes the new address out if it had
+   joined, and then says who is in the workspace.
+
+6. **Look for objections and returned mail.** Read the mailbox for objections.
+   Then open the list of returned messages at the mail service: the command
+   notices only an address that was refused at once, not a message that came back
+   later. Add to the task whom the message did not reach.
+
+7. **Hand over,** at a time when the person has their new mailbox open. The
+   command works from two days to six days after the messages:
 
    ```sh
    sh hand-over-owner.sh finish ~/noticeos "$WORKSPACE"
    ```
 
-   It asks for the workspace's name and sends the new address an invitation. The
-   person opens it and enters the code from their email. The command waits 15
-   minutes for them. Then it removes the old owner from the workspace, signs them
-   out everywhere, and ends the access of every agent they allowed. When the
-   person needs longer, run `finish` again: the link works for 48 hours, and each
-   run sends the same link and renews its time.
+   It shows who decided, the task, the dates, who was told and who was not. Go on
+   only when that fits the task. It asks for the workspace's name and sends the
+   new address an invitation. The person opens it and enters the code from their
+   email. The command waits 15 minutes for them. They join as a viewer, who can
+   change nothing. Within seconds, one step makes them the owner, removes the old
+   owner, signs them out everywhere, and ends the access of every agent they
+   allowed. Then they reload the page.
 
-   When the old owner is signed in, has taken back the invitation, or has removed
-   the new address, `finish` ends the handover instead.
+   - **If the person does not join in time,** the link stops working. Run `finish`
+     again when they are ready. It sends the same link.
+   - **If the command breaks off,** the link works for at most 20 minutes after it
+     was sent, and somebody who joined with it is still a viewer. Run `finish`
+     again, or `stop`.
+   - **If the old owner has signed in since the message,** `finish` ends the
+     handover instead, also when they signed out again.
+   - **After the sixth day,** `finish` ends the handover too. Begin again with
+     `start`, which writes to everyone again.
 
-7. **Write on the task** what the command prints. Tell the new owner to add a
-   second owner under **Settings → Members**, and to connect their Google account
-   again when the old one is gone too.
+8. **Write on the task** what the command prints. Tell the new owner to:
+
+   - add a second owner under **Settings → Members**;
+   - look at **Pending invitations** there. `finish` lists the ones that the old
+     owner sent and that still work;
+   - connect their Google account again when the old one is gone too.
 
 ## What is recorded and what stays
 
@@ -139,14 +163,17 @@ WORKSPACE=<workspace id>
   `check` lists it.
 - The old account keeps its address and its other workspaces. It is signed out of
   those too. To delete it, see
-  [Delete a person's account](delete-a-customer.md#delete-a-persons-account).
+  [Delete a person's account](delete-a-customer.md#delete-a-persons-account). Both
+  addresses stay in the record of changes, also after that.
 - Products, reports, settings and connections stay as they are.
 
 ## Limits
 
 - It is only as safe as how well the owner knows the customer. It is made for
   the first customers, not for strangers.
-- An old owner who signs in and out again before `finish` leaves no trace. The
-  message therefore asks them to write as well, and to stay signed in.
+- The command cannot check the approval. It shows what was typed at `start`, and
+  this guide asks for the owner's yes on the task before every step.
+- A sign-in counts as an objection from the moment the message went out until
+  `finish`. After `finish`, the old owner can only write to you.
 - A server restored to a backup from before the handover has the old owner again.
   Run the steps again from `start`.
