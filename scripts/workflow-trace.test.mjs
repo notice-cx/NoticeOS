@@ -51,7 +51,7 @@ test('partial collection failure is visible without changing the collector resul
   assert.match(stepResult({ failed: 1 }).summary, /^1\b/u);
   assert.equal(stepResult({ attempted: 0, failed: 0 }).state, 'skipped');
   assert.equal(stepResult({ outcome: 'skipped' }).state, 'skipped');
-  assert.deepEqual(stepResult({ state: 'skipped', summary: 'The job was paused.' }), { state: 'skipped', summary: 'The job was paused.' });
+  assert.deepEqual(stepResult({ operation: 'requested-run', skipped: 'The job was paused.' }), { state: 'skipped', summary: 'The job was paused.' });
   assert.equal(stepResult({ ok: false }).state, 'failed');
   assert.equal(stepResult(undefined).state, 'succeeded');
 });

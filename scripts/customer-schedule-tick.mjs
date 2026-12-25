@@ -672,7 +672,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
         begun?.(true);
         if (dropped) {
           answer = { outcome: 'skipped' };
-          return { state: 'skipped', summary: dropped };
+          return { operation: 'requested-run', skipped: dropped };
         }
         if (filing) {
           if (!taskFollowups) throw new Error('Task follow-up unavailable.');
