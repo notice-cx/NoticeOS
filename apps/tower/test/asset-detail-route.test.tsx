@@ -23,7 +23,7 @@ import {
   type ChangesetOp,
 } from "../../../scripts/config-documents.mjs";
 import { AssetDetailRoute, type AssetTab } from "@/routes/AssetDetailRoute";
-import { HASH_TAB } from "@/routes/asset-detail/AssetTabs";
+import { HASH_ANCHOR, HASH_TAB } from "@/routes/asset-detail/AssetTabs";
 import { RESTORE_HASH } from "@shared/asset-detail-views";
 import { MATERIALITY, type MaterialCondition } from "@shared/materiality";
 import { loadAssetTabs } from "./lazy-code";
@@ -215,7 +215,6 @@ afterEach(() => {
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
     journeys: null,
-    sessionExploration: [],
     firstPartyFunnels: [],
     generatedAt: "2026-07-05T12:00:00.000Z",
     osTimeZone: "America/Los_Angeles",
@@ -371,27 +370,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
           caveat: "Only queries present in both top-row windows are ranked.",
         },
         bing: null,
-        dataforseo: {
-          observedAt: "2026-07-04",
-          queries: [
-            {
-              query: "weekly meal plan",
-              monthlySearches: 1900,
-              organicPosition: 7,
-              previousOrganicPosition: null,
-              positionImprovement: null,
-              keywordDifficulty: 24,
-              estimatedVisits: 31,
-              page: "/meal-plan",
-              intent: "informational",
-              aiOverview: "cited",
-              aiCitationPosition: 2,
-              aioDevices: [],
-            },
-          ],
-          source: "dataforseo/ranked-keywords",
-          caveat: "Search volume is estimated demand, not impressions.",
-        },
+        dataforseo: null,
       },
       searchPages: null,
       productUse: null,
@@ -427,7 +406,7 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
     hygiene: null,
     pageFaults: null,
     fetchFailures: [],
-    codebase: { history: [], latest: null },
+    codeLines: [],
     integrations: {
       sources: [],
       lanes: [],
@@ -444,8 +423,6 @@ function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
       flagFiredAt: null,
       annotationAt: null,
     },
-    panelReview: null,
-    latestPanelDate: null,
     ...over,
   };
 }
@@ -1011,7 +988,6 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(container.querySelector("[data-overview-chart]")).not.toBeNull();
     expect(container.querySelector('section[aria-label="Needs attention"]')).not.toBeNull();
     expect(container.querySelector("details[id]")).toBeNull();
-    expect(container.textContent).not.toContain("Query decisions");
     expect(container.querySelector("#configuration")).toBeNull();
     expect(container.textContent).toContain("Move “weekly meal plan” into the top results");
     expect(
@@ -1019,7 +995,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     ).toHaveLength(0);
   });
 
-  it("keeps the Growth tab's four charts on Growth and its decisions on Search", async () => {
+  it("keeps the Growth tab's four charts on Growth", async () => {
     stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example", "", "growth");
 
@@ -1028,31 +1004,8 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(container.textContent).toContain("Sessions");
     expect(container.textContent).toContain("Clicks");
     expect(container.textContent).toContain("Impressions");
-    expect(container.textContent).not.toContain("Query decisions");
-    expect(container.textContent).not.toContain("Page decisions");
     expect(container.textContent).not.toContain("What matters now");
     expect(container.querySelector("table")).toBeNull();
-  });
-
-  it("puts the query decisions on Search, collapsed to their movers", async () => {
-    stubFetch(200, payload());
-    const { container, findByText } = renderRoute("meadow.example", "", "search");
-
-    await findByText("Query decisions");
-    expect(container.textContent).toContain("Current review set · 1");
-    expect(container.textContent).toContain("Latest 2 days vs prior 2");
-    expect(container.textContent).not.toContain("reported dates");
-    expect(container.textContent).toContain("140");
-    expect(container.textContent).toContain("Near win");
-    const row = container.querySelector<HTMLDetailsElement>(
-      "[data-decision-collapsed]",
-    )!;
-    expect(row.open).toBe(false);
-    expect(row.textContent).toContain("weekly meal plan");
-    expect(row.textContent).toContain("impressions");
-    expect(row.textContent).toContain("searches/month");
-    expect(row.textContent).toContain("Cited source #2");
-    expect(row.textContent).toContain("Copy Markdown");
   });
 
   it("explains recorded changes at their own markers instead of listing them above the charts", async () => {
@@ -1099,19 +1052,6 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(within(marked).getAllByRole("button", { name: /Event on .*: Batch/ })).toHaveLength(5);
     expect(lots.container.querySelector("#performance [data-section-events]")).toBeNull();
     expect(lots.container.querySelector("#performance [data-section-mark]")).toBeNull();
-  });
-
-  it("gives a collapsed decision row one tone encoding, not two", async () => {
-    stubFetch(200, payload());
-    const { container, findByText } = renderRoute("meadow.example", "", "search");
-
-    await findByText("Query decisions");
-    const row = container.querySelector<HTMLDetailsElement>(
-      "[data-decision-collapsed]",
-    )!;
-    expect(row.className).not.toContain("border-l");
-    expect(row.getAttribute("data-decision-tone")).toBeTruthy();
-    expect(row.querySelector("svg")).not.toBeNull();
   });
 
   it("shows Northwind product use as one strip without inventing missing shares", async () => {
@@ -1177,8 +1117,8 @@ describe("AssetDetailRoute — executive page identity", () => {
     fireEvent.click(await screen.findByRole("button", { name: "All sections" }));
     const menu = within(screen.getByRole("dialog", { name: "All product sections" }));
     const sections = menu.getAllByRole("link").map(link => link.getAttribute("href"));
-    expect(sections).toHaveLength(12);
-    expect(sections).toContain("/assets/meadow.example/codebase?range=7");
+    expect(sections).toHaveLength(11);
+    expect(sections).toContain("/assets/meadow.example/health?range=7");
     expect(sections).toEqual(expect.arrayContaining(screen.getAllByRole("tab").map(tab => tab.getAttribute("href"))));
     fireEvent.click(menu.getByRole("link", { name: "Settings" }));
     await waitFor(() => expect(view.getByTestId("path")).toHaveTextContent("/assets/meadow.example/settings?range=7"));
@@ -1427,37 +1367,6 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(sectionLink("Data sources").getAttribute("title") ?? "").not.toContain("working");
   });
 
-  it("drops the query-decision entry when the asset has no search evidence", async () => {
-    const data = payload();
-    data.performance = {
-      ...noSecondarySeries(),
-      activeUsers: emptyTrend(),
-      webSearchClicks: { google: emptyTrend(), bing: emptyTrend() },
-      webSearchImpressions: { google: emptyTrend(), bing: emptyTrend() },
-    };
-    data.executive = { ...data.executive!, searchQueries: null };
-    stubFetch(200, data);
-    const { container } = renderRoute("meadow.example", "", "search");
-
-    await waitFor(() => expect(container.querySelector("#search-evidence")).not.toBeNull());
-    expect(container.querySelector("#query-visibility")).toBeNull();
-    expect(
-      container.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Search");
-    expect(container.textContent).not.toContain("Query decisions");
-  });
-
-  it("shows the movers lane proving its grounding check ran, even at zero", async () => {
-    stubFetch(200, payload());
-    const { container, findAllByText } = renderRoute("meadow.example", "", "search");
-
-    await findAllByText("Query decisions");
-    const lane = container.querySelector('[data-lane-evidence="google"]');
-    expect(lane?.textContent).toContain("Grounding queries excluded");
-    expect(lane?.textContent).toContain("No quoted-literal queries in this window");
-    expect(container.textContent).toContain("Sources and limits · 1 check run");
-  });
-
   it("marks findings to the top and records the decision in the OS", async () => {
     const fetchMock = stubFetch(200, payload());
     const { container, findByText } = renderRoute("meadow.example");
@@ -1577,63 +1486,6 @@ describe("AssetDetailRoute — recommendation applicability", () => {
     expect(task).toHaveTextContent("since analysis");
   });
 
-  it("query and page actions keep their own source windows and carry review caveats into copied briefs", async () => {
-    const data = reviewedPayload();
-    data.executive!.searchPages = {
-      provider: "google", currentStart: "2026-06-29", currentEnd: "2026-07-05", previousStart: "2026-06-22", previousEnd: "2026-06-28", daysPerWindow: 7,
-      source: "gsc/page", evidence: [], caveat: "Only reported pages are represented.",
-      pages: [{ page: "https://meadow.example/meal-plan", path: "/meal-plan", currentClicks: 5, previousClicks: 40, clickDelta: -35, clickDeltaPercent: -87.5,
-        currentImpressions: 1000, previousImpressions: 1000, impressionDelta: 0, impressionDeltaPercent: 0, currentCtr: 0.005, previousCtr: 0.04,
-        currentPosition: 7, previousPosition: 7, positionImprovement: 0, leadingQuery: null }],
-    };
-    stubFetch(200, data);
-    const originalClipboard = navigator.clipboard;
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    try {
-      const view = renderRoute("meadow.example", "", "search");
-      await view.findByRole("heading", { name: "Query decisions" });
-      const query = view.container.querySelector<HTMLElement>("[data-decision-collapsed]")!;
-      const page = view.container.querySelector<HTMLElement>("[data-page-decision-collapsed]")!;
-      expect(view.container.querySelector("[data-analysis-evidence]")).toHaveTextContent("Newer source reports");
-      expect(view.container.querySelector("[data-query-decisions-validity]")).toBeNull();
-      expect(view.container.querySelector("[data-page-decisions-validity]")).toBeNull();
-      expect(query).not.toHaveTextContent("Newer source reports");
-      expect(page).not.toHaveTextContent("Newer source reports");
-      for (const [row, copyName] of [[query, "Copy Markdown for weekly meal plan"], [page, "Copy Markdown for /meal-plan"]] as const) {
-        fireEvent.click(row.querySelector("summary")!);
-        fireEvent.click(within(row).getByRole("button", { name: copyName }));
-        await waitFor(() => expect(writeText).toHaveBeenCalled());
-        const copied = String(writeText.mock.calls.at(-1)?.[0]);
-        expect(copied).toContain("Analysis saved 2026-08-05T12:00:00.000Z");
-        expect(copied).toContain("latest report 2026-09-04 success");
-        writeText.mockClear();
-      }
-    } finally {
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
-    }
-  });
-
-  it("a decision list states its own applicability only where it differs from the tab's line", async () => {
-    const data = reviewedPayload();
-    data.recommendationEvidence!.reports = data.recommendationEvidence!.reports.filter(
-      (report) => report.source !== "gsc/page-query",
-    );
-    data.executive!.searchPages = {
-      provider: "google", currentStart: "2026-06-29", currentEnd: "2026-07-05", previousStart: "2026-06-22", previousEnd: "2026-06-28", daysPerWindow: 7,
-      source: "gsc/page", evidence: [], caveat: "Only reported pages are represented.",
-      pages: [{ page: "https://meadow.example/meal-plan", path: "/meal-plan", currentClicks: 5, previousClicks: 40, clickDelta: -35, clickDeltaPercent: -87.5,
-        currentImpressions: 1000, previousImpressions: 1000, impressionDelta: 0, impressionDeltaPercent: 0, currentCtr: 0.005, previousCtr: 0.04,
-        currentPosition: 7, previousPosition: 7, positionImprovement: 0, leadingQuery: null }],
-    };
-    stubFetch(200, data);
-    const view = renderRoute("meadow.example", "", "search");
-    await view.findByRole("heading", { name: "Query decisions" });
-    expect(view.container.querySelector("[data-analysis-evidence]")).toHaveTextContent(/^Analysis .+ ago$/);
-    expect(view.container.querySelector("[data-query-decisions-validity]")).toHaveTextContent("Newer source reports");
-    expect(view.container.querySelector("[data-page-decisions-validity]")).toHaveTextContent("Newer source reports");
-    expect(view.container.querySelector("[data-decision-collapsed]")).not.toHaveTextContent("Newer source reports");
-  });
 });
 
 describe("AssetDetailRoute — the setup checklist", () => {
@@ -1849,7 +1701,7 @@ describe("AssetDetailRoute — inbound deep links", () => {
     }
     stubFetch(200, data);
     const { container } = renderRoute("northwind.example", hash);
-    const target = hash === "#details" ? "integrations" : hash.slice(1);
+    const target = HASH_ANCHOR[hash] ?? hash.slice(1);
     await waitFor(() => expect(scrolled).toEqual([target]));
     const section = container.querySelector(`[id="${target}"]`);
     expect(section).not.toBeNull();
@@ -1864,24 +1716,20 @@ describe("AssetDetailRoute — inbound deep links", () => {
       ?.textContent?.replace(/\d+$/, "");
   }
 
-  it("brings the query-decision section into view, on the Search tab", async () => {
+  // Bookmarks and filed tasks hold these addresses; what they opened is gone.
+  it.each([
+    ["the Codebase tab", "codebase", "", []],
+    ["the Codebase tab's setup steps", "codebase", "#codebase-setup", []],
+    ["the query list on Search", "search", "#query-visibility", ["search-movers"]],
+    ["the page list on Search", "search", "#page-decisions", ["search-movers"]],
+  ])("opens Overview from an old link to %s", async (_name, tab, hash, target) => {
     const scrolled = captureScrollTargets();
     stubFetch(200, payload());
-    const { container, findAllByText } = renderRoute("meadow.example", "#query-visibility");
+    const { container, findByRole } = renderPath(`/assets/meadow.example/${tab}${hash}`);
 
-    await findAllByText("Query decisions");
-    await waitFor(() => expect(scrolled).toEqual(["query-visibility"]));
-    expect(selectedTab(container)).toBe("Search");
-  });
-
-  it("brings the page-decision section into view, on the Search tab", async () => {
-    const scrolled = captureScrollTargets();
-    stubFetch(200, payload());
-    const { container, findAllByText } = renderRoute("meadow.example", "#page-decisions");
-
-    await findAllByText("Page decisions");
-    await waitFor(() => expect(scrolled).toEqual(["page-decisions"]));
-    expect(selectedTab(container)).toBe("Search");
+    await findByRole("region", { name: "Search movers" });
+    expect(selectedTab(container)).toBe("Overview");
+    await waitFor(() => expect(scrolled).toEqual(target));
   });
 
   it("brings the tracked panel's own settings into view, on Settings", async () => {
@@ -3928,71 +3776,6 @@ describe("AssetDetailRoute — data the OS already paid for", () => {
     expect(tile.textContent).not.toContain("$0.00");
   });
 
-  it("states the panel-review obligation the card only marks", async () => {
-    stubFetch(
-      200,
-      payload({
-        panelReview: {
-          taskId: "md-4a2",
-          panelDate: "2026-07-01",
-          dueAt: "2026-07-04T06:00:00.000Z",
-          status: "open",
-          closedAt: null,
-          panel: true,
-        },
-        latestPanelDate: "2026-07-01",
-      }),
-    );
-    const { container, findByText } = renderRoute("meadow.example", "", "activity");
-
-    await findByText("Timeline");
-    const line = container.querySelector("[data-panel-review-line]")!;
-    expect(line.getAttribute("data-panel-review-line")).toBe("overdue");
-    expect(line.textContent).toContain("Jul 1, 2026");
-    expect(line.textContent).toContain("Jul 4, 2026");
-    expect(line.textContent).toContain("md-4a2");
-  });
-
-  it("says nothing about a panel review for an asset with no panel", async () => {
-    stubFetch(200, payload());
-    const { container, findByText } = renderRoute("meadow.example", "", "activity");
-
-    await findByText("Timeline");
-    expect(container.querySelector("[data-panel-review-line]")).toBeNull();
-  });
-
-  it("keeps the obligation visible on an asset with no acquisition history", async () => {
-    stubFetch(
-      200,
-      payload({
-        performance: {
-          activeUsers: emptyTrend(),
-          webSearchClicks: { google: emptyTrend(), bing: emptyTrend() },
-          webSearchImpressions: { google: emptyTrend(), bing: emptyTrend() },
-          ...noSecondarySeries(),
-        },
-        executive: null,
-        panelReview: {
-          taskId: "md-4a2",
-          panelDate: "2026-07-01",
-          // The page reads the real clock (`useNow`), so a still-open
-          // deadline must be stated relative to it.
-          dueAt: new Date(Date.now() + 4 * 86_400_000).toISOString(),
-          status: "open",
-          closedAt: null,
-          panel: true,
-        },
-        latestPanelDate: "2026-07-01",
-      }),
-    );
-    const { container, findByText } = renderRoute("meadow.example", "", "activity");
-
-    await findByText("Timeline");
-    expect(
-      container.querySelector("[data-panel-review-line]")!.getAttribute("data-panel-review-line"),
-    ).toBe("pending");
-  });
-
   it("says nothing about link outreach for an asset running no campaign", async () => {
     stubFetch(200, payload());
     const { container, findByText, queryByRole } = renderRoute("meadow.example", "", "activity");
@@ -4200,6 +3983,34 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
       });
       expect(postedBody(fetchMock)).not.toHaveProperty("scope");
     });
+  });
+
+  it("offers each task whose first deploy is the same one, and starts the form again for the other task", async () => {
+    const page = (task: string) => `https://meadow.example/${task}`;
+    const payload = withUncheckedDeploy(["md-1w2", "md-4kq"].map((taskId) => (
+      { kind: "page" as const, key: page(taskId), taskId, status: "closed" as const, closedAt: null })));
+    payload.annotations.unchecked.push({ changeId: 41, taskId: "md-4kq" });
+    stubFetch(200, payload);
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
+    for (const task of ["md-1w2", "md-4kq"]) {
+      fireEvent.click(await findByRole("button", { name: `Watch the outcome for ${task}` }));
+      await waitFor(() => expect(container.querySelector("[data-watch-task]")).toHaveTextContent(`Result goes to ${task}`));
+      expect(container.querySelector('[data-watch-scope="page"]')).toHaveTextContent(`Only ${page(task)}`);
+      expect(screen.getByLabelText("Note")).toHaveValue("July title batch");
+      fireEvent.change(screen.getByLabelText("Note"), { target: { value: `Written for ${task}` } });
+    }
+  });
+
+  it("keeps the line breaks of a deploy's note", async () => {
+    const note = "July title batch\nRefs: md-1w2";
+    const payload = withUncheckedDeploy();
+    payload.annotations.items[1]!.note = note;
+    const fetchMock = stubFetch(200, payload);
+    const { findByRole } = renderRoute("meadow.example", "", "activity");
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    expect(await screen.findByLabelText("Note")).toHaveValue(note);
+    fireEvent.click(await findByRole("button", { name: "Register" }));
+    await waitFor(() => expect(postedBody(fetchMock)).toMatchObject({ note }));
   });
 
   it("drops the deploy's task when the operator picks another change", async () => {
@@ -4479,8 +4290,8 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     expect(line?.querySelector("[data-watch-noise]")).toBeNull();
   });
 
-  /** An asset whose query table has one row the panel walls on Google. */
-  function withQueryRow() {
+  /** An asset whose saved analysis holds one finding. */
+  function withFinding() {
     return payload({
       executive: {
         schemaVersion: 1,
@@ -4509,27 +4320,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
         searchQueries: {
           google: null,
           bing: null,
-          dataforseo: {
-            observedAt: "2026-06-30T00:00:00.000Z",
-            source: "dataforseo/ranked-keywords",
-            caveat: "Modelled demand.",
-            queries: [
-              {
-                query: "tornado kit specs",
-                page: "/tornado-kit",
-                organicPosition: 14,
-                previousOrganicPosition: null,
-                positionImprovement: null,
-                aiCitationPosition: null,
-                monthlySearches: 4400,
-                keywordDifficulty: 21,
-                estimatedVisits: 30,
-                intent: "informational",
-                aiOverview: "none",
-                aioDevices: [],
-              },
-            ],
-          },
+          dataforseo: null,
         },
         searchPages: null,
         productUse: null,
@@ -4540,14 +4331,23 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   }
 
-  function queryPositionHistory(
+  /** A deploy whose task was filed from a query: the form opens on that query. */
+  const withQueryDeploy = () => withUncheckedDeploy([
+    { kind: "query", key: "tornado kit specs", taskId: "md-1w2", status: "closed", closedAt: null },
+  ]);
+  const watchQueryDeploy = async (findByRole: ReturnType<typeof renderRoute>["findByRole"]) => {
+    fireEvent.click(await findByRole("button", { name: "Watch the outcome for md-1w2" }));
+    await screen.findByLabelText("What changed");
+  };
+
+  function queryClicksHistory(
     values: (number | null)[],
     archiveDays: number,
     observedDays: number,
   ): WatchQueryHistory {
     return {
       integration: "gsc",
-      metric: "position",
+      metric: "clicks",
       query: "tornado kit specs",
       firstDay: day(Date.now() - (values.length - 1) * DAY_MS),
       values,
@@ -4564,38 +4364,8 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     };
   }
 
-  it("opens the same composer from a query row, on that row's own metric", async () => {
-    const fetchMock = stubFetch(200, withQueryRow());
-    const { container, findByRole } = renderRoute("meadow.example", "", "search");
-
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
-    expect(
-      container.querySelectorAll("[aria-label='Register an outcome check']"),
-    ).toHaveLength(1);
-    expect(
-      container.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Results");
-    fireEvent.click(await findByRole("button", { name: "Register" }));
-
-    await waitFor(() => {
-      expect(postedBody(fetchMock)).toMatchObject({
-        metric_integration: "gsc",
-        metric: "position",
-        ref_kind: "manual",
-        scope: { query: "tornado kit specs" },
-        thresholds: {
-          ship: { direction: "down", min_delta_pct: 10 },
-          kill: { direction: "up", min_delta_pct: 10 },
-        },
-      });
-      expect(String(postedBody(fetchMock).ref)).toContain("tornado kit specs");
-    });
-  });
-
   it("shows and sends the exact query grain", async () => {
-    const history = queryPositionHistory(
+    const history = queryClicksHistory(
       [
         ...Array.from({ length: 170 }, () => null),
         ...Array.from({ length: 9 }, () => 14),
@@ -4604,12 +4374,10 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
       10,
       9,
     );
-    const fetchMock = stubFetchWithQueryHistory(withQueryRow(), history);
-    const { container, findByRole } = renderRoute("meadow.example", "", "search");
+    const fetchMock = stubFetchWithQueryHistory(withQueryDeploy(), history);
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
 
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
+    await watchQueryDeploy(findByRole);
     const scope = container.querySelector("[data-watch-scope]");
     expect(scope?.getAttribute("data-watch-scope")).toBe("query");
     expect(scope?.textContent).toBe("Only “tornado kit specs”");
@@ -4632,12 +4400,10 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
   });
 
   it("offers the way back when a provider widens a query check to the whole asset", async () => {
-    const fetchMock = stubFetch(200, withQueryRow());
-    const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "search");
+    const fetchMock = stubFetch(200, withQueryDeploy());
+    const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
 
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
+    await watchQueryDeploy(findByRole);
     fireEvent.change(await findByLabelText("Which number"), {
       target: { value: "ga4:sessions" },
     });
@@ -4650,7 +4416,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     await waitFor(() => {
       expect(postedBody(fetchMock)).toMatchObject({
         metric_integration: "gsc",
-        metric: "position",
+        metric: "clicks",
         scope: { query: "tornado kit specs" },
       });
     });
@@ -4658,7 +4424,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
 
   it("uses the query's quiet-history floor even when the asset moves differently", async () => {
     const days = 120;
-    const base = withQueryRow();
+    const base = withQueryDeploy();
     const noisySite = {
       ...base,
       watches: {
@@ -4666,7 +4432,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
         history: [
           {
             integration: "gsc",
-            metric: "position",
+            metric: "clicks",
             firstDay: day(Date.now() - (days - 1) * DAY_MS),
             values: Array.from({ length: days }, (_, index) =>
               Math.floor(index / 28) % 2 === 0 ? 10 : 30,
@@ -4681,7 +4447,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
         ],
       },
     };
-    const queryHistory = queryPositionHistory(
+    const queryHistory = queryClicksHistory(
       Array.from({ length: days }, () => 14),
       days,
       days,
@@ -4689,11 +4455,9 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     const siteFloor = watchCalibration(noisySite.watches.history[0]!, 28)!;
     expect(siteFloor.suggestedPct).toBeGreaterThan(1);
     const fetchMock = stubFetchWithQueryHistory(noisySite, queryHistory);
-    const { container, findByRole } = renderRoute("meadow.example", "", "search");
+    const { container, findByRole } = renderRoute("meadow.example", "", "activity");
 
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
+    await watchQueryDeploy(findByRole);
     await waitFor(() => {
       const calibration = container.querySelector("[data-watch-calibration]");
       expect(calibration?.getAttribute("data-watch-calibration-state")).toBe(
@@ -4708,14 +4472,14 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     fireEvent.click(await findByRole("button", { name: "Register" }));
     await waitFor(() => {
       expect(postedBody(fetchMock).thresholds).toEqual({
-        ship: { direction: "down", min_delta_pct: 1 },
-        kill: { direction: "up", min_delta_pct: 1 },
+        ship: { direction: "up", min_delta_pct: 1 },
+        kill: { direction: "down", min_delta_pct: 1 },
       });
     });
   });
 
   it("opens the composer from a finding, on the metric its own sources name", async () => {
-    const fetchMock = stubFetch(200, withQueryRow());
+    const fetchMock = stubFetch(200, withFinding());
     const { container, findByRole, findByText } = renderRoute("meadow.example");
 
     fireEvent.click(await findByText(/All findings/));
@@ -4737,9 +4501,9 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     });
   });
 
-  /** The same query row, this time with a task already filed from it. */
-  function withFiledQueryRow() {
-    const base = withQueryRow();
+  /** The same asset, with a task filed from a query. */
+  function withFiledQueryTask() {
+    const base = withFinding();
     return {
       ...base,
       handoffTasks: [
@@ -4754,26 +4518,8 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
     };
   }
 
-  it("registers a check whose ref is the task the row was filed as", async () => {
-    const fetchMock = stubFetch(200, withFiledQueryRow());
-    const { findByRole } = renderRoute("meadow.example", "", "search");
-
-    fireEvent.click(
-      await findByRole("button", { name: /watch the outcome for tornado kit specs/i }),
-    );
-    fireEvent.click(await findByRole("button", { name: "Register" }));
-
-    await waitFor(() => {
-      expect(postedBody(fetchMock)).toMatchObject({
-        ref_kind: "manual",
-        ref: "md-1w2",
-      });
-      expect(String(postedBody(fetchMock).note)).toContain("tornado kit specs");
-    });
-  });
-
   it("records a timeline event against the task that caused it", async () => {
-    const fetchMock = stubFetch(200, withFiledQueryRow());
+    const fetchMock = stubFetch(200, withFiledQueryTask());
     const { container, findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
 
     await openComposer(findByRole, "event");
@@ -4801,7 +4547,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
   it("sends no ref at all when the change was not from a task", async () => {
     // `ref` is part of the store's identity (asset, at, kind, ref), so an empty
     // string is a value and would make two unrelated deploys collide.
-    const fetchMock = stubFetch(200, withFiledQueryRow());
+    const fetchMock = stubFetch(200, withFiledQueryTask());
     const { findByRole, findByLabelText } = renderRoute("meadow.example", "", "activity");
 
     await openComposer(findByRole, "event");
@@ -4819,7 +4565,7 @@ describe("AssetDetailRoute — starting an outcome check without leaving the pag
   });
 
   it("renders a recorded event's ref as the task, without claiming it worked", async () => {
-    const base = withFiledQueryRow();
+    const base = withFiledQueryTask();
     stubFetch(200, {
       ...base,
       handoffTasks: [
@@ -6981,7 +6727,7 @@ describe("the Search tab before any tracked term", () => {
     provisionalFrom: null, collectedAt: null, timeZoneChanges: [],
   });
 
-  /** The site with no tracked panel, no decisions and no search context. */
+  /** The site with no moved queries, no tracked panel and no search context. */
   function untracked(search: boolean): AssetDetailPayload {
     const data = payload();
     data.performance = {
@@ -6990,7 +6736,7 @@ describe("the Search tab before any tracked term", () => {
       webSearchClicks: { google: emptyTrend(), bing: search ? bing(20) : emptyTrend() },
       webSearchImpressions: { google: emptyTrend(), bing: search ? bing(400) : emptyTrend() },
     };
-    data.executive = { ...data.executive!, searchQueries: null, searchPages: null, searchIntelligence: null, serpPanel: null };
+    data.executive = { ...data.executive!, searchQueries: null, searchIntelligence: null, serpPanel: null };
     const template = everyTabPayload().integrations.lanes[0]!;
     const sources = [
       { id: "gsc", label: "Google Search Console", state: "needs-setup" },

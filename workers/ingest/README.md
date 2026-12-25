@@ -390,10 +390,13 @@ which the Tower's timeline, alert correlation and freshness read.
   (`src/deploy-checks.ts`) when the newest task snapshot holds that task, on the
   same asset, as filed from a page or a query. The task is `ref`, or the one task
   on the note's `Refs: <task-id>` line when `ref` is something else, such as the
-  commit. The check goes through `writeWatchWindow`, once per task. The answer
-  describes the annotation only; a check that is refused or cannot be stored is
-  logged as `deploy_check_refused` or `deploy_check_failed`, and an identical
-  re-post tries again. See
+  commit or a release name (`release-42`, which lacks the asset's task prefix).
+  The check's baseline, `ref` and note come from the task's first recorded deploy
+  on that asset, also when that one names several tasks. When that deploy is more than 28 days old, no check opens. The
+  check goes through `writeWatchWindow`, once per task. The answer describes the
+  annotation only; a check that is refused or cannot be stored is logged as
+  `deploy_check_refused` or `deploy_check_failed`, and an identical re-post tries
+  again. See
   [attribution](../../docs/03-attribution.md#a-check-registered-from-a-deploy).
 
 ### `createAnnotation()` — the same write over a Service Binding
@@ -1308,9 +1311,9 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
   out leaves the run going server-side with nothing on screen — and firing
   again is the honest reaction. Two runs would bill the same families twice:
   the archive dedupes identical content as `unchanged`, but every provider call
-  is made and every manifest row carries its `provider_cost_usd`, and the cap
-  gate reads month-to-date spend once per run so neither sees the other's
-  reservations. So `runDataForSeoDumps` holds a lane — claimed before its first
+  is made and every manifest row carries its `provider_cost_usd`. The monthly cap
+  holds either way, because each call reserves its price in the store before it
+  is sent. So `runDataForSeoDumps` holds a lane — claimed before its first
   `await`, released in a `finally`, and covering the Monday cron, the runner's
   `runScheduled` RPC and this route alike, because it lives inside the collector
   rather than in any caller. A trigger that finds the lane busy spends nothing;
@@ -1328,10 +1331,11 @@ with a summary — see [scripts/README](../../scripts/README.md#collect-one-asse
   `dataforseo_request_charges`. A manifest transaction that is already running
   when the lane is taken still commits, because the lane is process memory and
   the store holds no lease row.
-  It is not a distributed lock; it serializes because the ingest runs as one
-  auxiliary Worker inside the Tower's single runtime. A deploy to Cloudflare
-  proper would put `scheduled()` and `fetch()` in separate isolates and need a
-  durable holder instead.
+  The lane stays in memory because one app process per server runs every
+  collection, and the store already refuses a call over the cap and records each
+  scheduled run on a customer server once. A second process for the same
+  workspace, or a deploy that puts `scheduled()` and `fetch()` in separate
+  isolates, needs a holder in the store first.
 - **It arms on the app's next start** (`pnpm os:update`, or `pnpm os:restart`
   on live source), like every route change: the runtime
   loads the Worker at startup.
@@ -1475,7 +1479,7 @@ that measured nothing has not found nothing wrong.
 
 The reading also records four structural faults per page (no title, no meta
 description, other than one `<h1>`, and a canonical that names another page) as
-evidence for the Tower's page decisions. Title and description **length** are not
+evidence that agents read through the MCP `property_report`. Title and description **length** are not
 checked: Google truncates by pixel width and rewrites titles at will.
 `STRUCTURAL_FIXTURES` in `test/hygiene.test.ts` has a page that breaks exactly one
 of the four, for each of them.
@@ -2673,15 +2677,22 @@ reader gets.
 
 A family that fails on the Monday cron loses a week of evidence, so a failure
 about the call is repeated: two waits, `[1s, 3s]`, and the ladder's length is the
-budget. The budget is per **family**, not per request, so the tracked panel's
-dozens of calls cannot multiply it into minutes of sleeping. A retry also
-reserves its own $0.25 of the monthly cap before it is allowed to happen — a
-repair may never be the call that crosses the cap.
+budget. The budget is per **family**, with one addition for the tracked panel:
+each search has two retries of its own, so one slow search does not use up the
+allowance of the others. After three searches of a run have failed for good, the
+fault is the provider's rather than one search's, and the rest of the panel
+shares the family's two retries. A retry makes the same reservation as a first
+try, at the call's planned price, before it is sent. A retry that does not fit
+under the cap is not made.
 
-What counts as "about the call": HTTP 5xx, DataForSEO's own 5xxxx envelope codes,
-and a call that produced no response at all (dropped connection, our timeout:
+What counts as "about the call": HTTP 5xx, DataForSEO's own 5xxxx codes, and a
+call that produced no response at all (dropped connection, our timeout:
 270 seconds for a tracked-panel call, 130 seconds for every other family).
-Everything else is about what we asked for and fails immediately.
+DataForSEO puts a 5xxxx code on the whole answer or on the one task in it, such as
+`50401` when a search ran out of time on its side; both are retried. Everything
+else is about what we asked for and fails immediately. A panel search that still
+has no answer is archived as unknown with the rest, and the panel is recorded as
+an incomplete report (`dataforseo_partial_50401`), never as a rejected login.
 
 **429 is the exception.** Every other 4xx would fail identically on every
 attempt; a rate limit is about *when* we asked — DataForSEO meters 2000

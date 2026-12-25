@@ -75,8 +75,8 @@ export interface AgentStatsPayload {
     broken: string[];
     stats: AgentStats;
 }
-/** A model's display name, grouped by its id (actor-names.mts); a model no
- * rule knows is Other. */
+/** A model's display name, grouped by its id (Ntasks's naming rule); a
+ * model no rule knows is Other. */
 export declare function canonicalAgentModel(value: string | null): string;
 export declare function medianOf(values: readonly number[]): number | null;
 export declare function formatHours(hours: number): string;

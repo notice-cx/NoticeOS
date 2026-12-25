@@ -218,6 +218,7 @@ test('a run names its generation; the same generation gives the same report agai
       googleOnlyRows: 0, googleOnlyQueries: 0, sourceRows: 4, googleInternalUrls: 0,
       conflictingDomains: 0, provenance: 'source-fields',
     },
+    serpUnanswered: { reportDate: '2026-09-14', rows: 5, unanswered: [{ query: 'crème brûlée calories', device: 'mobile' }] },
     // Every other file of the version, with the bytes it was written with.
     files: [...raw.keys()].sort().map((name) => ({ name, bytes: raw.get(name).length, sha256: createHash('sha256').update(raw.get(name)).digest('hex') })),
   });

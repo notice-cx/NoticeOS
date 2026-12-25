@@ -9,7 +9,7 @@ import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMoney, formatPeriodMonthYear, formatSignedMoney } from "@/lib/format";
 import { chartSources, ledgerChartSource, totalSources, type MoneyChartSource } from "@/lib/money-chart";
-import { costSourceLabel } from "@/routes/financials/cost-comparison";
+import { costSourceLabel } from "@shared/cost-source";
 import { cn } from "@/lib/utils";
 import { Panel } from "./shared";
 

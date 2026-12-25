@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { majorToMinorUnits } from "@noticeos/contract/money";
-import { compareRecordedCosts, costSourceLabel, previousCostPeriod } from "@/routes/financials/cost-comparison";
+import { compareRecordedCosts, previousCostPeriod } from "@/routes/financials/cost-comparison";
+import { costSourceLabel } from "@shared/cost-source";
 import { costLine, costMonth } from "../e2e/monthly-cost-changes/fixtures";
 
 describe("recorded monthly cost comparison", () => {

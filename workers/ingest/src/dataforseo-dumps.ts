@@ -105,7 +105,9 @@ export function dataForSeoMonthlyCap(settings: unknown, fallback = constants.mon
 /** A label is a group name that becomes a CSV value and a readout heading. */
 const SERP_PANEL_LABEL_LIMIT = 60;
 /** Waits before each retry; the length is the retry budget, spent per FAMILY so
- * a 56-call panel cannot multiply it. */
+ * a 56-call panel cannot multiply it. A panel search that DataForSEO timed out
+ * on has these retries to itself, for the first {@link PART_LOST_LIMIT} searches
+ * that use them up. */
 const RETRY_BACKOFF_MS = [1_000, 3_000];
 /** The longest wait a `Retry-After` may buy before the family fails instead,
  * bounded so a wholly rate-limited sweep still finishes inside `LANE_LEASE_MS`. */
@@ -361,6 +363,9 @@ export interface DataForSeoCollection {
   /** The time for the whole collection is over: this part buys nothing and
    * records each report still owed as failed, with the answers it has. */
   closing: boolean;
+  /** Whether a person waits for this part to end. Asked between two provider
+   * calls, so the part ends on an answer it has paid for and saved. */
+  personWaiting?: () => Promise<boolean>;
 }
 
 export interface DataForSeoDumpsOptions {
@@ -391,6 +396,8 @@ export interface DataForSeoDumpsOptions {
   signal?: AbortSignal;
   /** The customer schedule requires a saved cap and stops on an unconfirmed bill. */
   fenceUnsettled?: true;
+  /** When a late run was due, if its reports are filed under that day. */
+  dueAt?: string;
   collection?: DataForSeoCollection;
   /** A scheduled sweep and its automatic retry must never take over outage recovery. */
   preserveRecoveryLock?: true;
@@ -791,10 +798,17 @@ export async function runDataForSeoDumps(
   return await runCollector(env, options, null);
 }
 
+/** The day a late automatic collection is filed under: the day it was due, so
+ * that the next weekly one is not skipped as fresh. A week after that day it is
+ * the new week's collection, and the day it runs is its own. */
+export function lateReportDate(dueOn: string, today: string): string {
+  return wholeUtcDaysBetween(dueOn, today) < DATAFORSEO_WEEKLY_CADENCE_DAYS ? dueOn : today;
+}
+
 /** Daily re-collection of the (property, family) pairs the open
- * `os-egress-down` flag names. A family that failed at the provider is never on
- * that list. Free when nothing is owed: the flag is read before the lane is
- * claimed or anything is logged. */
+ * `os-egress-down` flag names, filed under the day of the run that failed. A
+ * family that failed at the provider is never on that list. Free when nothing is
+ * owed: the flag is read before the lane is claimed or anything is logged. */
 export async function runDataForSeoRecovery(
   env: IngestEnv,
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
@@ -873,7 +887,8 @@ async function collectDueReports(
   const recovery = owed !== null || repairCheckpoints;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
-  const reportDate = (collection?.dueAt ?? requestedAt).slice(0, 10);
+  const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10))
+    : (collection?.dueAt ?? options.dueAt ?? requestedAt).slice(0, 10);
   const fetchImpl = options.fetchImpl ?? fetch;
   // A caller that handed us a login is a test, so the source is `env` by definition.
   const approval = options.approvedCredential;
@@ -986,7 +1001,7 @@ async function collectDueReports(
   // calls are watched; the gate's beacons and the free account read use the raw
   // fetcher.
   const egress: EgressLane = {
-    gate: options.egress ?? new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt }),
+    gate: options.egress ?? new EgressGate(env, { lane: 'dataforseo', fetchImpl, at: requestedAt, reportDate }),
     transport: watchTransport(fetchImpl),
   };
   // A scoped run answers only for the families it was asked for. Every family
@@ -1042,7 +1057,7 @@ async function collectDueReports(
   const authorization = basicAuthorization(login, password);
   const outcomes: DataForSeoDumpOutcome[] = [];
   const requestClock = options.requestClock ?? (options.nowMs === undefined ? Date.now : () => nowMs);
-  const sent = { lost: 0 };
+  const sent = { calls: 0, lost: 0 };
   let reached = 0;
   for (const { target, report } of offline ? [] : plan) {
     lane.assertHeld();
@@ -1066,7 +1081,7 @@ async function collectDueReports(
     }
     const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
       signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-      authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, used: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
+      authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
     const outcome = await collectReport(
       env,
       target,
@@ -1701,7 +1716,7 @@ async function collectReport(
         }),
       );
     }
-    return { ...outcome, costUsd: carriedCostUsd + budget.confirmedUsd, retries: budget.used };
+    return { ...outcome, costUsd: carriedCostUsd + budget.confirmedUsd, retries: budget.retries };
   } catch (error) {
     // Rethrows the supersession the `try` raised, and stops a run that lost the
     // lane while it was failing for another reason.
@@ -1723,7 +1738,7 @@ async function collectReport(
         return {
           ...unmeasuredDumpOutcome(egress.gate, target, spec.name, reportDate),
           costUsd: 0,
-          retries: budget.used,
+          retries: budget.retries,
         };
       }
       // Pages paid for before the uplink went must reach the monthly meter,
@@ -1744,7 +1759,7 @@ async function collectReport(
         dataForSeoCostAccountedUsd,
       });
       egress.gate.recordUnmeasured(target.asset, spec.name);
-      return { ...outcome, egressDown: true, costUsd: spent, retries: budget.used };
+      return { ...outcome, egressDown: true, costUsd: spent, retries: budget.retries };
     }
     const normalized = normalizeSignalError(
       error,
@@ -1759,17 +1774,18 @@ async function collectReport(
       reportDate,
       requestedAt,
       dataState: 'provider-snapshot',
-      error: retriedFailure(normalized, budget.used),
+      error: retriedFailure(normalized, Math.min(budget.retries, budget.backoffMs.length)),
       providerCostUsd: spent,
       dataForSeoCostAccountedUsd,
       knownZeroCost: spent === 0 && ['budget_exhausted', 'dataforseo_already_purchased'].includes(normalized.code) ? true : undefined,
     });
-    return { ...outcome, costUsd: spent, retries: budget.used };
+    return { ...outcome, costUsd: spent, retries: budget.retries };
   }
 }
 
 /** After this many requests lost in one part it sends no more: the provider is
- * failing, and each one may have been billed. */
+ * failing, and each one may have been billed. A run that is not in parts goes
+ * on, and gives no further search retries of its own. */
 const PART_LOST_LIMIT = 3;
 
 /** After this many failed parts the next one starts at the next report. A
@@ -1777,8 +1793,8 @@ const PART_LOST_LIMIT = 3;
  * cost several sites some searches instead of one. */
 const FAILED_PARTS_PER_TURN = 3;
 
-/** A collection's part has no time left for another provider call, or has lost
- * too many. */
+/** A collection's part has no time left for another provider call, has lost too
+ * many, or gives way to what a person asked for. */
 class PartOver extends Error {}
 
 /** DataForSEO completed the request, and this collector could not use the answer. */
@@ -2140,8 +2156,9 @@ function termEnded(budget: RetryBudget, until: string | undefined): boolean {
 
 /** One provider call, repeated while the failure is about the call rather than
  * what we asked for. `budget` is shared by every request in the family, so the
- * ceiling is per family. Once the budget is gone a transient response is
- * interpreted as the final response. Null when the request's `until` has
+ * ceiling is per family, except for a panel search the provider failed on its
+ * own ({@link failedOnItsOwn}). Once the retries are gone a transient response
+ * is interpreted as the final response. Null when the request's `until` has
  * passed: it is asked before every attempt, so an ended term is never bought. */
 async function callProvider(
   spec: ReportSpec,
@@ -2163,6 +2180,8 @@ async function callProvider(
     budget.signal?.throwIfAborted();
     if (termEnded(budget, until)) return null;
     if (budget.collection && (budget.requestClock() >= budget.collection.stopAtMs || budget.sent.lost >= PART_LOST_LIMIT)) throw new PartOver();
+    // A part gives way only after a call of its own, so the collection always moves on.
+    if (budget.sent.calls > 0 && await budget.collection?.personWaiting?.()) throw new PartOver();
     const reservation = await reserveDataForSeo(budget.store, { asset, requestKey, reserveUsd, capUsd: budget.monthlyCapUsd,
       requestClock: budget.requestClock, fenceUnsettled: budget.fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
       approvedCredential: budget.approvedCredential });
@@ -2194,6 +2213,7 @@ async function callProvider(
       return null;
     }
     attempts += 1;
+    budget.sent.calls += 1;
     let answer: { status: number; body: unknown; askedForMs: number | null };
     try {
       const response = await egress.transport.fetch(`${API_BASE}${spec.path}`, {
@@ -2220,7 +2240,7 @@ async function callProvider(
       const delayMs =
         !budget.fenceUnsettled && !budget.signal?.aborted && isTransientTransport(error)
           && !(await egressExplains(egress.gate, egress.transport, error))
-          ? await nextRetryDelay(budget, reserveUsd)
+          ? await nextRetryDelay(budget, budget.used, reserveUsd)
           : null;
       if (delayMs === null) {
         Object.assign(error as object, { attempts });
@@ -2229,6 +2249,7 @@ async function callProvider(
         throw error;
       }
       budget.used += 1;
+      budget.retries += 1;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       continue;
     }
@@ -2252,16 +2273,19 @@ async function callProvider(
       }
     }
     const transient = providerStatus !== 'completed' && isTransientResponse(answer.status, answer.body);
-    const delayMs = transient ? await nextRetryDelay(budget, reserveUsd, answer.askedForMs) : null;
+    const ownRetries = transient && spec.independentRequests === true && failedOnItsOwn(answer.body) && budget.sent.lost < PART_LOST_LIMIT;
+    const delayMs = transient ? await nextRetryDelay(budget, ownRetries ? attempts - 1 : budget.used, reserveUsd, answer.askedForMs) : null;
     if (delayMs === null) {
       if (parsed instanceof SignalError) {
         budget.requestLost = transient;
         if (transient) budget.sent.lost += 1;
         throw providerStatus === 'completed' ? new RefusedAnswer(parsed, answer.body) : parsed;
       }
+      if (ownRetries) budget.sent.lost += 1;
       return { body: answer.body, parsed, attempts, costUsd };
     }
-    budget.used += 1;
+    if (!ownRetries) budget.used += 1;
+    budget.retries += 1;
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }
@@ -2324,28 +2348,32 @@ interface RetryBudget {
   /** The last request ended with no answer, for a reason of its own rather than
    * the account's, the budget's or this server's. */
   requestLost: boolean;
-  /** Shared by every report of the run. Counts the requests it sent and lost
-   * itself, not those an earlier run lost. */
-  readonly sent: { lost: number };
+  /** Shared by every report of the run. Counts the requests it sent, and those
+   * it lost itself, not those an earlier run lost. */
+  readonly sent: { calls: number; lost: number };
   /** The connection went down during this report of a collection. */
   offline: boolean;
-  /** Retries already spent by this family. */
+  /** Retries already spent from the family's allowance. */
   used: number;
+  /** Every retry this report made, a search's own among them. */
+  retries: number;
 }
 
-/** The wait before the next retry, or null when there must not be one. Each
+/** The wait before the next retry, or null when there must not be one. `spent`
+ * is how many the allowance it draws on has already given. Each
  * retry checks just that call's reserve. Earlier attempts are in live spend.
  * `askedForMs` (a 429's `Retry-After`) outranks the ladder up to
  * `RETRY_AFTER_CAP_MS`, past which there is no retry; the ladder stays the
  * floor so `Retry-After: 0` cannot become a hot loop. */
 async function nextRetryDelay(
   budget: RetryBudget,
+  spent: number,
   reserveUsd: number,
   askedForMs: number | null = null,
 ): Promise<number | null> {
-  if (budget.used >= budget.backoffMs.length) return null;
+  if (spent >= budget.backoffMs.length) return null;
   if (!await canReserveDataForSeo(budget.store, budget.requestClock(), reserveUsd, budget.monthlyCapUsd, budget.fenceUnsettled)) return null;
-  const ladderMs = budget.backoffMs[budget.used]!;
+  const ladderMs = budget.backoffMs[spent]!;
   if (askedForMs === null) return ladderMs;
   if (askedForMs > RETRY_AFTER_CAP_MS) return null;
   return Math.max(ladderMs, askedForMs);
@@ -2370,18 +2398,25 @@ export function retryAfterWaitMs(
   return Math.max(0, at - nowMs);
 }
 
+const isServerCode = (code: number | null): boolean => code !== null && code >= 50000 && code < 60000;
+const taskStatusOf = (body: unknown): number | null => finiteNumber(asRecord(arrayField(asRecord(body), 'tasks')[0])?.status_code);
+
+/** The provider took the request and failed on that one task, as when a live
+ * search passes its 120 seconds (50401). It says nothing about the next search,
+ * unlike a refused call or a failing search engine (40101). */
+function failedOnItsOwn(body: unknown): boolean {
+  return finiteNumber(asRecord(body)?.status_code) === 20000 && isServerCode(taskStatusOf(body));
+}
+
 /** A failure about the call, which a second call may not have: HTTP 5xx, the
- * provider's 5xxxx envelope codes, its 40101/40103 task codes (internal
- * search-engine error; resubmit) and 429. Every other 4xx is about what we
- * asked for and would fail identically again. */
+ * provider's 5xxxx codes on the envelope or its task, its 40101/40103 task
+ * codes (internal search-engine error; resubmit) and 429. Every other 4xx is
+ * about what we asked for and would fail identically again. */
 function isTransientResponse(status: number, body: unknown): boolean {
   if (status >= 500 || status === 429) return true;
   if (status < 200 || status >= 300) return false;
-  const root = asRecord(body);
-  const envelope = finiteNumber(root?.status_code);
-  if (envelope !== null && envelope >= 50000 && envelope < 60000) return true;
-  const taskStatus = finiteNumber(asRecord(arrayField(root, 'tasks')[0])?.status_code);
-  return taskStatus === 40101 || taskStatus === 40103;
+  const taskStatus = taskStatusOf(body);
+  return isServerCode(finiteNumber(asRecord(body)?.status_code)) || isServerCode(taskStatus) || taskStatus === 40101 || taskStatus === 40103;
 }
 
 /** A call that produced no response at all: a dropped connection or our own

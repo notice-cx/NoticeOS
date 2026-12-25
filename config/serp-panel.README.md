@@ -97,7 +97,7 @@ tool ([Proposed terms](#proposed-terms)).
 - **A missing AI Overview and an unreadable one are different facts.** When
   the overview fails to load the archive says *unknown*; only a cleanly parsed
   page with no overview says *no*. The CSV keeps that as empty-vs-`false`, and
-  the query decisions treat unknown like an untracked query.
+  the `search-striking-distance` finding treats unknown like an untracked query.
 - **Cost uses the saved monthly cap.** Each query is one metered call per device
   (`SERP_PANEL_CALL_USD`, about $0.004). The collector checks the existing $0.25
   allowance for a report, then reserves each call before sending it. Known bills

@@ -43,7 +43,7 @@ export function DeploysWithoutCheck({
         const subject = change.note?.trim().split("\n")[0] || ANNOTATION_KIND.deploy.label;
         return (
           <ListRow
-            key={change.id}
+            key={`${change.id}:${taskId}`}
             glyph={<Icon className="size-2.5" />}
             title={subject}
             caption={handoff ? <HandoffTaskBadge handoff={handoff} /> : <TaskIdLink id={taskId} />}

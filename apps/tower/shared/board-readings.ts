@@ -1,4 +1,4 @@
-import { actorIdentity, actorKey, modelIdentity } from "@noticeos/contract/actor-names";
+import { actorIdentity, actorKey, modelIdentity } from "@notice-cx/ntasks-ui/actors";
 import { TASK_BLOCKING_DEPENDENCIES } from "@noticeos/contract/task-gate";
 import type { AssetOperatorPosture } from "./asset-detail";
 import type { WorkItem, WorkProject, WorkWeeks } from "./work";

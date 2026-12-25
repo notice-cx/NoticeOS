@@ -36,7 +36,7 @@ test('an attached customer buys approved reports and recovers a paid result unde
   const occurrence = new Date(scheduledAt).toISOString() + '/workspace';
   const alpha = 'alpha.example', beta = 'beta.example', gamma = 'gamma.example';
   let db, app, workers, bucket;
-  const paidCalls = [], accountCalls = [], regularWorkerStatus = [];
+  const paidCalls = [], accountCalls = [], regularWorkerStatus = [], personAsked = [];
   const login = randomBytes(12).toString('hex'), password = randomBytes(20).toString('hex');
   const transport = async (url, { method, headers, body }) => {
     assert.equal(new URL(url).origin, DATAFORSEO_ORIGIN);
@@ -97,14 +97,18 @@ test('an attached customer buys approved reports and recovers a paid result unde
     }), { mode: 0o600 });
     assert.deepEqual(paidCalls, []);
     await app.close(); app = undefined;
-    app = await startAttachedCustomer(attached, file, { build, dataForSeoTransport: transport, startSchedules(options) {
+    app = await startAttachedCustomer(attached, file, { build, dataForSeoTransport: transport, async startSchedules(options) {
       workers = options;
       bucket = options.bucket;
-      return startLocalCustomerSchedules({ ...options, now: () => scheduledAt,
+      const schedules = await startLocalCustomerSchedules({ ...options, now: () => scheduledAt,
         paidWorker: { async fetch(request) {
           regularWorkerStatus.push((await options.worker.fetch(request.clone())).status);
           return options.paidWorker.fetch(request);
         } } });
+      return { ...schedules, personWaiting(workspace) {
+        personAsked.push(workspace);
+        return schedules.personWaiting(workspace);
+      } };
     } });
     await app.whenIdle();
     const receipts = db.cluster.sql(`SELECT workspace_id,lane,state,occurrence
@@ -114,6 +118,8 @@ test('an attached customer buys approved reports and recovers a paid result unde
     ], JSON.stringify({ receipts, errors: db.cluster.sql(`SELECT report,error_code
       FROM noticeos.archive_runs WHERE integration='dataforseo' AND status='error'`) }));
     assert.deepEqual(regularWorkerStatus, [403]);
+    // After its first purchase the collection asks the app before each other one, the refused one too, whether a person waits.
+    assert.deepEqual(personAsked, [east, east]);
     assert.equal(accountCalls.length, 1);
     const reports = db.cluster.sql(`SELECT r.workspace_id,r.asset_id,r.report,a.object_key,r.cost_usd::text AS cost
       FROM noticeos.archive_runs r JOIN noticeos.archive_objects a USING(workspace_id,object_seq)

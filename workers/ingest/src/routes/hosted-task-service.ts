@@ -1,7 +1,7 @@
 import { readBoundedJsonText } from '../../../../scripts/bounded-json-body.mjs';
 import type { WorkspaceContext } from '../../../../scripts/workspace-admission.mjs';
 import { areaReadOf, hostedTaskRequest, isAreaIcon } from '../../../../scripts/hosted-task-request.mjs';
-import { hostedTaskView, readHostedTaskConnection, type HostedTaskConnection } from '../hosted-task-connection.js';
+import { hostedTaskView, readHostedTaskConnection, taskIn, withoutHiddenLinks, type HostedTaskConnection, type SeesTask } from '../hosted-task-connection.js';
 import { refreshHostedTaskSummary } from '../hosted-task-summary.js';
 import { saveNtasksAppClientId } from '../credentials.js';
 import { callNtasks, NTASKS_TOKEN, ntasksAppClientId, readNtasksIcon, registerNtasksApp, TaskServiceError } from '../ntasks.js';
@@ -35,15 +35,35 @@ function bodyProject(body: unknown): string | null {
   return named.length > 0 && named.every(value => typeof value === 'string' && value === named[0]) ? named[0] as string : null;
 }
 
-function keptToPerson(reply: unknown, [list, key]: readonly [string, string], ids: ReadonlySet<string>) {
+function keptToPerson(reply: unknown, [list, key]: readonly [string, string], ids: ReadonlySet<string>, sees: SeesTask) {
   if (!isRecord(reply) || !Array.isArray(reply[list])) return null;
-  return { ...reply, [list]: (reply[list] as unknown[]).filter(row => isRecord(row) && typeof row[key] === 'string' && ids.has(row[key])) };
+  return { ...reply, [list]: (reply[list] as unknown[]).flatMap(row => {
+    if (!isRecord(row) || typeof row[key] !== 'string' || !ids.has(row[key])) return [];
+    if (row.taskId === undefined || sees(row.taskId)) return [row];
+    // A task that moved to a project they do not reach keeps its changes here
+    // under its new ID. They learn only that it left, by the ID it had here.
+    const formerId = isRecord(row.changes) ? row.changes.formerId : undefined;
+    return sees(formerId) ? [{ ...row, taskId: formerId, changes: { formerId } }] : [];
+  }) };
+}
+
+/** Whether an answer about one task or one bounded project holds rows of a
+ * project the person does not reach. Ntasks follows the ID a task had before it
+ * moved, so the address can name one of their projects while the answer is
+ * another's. */
+function ofHiddenTask(answer: unknown, sees: SeesTask): boolean {
+  if (!isRecord(answer)) return false;
+  return [answer.task, answer.project, ...(Array.isArray(answer.children) ? answer.children : [])]
+    .some(row => isRecord(row) && !sees(row.id));
 }
 
 /** Why a read through the saved key got nothing: Ntasks answered 401 or 403,
  * which a new key can fix, or it gave no usable answer. */
 const failureText = (status: number | undefined) => status === 401 || status === 403 ? keyRefused : unavailable;
 const noAnswer = (status?: number) => json({ error: 'task_service_unavailable', detail: failureText(status) }, 503);
+/** A change Ntasks may have saved, though its answer did not arrive. */
+const answerLost = (keyed: boolean) => json({ error: 'task_service_unavailable', detail: `Ntasks did not answer. The change may have been saved. ${
+  keyed ? 'Send it again unchanged; Ntasks saves it only once.' : 'Reload before sending it again.'}` }, 503);
 
 function status(connected: boolean | null, reason?: string) {
   return json({ connected, origin: null, projects: null, required: true, ...(reason ? { reason } : {}) });
@@ -92,6 +112,7 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       return json({ error: 'forbidden' }, 403);
     }
   }
+  let lost: Response | null = null;
   try {
     const connection = await readHostedTaskConnection(env, fetchImpl);
     if (!connection) return selected.kind === 'status' ? status(false) : json({ error: 'task_service_not_connected' }, 503);
@@ -176,12 +197,28 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     if (request.method !== 'GET' && !await connection.stillCurrent()) return json({ error: 'task_service_changed' }, 409);
     const key = request.headers.get('idempotency-key');
     if (key !== null && !KEY.test(key)) return json({ error: 'invalid_request' }, 400);
-    const { status: code, body: reply } = await callNtasks(selected.kind === 'decide' ? person!.fields : credential.fields, {
+    if (request.method !== 'GET') lost = answerLost(key !== null);
+    const { status: code, body: answered } = await callNtasks(selected.kind === 'decide' ? person!.fields : credential.fields, {
       method: request.method, path: pathname + search, workspaceId,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(key === null ? {} : { idempotencyKey: key }),
       ...(selected.kind === 'write' ? { onBehalfOf: `tower:${context.principalId}` } : {}),
     }, fetchImpl);
+    // A customer server's outbound proxy answers a failed connection this way. Ntasks's own refusals say why.
+    if (code >= 500 && answered === null) throw new TaskServiceError({ kind: 'http', status: code });
+    const sees = taskIn(view.prefixes);
+    const reply = view.everyProject ? answered : withoutHiddenLinks(answered, sees);
+    if (!view.everyProject && (taskPrefix || bounded)) {
+      // A refusal can name the task's new ID.
+      if (code === 404 || ofHiddenTask(reply, sees)) return json({ error: 'not_found' }, 404);
+      // A history names no task, so its task is read beside it.
+      if (code === 200 && pathname.endsWith('/history')) {
+        const project = scopes.length > 0 ? `?project=${encodeURIComponent(scopes[0]!)}` : '';
+        const about = await callNtasks(credential.fields, { method: 'GET', path: pathname.slice(0, -'/history'.length) + project, workspaceId }, fetchImpl);
+        if (about.status !== 200 && about.status !== 404) return noAnswer(about.status);
+        if (!isRecord(about.body) || !isRecord(about.body.task) || ofHiddenTask(about.body, sees)) return json({ error: 'not_found' }, 404);
+      }
+    }
     if (selected.kind === 'decide' && code >= 200 && code < 300 && isRecord(reply) && isRecord(reply.task)
       && isRecord(reply.task.answer) && reply.task.id === pathname.split('/')[3]) {
       // The answer is already recorded. A summary failure must never ask
@@ -197,11 +234,13 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     }
     if (code === 401 || code === 403) return selected.kind === 'decide' ? json(reply, code) : noAnswer(code);
     if (kept && code === 200) {
-      const filtered = keptToPerson(reply, kept, view.ids);
+      const filtered = keptToPerson(reply, kept, view.ids, sees);
       return filtered ? json(filtered) : noAnswer();
     }
     return code === 204 ? new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } }) : json(reply, code);
   } catch (error) {
+    // A redirect ends before Ntasks reads the change. Any other failure after it was sent may have lost only the answer.
+    if (lost && !(error instanceof TaskServiceError && error.failure.kind === 'redirect')) return lost;
     // The first read of every request checks the key, so a refused one lands here.
     const code = error instanceof TaskServiceError && error.failure.kind === 'access' ? error.failure.status : undefined;
     return selected.kind === 'status' ? status(null, failureText(code)) : noAnswer(code);
