@@ -52,7 +52,17 @@ async function personFor(connection: HostedTaskConnection, token: string | null,
   const app = isRecord(body) && isRecord(body.app) ? body.app : null;
   if (status !== 200 || !isRecord(body) || body.kind !== 'person' || app?.workspaceId !== connection.workspaceId
     || app.clientId !== clientId || !Array.isArray(app.scopes) || !app.scopes.includes('tasks:decide')) return null;
-  return { fields, name: typeof body.name === 'string' ? body.name : '' };
+  return { fields, name: typeof body.name === 'string' ? body.name : '', answers: app.scopes.includes('tasks:write') };
+}
+
+/** Home as the workspace's connection read it, with the requests a signed-in
+ * person may answer marked as theirs. Home is never read as the person: Ntasks
+ * lets them into every project of their workspace, so that answer could name one
+ * the connection does not reach. */
+function homeForPerson(home: Record<string, unknown>, prefixes: ReadonlySet<string>) {
+  if (!Array.isArray(home.asks)) return home;
+  const theirs = (ask: unknown) => isRecord(ask) && typeof ask.taskId === 'string' && prefixes.has(ask.taskId.split('-', 1)[0]!);
+  return { ...home, canDecide: true, asks: home.asks.map(ask => theirs(ask) ? { ...ask, canDecide: true } : ask) };
 }
 
 /** `now` dates the summary refresh after an answer; a caller that drives the
@@ -144,6 +154,9 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
     if (request.method !== 'GET' && (writesTo === null || !view.ids.has(writesTo))) return json({ error: 'not_found' }, 404);
     const needsPerson = selected.kind === 'decide' || pathname === '/api/tasks/capabilities';
     const person = needsPerson && context.allowedActions.includes('tasks.decide') ? await personFor(connection, selected.token, fetchImpl) : null;
+    // Asked beside Home, which still loads when Ntasks does not say who is reading it.
+    const homeReader = pathname === '/api/home' && canWrite && context.allowedActions.includes('tasks.decide')
+      ? personFor(connection, selected.token, fetchImpl).catch(() => null) : null;
     if (selected.kind === 'decide') {
       if (!person) return json({ error: 'sign_in_required', detail: 'Sign in to Ntasks to record a decision.' }, 401);
       // Ntasks may include the name of another project in an error to a
@@ -169,6 +182,7 @@ export async function handleHostedTaskService(request: Request, env: IngestEnv, 
       // the person to submit it a second time.
       await refreshHostedTaskSummary(env, { fetchImpl, now, afterAnswer: connection }).catch(() => false);
     }
+    if (homeReader && code === 200 && isRecord(reply) && (await homeReader)?.answers) return json(homeForPerson(reply, view.prefixes));
     if (pathname === '/api/tasks/capabilities' && code === 200 && isRecord(reply)) {
       const operations = Array.isArray(reply.operations) ? reply.operations : [];
       return json({ ...reply, writable: canWrite && reply.writable === true,

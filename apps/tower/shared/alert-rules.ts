@@ -140,6 +140,7 @@ export const RULE_LABELS: Record<string, string> = {
   "hygiene-security-headers": "Security headers check",
   "os-egress-down": "Network unavailable",
   "watch-window-closed": "Outcome check completed",
+  "collection-permission-ending": "Collection permission",
 };
 
 /** The operator's name for a rule, falling back to the id the store holds. */

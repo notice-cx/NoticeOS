@@ -19,6 +19,7 @@ import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const privateUrl = 'https://scheduler.internal/collect';
 const POSTHOG_LIMIT_MS = 4 * MINUTE;
+const PERMISSION_WARN_DAYS = 30;
 const GOOGLE_ARCHIVE_LIMIT_MS = 10 * MINUTE;
 const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 // The nightly Bing read lists the sites, then reads each in turn, each read
@@ -516,6 +517,14 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     grant: openWorkspaceServiceGrant({ connectionString: grantConnectionString, workspaceId, principalId: serviceId }),
   });
   const googleScopes = new Map();
+  // Once a day for each workspace, so the server's log also names one whose own Tower has no System row to hold the alert.
+  const permissionSaid = new Map();
+  function sayPermission({ workspaceId }, expiresAt) {
+    const daysLeft = Math.floor((Date.parse(expiresAt) - now()) / (24 * HOUR)), day = Math.floor(now() / (24 * HOUR));
+    if (!(daysLeft < PERMISSION_WARN_DAYS) || permissionSaid.get(workspaceId) === day) return;
+    permissionSaid.set(workspaceId, day);
+    log({ event: 'permission', workspace: workspaceId, state: 'ending', expiresAt, daysLeft });
+  }
   const active = new Set();
   const clock = customerScheduleClock({ workspaces, now, resumeSince, backupResumeSince, limits, provider: customerJobProvider,
     list: () => readScheduleServices({ connectionString: grantConnectionString }),
@@ -523,7 +532,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       const { store, grant } = resources(binding);
       try {
         const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer schedule'),
-          authority: () => grant.facts() });
+          async authority() {
+            const facts = await grant.facts();
+            if (facts) sayPermission(binding, facts.expiresAt);
+            return facts;
+          } });
         return await admission.withAdmission('workflows.run', { requestedWorkspaceId: binding.workspaceId, correlationId: randomUUID() },
           new Request(privateUrl, { method: 'POST' }), async () => {
             let googleScope, googleScopePending = false;

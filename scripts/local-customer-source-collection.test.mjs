@@ -221,9 +221,9 @@ test('the native customer schedule continues scoped counters and free archive fa
       ['clarity', { CLARITY_TOKENS: JSON.stringify({ [asset]: tokens.clarity, [laterAsset]: tokens.laterClarity }) }],
     ]) db.cluster.run(sealedProviderSql(east.workspaceId, keys.credentialsKey, provider, fields));
     const check = (workspaceId, collectorProviders) => verifyComposeCustomerCollection({ address: db.address, workspaces: [{ workspaceId }], collectorProviders });
-    await assert.rejects(check(west.workspaceId, ['clarity']), /Connect Microsoft Clarity/u);
-    await check(west.workspaceId, []);
-    await check(east.workspaceId, ['clarity']);
+    assert.match((await check(west.workspaceId, ['clarity'])).join('\n'), /^Microsoft Clarity is on and waits for a connection\./u);
+    assert.deepEqual(await check(west.workspaceId, []), []);
+    assert.deepEqual(await check(east.workspaceId, ['clarity']), []);
     const file = path.join(root, 'settings.json');
     writeFileSync(file, JSON.stringify({
       format: 'noticeos-customer-operating/1', database: { app: db.address, identity: db.identityDatabase, grant: db.grantConnectionString },

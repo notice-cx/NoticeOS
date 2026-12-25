@@ -14,6 +14,7 @@ import { availableCustomerPort } from './test/customer-ports.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { bundleWorkerFixture, Miniflare } from './worker-entry-test-fixture.mjs';
 
+const HOUR_MS = 3_600_000;
 const HOUR = Date.parse('2026-11-17T10:00:00Z'), MINUTE = 60_000;
 const AT_HOUR = '2026-11-17T10:00:00.000Z/workspace';
 
@@ -108,6 +109,29 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
         assert.equal(schedules.status(created.workspaceId).error, null);
         assert.deepEqual(await sessions(), []);
       } finally { await schedules.close(); retire(); }
+    });
+
+    await t.test('the server log names a workspace whose permission ends within a month, once a day', async () => {
+      const logged = [], ending = workspace(), later = workspace();
+      let now = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+      grant(ending, ['workflows.run'], "now(),now()+interval '29 days'");
+      grant(later, ['workflows.run'], "now(),now()+interval '31 days'");
+      const schedules = createCustomerSchedules({ ...options, now: () => now, worker: collector([]), log: line => logged.push(line) });
+      const said = () => logged.filter(line => line.event === 'permission');
+      try {
+        await schedules.tick();
+        await schedules.tick();
+        await schedules.whenIdle();
+        assert.equal(said().length, 1);
+        const [{ expiresAt, daysLeft, ...line }] = said();
+        assert.deepEqual(line, { event: 'permission', workspace: ending.workspaceId, state: 'ending' });
+        assert.ok(daysLeft === 28 || daysLeft === 29);
+        assert.ok(Date.parse(expiresAt) > now);
+        now += 24 * HOUR_MS;
+        await schedules.tick();
+        assert.deepEqual(said().map(line => line.workspace), [ending.workspaceId, ending.workspaceId]);
+        await schedules.whenIdle();
+      } finally { await schedules.close(); retire(); db.cluster.run('TRUNCATE noticeos.hosted_job_attempts, noticeos.hosted_job_occurrences'); }
     });
 
     await t.test('two schedulers on one database run each job occurrence once', async () => {

@@ -6,7 +6,7 @@ import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
 import { cloudflareD1Request } from '../../../scripts/workspace-operations.mjs';
 import { handleD1Request } from './cloudflare-d1.js';
-import { raiseEgressFailure } from './customer-egress-failure.js';
+import { customerFetch } from './customer-egress-failure.js';
 
 interface BackupEnv extends IngestEnv {
   NOTICEOS_WORKSPACE_DATABASE_URL?: string;
@@ -36,7 +36,7 @@ export class CustomerBackup extends WorkerEntrypoint<BackupEnv> {
       const admission = createWorkspaceAdmission({ kind: 'service', profile: Symbol('customer backup'), authority: () => grant.facts() });
       return await admission.withAdmission('workflows.run', { requestedWorkspaceId: workspaceId, correlationId: crypto.randomUUID() }, request, async () => {
         const store = openWorkspaceStore(connectionString, { workspaceId, maxConnections: 1 });
-        const fetchImpl: typeof fetch = async (input, init) => raiseEgressFailure(await fetch(input, init), this.env.NOTICEOS_EGRESS_PROOF);
+        const fetchImpl = customerFetch(this.env.NOTICEOS_EGRESS_PROOF, work => this.ctx.waitUntil(work));
         try { return await handleD1Request({ ...this.env, STORE: store }, operation, request.signal, fetchImpl); }
         finally { await store.close(); }
       });
