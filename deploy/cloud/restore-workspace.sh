@@ -8,9 +8,9 @@
 #   sh restore-workspace.sh open  <installation folder> <workspace id>
 #
 # Options:
-#   --connection <name>   also put back this connection, such as google
-#   --bring-back-erased   the customer asked for the history they erased
-#   --delete-since-open   undo a workspace that was opened again after apply
+#   --connection <name>            also put back this connection, such as google
+#   --bring-back-erased <product>  the customer asked for this product's erased history
+#   --delete-since-open            undo a workspace that was opened again after apply
 #
 # check changes nothing. apply and undo leave the workspace closed; open opens it.
 set -eu

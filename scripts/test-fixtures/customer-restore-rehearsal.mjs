@@ -165,13 +165,13 @@ export async function rehearseCustomerRestore({ t, base, state, project, image, 
   assert.equal(await read(north), 200);
 }
 
-/** Run once the app is stopped again: every report file of both customers is whole. */
-export async function verifyCustomerFiles({ state, customers }) {
+/** Run once the app is stopped again: every report file is whole, except those North had lost, which the undo took away again. */
+export async function verifyCustomerFiles({ state, customers: [north, south] }) {
   const host = archiveHost(state);
   try {
     const bucket = await host.getR2Bucket('ARCHIVE');
-    for (const who of customers) for (const index of [0, 42, 99, 100, FILES - 1]) {
-      assert.equal(await (await bucket.get(reportKey(who, index)))?.text(), reportText(who, index), `${who.name} ${index}`);
+    for (const who of [north, south]) for (const index of [0, 42, 99, 100, FILES - 1]) {
+      assert.equal(await (await bucket.get(reportKey(who, index)))?.text(), who === north && index < 100 ? undefined : reportText(who, index), `${who.name} ${index}`);
     }
   } finally { await host.dispose(); }
 }

@@ -20,6 +20,7 @@ its **Settings** tab brings it back.
 | As they are now | Whether the workspace is open, members, invitations, sign-ins, permissions, connections, collection schedules, spending limits, tasks |
 | Kept from both | What ran, what was bought, which messages were sent, who changed what |
 | Put back when missing | Report files. A file that is still whole is not touched |
+| Left erased | The history and files of every product that someone erased with **Erase history** |
 
 So these hold after a restore:
 
@@ -31,10 +32,12 @@ So these hold after a restore:
 - No message goes out twice. A message that was waiting in the backup is
   cancelled.
 - Nothing in another workspace changes.
+- An erase wins over a restore. Erased history comes back only for a product you
+  name with `--bring-back-erased`.
 
 The command refuses and changes nothing when the backup is incomplete, when its
 report files differ from its record, when it does not hold the workspace, or
-when the customer used **Erase history** after it.
+when a product was erased after it and then added again.
 
 ## Before you begin
 
@@ -116,11 +119,12 @@ If the customer did not disconnect it, add `--connection <name>`, such as
 this server's key as this workspace's connection. Otherwise the customer
 connects it again in **Integrations**.
 
-If the customer used **Erase history** after the backup on a product that the
-backup still has history of, the command refuses. Add `--bring-back-erased` only
-when they asked for that history. In the month of the erase, the monthly cap then
-counts that product's paid searches twice, so its paid collection can stop
-earlier that month. Nothing is paid twice.
+A product whose history was erased after the backup stays erased, and the command
+prints its id. If the customer asked for that history, add
+`--bring-back-erased <product id>` in steps 1 and 2, once for each product. In
+the month of the erase, the monthly cap then counts that product's paid searches
+twice, so its paid collection can stop earlier that month. Nothing is paid twice.
+When the product was erased and then added again, use a backup from after that.
 
 ## Undo
 
@@ -129,15 +133,16 @@ sh restore-workspace.sh undo ~/noticeos "$WORKSPACE"
 sh restore-workspace.sh open ~/noticeos "$WORKSPACE"
 ```
 
-This puts back what the workspace had just before `apply`. Erased history that
-`apply` brought back goes again. Report files and a connection that `apply` put
-back stay.
+This puts back what the workspace had just before `apply`, and takes away what
+`apply` added: records, report files, a connection, and erased history. Three
+things stay: the record of the paid collections that ran, so that none is bought
+again; a returned report file that the workspace's own records name; and the
+schedules and spending limits of now.
 
-Once the workspace was opened again, `undo` refuses and prints when that was:
-it deletes what people entered and jobs collected since, and nothing keeps a
-copy of that. Add `--delete-since-open` when the customer agreed to lose it.
-When they erased a product's history since `apply`, `undo` would return it, so
-it refuses until you add `--bring-back-erased` too.
+After the workspace was opened again, `undo` refuses and prints when that was. It
+deletes what people entered and jobs collected since, and nothing keeps a copy.
+Add `--delete-since-open` when the customer agreed to lose that. A product whose
+history they erased since then stays erased.
 
 `~/noticeos/restored-workspaces/<workspace id>/` holds those earlier rows and
 the record of the restore. It is customer data that no cleanup removes. Delete
@@ -190,5 +195,6 @@ These are the limits today. They promise no date to a customer.
   folder. This assumes that each nightly backup completes, because a failed one
   removes no older copy. Copies made by hand and
   `~/noticeos/restored-workspaces/` stay until someone deletes them.
-- **After a restore:** records the customer had deleted since the backup come
-  back. Tell them, so that they can delete those again.
+- **After a restore:** what the customer removed with **Erase history** stays
+  erased. Other records they deleted since the backup come back. Tell them, so
+  that they can delete those again.
