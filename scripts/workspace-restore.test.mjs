@@ -313,6 +313,18 @@ test('one workspace goes back to its backup while another keeps working', { time
       assert.deepEqual(has(), had);
       assert.deepEqual([undone.filesTakenAway, await present('blog')], [2, [false, false]]);
 
+      // The app cannot save a file while the index of files is written, so another customer's job ends first.
+      const stored = () => readdirSync(path.join(state, 'r2'), { recursive: true }).filter(entry => entry.includes('/blobs/')).length, bytes = stored();
+      const busy = `workspace_id='${south.workspaceId}' AND occurrence='${new Date(due - 2 * DAY).toISOString()}/workspace'`;
+      paidRun(south, `${new Date(due - 2 * DAY).toISOString()}/workspace`, 'running', { finished: false });
+      live.run(`UPDATE noticeos.hosted_job_occurrences SET lease_expires_at=now()+interval '1 hour' WHERE ${busy}`);
+      await assert.rejects(westStep('apply', { waitMinutes: 0 }), /Still running after 0 minutes: dataforseo/u);
+      assert.match(say.at(-1), /^Waiting for what other workspaces are still running: dataforseo\./u);
+      assert.deepEqual([has(), await present('blog'), stored()], [had, [false, false], bytes + 2]);
+      await westStep('open', { waitMinutes: 0 });
+      assert.equal(stored(), bytes, 'it opens at once, and nothing of the stopped restore stays');
+      live.run(`SET session_replication_role = replica; DELETE FROM noticeos.hosted_job_attempts WHERE ${busy}; DELETE FROM noticeos.hosted_job_occurrences WHERE ${busy};`);
+
       await assert.rejects(westStep('apply', { bringBackErased: ['blog'] }), /The backup has no history of blog that was erased since/u);
       const back = await westStep('apply', { bringBackErased: ['shop'] });
       assert.deepEqual([back.leftErased, back.broughtBack], [[], ['shop']]);

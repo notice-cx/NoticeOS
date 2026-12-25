@@ -395,8 +395,11 @@ function fileOf(row, products) {
  * erased product's file stays away unless a stored record names it. One of a product
  * brought back counts as new, because the cleanup after Erase history deletes what is
  * older than the erase. The running app sees a returned file at once: its bytes are in
- * place before its entry. `planned` hears of the files before the first is put. */
-export function restoreFiles({ archive, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, commit, scratch }) {
+ * place before its entry. `planned` hears of the files before the first is put.
+ *
+ * Every workspace's files share one index, and the app fails a save while another
+ * process writes to it. So all entries go in together, in milliseconds, after `quiet`. */
+export async function restoreFiles({ archive, live, workspaceId, erased = [], broughtBack = [], named = new Set(), planned = () => {}, quiet = () => {}, commit, scratch }) {
   const names = command('tar', ['-tzf', archive]).split('\n').filter(entry => entry && !entry.endsWith('/'));
   const indexes = names.filter(entry => path.posix.basename(path.posix.dirname(entry)) === OBJECTS);
   const blobs = new Map(names.filter(entry => entry.includes('/blobs/')).map(entry => [path.posix.basename(entry), entry]));
@@ -446,10 +449,16 @@ export function restoreFiles({ archive, live, workspaceId, erased = [], broughtB
               fs.writeFileSync(`${destination}.next`, bytes, { mode: 0o600 });
               fs.renameSync(`${destination}.next`, destination);
               if (fileOf(row, broughtBack)) row.uploaded = Date.now();
-              const columns = Object.keys(row);
-              store.prepare(`INSERT OR REPLACE INTO _mf_objects (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`).run(...Object.values(row));
             }
             result.returned++; result.bytes += Number(row.size); result.keys.add(row.key);
+          }
+          if (commit && missing.length) {
+            const columns = Object.keys(missing[0]);
+            const entry = store.prepare(`INSERT OR REPLACE INTO _mf_objects (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
+            await quiet();
+            store.exec('BEGIN IMMEDIATE');
+            for (const row of missing) entry.run(...columns.map(column => row[column]));
+            store.exec('COMMIT');
           }
         } finally { store.close(); }
       } finally { saved.close(); }
@@ -459,18 +468,24 @@ export function restoreFiles({ archive, live, workspaceId, erased = [], broughtB
 }
 
 /** Takes away the files a restore put back, unless a stored record names one or something newer replaced it. */
-export function takeFilesAway({ live, files, named }) {
+export async function takeFilesAway({ live, files, named, quiet = () => {} }) {
   let gone = 0;
   for (const file of new Set(files.map(entry => entry.store))) {
     const store = new DatabaseSync(path.join(live, OBJECTS, file));
     try {
       store.exec('PRAGMA busy_timeout = 30000');
+      const put = files.filter(row => row.store === file);
+      const entered = store.prepare('SELECT 1 FROM _mf_objects WHERE key = ? AND blob_id = ?');
       const entry = store.prepare('DELETE FROM _mf_objects WHERE key = ? AND blob_id = ?');
-      for (const { key, blob, folder } of files.filter(row => row.store === file && !named.has(row.key))) {
-        if (!entry.run(key, blob).changes) continue;
-        fs.rmSync(path.join(live, folder, blob), { force: true });
-        gone++;
+      const listed = put.filter(row => !named.has(row.key) && entered.get(row.key, row.blob));
+      if (listed.length) {
+        await quiet();
+        store.exec('BEGIN IMMEDIATE');
+        for (const { key, blob } of listed) gone += Number(entry.run(key, blob).changes);
+        store.exec('COMMIT');
       }
+      // Bytes without an entry are also what a restore leaves when it stops before the entries.
+      for (const { key, blob, folder } of put) if (!entered.get(key, blob)) fs.rmSync(path.join(live, folder, blob), { force: true });
     } finally { store.close(); }
   }
   return gone;
@@ -484,14 +499,16 @@ const waitForCleanup = async (live, workspaceId, { closedAt, now, part }) => {
   await new Promise(resolve => setTimeout(resolve, left));
 };
 
-const waitForJobs = async (live, workspaceId, { minutes, pause, say }) => {
-  const busy = () => live.sql(`SELECT lane AS job FROM noticeos.hosted_job_occurrences WHERE workspace_id = '${workspaceId}' AND state = 'running' AND lease_expires_at > clock_timestamp()
-    UNION ALL SELECT 'a message' FROM noticeos.notification_events WHERE workspace_id = '${workspaceId}' AND state = 'pending' AND lease_until > clock_timestamp()`).map(row => row.job);
+/** Waits until the workspace runs nothing, or no workspace does when none is named. */
+export const waitForJobs = async (live, workspaceId, { minutes, pause, say, otherwise = 'The workspace is closed and unchanged. Try again, or run open.' }) => {
+  const own = workspaceId ? `workspace_id = '${workspaceId}' AND` : '';
+  const busy = () => live.sql(`SELECT lane AS job FROM noticeos.hosted_job_occurrences WHERE ${own} state = 'running' AND lease_expires_at > clock_timestamp()
+    UNION ALL SELECT 'a message' FROM noticeos.notification_events WHERE ${own} state = 'pending' AND lease_until > clock_timestamp()`).map(row => row.job);
   const until = Date.now() + minutes * MINUTE;
   for (let jobs = busy(), told = false; jobs.length; jobs = busy()) {
-    if (!told) say(`Waiting for what the workspace is still running: ${jobs.join(', ')}.`);
+    if (!told) say(`Waiting for what ${workspaceId ? 'the workspace is' : 'other workspaces are'} still running: ${jobs.join(', ')}.`);
     told = true;
-    if (Date.now() > until) refuse(`Still running after ${minutes} minutes: ${jobs.join(', ')}. The workspace is closed and unchanged. Try again, or run open.`);
+    if (Date.now() > until) refuse(`Still running after ${minutes} minutes: ${jobs.join(', ')}. ${otherwise}`);
     await new Promise(resolve => setTimeout(resolve, pause));
   }
 };
@@ -508,9 +525,11 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
   if (record && (record.format !== RECORD_FORMAT || record.workspaceId !== workspaceId)) refuse('The restore folder belongs to another workspace.');
   const keep = fields => { record = { ...record, ...fields }; writeJson(recordFile, record); };
   const named = (...from) => new Set(from.flat().flatMap(key => [key, legacyCopy(workspaceId, key)]));
-  const undoFiles = () => {
+  const quiet = otherwise => () => waitForJobs(live, null, { minutes: waitMinutes, pause, say, otherwise });
+  const undoFiles = async () => {
     if (!fs.existsSync(filesPut)) return 0;
-    const gone = takeFilesAway({ live: files, files: readJson(filesPut), named: named(namedFiles(live, workspaceId)) });
+    const gone = await takeFilesAway({ live: files, files: readJson(filesPut), named: named(namedFiles(live, workspaceId)),
+      quiet: quiet('Report files that the restore put back are still there. The next check, apply or undo of this workspace takes them away.') });
     fs.rmSync(filesPut);
     return gone;
   };
@@ -526,8 +545,9 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
     if (ended === 'committed') say(`The last ${record.finishing === 'undone' ? 'undo' : 'restore'} was saved, although the command stopped before it could say so.`);
     keep({ ...(ended === 'committed' ? { state: record.finishing } : {}), finishing: null });
   }
-  // Files that an undo or an unfinished restore left behind.
-  if (record && record.state !== 'restored') undoFiles();
+  // Files that an undo or an unfinished restore left behind. No other workspace's job delays an opening for them.
+  const leftBehind = async () => { if (record && record.state !== 'restored') await undoFiles(); };
+  if (action !== 'open') await leftBehind();
 
   if (action === 'open') {
     if (!record) refuse('There is no restore of this workspace to finish.');
@@ -536,6 +556,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
     live.run(`UPDATE noticeos.workspaces SET status = 'active' WHERE workspace_id = '${workspaceId}' AND status = 'suspended'`);
     keep({ closedHere: false, openedAt: new Date(now()).toISOString() });
     say('The workspace is open again.');
+    await leftBehind();
     return record;
   }
 
@@ -613,7 +634,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       ...SETTINGS_OF_TODAY.filter(key => key in settings).map(key => [key, settings[key]])]) : saved;
 
     // Files first: a file without a row does nothing, and a row must not name a missing file.
-    const objects = report && await timed('put report files back', () => restoreFiles({ archive: report.archive, live: files, workspaceId, erased, broughtBack, named: report.named, commit, scratch,
+    const objects = report && await timed('put report files back', () => restoreFiles({ archive: report.archive, live: files, workspaceId, erased, broughtBack, named: report.named, quiet: quiet(), commit, scratch,
       planned: rows => writeJson(filesPut, [...(fs.existsSync(filesPut) ? readJson(filesPut) : []), ...rows]) }));
     const due = paidTimesSince(manifest.takenAt, now(), [saved?.schedules ?? {}, settings?.schedules ?? {}]);
     if (commit) {
@@ -630,7 +651,7 @@ export async function restoreWorkspace(action, { live, server, psql, workspaceId
       connectionsReturned: of('connection').map(row => row.subject), connectionsLeftOut: report?.left ?? [], leftErased, broughtBack,
       files: objects ? { returned: objects.returned, bytes: objects.bytes, whole: objects.whole, missing: lost.length } : null,
       seconds: { ...took, total: Math.round(performance.now() - started) / 1000 } };
-    if (undo) summary.filesTakenAway = undoFiles();
+    if (undo) summary.filesTakenAway = await undoFiles();
     if (commit) keep({ state: record.finishing, finishing: null, restoredAt: new Date(now()).toISOString(), summary });
     return summary;
   } finally { fs.rmSync(scratch, { recursive: true, force: true }); }

@@ -94,6 +94,10 @@ BACKUP=~/noticeos/state/.local/backups/keep-<date>
    what the workspace has now, and makes the change in one step. People of this
    workspace cannot open it until step 3.
 
+   When report files have to be put back, it also waits, up to 20 minutes, until
+   no other workspace runs a job. The app cannot save a file during the few
+   milliseconds in which the returned ones are listed.
+
    **Stop** if it prints an error. The workspace's rows are then as they were.
    When it was closed already, run the same command again, or go to step 3 to
    open it unchanged. If the command stopped after its change was saved, the next
@@ -164,7 +168,8 @@ notes were saved and all of its readings stayed.
 | Slowest save of the other customer | 0.2 s | 0.5 s |
 
 On a server, add the time to read the numbers between `apply` and `open`, up to
-20 minutes when the workspace is running a job, and more on a slower disk.
+20 minutes when the workspace is running a job, up to 20 more when files return
+and another workspace is running one, and more on a slower disk.
 `check` prints the time of each step, so its result on the server is the
 estimate to use.
 
