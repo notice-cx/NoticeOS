@@ -176,6 +176,7 @@ export const DERIVATION_FILES = [
   'scripts/signal-downloads.mjs',
   'scripts/signal-history.mjs',
   'scripts/history-files.mjs',
+  'scripts/invoked-directly.mjs',
 ];
 
 /** The columns every published row gains, after the family's own. */
