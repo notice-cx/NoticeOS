@@ -4,6 +4,8 @@ import { createServer, request } from 'node:http';
 import { createConnection } from 'node:net';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { isBingAiExportBatchId } from '../packages/contract/src/bing-ai-export-files.mjs';
+import { panelRebuildAsk } from './panel-rebuilds.mjs';
 import { LOCAL_JOB_SOCKET, manualScheduledJob, parseLocalJobRequest } from './scheduled-jobs.mjs';
 import { redactLogText } from './os-log.mjs';
 /** Background callers get a receipt once the run enters history. The scheduler
@@ -40,6 +42,14 @@ function invocationReply(id, invocation) {
     const detail = typeof result?.detail === 'string' ? redactLogText(result.detail).replace(/\s+/gu, ' ').trim().slice(0, 500) : null;
     return { status: outcome === 'failed' ? 500 : 200, body: { job: id, outcome, ...(detail ? { detail } : {}) } };
 }
+function parsed(body) {
+    try {
+        return JSON.parse(body);
+    }
+    catch {
+        return null;
+    }
+}
 /** Remove only a dead Unix socket, never another live runner's admission. */
 async function clearStaleSocket(socketPath) {
     let stat;
@@ -63,7 +73,8 @@ async function clearStaleSocket(socketPath) {
         throw new Error('Runner control is already owned or unavailable.');
     await unlink(socketPath);
 }
-export async function startLocalJobControl({ root, ...deps }) {
+const PANEL_REBUILDS = '/panel-rebuilds';
+export async function startLocalJobControl({ root, rebuilds, ...deps }) {
     const socketPath = path.join(root, LOCAL_JOB_SOCKET);
     await clearStaleSocket(socketPath);
     let closing = false;
@@ -77,17 +88,32 @@ export async function startLocalJobControl({ root, ...deps }) {
                 reply({ status: 503, body: { error: 'runner_unavailable' } });
                 return;
             }
-            if (req.method !== 'POST' || req.url !== '/') {
+            const { pathname, searchParams } = new URL(req.url ?? '/', 'http://runner.invalid');
+            const imported = pathname === PANEL_REBUILDS && rebuilds !== undefined;
+            if (imported && req.method === 'GET') {
+                reply({ status: 200, body: { rebuilds: rebuilds.read(searchParams.get('batch') ?? '') } });
+                return;
+            }
+            if (req.method !== 'POST' || !imported && req.url !== '/') {
                 reply({ status: 405, body: { error: 'method_not_allowed' } });
                 return;
             }
             let body = '';
             for await (const chunk of req) {
                 body += String(chunk);
-                if (Buffer.byteLength(body) > 256) {
+                if (Buffer.byteLength(body) > (imported ? 512 : 256)) {
                     reply({ status: 413, body: { error: 'payload_too_large' } });
                     return;
                 }
+            }
+            if (imported) {
+                const ask = panelRebuildAsk(parsed(body));
+                if (!ask) {
+                    reply({ status: 422, body: { error: 'panel_rebuild_not_allowed' } });
+                    return;
+                }
+                reply({ status: 202, body: { rebuilds: rebuilds.ask(ask) } });
+                return;
             }
             const input = parseLocalJobRequest(body);
             if (!input) {
@@ -111,28 +137,28 @@ export async function startLocalJobControl({ root, ...deps }) {
     }
     return { async close() {
             closing = true;
+            rebuilds?.close();
             server.closeAllConnections();
             await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
         } };
 }
-/** The socket path comes from the installation, never from a request body. */
-export async function requestLocalJob(id, { root, background = false, timeoutMs = background ? 15_000 : 20 * 60_000 }) {
-    if (!manualScheduledJob(id))
-        return { status: 422, body: { error: 'local_job_not_allowed' } };
+/** One request on the runner's private socket, or null when no runner answers.
+ * The socket path comes from the installation, never from a request body. */
+function askRunner(root, target, { body, timeoutMs, maxReply = 4096 }) {
     return new Promise((resolve) => {
-        const unavailable = () => resolve({ status: 503, body: { error: 'runner_unavailable' } });
-        const req = request({ socketPath: path.join(root, LOCAL_JOB_SOCKET), path: '/', method: 'POST',
-            headers: { 'content-type': 'application/json', connection: 'close' } }, (res) => {
-            let body = '';
+        const unavailable = () => resolve(null);
+        const req = request({ socketPath: path.join(root, LOCAL_JOB_SOCKET), path: target, method: body === undefined ? 'GET' : 'POST',
+            headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), connection: 'close' } }, (res) => {
+            let answer = '';
             res.on('data', (chunk) => {
-                body += String(chunk);
-                if (body.length > 4096)
+                answer += String(chunk);
+                if (answer.length > maxReply)
                     req.destroy(new Error('Invalid runner reply.'));
             });
             res.on('error', unavailable);
             res.on('end', () => {
                 try {
-                    resolve({ status: res.statusCode ?? 503, body: JSON.parse(body) });
+                    resolve({ status: res.statusCode ?? 503, body: JSON.parse(answer) });
                 }
                 catch {
                     unavailable();
@@ -142,6 +168,24 @@ export async function requestLocalJob(id, { root, background = false, timeoutMs 
         const deadline = setTimeout(() => req.destroy(new Error('Runner request timed out.')), timeoutMs);
         req.once('close', () => clearTimeout(deadline));
         req.once('error', unavailable);
-        req.end(JSON.stringify({ id, ...(background ? { background: true } : {}) }));
+        req.end(body);
     });
+}
+export async function requestLocalJob(id, { root, background = false, timeoutMs = background ? 15_000 : 20 * 60_000 }) {
+    if (!manualScheduledJob(id))
+        return { status: 422, body: { error: 'local_job_not_allowed' } };
+    return await askRunner(root, '/', { timeoutMs, body: JSON.stringify({ id, ...(background ? { background: true } : {}) }) })
+        ?? { status: 503, body: { error: 'runner_unavailable' } };
+}
+/** Ask for the panel rebuilds an import needs, or read one batch's. `rebuilds`
+ * is null when no runner answers or it holds no record of the batch. */
+export async function requestPanelRebuilds(input, { root, timeoutMs = 5_000 }) {
+    if ('read' in input && !isBingAiExportBatchId(input.read))
+        return { rebuilds: null };
+    // A batch may name every asset the installation has.
+    const options = { timeoutMs, maxReply: 1024 * 1024 };
+    const answer = 'read' in input
+        ? await askRunner(root, `${PANEL_REBUILDS}?batch=${input.read}`, options)
+        : await askRunner(root, PANEL_REBUILDS, { ...options, body: JSON.stringify(input) });
+    return { rebuilds: answer && Array.isArray(answer.body.rebuilds) ? answer.body.rebuilds : null };
 }

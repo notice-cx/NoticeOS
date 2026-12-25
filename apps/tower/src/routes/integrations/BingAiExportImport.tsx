@@ -1,11 +1,13 @@
 import { useId, useState, type DragEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FileUp, Loader2, Minus, TriangleAlert } from 'lucide-react';
-import { BING_AI_EXPORT_BODY_MAX, bingAiExportTooLarge, type BingAiExportResult } from '@noticeos/contract/bing-ai-export-files';
+import { BING_AI_EXPORT_BODY_MAX, bingAiExportTooLarge, type BingAiExportBatch, type BingAiExportResult } from '@noticeos/contract/bing-ai-export-files';
 import { useTowerApi } from '@/lib/browser-context';
 import { formatCalendarDate } from '@/lib/format';
 import { StateChip } from '@/components/StateChip';
 import { cn } from '@/lib/utils';
+import { randomId } from '@/lib/uuid';
+import { PanelRebuilds } from './PanelRebuilds';
 
 /** The operator's names for the AI Performance reports; an id without one
  * shows as itself. */
@@ -21,29 +23,35 @@ const HELD_KEY = ['bing-ai-exports'] as const;
 
 type Row = { key: string; file: string; result: BingAiExportResult | null };
 
+/** A body over the Tower's limit is never sent; reading it would only spend the
+ * browser's memory on a refusal. */
+const sendable = (file: File) => file.size <= BING_AI_EXPORT_BODY_MAX;
+
 /**
  * Bing's AI Performance exports, dropped as files: each file is imported on
  * its own, so one refusal never stops the rest, and each row shows what the
- * import did with it. The site and export date come off Bing's filename.
+ * import did with it. The site and export date come off Bing's filename. The
+ * files of one drop go up as one batch, so an asset is rebuilt once for them.
  */
 export function BingAiExportImport({ canImport }: { canImport: boolean }) {
   const api = useTowerApi();
   const queryClient = useQueryClient();
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
-  const [rows, setRows] = useState<Row[]>([]);
+  const [{ id: batchId, rows }, setBatch] = useState<{ id: string; rows: Row[] }>({ id: '', rows: [] });
   const [busy, setBusy] = useState(false);
   const held = useQuery({ queryKey: HELD_KEY, queryFn: ({ signal }) => api.fetchBingAiExportsHeld(signal) });
 
   async function take(files: readonly File[]) {
     if (!canImport || busy || files.length === 0) return;
-    const batch = files.map((file, index) => ({ key: `${Date.now()}-${index}-${file.name}`, file: file.name, result: null }));
-    setRows(batch);
+    const id = randomId();
+    setBatch({ id, rows: files.map((file, index) => ({ key: `${id}-${index}`, file: file.name, result: null })) });
     setBusy(true);
     try {
       for (const [index, file] of files.entries()) {
-        const result = await importOne(file);
-        setRows(current => current.map(row => row.key === batch[index]!.key ? { ...row, result } : row));
+        // A file over the limit is never sent, so it is not one to wait for.
+        const result = await importOne(file, { id, more: files.slice(index + 1).some(sendable) });
+        setBatch(current => ({ ...current, rows: current.rows.map(row => row.key === `${id}-${index}` ? { ...row, result } : row) }));
       }
     } finally {
       setBusy(false);
@@ -51,14 +59,12 @@ export function BingAiExportImport({ canImport }: { canImport: boolean }) {
     }
   }
 
-  async function importOne(file: File): Promise<BingAiExportResult> {
-    // A body over the Tower's limit is never sent; reading it would only
-    // spend the browser's memory on a refusal.
-    if (file.size > BING_AI_EXPORT_BODY_MAX) {
+  async function importOne(file: File, batch: BingAiExportBatch): Promise<BingAiExportResult> {
+    if (!sendable(file)) {
       return { file: file.name, outcome: 'refused', error: 'too_large', detail: bingAiExportTooLarge(file.name, file.size) };
     }
     try {
-      return await api.importBingAiExport(file.name, new Uint8Array(await file.arrayBuffer()));
+      return await api.importBingAiExport(file.name, new Uint8Array(await file.arrayBuffer()), batch);
     } catch (error) {
       return { file: file.name, outcome: 'refused', error: 'unavailable', detail: error instanceof Error ? error.message : 'Not imported · try again' };
     }
@@ -111,6 +117,7 @@ export function BingAiExportImport({ canImport }: { canImport: boolean }) {
           {rows.map(row => <ResultRow key={row.key} row={row} />)}
         </ul>
       ) : null}
+      <PanelRebuilds batch={batchId} results={rows.map(row => row.result)} />
       {held.data ? (
         <table className="w-full text-sm" data-bing-ai-held>
           <caption className="mb-1 text-start text-xs text-muted-foreground">Newest export held</caption>

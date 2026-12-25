@@ -13,6 +13,7 @@ import { scheduleFor, scheduleTimezone, schedulesRefusal, manualScheduledJob } f
 import { analysisId } from './analysis-workflow-request.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
 import { backupLogFields, jobCounts, writeCustomerLog } from './customer-log.mjs';
+import { createPanelRebuilds } from './panel-rebuilds.mjs';
 
 // This module imports nothing that only Node provides beyond node:crypto, so a
 // Node timer and a Worker scheduled handler can call the same tick.
@@ -331,6 +332,8 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
           entry.googleScopeUnavailableSince ??= ownSince === undefined ? entry.lostAt ?? at : Math.min(at, ownSince);
         } else entry.googleScopeUnavailableSince = undefined;
         for (const [key, call] of entry.queued) {
+          // A rebuild an import asked for checks the saved report settings itself when it runs.
+          if (call.rebuild) continue;
           // After a list outage a waiting analysis whose list cannot be read is planned afresh with its job,
           // and a waiting occurrence more than a day old is dropped, as the catch-up skips it.
           if (analysisPending && scheduledAnalysisId(call.job) !== null && !lost) continue;
@@ -467,6 +470,26 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       clearTimeout(timer);
       return result && typeof result === 'object' ? result : { error: 'not_finished' };
     },
+    /** Rebuilds the panels of each site an import brought a new file for, once
+     * per batch of files. One job runs at a time in a workspace, so a rebuild
+     * follows a report already running. The caller has already admitted the
+     * person who imported. Null when this clock has no such workspace. */
+    rebuildPanels(workspaceId, ask) {
+      const entry = entries.find(item => item.binding.workspaceId === workspaceId);
+      if (stopped || !entry) return null;
+      entry.rebuilds ??= createPanelRebuilds({ rebuild: (asset, begun) => new Promise(resolve => {
+        entry.queued.set(JSON.stringify(['rebuild', asset]), { binding: entry.binding, job: 'panel-refresh', asset,
+          scheduledAt: new Date(now()).toISOString(), manual: true, rebuild: true,
+          begun: started => { if (started) begun(); },
+          answer: result => resolve(result?.rebuilt === true ? 'finished' : result?.rebuilt === false ? 'skipped' : 'failed') });
+        launch();
+      }) });
+      return entry.rebuilds.ask(ask);
+    },
+    /** One batch's rebuilds, for the workspace that asked for them. */
+    panelRebuilds(workspaceId, batch) {
+      return entries.find(item => item.binding.workspaceId === workspaceId)?.rebuilds?.read(batch) ?? null;
+    },
     tick() {
       if (stopped) return Promise.resolve();
       if (!pending) pending = dispatch().finally(() => { pending = undefined; });
@@ -475,7 +498,10 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
     whenIdle,
     async close() {
       stopped = true;
-      for (const { queued } of entries) for (const call of queued.values()) call.answer?.({ error: 'runner_unavailable' });
+      for (const { queued, rebuilds } of entries) {
+        rebuilds?.close();
+        for (const call of queued.values()) call.answer?.({ error: 'runner_unavailable' });
+      }
       await whenIdle();
     },
   };
@@ -582,7 +608,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     },
     run,
   });
-  async function run({ binding, job, asset, archive, scheduledAt, manual, begun, briefing }) {
+  async function run({ binding, job, asset, archive, scheduledAt, manual, rebuild, begun, briefing }) {
     const workflowId = scheduledAnalysisId(job);
     const started = performance.now();
     // Each run's outcome, for the container log. The occurrence names the site only by its hash.
@@ -605,9 +631,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       } finally { await Promise.all([store.close(), grant.close()]); }
       return;
     }
-    // A requested backup never reaches ingest, which checks a run's name, so
-    // each request keeps a name of its own even when two share a moment.
-    const named = job === 'backup' && manual ? `manual/${randomUUID()}` : occurrenceOf({ asset, archive, scheduledAt, manual });
+    // A requested backup or an import's rebuild never reaches ingest, which
+    // checks a run's name, so each request keeps a name of its own even when two
+    // share a moment. The journal would answer a repeated name without running.
+    const named = job === 'backup' && manual ? `manual/${randomUUID()}`
+      : occurrenceOf({ asset, archive, scheduledAt: rebuild ? randomUUID() : scheduledAt, manual });
     const filing = isCustomerTaskFiler(job);
     const effectBinding = filing ? collection?.taskFollowups.find(item => item.workspaceId === binding.workspaceId) : binding;
     if (!effectBinding) throw new Error('Task follow-up unavailable.');
@@ -615,7 +643,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
     const reporting = job === 'panel-refresh';
     const snapshot = job === 'backup';
     const paid = isCustomerDataForSeoJob(job);
-    let occurrence = named, backupResult, answer;
+    let occurrence = named, backupResult, answer, report;
     const definitions = [{ key: job, version: paid ? PAID_RUN_VERSION : RUN_VERSION, parseInput: value => value, diagnostics: false,
       steps: [{ key: snapshot ? 'backup' : reporting ? 'report' : customerJobStep(job), kind: 'effect', action: filing ? 'tasks.write' : 'workflows.run',
         ...(reporting ? {} : { terminalReportedFailure: true }),
@@ -631,9 +659,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
           if (backupResult.unconfirmed) throw new Error('The backup worker did not confirm completion.');
           return backupResult;
         }
-        if (reporting) return await reports.run({ store: scoped.store, workspaceId: context.workspaceId, asset, scheduledAt, signal,
-          health: () => readCustomerCollectionHealth(worker, binding) })
-          ?? { state: 'skipped', summary: 'No eligible reports were archived.' };
+        if (reporting) {
+          report = await reports.run({ store: scoped.store, workspaceId: context.workspaceId, asset, scheduledAt, signal,
+            health: () => readCustomerCollectionHealth(worker, binding) });
+          return report ?? { state: 'skipped', summary: 'No eligible reports were archived.' };
+        }
         if (job === 'portfolio-brief') {
           if (!manual || !isBriefing(briefing)) return { operation: job, skipped: 'A briefing runs only when a person presses Run now.' };
           if (briefing.skipped) return { operation: job, skipped: briefing.skipped };
@@ -689,9 +719,11 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       }
       // A part cut off before it could answer leaves its collection to the next part.
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && (receipt.state === 'uncertain' || !answer));
+      if (reporting) return { rebuilt: Boolean(report) };
     } finally { active.delete(runner); await runner.close(); }
   }
   return { tick: clock.tick, status: clock.status, start: clock.start, whenIdle: clock.whenIdle,
+    ...(reports ? { rebuildPanels: clock.rebuildPanels, panelRebuilds: clock.panelRebuilds } : {}),
     pastDays: workspaces.length === 1 ? async input => {
       const { asset, families: [report, ...others] = [], start, end, ...rest } = input ?? {};
       const refusal = typeof asset !== 'string' || !isGa4VisitorReport(report) || others.length || Object.keys(rest).length

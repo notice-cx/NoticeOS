@@ -29,6 +29,8 @@ test('one pass runs pnpm signals:refresh from the code checkout and reports its 
   const result = await runPanelRefresh(UP, deps);
   assert.deepEqual(ran, [{ command: 'pnpm', args: ['signals:refresh'], cwd: REPO_ROOT, timeoutMs: 15 * 60_000 }]);
   assert.equal(result.code, 0);
+  await runPanelRefresh(UP, { ...deps, asset: 'one.example' });
+  assert.deepEqual(ran.at(-1).args, ['signals:refresh', '--asset', 'one.example']);
   assert.match(lines.at(-1), /^INFO panel refresh finished in \d+s$/u);
   const failing = lane({ code: 2 });
   assert.equal((await runPanelRefresh(UP, failing.deps)).code, 2);
