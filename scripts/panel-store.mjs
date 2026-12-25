@@ -147,7 +147,7 @@ function familyStatus(newestReportDate, role, collection) {
         default: return 'unchecked';
     }
 }
-const days = (failing) => failing.map(day => `${day.reportDate ?? 'latest read'} (${day.code ?? day.failure ?? 'reason not recorded'})`).join(', ');
+const days = (failing) => failing.map(day => `${day.report ? `${day.report} ` : ''}${day.reportDate ?? 'latest read'} (${day.code ?? day.failure ?? 'reason not recorded'})`).join(', ');
 /** Why a family needs a reader's attention, or null when it does not. */
 function familyAttention(family) {
     const state = family.collection?.state ?? 'not recorded';

@@ -596,6 +596,88 @@ describe("Asset Overview — the asset's numbers over one chart", () => {
     expect(chartOf(container).querySelector('[data-overview-span="watch"]')).toBeNull();
   });
 
+  describe("open checks: due, overdue interim, overdue final and undated", () => {
+    // Today is Jul 6. The chart's days end Jul 5, so every span is on it.
+    const check = (id: string, registered: string, next: string | null, final: string | null, readings: number, checks = 3) => ({
+      id, metricIntegration: "ga4", metric: "active_users", scope: null, refKind: "manual", ref: id,
+      registeredAt: `${registered}T12:00:00.000Z`, nextCheckDate: next, finalCheckDate: final, readings, checks, status: "open",
+      outcome: null, outcomeNote: null, closedAt: null, note: `Batch ${id}`,
+    } as const);
+    const OPEN = [
+      check("due", "2026-06-22", "2026-07-06", "2026-07-20", 1),
+      check("interim", "2026-06-20", "2026-07-04", "2026-07-18", 1),
+      check("final", "2026-06-05", "2026-07-03", "2026-07-03", 2),
+      check("undated", "2026-07-01", null, null, 0, 0),
+    ];
+    const OVERDUE = "1 final · 1 interim checks overdue";
+    const row = (list: HTMLElement, id: string) => within(list).getByText(`Batch ${id}`).closest("li")!;
+    const mark = (item: HTMLElement) => ({
+      state: item.querySelector("[data-check-state]")!.getAttribute("data-check-state"),
+      warns: item.querySelector(".text-warn") !== null,
+      glyph: item.querySelector("span[aria-hidden]")!.textContent,
+    });
+
+    it("tells them apart on Overview: the count, each row, the chart and the Results tab", async () => {
+      stubJsonFetch(payload({ watches: { open: [...OPEN], closed: [], history: [] } }));
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      const list = screen.getByRole("region", { name: "Outcome checks" });
+      // The count is above the rows, so a late check behind "Show 1 more" is still said.
+      expect(list).toHaveTextContent(`4 open · ${OVERDUE}`);
+      fireEvent.click(within(list).getByRole("button", { name: "Show 1 more" }));
+      expect(row(list, "due")).toHaveTextContent("Jul 6, 2026check due today");
+      expect(mark(row(list, "due"))).toEqual({ state: "timely", warns: false, glyph: "◦" });
+      expect(row(list, "interim")).toHaveTextContent("Jul 4, 2026interim check 2 days overdue");
+      expect(mark(row(list, "interim"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "final")).toHaveTextContent("Jul 3, 2026final check 3 days overdue");
+      expect(mark(row(list, "final"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "undated")).toHaveTextContent("No date setcheck pending");
+      expect(mark(row(list, "undated"))).toEqual({ state: "undated", warns: false, glyph: "◦" });
+
+      const lanes = [...chartOf(container).querySelectorAll('[data-overview-lane="watch"]')];
+      expect(lanes.map((lane) => [lane.textContent, lane.classList.contains("text-warn")])).toEqual([
+        ["◦ Watching Batch due · check due Jul 6", false],
+        ["! Watching Batch interim · interim check 2 days overdue", true],
+        ["! Watching Batch final · final check 3 days overdue", true],
+        ["◦ Watching Batch undated · no check date", false],
+      ]);
+      // A long note drops the words from the lane; the mark is outside them, so it stays.
+      const words = lanes.map((lane) => lane.querySelector("[data-fit-label]")!.lastElementChild!.textContent);
+      expect(words[2]).toBe("Watching Batch final · final check 3 days overdue");
+      expect(words.filter((text) => /^[!◦]/u.test(text ?? ""))).toEqual([]);
+
+      const tab = screen.getByRole("tab", { name: /^Results/ });
+      expect(tab).toHaveAttribute("title", `4 open outcome checks — ${OVERDUE}`);
+      expect(tab.querySelector('[data-severity-mark="warn"]')).toHaveAccessibleName(OVERDUE);
+    });
+
+    it("tells them apart on Results, and warns in its headline", async () => {
+      stubJsonFetch(payload({ watches: { open: [...OPEN], closed: [], history: [] } }));
+      const { container } = renderOverview();
+      await screen.findByRole("tablist");
+      fireEvent.click(screen.getByRole("tab", { name: /^Results/ }));
+      const list = await screen.findByRole("region", { name: "Outcome checks" });
+      await screen.findByRole("heading", { name: OVERDUE });
+      expect(container.querySelector("[data-activity-answer] .text-warn")).not.toBeNull();
+      expect(mark(row(list, "due"))).toMatchObject({ state: "timely", warns: false });
+      expect(mark(row(list, "interim"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "interim")).toHaveTextContent("interim check 2 days overdue");
+      expect(mark(row(list, "final"))).toEqual({ state: "overdue", warns: true, glyph: "!" });
+      expect(row(list, "final")).toHaveTextContent("final check 3 days overdue");
+      expect(mark(row(list, "undated"))).toMatchObject({ state: "undated", warns: false });
+    });
+
+    it("warns about nothing when no check is late", async () => {
+      stubJsonFetch(payload({ watches: { open: [OPEN[0]!, OPEN[3]!], closed: [], history: [] } }));
+      renderOverview();
+      await screen.findByRole("tablist");
+      const list = screen.getByRole("region", { name: "Outcome checks" });
+      expect(list.querySelector(".text-warn")).toBeNull();
+      expect(list).toHaveTextContent("2 open");
+      expect(screen.getByRole("tab", { name: /^Results/ }).querySelector("[data-severity-mark]")).toBeNull();
+    });
+  });
+
   it("opens a closed bet's readback task and the task it watched from its row, as Activity does", async () => {
     stubJsonFetch(payload({ watches: { open: [], closed: [{
       id: "watch-2", metricIntegration: "gsc", metric: "clicks", scope: null, refKind: "decision", ref: "md-9k1",

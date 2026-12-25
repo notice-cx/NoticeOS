@@ -776,6 +776,21 @@ test('local stability bounds total archives and bytes, recording unavailable inp
   assert.ok(report.families.every((family) => family.latest.comparisonKey === null));
 });
 
+test('a site with more reports than the notes can read keeps a note for every report', async () => {
+  const asset = 'meadow.example';
+  const reports = Array.from({ length: 20 }, (_, index) => `report-${String(index).padStart(2, '0')}`);
+  const manifest = reports.flatMap((report) => [18, 19, 20, 21].map((day) =>
+    ({ integration: 'gsc', report, reportDate: `2026-09-${day}`, objectKey: `${report}/${day}` })));
+  const report = await localStabilityReport('/unused', asset, manifest, async (row) => Buffer.from(JSON.stringify({
+    schemaVersion: 1, asset, ...row, collectedAt: `${row.reportDate}T12:00:00Z`, dataState: 'final', pages: [],
+  })));
+  assert.equal(report.archivesRead, 64);
+  assert.equal(report.families.length, 20);
+  // A file that was not read has no result hash. 64 reads are three files of each report and a fourth of four.
+  const readings = report.families.map(({ latest, comparisons }) => [latest, ...comparisons].filter((row) => row.resultHash !== null).length);
+  assert.deepEqual(readings, reports.map((_, index) => index < 4 ? 4 : 3));
+});
+
 test('panel publication preserves the request roster from a partial SERP archive', async (t) => {
   const { dir, options } = await scratch();
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -813,4 +828,24 @@ test('versioned journey requests publish one bounded family instead of per-reque
   assert.equal(report.families[0].family,'ga4-journeys');
   assert.equal(report.families[0].archives,3);
   assert.deepEqual(report.sources[0].reports,[{report:'journeys',newestReportDate:'2026-10-20'}]);
+});
+
+test('the journeys family is failing while any saved journey is, names it, and counts reports without counts', () => {
+  const asset = 'example.com';
+  const line = (id, fields) => ({ capability: 'ga4-archive', asset, report: `journeys-${id}`, reportDate: '2026-10-20', state: 'healthy',
+    lastSuccessAt: '2026-10-22T12:15:00.000Z', failure: null, code: null, ...fields });
+  const read = (items) => freshnessReport({ asset, refreshedAt: '2026-10-22T13:10:00.000Z', maxAgeDays: 7,
+    manifest: [{ integration: 'ga4', report: 'journeys-abc', reportDate: '2026-10-20' }],
+    collection: { readAt: '2026-10-22T13:09:00.000Z', available: true, items } }).families;
+
+  const [collected, ...others] = read([line('signup', {}), line('save', { withoutCounts: 2 })]);
+  assert.deepEqual(others, []);
+  assert.equal(collected.family, 'ga4-journeys');
+  assert.deepEqual(collected.collection, { state: 'healthy', reportDate: '2026-10-20', failure: null, code: null,
+    lastSuccessAt: '2026-10-22T12:15:00.000Z', failing: [], withoutCounts: 2 });
+
+  // The failing journey's last answer is older than the collected one's.
+  const [failing] = read([line('signup', {}), line('buy', { reportDate: '2026-10-18', state: 'failing', failure: 'provider', code: 'provider', lastSuccessAt: null })]);
+  assert.deepEqual(failing.collection, { state: 'failing', reportDate: '2026-10-18', failure: 'provider', code: 'provider',
+    lastSuccessAt: '2026-10-22T12:15:00.000Z', failing: [{ report: 'journeys-buy', reportDate: '2026-10-18', failure: 'provider', code: 'provider' }] });
 });

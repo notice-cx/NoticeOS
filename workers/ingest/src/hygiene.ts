@@ -144,10 +144,16 @@ const SITEMAP_MIN_PREV_URLS = 50;
 const SITEMAP_INDEX_CHILD_CAP = 10;
 /**
  * How many of the files past that cap are read as well, one after another, on a
- * night when a missing or hidden page is in none of the first ones. A site has
- * 90 seconds for all of its checks.
+ * night when a missing or hidden page is in none of the first ones.
  */
 const SITEMAP_SEARCH_FILE_CAP = 30;
+/**
+ * When that search ends, counted from the start of the site's checks. A customer
+ * server stops a site after 90 seconds, and a run stopped before it saved the
+ * page result raises no alert at all. Counted from the start because the first
+ * files of a slow site take most of that time on their own.
+ */
+const SITEMAP_SEARCH_ENDS_MS = 45_000;
 
 /**
  * Real pages sampled per property per night from the sitemap when neither GA4
@@ -210,7 +216,12 @@ export function readSecurityHeaders(headers: Headers): SecurityHeaderMap {
  * One hygiene GET. Never throws: "the origin refused" and "we could not reach
  * the origin" are both readings this lane stores.
  */
-async function fetchDoc(fetchImpl: typeof fetch, url: string, accept: string): Promise<FetchOutcome> {
+async function fetchDoc(
+  fetchImpl: typeof fetch,
+  url: string,
+  accept: string,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<FetchOutcome> {
   const base: FetchOutcome = {
     url,
     status: null,
@@ -226,7 +237,7 @@ async function fetchDoc(fetchImpl: typeof fetch, url: string, accept: string): P
       method: 'GET',
       headers: { accept, 'user-agent': HYGIENE_USER_AGENT },
       redirect: 'follow',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const contentType = response.headers.get('content-type');
     const xRobotsTag = response.headers.get('x-robots-tag');
@@ -2145,6 +2156,8 @@ interface PageRoster {
   unread: string[];
   /** A sitemap file could not be read, so a page missing from `urls` may be in it. */
   failed: boolean;
+  /** When the search of the `unread` files ends, as a clock time. */
+  searchEndsAt: number;
 }
 
 /** Which of these paths the sitemap lists, and whether that is all of them:
@@ -2164,10 +2177,12 @@ async function listedInSitemap(
   look(roster.urls);
   for (const [i, file] of roster.unread.entries()) {
     if (listed.size === paths.size) break;
-    const response = i < SITEMAP_SEARCH_FILE_CAP ? await fetchDoc(fetchImpl, file, 'application/xml') : null;
+    const left = roster.searchEndsAt - Date.now();
+    if (i >= SITEMAP_SEARCH_FILE_CAP || left <= 0) return { listed, complete: false };
+    const response = await fetchDoc(fetchImpl, file, 'application/xml', Math.min(REQUEST_TIMEOUT_MS, left));
     // One failure ends the search: a host that stopped answering would cost the
     // full wait for every file left.
-    if (!response?.ok || sitemapRoot(response.body) === null) return { listed, complete: false };
+    if (!response.ok || sitemapRoot(response.body) === null) return { listed, complete: false };
     look(locValues(response.body));
   }
   return { listed, complete: roster.source === 'sitemap' && !roster.failed };
@@ -2987,12 +3002,14 @@ export async function runHygieneChecks(
   result.resolved += await closeCodebaseAlerts(env, at);
 
   for (const entry of entries) {
+    // The real clock, not `nowMs`: this limits how long the site is waited for.
+    const searchEndsAt = Date.now() + SITEMAP_SEARCH_ENDS_MS;
     // The home page first: robots.txt and the sitemap are read from the host
     // that answered it.
     const home = await fetchHome(fetchImpl, entry.domain);
     const robots = await fetchDoc(fetchImpl, `https://${home.host}/robots.txt`, 'text/plain');
 
-    const roster: PageRoster = { urls: [], source: 'none', unread: [], failed: false };
+    const roster: PageRoster = { urls: [], source: 'none', unread: [], failed: false, searchEndsAt };
     // Filled by the directive check and read by the structure check, so the
     // order below is load-bearing.
     const sample: PageSample = { pages: [], source: 'none', egressDown: false };

@@ -3,7 +3,7 @@ import {
   lifecycleMoveSentence,
   parseLifecycleMoveRef,
 } from "@shared/asset-detail";
-import { watchDayOf, watchDaySpan, watchScopeText, watchSeriesLabel } from "@shared/watch-windows";
+import { openCheckText, openCheckTiming, watchDayOf, watchScopeText, watchSeriesLabel, type OpenCheckDates } from "@shared/watch-windows";
 import type { WatchWindowItem } from "@shared/asset-detail";
 import type { SurfaceSpan } from "@shared/surface";
 import type { AnnotationItem } from "@shared/annotations";
@@ -88,20 +88,28 @@ function releaseMarkerDetail(release: ReleaseRecord, at: string, timeZone: strin
 
 /**
  * The windows being watched, as spans on the story chart: from the day the
- * watch was registered to its first unread check. A window with no check left
- * draws to today. Nothing is invented: registration and check dates are the
+ * watch was registered to the check its label names: the first unread one, or
+ * the final check once that is missed. A window with no check left draws to
+ * today. Nothing is invented: registration and check dates are the
  * store's.
  */
 export function watchSpans(open: readonly WatchWindowItem[], nowMs: number): SurfaceSpan[] {
   const today = new Date(nowMs).toISOString().slice(0, 10);
   return open.map((watch) => {
     const start = watchDayOf(watch.registeredAt);
-    const end = watch.nextCheckDate ?? today;
+    const timing = openCheckTiming(watch, nowMs);
+    const end = timing.state === "undated" ? today : timing.date;
     const series = watchSeriesLabel(watch.metricIntegration, watch.metric);
     const scope = watch.scope ? ` ${watchScopeText(watch.scope)}` : "";
-    const check = watch.nextCheckDate ? ` · check due ${formatSeriesDate(watch.nextCheckDate)}` : "";
-    return { start, end: end < start ? start : end, label: `Watching ${series}${scope}${check}` };
+    return { start, end: end < start ? start : end, label: `Watching ${series}${scope} · ${spanCheckText(watch, nowMs)}`,
+      ...(timing.state === "overdue" && { late: true }) };
   });
+}
+
+/** What a watched span says about its check: the date it is due, or how late it is. */
+export function spanCheckText(watch: OpenCheckDates, nowMs: number): string {
+  const timing = openCheckTiming(watch, nowMs);
+  return timing.state === "timely" ? `check due ${formatSeriesDate(timing.date)}` : openCheckText(timing);
 }
 
 // --- shared layout helpers -------------------------------------------------
@@ -216,25 +224,24 @@ export function LaneAge({
   );
 }
 
-/** Signed UTC calendar days. The watch span includes today, so remove it. */
-export function daysUntil(date: string, nowMs: number): number {
-  return watchDaySpan(watchDayOf(new Date(nowMs).toISOString()), date) - 1;
-}
-
 export function checkTiming(date: string, nowMs: number): string {
-  const days = daysUntil(date, nowMs);
-  if (days === 0) return "check due today";
-  const duration = `${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"}`;
-  return days < 0 ? `check ${duration} overdue` : `check in ${duration}`;
+  return openCheckText(openCheckTiming({ nextCheckDate: date }, nowMs));
 }
 
 /** An open window can have no scheduled checks or have finished all its readings. */
-export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "readings" | "checks">, nowMs: number) {
-  const { nextCheckDate, readings, checks } = watch;
-  if (nextCheckDate) return { value: formatCalendarDate(nextCheckDate), label: checkTiming(nextCheckDate, nowMs) };
-  return checks > 0
-    ? { value: `${readings} of ${checks}`, label: "checks read" }
-    : { value: "No date set", label: "check pending" };
+export function openCheck(watch: Pick<WatchWindowItem, "nextCheckDate" | "finalCheckDate" | "archived" | "readings" | "checks">, nowMs: number) {
+  const timing = openCheckTiming(watch, nowMs);
+  const { state } = timing;
+  if (state !== "undated") return { state, value: formatCalendarDate(timing.date), label: openCheckText(timing) };
+  return watch.checks > 0
+    ? { state, value: `${watch.readings} of ${watch.checks}`, label: "checks read" }
+    : { state, value: "No date set", label: "check pending" };
+}
+
+/** An open check's timing beside its date, amber once it is overdue. The row's
+ * own warning mark and these words carry the state without the colour. */
+export function CheckLabel({ check }: { check: ReturnType<typeof openCheck> }) {
+  return <span data-check-state={check.state} className={check.state === "overdue" ? "font-medium text-warn" : undefined}>{check.label}</span>;
 }
 
 /** The earliest unread check can be an interim reading. */

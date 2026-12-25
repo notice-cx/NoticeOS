@@ -19,7 +19,7 @@ import { runHostedLiveTraffic } from './ga4-realtime.js';
 import { sweepLiveMinutes } from './live-traffic-store.js';
 import { resolveGoogleCredential } from './google-oauth.js';
 import { isGa4VisitorReport } from '@noticeos/contract/signal-families';
-import { collectGa4PastDays, runGa4JourneyDumps, runSignalDumps, type Ga4CustomDimensionConfig } from './signal-dumps.js';
+import { collectGa4PastDays, failedPastDays, runGa4JourneyDumps, runSignalDumps, type Ga4CustomDimensionConfig } from './signal-dumps.js';
 import { googleAccessToken, googleAuthCacheKey, type GoogleAuth } from './google-auth.js';
 import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
@@ -213,10 +213,13 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
         const approval = policy?.paidDataForSeo.find(item => item.workspaceId === workspaceId);
         const assets = plan.portfolioAssets;
         if (!approval || !assets?.length || !env.RAW_SIGNALS) return denied();
+        const [earlier] = part === 1 ? [] : await store.read(tx => tx.query<{ failed: number }>(`SELECT count(*)::int AS failed
+          FROM noticeos.hosted_job_occurrences WHERE workspace_id=$1::uuid AND lane=$2 AND state='exhausted' AND starts_with(occurrence,$3)`,
+        [workspaceId, job, `${manual ? 'manual/' : ''}${at}/${suffix}`]));
         const refused = new AbortController(), startedAt = Date.now();
         const result = await runCustomerDataForSeo(env, {
           job, approval: { ...approval, assets: approval.assets.filter(item => assets.includes(item.asset)) },
-          collection: { dueAt: at, part, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
+          collection: { dueAt: at, part, failedParts: earlier?.failed, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
             // What the outage recovery still owes stays on its list for the next day.
             closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS,
             personWaiting: async () => {
@@ -333,9 +336,9 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           const { start, end, report } = archive;
           const days = await collectGa4PastDays(env, { fetchImpl, laneRegister: options.laneRegister, osTimeZone: options.osTimeZone,
             accessToken: authorization?.accessToken, asset, report, start, end });
+          if (!days) return Response.json({ outcome: 'skipped' });
           // The counts are what the job history shows; the rest is the answer to the person asking.
-          return Response.json(days ? { ...days, attempted: days.collected + days.missing.length, succeeded: days.collected,
-            failed: days.missing.length } : { outcome: 'skipped' });
+          return Response.json({ ...days, attempted: days.collected + days.missing.length, succeeded: days.collected, failed: failedPastDays(days) });
         }
         const result = archive.provider === 'ga4' && archive.report === 'journeys'
           ? await runGa4JourneyDumps(env, { ...options, accessToken: authorization?.accessToken, assets: [asset],

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { fieldClass } from '@/components/ui/field';
+import { emailFieldProps, fieldClass } from '@/components/ui/field';
 import { ReadFailed } from '@/components/ReadFailed';
 import { useBrowserContext, useCanManageMembers } from '@/lib/browser-context';
 import { SettingsPanel } from '@/routes/settings/SettingsPanel';
@@ -126,10 +126,10 @@ function OwnerMembers() {
   const oneOwner = roster?.members.nextCursor === null && roster.members.items.filter(member => member.role === 'owner').length === 1;
   return <>
     <SettingsPanel title="New member" aside={<Button variant="ghost" size="sm" disabled={busy} onClick={() => void refreshAccess()}>Refresh access</Button>}>
-      <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void execute({ kind: 'invite', email, role }); }}>
+      <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void execute({ kind: 'invite', email: email.trim(), role }); }}>
         <div className="min-w-0 flex-[2] basis-52 space-y-1.5">
           <label htmlFor="invite-email" className="block text-sm font-medium">Email *</label>
-          <input className={`${fieldClass} w-full`} id="invite-email" type="email" autoComplete="email" maxLength={320} required value={email}
+          <input className={`${fieldClass} w-full`} id="invite-email" {...emailFieldProps()} maxLength={320} required value={email}
             disabled={busy} onChange={event => setEmail(event.target.value)} />
         </div>
         <div className="space-y-1.5">

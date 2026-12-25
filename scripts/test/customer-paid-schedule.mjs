@@ -168,12 +168,19 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
     await spend(otherMs);
     return Response.json({ outcome: 'ran', ...(asked ? { missing: [] } : {}) });
   } };
+  const archives = () => db.cluster.sql(`SELECT asset_id AS site,report,status,error_code,error_message,provider_rows::int AS rows,cost_usd::text AS cost,report_date::text AS date
+    FROM noticeos.archive_runs WHERE integration='dataforseo' ORDER BY run_seq`);
   const own = (job, extra = {}) => ({ async run({ scheduledAt } = {}) {
     runs.push({ job, due: scheduledAt ? Date.parse(scheduledAt) : null, at: clock.now() });
     await spend(otherMs);
     return { outcome: 'ran', ...extra };
   } });
-  const reports = { ...own('panel-refresh'), targets: async () => [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: names }] };
+  const reports = { async run({ asset, scheduledAt }) {
+    const collected = archives().filter(row => row.site === asset && row.status === 'success').reduce((sum, row) => sum + Number(row.rows), 0);
+    runs.push({ job: 'panel-refresh', asset, collected, due: Date.parse(scheduledAt), at: clock.now() });
+    await spend(otherMs);
+    return { outcome: 'ran' };
+  }, targets: async () => [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: names }] };
   const backup = own('backup', { ok: true });
   /** The app starts, as after a restart, with `resumeSince` as its settings file's date. */
   const start = async ({ resumeSince = startAt } = {}) => {
@@ -224,8 +231,7 @@ async function paidSchedule(root, db, clock, release, { startAt, sites, families
       return (await response.json()).items;
     },
     rows: sql => db.cluster.sql(sql),
-    archives: () => db.cluster.sql(`SELECT asset_id AS site,report,status,error_code,error_message,provider_rows::int AS rows,cost_usd::text AS cost,report_date::text AS date
-      FROM noticeos.archive_runs WHERE integration='dataforseo' ORDER BY run_seq`),
+    archives,
     /** Every paid request, by how often it was sent. */
     repeated: () => Object.entries(Object.groupBy(purchases, call => call.request)).filter(([, calls]) => calls.length > 1).map(([request]) => request),
     async close() {

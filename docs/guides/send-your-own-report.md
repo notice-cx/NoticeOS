@@ -50,7 +50,7 @@ Each metric is one name with three numbers: how many in the last 24 hours, the a
 
 ### When a count is incomplete
 
-If a query fails or covers only part of the day, send the metric with `"complete": false`, or leave the metric out. Notice then treats that day's count as unknown: it is no drop, no recovery and no zero. A zero sent with `"complete": true` is a real zero and can raise an alert.
+If a query fails or covers only part of the day, send the metric with `"complete": false`, or leave the metric out. Notice then treats that day's count as unknown: it is no drop, no recovery and no zero. An incomplete metric still needs its three numbers: send `0` for any you do not have, because Notice does not use them. A zero sent with `"complete": true` is a real zero and can raise an alert.
 
 Without `period`, Notice uses the count as you send it, so a zero from a failed query looks like a day with no activity.
 

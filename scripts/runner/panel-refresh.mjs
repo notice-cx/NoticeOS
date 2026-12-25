@@ -1,6 +1,7 @@
-// runner/panel-refresh.mjs — the daily lane that rebuilds every rostered
-// property's local signal panels by running `pnpm signals:refresh` as a child
-// (through scripts/run-command.mjs), so the flatten never stalls the runner.
+// runner/panel-refresh.mjs — rebuilds local signal panels by running
+// `pnpm signals:refresh` as a child (through scripts/run-command.mjs), so the
+// flatten never stalls the runner: every rostered property once a day, and one
+// property after an import.
 
 import { runCommand } from '../run-command.mjs';
 import { REPO_ROOT } from './config.mjs';
@@ -25,7 +26,7 @@ const PANEL_REFRESH_TIMEOUT_MS = 15 * 60_000;
 const panelRefreshState = { skipping: null, running: false };
 
 /**
- * One refresh pass.
+ * One refresh pass: every rostered property, or only `asset`.
  *
  * Skipped while the runtime is down — every read goes through the ingest door,
  * so a pass with no runtime would only produce failures — and skipped while a
@@ -38,6 +39,7 @@ export async function runPanelRefresh(runtime, deps = {}) {
     state = panelRefreshState,
     emit = log,
     stopped = () => isShuttingDown(),
+    asset = null,
   } = deps;
 
   const { skip, resume } = laneSkips('panel refresh', state, emit);
@@ -51,7 +53,7 @@ export async function runPanelRefresh(runtime, deps = {}) {
   const startedAt = Date.now();
   let result;
   try {
-    result = await run('pnpm', ['signals:refresh'], {
+    result = await run('pnpm', ['signals:refresh', ...(asset === null ? [] : ['--asset', asset])], {
       cwd: REPO_ROOT,
       timeoutMs: PANEL_REFRESH_TIMEOUT_MS,
       onOutput: (text) => {

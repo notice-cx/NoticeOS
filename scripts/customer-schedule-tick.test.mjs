@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { customerScheduleClock } from './customer-schedule-tick.mjs';
+import { customerScheduleClock, scheduleWarning } from './customer-schedule-tick.mjs';
 
 test('quiet minutes do no database work and the latest due window is fair across workspaces', async () => {
   const hour = Date.parse('2026-11-17T10:00:00Z');
@@ -12,8 +13,8 @@ test('quiet minutes do no database work and the latest due window is fair across
       return binding === 'idle' ? [] : [{ job: 'counters', schedule: { enabled: true, cron: '0 * * * *' },
         assets: binding === 'large' ? ['one', 'two', 'three'] : ['only'] }];
     },
-    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('provider offline'); },
-    warn: () => errors.push(1),
+    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('Refused key sk_live_fixture for two.example.com'); },
+    warn: failure => errors.push(failure),
   });
   await clock.tick();
   assert.equal(plans, 3);
@@ -23,7 +24,9 @@ test('quiet minutes do no database work and the latest due window is fair across
   await clock.whenIdle();
   assert.deepEqual(runs.map(call => call.asset), ['one', 'only', 'two', 'three']);
   assert.ok(runs.every(call => call.scheduledAt === '2026-11-17T10:00:00.000Z'));
-  assert.equal(errors.length, 1);
+  // The warning names the step and the job, and nothing from the error itself.
+  assert.deepEqual(errors, [{ step: 'run', job: 'counters' }]);
+  assert.match(scheduleWarning(errors[0]), /job counters did not finish/u);
   const reads = plans;
   for (let minute = 1; minute < 60; minute++) { now = hour + minute * 60_000; await clock.tick(); }
   assert.equal(plans, reads);
@@ -84,7 +87,7 @@ test('discovery retries only the affected workspace and resumes its current targ
       runs.push([binding.workspaceId, job, asset, Date.parse(scheduledAt)]);
       if (asset === 'holding') { startedHolding(); await held; }
     },
-    warn: () => warnings.push(now),
+    warn: ({ step, ...rest }) => warnings.push([step, rest, now]),
   });
   try {
     await clock.tick();
@@ -103,7 +106,8 @@ test('discovery retries only the affected workspace and resumes its current targ
     await clock.tick();
     now = due + 2 * minute;
     await clock.tick();
-    assert.deepEqual(warnings, [due, due + minute]);
+    assert.deepEqual(warnings, [['plan', {}, due], ['plan', {}, due + minute]]);
+    assert.match(scheduleWarning({ step: 'plan' }), /jobs could not be read/u);
     assert.equal(runs.length, 2);
     now = due + 3 * minute;
     await clock.tick();
@@ -571,6 +575,64 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.equal(clock.status('west').jobs[0].nextRun, '2026-11-17T11:00:00.000Z');
   await clock.close();
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
+});
+
+test('an import rebuild waits for a report already running, reaches one workspace only, and says how it ended', async () => {
+  let now = Date.parse('2026-11-17T13:10:00Z'), planned = true;
+  const held = Promise.withResolvers(), begun = Promise.withResolvers();
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }, { workspaceId: 'west' }], now: () => now,
+    async read() {
+      if (!planned) throw new Error('store offline');
+      return [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: ['one'] }];
+    },
+    async run(call) {
+      runs.push([call.binding.workspaceId, call.asset, call.manual === true]);
+      call.begun?.(true);
+      if (call.binding.workspaceId === 'east' && !call.manual) { begun.resolve(); await held.promise; }
+      if (call.asset === 'broken') throw new Error('disk full');
+      return { rebuilt: call.asset !== 'paused' };
+    },
+    warn() {},
+  });
+  const batch = randomUUID();
+  const ask = (workspace, asset, more = false) => clock.rebuildPanels(workspace, { batch, asset, more });
+  try {
+    await clock.tick();
+    await begun.promise;
+    // The report started before these files were archived, so it cannot stand in for their rebuild.
+    ask('east', 'one', true);
+    ask('east', 'one', true);
+    ask('east', 'broken', true);
+    ask('east', 'paused');
+    // Neither a new plan nor a site the plan does not name drops what an import asked for.
+    now += 60 * 60_000;
+    await clock.tick();
+    assert.deepEqual(clock.panelRebuilds('east', batch).map(row => row.state), ['waiting', 'waiting', 'waiting']);
+    assert.equal(clock.panelRebuilds('west', batch), null, 'another workspace cannot read the batch');
+    assert.equal(ask('elsewhere', 'one'), null);
+    held.resolve();
+    await clock.whenIdle();
+    assert.deepEqual(clock.panelRebuilds('east', batch),
+      [{ asset: 'one', state: 'finished' }, { asset: 'broken', state: 'failed' }, { asset: 'paused', state: 'skipped' }]);
+    assert.deepEqual(runs.filter(([workspace]) => workspace === 'east'),
+      [['east', 'one', false], ['east', 'one', true], ['east', 'broken', true], ['east', 'paused', true]]);
+    assert.deepEqual(runs.filter(([workspace]) => workspace === 'west'), [['west', 'one', false]]);
+    // While the store is unreadable the rebuild waits, and runs once the workspace is planned again.
+    planned = false;
+    now += 60 * 60_000;
+    await clock.tick();
+    const later = randomUUID();
+    clock.rebuildPanels('east', { batch: later, asset: 'one', more: false });
+    await clock.whenIdle();
+    assert.equal(clock.panelRebuilds('east', later)[0].state, 'waiting');
+    planned = true;
+    now += 60_000;
+    await clock.tick();
+    await clock.whenIdle();
+    assert.equal(clock.panelRebuilds('east', later)[0].state, 'finished');
+  } finally { held.resolve(); await clock.close(); }
+  assert.equal(ask('east', 'one'), null, 'a stopped clock takes no more');
 });
 
 test('a briefing runs only when a person asks, with the evidence the Tower gathered for it', async () => {

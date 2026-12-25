@@ -44,7 +44,7 @@ import { mcpLane } from "./vite/mcp-lane";
 import { journeyLane } from "./vite/journey-lane";
 import { installationLane } from "./vite/installation-lane";
 import { scheduledJobsLane } from "./vite/scheduled-jobs-lane";
-import { ingestDoor } from "./vite/runner-door";
+import { doorHostFromEnv, doorPortFromEnv, ingestDoor } from "./vite/runner-door";
 import { readDemoViewerLaunch } from "../../scripts/demo-viewer-installation.mjs";
 import { demoViewerLane } from "./vite/demo-viewer-lane";
 import { stripJsonc } from "../../scripts/jsonc.mjs";
@@ -332,6 +332,10 @@ export default defineConfig(({ command }) => {
     // A build substitutes `false` and the bundler drops the whole runner
     // branch, so a deployed Tower has no runner surface to guard.
     __RUNNER_LANE__: JSON.stringify(command === "serve"),
+    // The door this dev server opens (vite/runner-door.ts), for the Worker's own
+    // request to the runner; null wherever the door does not exist.
+    __RUNNER_DOOR__: JSON.stringify(command === "serve" && serverProfile === "standalone"
+      ? `http://${doorHostFromEnv(process.env)}:${doorPortFromEnv(process.env)}` : null),
   },
 });
 });

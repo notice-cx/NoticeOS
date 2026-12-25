@@ -250,6 +250,9 @@ export interface IntegrationHealthItem {
    */
   report: string | null;
   reportDate: string | null;
+  /** Reports collected without an error whose provider returned no complete
+   * counts. Absent when there are none. */
+  withoutCounts?: number;
   /** Not a report family: the archive dates omitted by the monitor's bound. */
   overflow?: IntegrationHealthOverflow;
   state: IntegrationHealthState;

@@ -990,6 +990,10 @@ describe('a register mapping on a service-account install', () => {
       ],
     });
 
+    // The same choice again says nothing new; another one is said.
+    googleTargets({ accounts: twoAccounts, oauth: null }, 'env', undefined, ACORN);
+    expect(warn).toHaveBeenCalledTimes(1);
+
     // Neither account reads the data source: the first one is the answer.
     const ga4Only = JSON.stringify({
       'first-signals': { service_account_b64: KEY, properties: {} },
@@ -1001,6 +1005,7 @@ describe('a register mapping on a service-account install', () => {
     const gsc = googleTargets({ accounts: ga4Only, oauth: null }, 'env', undefined, ACORN)
       .find((target) => target.asset === 'acorn.example' && target.integration === 'gsc');
     expect(gsc?.account).toBe('first-signals');
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it('asks Google for the register-mapped asset on a real run', async () => {

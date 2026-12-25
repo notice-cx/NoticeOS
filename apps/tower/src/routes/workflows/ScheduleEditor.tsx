@@ -56,13 +56,15 @@ function scheduleFrom(current: JobSchedule, initial: ScheduleFields, fields: Sch
 
 /** The saved schedules with this job's set to `next`, or put back on its
  * default when `next` is null. On a customer server a job resumed on its
- * default keeps no saved schedule: product counters follow the one saved for
- * live traffic, and have a default of their own. */
+ * default keeps no saved schedule, because product counters without one of
+ * their own follow the one saved for live traffic. For the same reason product
+ * counters keep theirs, default or not, while live traffic has one. */
 function withSchedule(overrides: ScheduleOverrides | null, job: ScheduledJob, next: JobSchedule | null, customerServer: boolean): ScheduleOverrides {
   const value: ScheduleOverrides = { ...overrides }, own = defaultSchedule(job, customerServer);
   const isDefault = next !== null && next.enabled && next.cron === own.cron && scheduleTimezone(next) === scheduleTimezone(own);
-  if (next === null || (customerServer && isDefault)) delete value[job.id];
-  else value[job.id] = next;
+  const followsAnother = job.id === 'site-counters' && value.counters !== undefined;
+  if (!followsAnother && (next === null || (customerServer && isDefault))) delete value[job.id];
+  else value[job.id] = next ?? own;
   return value;
 }
 

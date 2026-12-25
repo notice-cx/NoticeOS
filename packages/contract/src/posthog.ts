@@ -23,6 +23,7 @@ import {
 import {
   POSTHOG_FAMILIES,
   POSTHOG_FAMILY_ROWS,
+  posthogFunnelDefinitionId,
   type PosthogFamily,
   type PosthogFamilyField,
 } from './posthog-families.mjs';
@@ -33,6 +34,7 @@ export {
   POSTHOG_FUNNEL_LIMITS,
   POSTHOG_HOSTS,
   POSTHOG_PROJECT_ID_SOURCE,
+  posthogFunnelDefinitionId,
   posthogFunnelsRefusal,
   type PosthogFamily,
   type PosthogFamilyField,
@@ -209,6 +211,9 @@ export const posthogFunnelsRowSchema = z.strictObject({
   /** Unique people who reached this step in order within the window. */
   people: count,
   sampledEvents: count.optional(),
+  /** What the funnel measured (`posthogFunnelDefinitionId`), the same on each
+   * of its steps. Absent from archives written before it was kept. */
+  definitionId: z.string().min(1).optional(),
 } satisfies PosthogRowShape<'funnels'>);
 
 export type PosthogWebDailyRow = z.infer<typeof posthogWebDailyRowSchema>;

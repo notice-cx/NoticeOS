@@ -19,6 +19,7 @@ import { customerCollectionPolicy, customerConnections } from './customer-collec
 import { localDataForSeoOutbound } from './customer-dataforseo-egress.mjs';
 import { localCustomerTaskFollowups } from './local-customer-task-followups.mjs';
 import { localCustomerReports } from './local-customer-reports.mjs';
+import { panelRebuildAsk } from './panel-rebuilds.mjs';
 import { AGENT_CALL_LIMIT_MS, openCustomerAgents } from './local-customer-agents.mjs';
 import { localCustomerAnalysisWorkflows } from './local-customer-analysis-workflows.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
@@ -121,6 +122,10 @@ function gatewayHeaders(request, peerProof) {
   }
   headers.set('cf-connecting-ip', request.socket.remoteAddress);
   headers.set(LOCAL_PEER_HEADER, peerProof);
+  // The fetch that forwards the request writes its own `sec-fetch-mode`; the
+  // runtime puts the browser's value back from this header.
+  const mode = request.headers['sec-fetch-mode'];
+  if (mode !== undefined) headers.set('mf-sec-fetch-mode', mode);
   return Object.fromEntries(headers);
 }
 
@@ -525,10 +530,16 @@ export async function startCustomerRuntime(plan, { customer, outbox, workerState
             routerConfig: { has_user_worker: true }, assetConfig: { not_found_handling: assets.not_found_handling } },
           serviceBindings: { INGEST: 'ingest', NOTICEOS_IDENTITY_EMAIL: 'mail',
             ...(startSchedules ? { NOTICEOS_CUSTOMER_SCHEDULES: async request => {
-              const workspaceId = new URL(request.url).pathname.slice(1);
-              // The Tower has admitted this person to run jobs in this workspace.
+              const { pathname, searchParams } = new URL(request.url);
+              const workspaceId = pathname.slice(1), batch = searchParams.get('rebuilds');
+              if (batch !== null) return Response.json({ rebuilds: schedules?.panelRebuilds?.(workspaceId, batch) ?? null });
+              // The Tower has admitted this person to run jobs, or to import files, in this workspace.
               if (request.method === 'POST') {
-                const { job, briefing } = await request.json();
+                const { job, briefing, rebuild } = await request.json();
+                if (rebuild) {
+                  const ask = panelRebuildAsk(rebuild);
+                  return Response.json({ rebuilds: ask && schedules?.rebuildPanels?.(workspaceId, ask) || null });
+                }
                 return Response.json(await schedules?.start(workspaceId, job, undefined, briefing) ?? { error: 'runner_unavailable' });
               }
               const inputs = new URL(request.url).searchParams.get('inputs');
