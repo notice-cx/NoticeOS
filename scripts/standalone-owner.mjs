@@ -212,7 +212,8 @@ export async function ownerEnrollmentMain(args, { newWorkspace = false } = {}) {
       || error instanceof WorkspaceAddressRefused || safe.has(error?.message) ? error.message
       : newWorkspace ? 'Local workspace owner enrollment refused. Check the workspace ID, verified email and project binding.'
         : 'Standalone owner enrollment refused. Check the selected workspace, verified email and project binding.';
-    process.stderr.write(message + '\n');
+    const failed = error?.step ? ` This step failed: ${error.step}${error.code ? ` (error ${error.code})` : ''}.` : '';
+    process.stderr.write(message + failed + '\n');
     return newWorkspace && error instanceof PlatformProjectReserved ? 2 : 1;
   }
 }

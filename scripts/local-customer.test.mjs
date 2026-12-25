@@ -40,6 +40,10 @@ test('local customer startup can retry before initialization and renews just the
   const postgres = path.join(home, '.local', 'customer-postgres');
   let db, app;
   try {
+    const older = { version: 'psql (PostgreSQL) 16.0', major: 16 };
+    assert.throws(() => openDevelopmentStart(plan, { profile: 'hosted', tools: older }), error => error instanceof PostgresUnavailable
+      && error.message.startsWith('customer workspaces need PostgreSQL 18, and PATH has psql (PostgreSQL) 16.0;'));
+    assert.deepEqual(readdirSync(home).filter(name => name.startsWith('.')), []);
     assert.throws(() => openDevelopmentStart(plan, { profile: 'hosted', tools: null }), PostgresUnavailable);
     assert.deepEqual(readdirSync(postgres), []);
     db = await skipWithoutPostgres(t, () => openDevelopmentStart(plan, { profile: 'hosted' }));

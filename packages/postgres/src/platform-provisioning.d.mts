@@ -34,7 +34,11 @@ export interface PlatformProvisioning {
 }
 export declare class PlatformProvisioningRefused extends Error {
     name: string;
-    constructor();
+    /** The step that failed, or null when the refusal is an answer: a value that did not match. */
+    readonly step: string | null;
+    /** That failure's error code, such as PostgreSQL's 42704. */
+    readonly code: string | null;
+    constructor(step?: string | null, code?: string | null);
 }
 export declare class StandaloneOwnerMigrationRequired extends Error {
     name: string;

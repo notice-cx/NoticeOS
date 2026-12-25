@@ -11,7 +11,15 @@ import { hasConflictingLegacyMailbox, identityEngine, openIdentityDatabase, vali
 import { releasedDefaultDocuments } from '../../../scripts/released-defaults.mjs';
 export class PlatformProvisioningRefused extends Error {
     name = 'PlatformProvisioningRefused';
-    constructor() { super('Platform provisioning refused'); }
+    /** The step that failed, or null when the refusal is an answer: a value that did not match. */
+    step;
+    /** That failure's error code, such as PostgreSQL's 42704. */
+    code;
+    constructor(step = null, code = null) {
+        super('Platform provisioning refused');
+        this.step = step;
+        this.code = code;
+    }
 }
 export class StandaloneOwnerMigrationRequired extends Error {
     name = 'StandaloneOwnerMigrationRequired';
@@ -29,6 +37,23 @@ export class WorkspaceAddressRefused extends Error {
     }
 }
 function refuse() { throw new PlatformProvisioningRefused(); }
+/** The refusal a caller may read, or the one a failed step becomes. Only the
+ * code is kept: the error's own words can hold an address, a role or a value. */
+function refusal(error, step) {
+    if (error instanceof PlatformProvisioningRefused || error instanceof StandaloneOwnerMigrationRequired
+        || error instanceof PlatformProjectReserved || error instanceof WorkspaceAddressRefused)
+        return error;
+    const { code } = Object(error);
+    return new PlatformProvisioningRefused(step, typeof code === 'string' && /^[A-Z0-9_]{5,24}$/u.test(code) ? code : null);
+}
+async function during(step, work) {
+    try {
+        return await work;
+    }
+    catch (error) {
+        throw refusal(error, step);
+    }
+}
 function record(input, keys) {
     if (!input || typeof input !== 'object' || Array.isArray(input))
         refuse();
@@ -192,8 +217,8 @@ export function openPlatformProvisioning(input) {
         opening = (async () => {
             // Full supported identity preflight uses its existing low-privilege role;
             // platform role never gains protocol-table SELECT merely for introspection.
-            const identity = await openIdentity({ connectionString: options.identityConnectionString,
-                trustedOrigin: options.trustedOrigin, localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret });
+            const identity = await during('open the identity database', openIdentity({ connectionString: options.identityConnectionString,
+                trustedOrigin: options.trustedOrigin, localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret }));
             await identity.close();
             const pool = new Pool({ connectionString: options.platformConnectionString, max: 2,
                 connectionTimeoutMillis: 5000, idleTimeoutMillis: 1000, statement_timeout: 5000,
@@ -208,9 +233,9 @@ export function openPlatformProvisioning(input) {
                 database = new Kysely({ dialect: new PostgresDialect({ pool }) });
                 return database;
             }
-            catch {
+            catch (error) {
                 await pool.end();
-                refuse();
+                throw refusal(error, 'check the platform login');
             }
         })();
         return opening;
@@ -226,10 +251,7 @@ export function openPlatformProvisioning(input) {
             return await work(db, controller.signal, deadline);
         }
         catch (error) {
-            if (error instanceof StandaloneOwnerMigrationRequired || error instanceof PlatformProjectReserved
-                || error instanceof WorkspaceAddressRefused)
-                throw error;
-            refuse();
+            throw refusal(error, 'open or commit the transaction');
         }
         finally {
             clearTimeout(timer);
@@ -260,22 +282,22 @@ export function openPlatformProvisioning(input) {
             }
             return track(transaction(async (db, signal) => db.transaction().setIsolationLevel('read committed').execute(async (trx) => {
                 if (project) {
-                    if (await hasConflictingLegacyMailbox(trx, command.intendedEmail))
+                    if (await during('look for an older account with this email', hasConflictingLegacyMailbox(trx, command.intendedEmail)))
                         refuse();
-                    await lockAvailableProject(trx, command.workspaceId, project.projectId);
+                    await during('reserve the Ntasks project', lockAvailableProject(trx, command.workspaceId, project.projectId));
                 }
                 if (signal.aborted)
                     refuse();
-                const result = await sql `SELECT noticeos_platform.prepare_workspace(
+                const result = await during('prepare the workspace', sql `SELECT noticeos_platform.prepare_workspace(
           ${command.workspaceId}::uuid,${command.slug},${command.displayName},${command.intendedEmail},
-          ${command.expiresAt}::timestamptz,${documents}::jsonb) AS enrollment_id`.execute(trx);
+          ${command.expiresAt}::timestamptz,${documents}::jsonb) AS enrollment_id`.execute(trx));
                 const enrollmentId = result.rows[0]?.enrollment_id;
                 if (!enrollmentId || !UUID.test(enrollmentId) || signal.aborted)
                     refuse();
                 if (project) {
-                    await sql `INSERT INTO noticeos_platform.task_project_directory(workspace_id,project_id,executor_ref,credential_ref,database_key)
+                    await during('record the Ntasks project', sql `INSERT INTO noticeos_platform.task_project_directory(workspace_id,project_id,executor_ref,credential_ref,database_key)
             VALUES (${command.workspaceId}::uuid, ${project.projectId}::uuid, ${project.executorRef}::uuid,
-              ${project.credentialRef}::uuid, ${project.databaseKey})`.execute(trx);
+              ${project.credentialRef}::uuid, ${project.databaseKey})`.execute(trx));
                 }
                 if (signal.aborted)
                     refuse();
@@ -298,19 +320,19 @@ export function openPlatformProvisioning(input) {
                 return Promise.reject(new PlatformProvisioningRefused());
             }
             return track(transaction(async (db, signal) => {
-                const reservation = await sql `SELECT 1 FROM noticeos_platform.task_project_directory
+                const reservation = await during('read the project reservation', sql `SELECT 1 FROM noticeos_platform.task_project_directory
           WHERE workspace_id=${expected.workspaceId}::uuid AND project_id=${project.projectId}::uuid
             AND executor_ref=${project.executorRef}::uuid AND credential_ref=${project.credentialRef}::uuid
-            AND database_key=${project.databaseKey} AND revoked_at IS NULL`.execute(db);
+            AND database_key=${project.databaseKey} AND revoked_at IS NULL`.execute(db));
                 if (reservation.rows.length !== 1 || signal.aborted)
                     refuse();
-                const identity = await openIdentityDatabase({ connectionString: options.identityConnectionString, trustedOrigin: options.trustedOrigin,
-                    localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret });
+                const identity = await during('open the identity database', openIdentityDatabase({ connectionString: options.identityConnectionString,
+                    trustedOrigin: options.trustedOrigin, localTowerOrigin: options.localTowerOrigin, sessionSecret: options.sessionSecret }));
                 try {
-                    const result = await sql `SELECT e.id FROM noticeos_identity.platform_enrollment e
+                    const result = await during('read the prepared enrollment', sql `SELECT e.id FROM noticeos_identity.platform_enrollment e
             JOIN LATERAL noticeos_identity.workspace_summary(e.workspace_id) w ON w.status='provisioning'
             WHERE e.workspace_id=${expected.workspaceId}::uuid AND e.email=${expected.intendedEmail} AND w.display_name=${expected.displayName}
-              AND e.activated_at IS NULL AND e.revoked_at IS NULL AND e.expires_at>pg_catalog.clock_timestamp() LIMIT 2`.execute(identity.database);
+              AND e.activated_at IS NULL AND e.revoked_at IS NULL AND e.expires_at>pg_catalog.clock_timestamp() LIMIT 2`.execute(identity.database));
                     const enrollmentId = result.rows[0]?.id;
                     if (result.rows.length !== 1 || !enrollmentId || !UUID.test(enrollmentId) || signal.aborted)
                         refuse();
@@ -340,17 +362,17 @@ export function openPlatformProvisioning(input) {
             return track(transaction(async (db, signal, deadline) => db.transaction().execute(async (trx) => {
                 if (signal.aborted)
                     refuse();
-                const result = await sql `
+                const result = await during('lock the enrollment', sql `
           SELECT * FROM noticeos_platform.lock_workspace_activation(${command.workspaceId}::uuid,
-            ${command.enrollmentId}::uuid,${command.projectId}::uuid,${documents}::jsonb)`.execute(trx);
+            ${command.enrollmentId}::uuid,${command.projectId}::uuid,${documents}::jsonb)`.execute(trx));
                 const row = result.rows[0];
                 if (!row || result.rows.length !== 1 || !UUID.test(row.person_id)
                     || row.project_id !== command.projectId || !UUID.test(row.executor_ref) || !UUID.test(row.credential_ref)
                     || !/^n_[0-9a-f]{32}$/u.test(row.database_key) || signal.aborted)
                     refuse();
                 if (scheduler) {
-                    const person = await sql `SELECT lower(email)=${scheduler.intendedEmail} AS matches
-            FROM noticeos_identity.auth_user WHERE id=${row.person_id}::uuid`.execute(trx);
+                    const person = await during('read the verified owner', sql `SELECT lower(email)=${scheduler.intendedEmail} AS matches
+            FROM noticeos_identity.auth_user WHERE id=${row.person_id}::uuid`.execute(trx));
                     if (person.rows[0]?.matches !== true || signal.aborted)
                         refuse();
                 }
@@ -358,17 +380,17 @@ export function openPlatformProvisioning(input) {
                     executorRef: row.executor_ref, credentialRef: row.credential_ref, databaseKey: row.database_key });
                 // Never race away from this promise: locks remain held until the real
                 // verifier settles after its exact process/profile cleanup.
-                await options.verifyProject(mapping, Object.freeze({ signal, deadline: Math.min(deadline, Date.now() + 30000) }));
+                await during('check the Ntasks project', options.verifyProject(mapping, Object.freeze({ signal, deadline: Math.min(deadline, Date.now() + 30000) })));
                 if (signal.aborted)
                     refuse();
-                await addFirstOwner(trx, command.workspaceId, row.person_id);
+                await during('add the first owner', addFirstOwner(trx, command.workspaceId, row.person_id));
                 if (signal.aborted)
                     refuse();
-                await sql `SELECT noticeos_platform.complete_workspace_activation(${command.workspaceId}::uuid,
-          ${command.enrollmentId}::uuid,${command.projectId}::uuid,${documents}::jsonb)`.execute(trx);
+                await during('complete the activation', sql `SELECT noticeos_platform.complete_workspace_activation(${command.workspaceId}::uuid,
+          ${command.enrollmentId}::uuid,${command.projectId}::uuid,${documents}::jsonb)`.execute(trx));
                 if (scheduler) {
-                    await sql `INSERT INTO noticeos_platform.workspace_service_grants(service_id,workspace_id,actions,expires_at)
-            VALUES (${scheduler.serviceId}::uuid, ${command.workspaceId}::uuid, ARRAY['workflows.run'], clock_timestamp() + interval '1 year')`.execute(trx);
+                    await during('grant the scheduler', sql `INSERT INTO noticeos_platform.workspace_service_grants(service_id,workspace_id,actions,expires_at)
+            VALUES (${scheduler.serviceId}::uuid, ${command.workspaceId}::uuid, ARRAY['workflows.run'], clock_timestamp() + interval '1 year')`.execute(trx));
                 }
                 if (signal.aborted)
                     refuse();
@@ -387,20 +409,20 @@ export function openPlatformProvisioning(input) {
                 return Promise.reject(new PlatformProvisioningRefused());
             }
             return track(transaction(async (db, signal) => db.transaction().setIsolationLevel('read committed').execute(async (trx) => {
-                await requireStandaloneSchema(trx);
-                await lockAvailableProject(trx, command.workspaceId, command.projectId);
+                await during('look for the standalone owner functions', requireStandaloneSchema(trx));
+                await during('reserve the Ntasks project', lockAvailableProject(trx, command.workspaceId, command.projectId));
                 if (signal.aborted)
                     refuse();
-                const result = await sql `SELECT noticeos_platform.prepare_standalone_owner(
+                const result = await during('prepare the standalone owner', sql `SELECT noticeos_platform.prepare_standalone_owner(
           ${command.workspaceId}::uuid,${command.intendedEmail},${command.expiresAt}::timestamptz,${command.ntasksOrigin},
-          ${command.ntasksWorkspaceId}::uuid,${command.projectId}::uuid) AS enrollment_id`.execute(trx);
+          ${command.ntasksWorkspaceId}::uuid,${command.projectId}::uuid) AS enrollment_id`.execute(trx));
                 const enrollmentId = result.rows[0]?.enrollment_id;
                 if (!enrollmentId || !UUID.test(enrollmentId) || signal.aborted)
                     refuse();
                 // This role cannot read noticeos.workspaces. The function has just copied
                 // the address here, and throwing rolls that copy back with the enrollment.
-                const organization = await sql `SELECT slug FROM noticeos_identity.auth_organization
-          WHERE id=${command.workspaceId}::uuid`.execute(trx);
+                const organization = await during('read the workspace address', sql `SELECT slug FROM noticeos_identity.auth_organization
+          WHERE id=${command.workspaceId}::uuid`.execute(trx));
                 const address = organization.rows[0]?.slug;
                 if (address === undefined || signal.aborted)
                     refuse();
@@ -421,12 +443,12 @@ export function openPlatformProvisioning(input) {
                 return Promise.reject(new PlatformProvisioningRefused());
             }
             return track(transaction(async (db, signal, deadline) => db.transaction().execute(async (trx) => {
-                await requireStandaloneSchema(trx);
+                await during('look for the standalone owner functions', requireStandaloneSchema(trx));
                 if (signal.aborted)
                     refuse();
-                const result = await sql `SELECT * FROM noticeos_platform.lock_standalone_owner(
+                const result = await during('lock the standalone owner', sql `SELECT * FROM noticeos_platform.lock_standalone_owner(
           ${command.workspaceId}::uuid,${command.enrollmentId}::uuid,${command.intendedEmail},${command.ntasksOrigin},${command.ntasksWorkspaceId}::uuid,
-          ${command.projectId}::uuid)`.execute(trx);
+          ${command.projectId}::uuid)`.execute(trx));
                 const row = result.rows[0];
                 if (!row || result.rows.length !== 1 || !UUID.test(row.person_id) || !UUID.test(row.service_id)
                     || typeof row.completed !== 'boolean' || row.project_id !== command.projectId || !UUID.test(row.executor_ref)
@@ -435,12 +457,12 @@ export function openPlatformProvisioning(input) {
                 if (!row.completed) {
                     const mapping = Object.freeze({ workspaceId: command.workspaceId, projectId: row.project_id,
                         executorRef: row.executor_ref, credentialRef: row.credential_ref, databaseKey: row.database_key });
-                    await options.verifyProject(mapping, Object.freeze({ signal, deadline: Math.min(deadline, Date.now() + 30000) }));
+                    await during('check the Ntasks project', options.verifyProject(mapping, Object.freeze({ signal, deadline: Math.min(deadline, Date.now() + 30000) })));
                     if (signal.aborted)
                         refuse();
-                    await addFirstOwner(trx, command.workspaceId, row.person_id);
-                    const completed = await sql `SELECT noticeos_platform.complete_standalone_owner(
-            ${command.workspaceId}::uuid,${command.enrollmentId}::uuid) AS service_id`.execute(trx);
+                    await during('add the first owner', addFirstOwner(trx, command.workspaceId, row.person_id));
+                    const completed = await during('complete the activation', sql `SELECT noticeos_platform.complete_standalone_owner(
+            ${command.workspaceId}::uuid,${command.enrollmentId}::uuid) AS service_id`.execute(trx));
                     if (signal.aborted || completed.rows[0]?.service_id !== row.service_id)
                         refuse();
                 }
