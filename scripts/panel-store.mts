@@ -11,7 +11,7 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createGunzip } from 'node:zlib';
-import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, type SerpOrganicQuality } from './panel-serp-organic.mjs';
+import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, unansweredSearchesLine, type SerpOrganicQuality, type SerpUnanswered } from './panel-serp-organic.mjs';
 import { PANEL_QUERY_LIMITS, queryPanel } from './panel-query.mjs';
 import { GZIP_SUFFIX, PANEL_VERSION_KEEP_DAYS, isPanelVersion, panelVersionTime, storedPanelFile } from './panel-versions.mjs';
 
@@ -324,6 +324,10 @@ export function createPanelStore(root: string) {
         attention.push({ family: SERP_PANEL_FAMILY, status: 'suspect-organic-results',
           detail: `Organic ranks and competitor domains for ${reportDate} are suspect. ${googleOnlyRows} of ${rows} rows list only Google search domains in the top three, with no rank for this asset. The warning covers organic results only.${sourceNote}` });
       }
+      // Absent from a version built before its report recorded them.
+      const unanswered = record(report?.serpUnanswered) as SerpUnanswered | null;
+      const unansweredLine = unanswered && unansweredSearchesLine(unanswered);
+      if (unansweredLine) attention.push({ family: SERP_PANEL_FAMILY, status: 'unanswered-searches', detail: unansweredLine });
       for (const family of families) {
         const note = familyAttention(family);
         if (note !== null && (healthRead || family.status !== 'unchecked')) attention.push({ family: family.family, ...note });

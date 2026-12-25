@@ -185,7 +185,7 @@ describe("material current-state fixtures", () => {
     ingest: { fresh: 5, stale: 0, notExpected: 0, expected: 5 },
     scheduledLanes: [{ job: "backup", outcome: "ran", startedAt: RECENT, lastRanAt: RECENT, failedRuns: 0, failingSince: null }],
   };
-  const reportLate = { key: "report-fixture", severity: "warn" as const, assets: ["fixture.example"], site: "Fixture", line: "No nightly report in 62h", mark: "Report late", since: RECENT, conditions: ["signal-freshness" as const] };
+  const reportLate = { key: "report-fixture", severity: "warn" as const, assets: ["fixture.example"], site: "Fixture", line: "No nightly report for 2 days", mark: "Report late", since: RECENT, conditions: ["signal-freshness" as const] };
   const cases = [
     ["os-runner-health", { ...calm, hasPulse: false }],
     ["scheduled-lane-health", system],
@@ -275,7 +275,7 @@ describe("Attention ticker, when a layout places it", () => {
     ["signal-freshness", { ...calm, ingest: { ...calm.ingest, stale: 1 } }],
     ["budget-guardrail", { ...calm, spendTodayUsd: 9 }],
   ] as const)("draws %s as a specific problem with a glyph", (condition, data) => {
-    const issues = condition === "signal-freshness" ? [{ key: "report-fixture", severity: "warn" as const, assets: ["fixture.example"], site: "Fixture", line: "No nightly report in 62h", mark: "Report late", since: RECENT, conditions: ["signal-freshness" as const] }] : [];
+    const issues = condition === "signal-freshness" ? [{ key: "report-fixture", severity: "warn" as const, assets: ["fixture.example"], site: "Fixture", line: "No nightly report for 2 days", mark: "Report late", since: RECENT, conditions: ["signal-freshness" as const] }] : [];
     const { container } = ticker(issues, data);
     expect(container.querySelector(`[data-needs-row][data-material-condition~="${condition}"]`)).not.toBeNull();
     expectVisual(container, condition);

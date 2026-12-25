@@ -75,7 +75,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { reportScratch } from './panel-scratch.mjs';
-import { assessSerpOrganicQuality, SERP_PANEL_FAMILY } from './panel-serp-organic.mjs';
+import { assessSerpOrganicQuality, SERP_PANEL_FAMILY, unansweredSerpSearches } from './panel-serp-organic.mjs';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { readConfigSnapshot } from './config-store-client.mjs';
 import {
@@ -669,7 +669,9 @@ async function runJob(job, stage) {
     archives: inputs.archives,
   }, write);
   for (const [name, text] of Object.entries(job.reportFiles)) await write(name, text);
-  const serpOrganicQuality = assessSerpOrganicQuality(inputs.families.get(SERP_PANEL_FAMILY) ?? []);
+  const trackedSearches = inputs.families.get(SERP_PANEL_FAMILY) ?? [];
+  const serpOrganicQuality = assessSerpOrganicQuality(trackedSearches);
+  const serpUnanswered = unansweredSerpSearches(trackedSearches);
   await write(REPORT_RECORD, `${JSON.stringify({
     format: REPORT_FORMAT,
     asset,
@@ -680,6 +682,7 @@ async function runJob(job, stage) {
     analyzedAt,
     duckdb: engine.version,
     ...(serpOrganicQuality === null ? {} : { serpOrganicQuality }),
+    ...(serpUnanswered === null ? {} : { serpUnanswered }),
     files: [...files].sort((left, right) => left.name.localeCompare(right.name)),
   }, null, 2)}\n`);
   // Every file on disk before the link can name it; flushed together, which

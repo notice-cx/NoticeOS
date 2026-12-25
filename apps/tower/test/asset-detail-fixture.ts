@@ -355,6 +355,8 @@ export function everyTabPayload(): AssetDetailPayload {
           lostReferringDomains: 5,
         },
         ai: {
+          googleReadOn: null,
+          chatgptReadOn: null,
           googleMentions: 4,
           googleSearchVolume: 5400,
           chatgptMentions: 2,
@@ -377,6 +379,8 @@ export function everyTabPayload(): AssetDetailPayload {
             { anchor: "meal plan", referringDomains: 21, backlinks: 44, spamScore: 4 },
           ],
         },
+        ideasReadOn: null,
+        competitorsReadOn: null,
         keywordIdeas: [
           {
             keyword: "high protein lunch",

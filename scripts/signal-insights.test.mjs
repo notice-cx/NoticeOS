@@ -3285,6 +3285,28 @@ test('names where the asset sits among the domains each AI platform cites', () =
   );
 });
 
+test('keeps the four-weekly reads and their own dates between reads', () => {
+  const platform = (mentions) => ({ report_date: '2026-07-13', row_grain: 'platform-summary', mentions, ai_search_volume: 900 });
+  const ranked = (report_date) => ({ report_date, result_type: 'organic', keyword: 'area code 555', rank_group: 4 });
+  const { searchIntelligence } = buildExecutiveSnapshot({
+    asset: 'acorn.example',
+    archives: [{}],
+    families: new Map([
+      ['dataforseo-ranked-keywords', [ranked('2026-07-27'), ranked('2026-08-03')]],
+      ['dataforseo-llm-mentions-google', [platform(7)]],
+      ['dataforseo-llm-mentions-chatgpt', [platform(4)]],
+      ['dataforseo-keyword-ideas', [{ report_date: '2026-07-20', keyword: 'area code 556', search_volume: 90 }]],
+    ]),
+  });
+  assert.equal(searchIntelligence.observedAt, '2026-08-03');
+  assert.equal(searchIntelligence.ideasReadOn, '2026-07-20');
+  assert.equal(searchIntelligence.competitorsReadOn, null);
+  assert.deepEqual(searchIntelligence.ai, {
+    googleReadOn: '2026-07-13', chatgptReadOn: '2026-07-13',
+    googleMentions: 7, googleSearchVolume: 900, chatgptMentions: 4, chatgptSearchVolume: 900,
+  });
+});
+
 test('keeps a blank LLM-mention platform row unknown instead of reporting zero', () => {
   // DataForSEO returned a platform row with no mentions and no search volume,
   // and executive.json said 0 for both: negative evidence nobody measured. An
@@ -3318,12 +3340,12 @@ test('keeps a blank LLM-mention platform row unknown instead of reporting zero',
         ['dataforseo-llm-mentions-chatgpt', [zero]],
       ]),
     ).ai,
-    { googleMentions: null, googleSearchVolume: null, chatgptMentions: 0, chatgptSearchVolume: 0 },
+    { googleReadOn: '2026-08-03', chatgptReadOn: '2026-08-03', googleMentions: null, googleSearchVolume: null, chatgptMentions: 0, chatgptSearchVolume: 0 },
   );
   // A family nobody collected is just as unknown as a blank one.
   assert.deepEqual(
     intelligence(new Map([['dataforseo-ranked-keywords', ranked]])).ai,
-    { googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
+    { googleReadOn: null, chatgptReadOn: null, googleMentions: null, googleSearchVolume: null, chatgptMentions: null, chatgptSearchVolume: null },
   );
 
   // A card that fires on the platform that DID report never states the blank
