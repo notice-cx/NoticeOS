@@ -141,7 +141,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@notice-cx/ntasks-ui": "0.8.0",
+    "@notice-cx/ntasks-ui": "0.9.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
