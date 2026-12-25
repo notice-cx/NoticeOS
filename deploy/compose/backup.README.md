@@ -92,7 +92,18 @@ declaration changes during capture, the worker removes the recovery folder,
 marks the set incomplete and keeps the independent stores. If cleanup fails,
 it withholds the set.
 
-The offsite copy leaves out `recovery/`; only the local set has it. The copy
+In the local set the R2 store is the folder `report-files/`, and a file that did not
+change is a hard link to the copy in an earlier set. The worker links only a copy
+that already has the operator's ownership and mode `0600`; it copies any other.
+`report-files.sha256` lists every file's SHA-256. Each set restores alone: check it
+with `sha256sum -c report-files.sha256`, then copy the folder's contents, as its
+`RESTORE.md` shows. If a shared copy is damaged on disk, the check fails for every
+set that shares it. The next backup compares it with the live file and stores a new
+copy. The offsite copy shares nothing with the local sets.
+
+The offsite copy holds the store as one `report-files.tar.gz`, packed from the
+finished set and refused when a file differs from that list. It leaves out
+`recovery/`; only the local set has it. The copy
 creates every file and folder itself and sets its mode and owner through the
 descriptor it created, so a sync client that hard-links files while uploading
 them does not affect it. Symbolic links and other special files are refused.
@@ -112,13 +123,33 @@ signal that the worker is still running) is no longer fresh. In customer mode,
 a refused task export or an incomplete backup also makes readiness fail. A
 successful manual or scheduled backup restores readiness once the setup permits it.
 
-A request is removed automatically only after the worker writes its exact
-finished response. After a timeout or a lost worker, the request is kept.
-Backup publication claims also carry a verified boot and PID namespace
-identity. Unknown, legacy and foreign claims are never removed automatically:
-they block the backup, which fails with a message that names the next step. To
-recover by hand, first stop the relevant writers from writing and confirm that
-the operation that made the claim has stopped, then remove its protected claim.
+A backup that a crash or a restart cut off does not block the next one. The
+worker holds a lock in the request folder for as long as it runs, and each
+backup holds one beside the backups folder. The operating system drops both when
+the process ends, so whoever gets the lock next knows that the earlier run is
+gone. A new worker then answers the request that was cut off with a failure. The
+next backup removes the claim and the partial copy that were left in the backups
+folder and makes a complete set. The sets that were already there stay as they
+are. A second worker, or a second backup, is refused while the first one runs.
+
+After a client's timeout the request is kept, and the next backup starts once
+the worker has finished it.
+
+A leftover stays, and blocks the backup with a message that names the next step,
+when nothing proves that its run has ended:
+
+- it was made by a version without these locks;
+- its lock file was replaced;
+- the machine restarted during the backup, and the folder is not on a disk of its
+  own (ext4, XFS, Btrfs, F2FS or ZFS on Linux). A folder that a Mac shares with
+  its containers, and a network folder, are not.
+
+To recover by hand, first stop the backup worker and every other backup of this
+installation, and confirm that they have stopped. Then remove the
+`request.lock` folder from the request folder, and the folders whose names start
+with `.backup-claim-` from the backups folder. Leave `.worker.lock`,
+`.client.lock` and `backups.lock` in place: they are the locks themselves, and
+their presence says nothing about a running backup.
 
 Restore uses a new, proven absent destination. The Postgres restore identity must
 receive its own private copy or input stream; the backup's own copy stays mode `0600`.

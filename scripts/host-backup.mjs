@@ -20,16 +20,18 @@ import { BACKUP_PATHS, readBackupWorker, privateBackupFile } from './container-b
 import { dumpContainerPostgres, copyContainerRecovery, verifyContainerRecovery, ownContainerBackup, copyOffsiteBackup } from './container-backup-transport.mjs';
 import { analyticalHistoryDirectory, backupAnalyticalHistory, verifyAnalyticalHistoryBackup,
   assertAnalyticalHistoryReplacement, retainedAnalyticalHistoryDates } from './analytical-history-backup.mjs';
-import { packDirectory, assertArchive } from './backup-archive.mjs';
+import { packDirectory, assertArchive, fileDigest } from './backup-archive.mjs';
+import { REPORT_FILES, REPORT_FILES_ARCHIVE, REPORT_FILES_LIST, keepReportFile, previousReportFiles, writeReportFilesList } from './backup-report-files.mjs';
 
 /** A container set's bootstrap key, database credentials and task-service
  * settings. It stays in the local set; the offsite copy leaves it out. */
 const RECOVERY_DIR = 'recovery';
 
-/** A set's R2 store as one file, so a sync folder uploads one file a night and
- * not one per stored object. It unpacks to the folder `report-files/`. */
-const REPORT_FILES = 'report-files';
-const REPORT_FILES_ARCHIVE = `${REPORT_FILES}.tar.gz`;
+/** The offsite copy's R2 store as one file, so a sync folder uploads one file a
+ * night and not one per stored object. It unpacks to the folder `report-files/`,
+ * which is what the local set holds. */
+/** A set's own record: whether it is complete, and what proves its larger parts. */
+const BACKUP_RECORD = 'backup.json';
 const TASKS_FILE = 'ntasks-tasks.json';
 /** One folder per asset, named by the asset's id, holding its database exports. */
 const ASSET_DATABASES_DIR = 'asset-databases';
@@ -86,6 +88,16 @@ function summary(stages) {
 
 /** The latest run's stage results, beside the backups folder and never inside a set. */
 export const BACKUP_REPORT_FILE = 'backup-report.json';
+
+/** Write a new file. `owner` is given it through its descriptor: a sync client
+ * may already have linked it, so nothing is changed by path afterwards. */
+async function writeNewFile(io, file, text, owner) {
+  const handle = await io.open(file, 'wx', 0o600);
+  try {
+    if (owner) await handle.chown(owner.operatorUid, owner.operatorGid);
+    await handle.writeFile(text);
+  } finally { await handle.close(); }
+}
 
 async function writeBackupReport(io, directory, report, owner) {
   await io.mkdir(directory, { recursive: true, mode: 0o700 });
@@ -147,6 +159,12 @@ export async function readOffsiteBackupDir(options) {
   const settings = await readHostBackupSettings(options);
   const where = checkoutRelative(hostBackupFile(options.repoRoot), { root: options.repoRoot });
   return offsiteDirectory(settings, where);
+}
+
+/** The folder these settings name for archived history, or null when they name none. */
+export async function readAnalyticalHistoryFolder(options) {
+  const relative = analyticalHistoryDirectory(await readHostBackupSettings(options));
+  return relative === null ? null : path.join(installationDir({ root: options.repoRoot }), relative);
 }
 
 function offsiteDirectory(settings, where) {
@@ -213,7 +231,10 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
   let historyDirectory = null;
   let historyCustody = null;
   const cloudflareCustody = [];
+  /** The set's report files by name, once every one is kept, and what `backup.json` records about them. */
+  const reportFiles = new Map();
   let reportFilesCustody = null;
+  let record = null;
   let retention = null;
   let preparationError;
   let worker;
@@ -344,6 +365,15 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
     const dir = await io.mkdtemp(path.join(base, '.backup-'));
     temporary.add(dir);
     return dir;
+  }
+
+  /** Partial copies a crash left behind. Only this run uses the folder now, so nothing else is writing them. */
+  async function removeCutOffCopies() {
+    for (const name of await io.readdir(root)) {
+      if (!/^\.backup-[A-Za-z0-9]{6}$/u.test(name)) continue;
+      try { await io.rm(path.join(root, name), { recursive: true, force: true }); }
+      catch (error) { fail(stages.cleanup, path.join(root, name), error); }
+    }
   }
 
   async function recoverPrevious(base) {
@@ -492,7 +522,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
 
   async function setComplete(directory) {
     try {
-      const manifest = JSON.parse(await io.readFile(path.join(directory, 'backup.json'), 'utf8'));
+      const manifest = JSON.parse(await io.readFile(path.join(directory, BACKUP_RECORD), 'utf8'));
       return manifest.format === 'noticeos-backup-v1' && typeof manifest.complete === 'boolean' ? manifest.complete : null;
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     // Recognize older sets by the existing generated restore report.
@@ -516,6 +546,7 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
         await io.chown(root, worker.operatorUid, worker.operatorGid);
       }
       await claimRun();
+      await removeCutOffCopies();
       await recoverPrevious(root);
       working = await freshDirectory(root);
     });
@@ -534,8 +565,9 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
       await attempt('r2', async (result) => {
         const names = (await io.readdir(r2Root, { recursive: true })).sort();
         result.expected = 0; // An existing, readable, empty R2 store is valid.
-        const folder = path.join(working, REPORT_FILES), archive = path.join(working, REPORT_FILES_ARCHIVE);
+        const folder = path.join(working, REPORT_FILES), snapshots = [];
         await io.mkdir(folder, { recursive: true });
+        const previous = await previousReportFiles(root, { io });
         for (const name of names) {
           if (name.endsWith('-wal') || name.endsWith('-shm')) continue;
           const source = path.join(r2Root, name);
@@ -548,25 +580,26 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
             continue;
           }
           result.expected += 1;
-          const sqlite = name.endsWith('.sqlite');
-          await copyItem(result, name, output,
-            () => sqlite ? snapshot(source, output) : io.copyFile(source, output), sqlite);
+          // A database changes in place, so each set has its own snapshot of it.
+          if (name.endsWith('.sqlite')) {
+            await copyItem(result, name, output, () => snapshot(source, output), true);
+            snapshots.push(name);
+          } else {
+            const kept = await copyItem(result, name, output, () => keepReportFile(source, output,
+              previous && path.join(previous, name), { io, owner: containerMode ? worker : null }));
+            if (kept) reportFiles.set(name, kept);
+          }
         }
         if (result.status !== 'completed') return;
-        try {
-          const packed = await packDirectory(folder, archive, { io, mtime: Math.floor(now() / 1000) });
-          if (packed.files !== result.copied) throw new Error('The archive does not hold every copied file');
-          await io.rm(folder, { recursive: true });
-          reportFilesCustody = { archive: REPORT_FILES_ARCHIVE, ...packed };
-        } catch (error) {
-          fail(result, 'Archive', error);
-          await removePartial(archive, result);
-        }
+        for (const name of snapshots) reportFiles.set(name, await fileDigest(path.join(folder, name), { io }));
+        if (reportFiles.size !== result.copied) throw new Error('The list does not hold every copied file');
+        reportFilesCustody = { folder: REPORT_FILES, ...await writeReportFilesList(working, reportFiles, { io }) };
       });
 
-      // Blobs and their index form one store. Neither a loose tree nor a
-      // partially compressed archive can be restored independently.
-      if (stages.r2.status === 'failed') await removePartial(path.join(working, REPORT_FILES), stages.r2);
+      // Blobs and their index form one store: part of it cannot be restored.
+      if (stages.r2.status === 'failed') {
+        for (const name of [REPORT_FILES, REPORT_FILES_LIST]) await removePartial(path.join(working, name), stages.r2);
+      }
 
       await attempt('taskHub', async (result) => {
         if (taskHub === 'ntasks') {
@@ -650,17 +683,18 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
 
       await attempt('instructions', async () => {
         await io.writeFile(path.join(working, 'RESTORE.md'), restoreInstructions(startedAt, stages, retentionDays, retention, containerMode, taskHub === 'ntasks'));
-        await io.writeFile(path.join(working, 'backup.json'), JSON.stringify({
+        record = {
           format: 'noticeos-backup-v1', startedAt, complete: storesComplete(),
           ...(!storesComplete() ? { failed: stores.filter(key => stages[key].status === 'failed') } : {}),
           ...(reportFilesCustody ? { reportFiles: reportFilesCustody } : {}),
           ...(historyCustody ? { analyticalHistory: historyCustody } : {}),
           ...(cloudflareCustody.length ? { cloudflareD1: cloudflareCustody } : {}),
-        }, null, 2) + '\n');
+        };
+        await io.writeFile(path.join(working, BACKUP_RECORD), JSON.stringify(record, null, 2) + '\n');
       });
       if (cleanOutputs && stages.instructions.status === 'completed' && (storesComplete() || hasCopies())) {
         await attempt('publication', async () => {
-          if (containerMode) await ownContainerBackup(working, worker);
+          if (containerMode) await ownContainerBackup(working, worker, { shared: new Set([...reportFiles.keys()].map(name => path.join(REPORT_FILES, name))) });
           destination = await publishDirectory(working, root, day);
           folder = path.basename(destination);
           offsiteFolder = folder;
@@ -683,9 +717,16 @@ export async function runBackup({ repoRoot, retentionDays, offsiteBackupDir, tas
           }
           await recoverPrevious(offsiteBackupDir);
           const offsiteWorking = await freshDirectory(offsiteBackupDir);
-          if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit: [RECOVERY_DIR] });
-          else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => source !== path.join(destination, RECOVERY_DIR) });
-          if (reportFilesCustody) await assertArchive(path.join(offsiteWorking, REPORT_FILES_ARCHIVE), reportFilesCustody, { io });
+          const omit = [RECOVERY_DIR, ...(reportFilesCustody ? [REPORT_FILES, BACKUP_RECORD] : [])];
+          if (containerMode) await copyOffsiteBackup(destination, offsiteWorking, worker, { fs: io, omit });
+          else await io.cp(destination, offsiteWorking, { recursive: true, filter: source => !omit.includes(path.relative(destination, source)) });
+          if (reportFilesCustody) {
+            const owner = containerMode ? worker : null;
+            const packed = await packDirectory(path.join(destination, REPORT_FILES), path.join(offsiteWorking, REPORT_FILES_ARCHIVE),
+              { io, mtime: Math.floor(now() / 1000), expected: reportFiles, owner });
+            await writeNewFile(io, path.join(offsiteWorking, BACKUP_RECORD), JSON.stringify({ ...record,
+              reportFiles: { archive: REPORT_FILES_ARCHIVE, ...packed, list: reportFilesCustody.list } }, null, 2) + '\n', owner);
+          }
           for (const { directory, ...custody } of cloudflareCustody) {
             const archive = path.join(offsiteWorking, directory, custody.gzip.file);
             await assertArchive(archive, custody.gzip, { io });
@@ -807,9 +848,13 @@ the synchronization folder does not establish completed remote synchronization.
 - \`${POSTGRES_DUMP_FILE}\`: custom-format operational Postgres dump, taken on
   the declared Compose service's local socket. Schema ownership and ACLs are kept;
   ${containerMode ? 'protected role credentials and bootstrap secrets are kept separately in `recovery/`.' : 'role passwords and host bootstrap secrets are excluded.'}
-- \`${REPORT_FILES_ARCHIVE}\`: one gzip-compressed tar archive of the immutable blobs and online
-  SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`. It unpacks to \`${REPORT_FILES}/\`.
-  \`backup.json\` records its file count, size and SHA-256.
+- \`${REPORT_FILES}/\`: the immutable blobs and online SQLite metadata snapshots from \`.wrangler/state/v3/r2/\`.
+  The offsite copy holds them as one file, \`${REPORT_FILES_ARCHIVE}\`, which unpacks to the same folder.
+  In a local set, a blob that did not change is a hard link to the copy in an earlier set. Each set
+  holds every file it needs, and deleting another set removes none of them. Do not edit a file here:
+  the edit would show in every set that shares it.
+- \`${REPORT_FILES_LIST}\`: the SHA-256 of each file in \`${REPORT_FILES}/\`. \`backup.json\` records the
+  list's own SHA-256 and the number of files, and in the offsite copy the archive's size and SHA-256.
 ${tasksInNtasks
     ? stages.taskHub.status === 'completed'
       ? `- \`${TASKS_FILE}\`: every row of the Ntasks task store, as its backup route hands them out (${stages.taskHub.format}).`
@@ -842,8 +887,10 @@ replacing an existing installation requires an explicitly approved maintenance w
   Do not apply migrations before restoring; the dump includes the schema and
   recorded migration hashes. Reconcile rows, archive references and application
   reads/writes before accepting recovery. No existing database is replaced here.
-${customerRestore}- R2: check \`${REPORT_FILES_ARCHIVE}\` against the SHA-256 in \`backup.json\`, unpack it with
-  \`tar -xzf ${REPORT_FILES_ARCHIVE}\`, then copy the contents of the \`${REPORT_FILES}/\` it creates back over \`.wrangler/state/v3/r2/\`.
+${customerRestore}- R2: in the offsite copy, first check \`${REPORT_FILES_ARCHIVE}\` against the SHA-256 in \`backup.json\` and unpack it
+  with \`tar -xzf ${REPORT_FILES_ARCHIVE}\`. In either set, run \`sha256sum -c ${REPORT_FILES_LIST}\` in this folder
+  (\`shasum -a 256 -c ${REPORT_FILES_LIST}\` on a Mac): it names every missing or changed file.
+  Then copy the contents of \`${REPORT_FILES}/\` back over \`.wrangler/state/v3/r2/\`. Copy them, do not move them.
   If present, restore \`recovery/resource-names.json\` into the new installation's settings folder before starting the app.
   For older sets without it, keep the original declaration or set \`rawSignalsBucket\` to the verified archive bucket before starting customer mode.
   If the restore contains several buckets, verify which physical bucket contains the indexed report objects before choosing the name.

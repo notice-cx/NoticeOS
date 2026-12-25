@@ -31,7 +31,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **Stripe** ([below](#stripe)) | Daily net receipts by mapped product and asset | Sense (revenue collection) | one restricted key on **Integrations**, with read access to the account, products and payment records | Free | reads completed UTC days, starting with up to 35 days | retains saved receipts and records transactions without a single asset in the job’s unassigned count |
 | **Affiliate networks** (CJ, Amazon) | commissions, EPC → ledger; **CJ product feed** (GraphQL `ads.api.cj.com`: live prices/sale prices/images/tracked deep links) + link-search promos → placement data | Sense (revenue collection), Act (placement refresh) | CJ: PAT + CID (developer portal); transaction reports filter by SID = per-placement conversion attribution | Free | a CJ feed is best read through a deterministic tool (doc 05): feed → committed catalog with accuracy checks (14-day price staleness ⇒ the card is marked degraded automatically; no promo without a real end date); Amazon reporting is degraded with a 60-day lag | wide intervals; book on payment |
 | **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a failed home page is requested again 45 seconds later; if the retry works, nothing is raised and the row shows Up · 1 failed try. If both fail and either got an HTTP error, `hygiene-home-unreachable` is raised at error at once. If neither got any HTTP response, the row shows Not checked, and a second failed check 30 minutes to two hours later raises it. A check that reads the page ends the wait or resolves the alert. When Notice itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
-| **Notification webhooks** | Backup failures, other errors, data source failures and daily Mediavine revenue when enabled | ingest → operator | Named HTTPS webhooks under **Integrations** | Provider plan | Default channel and per-type routing | Retry at the chosen destination |
+| **Notification webhooks** ([below](#what-the-notification-channel-carries)) | Backup failures, other errors, data source failures and, when enabled, daily revenue from all sources | ingest → operator | Named HTTPS webhooks under **Integrations** | Provider plan | Default channel and per-type routing | Retry at the chosen destination |
 | **Web search API** | grounded scouting (categories 1–4, [doc 13](13-opportunity-scouting.md)) | Scout sweeps | API key | Metered, cheap per query | budgeted per category; results cached in the store | the category skips that cycle |
 | **Deep-research runs** | bounded multi-source investigations for high-stakes scout finds | Scout (categories 1/3/5) | via model gateway | **The most expensive item** — per-run cap mandatory | few runs/month; each run must name the find it investigates | skip; never substitute a shallow guess |
 | **Google Trends** | demand timing/seasonality for scout finds | Scout, Decide sizing | public/unofficial API | Free | rate-limited; directional only | omit trend dimension |
@@ -325,6 +325,9 @@ The model reads saved Mediavine reports and GA4 sessions; viewing the Wall
 does not contact either provider. Backfill about twelve weeks of revenue for
 initial calibration and a complete previous-month comparison. At least 21
 matched traffic/revenue days and two observations of every weekday are needed.
+GA4 sessions are converted once, from the GA4 property's time zone to the days the
+revenue source reports. A revenue day is left out of the calibration while any of
+its GA4 hours can still change.
 Each weekday uses its latest four traffic observations, weighted toward recent
 weeks. Earnings use the median revenue per session from up to seven days with
 similar traffic in the last eight weeks. Weekend behavior is estimated from the
@@ -435,11 +438,6 @@ Use **Add webhook** for another destination. Set the **Default channel** and cho
   credential is an `asset-map` field (asset id → that asset's token) on the
   provider's one connection. *Per-asset* changes the form (one input per asset)
   and the card (which assets have a key), not the store.
-- **The single-project `CLARITY_PROJECT_API_TOKEN` is one entry of that map**,
-  declared as `legacyAssetBinding` in `packages/contract`. The card counts it,
-  **Import from this machine** moves it into the map, and the export records
-  which slot it used. The map takes precedence wherever both name the asset,
-  and the form has no input for the single token.
 - **Calls left today, per asset**, counted from the `archive_runs` rows the
   export wrote (one per call, a failed call included) in UTC days. Reading it
   costs no provider call.
@@ -542,15 +540,9 @@ to notice a sign-in with the wrong Google account.
   Performance data is imported from operator exports because the documented
   API does not expose that report.
 
-  **Clarity's two secret shapes.** `CLARITY_TOKENS` (asset → project token) is
-  the shape `.dev.secrets.example.json` shows and the only one that can hold
-  tokens for the whole portfolio. `CLARITY_PROJECT_API_TOKEN`, a flat string bound to
-  one asset, is a documented fallback. The collector and `scripts/creds-check.mjs`
-  apply the **same** precedence: the map takes precedence wherever both name an
-  asset, so `pnpm creds:check --lane clarity` recognizes either shape (the
-  probe runs only when requested explicitly because it uses 1 of the project's
-  10 daily calls). Migrating
-  the secret to the map is a rename, not a rewrite.
+  **Clarity's secret.** `CLARITY_TOKENS` maps each asset to its project token.
+  `pnpm creds:check --lane clarity` tests the first token in the map. It runs only
+  when requested explicitly, because it uses 1 of that project's 10 daily calls.
 
   **Connecting it.** Clarity connects in the
   Integrations connect panel with one row per asset: a token pasted on an asset's
@@ -1124,9 +1116,10 @@ counts the ones left for the next run in `retryNotAsked`.
 
 `workers/ingest/src/dataforseo-dumps.ts` runs Mondays at 12:45 UTC for each
 non-OS asset whose lifecycle is neither `pre-launch` nor `retired`. The
-canonical domain comes from Postgres. Each asset gets five independently durable
-domain-driven report families, plus a sixth where an operator has chosen head
-terms to track:
+canonical domain comes from Postgres. Each report family is stored on its own, so
+one that fails does not discard the others. The families are weekly unless the
+list says otherwise, and the tracked panel runs only where an operator has chosen
+head terms:
 
 - `ranked-keywords`: up to the top 1,000 current Google results in the asset's saved market
   (United States · English by default), ordered by
@@ -1134,8 +1127,12 @@ terms to track:
   SERP features, estimated visits/cost, rank-change fields, and AIO references;
 - `backlinks-summary` and `backlinks-new-lost`: current authority/link stock
   plus DataForSEO's weekly-grouped 90-day movement series;
-- `llm-mentions-google` and `llm-mentions-chatgpt`: platform totals and the
-  leading source domains from the current target-metrics endpoint;
+- `llm-mentions-google` and `llm-mentions-chatgpt`, every 28 days: platform totals
+  and the leading source domains from the current target-metrics endpoint;
+- `keyword-ideas` and `serp-competitors`, every 28 days: searches related to the
+  tracked head terms, and the sites that rank for the same searches as the asset
+  ([doc 08](08-seo-geo-signals.md)). An asset without head terms gets no
+  `keyword-ideas` report;
 - `serp-panel` ([doc 08 §S1b](08-seo-geo-signals.md)): one live result page in the asset's saved market
   (United States · English by default) per tracked head term **per device**, with the asynchronous AI Overview
   requested, read to depth 20. The panel comes from
@@ -1173,7 +1170,7 @@ malformed panel fails that one asset with `config_invalid` while every other
 asset still collects.
 
 The cron only starts a check; it does not mean the same snapshot is bought
-again. Every family declares a seven-day `cadenceDays` in the collector's
+again. Every family declares its `cadenceDays`, 7 or 28, in the collector's
 machine-readable report registry, exported as
 `DATAFORSEO_REPORT_CADENCE_DAYS`. An automated cron or startup catch-up checks
 the newest `success`/`unchanged` manifest for each asset and family, skips it
@@ -1226,6 +1223,17 @@ with the interruption as its reason. A report whose paid answer the collector
 could not use is not bought again that day. A collection that bought nothing
 before the stop is collected on the later day, also when a person collected one
 site by hand in between.
+
+On a customer server, a report that was paid for on an earlier day and never
+archived is archived from its saved answers, at no cost. The daily recovery does
+this, and so does the weekly collection when it starts. Until it has worked, no
+scheduled collection buys the report again before its next regular date, and a run
+that leaves it out for this reason is marked as failed. The report is bought again
+when no answer was saved for it, or once an answer is found missing or unusable.
+A list of competitor terms or AI questions that was paid for in full is not bought
+again before its 28 days are over.
+When an outage stops the daily recovery in the middle of a search panel, a later
+recovery reads the saved answers and buys only the missing searches.
 
 When DataForSEO completes a request and the collector cannot use the answer, the
 report is recorded as failed and the paid answer is kept in object storage, under

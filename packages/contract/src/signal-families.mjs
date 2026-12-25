@@ -9,6 +9,9 @@ export const DATAFORSEO_BASE_REPORTS = [
     'backlinks-anchors',
 ];
 export const DATAFORSEO_PANEL_REPORT = 'serp-panel';
+/** The reports that start from the competitor report of an earlier day, so a
+ * site's first collection never buys them. */
+export const DATAFORSEO_COMPETITOR_REPORTS = ['competitor-terms', 'competitor-questions'];
 /**
  * Families on a slower-than-weekly cadence, collected by the same sweep but
  * not part of the weekly collection identity above: a 28-day family is
@@ -20,6 +23,7 @@ export const DATAFORSEO_PERIODIC_REPORTS = [
     'serp-competitors',
     'llm-mentions-google',
     'llm-mentions-chatgpt',
+    ...DATAFORSEO_COMPETITOR_REPORTS,
 ];
 // ── GA4 visitor reports ─────────────────────────────────────────────────────
 /** The two GA4 reports that describe visitors by screen, browser and source.

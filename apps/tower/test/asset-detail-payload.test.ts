@@ -721,14 +721,16 @@ describe("buildAssetDetailPayload", () => {
     // No pass has finished it: it is never shown as done because time passed.
     expect(await shown(61)).toEqual({ state: "left", at: erasedAt });
 
-    const progress = async (finishedAt: string | null) => ctx.call.write((tx) => tx.execute(
+    const progress = async (finishedAt: string | null, tables = false) => ctx.call.write((tx) => tx.execute(
       `INSERT INTO noticeos.integration_leases (workspace_id, lease_key, owner, expires_at, sites) VALUES ($1::uuid, $2, $3, now(), $4::jsonb)
        ON CONFLICT (workspace_id, lease_key) DO UPDATE SET sites = excluded.sites`,
-      [tx.workspaceId, erasedFilesKey("old.example"), ERASED_FILES_OWNER, JSON.stringify({ erase, triedAt: erasedAt, left: null, foldersGone: true, finishedAt })]));
+      [tx.workspaceId, erasedFilesKey("old.example"), ERASED_FILES_OWNER, JSON.stringify({ erase, triedAt: erasedAt, left: null, foldersGone: true, tables, finishedAt })]));
     await progress(null);
     expect(await shown(61)).toMatchObject({ state: "left" });
     await progress(erasedAt);
     expect(await shown(61)).toEqual({ state: "deleted", at: erasedAt });
+    await progress(erasedAt, true);
+    expect(await shown(61)).toEqual({ state: "deleted", at: erasedAt, tables: true });
     // Another erase starts anew.
     await ctx.call.write((tx) => recordMutation(tx, null, { event: "asset.erase", assetId: "old.example", subject: { deletedCount: 0 } }));
     expect(await shown()).toMatchObject({ state: "deleting" });

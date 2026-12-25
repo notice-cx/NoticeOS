@@ -308,16 +308,19 @@ test('the fixed backup worker publishes private complete sets and restores every
       `/state/.local/backups/${path.basename(set)}`, `/backup-offsite/backups/${path.basename(handoff)}`]);
     assert.equal(readAsOperator.code, 0, readAsOperator.stderr);
     assert.equal(gunzipSync(fs.readFileSync(path.join(set, 'asset-databases/synthetic/synthetic.sql.gz'))).toString(), exportedSql);
-    // The set's raw archive, unpacked into a new folder as a restore unpacks it.
+    // The offsite copy's raw archive, unpacked into a new folder as a restore unpacks it.
     const unpackRaw = (name) => {
       const target = path.join(base, name);
       fs.mkdirSync(target);
-      execFileSync('tar', ['-xzf', path.join(set, 'report-files.tar.gz'), '-C', target]);
+      execFileSync('tar', ['-xzf', path.join(handoff, 'report-files.tar.gz'), '-C', target]);
       return path.join(target, 'report-files');
     };
-    assert.equal(fs.existsSync(path.join(set, 'report-files')), false);
-    assert.deepEqual(fs.readFileSync(path.join(handoff, 'report-files.tar.gz')), fs.readFileSync(path.join(set, 'report-files.tar.gz')));
+    assert.equal(fs.existsSync(path.join(handoff, 'report-files')), false);
+    assert.equal(fs.existsSync(path.join(set, 'report-files.tar.gz')), false);
     const copiedRaw = unpackRaw('unpacked-raw');
+    const rawFiles = folder => fs.readdirSync(folder, { recursive: true }).filter(name => fs.statSync(path.join(folder, name)).isFile()).sort();
+    assert.deepEqual(rawFiles(copiedRaw), rawFiles(path.join(set, 'report-files')));
+    for (const name of rawFiles(copiedRaw)) assert.deepEqual(fs.readFileSync(path.join(copiedRaw, name)), fs.readFileSync(path.join(set, 'report-files', name)), name);
     const copiedMetadata = new DatabaseSync(path.join(copiedRaw, 'miniflare-R2BucketObject/fixture.sqlite'), { readOnly: true });
     try { assert.equal(copiedMetadata.prepare('SELECT count(*) AS count FROM _mf_objects').get().count, objects.length); assert.equal(copiedMetadata.prepare('PRAGMA integrity_check').get().integrity_check, 'ok'); } finally { copiedMetadata.close(); }
     assert.equal(createHash('sha256').update(fs.readFileSync(path.join(copiedRaw, archiveBucket, 'blobs', archiveHash))).digest('hex'), archiveHash);
@@ -378,13 +381,14 @@ test('the fixed backup worker publishes private complete sets and restores every
     } finally { await restoredStore.close(); }
     assert.ok(read(path.join(set, 'recovery/bootstrap.json')).CREDENTIALS_KEY === read(plan.secrets).CREDENTIALS_KEY, 'Bootstrap custody preserves the same protected key generation');
     const unblock = path.join(assetRoot, 'release-fixture');
-    fs.writeFileSync(path.join(assetRoot, 'export.mjs'), `import fs from 'node:fs';import path from 'node:path';
+    const blockedExport = `import fs from 'node:fs';import path from 'node:path';
       const until = Date.now() + 30000;
       while (!fs.existsSync(new URL('./release-fixture', import.meta.url))) {
         if (Date.now() >= until) process.exit(23);
         await new Promise(resolve => setTimeout(resolve, 40));
       }
-      fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`);
+      fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`;
+    fs.writeFileSync(path.join(assetRoot, 'export.mjs'), blockedExport);
     const concurrent = backup();
     let firstResult, overlap;
     try {
@@ -396,6 +400,10 @@ test('the fixed backup worker publishes private complete sets and restores every
     }
     assert.equal(overlap.ok, false); assert.match(overlap.detail, /already in progress/u);
     assert.equal(firstResult.ok, true, 'Only one overlapping request can run the fixed backup');
+    // The later set holds the unchanged report file as a link to the first set's copy.
+    const laterSet = lastSet()[0], reportFile = path.join('report-files', archiveBucket, 'blobs', archiveHash);
+    assert.notEqual(laterSet, set);
+    assert.equal(fs.statSync(path.join(laterSet, reportFile)).ino, fs.statSync(path.join(set, reportFile)).ino);
     // A failed same-day exporter cannot replace either earlier complete set.
     const preserved = createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex');
     fs.writeFileSync(path.join(assetRoot, 'export.mjs'), 'process.exit(19);');
@@ -420,6 +428,30 @@ test('the fixed backup worker publishes private complete sets and restores every
     assert.equal((await compose(['restart', 'noticeos'])).code, 0);
     await until(async () => (await compose(['exec', '-T', 'noticeos', 'node', 'deploy/compose/health.mjs'])).code === 0);
     assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex'), preserved);
+    // A worker killed halfway blocks neither the next worker nor the next backup.
+    const backups = path.join(state, '.local/backups');
+    const unfinished = () => fs.readdirSync(backups).filter(name => name.startsWith('.'));
+    fs.rmSync(unblock);
+    fs.writeFileSync(path.join(assetRoot, 'export.mjs'), blockedExport);
+    const cutOff = backup();
+    // The unfinished copy is root's alone, so only the worker's own container sees into it.
+    await until(async () => (await compose(['exec', '-T', 'backup', 'sh', '-c', 'ls /state/.local/backups/.backup-*/noticeos-database.dump'])).code === 0);
+    const second = await compose(['run', '--rm', '--no-deps', '--no-TTY', 'backup']);
+    assert.equal(second.code, 1); assert.match(second.stderr, /another worker already serves this request folder/u);
+    assert.equal((await compose(['kill', '--signal', 'KILL', 'backup'])).code, 0);
+    assert.ok(unfinished().some(name => name.startsWith('.backup-claim-')) && unfinished().some(name => /^\.backup-[A-Za-z0-9]{6}$/u.test(name)),
+      'The crash left its claim and its partial copies');
+    assert.equal((await compose(['up', '--detach', '--wait', '--wait-timeout', '30', 'backup'])).code, 0);
+    const ended = await cutOff;
+    assert.equal(ended.ok, false); assert.equal(ended.cause, 'worker_unavailable');
+    for (const directory of [set, handoff]) {
+      assert.equal(createHash('sha256').update(fs.readFileSync(path.join(directory, 'noticeos-database.dump'))).digest('hex'), preserved);
+    }
+    fs.writeFileSync(unblock, '', { mode: 0o644 });
+    const recovered = await backup(); assert.equal(recovered.ok, true, recovered.detail);
+    assert.deepEqual(unfinished(), []);
+    [set, handoff] = lastSet();
+    for (const directory of [set, handoff]) assert.equal(read(path.join(directory, 'backup.json')).complete, true);
     if (customer) await t.test('normal customer backup, restore and rollback preserve Postgres, raw evidence and the pinned Ntasks task', async () => {
       fs.writeFileSync(path.join(assetRoot, 'export.mjs'), `import fs from 'node:fs';import path from 'node:path';fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`);
       const identity = randomBytes(32).toString('base64url'), grant = randomBytes(32).toString('base64url');
@@ -478,11 +510,11 @@ test('the fixed backup worker publishes private complete sets and restores every
       [set, handoff] = lastSet();
       const taskExport = path.join(set, 'ntasks-tasks.json');
       assert.ok(read(taskExport).tables.tasks.some(task => task.id === ntasksFixture.task.id && task.title === ntasksFixture.task.title));
-      const archive = path.join(set, 'report-files.tar.gz');
+      const archive = path.join(handoff, 'report-files.tar.gz');
       const hashes = files => files.map(file => createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
       const dump = path.join(set, 'noticeos-database.dump');
       const [dumpHash, rawHash, taskHash] = hashes([dump, archive, taskExport]);
-      assert.equal(read(path.join(set, 'backup.json')).reportFiles.sha256, rawHash);
+      assert.equal(read(path.join(handoff, 'backup.json')).reportFiles.sha256, rawHash);
       assert.ok(JSON.stringify(read(path.join(set, 'recovery/customer-runtime.json'))) === JSON.stringify(declaration),
         'Private customer connection and sign-in custody are preserved');
       assert.equal(fs.existsSync(path.join(handoff, 'recovery/customer-runtime.json')), false);

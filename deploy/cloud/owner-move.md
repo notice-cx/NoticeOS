@@ -463,6 +463,8 @@ the original has run again.
 Fill in the letters from the inventory. `D`, `A`, `L` and `S` come from the
 original machine. `S` is the size of a complete backup; add `L` to it when the
 report files were not prepared yet.
+Backups on one machine share the report files that did not change, so counting
+`S` for each of them is the most they can take.
 
 | Part | Free disk |
 | --- | --- |

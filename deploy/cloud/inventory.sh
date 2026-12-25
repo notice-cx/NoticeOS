@@ -75,7 +75,9 @@ backup_sets() {
     row '  started' "$(sed -n 's/.*"startedAt": *"\([^"]*\)".*/\1/p' "$newest_complete/backup.json" | head -n 1)"
     row '  total size (S)' "$(bytes "$(folder_bytes "$newest_complete")")"
     row '  database copy (P)' "$(bytes "$(file_bytes "$newest_complete/noticeos-database.dump")")"
-    row '  report files copy (R)' "$(bytes "$(file_bytes "$newest_complete/report-files.tar.gz")")"
+    if [ -d "$newest_complete/report-files" ]; then reports=$(folder_bytes "$newest_complete/report-files")
+    else reports=$(file_bytes "$newest_complete/report-files.tar.gz"); fi
+    row '  report files copy (R)' "$(bytes "$reports")"
     row '  report files counted' "$(sed -n 's/.*"files": *\([0-9]*\).*/\1/p' "$newest_complete/backup.json" | head -n 1)"
     row '  saved keys included (recovery folder)' "$(yes_no test -f "$newest_complete/recovery/bootstrap.json")"
   fi

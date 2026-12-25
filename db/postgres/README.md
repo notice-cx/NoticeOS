@@ -158,7 +158,11 @@ It keeps:
 - the settings history (`config_changes`), analysis workflows that named the
   asset, and stored secrets;
 - `archive_objects`, the list of files the raw archive held, whose names contain
-  the asset's id.
+  the asset's id;
+- the archived tables in a data panel history folder. They are the only copy of
+  rows the move to PostgreSQL left out because they were older than the database
+  keeps, for every asset in the workspace together. They stay whole, with the
+  erased asset's own rows, also when they lie in the erased asset's folder.
 
 The asset's files are not rows, so they are deleted afterwards, in passes that
 repeat until one finds nothing left. What a pass owes is read from the
@@ -169,12 +173,20 @@ minutes. One pass:
 1. deletes again, for 24 hours after the erase, any row that work already
    running wrote later, such as the failed report of a paid request. Spend
    recorded that way is kept without a name too;
-2. deletes the asset's raw archive files and paid-request checkpoints
-   (`workers/ingest/src/erased-files.ts`). A file goes only when it is stored
-   under this workspace and this asset, its own label does not say otherwise and
-   no stored record names it;
+2. deletes the asset's raw archive files, paid-request checkpoints, refused
+   paid answers and queue tickets (`workers/ingest/src/erased-files.ts`). A file
+   goes only when it is stored under this workspace and this asset, its own label
+   does not say otherwise and no stored record names it. A file from before each
+   workspace had its own folder goes only when its label or, without one, the
+   report inside names the asset. One that names no asset in either place stays.
+   The ingest log counts the files a pass kept;
 3. deletes the asset's data panel folders on disk (`scripts/asset-folders.mjs`),
-   under the lock a panel refresh takes.
+   under the lock a panel refresh takes. A history folder that holds archived
+   tables keeps those tables and nothing else. The log and the asset's **Erase
+   history** card say when such tables stay in any asset's folder or, on a local
+   installation, in the folder `analyticalHistoryDirectory` names in the backup
+   settings. A history folder stays whole, and the pass is due again, when it
+   cannot be read, names another asset or lists none of the tables it holds.
 
 The pass that finishes an erase began at least 30 minutes after it, because work
 that started before the erase can still write for that long. The progress is one

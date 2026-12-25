@@ -39,7 +39,9 @@ with sign-in on holds:
 
 - `noticeos-database.dump`: both workspaces, the sign-in accounts and the job
   history.
-- `report-files.tar.gz`: the stored provider reports.
+- `report-files/`: the stored provider reports, with their SHA-256 hashes in
+  `report-files.sha256`. A report that did not change is a hard link to the copy
+  in an earlier set, so each set takes space only for what is new.
 - `ntasks-tasks.json`: the rows of the connected Ntasks.
 - `recovery/`: the key that opens the saved connections (`bootstrap.json`), the
   sign-in settings (`customer-runtime.json`) and the SMTP relay file
@@ -124,7 +126,10 @@ turn sign-in on again. People keep their accounts, and the demo stays at
    `customer-runtime.json` and `TOWER_ALLOWED_HOSTS` in `installation.env`
    before the next step.
 
-5. Start it and check it:
+5. When a customer or a person was deleted after this backup was taken, the
+   backup brings their data back:
+   [delete them again](delete-a-customer.md#after-a-restore-of-an-older-backup)
+   first. Then start the app and check it:
 
    ```sh
    HOST=cloud.example.com
@@ -153,6 +158,12 @@ When one workspace's records were lost or damaged,
 [`restore-workspace.sh`](restore-workspace.sh) puts that workspace back to a
 nightly backup while every other workspace keeps running. Follow
 [Bring back one customer's workspace](restore-one-customer.md).
+
+## Delete a customer or a person
+
+When a customer or a person asks for it, [`delete-customer.sh`](delete-customer.sh)
+deletes one workspace or one account while the server keeps running. Follow
+[Delete a customer's workspace or a person's account](delete-a-customer.md).
 
 ## Renew the yearly collection permission
 

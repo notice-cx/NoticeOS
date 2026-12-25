@@ -34,12 +34,13 @@ import {
 } from './signal-store.js';
 import {
   DATAFORSEO_CHECKPOINT_UNREADABLE,
+  DATAFORSEO_COMPETITOR_REPORTS as COMPETITOR_REPORTS,
   DATAFORSEO_MONTHLY_CADENCE_DAYS,
   DATAFORSEO_UNRECOVERABLE_ERROR,
   DATAFORSEO_WEEKLY_CADENCE_DAYS,
   MAX_REPORT_COST_USD,
   OS_TIME_ZONE,
-  SERP_PANEL_CALL_USD,
+  SERP_PANEL_DELIVERY,
   SERP_PANEL_DEPTH,
   SERP_PANEL_DEVICES,
   SERP_PANEL_QUERY_LIMIT,
@@ -50,11 +51,14 @@ import {
   searchTermEnded,
   searchTermUntil,
   searchTermUntilUnreadable,
+  serpPanelCallUsd,
   serpPanelReserveUsd,
   siteHost,
   type DataForSeoReport,
+  type SerpPanelDelivery,
 } from '@noticeos/contract';
 import type { CredentialSource } from '@noticeos/contract';
+import { COMPETITOR_TERM_SITES, closestCompetitors, competitorFootprints } from '@noticeos/contract/search-competitors';
 import {
   credentialConnected,
   recordCredentialOutcome,
@@ -63,6 +67,9 @@ import {
 } from './credentials.js';
 import { readDataForSeoAccount, recordDataForSeoBalance } from './dataforseo-balance.js';
 import { canReserveDataForSeo, customerDataForSeoRequestKey, reserveDataForSeo, settleDataForSeo } from './dataforseo-budget.js';
+import { failedOnItsOwn, isTransientResponse, taskMayBeResubmitted } from './dataforseo-status.js';
+import { advanceQueuedSearch, createdTaskId, QUEUE_ANSWER_LIMIT_MS, QUEUE_TICKET_PREFIX, QUEUE_UNFINISHED_ERROR, queueRequestKeys, queueTag, readQueueTicket, ticketIsLate,
+  type QueuePass, type QueueStep, type QueueTicket } from './serp-panel-queue.js';
 import {
   type LaneMappingSource,
   type LaneRegister,
@@ -71,9 +78,10 @@ import {
   resolveDataForSeoScope,
 } from './lane-mapping.js';
 import { type ConfigSourceMap, configSourceLine } from './config-store.js';
+import { readPanelObject } from './panel-source.js';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { SITE_ORDER } from '@noticeos/contract';
-import { DATAFORSEO_ORIGIN, DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
+import { DATAFORSEO_ORIGIN, DATAFORSEO_QUEUE_PATHS, DATAFORSEO_QUEUE_TIMEOUT_MS, DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
 import type { DataForSeoConnectionPin } from '../../../scripts/customer-collection-policy.mjs';
 import constants from '../../../config/constants.json';
 import serpPanelConfigJson from '../../../config/serp-panel.json';
@@ -99,6 +107,15 @@ const SERP_COMPETITORS_LIMIT = 20;
 /** `keyword_ideas` expands by category, not string: without a ceiling the
  * internet's biggest queries fill every slot. */
 const KEYWORD_IDEAS_VOLUME_CEILING = 500_000;
+/** The most searched rows of each competitor list; the rest is the tail. */
+const COMPETITOR_ROW_LIMIT = 100;
+/** A competitor's first result page is what a page of ours would replace. */
+const COMPETITOR_TERM_POSITION = 10;
+/** Below this many searches a month a term is not worth a page of its own. */
+const COMPETITOR_TERM_MIN_VOLUME = 50;
+/** On the provider's scale of 0 to 100: above it the first page is held by
+ * sites a small one does not displace. */
+const COMPETITOR_TERM_MAX_DIFFICULTY = 50;
 /** A saved cap can be set independently of the other portfolio settings. */
 export function dataForSeoMonthlyCap(settings: unknown, fallback = constants.monthly_caps.data_usd): number {
   const cap = asRecord(asRecord(settings)?.monthly_caps)?.data_usd;
@@ -171,6 +188,8 @@ export const DATAFORSEO_CHECKPOINT_PREFIX = 'checkpoints/dataforseo';
 /** Paid answers this collector refused, one per property, day and report. Kept
  * apart from the checkpoints, so that no collection reads one as an answer. */
 const DATAFORSEO_REFUSED_PREFIX = 'checkpoints/dataforseo-refused';
+/** Each of these holds one folder per property. Erasing a property deletes it. */
+export const DATAFORSEO_PROPERTY_PREFIXES = [DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_REFUSED_PREFIX, QUEUE_TICKET_PREFIX] as const;
 
 interface ReportSpec {
   name: DataForSeoReport;
@@ -185,7 +204,14 @@ interface ReportSpec {
     panel: SerpPanelConfig,
     /** The day tracked terms are read for: one that ended before it is not asked. */
     today: string,
+    /** The closest competitors, for a report that sets `competitors`. */
+    competitors: readonly string[],
   ): PlannedRequest[];
+  /** How many of the closest competitors this report asks about. They come from
+   * the site's competitor report of an earlier day, so a site without one is
+   * not asked. Such a report is never paid for again before its cadence is
+   * over, whoever asks and whether or not the answer could be used. */
+  competitors?: number;
   /** Whether this family applies to a property at all, without reading config
    * deeply enough to fail: absence of config is not a failed collection, and
    * malformed config is raised from `requests`. Takes the asset id because the
@@ -225,11 +251,13 @@ export interface DataForSeoDumpsResult {
   /** Set when this part of a collection stopped early, without a connection or
    * after {@link PART_LOST_LIMIT} lost requests. The next part should wait. */
   backOff?: true;
+  /** Set when everything still owed was handed in and DataForSEO is working on
+   * it: the next part has nothing to do for some minutes. */
+  waiting?: true;
   /** Reports earlier parts of this collection recorded as failed. */
   failedBefore?: number;
-  /** The past dates to repair could not be found, so this run repaired none, or
-   * a later part of it left a report unbought that waits for such a repair. No
-   * tally above counts that. */
+  /** The past dates to repair could not be found, or this run left a report
+   * unbought that still waits for its repair. No tally above counts that. */
   repairDiscoveryFailed?: true;
 }
 
@@ -401,6 +429,11 @@ export interface DataForSeoDumpsOptions {
   /** When a late run was due, if its reports are filed under that day. */
   dueAt?: string;
   collection?: DataForSeoCollection;
+  /** How the weekly sweep asks for the tracked panel. A person's own press for
+   * one property is always answered live. */
+  serpPanelDelivery?: SerpPanelDelivery;
+  /** Override the wait between two looks at the queue (tests move their clock). */
+  queueWait?: () => Promise<void>;
   /** A scheduled sweep and its automatic retry must never take over outage recovery. */
   preserveRecoveryLock?: true;
   /** Override the run's egress gate (tests control the verdict TTL); every other
@@ -576,6 +609,61 @@ const REPORTS: ReportSpec[] = [
   },
   llmReport('google'),
   llmReport('chat_gpt'),
+  {
+    // The terms a competitor is on the first result page for and this property
+    // does not rank for at all.
+    name: 'competitor-terms',
+    path: DATAFORSEO_REPORT_PATHS.domainIntersection,
+    cadenceDays: DATAFORSEO_MONTHLY_CADENCE_DAYS,
+    competitors: COMPETITOR_TERM_SITES,
+    independentRequests: true,
+    requests: (target, _reportDate, _panel, _today, competitors) =>
+      competitors.map((competitor) => ({
+        body: {
+          target1: competitor,
+          target2: target.propertyRef,
+          intersections: false,
+          location_code: target.locationCode,
+          language_code: target.languageCode,
+          item_types: ['organic'],
+          include_clickstream_data: false,
+          limit: COMPETITOR_ROW_LIMIT,
+          filters: [
+            ['first_domain_serp_element.rank_group', '<=', COMPETITOR_TERM_POSITION],
+            'and',
+            ['keyword_data.keyword_info.search_volume', '>=', COMPETITOR_TERM_MIN_VOLUME],
+            'and',
+            ['keyword_data.keyword_info.search_volume', '<', KEYWORD_IDEAS_VOLUME_CEILING],
+            'and',
+            ['keyword_data.keyword_properties.keyword_difficulty', '<=', COMPETITOR_TERM_MAX_DIFFICULTY],
+          ],
+          order_by: ['keyword_data.keyword_info.search_volume,desc'],
+          tag: `${target.asset}:competitor-terms`,
+        },
+      })),
+  },
+  {
+    // The questions whose AI answer names the closest competitor and not this
+    // property. One competitor: the provider reads several as all of them at once.
+    name: 'competitor-questions',
+    path: DATAFORSEO_REPORT_PATHS.searchMentions,
+    cadenceDays: DATAFORSEO_MONTHLY_CADENCE_DAYS,
+    competitors: 1,
+    requests: (target, _reportDate, _panel, _today, competitors) =>
+      competitors.map((competitor) => ({
+        body: {
+          location_code: target.locationCode,
+          language_code: target.languageCode,
+          target: [
+            { domain: competitor, search_filter: 'include', search_scope: ['sources'], include_subdomains: true },
+            { domain: target.propertyRef, search_filter: 'exclude', search_scope: ['sources'], include_subdomains: true },
+          ],
+          order_by: ['ai_search_volume,desc'],
+          limit: COMPETITOR_ROW_LIMIT,
+          tag: `${target.asset}:competitor-questions`,
+        },
+      })),
+  },
   {
     // The hand-picked panel: one call per (query, device), still one family,
     // one archive and one manifest row per property per run. The content hash
@@ -809,8 +897,14 @@ export async function runDataForSeoDumps(
   env: IngestEnv,
   options: DataForSeoDumpsOptions = {},
 ): Promise<DataForSeoDumpsResult> {
-  return await runCollector(env, options, null);
+  return await runCollector(env, options, null, startsRepairs(options) && !options.scope && !options.collection?.closing);
 }
+
+/** The first part of a customer server's run archives, at no cost, what was paid
+ * for and never archived. The weekly collection does it too, because it can be
+ * approved without the daily recovery. */
+const startsRepairs = (options: DataForSeoDumpsOptions): boolean => options.fenceUnsettled === true
+  && options.scheduledAssets !== undefined && (options.collection?.part ?? 1) === 1;
 
 /** The day a late automatic collection is filed under: the day it was due, so
  * that the next weekly one is not skipped as fresh. A week after that day it is
@@ -828,23 +922,23 @@ export async function runDataForSeoRecovery(
   options: Omit<DataForSeoDumpsOptions, 'scope'> = {},
 ): Promise<DataForSeoDumpsResult> {
   const owed = await openEgressLaneRecord(env, 'dataforseo');
-  const repairCheckpoints = options.fenceUnsettled === true && options.scheduledAssets !== undefined
-    && (options.collection?.part ?? 1) === 1;
+  const repairCheckpoints = startsRepairs(options);
   if (owed === null && !repairCheckpoints) {
     return { attempted: 0, succeeded: 0, unchanged: 0, failed: 0, costUsd: 0, outcomes: [] };
   }
-  return await runCollector(env, { ...options, scope: null }, owed, repairCheckpoints);
+  return await runCollector(env, { ...options, scope: null }, { owed }, repairCheckpoints);
 }
 
 async function runCollector(
   env: IngestEnv,
   options: DataForSeoDumpsOptions,
-  owed: EgressLaneRecord | null,
-  repairCheckpoints = false,
+  /** The daily recovery and what an outage left it, or null for a collection. */
+  recoveryRun: { owed: EgressLaneRecord | null } | null,
+  repairCheckpoints: boolean,
 ): Promise<DataForSeoDumpsResult> {
   const nowMs = options.nowMs ?? Date.now();
   const workspaceId = await env.STORE.workspaceId();
-  const claim = claimLane(workspaceId, nowMs, options.scope ?? null, owed !== null || repairCheckpoints, options.preserveRecoveryLock === true);
+  const claim = claimLane(workspaceId, nowMs, options.scope ?? null, recoveryRun !== null, options.preserveRecoveryLock === true);
   if (claim.blockedBy) {
     // Neither a start nor a complete line: "one start, no complete" keeps
     // meaning an interrupted run.
@@ -876,7 +970,7 @@ async function runCollector(
   // The clock the lane was claimed on: an injected `nowMs` never advances.
   const lane = holdLane(workspaceId, claim.token, options.nowMs === undefined ? Date.now : () => nowMs);
   try {
-    return await collectDueReports(env, options, nowMs, owed, repairCheckpoints, lane);
+    return await collectDueReports(env, options, nowMs, recoveryRun, repairCheckpoints, lane);
   } finally {
     releaseLane(workspaceId, claim.token);
   }
@@ -894,11 +988,11 @@ async function collectDueReports(
   env: IngestEnv,
   options: DataForSeoDumpsOptions,
   nowMs: number,
-  owed: EgressLaneRecord | null,
+  recoveryRun: { owed: EgressLaneRecord | null } | null,
   repairCheckpoints: boolean,
   lane: LaneHold,
 ): Promise<DataForSeoDumpsResult> {
-  const recovery = owed !== null || repairCheckpoints;
+  const recovery = recoveryRun !== null, owed = recoveryRun?.owed ?? null;
   const requestedAt = new Date(nowMs).toISOString();
   const { collection } = options;
   const reportDate = owed?.reportDate ? lateReportDate(owed.reportDate, requestedAt.slice(0, 10))
@@ -950,22 +1044,28 @@ async function collectDueReports(
     ),
   );
   const familiesFor = (asset: string) => scope?.families ?? approved?.get(asset);
-  const sweep = sweepPlan(targets, panel, today, familiesFor);
-  // A past date is repaired from responses already paid for, so a panel whose
-  // terms have all ended since still has its dates repaired.
-  const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
-  const repairs = repairable.length
-    ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, options.signal) : [];
-  const recovered = repairs ?? [];
-  if (repairCheckpoints && owed === null) {
-    return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
-  }
+  const notDue = await competitorReportsNotDue(env, targets, reportDate);
+  const sweep = sweepPlan(targets, panel, today, familiesFor)
+    .filter(({ target, report }) => !notDue(target.asset, report.name));
   // The daily re-collection narrows the sweep to what the outage skipped; the
   // due check below still applies, so a family collected since is not re-bought.
   const fullPlan =
     owed === null
       ? sweep
       : sweep.filter(({ target, report }) => owedFamily(owed, target.asset, report.name));
+  // What a run collects under its own date is no repair: it resumes from the
+  // saved responses and buys only the missing ones.
+  const resumes = (item: PlannedReport, date: string) => (owed !== null || !recovery) && date === reportDate
+    && fullPlan.some(({ target, report }) => target.asset === item.target.asset && report === item.report);
+  // A past date is repaired from responses already paid for, so a panel whose
+  // terms have all ended since still has its dates repaired.
+  const repairable = repairCheckpoints ? sweepPlan(targets, panel, BEFORE_ANY_END, familiesFor) : [];
+  const repairs = repairable.length
+    ? await recoverDataForSeoCheckpoints(env, repairable, panel, requestedAt, lane, resumes, options.signal) : [];
+  const recovered = repairs ?? [];
+  if (recovery && owed === null) {
+    return { ...dumpResult(recovered), ...(repairs === null ? { repairDiscoveryFailed: true as const } : {}) };
+  }
   // A named operator collection is an intentional baseline/repair and may force
   // exactly the requested families. Cron and startup catch-up are automation:
   // they must prove each family due from durable manifests before paying.
@@ -974,12 +1074,9 @@ async function collectDueReports(
       ? await dueDataForSeoPlan(env.STORE, fullPlan, reportDate)
       : { due: fullPlan, skippedFresh: [] };
   const due = scope === null && !options.fenceUnsettled
-    ? await withoutRefusedToday(env.STORE, owedNow, panel, reportDate, osTimeZone, collection ? today : null) : owedNow;
-  // A repair could have made these fresh. They stay owed until one can be tried.
-  // Only the first part of a recovery looks for repairs, and a later one is not
-  // told whether that worked.
-  const laterRecoveryPart = owed !== null && (collection?.part ?? 1) > 1;
-  const awaitingRepair = repairs === null || laterRecoveryPart ? await paidPastReports(env.STORE, due, panel, reportDate, requestedAt.slice(0, 10)) : [];
+    ? await withoutRefusedToday(env, owedNow, panel, reportDate, osTimeZone, collection ? today : null) : owedNow;
+  // A repair would make these fresh, and none has worked yet. They stay owed.
+  const awaitingRepair = options.fenceUnsettled && scope === null ? await paidPastReports(env, due, panel, reportDate, requestedAt.slice(0, 10)) : [];
   const repairDiscovery = repairs === null || awaitingRepair.length > 0 ? { repairDiscoveryFailed: true as const } : {};
   const open = due.filter((item) => !awaitingRepair.includes(item));
   const left = collection ? await withoutRecordedFailures(env.STORE, open, reportDate, collection.dueAt) : open;
@@ -1072,62 +1169,88 @@ async function collectDueReports(
   const outcomes: DataForSeoDumpOutcome[] = [];
   const requestClock = options.requestClock ?? (options.nowMs === undefined ? Date.now : () => nowMs);
   const sent = { calls: 0, lost: 0 };
-  let reached = 0;
-  for (const { target, report } of offline ? [] : plan) {
-    lane.assertHeld();
-    options.signal?.throwIfAborted();
-    if (collection && requestClock() >= collection.stopAtMs) break;
-    // A tracked panel asks for its own room, once its saved answers are read.
-    if (!options.fenceUnsettled && !collection?.closing && report.name !== 'serp-panel'
-      && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
+  const queued = scope === null && (options.serpPanelDelivery ?? SERP_PANEL_DELIVERY) === 'queue';
+  const queueStartedAtMs = requestClock();
+  const queueWait = options.queueWait ?? (() => new Promise<void>((resolve) => setTimeout(resolve, QUEUE_WAIT_MS)));
+  const finished = new Set<PlannedReport>();
+  const waiting = new Set<PlannedReport>();
+  // One pass over the plan, and further ones over the reports whose searches
+  // DataForSEO still works on. The parts of a collection are its passes.
+  passes: for (let round = offline ? [] : plan; round.length > 0; round = [...waiting]) {
+    if (waiting.size > 0) {
+      await queueWait();
+      options.signal?.throwIfAborted();
+    }
+    const queue: QueuePass | undefined = queued
+      ? { ending: collection ? collection.closing : requestClock() >= queueStartedAtMs + QUEUE_ANSWER_LIMIT_MS } : undefined;
+    for (const item of round) {
+      const { target, report } = item;
       lane.assertHeld();
-      const outcome = await archiveDumpFailure(env.STORE, {
-        monitoring,
+      options.signal?.throwIfAborted();
+      if (collection && requestClock() >= collection.stopAtMs) break passes;
+      // A tracked panel asks for its own room, once its saved answers are read.
+      if (!options.fenceUnsettled && !collection?.closing && report.name !== 'serp-panel'
+        && !await canReserveDataForSeo(env.STORE, requestClock(), MAX_REPORT_COST_USD, monthlyCapUsd)) {
+        lane.assertHeld();
+        const outcome = await archiveDumpFailure(env.STORE, {
+          monitoring,
+          target,
+          report: report.name,
+          reportDate,
+          requestedAt,
+          dataState: 'provider-snapshot',
+          error: dataForSeoBudgetExhausted(monthlyCapUsd),
+          knownZeroCost: true,
+        });
+        outcomes.push({ ...outcome, costUsd: 0, retries: 0 });
+        finished.add(item);
+        continue;
+      }
+      const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
+        signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
+        authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, queue, ...(queued ? { queueStartedAtMs } : {}), used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
+      const outcome = await collectReport(
+        env,
         target,
-        report: report.name,
+        report,
         reportDate,
         requestedAt,
-        dataState: 'provider-snapshot',
-        error: dataForSeoBudgetExhausted(monthlyCapUsd),
-        knownZeroCost: true,
-      });
-      outcomes.push({ ...outcome, costUsd: 0, retries: 0 });
-      reached += 1;
-      continue;
+        authorization,
+        egress,
+        panel,
+        budget,
+        monitoring,
+      );
+      if (outcome === null) {
+        offline = budget.offline;
+        break passes;
+      }
+      if (outcome === 'waiting' && scope === null) {
+        waiting.add(item);
+        continue;
+      }
+      waiting.delete(item);
+      finished.add(item);
+      if (outcome === 'ended') continue;
+      // Nothing is recorded for a person's own press while the sweep's searches
+      // are still being worked on: the sweep records the report.
+      outcomes.push(outcome === 'waiting' ? { asset: target.asset, integration: 'dataforseo', report: report.name, reportDate, status: 'error',
+        providerRows: 0, providerTruncated: false, objectKey: null, errorCode: QUEUE_UNFINISHED_ERROR, costUsd: 0, retries: 0 }
+        : budget.costUnconfirmed ? { ...outcome, unconfirmedCost: true } : outcome);
     }
-    const budget: RetryBudget = { store: env.STORE, backoffMs: retryBackoffMs, monthlyCapUsd, requestClock,
-      signal: options.signal, fenceUnsettled: options.fenceUnsettled === true, approvedCredential: approval,
-      authorizePurchase: options.authorizePurchase, lane, osTimeZone, collection, used: 0, retries: 0, confirmedUsd: 0, costUnconfirmed: false, requestLost: false, sent, offline: false };
-    const outcome = await collectReport(
-      env,
-      target,
-      report,
-      reportDate,
-      requestedAt,
-      authorization,
-      egress,
-      panel,
-      budget,
-      monitoring,
-    );
-    if (outcome === null) {
-      offline = budget.offline;
-      break;
-    }
-    reached += 1;
-    if (outcome === 'ended') continue;
-    outcomes.push(budget.costUnconfirmed ? { ...outcome, unconfirmedCost: true } : outcome);
+    if (collection) break;
   }
   options.signal?.throwIfAborted();
-  unreached = plan.slice(reached);
+  unreached = plan.filter((item) => !finished.has(item));
   if (offline) for (const { target, report } of unreached) egress.gate.recordUnmeasured(target.asset, report.name);
   const parts = collection ? { unfinished: unreached.length,
     ...(unreached.length > 0 && (offline || sent.lost >= PART_LOST_LIMIT) ? { backOff: true as const } : {}),
+    ...(unreached.length > 0 && unreached.every((item) => waiting.has(item)) ? { waiting: true as const } : {}),
     ...(open.length > plan.length ? { failedBefore: open.length - plan.length } : {}) } : {};
   // A closing part asked the provider nothing, so it has nothing to say about
   // the connection, the login or the credit.
   if (collection?.closing) {
-    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, undefined, recovery, unreached.length), ...collectionMonitoring(monitoring), ...parts };
+    return { ...finish([...recovered, ...outcomes], scope, skippedFresh, options.configSources, false, undefined, recovery, unreached.length), ...collectionMonitoring(monitoring), ...parts, ...repairDiscovery };
   }
   // One `os-egress-down` fact for the sweep — or the retraction of one an
   // earlier run left open.
@@ -1135,7 +1258,7 @@ async function collectDueReports(
   // One stamp per sweep on the credential. A family the dead uplink swallowed
   // says nothing about the login, so a sweep made only of those stamps nothing.
   const sweepWorked = outcomes.some((outcome) => outcome.status !== 'error');
-  const measured = outcomes.filter((outcome) => !outcome.egressDown && outcome.errorCode !== LOCAL_STORE_FAILED);
+  const measured = outcomes.filter((outcome) => !outcome.egressDown && ![LOCAL_STORE_FAILED, QUEUE_UNFINISHED_ERROR].includes(outcome.errorCode ?? ''));
   if (credentialSource === 'store' && measured.length > 0) {
     await recordCredentialOutcome(env, 'dataforseo', {
       ok: sweepWorked,
@@ -1186,6 +1309,9 @@ export const DATAFORSEO_REPORT_CADENCE_DAYS: Readonly<Record<string, number>> =
     ),
   );
 
+/** The reports that set `competitors`, for callers that hold a report as text. */
+export const DATAFORSEO_COMPETITOR_REPORTS: readonly string[] = COMPETITOR_REPORTS;
+
 /** The families applicable to this property: what the weekly lane considers
  * before its freshness check, and what an unfiltered scoped run forces. The
  * route asks this first, so a family the property has no config for is a 422,
@@ -1202,6 +1328,106 @@ export function dataForSeoFamiliesFor(
   return REPORTS.filter(
     (report) => report.appliesTo?.(asset, panel, today) ?? true,
   ).map((report) => report.name);
+}
+
+/** Which reports about competitors these properties cannot be asked for on
+ * `reportDate`: a property has no competitor report from an earlier day to take
+ * the competitors from, or it already paid for the report and its cadence is
+ * not over. */
+export async function competitorReportsNotDue(
+  env: IngestEnv,
+  targets: readonly DataForSeoTarget[],
+  reportDate: string,
+): Promise<(asset: string, report: string) => boolean> {
+  const runs = await env.STORE.read((tx) => tx.query<{ asset: string; property: string; report: string; date: string; stored: boolean }>(
+    `SELECT asset_id AS asset, property_ref AS property, report, report_date::text AS date, bool_or(status <> 'error') AS stored
+       FROM noticeos.archive_runs
+      WHERE integration = 'dataforseo' AND asset_id = ANY($1::text[])
+        AND ((report = ANY($2::text[]) AND report_date > $4::date - $5::int)
+          OR (report = $3 AND report_date < $4::date AND status <> 'error'))
+      GROUP BY asset_id, property_ref, report, report_date`,
+    [targets.map(({ asset }) => asset), DATAFORSEO_COMPETITOR_REPORTS, COMPETITOR_REPORT, reportDate, DATAFORSEO_MONTHLY_CADENCE_DAYS]));
+  const notDue = new Set<string>();
+  for (const target of targets) {
+    const own = runs.filter(({ asset }) => asset === target.asset);
+    const named = own.some((run) => run.report === COMPETITOR_REPORT && run.property === target.propertyRef);
+    for (const report of REPORTS) {
+      if (report.competitors === undefined) continue;
+      const recent = own.filter((run) => run.report === report.name);
+      let blocked = !named || recent.some(({ stored }) => stored);
+      for (const { date } of recent) blocked ||= await paidWithoutReport(env, { target, report }, date, date === reportDate);
+      if (blocked) notDue.add(planKey(target.asset, report.name));
+    }
+  }
+  return (asset, report) => notDue.has(planKey(asset, report));
+}
+
+/** Whether every request of a report that failed on `date` was paid for. While
+ * that day lasts, a report whose answers are all saved can still be finished
+ * from them without paying, so it does not count. */
+async function paidWithoutReport(env: IngestEnv, item: PlannedReport, date: string, today: boolean): Promise<boolean> {
+  const { target, report } = item;
+  let requests: PlannedRequest[];
+  // Requests that cannot be built were not sent, and are not sent now. A failed
+  // read of the competitor report says neither, so the list is not bought now.
+  try { requests = await reportRequests(env, item, date, SERP_PANEL_CONFIG, date); }
+  catch (error) { return !(error instanceof SignalError); }
+  if (requests.length === 0) return false;
+  const keys = await Promise.all(requests.map(async ({ body }) => {
+    const own = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
+    return [own, await customerDataForSeoRequestKey(own)];
+  }));
+  const paid = new Set((await env.STORE.read((tx) => tx.query<{ key: string }>(
+    `SELECT request_key AS key FROM noticeos.dataforseo_request_charges
+      WHERE asset_id = $1 AND (provider_completed OR provider_cost_usd > 0) AND request_key = ANY($2::text[])`,
+    [target.asset, keys.flat()]))).map(({ key }) => key));
+  if (!keys.every((forms) => forms.some((key) => paid.has(key)))) return false;
+  if (!today) return true;
+  const objects = await signalObjectScope(env);
+  for (const { body, label } of requests) {
+    // An answer that cannot be read now can still finish the report in a later run.
+    const saved = await readDataForSeoCheckpoint(env.RAW_SIGNALS, await dataForSeoCheckpointKey(env, target, report, date, body, label),
+      { asset: target.asset, report: report.name, reportDate: date }, objects).catch(() => null);
+    if (saved === null || saved.taskError !== null) return true;
+  }
+  return false;
+}
+
+/** The report that names a property's competitors. */
+const COMPETITOR_REPORT: DataForSeoReport = 'serp-competitors';
+
+/** The saved competitor report that a request is built from is gone or broken. */
+class CompetitorReportLost extends SignalError {
+  constructor() { super(LOCAL_STORE_FAILED, 'The saved competitor report is missing or cannot be read.'); }
+}
+
+/** What a report would ask the provider. The competitors are read from the
+ * newest report of a day before `reportDate`: every part, repair and retry of
+ * one collection then builds the same requests, so none of them buys a paid
+ * answer a second time. */
+async function reportRequests(
+  env: IngestEnv,
+  { target, report }: PlannedReport,
+  reportDate: string,
+  panel: SerpPanelConfig,
+  today: string,
+): Promise<PlannedRequest[]> {
+  if (report.competitors === undefined) return report.requests(target, reportDate, panel, today, []);
+  const [newest] = await env.STORE.read((tx) => tx.query<{ key: string }>(
+    `SELECT o.object_key AS key
+       FROM noticeos.archive_runs r JOIN noticeos.archive_objects o USING (workspace_id, object_seq)
+      WHERE r.integration = 'dataforseo' AND r.asset_id = $1 AND r.property_ref = $2 AND r.report = $3
+        AND r.report_date < $4::date AND r.status IN ('success','unchanged')
+      ORDER BY r.report_date DESC, r.finished_at DESC, r.run_seq DESC LIMIT 1`,
+    [target.asset, target.propertyRef, COMPETITOR_REPORT, reportDate]));
+  if (!newest) return [];
+  const saved = await readPanelObject(env, newest.key);
+  if (saved === null) throw new CompetitorReportLost();
+  let footprints: ReturnType<typeof competitorFootprints>;
+  try { footprints = competitorFootprints(JSON.parse(saved)); }
+  catch { throw new CompetitorReportLost(); }
+  const competitors = closestCompetitors(footprints, target.propertyRef, report.competitors);
+  return report.requests(target, reportDate, panel, today, competitors);
 }
 
 /** Sorts before every end date, so a plan made for it owns every panel. */
@@ -1326,17 +1552,18 @@ async function withoutRecordedFailures(
 
 /** Whether every request of the report was paid for on `reportDate`, as planned
  * from the terms of one of `termDays`. */
-async function fullyPaid(store: WorkspaceStore, { target, report }: PlannedReport, panel: SerpPanelConfig, reportDate: string,
+async function fullyPaid(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, reportDate: string,
   termDays: readonly string[]): Promise<boolean> {
+  const { target, report } = item;
   const plans: string[][] = [];
   for (const day of termDays) {
     let requests: PlannedRequest[];
     // Settings that cannot plan a request buy nothing: the collection records the refusal.
-    try { requests = report.requests(target, reportDate, panel, day); }
+    try { requests = await reportRequests(env, item, reportDate, panel, day); }
     catch { return false; }
     plans.push(await Promise.all(requests.map(({ body }) => dataForSeoRequestIdentity(target.asset, report.name, reportDate, body))));
   }
-  const paid = await paidRequestKeys(store, target.asset, plans.flat());
+  const paid = await paidRequestKeys(env.STORE, target.asset, plans.flat());
   return plans.some((own) => own.length > 0 && own.every((key) => paid.has(key)));
 }
 
@@ -1349,17 +1576,17 @@ async function paidRequestKeys(store: WorkspaceStore, asset: string, keys: strin
 }
 
 /** The reports among these for which everything a repair needs was already paid
- * for under one past date within the report's cadence that `repairCandidates`
- * can still offer: one with a failure on record that a repair can clear, or one
- * the site bought something for in the last days.
- * Repairing such a date makes the report fresh, so a run that could not look for
- * repairs must not buy it again: the new report date gives the request a new
- * key, and the purchase fence misses it. Any other date is never repaired, so
- * holding the report back for it would leave it owed with nothing to end that.
- * `today` is the day of the run, which `repairCandidates` counts back from: a
- * late report is filed under an earlier `reportDate`. */
+ * for under another date within the report's cadence that `repairCandidates` can
+ * offer: one with a failure on record that a repair can clear, or one the site
+ * bought something for in the last days and has a saved response of.
+ * Repairing such a date makes the report fresh, so no run may buy it again
+ * before that: the new report date gives the request a new key, and the purchase
+ * fence misses it. Any other date is never repaired, so holding the report back
+ * for it would leave it owed with nothing to end that. `today` is the day of
+ * the run, which `repairCandidates` counts back from: a late report is filed
+ * under an earlier `reportDate`. */
 async function paidPastReports(
-  store: WorkspaceStore,
+  env: IngestEnv,
   plan: PlannedReport[],
   panel: SerpPanelConfig,
   reportDate: string,
@@ -1368,7 +1595,7 @@ async function paidPastReports(
   const paid: PlannedReport[] = [];
   for (const item of plan) {
     const { target, report } = item;
-    const failures = new Map((await store.read((tx) => tx.query<{ date: string; final: boolean }>(
+    const failures = new Map((await env.STORE.read((tx) => tx.query<{ date: string; final: boolean }>(
       `SELECT report_date::text AS date, bool_or(error_code = $5 AND error_message IS DISTINCT FROM $6) AS final
          FROM noticeos.archive_runs
         WHERE integration = 'dataforseo' AND asset_id = $1 AND property_ref = $2 AND report = $3
@@ -1376,33 +1603,61 @@ async function paidPastReports(
         GROUP BY report_date`,
       [target.asset, target.propertyRef, report.name, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, DATAFORSEO_CHECKPOINT_UNREADABLE],
     ))).map((row) => [row.date, row.final]));
-    const bought = new Set((await store.read((tx) => tx.query<{ date: string }>(
+    const bought = new Set((await env.STORE.read((tx) => tx.query<{ date: string }>(
       `SELECT DISTINCT (reserved_at AT TIME ZONE 'UTC')::date::text AS date FROM noticeos.dataforseo_request_charges
         WHERE asset_id = $1 AND provider_completed AND reserved_at >= $2::date - $3::int`,
       [target.asset, today, CHECKPOINT_ORPHAN_LOOKBACK_DAYS],
     ))).map((row) => row.date));
-    const past = Array.from({ length: report.cadenceDays - 1 }, (_, index) => reportDateOffset(reportDate, -index - 1))
-      // A request paid for after midnight belongs to the day before.
-      .filter((date) => !(failures.get(date) ?? !(bought.has(date) || bought.has(reportDateOffset(date, 1)))));
-    if (await repairPaidFor(store, item, panel, past)) paid.push(item);
+    // A late collection is filed under the day it was due, and a person can have
+    // paid for the report on a day since.
+    const since = wholeUtcDaysBetween(reportDate, today);
+    const dates = Array.from({ length: since + report.cadenceDays }, (_, index) => reportDateOffset(today, -index))
+      .filter((date) => date !== reportDate)
+      .filter((date) => !(failures.get(date) ?? !Array.from({ length: LATEST_PURCHASE_DAYS + 1 }, (_, days) => reportDateOffset(date, days)).some((day) => bought.has(day))));
+    for (const date of await repairPaidDates(env, item, panel, dates, today)) {
+      // A storage that cannot be asked may still hold the responses.
+      if (failures.has(date) || await savedReports(env, await signalObjectScope(env), target.asset, date).then((saved) => saved.has(report.name), () => true)) {
+        paid.push(item);
+        break;
+      }
+    }
   }
   return paid;
 }
 
-/** Whether every response that a repair of one of `dates` needs was paid for. */
-async function repairPaidFor(store: WorkspaceStore, item: PlannedReport, panel: SerpPanelConfig, dates: string[]): Promise<boolean> {
+/** The dates among these for which every response a repair needs was paid for,
+ * or for which that cannot be told. */
+async function repairPaidDates(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, dates: string[], today: string): Promise<string[]> {
   const { target, report } = item;
-  const plans: { key: string; mayBeMissing: boolean }[][] = [];
+  const plans: { date: string; own: { keys: string[]; mayBeMissing: boolean }[] }[] = [];
+  const unknown: string[] = [];
   for (const date of dates) {
     let requests: RepairRequest[];
-    // Settings that cannot plan a request buy nothing: the collection records the refusal.
-    try { requests = repairRequests(item, panel, date); }
-    catch { return false; }
-    plans.push(await Promise.all(requests.map(async ({ body, mayBeMissing }) => ({ mayBeMissing,
-      key: await customerDataForSeoRequestKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body)) }))));
+    // Settings that cannot plan a request buy nothing: the collection records the
+    // refusal. A failed read of the competitor report can work again later in this run.
+    try { requests = await repairRequests(env, item, panel, date, today); }
+    catch (error) {
+      if (!(error instanceof SignalError)) unknown.push(date);
+      continue;
+    }
+    plans.push({ date, own: await Promise.all(requests.map(async ({ body, mayBeMissing }) => {
+      const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
+      // That day's search may have been bought live or through the queue, whatever this run buys with.
+      const keys = report.name === 'serp-panel' ? [identity, ...queueRequestKeys(identity)] : [identity];
+      return { mayBeMissing, keys: await Promise.all(keys.map(customerDataForSeoRequestKey)) };
+    })) });
   }
-  const paid = await paidRequestKeys(store, target.asset, plans.flat().map(({ key }) => key));
-  return plans.some((own) => own.some(({ key }) => paid.has(key)) && own.every(({ key, mayBeMissing }) => mayBeMissing || paid.has(key)));
+  const paidKeys = await paidRequestKeys(env.STORE, target.asset, plans.flatMap(({ own }) => own.flatMap(({ keys }) => keys)));
+  const paid = ({ keys }: { keys: string[] }) => keys.some((key) => paidKeys.has(key));
+  return [...unknown, ...plans.filter(({ own }) => own.some(paid) && own.every((request) => request.mayBeMissing || paid(request)))
+    .map(({ date }) => date)];
+}
+
+/** The reports with a saved response under this date. */
+async function savedReports(env: IngestEnv, objects: SignalObjectScope, asset: string, date: string): Promise<Set<string>> {
+  const prefix = objects.key(checkpointPrefix(asset, date)) + '/';
+  const found = await env.RAW_SIGNALS.list({ prefix, delimiter: '/', limit: CHECKPOINT_OBJECT_LIMIT });
+  return new Set(found.delimitedPrefixes.map(key => key.slice(prefix.length, -1)));
 }
 
 /** Leaves out the reports DataForSEO already sold today and this collector could
@@ -1412,11 +1667,11 @@ async function repairPaidFor(store: WorkspaceStore, item: PlannedReport, panel: 
  * the workspace's day can end within one UTC report date, and a term that ended
  * with it would make the paid request look like another one. `panelTermsDay` is
  * the day a collection reads its tracked panel for, in every one of its parts. */
-async function withoutRefusedToday(store: WorkspaceStore, due: PlannedReport[], panel: SerpPanelConfig, reportDate: string,
+async function withoutRefusedToday(env: IngestEnv, due: PlannedReport[], panel: SerpPanelConfig, reportDate: string,
   osTimeZone: string, panelTermsDay: string | null): Promise<PlannedReport[]> {
   if (due.length === 0) return due;
   const failed = new Map<string, string[]>();
-  for (const row of await store.read((tx) => tx.query<{ asset: string; report: string; day: string }>(
+  for (const row of await env.STORE.read((tx) => tx.query<{ asset: string; report: string; day: string }>(
     `SELECT DISTINCT asset_id AS asset, report, (clock.at AT TIME ZONE $3)::date::text AS day
        FROM noticeos.archive_runs CROSS JOIN LATERAL (VALUES (requested_at), (finished_at)) AS clock(at)
       WHERE integration = 'dataforseo' AND report_date = $1::date AND status = 'error' AND error_code <> $2`,
@@ -1429,7 +1684,7 @@ async function withoutRefusedToday(store: WorkspaceStore, due: PlannedReport[], 
   for (const item of due) {
     const attempted = failed.get(planKey(item.target.asset, item.report.name));
     const termDays = attempted && panelTermsDay !== null && item.report.independentRequests === true ? [panelTermsDay] : attempted;
-    if (termDays && await fullyPaid(store, item, panel, reportDate, termDays)) continue;
+    if (termDays && await fullyPaid(env, item, panel, reportDate, termDays)) continue;
     open.push(item);
   }
   return open;
@@ -1495,8 +1750,9 @@ export function dataForSeoTarget(
 
 /** One family for one property. Null when the collection's part had to end
  * first: what was paid for is saved, and nothing is recorded until a later part
- * finishes the report. `ended` when every tracked term it would ask for ended
- * before anything was collected: there is then nothing to record. */
+ * finishes the report. `waiting` when DataForSEO still works on its searches:
+ * later passes collect them. `ended` when every tracked term it would ask for
+ * ended before anything was collected: there is then nothing to record. */
 async function collectReport(
   env: IngestEnv,
   target: DataForSeoTarget,
@@ -1508,8 +1764,9 @@ async function collectReport(
   panel: SerpPanelConfig,
   budget: RetryBudget,
   monitoring?: CollectionMonitoring,
-): Promise<DataForSeoDumpOutcome | 'ended' | null> {
+): Promise<DataForSeoDumpOutcome | 'ended' | 'waiting' | null> {
   const { collection } = budget;
+  const queued = budget.queue !== undefined && spec.name === 'serp-panel';
   const pages: DumpPage[] = [];
   let providerRows = 0;
   let rankedKeywordsTruncated = false;
@@ -1521,20 +1778,27 @@ async function collectReport(
   // Requests with no answer to archive: bought but never confirmed, or not sent.
   let unanswered = 0;
   let lastTaskError: SignalError | null = null;
-  let priceConfirmed = budget.fenceUnsettled;
+  let priceConfirmed = budget.fenceUnsettled || queued;
   const temporaryCheckpoints = budget.fenceUnsettled && spec.independentRequests !== true;
   const resumeCheckpoints = temporaryCheckpoints || spec.independentRequests === true;
   const temporaryKeys: string[] = [];
   let needsPanelAllowance = spec.name === 'serp-panel';
+  let waiting = 0;
   try {
     const objects = await signalObjectScope(env);
     // Built inside the boundary so a malformed panel is archived as this
     // property's `config_invalid` attempt rather than aborting the sweep.
     // A sweep can run past midnight, so the terms are read for the day it is now.
+    // One that waits for the queue has paid for the terms it began with.
     // A collection's panel is read for the day it was due: an earlier part may
     // have paid for a term that ended since, and its pages belong to the report.
-    const termsAt = collection && spec.independentRequests === true ? Date.parse(collection.dueAt) : budget.requestClock();
-    const requests = spec.requests(target, reportDate, panel, dateInTimeZone(termsAt, budget.osTimeZone));
+    // A late one is read for the day it is filed under, for the same reason. No
+    // term that has ended is bought.
+    const isPanel = spec.independentRequests === true;
+    const termsDay = dateInTimeZone(collection && isPanel ? Date.parse(collection.dueAt) : budget.queueStartedAtMs ?? budget.requestClock(), budget.osTimeZone);
+    const requestsOf = (day: string) => reportRequests(env, { target, report: spec }, reportDate, panel, day);
+    // With a replacement added since, the terms of that day can be over the limit.
+    const requests = isPanel && reportDate < termsDay ? await requestsOf(reportDate).catch(() => requestsOf(termsDay)) : await requestsOf(termsDay);
     const priorAttempt = resumeCheckpoints
       ? await latestDataForSeoAttempt(env.STORE, target.asset, spec.name, reportDate)
       : null;
@@ -1544,7 +1808,7 @@ async function collectReport(
     // With no manifest, a killed request's spend has nowhere else to be counted;
     // a prior error manifest already recorded what that attempt paid.
     const checkpointCostsUnaccounted = priorAttempt === null;
-    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null }[] = [];
+    const planned: { body: Record<string, unknown>; label?: string; until?: string; checkpointKey: string | null; checkpoint: DataForSeoRequestCheckpoint | null; ticket: QueueTicket | null }[] = [];
     for (const { body, label, until } of requests) {
       const checkpointKey = resumeCheckpoints
         ? await dataForSeoCheckpointKey(env, target, spec, reportDate, body, label)
@@ -1557,11 +1821,20 @@ async function collectReport(
           }, objects)
         : null;
       // A later part keeps a refusal an earlier one was given: asking again could bill again.
-      const kept = checkpoint && (checkpoint.taskError === null || (collection !== undefined && collection.part > 1));
-      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null });
+      const kept = checkpoint && (checkpoint.taskError === null || queued || (collection !== undefined && collection.part > 1));
+      const ticket = spec.name === 'serp-panel' && !kept && checkpointKey
+        ? await readQueueTicket(env.RAW_SIGNALS, objects, { asset: target.asset, reportDate, requestHash: requestHashOf(checkpointKey) }) : null;
+      // What an earlier pass paid for this search belongs to the report, answered or not.
+      if (ticket && (!priorAttempt || Date.parse(ticket.postedAt) > priorAttempt.finishedAtMs)) {
+        carriedCostUsd += ticket.costUsd;
+        carriedAccountedUsd += ticket.costUsd;
+      }
+      planned.push({ body, label, until, checkpointKey, checkpoint: kept ? checkpoint : null, ticket });
     }
-    const missing = planned.filter(({ checkpoint, until }) => checkpoint === null && !termEnded(budget, until)).length;
-    for (const { body, label, until, checkpointKey, checkpoint } of planned) {
+    const missing = planned.filter(({ checkpoint, until, ticket }) => checkpoint === null && !(queued && ticket) && !termEnded(budget, until)).length;
+    let handedIn = planned.filter(({ checkpoint, ticket }) => checkpoint !== null || ticket !== null).length;
+    let refusal: SignalError | null = null;
+    for (const { body, label, until, checkpointKey, checkpoint, ticket } of planned) {
       if (checkpoint) {
         pages.push(checkpoint.page);
         providerRows += checkpoint.providerRows;
@@ -1581,48 +1854,104 @@ async function collectReport(
         continue;
       }
       // No part buys a term that has ended, so its page is not a missing answer.
-      if (termEnded(budget, until)) continue;
-      if (collection?.closing) {
+      // One handed in before its end is paid for, and its result is collected.
+      if (termEnded(budget, until) && !queued && !ticket) continue;
+      if (collection?.closing && !queued) {
         unanswered += 1;
         continue;
       }
 
+      const identity = await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body);
       // A panel that starts can also finish: the cap must have room for every
       // search it still misses. Saved answers need none.
-      if (needsPanelAllowance) {
-        needsPanelAllowance = false;
-        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * SERP_PANEL_CALL_USD, budget.monthlyCapUsd, budget.fenceUnsettled)) {
+      const allowPanel = async () => {
+        if (!needsPanelAllowance) return;
+        if (!await canReserveDataForSeo(budget.store, budget.requestClock(), missing * serpPanelCallUsd(queued ? 'queue' : 'live'),
+          budget.monthlyCapUsd, budget.fenceUnsettled)) {
           throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
         }
+        needsPanelAllowance = false;
+      };
+      let call: { body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number } | null;
+      let queueStep: QueueStep | null = null;
+      if (queued || ticket) {
+        const lostBefore = budget.sent.lost, confirmedBefore = budget.confirmedUsd;
+        budget.requestLost = false;
+        try {
+          queueStep = await advanceQueuedSearch({
+            // A live run only looks whether a search handed in earlier has its result by now.
+            pass: budget.queue ?? { ending: true }, store: env.STORE, bucket: env.RAW_SIGNALS, objects, clock: budget.requestClock,
+            ask: (path, question) => askQueue(path, question, authorization, egress, budget),
+            handIn: async (requestKey) => {
+              if (refusal) throw refusal;
+              // Handed in before, it was in that allowance already.
+              if (!ticket) await allowPanel();
+              const answer = await callProvider(spec, body, target.asset, requestKey, authorization, egress, budget, until, { identity, queue: true });
+              if (answer === null) return 'ended';
+              const id = createdTaskId(answer.body);
+              if (id === null) return isTransientResponse(200, answer.body) ? 'lost' : { refused: answer.body };
+              handedIn += 1;
+              return { taskId: id, costUsd: answer.costUsd };
+            },
+          }, { asset: target.asset, reportDate, requestHash: requestHashOf(checkpointKey!), identity, ticket, ended: termEnded(budget, until) }, serpPanelCallUsd('queue'));
+        } catch (error) {
+          if (budget.signal?.aborted || error instanceof PartOver || await egressExplains(egress.gate, egress.transport, error)) throw error;
+          if (budget.sent.lost > lostBefore) queueStep = { kind: 'waiting' };
+          // The searches already paid for are worth more than the rest, which is not asked for again in this pass.
+          else if (error instanceof SignalError && (budget.requestLost || handedIn > 0)) {
+            if (!budget.requestLost) refusal = error;
+            queueStep = { kind: 'unanswered', error, costUsd: ticket?.costUsd ?? 0 };
+          } else throw error;
+        }
+        if (!queued && !(queueStep.kind === 'answered' && !taskMayBeResubmitted(queueStep.body))) {
+          queueStep = ticketIsLate(ticket!, budget.requestClock()) || queueStep.kind === 'answered' ? null : { kind: 'waiting' };
+        }
+        if (queueStep?.kind === 'waiting') {
+          waiting += 1;
+          continue;
+        }
+        if (queueStep) {
+          // A hand-in whose answer was lost and that DataForSEO's list named: neither this run nor a ticket counted it.
+          const found = Math.max(0, Number((queueStep.costUsd - (ticket?.costUsd ?? 0) - (budget.confirmedUsd - confirmedBefore)).toFixed(6)));
+          carriedCostUsd += found;
+          carriedAccountedUsd += found;
+        }
+        if (queueStep?.kind === 'ended') continue;
+        if (queueStep?.kind === 'unanswered') {
+          unanswered += 1;
+          budget.costUnconfirmed ||= queueStep.costUnconfirmed === true;
+          lastTaskError = queueStep.error;
+          continue;
+        }
       }
-      let call: Awaited<ReturnType<typeof callProvider>>;
-      try {
-        call = await callProvider(
-          spec,
-          body,
-          target.asset,
-          await dataForSeoRequestIdentity(target.asset, spec.name, reportDate, body),
-          authorization,
-          egress,
-          budget,
-          until,
-        );
-      } catch (error) {
-        // One lost search says nothing about the next, so a panel keeps the rest.
-        if (!collection || spec.independentRequests !== true || !budget.requestLost || budget.signal?.aborted
-          || await egressExplains(egress.gate, egress.transport, error)) throw error;
-        unanswered += 1;
-        lastTaskError = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
-        continue;
+      if (queueStep) {
+        call = { ...queueStep, parsed: parseProviderResponse(queueStep.status, queueStep.body, spec.name, true) };
+      } else {
+        await allowPanel();
+        try {
+          call = await callProvider(spec, body, target.asset, identity, authorization, egress, budget, until,
+            // A search the queue could not answer may be bought again on a person's own press.
+            spec.name === 'serp-panel' && !ticket ? { identity, queue: false } : undefined);
+        } catch (error) {
+          // One lost search says nothing about the next, so a panel keeps the rest.
+          if (!collection || spec.independentRequests !== true || !budget.requestLost || budget.signal?.aborted
+            || await egressExplains(egress.gate, egress.transport, error)) throw error;
+          unanswered += 1;
+          lastTaskError = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`);
+          continue;
+        }
       }
       if (call === null) continue;
       const parsed = call.parsed;
       const page: DumpPage = {
         request: {
-          path: spec.path,
+          path: queueStep ? DATAFORSEO_QUEUE_PATHS.handIn : spec.path,
           body,
           attempts: call.attempts,
           ...(label === undefined ? {} : { label }),
+          ...(queueStep?.taskId === undefined ? {} : { taskId: queueStep.taskId }),
+          // The answer is free to fetch, so it does not carry the price that was paid for the search.
+          ...(queueStep ? { costUsd: queueStep.costUsd } : {}),
         },
         response: call.body,
       };
@@ -1634,12 +1963,12 @@ async function collectReport(
           asset: target.asset,
           report: spec.name,
           reportDate,
-          requestHash: checkpointKey.slice(checkpointKey.lastIndexOf('/') + 1, -5),
+          requestHash: requestHashOf(checkpointKey),
           page,
           providerRows: parsed.providerRows,
           costUsd: call.costUsd,
           costAccounted: true,
-          ...(budget.fenceUnsettled ? { priceConfirmed: true } : {}),
+          ...(budget.fenceUnsettled || queueStep ? { priceConfirmed: true } : {}),
           ...(parsed.rankedKeywordsTruncated ? { rankedKeywordsTruncated: true } : {}),
           taskError: parsed.taskError
             ? { code: parsed.taskError.code, message: parsed.taskError.message }
@@ -1658,6 +1987,8 @@ async function collectReport(
         lastTaskError = parsed.taskError;
       }
     }
+    // Recorded once DataForSEO is done with it, so that a site has one report.
+    if (waiting > 0) return 'waiting';
     if (collection?.closing && unanswered > 0) lastTaskError = collectionInterrupted();
     if (resumedRequests > 0) {
       console.log(
@@ -1671,7 +2002,10 @@ async function collectReport(
         }),
       );
     }
-    if (pages.length === 0 && lastTaskError === null) return 'ended';
+    // No competitor to ask about is an answer: it is recorded as an empty report,
+    // so that the site's older list does not read as late.
+    const nobodyToAsk = spec.competitors !== undefined && requests.length === 0;
+    if (pages.length === 0 && lastTaskError === null && !nobodyToAsk) return 'ended';
     const failedInAll = failedRequests + unanswered;
     if (lastTaskError && failedRequests === pages.length) {
       // A panel with no answered page is not review evidence. Its checkpoints
@@ -1695,7 +2029,7 @@ async function collectReport(
       },
       providerCostUsd: carriedCostUsd + budget.confirmedUsd,
       dataForSeoCostAccountedUsd: carriedAccountedUsd + budget.confirmedUsd,
-      knownZeroCost: priceConfirmed && !budget.costUnconfirmed && carriedCostUsd + budget.confirmedUsd === 0 ? true : undefined,
+      knownZeroCost: nobodyToAsk || (priceConfirmed && !budget.costUnconfirmed && carriedCostUsd + budget.confirmedUsd === 0) ? true : undefined,
     });
     // The committed manifest now points to the durable raw object.
     if (temporaryKeys.length) {
@@ -1811,6 +2145,10 @@ async function collectReport(
  * on, and gives no further search retries of its own. */
 const PART_LOST_LIMIT = 3;
 
+/** Between two looks at the searches in DataForSEO's queue, which takes five
+ * minutes on average. */
+const QUEUE_WAIT_MS = 5 * 60_000;
+
 /** After this many failed parts the next one starts at the next report. A
  * failure that is over sooner is DataForSEO's own, and moving on at once would
  * cost several sites some searches instead of one. */
@@ -1848,14 +2186,17 @@ async function keepRefusedAnswer(env: IngestEnv, refused: RefusedAnswer,
 const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
   'This collection was interrupted, and its time ran out before the rest was collected.');
 
-type DataForSeoAttemptStatus = 'success' | 'unchanged' | 'error';
-
 const CHECKPOINT_REPAIR_LIMIT = 12;
 const CHECKPOINT_ORPHAN_RESERVE = CHECKPOINT_REPAIR_LIMIT / 2;
 const CHECKPOINT_ORPHAN_LOOKBACK_DAYS = 7;
+/** A late collection is filed under the day it was due, up to six days before,
+ * and a request paid for after midnight belongs to the day before. */
+const LATEST_PURCHASE_DAYS = DATAFORSEO_WEEKLY_CADENCE_DAYS;
 const CHECKPOINT_OBJECT_LIMIT = 512;
 const checkpointPrefix = (asset: string, reportDate: string) =>
   `${DATAFORSEO_CHECKPOINT_PREFIX}/${encodeURIComponent(asset)}/${reportDate}`;
+
+const requestHashOf = (checkpointKey: string): string => checkpointKey.slice(checkpointKey.lastIndexOf('/') + 1, -5);
 
 function dataForSeoRequestIdentity(asset: string, report: DataForSeoReport, reportDate: string, body: Record<string, unknown>): Promise<string> {
   return sha256Hex(JSON.stringify([asset, report, reportDate, body]));
@@ -1866,7 +2207,7 @@ function dataForSeoRequestIdentity(asset: string, report: DataForSeoReport, repo
  * A date already judged unrecoverable is left alone: its saved responses are
  * missing or unconfirmed, and nothing adds pages to a past date. */
 async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: string, objects: SignalObjectScope,
-  signal?: AbortSignal): Promise<{ item: PlannedReport; date: string }[]> {
+  resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<{ item: PlannedReport; date: string }[]> {
   const scope = JSON.stringify(plan.map(({ target, report }) => ({ asset: target.asset, property: target.propertyRef, report: report.name })));
   const candidates = await env.STORE.read(tx => tx.query<{ asset: string; report: string; date: string; failed: boolean }>(`
     WITH targets AS (SELECT * FROM jsonb_to_recordset($1::jsonb) t(asset text, property text, report text)),
@@ -1883,7 +2224,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND reserved_at >= $2::date - $5::int AND reserved_at < $2::date + 1
     ), possible AS (
       SELECT p.asset,t.report,p.date-d.days AS date,false AS failed,NULL::timestamptz AS last_repair
-      FROM paid_dates p JOIN targets t USING(asset) CROSS JOIN (VALUES (0),(1)) d(days)
+      FROM paid_dates p JOIN targets t USING(asset) CROSS JOIN generate_series(0,$7::int) d(days)
       WHERE p.date-d.days < $2::date
     )
     SELECT c.asset,c.report,c.date,bool_or(c.failed) AS failed
@@ -1893,7 +2234,7 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
         AND r.report_date=c.date AND (r.status IN ('success','unchanged')
           OR (r.status='error' AND r.error_code=$4 AND r.error_message IS DISTINCT FROM $6)))
     GROUP BY c.asset,c.report,c.date ORDER BY bool_or(c.failed) DESC, max(c.last_repair) ASC NULLS LAST, c.date, c.asset, c.report`,
-  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, DATAFORSEO_CHECKPOINT_UNREADABLE]));
+  [scope, today, LOCAL_STORE_FAILED, DATAFORSEO_UNRECOVERABLE_ERROR, CHECKPOINT_ORPHAN_LOOKBACK_DAYS, DATAFORSEO_CHECKPOINT_UNREADABLE, LATEST_PURCHASE_DAYS]));
   const recorded: { item: PlannedReport; date: string }[] = [];
   const orphans: typeof recorded = [];
   const knownReports = new Map<string, Set<string>>();
@@ -1901,17 +2242,16 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
   for (const candidate of candidates) {
     signal?.throwIfAborted();
     const item = selected.get(planKey(candidate.asset, candidate.report));
-    if (!item) continue;
+    if (!item || resumes(item, candidate.date)) continue;
     if (candidate.failed) {
       if (recorded.length < CHECKPOINT_REPAIR_LIMIT) recorded.push({ item, date: candidate.date });
       continue;
     }
-    const prefix = objects.key(checkpointPrefix(candidate.asset, candidate.date)) + '/';
-    let reports = knownReports.get(prefix);
+    const day = JSON.stringify([candidate.asset, candidate.date]);
+    let reports = knownReports.get(day);
     if (!reports) {
-      const found = await env.RAW_SIGNALS.list({ prefix, delimiter: '/', limit: CHECKPOINT_OBJECT_LIMIT });
-      reports = new Set(found.delimitedPrefixes.map(key => key.slice(prefix.length, -1)));
-      knownReports.set(prefix, reports);
+      reports = await savedReports(env, objects, candidate.asset, candidate.date);
+      knownReports.set(day, reports);
     }
     if (!reports.has(candidate.report)) continue;
     orphans.push({ item, date: candidate.date });
@@ -1924,23 +2264,28 @@ async function repairCandidates(env: IngestEnv, plan: PlannedReport[], today: st
 
 type RepairRequest = PlannedRequest & { mayBeMissing: boolean };
 
-/** The requests whose saved responses a repair of `date` reads. `date` is the
- * UTC day of the collection, and the workspace's own day can be the one before
- * or after it. A term that ended on either may not have been asked for, so its
- * absence does not lose the others. */
-function repairRequests({ target, report }: PlannedReport, panel: SerpPanelConfig, date: string): RepairRequest[] {
-  const isPanel = report.name === 'serp-panel';
-  return report.requests(target, date, panel, isPanel ? reportDateOffset(date, -1) : date)
-    .map((request) => ({ ...request, mayBeMissing: isPanel && request.until !== undefined && request.until <= date }));
+/** The requests whose saved responses a repair of `date` reads. The workspace's
+ * own day can be the one before that UTC day, and a late collection is filed
+ * under the day it was due. A term that ended by `today` may therefore not have
+ * been asked for, so its absence does not lose the others. */
+async function repairRequests(env: IngestEnv, item: PlannedReport, panel: SerpPanelConfig, date: string, today: string): Promise<RepairRequest[]> {
+  const isPanel = item.report.name === 'serp-panel';
+  let requests: PlannedRequest[];
+  try { requests = await reportRequests(env, item, date, panel, isPanel ? reportDateOffset(date, -1) : date); }
+  catch (error) {
+    // This date always starts from the same competitor report, so no later repair can finish it.
+    throw error instanceof CompetitorReportLost ? new SignalError(DATAFORSEO_UNRECOVERABLE_ERROR, error.message) : error;
+  }
+  return requests.map((request) => ({ ...request, mayBeMissing: isPanel && request.until !== undefined && request.until <= today }));
 }
 
 /** Null when the dates to repair could not be found: nothing was repaired, and
  * the owed collection still runs, less what `paidPastReports` holds back. */
 async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[], panel: SerpPanelConfig, requestedAt: string,
-  lane: LaneHold, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[] | null> {
+  lane: LaneHold, resumes: (item: PlannedReport, date: string) => boolean, signal?: AbortSignal): Promise<DataForSeoDumpOutcome[] | null> {
   const objects = await signalObjectScope(env);
   let candidates: Awaited<ReturnType<typeof repairCandidates>>;
-  try { candidates = await repairCandidates(env, plan, requestedAt.slice(0, 10), objects, signal); }
+  try { candidates = await repairCandidates(env, plan, requestedAt.slice(0, 10), objects, resumes, signal); }
   catch (error) {
     lane.assertHeld();
     signal?.throwIfAborted();
@@ -1957,7 +2302,7 @@ async function recoverDataForSeoCheckpoints(env: IngestEnv, plan: PlannedReport[
     const pages: DumpPage[] = [];
     let providerRows = 0, bytes = 0, truncated = report.name === 'serp-panel';
     try {
-      for (const { body, label, mayBeMissing } of repairRequests(item, panel, date)) {
+      for (const { body, label, mayBeMissing } of await repairRequests(env, item, panel, date, requestedAt.slice(0, 10))) {
         signal?.throwIfAborted();
         const key = await dataForSeoCheckpointKey(env, target, report, date, body, label);
         if (mayBeMissing && await env.RAW_SIGNALS.head(key) === null) continue;
@@ -2037,23 +2382,27 @@ async function confirmedDataForSeoCheckpoint(env: IngestEnv, objects: SignalObje
   catch { return null; }
   if (!value || value.schemaVersion !== 1 || value.asset !== target.asset || value.report !== report.name || value.reportDate !== date
     || value.requestHash !== hash || value.costAccounted !== true || value.priceConfirmed !== true || value.taskError !== null
-    || value.page?.request?.path !== report.path || value.page.request.label !== label
+    || !value.page?.request || value.page.request.label !== label
     || typeof value.page.request.attempts !== 'number' || !Number.isSafeInteger(value.page.request.attempts) || value.page.request.attempts < 1
     || JSON.stringify(value.page.request.body) !== JSON.stringify(body)
     || dataForSeoProviderStatus(value.page.response) !== 'completed') return null;
-  const billed = billedDataForSeoCost(value.page.response);
-  if (billed === null) return null;
+  // A search from the queue was billed when it was handed in, so its answer names no bill.
+  const queued = report.name === 'serp-panel' && value.page.request.path === DATAFORSEO_QUEUE_PATHS.handIn;
+  if (!queued && value.page.request.path !== report.path) return null;
+  const billed = queued ? null : billedDataForSeoCost(value.page.response);
+  if (!queued && billed === null) return null;
   const parsed = parseProviderResponse(200, value.page.response, report.name, report.independentRequests === true);
   if (parsed.taskError || parsed.providerRows !== value.providerRows
     || Boolean(parsed.rankedKeywordsTruncated) !== Boolean(value.rankedKeywordsTruncated)) return null;
-  const chargeKey = await customerDataForSeoRequestKey(await dataForSeoRequestIdentity(target.asset, report.name, date, body));
+  const identity = await dataForSeoRequestIdentity(target.asset, report.name, date, body);
+  const chargeKeys = await Promise.all((queued ? queueRequestKeys(identity) : [identity]).map(customerDataForSeoRequestKey));
   const [charge] = await env.STORE.read(tx => tx.query<{ settled: number; unresolved: number; cost: string | null; billed: string | null }>(`
     SELECT count(*) FILTER (WHERE provider_completed)::int AS settled,
       count(*) FILTER (WHERE provider_cost_usd IS NULL)::int AS unresolved,
       sum(provider_cost_usd)::text AS cost, max(provider_cost_usd) FILTER (WHERE provider_completed)::text AS billed
-    FROM noticeos.dataforseo_request_charges WHERE asset_id=$1 AND request_key=$2`, [target.asset, chargeKey]));
-  if (charge?.settled !== 1 || charge.unresolved || charge.cost === null || charge.billed === null
-    || Number(charge.billed) !== billed || Number(charge.cost) !== dataForSeoBillAmount(value.costUsd)) return null;
+    FROM noticeos.dataforseo_request_charges WHERE asset_id=$1 AND request_key=ANY($2::text[])`, [target.asset, chargeKeys]));
+  if (!charge?.settled || (!queued && charge.settled !== 1) || charge.unresolved || charge.cost === null || charge.billed === null
+    || (billed !== null && Number(charge.billed) !== billed) || Number(charge.cost) !== dataForSeoBillAmount(value.costUsd)) return null;
   return { checkpoint: value as DataForSeoRequestCheckpoint, bytes: saved.size };
 }
 
@@ -2062,10 +2411,10 @@ async function latestDataForSeoAttempt(
   asset: string,
   report: DataForSeoReport,
   reportDate: string,
-): Promise<DataForSeoAttemptStatus | null> {
+): Promise<{ finishedAtMs: number } | null> {
   const [row] = await store.read((tx) =>
-    tx.query<{ status: DataForSeoAttemptStatus }>(
-      `SELECT status
+    tx.query<{ at: string }>(
+      `SELECT (extract(epoch FROM finished_at) * 1000)::text AS at
          FROM noticeos.archive_runs
         WHERE asset_id = $1 AND integration = 'dataforseo'
           AND report = $2 AND report_date = $3::date
@@ -2074,7 +2423,7 @@ async function latestDataForSeoAttempt(
       [asset, report, reportDate],
     ),
   );
-  return row?.status ?? null;
+  return row ? { finishedAtMs: Number(row.at) } : null;
 }
 
 /** Stable per request body, so a changed term/device config fetches only its new
@@ -2194,8 +2543,15 @@ async function callProvider(
   egress: EgressLane,
   budget: RetryBudget,
   until?: string,
+  /** The search's identity, for a search bought either way: neither way buys
+   * what the other one did. `queue` hands it in instead of asking for its answer. */
+  search?: { identity: string; queue: boolean },
 ): Promise<{ body: unknown; parsed: ParsedProviderResponse; attempts: number; costUsd: number } | null> {
-  const reserveUsd = spec.name === 'serp-panel' ? SERP_PANEL_CALL_USD : MAX_REPORT_COST_USD;
+  const queue = search?.queue === true;
+  const path = queue ? DATAFORSEO_QUEUE_PATHS.handIn : spec.path;
+  const reserveUsd = spec.name === 'serp-panel' ? serpPanelCallUsd(queue ? 'queue' : 'live') : MAX_REPORT_COST_USD;
+  // A search in the queue is looked up before it is sent again, on every profile.
+  const fenceUnsettled = budget.fenceUnsettled || queue;
   let costUsd = 0;
   let attempts = 0;
   budget.requestLost = false;
@@ -2206,8 +2562,9 @@ async function callProvider(
     // A part gives way only after a call of its own, so the collection always moves on.
     if (budget.sent.calls > 0 && await budget.collection?.personWaiting?.()) throw new PartOver();
     const reservation = await reserveDataForSeo(budget.store, { asset, requestKey, reserveUsd, capUsd: budget.monthlyCapUsd,
-      requestClock: budget.requestClock, fenceUnsettled: budget.fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
-      approvedCredential: budget.approvedCredential });
+      requestClock: budget.requestClock, fenceUnsettled, requireSavedCap: budget.fenceUnsettled,
+      approvedCredential: budget.approvedCredential,
+      ...(search ? { sameSearchKeys: queue ? [search.identity] : queueRequestKeys(search.identity) } : {}) });
     if (reservation.kind !== 'reserved') {
       if (reservation.kind === 'budget_exhausted') throw dataForSeoBudgetExhausted(budget.monthlyCapUsd);
       if (reservation.kind === 'dataforseo_uncertain') budget.costUnconfirmed = true;
@@ -2239,15 +2596,15 @@ async function callProvider(
     budget.sent.calls += 1;
     let answer: { status: number; body: unknown; askedForMs: number | null };
     try {
-      const response = await egress.transport.fetch(`${API_BASE}${spec.path}`, {
+      const response = await egress.transport.fetch(`${API_BASE}${path}`, {
         method: 'POST',
         headers: {
           authorization,
           'content-type': 'application/json',
         },
-        body: JSON.stringify([requestBody]),
+        body: JSON.stringify([queue ? { ...requestBody, tag: queueTag(asset, reservation.attemptId) } : requestBody]),
         redirect: 'manual',
-        signal: AbortSignal.any([AbortSignal.timeout(dataForSeoPaidTimeoutMs(spec.path)), ...(budget.signal ? [budget.signal] : [])]),
+        signal: AbortSignal.any([AbortSignal.timeout(dataForSeoPaidTimeoutMs(path)), ...(budget.signal ? [budget.signal] : [])]),
       });
       // Read before the body, because a 429 that is about to be dropped for
       // being too far away still has to say how far away it was.
@@ -2261,7 +2618,7 @@ async function callProvider(
       // Ask the gate before spending a retry: on a dead uplink a second call
       // hits the same wall, and the family must stay due.
       const delayMs =
-        !budget.fenceUnsettled && !budget.signal?.aborted && isTransientTransport(error)
+        !fenceUnsettled && !budget.signal?.aborted && isTransientTransport(error)
           && !(await egressExplains(egress.gate, egress.transport, error))
           ? await nextRetryDelay(budget, budget.used, reserveUsd)
           : null;
@@ -2277,9 +2634,13 @@ async function callProvider(
       continue;
     }
     let parsed: ParsedProviderResponse | SignalError;
-    try { parsed = parseProviderResponse(answer.status, answer.body, spec.name, spec.independentRequests === true); }
-    catch (error) { parsed = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`); }
-    const providerStatus = dataForSeoProviderStatus(answer.body);
+    const created = queue && createdTaskId(answer.body) !== null;
+    try {
+      parsed = created ? { providerRows: 0, taskError: null }
+        : parseProviderResponse(answer.status, answer.body, spec.name, spec.independentRequests === true);
+    } catch (error) { parsed = normalizeSignalError(error, `DataForSEO ${spec.name} request failed.`); }
+    const answered = dataForSeoProviderStatus(answer.body);
+    const providerStatus = created ? 'completed' : queue && answered === 'completed' ? 'ambiguous' : answered;
     const billed = billedDataForSeoCost(answer.body);
     if (billed !== null && providerStatus !== 'ambiguous') {
       await settleDataForSeo(budget.store, reservation.attemptId, billed, providerStatus === 'completed');
@@ -2287,7 +2648,7 @@ async function callProvider(
       budget.confirmedUsd += billed;
     } else {
       budget.costUnconfirmed = true;
-      if (budget.fenceUnsettled) {
+      if (fenceUnsettled) {
         budget.requestLost = true;
         budget.sent.lost += 1;
         throw new SignalError('dataforseo_uncertain', providerStatus === 'ambiguous'
@@ -2310,6 +2671,39 @@ async function callProvider(
     if (!ownRetries) budget.used += 1;
     budget.retries += 1;
     await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+}
+
+/** One free call about the queue. Null when no answer came: the search keeps its
+ * place, and a later pass asks again. */
+async function askQueue(path: string, question: Record<string, unknown> | undefined, authorization: string,
+  egress: EgressLane, budget: RetryBudget): Promise<{ status: number; body: unknown } | null> {
+  const { collection, queue: pass } = budget;
+  budget.signal?.throwIfAborted();
+  if (pass && (pass.lost ?? 0) >= PART_LOST_LIMIT) return null;
+  if (collection && !collection.closing) {
+    if (budget.requestClock() >= collection.stopAtMs) throw new PartOver();
+    if (budget.sent.calls > 0 && await collection.personWaiting?.()) throw new PartOver();
+  }
+  budget.lane.renew();
+  budget.sent.calls += 1;
+  try {
+    const response = await egress.transport.fetch(`${API_BASE}${path}`, {
+      method: question ? 'POST' : 'GET',
+      headers: { authorization, ...(question ? { 'content-type': 'application/json' } : {}) },
+      ...(question ? { body: JSON.stringify([question]) } : {}),
+      redirect: 'manual',
+      signal: AbortSignal.any([AbortSignal.timeout(DATAFORSEO_QUEUE_TIMEOUT_MS), ...(budget.signal ? [budget.signal] : [])]),
+    });
+    return { status: response.status, body: await boundedResponseJson(response, 'DataForSEO', RESPONSE_BYTE_LIMIT) };
+  } catch (error) {
+    if (budget.signal?.aborted) throw error;
+    const offline = await egressExplains(egress.gate, egress.transport, error);
+    if (pass) pass.lost = offline ? PART_LOST_LIMIT : (pass.lost ?? 0) + 1;
+    // A part ends without a connection, and its collection goes on later. Any
+    // other run looks again until its last pass, which says that it was offline.
+    if (offline && (collection ? !collection.closing : !pass || pass.ending)) throw error;
+    return null;
   }
 }
 
@@ -2380,6 +2774,11 @@ interface RetryBudget {
   used: number;
   /** Every retry this report made, a search's own among them. */
   retries: number;
+  /** Set when this run asks for the tracked panel through the queue: what this
+   * pass over it knows. */
+  readonly queue?: QueuePass;
+  /** When a run that uses the queue began, the same in every pass. */
+  readonly queueStartedAtMs?: number;
 }
 
 /** The wait before the next retry, or null when there must not be one. `spent`
@@ -2419,27 +2818,6 @@ export function retryAfterWaitMs(
   const at = Date.parse(text);
   if (!Number.isFinite(at)) return null;
   return Math.max(0, at - nowMs);
-}
-
-const isServerCode = (code: number | null): boolean => code !== null && code >= 50000 && code < 60000;
-const taskStatusOf = (body: unknown): number | null => finiteNumber(asRecord(arrayField(asRecord(body), 'tasks')[0])?.status_code);
-
-/** The provider took the request and failed on that one task, as when a live
- * search passes its 120 seconds (50401). It says nothing about the next search,
- * unlike a refused call or a failing search engine (40101). */
-function failedOnItsOwn(body: unknown): boolean {
-  return finiteNumber(asRecord(body)?.status_code) === 20000 && isServerCode(taskStatusOf(body));
-}
-
-/** A failure about the call, which a second call may not have: HTTP 5xx, the
- * provider's 5xxxx codes on the envelope or its task, its 40101/40103 task
- * codes (internal search-engine error; resubmit) and 429. Every other 4xx is
- * about what we asked for and would fail identically again. */
-function isTransientResponse(status: number, body: unknown): boolean {
-  if (status >= 500 || status === 429) return true;
-  if (status < 200 || status >= 300) return false;
-  const taskStatus = taskStatusOf(body);
-  return isServerCode(finiteNumber(asRecord(body)?.status_code)) || isServerCode(taskStatus) || taskStatus === 40101 || taskStatus === 40103;
 }
 
 /** A call that produced no response at all: a dropped connection or our own

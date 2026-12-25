@@ -381,6 +381,10 @@ export function everyTabPayload(): AssetDetailPayload {
         },
         ideasReadOn: null,
         competitorsReadOn: null,
+        competitorTermsReadOn: null,
+        competitorQuestionsReadOn: null,
+        competitorTerms: [],
+        competitorQuestions: [],
         keywordIdeas: [
           {
             keyword: "high protein lunch",

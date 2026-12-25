@@ -80,13 +80,17 @@ it('deletes every file of the erased product and leaves every other product and 
   const going = [
     report(ERASED), report(ERASED, 'b.json.gz'), report(ERASED, 'c.json.gz', 'dataforseo/dataforseo'),
     `workspaces/${workspace}/checkpoints/dataforseo/${ERASED}/2026-08-01/ranked-keywords/${'c'.repeat(64)}.json`,
+    `workspaces/${workspace}/checkpoints/dataforseo-refused/${ERASED}/2026-08-01/serp-panel.json`,
+    `workspaces/${workspace}/checkpoints/dataforseo-queue/${ERASED}/2026-08-01/${'c'.repeat(64)}.json`,
     `raw/google/gsc/${ERASED}/query/2026-07-01/old.json.gz`, `signals/${ERASED}/older.json.gz`,
     `workspaces/${workspace}/raw/legacy/raw/google/gsc/${ERASED}/query/2026-07-01/old.json.gz`,
     `checkpoints/dataforseo/${ERASED}/2026-07-01/ranked-keywords/${'d'.repeat(64)}.json`,
   ];
   const staying = [
     report(KEPT), report(NEIGHBOUR), `workspaces/${workspace}/checkpoints/dataforseo/${KEPT}/2026-08-01/ranked-keywords/${'e'.repeat(64)}.json`,
+    `workspaces/${workspace}/checkpoints/dataforseo-queue/${KEPT}/2026-08-01/${'e'.repeat(64)}.json`,
     `raw/google/gsc/${KEPT}/query/2026-07-01/old.json.gz`, `signals/${KEPT}/older.json.gz`,
+    `workspaces/${workspace}/checkpoints/dataforseo-refused/${KEPT}/2026-08-01/serp-panel.json`,
     // Another workspace's files for a product of the same name.
     `workspaces/${foreign}/raw/google/gsc/${ERASED}/query/2026-08-01/a.json.gz`,
     `workspaces/${foreign}/checkpoints/dataforseo/${ERASED}/2026-08-01/ranked-keywords/${'f'.repeat(64)}.json`,
@@ -129,6 +133,25 @@ it('deletes every file of the erased product and leaves every other product and 
   expect(await deleteErasedFiles(env, at + 120 * MINUTE)).toEqual({ folders: [], unfinished: 0 });
 });
 
+it('deletes an older file only when its label or the report inside names the erased product', async () => {
+  // A product may be called what another one's files have in their path, and
+  // these files lost the report record that would name their product.
+  const key = (name: string) => `raw/google/gsc/${KEPT}/${ERASED}/2026-07-01/${name}.json.gz`;
+  const inside = async (name: string, content: string) => env.RAW_SIGNALS.put(key(name),
+    await new Response(new Blob([content]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  await put(key('label-own'), ERASED, null);
+  await put(key('label-other'), KEPT, null);
+  await inside('inside-own', JSON.stringify({ asset: ERASED }));
+  await inside('inside-other', JSON.stringify({ asset: KEPT }));
+  await inside('inside-nothing', '{');
+  await put(key('unreadable'), null, null);
+  await asOwner(['label-own', 'label-other', 'inside-own', 'inside-other', 'inside-nothing', 'unreadable']
+    .map(name => `INSERT INTO noticeos.archive_objects (workspace_id, object_key, content_sha256, object_bytes, first_stored_at)
+    VALUES ('${workspace}', '${key(name)}', '${'b'.repeat(64)}', 1, now());`).join('\n'));
+  await deleteErasedFiles(env, await erase());
+  expect(await keys()).toEqual(['inside-nothing', 'inside-other', 'label-other', 'unreadable'].map(key));
+});
+
 it('runs a pass again when it stopped in the archive or the folders were never confirmed', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await put(report(ERASED), ERASED);
@@ -163,6 +186,14 @@ it('runs a pass again when it stopped in the archive or the folders were never c
   // An answer about the pass before this one is too old to finish it.
   expect((await confirm(again, now + 20 * MINUTE)).unfinished).toBe(1);
   expect((await confirm(done, now + 20 * MINUTE)).unfinished).toBe(0);
+  expect((await state()).progress).toMatchObject({ tables: false });
+});
+
+it('remembers that archived tables of the whole workspace stay in a folder', async () => {
+  const now = await erase() + 40 * MINUTE;
+  const { folders } = await deleteErasedFiles(env, now);
+  await recordErasedFolders(env, folders.map(pass => ({ ...pass, deleted: true, tables: true })), now);
+  expect(await state()).toMatchObject({ finished: true, progress: { tables: true } });
 });
 
 it('deletes the row a paid request left when it was still running during the erase, and keeps its cost counted', async () => {
@@ -299,7 +330,8 @@ it('answers only the runner on this computer', async () => {
   await erase();
   expect((await ask({}, { authorization: 'Bearer nope' })).status).toBe(401);
   expect((await ask({}, { origin: 'https://ingest.local' })).status).toBe(403);
-  for (const body of [[], { asset: ERASED }, { folders: 'all' }, { folders: [{ asset: ERASED }] }]) expect((await ask(body)).status).toBe(400);
+  for (const body of [[], { asset: ERASED }, { folders: 'all' }, { folders: [{ asset: ERASED }] },
+    { folders: [{ asset: ERASED, triedAt: '2026-09-01T00:00:00.000Z', deleted: true, tables: 'yes' }] }]) expect((await ask(body)).status).toBe(400);
   expect(await keys()).toHaveLength(1);
   const answer = await ask({});
   expect(answer.status).toBe(200);

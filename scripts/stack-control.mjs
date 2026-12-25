@@ -28,6 +28,7 @@
 // The stack is the one `.local/stack.json` (or --config) selects.
 import * as fs from 'node:fs';
 import { anomalyRefreshArgs } from './anomaly-refresh-args.mjs';
+import { DELETED_WORKSPACES, deletedOn, leftOutLine } from './customer-deleted-workspaces.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { imageInstallation } from './image-installation.mjs';
@@ -38,7 +39,7 @@ import { runCommand } from './run-command.mjs';
 import { collectJobArgs } from './signal-collect.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
 import { parseDeclaredHashes, serviceDrift } from './stack-drift.mjs';
-import { holdingStackLock, writeStackFile } from './stack-operation-files.mjs';
+import { holdingStackLock, readVersionMove, writeStackFile } from './stack-operation-files.mjs';
 import { manualScheduledJob } from './scheduled-jobs.mjs';
 import { archiveTransitionArgs } from './customer-archive-transition.mjs';
 
@@ -341,7 +342,7 @@ async function customerGoogleSetup(action, { original, inventory, call, docker, 
 
 export async function stackControl(action, input, { run = runCommand, out = process.stdout, env = process.env, args = [],
   root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), database = stackDatabaseCurrent, drift = serviceDrift,
-  published = publishedRevision, signal, recovery } = {}) {
+  published = publishedRevision, signal, recovery, io = fs } = {}) {
   if (!ACTIONS.includes(action)) refuse(HELP);
   const own = actionArgs(action, args);
   const selector = validateSelector(input);
@@ -393,6 +394,8 @@ export async function stackControl(action, input, { run = runCommand, out = proc
     }
     const current = await database(selector, { root, run, env });
     out.write(`database: ${current.ok ? 'has every migration this code carries' : current.line}\n`);
+    const left = leftOut(selector.envFile, io);
+    if (left) out.write(`customers: ${leftOutLine(left, { backup: original.has('backup') })}\n`);
     const pending = await drift(selector, { run, env }).catch(() => null);
     if (pending?.changed.length) out.write(`settings: ${pending.changed.join(', ')} ${pending.changed.length === 1 ? 'does' : 'do'} not run as installation.env declares; pnpm os:apply shows the change\n`);
     const labelsOf = async service => {
@@ -468,6 +471,15 @@ export async function stackControl(action, input, { run = runCommand, out = proc
 }
 /** Shell-safe as printed: a word with nothing a shell would read is left bare. */
 const shellWord = word => /^[A-Za-z0-9_./:=@%+-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+/** The deleted workspace that a customer server's settings file still names, or null. */
+function leftOut(envFile, io) {
+  try {
+    const state = readInstallationEnv(envFile, io).NOTICEOS_STATE_DIR;
+    const { workspaceId } = JSON.parse(io.readFileSync(path.join(state, 'installation/customer-runtime.json'), 'utf8')).workspaces[0];
+    const day = deletedOn(path.join(state, '.local/compose-customer', DELETED_WORKSPACES), workspaceId, io);
+    return day && { workspaceId, day };
+  } catch { return null; }
+}
 /** Where installation.env publishes the Tower, or why that cannot be read. */
 function towerAddress(envFile, io) {
   if (path.basename(envFile) !== ENV_FILE) return { reason: `the settings are in ${envFile}, not an ${ENV_FILE}; pnpm os:convert-legacy moves them` };
@@ -502,12 +514,13 @@ export function mcpConnectHelp(args, selectorFile = null, tower = null) {
 export async function main(argv = process.argv.slice(2), { out = process.stdout, err = process.stderr, interactive = process.stdin.isTTY === true,
   ...options } = {}) {
   if (argv.length === 1 && ['--help','-h'].includes(argv[0])) { out.write(HELP + '\n'); return 0; }
+  let file;
   try {
     const action = argv[0]; const args = argv.slice(1).filter(word => word !== '--');
     if (!ACTIONS.includes(action)) refuse(HELP);
     const at = args.indexOf('--config');
     if (at !== -1 && !path.isAbsolute(args[at + 1] ?? '')) refuse(HELP);
-    const file = at === -1 ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.local/stack.json') : args[at + 1];
+    file = at === -1 ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.local/stack.json') : args[at + 1];
     const own = at === -1 ? args : [...args.slice(0, at), ...args.slice(at + 2)];
     actionArgs(action, own);
     const selector = readSelector(file, options.io);
@@ -519,10 +532,19 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       const cancel = () => interrupted.abort();
       const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
       for (const signal of signals) process.on(signal, cancel);
-      try { await holdingStackLock(file, action, () => control(interrupted.signal, googleSetupRecovery(file))); }
+      try { await holdingStackLock(file, action, () => control(interrupted.signal, googleSetupRecovery(file)), { repeatable: true }); }
       finally { for (const signal of signals) process.off(signal, cancel); }
     } else await control();
     return 0;
-  } catch (error) { err.write(`${error.message}\n`); return 1; }
+  } catch (error) {
+    err.write(`${error.message}\n${unfinishedMove(file)}`);
+    return 1;
+  }
+}
+/** What a cut-off update or rollback means for a command that failed beside it. */
+function unfinishedMove(file) {
+  let move = null;
+  try { move = file && readVersionMove(file); } catch { /* the update itself says what is wrong with its record */ }
+  return move ? `An earlier ${move.verb} has not finished. If none is running, pnpm os:update or pnpm os:rollback puts the installation back.\n` : '';
 }
 if (invokedDirectly(process.argv[1], import.meta.url)) process.exitCode = await main();

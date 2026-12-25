@@ -28,6 +28,8 @@ const BING_ARCHIVE_LIMIT_MS = 3 * MINUTE;
 // allowed 20 seconds: ten minutes covers the list and 28 sites at that limit.
 const BING_PULL_LIMIT_MS = 10 * MINUTE;
 const ANALYSIS_ATTEMPT_LIMIT = 3;
+// Between two looks at searches in DataForSEO's queue, which takes five minutes on average.
+const PROVIDER_QUEUE_WAIT_MS = 5 * MINUTE;
 // The model's own limit, and time to check the connection and save the answer.
 const BRIEFING_LIMIT_MS = MODEL_GENERATION_TIMEOUT_MS + 2 * MINUTE;
 // Ingest refuses briefing evidence more than five minutes from its own clock.
@@ -186,8 +188,9 @@ function latest(schedule, at) {
  * `startedAt`: a workspace, or its new grant, is owed nothing from before it.
  *
  * `run` resolves to 'busy' when another runner holds the occurrence, to
- * 'unfinished' when a paid collection has more to collect, to 'collected' when
- * nothing was left of one, and rejects with
+ * 'unfinished' when a paid collection has more to collect, to 'waiting' when
+ * its provider works on all that is left, to 'collected' when nothing was left
+ * of one, and rejects with
  * `retry: true` when no final outcome was recorded for it. A call that carries
  * `dropped` must only be recorded, with that reason: nothing may start for it. */
 export function customerScheduleClock({ workspaces = [], list, read, run, now = Date.now, resumeSince, backupResumeSince,
@@ -253,13 +256,14 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
   // Queues the same occurrence again. The journal runs an occurrence's effect at most once, so a repeat
   // cannot run it twice. Only a catch-up job's latest occurrence is repeated, as after a restart, and
   // any paid collection, whose next part waits behind the work already due.
-  function again(entry, key, call, unfinished = false) {
+  function again(entry, key, call, state) {
     const at = now(), scheduled = Date.parse(call.scheduledAt), attempt = call.attempt ?? 1;
     const paid = isCustomerDataForSeoJob(call.job);
     const item = paid || CATCH_UP_JOBS.includes(call.job) ? entry.jobs.find(item => selects(item, call)) : undefined;
     if (stopped || call.manual && !paid || !item || !entries.includes(entry) || entry.queued.has(key)
       || scheduled < at - 24 * HOUR || !paid && latest(item.schedule, at) !== scheduled) return;
-    entry.queued.set(key, { ...call, binding: entry.binding, ...(unfinished ? { attempt: 1, retryAt: at }
+    entry.queued.set(key, { ...call, binding: entry.binding, ...(state === 'unfinished' ? { attempt: 1, retryAt: at }
+      : state === 'waiting' ? { attempt: 1, retryAt: at + PROVIDER_QUEUE_WAIT_MS }
       : { attempt: attempt + 1, retryAt: at + Math.min(15, 2 ** (attempt - 1)) * MINUTE }) });
   }
   // One paid collection at a time. A later one reads what the earlier one bought, and the recovery
@@ -306,7 +310,7 @@ export function customerScheduleClock({ workspaces = [], list, read, run, now = 
       load.calls.add(call);
       if (service !== null) busy.set(service, (busy.get(service) ?? 0) + 1);
       const work = Promise.resolve().then(() => stopped ? undefined : run(call)).then(state => {
-        if (state === 'busy' || state === 'unfinished') again(entry, key, call, state === 'unfinished');
+        if (['busy', 'unfinished', 'waiting'].includes(state)) again(entry, key, call, state);
         else if (state !== 'collected') rebuildReports(entry, call);
         call.answer?.(state);
       }, error => {
@@ -786,7 +790,7 @@ export function createCustomerSchedules({ workspaces = [], connectionString, gra
       if (paid && ['succeeded', 'exhausted'].includes(receipt.state)) {
         // Without a connection, or while the provider fails, the next part waits longer each time.
         if (answer?.backOff) throw failed(true);
-        if (answer?.unfinished > 0) return 'unfinished';
+        if (answer?.unfinished > 0) return answer.waiting ? 'waiting' : 'unfinished';
       }
       // A part cut off before it could answer leaves its collection to the next part.
       if (receipt.state !== 'succeeded') throw failed(['retryable', 'blocked'].includes(receipt.state) || paid && (receipt.state === 'uncertain' || !answer));

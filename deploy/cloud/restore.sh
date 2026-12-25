@@ -96,22 +96,50 @@ ON CONFLICT (workspace_id, job, started_at) DO NOTHING;
 SQL
 }
 
+has_sha256() { [ "$(sha256sum "$1" | cut -d ' ' -f 1)" = "$2" ]; }
+
+# Every listed file is under this folder and unchanged. The list of a backup
+# without report files is empty, which sha256sum itself refuses.
+has_listed_files() { [ ! -s "$list" ] || (cd "$1" && sha256sum -c "$list" >/dev/null 2>&1); }
+
+# Only what the list names: opening the folder on a Mac adds a file of its own.
+copy_listed_files() {
+  mkdir -p "$1/report-files"
+  [ ! -s "$list" ] || (cd "$set_folder" && cut -c 67- "$list" | tar -cf - -T -) | tar -xf - -C "$1"
+}
+
 load() {
   set_folder=$(cd "$1" && pwd -P)
   dump="$set_folder/noticeos-database.dump"
   archive="$set_folder/report-files.tar.gz"
+  list="$set_folder/report-files.sha256"
   keys="$set_folder/recovery/bootstrap.json"
-  for file in "$set_folder/backup.json" "$dump" "$archive" "$keys"; do
+  for file in "$set_folder/backup.json" "$dump" "$keys"; do
     [ -f "$file" ] || fail "The backup has no ${file##*/}."
   done
-  saved=$(json 'const b = JSON.parse(require("fs").readFileSync(0)); if (b.complete === true) console.log(b.reportFiles.sha256, b.reportFiles.files)' < "$set_folder/backup.json")
+  # A set from the machine's own backups folder holds the report files as a
+  # folder. An offsite copy, and a set of an older version, holds one archive.
+  # The older sets have no list of their files.
+  saved=$(json 'const b = JSON.parse(require("fs").readFileSync(0)); if (b.complete === true) console.log(b.reportFiles.files, b.reportFiles.sha256 ?? "-", b.reportFiles.list?.sha256 ?? "-")' < "$set_folder/backup.json")
   [ -n "$saved" ] || fail 'The backup is not complete. Use a complete one.'
+  file_count=${saved%% *}; list_sha=${saved##* }; archive_sha=${saved#* }; archive_sha=${archive_sha% *}
+  if [ "$list_sha" != - ]; then
+    [ -f "$list" ] || fail "The backup has no ${list##*/}."
+    has_sha256 "$list" "$list_sha" || fail 'The list of report files differs from the backup record. Copy the backup again.'
+  fi
+  if [ "$archive_sha" != - ]; then
+    [ -f "$archive" ] || fail "The backup has no ${archive##*/}."
+    has_sha256 "$archive" "$archive_sha" || fail 'The report files differ from the backup record. Copy the backup again.'
+  else
+    [ "$list_sha" != - ] || fail 'The backup has no record of its report files.'
+    [ -d "$set_folder/report-files" ] || fail 'The backup has no report-files folder.'
+    has_listed_files "$set_folder" || fail 'Some report files are missing or differ from the backup record. Copy the backup again.'
+  fi
   taken=$(json 'console.log(new Date(JSON.parse(require("fs").readFileSync(0)).startedAt).toISOString())' < "$set_folder/backup.json") \
     || fail 'The backup does not say when it was taken.'
   # The feed names a job as the app does, so the names come from the app's image.
-  names=$(json 'import("./scripts/scheduled-jobs.mjs").then(({ ALL_SCHEDULED_JOBS, jobRunName }) => console.log(JSON.stringify(Object.fromEntries(ALL_SCHEDULED_JOBS.map(job => [job.id, jobRunName(job)])))))' < /dev/null) \
+  job_names=$(json 'import("./scripts/scheduled-jobs.mjs").then(({ ALL_SCHEDULED_JOBS, jobRunName }) => console.log(JSON.stringify(Object.fromEntries(ALL_SCHEDULED_JOBS.map(job => [job.id, jobRunName(job)])))))' < /dev/null) \
     || fail 'The app image has no job list.'
-  [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "${saved% *}" ] || fail 'The report files differ from the backup record. Copy the backup again.'
   json 'if (!JSON.parse(require("fs").readFileSync(0)).CREDENTIALS_KEY) process.exit(1)' < "$keys" || fail 'The backup has no key for the saved connections.'
 
   start_postgres
@@ -136,21 +164,22 @@ SQL
   sql noticeos -c ANALYZE
   restored=$(newest_migration noticeos)
   [ "$restored" = "$expected" ] || fail "The backup has database version $restored and this app needs $expected. Run undo, then use the same app version on both machines."
-  end_open_runs "$taken" "$names" || fail 'The job history did not load. Run undo.'
+  end_open_runs "$taken" "$job_names" || fail 'The job history did not load. Run undo.'
 
   echo 'Loading the report files.'
   unpacked="$files.unpacked"
   rm -rf "$unpacked"; mkdir "$unpacked"
-  tar -xzf "$archive" -C "$unpacked"
+  if [ "$archive_sha" != - ]; then tar -xzf "$archive" -C "$unpacked"; else copy_listed_files "$unpacked"; fi
+  if [ "$list_sha" != - ]; then has_listed_files "$unpacked" || fail 'Some report files are missing or changed. Run undo.'; fi
   mv "$unpacked/report-files" "$files"; rmdir "$unpacked"
-  [ "$(find "$files" -type f | wc -l | tr -d ' ')" = "${saved#* }" ] || fail 'Some report files are missing. Run undo.'
+  [ "$(find "$files" -type f | wc -l | tr -d ' ')" = "$file_count" ] || fail 'Some report files are missing. Run undo.'
 
   # The saved connections open only with the original key. This installation
   # keeps its own database login and operator token.
   { printf '['; cat "$secrets"; printf ','; cat "$keys"; printf ']'; } | json 'const [own, { DATABASE_URL, OPERATOR_TOKEN, ...moved }] = JSON.parse(require("fs").readFileSync(0)); process.stdout.write(JSON.stringify({ ...own, ...moved }, null, 2) + "\n")' > "$secrets.next"
   mv "$secrets.next" "$secrets"
   if [ -f "$set_folder/recovery/resource-names.json" ]; then cp "$set_folder/recovery/resource-names.json" "$names"; fi
-  echo "Loaded. Database version $restored, ${saved#* } report files. The app is stopped. Continue with the next step in owner-move.md."
+  echo "Loaded. Database version $restored, $file_count report files. The app is stopped. Continue with the next step in owner-move.md."
 }
 
 case "$action" in

@@ -255,7 +255,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           },
         }, { fetchImpl });
         if (result.refused) return new Response(null, { status: 503 });
-        const { succeeded, unchanged, unfinished = 0, backOff, repairDiscoveryFailed } = result;
+        const { succeeded, unchanged, unfinished = 0, backOff, waiting, repairDiscoveryFailed } = result;
         // The last part speaks for the whole collection, so what an earlier part recorded as failed shows on it too.
         const failedBefore = unfinished === 0 ? result.failedBefore ?? 0 : 0;
         const attempted = result.attempted + failedBefore, failed = result.failed + failedBefore;
@@ -264,6 +264,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           ...(unfinished > 0 && attempted === 0 ? { outcome: 'ran' } : { attempted, succeeded, unchanged, failed }),
           unfinished,
           ...(backOff ? { backOff } : {}),
+          ...(waiting ? { waiting } : {}),
           // No count shows a part that stopped early, a bill DataForSEO did not confirm, or a day on which
           // repairs could not be looked for, so the run is marked failed.
           ...(backOff || repairDiscoveryFailed || result.outcomes.some(outcome => outcome.unconfirmedCost) ? { ok: false } : {}),

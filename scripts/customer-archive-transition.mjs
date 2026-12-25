@@ -42,8 +42,8 @@ export async function transitionCustomerArchive(args, {
     { token: auth, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...options })).json();
   const plan = await read();
   if (!UUID.test(plan?.workspaceId ?? '') || !SEQUENCE.test(plan.through ?? '')
-    || ![plan.objects, plan.bytes, plan.otherObjects, plan.archiveBytes, plan.verified, plan.copiedBytes, plan.stagedObjects, plan.stagedBytes].every(validCount)
-    || plan.bytes > plan.archiveBytes || plan.verified + plan.stagedObjects > plan.objects || plan.copiedBytes + plan.stagedBytes > plan.bytes
+    || ![plan.objects, plan.bytes, plan.otherObjects, plan.archiveBytes, plan.verified, plan.copiedBytes, plan.skipped, plan.stagedObjects, plan.stagedBytes].every(validCount)
+    || plan.bytes > plan.archiveBytes || plan.skipped > plan.verified || plan.verified + plan.stagedObjects > plan.objects || plan.copiedBytes + plan.stagedBytes > plan.bytes
     || typeof plan.complete !== 'boolean') {
     throw new Error('The local archive inventory is invalid.');
   }
@@ -61,27 +61,31 @@ export async function transitionCustomerArchive(args, {
   const { workspaceId, through, objects, bytes } = plan;
   let verified = plan.verified;
   let copiedBytes = plan.copiedBytes;
+  let skipped = plan.skipped;
   while (verified < objects) {
     const result = await read({ method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ workspaceId, through, objects, bytes }) });
     if (result?.workspaceId !== workspaceId || result.through !== through || result.objects !== objects || result.bytes !== bytes
       || !validCount(result.verified) || result.verified <= verified || result.verified > objects
       || !validCount(result.copiedBytes) || result.copiedBytes <= copiedBytes || result.copiedBytes > bytes
+      || !validCount(result.skipped) || result.skipped < skipped || result.skipped > result.verified
       || result.complete !== (result.verified === objects) || result.complete && result.copiedBytes !== bytes) {
       throw new Error('The archive copy progress did not advance.');
     }
     verified = result.verified;
     copiedBytes = result.copiedBytes;
+    skipped = result.skipped;
     onProgress(result);
   }
-  return { ...estimate, complete: true, verified, copiedBytes, stagedObjects: 0, stagedBytes: 0 };
+  return { ...estimate, complete: true, verified, copiedBytes, skipped, stagedObjects: 0, stagedBytes: 0 };
 }
 
 if (invokedDirectly(process.argv[1], import.meta.url)) {
   try {
     const options = archiveTransitionArgs(process.argv.slice(2));
     const result = await transitionCustomerArchive(options, { onProgress: progress => {
-      process.stderr.write(`Verified ${progress.verified} of ${progress.objects} archive objects.\n`);
+      const skipped = progress.skipped ? ` Skipped ${progress.skipped}: the history of their product was erased.` : '';
+      process.stderr.write(`Verified ${progress.verified - progress.skipped} of ${progress.objects} archive objects.${skipped}\n`);
     } });
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } catch (error) {

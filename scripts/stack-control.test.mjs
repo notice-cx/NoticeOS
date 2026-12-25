@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actionArgs, main, mcpConnectHelp, readSelector, validateSelector, parseServices, stackControl } from './stack-control.mjs';
+import { writeVersionMove } from './stack-operation-files.mjs';
 import { testFixtureRoot } from './test-fixture-root.mjs';
 
 const selector = { project: 'synthetic-stack', files: ['/fixture/compose.yaml'], envFile: '/fixture/compose.env', dockerHost: 'unix:///fixture/docker.sock' };
@@ -63,6 +64,22 @@ test('status names the installation folder first, and a stack not yet in one fol
   assert.equal(own.output().split('\n')[0], 'installation: /srv/one installation');
   const legacy = fixture(); await stackControl('status', selector, legacy);
   assert.equal(legacy.output().split('\n')[0], `installation: legacy, its settings in ${selector.envFile}; pnpm os:convert-legacy moves it into one folder`);
+});
+test('status names a deleted workspace that the customer settings still name', async () => {
+  const folder = testFixtureRoot('n-status-'), id = '11111111-2222-4333-8444-555555555555', envFile = path.join(folder, 'installation.env');
+  try {
+    const state = path.join(folder, 'state'), names = ['COMPOSE_PROJECT_NAME', 'NOTICEOS_INSTALLATION', 'NOTICEOS_APP_IMAGE', 'NOTICEOS_APP_UID', 'NOTICEOS_APP_GID', 'NOTICEOS_TOWER_PORT', 'TOWER_ALLOWED_HOSTS',
+      'NOTICEOS_POSTGRES_PORT', 'NOTICEOS_DOLT_PORT', 'NOTICEOS_POSTGRES_VOLUME', 'NOTICEOS_DOLT_VOLUME', 'NOTICEOS_SPOKES_DIR', 'NOTICEOS_BACKUP_ASSETS_DIR', 'NOTICEOS_BACKUP_OFFSITE_PARENT', 'NOTICEOS_POSTGRES_SECRETS',
+      'NOTICEOS_DOLT_SECRETS', 'NOTICEOS_BACKUP_PROFILE_DIR', 'NOTICEOS_BACKUP_STAGING_DIR', 'NOTICEOS_BACKUP_TRANSPORT_DIR', 'NOTICEOS_DOLT_BACKUP_VOLUME', 'NOTICEOS_NETWORK'];
+    writeFileSync(envFile, [...names.map(name => `${name}="x"`), `NOTICEOS_STATE_DIR="${state}"`].join('\n'));
+    for (const kept of ['installation', '.local/compose-customer']) mkdirSync(path.join(state, kept), { recursive: true });
+    const customers = async () => { const own = fixture({ at: { ...selector, envFile } }); await stackControl('status', { ...selector, envFile }, own); return own.output().split('\n').filter(line => line.startsWith('customers: ')); };
+    writeFileSync(path.join(state, 'installation/customer-runtime.json'), JSON.stringify({ workspaces: [{ workspaceId: id }] }));
+    assert.deepEqual(await customers(), []);
+    writeFileSync(path.join(state, '.local/compose-customer/deleted-workspaces.json'), JSON.stringify({ [id]: '2026-12-24' }));
+    const [line] = await customers();
+    assert.match(line, new RegExp(`still names workspace ${id}, whose deletion began on 2026-12-24\\..* Backups go on`, 'u'));
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 test('status distinguishes the deployed source from main without reporting an unknown image as current', async () => {
   for (const [revision,expected] of [['a'.repeat(40),'current'],['b'.repeat(40),'main differs'],['PRIVATE-SENTINEL','unknown']]) {
@@ -339,6 +356,17 @@ process.stdout.write('[]');
   assert.deepEqual(JSON.parse(readFileSync(observed, 'utf8')), ['--host', dockerHost, 'compose', '--project-name', selector.project,
     '-f', compose, '--env-file', envFile, 'ps', '--all', '--format', 'json']);
   assert.equal(existsSync(lock), false);
+});
+
+test('a command that fails beside an unfinished update says what puts the installation back', async t => {
+  const root = testFixtureRoot('noticeos-unfinished-update-');
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const config = path.join(root, 'stack.json');
+  const said = async () => { let text = ''; assert.equal(await main(['status', '--config', config], { err: { write: line => { text += line; } } }), 1); return text; };
+  assert.doesNotMatch(await said(), /earlier update/u);
+  mkdirSync(path.join(root, 'stack-apply'));
+  writeVersionMove(config, { verb: 'update' });
+  assert.match(await said(), /declared files are invalid or missing\.\nAn earlier update has not finished\. If none is running, pnpm os:update or pnpm os:rollback puts the installation back\./u);
 });
 
 test('health failure stops later steps and never exposes raw subprocess errors', async () => {

@@ -12,7 +12,8 @@ import { testFixtureRoot } from './test-fixture-root.mjs';
 import { sealedProviderSql } from './test-fixtures/customer-backup.mjs';
 import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { Miniflare } from './worker-entry-test-fixture.mjs';
-import { describeDatabase, describeRestore, RESTORE_TABLES, restoreSession, restoreWorkspace } from './workspace-restore.mjs';
+import { describeDatabase, RESTORE_TABLES, restoreSession } from './workspace-database.mjs';
+import { describeRestore, restoreWorkspace } from './workspace-restore.mjs';
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE;
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -96,14 +97,22 @@ test('one workspace goes back to its backup while another keeps working', { time
     // The nightly set: the whole database and every report file.
     const set = path.join(root, 'set');
     const takenAt = new Date(due - 30 * MINUTE).toISOString();
+    const files = path.join(set, 'report-files'), list = path.join(set, 'report-files.sha256'), archive = path.join(set, 'report-files.tar.gz');
+    const record = (startedAt, reportFiles) => writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt, complete: true, reportFiles }));
     const backUp = startedAt => {
       mkdirSync(set, { recursive: true });
       execFileSync(path.join(path.dirname(tools.psql), 'pg_dump'), [...live.arguments, '--no-password', '--format=custom', `--file=${path.join(set, 'noticeos-database.dump')}`]);
-      rmSync(path.join(root, 'report-files'), { recursive: true, force: true });
-      execFileSync('cp', ['-R', path.join(state, 'r2'), path.join(root, 'report-files')]);
-      execFileSync('tar', ['-czf', path.join(set, 'report-files.tar.gz'), '-C', root, 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
-      writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt, complete: true,
-        reportFiles: { sha256: sha(readFileSync(path.join(set, 'report-files.tar.gz'))) } }));
+      rmSync(files, { recursive: true, force: true });
+      execFileSync('cp', ['-R', path.join(state, 'r2'), files]);
+      writeFileSync(list, readdirSync(files, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+        .map(entry => path.join(entry.parentPath, entry.name)).map(file => `${sha(readFileSync(file))}  ${path.relative(set, file)}\n`).join(''));
+      record(startedAt, { folder: 'report-files', list: { file: 'report-files.sha256', sha256: sha(readFileSync(list)) } });
+    };
+    // An offsite copy, and a set of an older version, has one archive in place of the folder.
+    const packed = startedAt => {
+      execFileSync('tar', ['-czf', archive, '-C', set, 'report-files'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+      rmSync(files, { recursive: true });
+      record(startedAt, { archive: 'report-files.tar.gz', sha256: sha(readFileSync(archive)) });
     };
     backUp(takenAt);
 
@@ -289,7 +298,9 @@ test('one workspace goes back to its backup while another keeps working', { time
       archived(west, file('shop', 'raw/google/ga4')); archived(west, file('blog', 'raw/google/ga4'), { site: 'blog' });
       // This one was erased before the backup, and its files are still in the backup.
       live.run(`INSERT INTO noticeos.workspace_mutation_audit (workspace_id,actor_kind,event,asset_id,subject) VALUES ('${west.workspaceId}','unknown','asset.erase','gone','{"deletedCount":1}');`);
-      backUp(new Date().toISOString());
+      const startedAt = new Date().toISOString();
+      backUp(startedAt);
+      packed(startedAt);
       const all = history();
       assert.deepEqual(all, [1, 1, 1, 1, 1]);
       await erase('shop'); await erase('gone');
@@ -403,8 +414,18 @@ test('one workspace goes back to its backup while another keeps working', { time
       assert.deepEqual(unchanged, expected);
       await step('open', { workspaceId: south.workspaceId, work: other });
       assert.deepEqual(rowsOf(south, 'SELECT status FROM noticeos.workspaces WHERE workspace_id=$ws'), [{ status: 'active' }]);
-      writeFileSync(path.join(set, 'report-files.tar.gz'), 'damaged');
-      await assert.rejects(step('check', { server: again }), /report files differ from the backup record/u);
+      const refused = message => assert.rejects(step('check', { server: again }), message);
+      writeFileSync(archive, 'damaged');
+      await refused(/report files differ from the backup record/u);
+      backUp(takenAt);
+      const report = path.join(set, readFileSync(list, 'utf8').split('\n').find(line => line.includes('/blobs/')).slice(66)), bytes = readFileSync(report);
+      writeFileSync(report, Buffer.from(bytes).fill(0, 0, 1));
+      await refused(/report files differ from the backup record/u);
+      rmSync(report);
+      await refused(/The backup has no report-files\/.+\/blobs\//u);
+      writeFileSync(report, bytes);
+      appendFileSync(list, '\n');
+      await refused(/report files differ from the backup record/u);
     });
   } finally {
     await bucketHost?.dispose();

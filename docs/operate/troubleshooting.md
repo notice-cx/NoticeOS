@@ -170,7 +170,7 @@ A declared service has no container to recreate. `pnpm os:status` shows the stac
 Compose's own error follows the colon: usually a line in `installation.env` it cannot read, or a value it needs. Fix the line and apply again. When no error follows, start Docker.
 
 **"Another app operation holds the stack lock."**
-Wait for the operation to finish. If a development switch failed, see [Retained development lock](#retained-development-lock).
+Wait for the operation to finish. If a development switch failed, see [Retained development lock](#retained-development-lock). The lock of a `pnpm os:apply` that a crash cut off does not stop the next `pnpm os:apply`.
 
 **"Starting … failed; Docker's output above says why. The stack runs with its earlier settings again; installation.env stays as you edited it."**
 A service did not become healthy with your edit, so the stack went back to the settings it last ran healthy with. Read Docker's output and `pnpm os:logs -- <service>`, fix the edit, then apply again.
@@ -240,7 +240,13 @@ The app container is gone and `installation.env` has lost its `NOTICEOS_APP_IMAG
 
 ## When `noticeos update` or `rollback` stops
 
-Each line starts with `noticeos update:` or `noticeos rollback:`. When one of them stops, nothing was changed.
+Each line starts with `noticeos update:` or `noticeos rollback:`. When one of them stops with such a line, nothing was changed.
+
+**"An earlier update from … to … was cut off. Putting the installation back first."**
+A crash or a server restart stopped that update halfway. The command returns the definition, the image line and the services to the version before, then does what you asked for. A `rollback` ends there: it does not go back one version more. If every service ran the new version already, the message ends with "Finishing it first" and the command completes the earlier update. The same applies to a `rollback` that was cut off.
+
+**"An earlier update was cut off, and the installation is between two versions."**
+`apply` or `customer-google-setup` found an update that stopped halfway, and changed nothing. Run `~/noticeos/noticeos update` to go on to the new version, or `~/noticeos/noticeos rollback` to stay on the version before.
 
 **"Nothing to update: the app runs …, the newest published version."**
 Nothing went wrong: the installation is current.
@@ -267,7 +273,7 @@ No update has run since setup.
 The previous version would run older code on the newer schema. Restoring a backup is a separate procedure with its own approval.
 
 **"Another app operation holds the stack lock."**
-An apply, update or rollback is running. Let it finish, then try again.
+An apply, update or rollback is running. Let it finish, then try again. If none is running, run `~/noticeos/noticeos update`: it puts back an update that was cut off, also when the version you came from cannot. When the message also names a lock file, the machine restarted during that command and nothing proves that it has stopped, which can happen on a Mac. Check that no other command of this installation runs, delete that file, then run the command again.
 
 **"Starting … failed; Docker's output above says why. The stack runs … again, as it did before."**
 A service did not become healthy on the new version, so the definition, the image line and the services returned to the version before. Read Docker's output and `~/noticeos/noticeos logs <service>`.

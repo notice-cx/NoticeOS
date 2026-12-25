@@ -73,6 +73,8 @@ test('the move inventory only reads, keeps secrets out and judges each saved add
     writeFileSync(path.join(folder, 'backup/profile/host-backup.json'), JSON.stringify({ offsiteBackupDir: '/secret-folder', retention: { daily: 2, weekly: 1 } }));
     writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ startedAt: '2026-01-02T03:00:00.000Z', complete: true, reportFiles: { files: 7 } }, null, 2));
     writeFileSync(path.join(set, 'noticeos-database.dump'), 'x'.repeat(1234));
+    mkdirSync(path.join(set, 'report-files'));
+    writeFileSync(path.join(set, 'report-files/report'), 'x'.repeat(20_000));
     writeFileSync(path.join(set, 'recovery/bootstrap.json'), '{"CREDENTIALS_KEY":"secret-key"}');
     // An earlier set of the same day, and an incomplete retry after it.
     for (const [name, complete] of [['2026-01-02', true], ['2026-01-02-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495', false]]) {
@@ -87,6 +89,9 @@ test('the move inventory only reads, keeps secrets out and judges each saved add
     assert.match(installation.stdout, /Dated backups kept +3, 2 of them complete\n/u);
     assert.match(installation.stdout, /Newest complete backup +2026-01-02-140900\n/u);
     assert.match(installation.stdout, /database copy \(P\) +1234 /u);
+    const reports = Number(/report files copy \(R\) +(\d+) /u.exec(installation.stdout)?.[1]);
+    assert.ok(reports >= 20_000 && reports < 60_000, `${reports} bytes on disk`);
+    assert.match(installation.stdout, /report files counted +7\n/u);
     assert.match(installation.stdout, /daily:2,weekly:1\n/u);
     const verdicts = [...installation.stdout.matchAll(/Saved address: (\S+) +(usable|not usable)/gu)];
     assert.equal(verdicts.length, 4 + RESERVED_ADDRESSES.size);

@@ -82,6 +82,8 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
     const bingKeys = new Map(), discordHooks = new Map();
     const calendarFeeds = new Map();
     const mediavineLogins = new Map(), mediavineAccess = new Map();
+    // What Google's report of today's minutes waits for before it answers.
+    let dayReport = Promise.resolve();
     const bingConnection = randomUUID(), discordConnection = randomUUID();
     const googleConnection = randomUUID(), googleAppConnection = randomUUID();
     const googleScopes = ['https://www.googleapis.com/auth/analytics.readonly', 'https://www.googleapis.com/auth/webmasters.readonly'];
@@ -243,6 +245,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         const body = await request.clone().json();
         if (body.dimensions?.[0]?.name === 'dateHourMinute') {
           providerCalls.push({ slug, family: 'ga4-day' });
+          await dayReport;
           return Response.json({ metadata: { timeZone: 'UTC' }, dimensionHeaders: [{ name: 'dateHourMinute' }],
             metricHeaders: [{ name: 'activeUsers' }], rows: [], rowCount: 0 });
         }
@@ -926,11 +929,12 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         await admin.query("INSERT INTO noticeos.integration_connections(workspace_id,connection_id,provider,scope,created_at,updated_at,account) VALUES($1,$2,'calendar','shared',now(),now(),$3)", [workspace, calendarConnection, `${slug} calendar`]);
         assert.equal((await credentialWrite(workspace, 'calendar', 'putCredential', { fields: { CALENDAR_FEEDS: JSON.stringify({ Shared: feed, Elsewhere: unapproved }) } })).status, 204);
         const before = providerCalls.length;
+        const called = family => providerCalls.slice(before).filter(call => call.family === family).map(call => call.slug);
+        let answerDay;
+        dayReport = new Promise(resolve => { answerDay = resolve; });
         const realtime = await panel(workspace, 0);
-        assert.deepEqual(providerCalls.slice(before).filter(call => call.family === 'ga4-realtime').map(call => call.slug), [slug, slug],
-          'the Wall asks Google with its own workspace connection');
-        assert.deepEqual(providerCalls.slice(before).filter(call => call.family === 'ga4-day').map(call => call.slug), [slug, slug],
-          "the Today chart reads today's and last week's minutes with the same connection");
+        answerDay();
+        assert.deepEqual(called('ga4-realtime'), [slug, slug], 'the Wall asks Google with its own workspace connection');
         assert.equal((await admin.query('SELECT count(*)::int AS count FROM noticeos.realtime_traffic_readings WHERE workspace_id=$1', [workspace])).rows[0].count, 0,
           'a live read stores no visitor history');
         assert.equal(realtime.status, 200, await realtime.clone().text());
@@ -939,7 +943,16 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         assert.equal(value.assets[0].activeUsers5m, expected); assert.equal(value.assets[0].activeUsers30m, expected);
         for (const secretValue of [...googleGrants.keys(), ...googleAccess.keys(), ...Object.values(googleApp)]) assert.equal(JSON.stringify(value).includes(secretValue), false);
         assert.equal(value.assets[0].errorCode, null); assert.equal(value.assets[0].timeZone, 'UTC');
-        assert.equal(value.assets[0].realtimeDay?.timeZone, 'UTC', 'the live read carries the Today chart');
+        assert.equal(value.assets[0].realtimeDay, undefined, 'the live counts answered while Google still held the Today report');
+        // The report read after that answer draws the chart of a later one. Had
+        // the counts waited, it would have failed and been held as a failure.
+        let drawn;
+        for (const until = Date.now() + 10_000; !drawn && Date.now() < until; await new Promise(resolve => setTimeout(resolve, 50))) {
+          drawn = (await (await panel(workspace, 0)).json()).assets[0].realtimeDay;
+        }
+        assert.equal(drawn?.timeZone, 'UTC', 'the live read carries the Today chart');
+        assert.deepEqual(called('ga4-day'), [slug, slug], "the Today chart reads today's and last week's minutes with the same connection");
+        assert.deepEqual(called('ga4-realtime'), [slug, slug], 'reading the chart asks for no second live count');
         const upcoming = await panel(workspace, 1);
         assert.equal(upcoming.status, 200, await upcoming.clone().text());
         const text = await upcoming.text(), calendar = JSON.parse(text);

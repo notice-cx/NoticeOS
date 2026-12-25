@@ -2,19 +2,20 @@
 // invented customers, and one of them working through the whole restore.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { packDirectory } from '../backup-archive.mjs';
+import { fileDigest } from '../backup-archive.mjs';
+import { REPORT_FILES, writeReportFilesList } from '../backup-report-files.mjs';
 import { composeArchiveBucket } from '../../deploy/compose/customer-entry.mjs';
 import { REPO_ROOT } from '../test-config-isolation.mjs';
 import { Miniflare } from '../worker-entry-test-fixture.mjs';
 
-const FILES = 1000, FILE_BYTES = 20_000, SITES = 10, RUNS = 30, DAYS = 1000, READINGS = SITES * RUNS * DAYS;
-const sha = value => createHash('sha256').update(value).digest('hex');
-const reportKey = (who, index) => `workspaces/${who.id}/raw/ga4/${String(index).padStart(5, '0')}.json`;
-const reportText = (who, index) => `${who.name} ${index} `.padEnd(FILE_BYTES, 'x');
-const archiveHost = state => new Miniflare({ modules: true, script: 'export default {}', telemetry: { enabled: false },
+export const FILES = 1000;
+const FILE_BYTES = 20_000, SITES = 10, RUNS = 30, DAYS = 1000, READINGS = SITES * RUNS * DAYS;
+export const reportKey = (who, index) => `workspaces/${who.id}/raw/ga4/${String(index).padStart(5, '0')}.json`;
+export const reportText = (who, index) => `${who.name} ${index} `.padEnd(FILE_BYTES, 'x');
+export const archiveHost = state => new Miniflare({ modules: true, script: 'export default {}', telemetry: { enabled: false },
   r2Buckets: { ARCHIVE: composeArchiveBucket(path.join(state, 'installation')) }, resourcePersistencePath: path.join(state, '.wrangler/state/v3') });
 
 /** Run while the app is stopped: both customers' report files. */
@@ -45,13 +46,9 @@ const customerRecords = (who, site) => `
       JOIN noticeos.signal_runs USING (workspace_id,asset_id,integration,property_ref), generate_series(1,${DAYS}) d WHERE workspace_id='${who.id}';
   SET session_replication_role = origin;`;
 
-export async function rehearseCustomerRestore({ t, base, state, project, image, ownerSql, north, south, site, signIn, origin }) {
-  const sql = async text => { const result = await ownerSql(text); assert.equal(result.code, 0, result.stderr); return result.stdout.trim(); };
-  const value = async text => { const found = await sql(`COPY (${text}) TO STDOUT`); assert.ok(found, text); return found; };
-  const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const postgres = `${project}-postgres-1`;
-  // South is enrolled while the app runs, as a new customer is.
-  await sql(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${south.id}','south','South','active');
+/** South is enrolled while the app runs, as a new customer is, and both get the same records. */
+export function enrollCustomers(sql, { north, south, site }) {
+  return sql(`INSERT INTO noticeos.workspaces (workspace_id,slug,display_name,status) VALUES ('${south.id}','south','South','active');
     INSERT INTO noticeos_identity.auth_organization (id,name,slug,created_at) VALUES ('${south.id}','South','south',now());
     INSERT INTO noticeos_identity.auth_user (id,email,name,email_verified) VALUES ('${south.user}','${south.email}','South owner',true);
     INSERT INTO noticeos_identity.auth_member (organization_id,user_id,role,created_at) VALUES ('${south.id}','${south.user}','owner',now());
@@ -59,6 +56,14 @@ export async function rehearseCustomerRestore({ t, base, state, project, image, 
     INSERT INTO noticeos.config_documents (workspace_id,document_key,body,version,updated_at,updated_by)
       SELECT '${south.id}',document_key,body,1,now(),'fixture' FROM noticeos.config_documents WHERE workspace_id='${north.id}';
     ${customerRecords(north, site)}${customerRecords(south, site)}`);
+}
+
+export async function rehearse({ t, base, state, project, image, ownerSql, north, south, site, signIn, origin }) {
+  const sql = async text => { const result = await ownerSql(text); assert.equal(result.code, 0, result.stderr); return result.stdout.trim(); };
+  const value = async text => { const found = await sql(`COPY (${text}) TO STDOUT`); assert.ok(found, text); return found; };
+  const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const postgres = `${project}-postgres-1`;
+  await enrollCustomers(sql, { north, south, site });
   north.headers = await signIn(north.email, north.id);
   south.headers = await signIn(south.email, south.id);
   const read = who => fetch(`${origin}/api/assets/${site}`, { headers: who.headers, signal: AbortSignal.timeout(20_000) }).then(async response => { await response.arrayBuffer(); return response.status; });
@@ -66,18 +71,20 @@ export async function rehearseCustomerRestore({ t, base, state, project, image, 
     headers: { origin, 'content-type': 'application/json', ...who.headers }, body: JSON.stringify({ kind: 'external', at: new Date().toISOString(), note: text }) }).then(response => response.status);
   assert.deepEqual([await read(north), await read(south)], [200, 200]);
 
-  // The set as the nightly backup writes it, with only what its offsite copy also has.
-  const set = path.join(base, 'backup-set'), files = path.join(set, 'report-files'), store = path.join(state, '.wrangler/state/v3/r2');
+  // The set as the nightly backup writes it, without the parts this restore does not read.
+  const set = path.join(base, 'backup-set'), files = path.join(set, REPORT_FILES), store = path.join(state, '.wrangler/state/v3/r2');
   fs.mkdirSync(set, { mode: 0o700 });
   const startedAt = new Date().toISOString(), dumped = performance.now();
   docker('exec', '-u', 'postgres', postgres, 'pg_dump', '--host=/var/run/postgresql', '--username=postgres', '--format=custom', '--file=/tmp/set.dump', 'noticeos');
   docker('cp', `${postgres}:/tmp/set.dump`, path.join(set, 'noticeos-database.dump'));
   docker('run', '--rm', '--network', 'none', '--user', `${process.getuid()}:${process.getgid()}`, '-v', `${store}:/files`, '-v', `${set}:/set`, '--entrypoint', 'sh', image, '-c',
     'cp -R /files /set/report-files && find /set/report-files -name "*.sqlite*" -delete && cd /files && find . -name "*.sqlite" | while read -r db; do sqlite3 "file:$db?mode=rw" ".timeout 5000" ".backup /set/report-files/$db"; done');
-  const packed = await packDirectory(files, path.join(set, 'report-files.tar.gz'));
-  fs.rmSync(files, { recursive: true });
+  const kept = new Map();
+  for (const entry of fs.readdirSync(files, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) kept.set(path.relative(files, path.join(entry.parentPath, entry.name)), await fileDigest(path.join(entry.parentPath, entry.name)));
+  }
   fs.writeFileSync(path.join(set, 'backup.json'), JSON.stringify({ format: 'noticeos-backup-v1', startedAt, complete: true,
-    reportFiles: { sha256: sha(fs.readFileSync(path.join(set, 'report-files.tar.gz'))), files: packed.files } }));
+    reportFiles: { folder: REPORT_FILES, ...await writeReportFilesList(set, kept) } }));
   const backupSeconds = (performance.now() - dumped) / 1000;
 
   // After the backup: North loses a site's readings, a note and report files, and signs a helper out for good.

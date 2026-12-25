@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ERASED_FILES_TIMEOUT_MS, finishErasedFiles } from '../erased-files.mjs';
 import { localDoorFetch } from '../ingest-door.mjs';
 import { PANEL_HISTORY_ROOT, PANEL_REPORTS_ROOT } from '../signal-panel-paths.mjs';
-import { CONFIG } from './config.mjs';
+import { CONFIG, HOME_ROOT } from './config.mjs';
 import { runtimeDoorOwnership } from './door-ownership.mjs';
 import { isShuttingDown } from './lifecycle.mjs';
 import { laneSkips, log } from './log.mjs';
@@ -18,7 +18,8 @@ export function erasedFilesUrl(config) {
 
 // `analysis` holds reports an earlier release wrote; nothing writes there now.
 const FOLDERS = { reports: PANEL_REPORTS_ROOT, history: PANEL_HISTORY_ROOT,
-  others: ['downloads', 'analysis'].map((name) => path.join(path.dirname(PANEL_REPORTS_ROOT), name)) };
+  others: ['downloads', 'analysis'].map((name) => path.join(path.dirname(PANEL_REPORTS_ROOT), name)),
+  archive: async () => (await import('../host-backup.mjs')).readAnalyticalHistoryFolder({ repoRoot: HOME_ROOT }) };
 
 const erasedFilesState = { skipping: null, running: false };
 
@@ -59,6 +60,7 @@ export async function runErasedFiles(runtime, deps = {}) {
     resume();
     // No product is named: the log outlives its history.
     if (result.failed) emit('WARN', `erased files: ${result.failed} product(s) still have panel folders; the next run tries again`);
+    if (result.tables) emit('INFO', `erased files: archived tables that hold older rows of every product stay in a history folder (${result.tables} erased product(s))`);
     return result;
   } catch (error) {
     return skip(`the run did not finish (${error.message})`);

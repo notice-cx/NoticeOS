@@ -67,9 +67,13 @@ const steps = (box) => box.calls.filter((line) => / (stop|up) /u.test(line)).map
 test('Compose\'s two hashes are read as written: one per declared service, one per container', () => {
   assert.deepEqual([...parseDeclaredHashes(`app ${hash('b')}\ndb ${hash('c')}\n`)], [['app', hash('b')], ['db', hash('c')]]);
   assert.throws(() => parseDeclaredHashes('app not-a-hash'), /unexpected service hash/u);
-  const running = parseRunningHashes(`${JSON.stringify({ Service: 'app', ID: 'x', State: 'running', Labels: `a=b,com.docker.compose.config-hash=${hash('d')}` })}\n${JSON.stringify({ Service: 'job', OneOff: true })}`);
+  const running = parseRunningHashes(`${JSON.stringify({ Service: 'app', ID: 'x', State: 'running', Labels: `a=b,com.docker.compose.config-hash=${hash('d')},com.docker.compose.oneoff=False` })}\n${
+    JSON.stringify({ Service: 'app', ID: 'z', State: 'running', Labels: `com.docker.compose.config-hash=${hash('e')},com.docker.compose.oneoff=True` })}`);
   assert.deepEqual([...running.keys()], ['app']);
   assert.equal(running.get('app').hash, hash('d'));
+  // An apply that was cut off leaves the new container beside the old one: whichever is listed last, the next apply sees a change.
+  const container = (ID, digit) => ({ Service: 'app', ID, State: 'running', Labels: `com.docker.compose.config-hash=${hash(digit)}` });
+  for (const pair of [[container('x', 'b'), container('y', 'd')], [container('y', 'd'), container('x', 'b')]]) assert.equal(parseRunningHashes(JSON.stringify(pair)).get('app').hash, null);
 });
 
 test('a change is named in the operator\'s terms: ports, settings, user and folders', () => {

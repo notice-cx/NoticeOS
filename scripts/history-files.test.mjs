@@ -49,6 +49,35 @@ test('a contender that read the dead owner cannot unlink the replacement lock', 
   for (const holder of holders) await holder.value();
 });
 
+for (const [when, left] of [['was read', 'this process'], ['was read', 'a process that ended'], ['was gone at the read', 'this process']]) {
+  test(`a lock taken right after the one of ${left} ${when} is not removed`, async (t) => {
+    const { file } = await fixture(t);
+    let release = left === 'this process' ? await holdLock(file, busy) : () => fs.rm(file);
+    if (left !== 'this process') await fs.writeFile(file, JSON.stringify({ pid: spawnSync(process.execPath, ['-e', '']).pid }));
+    const read = fs.readFile.bind(fs);
+    let next;
+    t.mock.method(fs, 'readFile', async (name, ...args) => {
+      if (name !== file || !release) return read(name, ...args);
+      const free = release;
+      release = null;
+      if (when === 'was read') {
+        const text = await read(name, ...args);
+        await free();
+        next = await holdLock(file, busy);
+        return text;
+      }
+      await free();
+      const gone = await read(name, ...args).catch((error) => error);
+      next = await holdLock(file, busy);
+      throw gone;
+    });
+    await assert.rejects(holdLock(file, busy), /^Error: busy:/u);
+    await assert.rejects(holdLock(file, busy), { message: `busy:${process.pid}` }, 'the run that took it still holds it');
+    await next();
+    await (await holdLock(file, busy))();
+  });
+}
+
 test('concurrent stale-lock recovery never admits two writers and permits the next run', async (t) => {
   const { file, dir } = await fixture(t);
   const exited = spawnSync(process.execPath, ['-e', '']);

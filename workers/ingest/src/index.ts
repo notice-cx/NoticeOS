@@ -347,8 +347,16 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
 
   async ga4Realtime(proof?: Request): Promise<Ga4RealtimePayload> {
     if (workspaceProfile(this.env) !== 'standalone') {
-      return withLiveProviderReadEntry(this.env, 'ga4Realtime', proof,
-        call => call.withStore(this.ctx, store => readGa4Realtime({ ...this.env, STORE: store })));
+      return withLiveProviderReadEntry(this.env, 'ga4Realtime', proof, async call => {
+        const read = (whenDayDue?: () => void) => call.withStore(this.ctx,
+          store => readGa4Realtime({ ...this.env, STORE: store }, undefined, { whenDayDue }));
+        // The live counts never wait for the Today chart's report. A newer one
+        // is read after this answer, on a store of its own, for the next one.
+        let dayDue = false;
+        const answer = await read(() => { dayDue = true; });
+        if (dayDue) this.ctx.waitUntil(read().catch(() => console.warn('ga4_today_unread')));
+        return answer;
+      });
     }
     if (proof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, env => readGa4Realtime(env));

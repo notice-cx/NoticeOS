@@ -802,7 +802,7 @@ test('a set stamps the roster file too, and a file that states no date gains non
 
 // A roster row's decision date moves with the decision.
 //
-// `since` is defined as "when the decision was taken", and the Growth tab edits
+// `since` is defined as "when the decision was taken", and the Settings tab edits
 // `enabled`, `reason`, `task` and `since` as four independent cells, so the
 // pipeline has to stamp the NEW decision with its own day. The pair is DECLARED
 // on the register (`stamps`) rather than written into the surface, so it holds

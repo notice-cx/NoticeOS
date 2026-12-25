@@ -1689,6 +1689,7 @@ describe("AssetDetailRoute — inbound deep links", () => {
         backlinks: { rank: 0, backlinks: 0, referringDomains: 0, newReferringDomains: 0, lostReferringDomains: 0 },
         ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: 0, googleSearchVolume: 0, chatgptMentions: 0, chatgptSearchVolume: 0 },
         referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
+        competitorTermsReadOn: null, competitorQuestionsReadOn: null, competitorTerms: [], competitorQuestions: [],
       },
     };
     if (hash === RESTORE_HASH) data.asset.status = "retired";
@@ -6238,6 +6239,10 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     competitorsReadOn: null as string | null,
     keywordIdeas: [],
     competitors: [] as SerpCompetitor[],
+    competitorTermsReadOn: null as string | null,
+    competitorQuestionsReadOn: null as string | null,
+    competitorTerms: [] as SearchIntelligenceSnapshot["competitorTerms"],
+    competitorQuestions: [] as SearchIntelligenceSnapshot["competitorQuestions"],
   };
 
   function withIntelligence(
@@ -6359,6 +6364,36 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     await findByText("Search context");
     expect(cell(container, "ideas")).toContain(`terms we do not rank for · read ${formatCalendarDate(ago(24))} (24 days ago)`);
     expect(cell(container, "competitors")).toContain(`overlap ours · read ${formatCalendarDate(ago(17))} (17 days ago)`);
+  });
+
+  it("shows where competitors are found and this site is not, and nothing before either list was read", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    stubFetch(200, withIntelligence());
+    const before = renderRoute("meadow.example", "", "search");
+    await before.findByText("Search context");
+    expect(before.container.textContent).not.toMatch(/competitors rank for|AI names a competitor/);
+    before.unmount();
+
+    stubFetch(200, withIntelligence({
+      competitorTermsReadOn: ago(12), competitorQuestionsReadOn: ago(5),
+      competitorTerms: [{ keyword: "lunch box ideas", searchVolume: 2900, difficulty: 24, competitor: "rival.example", position: 3, url: "https://rival.example/lunch" }],
+      competitorQuestions: [
+        { question: "how much protein in lentils", searchVolume: 1600, wordings: 4, competitor: "rival.example", url: "https://rival.example/lentils", platforms: ["chat_gpt", "google"] },
+        { question: "is tofu a protein", searchVolume: 300, wordings: 1, competitor: "rival.example", url: null, platforms: ["google"] },
+      ],
+    }));
+    const { container, findByText } = renderRoute("meadow.example", "", "search");
+    await findByText("Terms competitors rank for");
+    expect(cell(container, "competitor-terms")).toContain(`and we do not · read ${formatCalendarDate(ago(12))} (12 days ago)`);
+    expect(cell(container, "competitor-questions")).toContain(`and not us · read ${formatCalendarDate(ago(5))} (5 days ago)`);
+    const term = container.querySelector('[data-funnel-step="lunch box ideas"]')!;
+    expect(term).toHaveTextContent("rival.example ranks #3, difficulty 24");
+    expect(term).toHaveTextContent("2,900a month");
+    expect(term.querySelector("a")).toHaveAttribute("href", "https://rival.example/lunch");
+    expect(container.querySelector('[data-funnel-step="how much protein in lentils"]')).toHaveTextContent("rival.example in ChatGPT and Google, asked 4 ways");
+    const single = container.querySelector('[data-funnel-step="is tofu a protein"]')!;
+    expect(single).toHaveTextContent("rival.example in Google300a month");
+    expect(single.querySelector("a")).toBeNull();
   });
 });
 
