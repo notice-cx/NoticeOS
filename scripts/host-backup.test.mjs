@@ -1430,7 +1430,8 @@ test('a backup killed halfway leaves the last complete set as it was, and the ne
   assert.deepEqual(await Promise.all(sets.map(contents)), before);
   const next = await f.run();
   assert.equal(next.ok, true, next.detail);
-  assert.deepEqual(await fs.readdir(f.backupRoot), [DAY]);
+  assert.deepEqual((await fs.readdir(f.backupRoot)).sort(), [DAY, `${DAY}-040000`]);
+  assert.deepEqual(await Promise.all(sets.map(contents)), before);
 });
 
 test('failed claim cleanup is reported and does not permanently block the same runner', async (t) => {
@@ -1451,7 +1452,8 @@ test('a failed publication beside a complete set leaves that set in place', asyn
   const before = await fs.readFile(path.join(f.destination, 'backup.json'), 'utf8');
   const moved = [];
   const result = await f.run({ ...at('14:09:00'), fs: { ...fs, rename: (source, target) => {
-    if (path.dirname(target) === f.backupRoot) { moved.push(source); throw new Error('Cannot publish'); }
+    // The run's own claim is not a set.
+    if (path.dirname(target) === f.backupRoot && !path.basename(target).startsWith('.backup-claim-')) { moved.push(source); throw new Error('Cannot publish'); }
     return fs.rename(source, target);
   } } });
   assert.equal(result.stages.publication.status, 'failed');

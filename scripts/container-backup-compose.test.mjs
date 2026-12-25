@@ -442,7 +442,8 @@ test('the fixed backup worker publishes private complete sets and restores every
     fs.writeFileSync(unblock, '', { mode: 0o644 });
     const recovered = await backup(); assert.equal(recovered.ok, true, recovered.detail);
     assert.deepEqual(unfinished(), []);
-    assert.equal(read(path.join(set, 'backup.json')).complete, true);
+    [set, handoff] = lastSet();
+    for (const directory of [set, handoff]) assert.equal(read(path.join(directory, 'backup.json')).complete, true);
     if (customer) await t.test('normal customer backup, restore and rollback preserve Postgres, raw evidence and the pinned Ntasks task', async () => {
       fs.writeFileSync(path.join(assetRoot, 'export.mjs'), `import fs from 'node:fs';import path from 'node:path';fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`);
       const identity = randomBytes(32).toString('base64url'), grant = randomBytes(32).toString('base64url');
