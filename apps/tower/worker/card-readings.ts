@@ -2,6 +2,8 @@
 // few facts a Wall card carries: one statement per source across every site.
 // A site with nothing stored is absent from the map, never a row of zeros.
 
+import type { CodebaseReport } from "@noticeos/contract/codebase";
+import { comparableCodebaseReports } from "@noticeos/contract/codebase-instrument";
 import { CODEBASE_COMPARISON_MAX_DAYS, daysBetween, pickComparisonReport } from "@noticeos/contract/codebase-measures";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
 import type { ProductFunnel, ProductSnapshot, WebVitalRating } from "../shared/asset-detail";
@@ -35,10 +37,12 @@ export const CARD_INSIGHTS_SQL = `SELECT a.asset_id AS asset,
         ORDER BY q.generated_at DESC, q.created_at DESC, q.snapshot_id DESC
         LIMIT 1) p`;
 
-/** Each site's newest current report and every earlier one it could be
- * compared with, oldest first. `$1` the comparison's widest span in days. */
+/** Each site's newest current report and every earlier one near enough to be
+ * compared with it, oldest first. `$1` the comparison's widest span in days. */
 export const CARD_CODEBASE_SQL = `SELECT r.asset_id AS asset, r.report_date::text AS date, r.commit,
-       (r.envelope -> 'measures')::text AS measures
+       (r.envelope -> 'measures')::text AS measures,
+       (r.envelope -> 'tools')::text AS tools,
+       (r.envelope -> 'paths')::text AS paths
   FROM noticeos.assets a
  CROSS JOIN LATERAL (
        SELECT max(n.report_date) AS newest
@@ -209,27 +213,31 @@ export async function loadCardInsights(store: WorkspaceStore): Promise<Map<strin
   return out;
 }
 
-/** Every site's newest code report against its 30-day comparison. */
+/** Every site's newest code report against its 30-day comparison, which is a
+ * report measured by the same tools over the same folders: any other
+ * difference would be read as the code growing or shrinking. */
 export async function loadCardCodebases(store: WorkspaceStore): Promise<Map<string, CardCodebase>> {
   const rows = await store.read((tx) =>
-    tx.query<{ asset: string; date: string; commit: string; measures: string | null }>(CARD_CODEBASE_SQL, [
+    tx.query<{ asset: string; date: string; commit: string; measures: string | null; tools: string; paths: string | null }>(CARD_CODEBASE_SQL, [
       CODEBASE_COMPARISON_MAX_DAYS,
     ]),
   );
-  const bySite = new Map<string, { reportDate: string; commit: string; codeLines: number | null }[]>();
+  const bySite = new Map<string, { reportDate: string; commit: string; codeLines: number | null; tools: CodebaseReport["tools"]; paths?: string[] }[]>();
   for (const row of rows) {
     const reports = bySite.get(row.asset) ?? [];
     reports.push({
       reportDate: row.date,
       commit: row.commit.trim(),
       codeLines: parseMeasures(parseJson(row.measures)).code_lines ?? null,
+      tools: JSON.parse(row.tools) as CodebaseReport["tools"],
+      ...(row.paths ? { paths: JSON.parse(row.paths) as string[] } : {}),
     });
     bySite.set(row.asset, reports);
   }
   const out = new Map<string, CardCodebase>();
   for (const [asset, reports] of bySite) {
     const newest = reports.at(-1)!;
-    const comparison = pickComparisonReport(newest.reportDate, reports.slice(0, -1));
+    const comparison = pickComparisonReport(newest.reportDate, reports.slice(0, -1).filter((report) => comparableCodebaseReports(newest, report)));
     const before = comparison?.codeLines ?? null;
     const growth = newest.codeLines !== null && before !== null && before > 0
       ? Math.round(((newest.codeLines - before) / before) * 1000) / 10

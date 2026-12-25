@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 import { JourneyDefinitionEditor } from "@/components/JourneyDefinitionEditor";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatTimestamp } from "@/lib/format";
 import { journeyComparison, journeyRateDomain, journeyReading, journeyStepChange, journeyStepContinuation, journeyStepReach, journeyStepReachChange, journeyWindow, matchingJourneyResult, previousJourneyWeek, type JourneyReading } from "@/lib/journey-presentation";
-import type { SessionExplorationSnapshot } from "@noticeos/contract/session-exploration";
-import { SessionExploration } from "./SessionExploration";
 import "./JourneyMonitor.css";
 export interface JourneySaveOutcome {
     saved: boolean;
@@ -22,7 +20,6 @@ export interface JourneyMonitorProps {
     summaryOrder?: readonly JourneySummaryMetric[];
     definitions: readonly JourneyDefinition[];
     snapshot: JourneySnapshot | null;
-    sessionExploration?: readonly SessionExplorationSnapshot[];
     /** Results for funnels the asset counts itself. */
     firstPartyFunnels?: readonly JourneyFunnelResult[];
     emptyGoogleReport?: ReactNode;
@@ -113,8 +110,10 @@ function JourneySummary({ definition, reading, delta, prior, compare, available,
     };
     return <div className="journey-summary" data-surface-hero>{(order ?? ["visitors", "completion", "loss", "change"]).map((key) => metrics[key])}</div>;
 }
-/** Ordered users and same-session exploration retain separate measurement states. */
-export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, eventNames = [], illustrative = false, sessionExploration = [], firstPartyFunnels = [], emptyGoogleReport, summaryOrder }: JourneyMonitorProps) {
+/** An asset's journeys: the ordered steps people take, and where they stop. A
+ * saved session exploration stays in the list, so it can be removed or turned
+ * into a funnel; no chart is drawn for one. */
+export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, eventNames = [], illustrative = false, firstPartyFunnels = [], emptyGoogleReport, summaryOrder }: JourneyMonitorProps) {
     const [selectedId, setSelectedId] = useState(definitions[0]?.id ?? "");
     const [days, setDays] = useState<7 | 28>(28);
     const [compare, setCompare] = useState(true);
@@ -122,7 +121,6 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
     const [selectedStep, setSelectedStep] = useState<string | null>(null);
     const [editing, setEditing] = useState<JourneyDefinition | "new" | null>(null);
     const definition = definitions.find((item) => item.id === selectedId) ?? definitions[0] ?? null;
-    const sessionSnapshot = sessionExploration.find(item => item.journeyId === definition?.id);
     const result = definition ? matchingJourneyResult(definition, [...(snapshot?.funnels ?? []), ...firstPartyFunnels]) : null;
     const assetReported = definition?.source === "first-party" && definition.kind === "funnel";
     const unit = assetReported ? result?.unit ?? "entries" : "people";
@@ -161,7 +159,7 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
     const canRead = definition?.status === "active" && definition.kind === "funnel";
     const hasCollectedPeriod = [result?.current7, result?.prior7, result?.current28, result?.prior28, ...weeks]
         .some(item => item != null && item.quality !== "unavailable");
-    const qualityReason = definition?.kind === "exploration" ? snapshot?.exploration.reason ?? "Session paths require separate collection. Ordered user funnels do not measure session destinations." : definition?.status === "planned" ? "This journey is planned. Activate its definition when collection is ready." : period === null && latestReadableWeek ? `No current ${days}-day report is available. Weekly reports are collected separately.` : reading.reason;
+    const qualityReason = definition?.kind === "exploration" ? definition.source === "first-party" ? "Open Definition to remove this journey." : "Open Definition to measure ordered steps instead, or to remove this journey." : definition?.status === "planned" ? "This journey is planned. Activate its definition when collection is ready." : period === null && latestReadableWeek ? `No current ${days}-day report is available. Weekly reports are collected separately.` : reading.reason;
     return <div className="journey-monitor" data-journey-monitor data-ready={ready}>
     {definitions.length > 1 && <aside className="journey-goals" aria-label="Journey goals">
     <div className="journey-goal-list">{definitions.map((item) => <button type="button" key={item.id} className="journey-goal" aria-pressed={definition?.id === item.id} onClick={() => choose(item.id)}>
@@ -184,23 +182,22 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
         {onSave ? <><p>Define the steps people take to reach an outcome.</p><Button onClick={() => setEditing("new")}>Create journey</Button></>
             : readOnlyReason ? <p>{readOnlyReason}</p> : null}
         </div> : <>
-        <div className="journey-toolbar">{weeklyPeriod && definition.kind === "funnel" ? <div className="journey-week-scope">
+        {definition.kind === "funnel" ? <div className="journey-toolbar">{weeklyPeriod ? <div className="journey-week-scope">
             <strong>Viewing week · {scope}</strong>
             <Button size="sm" variant="ghost" onClick={() => setWeekKey(null)}>Return to {days}-day period</Button>
-            </div> : <div className="journey-period" aria-label="Journey reporting period">{([28, 7] as const).map((value) => <button type="button" key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{value} days</button>)}</div>}{definition.kind === "funnel" ? <label className="journey-compare">
-            <input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)}/>Compare prior period</label> : null}</div>
-        {definition.kind === "exploration" && sessionSnapshot ? <SessionExploration key={definition.id} snapshot={sessionSnapshot} rangeDays={days}/> : <>
+            </div> : <div className="journey-period" aria-label="Journey reporting period">{([28, 7] as const).map((value) => <button type="button" key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{value} days</button>)}</div>}<label className="journey-compare">
+            <input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)}/>Compare prior period</label></div> : null}
         {canRead && reading.counts.length > 0 ? <JourneySummary order={summaryOrder} definition={definition} reading={reading} delta={delta} prior={prior} compare={compare} available={canRead} unit={unit}/> : null}
         <section className="journey-chart" aria-label="Journey steps">
         <div className="journey-chart-heading">
         <div>
         <h3>{definition.kind === "exploration" ? "Session destinations" : assetReported ? "From first step to outcome" : "From visitors to outcome"}</h3>
-        <p>{scope}</p>
+        {definition.kind === "funnel" ? <p>{scope}</p> : null}
         </div>
         {canRead && reading.counts.length > 0 && <span>Share <span id={`${chartId}-basis`}>of {reading.rateBasis}</span></span>}
         </div>
           {!canRead || !reading?.counts.length ? <div className="journey-quality" data-surface-hero role="status" data-status-for="read:journeys">
-            <strong>{definition.kind === "exploration" ? "Session paths are not collected" : definition.status === "planned" ? "Planned journey" : "Ordered conversion is unavailable"}</strong>
+            <strong>{definition.kind === "exploration" ? "Session paths have no chart" : definition.status === "planned" ? "Planned journey" : "Ordered conversion is unavailable"}</strong>
             <p>{qualityReason}</p>
             {canRead && period === null && latestReadableWeek ? <Button size="sm" variant="outline" onClick={() => setWeekKey(latestReadableWeek.startDate)}>View week · {formatCalendarRange(latestReadableWeek.startDate, latestReadableWeek.endDate)}</Button> : null}
             {canRead && !assetReported && !hasCollectedPeriod ? emptyGoogleReport : null}
@@ -256,18 +253,16 @@ export function JourneyMonitor({ definitions, snapshot, onSave, readOnlyReason, 
           }}/>
         </section> : null}
         <div className="journey-scope">{definition.kind === "exploration" ? "Session exploration · not an ordered user funnel" : journeyWindow(definition)}{result ? ` · ${result.timeZone} · ${result.identity === "first-party" ? `${unit} reported by the asset` : "GA4 active users"}` : ""}{result ? ` · ${result.identity === "first-party" ? "received" : "collected"} ${formatTimestamp(result.collectedAt, result.timeZone)}` : snapshot?.generatedAt ? ` · snapshot ${formatTimestamp(snapshot.generatedAt)}` : ""}{illustrative ? " · synthetic fixture" : ""}</div>
-        </>}
       </>}
-      {definition && <details className="journey-coverage">
+      {definition?.kind === "funnel" ? <details className="journey-coverage">
         <summary>Data coverage</summary>
-        {definition.kind === "exploration" ? <p>Each session counts once in every section it reaches. Section audiences can overlap.</p>
-          : assetReported ? <p>Entries count on the day of the first step. Weekly totals require a report for every day from Monday through Sunday.</p>
+        {assetReported ? <p>Entries count on the day of the first step. Weekly totals require a report for every day from Monday through Sunday.</p>
           : <>
             <p>Visitors are active users in the same GA4 property and time zone. Only people who completed the steps in order count toward completion. Drop-off compares consecutive steps.</p>
             <p>Dates mark the start of each Monday–Sunday week. Complete weeks are ready for collection on Tuesday, after a two-day reporting delay.</p>
           </>}
         <p>Changing the definition starts a new series. Incomplete and sampled reports are excluded from comparisons.</p>
-      </details>}
+      </details> : null}
       {editing ? <JourneyDefinitionEditor key={editing === "new" ? "new" : editing.id} definition={editing === "new" ? null : editing} definitions={definitions} eventNames={eventNames} onSave={onSave} readOnlyReason={readOnlyReason} onClose={() => setEditing(null)} onSelected={setSelectedId}/> : null}
     </div>
   </div>;

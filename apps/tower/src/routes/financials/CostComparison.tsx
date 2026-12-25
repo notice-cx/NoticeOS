@@ -1,7 +1,8 @@
 import { costFamilyLabel, type FinancialCostLine, type RecurringCost } from "@shared/financials";
 import { useFinancials } from "@/hooks/useFinancials";
 import { formatMoney, formatSignedMoney, formatPeriodMonthYear } from "@/lib/format";
-import { compareRecordedCosts, costSourceLabel, previousCostPeriod } from "./cost-comparison";
+import { costSourceLabel } from "@shared/cost-source";
+import { compareRecordedCosts, previousCostPeriod } from "./cost-comparison";
 
 function ComparisonAmounts({ previous, current, difference, currency }: {
   previous: number | null; current: number | null; difference: number | null; currency: string;

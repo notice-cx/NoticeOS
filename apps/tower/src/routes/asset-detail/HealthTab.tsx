@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronRight } from 'lucide-react';
 import { Link } from "react-router-dom";
-import type { HygieneReading, HygieneStatus } from "@shared/asset-detail";
+import type { CodeLinesReport, HygieneReading, HygieneStatus } from "@shared/asset-detail";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { UPTIME_LANE_ID } from "@shared/integrations";
 import { segmentName } from "@shared/product";
@@ -16,7 +16,6 @@ import { cn } from "@/lib/utils";
 import { fourWeeks } from "@/lib/wall-sites";
 import { FACT_LABEL } from "@/routes/home/HealthModule";
 import { tabPath } from "./AssetTabs";
-import { alignedSeries, seriesOf } from "./codebase-measures";
 import { Hero } from "./shared";
 
 /** Each health fact owns its status and expandable readings in one disclosure. */
@@ -39,7 +38,7 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
   const priority = { bad: 0, warn: 1, ok: 2, unknown: 3 };
   const measured = health.facts.filter(fact => fact.state !== 'unknown').sort((a, b) => priority[a.state] - priority[b.state]);
   const missing = health.facts.filter(fact => fact.state === 'unknown');
-  const render = (fact: TechFact) => <FactCard key={fact.key} fact={fact} card={card} data={data} nowMs={nowMs} />;
+  const render = (fact: TechFact) => <FactCard key={fact.key} fact={fact} card={card} data={data} />;
   return (
     <div className="flex flex-col gap-5" data-health-tab={health.key} data-surface-hero="">
       {health.report ? <p className="m-0 text-sm text-warn">
@@ -54,7 +53,7 @@ export function HealthTab({ data, nowMs }: { data: AssetDetailFor<"health">; now
   );
 }
 
-function FactCard({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health">; nowMs: number }) {
+function FactCard({ fact, card, data }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health"> }) {
   const [expanded, setExpanded] = useState(false);
   const evidenceId = useId();
   const observed = asOf(fact.key, card);
@@ -70,7 +69,7 @@ function FactCard({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
       {observed ? <span className="text-xs text-muted-foreground">as of {observed}</span> : null}
     </button>
     <div id={evidenceId} hidden={!expanded} data-health-evidence={expanded ? fact.key : undefined} className="border-t border-border/60 py-3">
-      {expanded ? <Evidence fact={fact} card={card} data={data} nowMs={nowMs} /> : null}
+      {expanded ? <Evidence fact={fact} card={card} data={data} /> : null}
     </div>
   </section>;
 }
@@ -110,19 +109,40 @@ function Lines({ lines }: { lines: readonly (ReactNode | null)[] }) {
 }
 
 function NotMeasured({ to, action }: { to: string; action: string }) {
+  const className = "font-medium text-foreground underline-offset-4 hover:underline";
   return (
     <p className="m-0 flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
       <span>Not measured yet</span>
-      <Link to={to} className="font-medium text-foreground underline-offset-4 hover:underline">
-        {action}
-      </Link>
+      {to.startsWith("https://")
+        ? <a href={to} target="_blank" rel="noreferrer" className={className}>{action}</a>
+        : <Link to={to} className={className}>{action}</Link>}
     </p>
   );
 }
 
+const CODE_REPORT_GUIDE = "https://docs.notice.cx/guides/measure-your-codebase";
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A code report need not land every day: each day from the first report to the
+ * newest holds the latest report's count, so the line joins the reports rather
+ * than breaking at every day between two of them. A report that did not count
+ * lines ends the held count.
+ */
+function heldDaily(reports: readonly CodeLinesReport[]): { t: string; v: number }[] {
+  return reports.flatMap((report, index) => {
+    if (report.lines === null) return [];
+    const from = Date.parse(`${report.date}T00:00:00Z`);
+    const next = reports[index + 1];
+    const days = next ? Math.round((Date.parse(`${next.date}T00:00:00Z`) - from) / DAY_MS) : 1;
+    return Array.from({ length: days }, (_, day) => ({ t: new Date(from + day * DAY_MS).toISOString().slice(0, 10), v: report.lines! }));
+  });
+}
+
 const SPEED_WORD = { good: "fast", "needs-improvement": "OK", poor: "slow" } as const;
 
-function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health">; nowMs: number }) {
+function Evidence({ fact, card, data }: { fact: TechFact; card: AssetCard; data: AssetDetailFor<"health"> }) {
   const sources = tabPath(card.id, "sources");
   const connect = <NotMeasured to={sources} action="Review data sources →" />;
   const hygiene = data.hygiene;
@@ -212,12 +232,9 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
     }
     case "code": {
       const codebase = card.codebase ?? null;
-      if (!codebase) return <NotMeasured to={`${tabPath(card.id, "codebase")}#codebase-setup`} action="Set up the code report →" />;
-      const reports = data.codebase.history.filter((point) => point.measures.code_lines != null).length;
-      // A code report need not land every day: each day holds the latest
-      // report's count, as the Codebase tab's chart does, so the line joins
-      // the reports rather than breaking at every day between two of them.
-      const days = seriesOf(alignedSeries(data.codebase.history, (measures) => measures.code_lines ?? null, new Date(nowMs).toISOString().slice(0, 10), 90));
+      if (!codebase) return <NotMeasured to={CODE_REPORT_GUIDE} action="Set up the code report →" />;
+      const reports = data.codeLines.filter((report) => report.lines !== null).length;
+      const days = heldDaily(data.codeLines);
       return (
         <div className="flex flex-col gap-3">
           {reports >= 3 ? (
@@ -228,7 +245,7 @@ function Evidence({ fact, card, data, nowMs }: { fact: TechFact; card: AssetCard
               codebase.codeLines !== null ? `${formatInt(codebase.codeLines)} lines of code on ${formatSeriesDate(codebase.date)}` : null,
               codebase.growthPercent30d !== null
                 ? `${codebase.growthPercent30d >= 0 ? "Grew" : "Shrank"} ${formatPercent(Math.abs(codebase.growthPercent30d))}% in ${formatInt(codebase.comparedDays ?? 30)} days`
-                : "Too early to compare with a month before",
+                : "No comparable report from a month before",
             ]}
           />
         </div>

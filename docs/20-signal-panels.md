@@ -34,7 +34,8 @@ For a weekly review, start with `get_search_review` and pass the version named
 on the task. For other panel reads or a schema check, use `get_panel`. Its
 `attention` list names every report family whose
 collection is failing, overdue or paused, every family with no report in the
-panel, every family imported by hand and how old it is, and the panel itself
+panel, tracked searches that got no answer on the newest day, every family
+imported by hand and how old it is, and the panel itself
 when it is not the latest version or the daily refresh has not published it
 for more than 36 hours.
 
@@ -362,10 +363,9 @@ of equal length. Sampled, thresholded, incomplete and unavailable results do
 not receive improvement or regression colours. Counts are GA4 active users,
 not visits, attempts or a cross-provider person count.
 
-Planned definitions do not collect reports. Session exploration also requires
-a separate source that records page order within each visit. The Journeys tab
-shows this setup state; independent page totals and ordered user funnels do
-not supply session branches.
+Planned definitions do not collect reports. A saved session exploration stays
+in the Journeys list, where it can be removed or changed to an ordered funnel;
+no chart is drawn for it.
 
 ## The PostHog families: product data
 
@@ -568,6 +568,11 @@ Use organic rank and competitor domain evidence for ranking decisions only
 when its quality is clear. AI Overview fields keep their three-state meaning.
 If the legacy quality query fails or reaches its limit, `get_panel` adds an
 `organic-quality-unchecked` attention entry.
+
+A tracked search that DataForSEO could not answer keeps its row with an empty
+result, which means *unknown*, not *not ranked*. When the newest report date has
+such rows, `get_panel` adds an `unanswered-searches` attention entry with their
+number and names up to ten of them.
 
 The `top3_reported_domains`, `top3_url_domains` and `top3_google_url_kinds`
 columns preserve corresponding organic slots in order. Empty positions

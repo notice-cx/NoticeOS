@@ -12,7 +12,7 @@ import { towerOperation, isHostedStoredRead, isHostedGoogleDiscovery, liveProvid
   credentialWriteRequest, credentialWriteInput, type CredentialWriteMethod,
   providerCollectionRequest, providerCollectionInput, type ProviderCollectionMethod, storedResearchReadRequest,
   assetMutationRequest, assetMutationInput, type AssetMutationMethod, personPreferenceRequest,
-  watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest } from './workspace-operations.mjs';
+  watchQueryHistoryRequest, watchQueryHistoryRange, siteIconsReadRequest, siteIconsReadInput, siteReportGrantRequest, figuresExportRequest } from './workspace-operations.mjs';
 import { ingestOperation, WATCH_WINDOW_FIELDS } from './workspace-operations.mjs';
 import { isBingAiExportRequest, isCloudflareD1Request, isScheduledJobRunRequest, mediavineCardInput, mediavineCardRequest, type MediavineCardMethod } from './workspace-operations.mjs';
 import { isModelSettingsRequest, isPortfolioBriefRead, modelSettingsInput, type ModelSettingsInput, type ModelSettingsMethod } from './workspace-operations.mjs';
@@ -319,7 +319,7 @@ export async function withWorkspaceEntry<T>(env: object, request: Request,
   if ((!settings && !googleStart && !storedResearch && !isHostedStoredRead(proof) && !isHostedGoogleDiscovery(proof)
       && !connectionReadinessRequest(proof) && !credentialWriteRequest(proof)
       && !providerCollectionRequest(proof) && !mediavineCardRequest(proof) && !liveProviderReadRequest(proof) && !assetMutationRequest(proof)
-      && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
+      && !watchQueryHistoryRequest(proof) && !siteIconsReadRequest(proof) && !figuresExportRequest(proof) && !isCloudflareD1Request(proof) && !isBingAiExportRequest(proof)
       && !personPreferenceRequest(proof) && !isScheduledJobRunRequest(proof) && !task && !reportGrant && !analysisWorkflow && !analysisAssignment
       && !modelSettings && !briefingRead)
     || selected.kind !== 'workspace' || selected.action === null) refuse();

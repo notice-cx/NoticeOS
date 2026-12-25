@@ -59,6 +59,9 @@ export interface SignalTrendOptions {
   /** When "now" is, for the evidence floor below. Defaults to the wall clock so
    * a caller that does not care need not thread it. */
   nowMs?: number;
+  /** Read sources whose newest collection is as old as this, in place of the
+   * evidence floor: a file of what is kept, never a screen of what is current. */
+  collectedFrom?: string;
   /** Last permissible collection when reproducing a dated analysis. */
   collectedThrough?: string;
 }
@@ -285,6 +288,7 @@ export async function loadSignalTrendsWithTraffic(
     asset,
     assets,
     nowMs = Date.now(),
+    collectedFrom,
     collectedThrough,
     timeZone,
   }: SignalTrendOptions = {},
@@ -297,7 +301,7 @@ export async function loadSignalTrendsWithTraffic(
     ? Math.max(1, Math.floor(chartDays))
     : WALL_SIGNAL_CHART_DAYS;
   const historyDays = boundedChartDays + SIGNAL_CHART_CONTEXT_DAYS;
-  const floor = signalEvidenceFloor(nowMs);
+  const floor = collectedFrom ?? signalEvidenceFloor(nowMs);
   const rows = (
     await store.read((tx) =>
       tx.query<SignalSeriesRow>(

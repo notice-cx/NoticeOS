@@ -753,6 +753,36 @@ describe("/settings", () => {
     expect(puts()[2]!.ops[0]).toMatchObject({ expect: puts()[1]!.ops[0]!.value, value: puts()[0]!.ops[0]!.value });
   });
 
+  it("turns the TV's weather off and on, naming the services the TV asks", async () => {
+    const stored = { layout: SAVED_COLUMN_LAYOUT, history: [] };
+    state.settings = payload({ dashboard: { wall: stored } });
+    const calls = stubFetch();
+    const { container } = renderPage("tv-dashboard");
+    const weather = screen.getByRole("switch", { name: "Weather" });
+    expect(weather).toBeChecked();
+    expect(weather).toHaveTextContent("On");
+    expect(container.querySelector("[data-wall-weather-sources]")).toHaveTextContent(/freeipapi\.com.*open-meteo\.com/);
+
+    fireEvent.click(weather);
+    await waitFor(() => expect(weather).not.toBeChecked());
+    expect(weather).toHaveTextContent("Off");
+    const off = { layout: { ...SAVED_COLUMN_LAYOUT, weather: { enabled: false, unit: "fahrenheit", location: { mode: "automatic" } } }, history: [] };
+    expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ ops: [{ pointer: "/wall", expect: stored, value: off }] });
+    expect(container.querySelector('[data-status-for="field:portfolio:TV weather"]')).toHaveTextContent("Saved");
+    expect(container.querySelector('[data-status-for="field:portfolio:TV layout"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(weather).toBeChecked());
+  });
+
+  it("names only the forecast service when the TV's city is saved", () => {
+    const layout = { ...SAVED_COLUMN_LAYOUT, weather: { enabled: true, unit: "celsius", location: { mode: "fixed", name: "Example City", latitude: 12.5, longitude: -45.5 } } };
+    state.settings = payload({ dashboard: { wall: { layout, history: [] } as never } });
+    stubFetch();
+    const { container } = renderPage("tv-dashboard");
+    expect(container.querySelector("[data-wall-weather-sources]")).toHaveTextContent("When on, the TV asks open-meteo.com for the forecast in Example City.");
+  });
+
   it("says a saved TV layout is invalid until any choice replaces it, the default included", async () => {
     const stored = { layout: { version: 1, rows: [] }, history: [] };
     state.settings = payload({ dashboard: { refused: { wall: { saved: stored, reason: "A layout needs at least one row." } } } });

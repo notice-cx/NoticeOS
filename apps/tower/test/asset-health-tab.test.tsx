@@ -149,7 +149,7 @@ describe("the Health tab", () => {
     const evidence = openEvidence(container, 'code')!;
     expect(within(evidence as HTMLElement).getByRole("link", { name: "Set up the code report →" })).toHaveAttribute(
       "href",
-      "/assets/meadow.example/codebase#codebase-setup",
+      "https://docs.notice.cx/guides/measure-your-codebase",
     );
   });
 
@@ -195,7 +195,7 @@ describe("the Health tab on the asset page", () => {
     fireEvent.click(screen.getByRole("button", { name: "All sections" }));
     const menu = within(await screen.findByRole("dialog", { name: "All product sections" }));
     expect(menu.getAllByRole("link").map((item) => item.textContent?.replace(/\d+$/, "").trim())).toEqual([
-      "Overview", "Growth", "Journeys", "Money", "Search", "Codebase", "Health", "Alerts", "Tasks", "Results", "Data sources", "Settings",
+      "Overview", "Growth", "Journeys", "Money", "Search", "Health", "Alerts", "Tasks", "Results", "Data sources", "Settings",
     ]);
   });
 });

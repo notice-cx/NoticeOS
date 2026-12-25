@@ -18,7 +18,10 @@ export type WorkspaceRole = 'owner' | 'operator' | 'viewer';
 // or operator changes it, by hand: no agent scope, service grant, demo reader
 // or standalone entry holds it, so nothing automatic moves the line it is
 // judged by.
-type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'protected';
+// `owner-export`: a file of the workspace's own figures, to keep outside it.
+// Only a signed-in owner or the standalone operator takes one: no other role,
+// agent scope, service grant or demo reader does.
+type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'owner-export' | 'protected';
 const rule = (category: Category, demo = false) => Object.freeze({ category, demo });
 const ACTIONS = Object.freeze({
   'evidence.read': rule('stored-read', true),
@@ -41,6 +44,7 @@ const ACTIONS = Object.freeze({
   'analysis.complete': rule('write'),
   'analysis.assign': rule('write'),
   'memberships.manage': rule('membership'),
+  'figures.export': rule('owner-export'),
   'measurement.write': rule('measurement'),
   'identity.manage': rule('protected'),
   'credentials.rotate-key': rule('protected'),
@@ -187,9 +191,9 @@ function permissionActions(kind: WorkspaceEntry['kind'], role?: WorkspaceRole, g
     if (category === 'self') return kind === 'hosted';
     if (category === 'measurement') return kind === 'hosted' && (role === 'owner' || role === 'operator');
     if (kind === 'demo') return demo;
-    if (kind === 'service') return category !== 'membership' && category !== 'human-decision' && grant!.includes(action);
-    if (kind === 'hosted') return role === 'viewer' ? category === 'stored-read'
-      : category !== 'membership' || role === 'owner';
+    const ownerOnly = category === 'membership' || category === 'owner-export';
+    if (kind === 'service') return !ownerOnly && category !== 'human-decision' && grant!.includes(action);
+    if (kind === 'hosted') return role === 'viewer' ? category === 'stored-read' : !ownerOnly || role === 'owner';
     return true;
   }));
 }
@@ -352,7 +356,7 @@ export function createWorkspaceAdmission(input: WorkspaceEntry): WorkspaceAdmiss
           expiry(row.expiresAt, checkedClock());
           if (!Array.isArray(row.actions) || row.actions.length > Object.keys(ACTIONS).length || row.actions.some(value => {
               const category = actionCategory(value);
-              return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'human-decision' || category === 'self';
+              return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self';
             })) refuse();
           allowedActions = permissionActions('service', undefined, row.actions as WorkspaceAction[]);
         } else {

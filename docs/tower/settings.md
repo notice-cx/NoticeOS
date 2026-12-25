@@ -33,7 +33,7 @@ Under the schedules are the search panels' history window (**Each pass requests*
 
 ### TV dashboard
 
-**What the TV shows** picks the layout: **Portfolio overview**, **Revenue and visitors**, **Health and decisions**, or **Your layout** when this installation saved one of its own. The line under it names the widgets the layout places. **View TV dashboard** opens the TV view. **Products** lists the same products as **Arrange** in Portfolio. Reorder them or change where they appear with the [display switches](/tower/sites#where-each-asset-shows). Changes save immediately and include **Undo**.
+**What the TV shows** picks the layout: **Portfolio overview**, **Revenue and visitors**, **Health and decisions**, or **Your layout** when this installation saved one of its own. The line under it names the widgets the layout places. On a standalone installation, **Weather** turns the weather in the **Top strip** on or off and names the services the TV asks for it. **View TV dashboard** opens the TV view. **Products** lists the same products as **Arrange** in Portfolio. Reorder them or change where they appear with the [display switches](/tower/sites#where-each-asset-shows). Changes save immediately and include **Undo**.
 
 ### Ownership
 
