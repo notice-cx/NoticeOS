@@ -39,7 +39,7 @@ import { runCommand } from './run-command.mjs';
 import { collectJobArgs } from './signal-collect.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
 import { parseDeclaredHashes, serviceDrift } from './stack-drift.mjs';
-import { holdingStackLock, writeStackFile } from './stack-operation-files.mjs';
+import { holdingStackLock, readVersionMove, writeStackFile } from './stack-operation-files.mjs';
 import { manualScheduledJob } from './scheduled-jobs.mjs';
 import { archiveTransitionArgs } from './customer-archive-transition.mjs';
 
@@ -514,12 +514,13 @@ export function mcpConnectHelp(args, selectorFile = null, tower = null) {
 export async function main(argv = process.argv.slice(2), { out = process.stdout, err = process.stderr, interactive = process.stdin.isTTY === true,
   ...options } = {}) {
   if (argv.length === 1 && ['--help','-h'].includes(argv[0])) { out.write(HELP + '\n'); return 0; }
+  let file;
   try {
     const action = argv[0]; const args = argv.slice(1).filter(word => word !== '--');
     if (!ACTIONS.includes(action)) refuse(HELP);
     const at = args.indexOf('--config');
     if (at !== -1 && !path.isAbsolute(args[at + 1] ?? '')) refuse(HELP);
-    const file = at === -1 ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.local/stack.json') : args[at + 1];
+    file = at === -1 ? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.local/stack.json') : args[at + 1];
     const own = at === -1 ? args : [...args.slice(0, at), ...args.slice(at + 2)];
     actionArgs(action, own);
     const selector = readSelector(file, options.io);
@@ -531,10 +532,19 @@ export async function main(argv = process.argv.slice(2), { out = process.stdout,
       const cancel = () => interrupted.abort();
       const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
       for (const signal of signals) process.on(signal, cancel);
-      try { await holdingStackLock(file, action, () => control(interrupted.signal, googleSetupRecovery(file))); }
+      try { await holdingStackLock(file, action, () => control(interrupted.signal, googleSetupRecovery(file)), { repeatable: true }); }
       finally { for (const signal of signals) process.off(signal, cancel); }
     } else await control();
     return 0;
-  } catch (error) { err.write(`${error.message}\n`); return 1; }
+  } catch (error) {
+    err.write(`${error.message}\n${unfinishedMove(file)}`);
+    return 1;
+  }
+}
+/** What a cut-off update or rollback means for a command that failed beside it. */
+function unfinishedMove(file) {
+  let move = null;
+  try { move = file && readVersionMove(file); } catch { /* the update itself says what is wrong with its record */ }
+  return move ? `An earlier ${move.verb} has not finished. If none is running, pnpm os:update or pnpm os:rollback puts the installation back.\n` : '';
 }
 if (invokedDirectly(process.argv[1], import.meta.url)) process.exitCode = await main();

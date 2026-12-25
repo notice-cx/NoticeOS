@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { changedServices, main, moveVersion, parseOptions, retiredMoves, withImage } from './image-update.mjs';
-import { STACK_SOURCES } from './installation-layout.mjs';
+import { applyStack } from './stack-apply.mjs';
+import { runUntilKilled } from './test-fixtures/cut-off-process.mjs';
+import { HBA, makeInstallation, NEW, OLD, openInstallation, PUBLISHED, roomy, SCHEMA } from './test-fixtures/image-installation.mjs';
 
-const OLD = `sha256:${'a'.repeat(64)}`;
-const NEW = `sha256:${'b'.repeat(64)}`;
-const SCHEMA = 'c'.repeat(64);
-const HBA = 'db/postgres/host/pg_hba.conf';
 const CUSTOMER_RULE = '\n# NoticeOS customer roles\nhost    noticeos  noticeos_platform,noticeos_identity,noticeos_service_grant  samenet  scram-sha-256\n';
 const quiet = { write() {} };
 
@@ -47,77 +45,14 @@ test('options need the installation\'s own stack.json', () => {
   assert.throws(() => parseOptions(['--config', 'relative.json']), /--config/u);
 });
 
-/** An image installation's folder and a Docker whose stack runs `app` and knows the images in `images`. */
-function installation(t, { app = OLD, images = {}, drift = false, roles = 'roles v1', taskServerLeaves = false } = {}) {
+/** An image installation in a folder of its own. */
+function installation(t, options = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'nos-image-update-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const stack = path.join(dir, 'stack');
-  mkdirSync(path.join(stack, 'deploy/compose'), { recursive: true });
-  mkdirSync(path.join(stack, 'db/postgres'), { recursive: true });
-  // With taskServerLeaves the installation's own definition runs the task server and the image's does not.
-  for (const file of ['stack.yaml', 'backup.compose.yaml']) writeFileSync(path.join(stack, 'deploy/compose', file), `services: {}\n${taskServerLeaves ? '# dolt\n' : ''}`);
-  writeFileSync(path.join(stack, 'db/postgres/roles.sql'), roles);
-  mkdirSync(path.join(stack, 'db/postgres/host'));
-  writeFileSync(path.join(stack, HBA), 'local all postgres trust\n');
-  writeFileSync(path.join(dir, 'installation.env'), `COMPOSE_PROJECT_NAME="noticeos"\nNOTICEOS_APP_IMAGE="${app}"\n`);
-  const selectorFile = path.join(dir, 'stack.json');
-  writeFileSync(selectorFile, JSON.stringify({ project: 'noticeos', files: [path.join(stack, 'deploy/compose/stack.yaml'), path.join(stack, 'deploy/compose/backup.compose.yaml')],
-    envFile: path.join(dir, 'installation.env'), dockerHost: 'unix:///var/run/docker.sock' }));
-  const id = (name) => createHash('sha256').update(name).digest('hex');
-  const services = ['noticeos', 'postgres', 'dolt', 'backup'];
-  const calls = [];
-  // The image the app's container was made from, and whether the task server runs: what `up` and `stop` change.
-  const state = { image: app, taskServer: 'running' };
-  const flag = (args, name) => args[args.indexOf(name) + 1];
-  const envImage = (args) => /NOTICEOS_APP_IMAGE="([^"]+)"/u.exec(readFileSync(flag(args, '--env-file'), 'utf8'))?.[1];
-  // A container's config hash follows the app image it was made with, as Compose's does.
-  const appHash = (image) => taskServerLeaves ? createHash('sha256').update(image ?? '').digest('hex') : (drift ? '2' : '1').repeat(64);
-  const run = async (command, args) => {
-    calls.push(args);
-    const words = args.join(' ');
-    if (args.includes('compose') && words.includes('ps --all --format json')) {
-      return { code: 0, stdout: JSON.stringify(services.map((Service) => ({ Project: 'noticeos', Service, ID: id(Service),
-        State: Service === 'dolt' ? state.taskServer : 'running', Health: Service === 'dolt' && state.taskServer !== 'running' ? '' : 'healthy',
-        Labels: `com.docker.compose.config-hash=${Service === 'noticeos' && taskServerLeaves ? appHash(state.image) : '1'.repeat(64)}` }))) };
-    }
-    if (args.includes('compose') && words.includes('config --hash')) {
-      return { code: 0, stdout: services.map((name) => `${name} ${name === 'noticeos' ? appHash(envImage(args)) : '1'.repeat(64)}`).join('\n') };
-    }
-    if (args.includes('compose') && words.includes('config --format json')) {
-      const runsTaskServer = readFileSync(flag(args, '-f'), 'utf8').includes('# dolt') || !taskServerLeaves;
-      return { code: 0, stdout: JSON.stringify({ name: 'noticeos', services: Object.fromEntries(services.filter((name) => runsTaskServer || name !== 'dolt')
-        .map((name) => [name, name === 'noticeos' && taskServerLeaves ? { image: envImage(args) } : {}])) }) };
-    }
-    if (args.includes('compose') && args.includes('up') && args.at(-1) === 'noticeos') state.image = envImage(args);
-    if (args.includes('compose') && args.includes('up') && args.at(-1) === 'dolt') state.taskServer = 'running';
-    if (args[2] === 'stop' && args.includes(id('dolt'))) state.taskServer = 'exited';
-    if (args.includes('ps') && args.includes('--quiet') && words.includes('com.docker.compose.service=dolt')) return { code: 0, stdout: state.taskServer === 'running' ? `${id('dolt')}\n` : '' };
-    if (args[2] === 'inspect' && args.length === 4) {
-      const service = services.find((name) => id(name) === args[3]);
-      return { code: 0, stdout: JSON.stringify([{ Id: args[3], Image: service === 'noticeos' ? state.image : `sha256:${'d'.repeat(64)}`, State: { Status: 'running', Health: { Status: 'healthy' } },
-        Config: { Labels: { 'com.docker.compose.project': 'noticeos', 'com.docker.compose.service': service } }, Mounts: [] }]) };
-    }
-    if (args[2] === 'image' && args[3] === 'inspect' && args[4] === '--format') return images[args.at(-1)] ? { code: 0, stdout: `${images[args.at(-1)].id}\n` } : { code: 1 };
-    if (args[2] === 'image' && args[3] === 'inspect') {
-      const known = Object.values(images).find((image) => image.id === args[4]) ?? (args[4] === app ? { id: app, revision: 'e'.repeat(40), schema: SCHEMA } : null);
-      return known ? { code: 0, stdout: JSON.stringify([{ Id: known.id, Os: 'linux', Architecture: 'amd64',
-        Config: { Labels: { 'org.opencontainers.image.revision': known.revision, 'cx.noticeos.schema': known.schema } } }]) } : { code: 1 };
-    }
-    return { code: 0, stdout: '' };
-  };
-  const root = path.join(dir, 'image');
-  // The image's own stack definition and launcher, which an update copies into the folder.
-  for (const file of [...STACK_SOURCES, 'deploy/compose/noticeos']) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), file.endsWith('.yaml') ? 'services: {}\n' : '');
-  }
-  writeFileSync(path.join(root, 'db/postgres/roles.sql'), 'roles v1');
-  writeFileSync(path.join(root, HBA), 'local all postgres trust\n');
-  const env = { PATH: process.env.PATH, NOTICEOS_CLI_IMAGE: 'ghcr.io/example/noticeos:main', NOTICEOS_DIR: dir };
-  return { dir, root, selectorFile, run, calls, env, state };
+  makeInstallation(dir, options);
+  return openInstallation(dir, options);
 }
 
-const roomy = () => ({ bsize: 4096, bavail: 5_000_000, files: 2_000_000, ffree: 1_000_000 });
 const move = (own, extra = {}, deps = {}) => moveVersion({ rollback: false, confirm: null, selectorFile: own.selectorFile, ...extra },
   { run: own.run, env: own.env, out: quiet, root: own.root, interactive: false, disk: roomy, ...deps });
 
@@ -247,4 +182,143 @@ test('the rule that lets sign-in reach the database survives an update, a failed
   const standalone = installation(t, { taskServerLeaves: true, ...published(NEW) });
   assert.equal(await move(standalone, { confirm: 'update' }), 0);
   assert.equal(readFileSync(at(standalone), 'utf8'), template);
+});
+
+const EARLIER = `sha256:${'9'.repeat(64)}`;
+const CUT = { taskServerLeaves: true, images: PUBLISHED };
+/** An installation with a version before it, like one that was updated once already. */
+function updatedOnce(t) {
+  const own = installation(t, CUT);
+  cpSync(path.join(own.dir, 'stack'), path.join(own.dir, 'stack.previous'), { recursive: true });
+  writeFileSync(path.join(own.dir, 'stack.previous/deploy/compose/stack.yaml'), 'services: {}\n# dolt\n# earlier\n');
+  writeFileSync(path.join(own.dir, 'stack.previous', HBA), 'local all postgres trust\n# earlier\n');
+  mkdirSync(path.join(own.dir, 'stack-apply'));
+  writeFileSync(path.join(own.dir, 'stack-apply/previous-version.json'), JSON.stringify({ schema: 'noticeos-image-previous/1', image: EARLIER, revision: '9'.repeat(40) }));
+  return own;
+}
+/** Start a move in another process, which stops for good at `at`: after so many renames of the folders and files, or before or after the app starts. */
+const cutOffAt = (t, own, verb, at) => runUntilKilled(t, `import fs from 'node:fs';
+  import { syncBuiltinESMExports } from 'node:module';
+  import { openInstallation, roomy } from './scripts/test-fixtures/image-installation.mjs';
+  const { dir, options, verb, at } = JSON.parse(process.argv[1]);
+  const halt = () => { fs.writeSync(1, '"halted"\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); };
+  const rename = fs.renameSync;
+  let renames = 0;
+  fs.renameSync = (from, to) => {
+    const own = !from.endsWith('.tmp');
+    if (own && at === renames) halt();
+    rename(from, to);
+    if (own) renames++;
+  };
+  syncBuiltinESMExports();
+  const { moveVersion } = await import('./scripts/image-update.mjs');
+  const own = openInstallation(dir, options);
+  const run = async (command, args) => {
+    const app = args.includes('up') && args.at(-1) === 'noticeos';
+    if (app && at === 'before the app starts') halt();
+    const result = await own.run(command, args);
+    if (app && at === 'after the app started') halt();
+    if (args[2] === 'stop' && at === 'while it finishes') halt();
+    return result;
+  };
+  await moveVersion({ rollback: verb === 'rollback', confirm: verb, selectorFile: own.selectorFile },
+    { run, env: own.env, out: { write() {} }, root: own.root, interactive: false, disk: roomy });`, { dir: own.dir, options: CUT, verb, at });
+const definition = (own, folder = 'stack') => readFileSync(path.join(own.dir, folder, 'deploy/compose/stack.yaml'), 'utf8');
+const appImage = (own) => /NOTICEOS_APP_IMAGE="([^"]+)"/u.exec(readFileSync(path.join(own.dir, 'installation.env'), 'utf8'))[1];
+/** The folder holds two whole versions, the running one in place, and nothing of a move. */
+function settled(own, { runs, before }) {
+  assert.deepEqual({ container: own.state.image, declared: appImage(own) }, { container: runs, declared: runs });
+  assert.equal(definition(own).includes('# dolt'), runs === OLD);
+  const kept = definition(own, 'stack.previous');
+  assert.deepEqual({ dolt: kept.includes('# dolt'), earlier: kept.includes('# earlier') }, { dolt: before !== NEW, earlier: before === EARLIER });
+  assert.equal(JSON.parse(readFileSync(path.join(own.dir, 'stack-apply/previous-version.json'), 'utf8')).image, before);
+  for (const left of ['stack.spare', 'stack-apply/version-move.json', 'stack-apply/pg_hba.conf', 'stack-deploy/lock']) assert.equal(existsSync(path.join(own.dir, left)), false, left);
+}
+const STOPS = [0, 1, 2, 3, 4, 5, 'before the app starts', 'after the app started', 'while it finishes'];
+
+for (const at of STOPS) {
+  test(`an update killed ${typeof at === 'number' ? `after ${at} of its renames` : at} is put right by the next one`, async (t) => {
+    const own = updatedOnce(t);
+    const held = statSync(path.join(own.dir, 'stack', HBA)).ino;
+    const killed = await cutOffAt(t, own, 'update', at);
+    await assert.rejects(move(own, { confirm: 'update' }), /Another app operation holds the stack lock/u, 'refused while the first one runs');
+    await killed.kill();
+    await assert.rejects(applyStack({ selectorFile: own.selectorFile, confirm: 'apply' }, { run: own.run, env: own.env, out: quiet }), /An earlier update was cut off/u);
+    let said = '';
+    assert.equal(await move(own, { confirm: 'update' }, { out: { write: (text) => { said += text; } } }), 0);
+    assert.match(said, /An earlier update from eeeeeeeeeeee to ffffffffffff was cut off/u);
+    settled(own, { runs: NEW, before: OLD });
+    assert.equal(statSync(path.join(own.dir, 'stack', HBA)).ino, held, 'Postgres still holds the installed file');
+    assert.equal(own.state.taskServer, 'exited');
+  });
+}
+
+test('a rollback after an update that was cut off returns to the version before it, and no further', async (t) => {
+  for (const at of [2, 'before the app starts', 'after the app started']) {
+    const own = updatedOnce(t);
+    await (await cutOffAt(t, own, 'update', at)).kill();
+    assert.equal(await move(own, { rollback: true, confirm: 'rollback' }), 0);
+    settled(own, { runs: OLD, before: EARLIER });
+  }
+});
+
+test('a rollback that was cut off is put right by the next command', async (t) => {
+  for (const [at, next] of [[0, 'rollback'], [2, 'rollback'], ['before the app starts', 'update'], ['before the app starts', 'rollback'], ['after the app started', 'rollback']]) {
+    const own = updatedOnce(t);
+    assert.equal(await move(own, { confirm: 'update' }), 0);
+    await (await cutOffAt(t, own, 'rollback', at)).kill();
+    assert.equal(await move(own, { rollback: next === 'rollback', confirm: next }), 0);
+    settled(own, next === 'rollback' ? { runs: OLD, before: NEW } : { runs: NEW, before: OLD });
+  }
+});
+
+test('folders Docker made for a mounted file it did not find are not taken for the definition', async (t) => {
+  // After these renames the folder in place has no pg_hba.conf, or there is none in place.
+  for (const [verb, at] of [['update', 2], ['update', 5], ['rollback', 1], ['rollback', 5]]) {
+    for (const next of ['update', 'rollback']) {
+      const own = updatedOnce(t);
+      if (verb === 'rollback') assert.equal(await move(own, { confirm: 'update' }), 0);
+      await (await cutOffAt(t, own, verb, at)).kill();
+      mkdirSync(path.join(own.dir, 'stack', HBA), { recursive: true });
+      assert.equal(await move(own, { rollback: next === 'rollback', confirm: next }), 0, `${verb} after ${at}, then ${next}`);
+      settled(own, next === 'update' ? { runs: NEW, before: OLD } : { runs: OLD, before: verb === 'update' ? EARLIER : NEW });
+      for (const folder of ['stack', 'stack.previous']) assert.ok(statSync(path.join(own.dir, folder, HBA)).isFile(), folder);
+      assert.deepEqual(readdirSync(own.dir).filter((name) => name.includes('.empty-')), []);
+    }
+  }
+});
+
+test('an update puts the new launcher in place before it moves anything, for the command that follows a crash', async (t) => {
+  const own = updatedOnce(t);
+  const launcher = path.join(own.dir, 'noticeos');
+  writeFileSync(launcher, 'the earlier launcher\n', { mode: 0o755 });
+  writeFileSync(path.join(own.root, 'deploy/compose/noticeos'), 'the new launcher\n');
+  await (await cutOffAt(t, own, 'update', 0)).kill();
+  assert.equal(readFileSync(launcher, 'utf8'), 'the new launcher\n');
+  assert.equal(statSync(launcher).mode & 0o111, 0o111);
+});
+
+test('putting an update back can itself be cut off', async (t) => {
+  const own = updatedOnce(t);
+  await (await cutOffAt(t, own, 'update', 'before the app starts')).kill();
+  for (const at of [0, 1, 2, 3]) await (await cutOffAt(t, own, 'update', at)).kill();
+  assert.equal(await move(own, { confirm: 'update' }), 0);
+  settled(own, { runs: NEW, before: OLD });
+});
+
+test('a service that does not come back keeps the record, so the next command tries again', async (t) => {
+  const own = updatedOnce(t);
+  await (await cutOffAt(t, own, 'update', 'before the app starts')).kill();
+  const failing = async (command, args) => args.includes('up') ? { code: 1, stdout: '' } : await own.run(command, args);
+  await assert.rejects(move(own, { rollback: true, confirm: 'rollback' }, { run: failing }), /Starting postgres failed/u);
+  assert.equal(await move(own, { rollback: true, confirm: 'rollback' }), 0);
+  settled(own, { runs: OLD, before: EARLIER });
+});
+
+test('a plan made before another command changed the installation changes nothing', async (t) => {
+  const own = updatedOnce(t);
+  const file = path.join(own.dir, 'installation.env');
+  await assert.rejects(move(own, {}, { interactive: true, question: async () => { writeFileSync(file, `${readFileSync(file, 'utf8')}# edited\n`); return 'update'; } }), /installation\.env changed since this plan was made/u);
+  assert.match(readFileSync(file, 'utf8'), /# edited/u);
+  assert.ok(definition(own).includes('# dolt') && readdirSync(own.dir).includes('stack.previous'));
 });

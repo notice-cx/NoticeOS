@@ -27,7 +27,7 @@ import { runCommand } from './run-command.mjs';
 import { readSelector, validateSelector } from './stack-control.mjs';
 import { composePrefix } from './stack-database.mjs';
 import { DeclarationUnreadable, serviceDrift } from './stack-drift.mjs';
-import { holdingStackLock } from './stack-operation-files.mjs';
+import { holdingStackLock, readVersionMove } from './stack-operation-files.mjs';
 
 export { holdingStackLock };
 
@@ -161,6 +161,15 @@ export function portTaken({ run = runCommand, env = process.env, held = doorIsHe
   return async (port, address) => !(await dockerPortFree(port, { run, dockerHost, image: image.image, env: ownEnv(env), address }));
 }
 
+const start = (docker, selector, layer) => docker([...composePrefix(selector), 'up', '--detach', '--no-deps', '--pull', 'never', '--wait', '--wait-timeout', '180', ...layer],
+  `Starting ${layer.join(', ')}`, { timeoutMs: 240_000, inherit: true });
+
+/** Bring every service to what `selector` declares, databases first, each layer healthy before the next. */
+export async function startDeclared(selector, { run = runCommand, env = process.env } = {}) {
+  const { declared } = await serviceDrift(selector, { run, env });
+  for (const layer of LAYERS.map((names) => names.filter((name) => declared.has(name)))) if (layer.length) await start(dockerCall(run, env), selector, layer);
+}
+
 /**
  * Recreate the plan's services, databases first with the app and backup
  * worker stopped meanwhile, each layer waiting for health. When one does not
@@ -175,13 +184,11 @@ export async function recreate(selector, plan, { previous = null, restore = () =
   const docker = dockerCall(run, env);
   const present = (names) => names.filter((name) => plan.drift.declared.has(name));
   const layers = LAYERS.map(present).filter((layer) => layer.length && (plan.databases || layer.some((name) => plan.changed.includes(name))));
-  const bring = (chosen, layer) => docker([...composePrefix(chosen), 'up', '--detach', '--no-deps', '--pull', 'never', '--wait', '--wait-timeout', '180', ...layer],
-    `Starting ${layer.join(', ')}`, { timeoutMs: 240_000, inherit: true });
   try {
     if (plan.databases) await docker([...composePrefix(selector), 'stop', ...present(['noticeos', 'backup'])], 'Stopping the app and backup worker', { timeoutMs: 180_000 });
     for (const layer of layers) {
       say(`Starting ${layer.join(', ')}.`);
-      await bring(selector, layer);
+      await start(docker, selector, layer);
     }
   } catch (error) {
     if (!previous) {
@@ -191,7 +198,7 @@ export async function recreate(selector, plan, { previous = null, restore = () =
     say('Returning to the settings the stack last ran with.');
     try {
       restore();
-      for (const layer of LAYERS.map(present)) await bring(previous, layer);
+      await startDeclared(previous, { run, env });
     } catch {
       error.message += ' The earlier settings did not come back either; pnpm os:status and pnpm os:logs show where it stands.';
       throw error;
@@ -205,6 +212,8 @@ export async function recreate(selector, plan, { previous = null, restore = () =
 export async function applyStack(options, { run = runCommand, env = process.env, out = process.stdout,
   interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY), question = ask, held = doorIsHeld } = {}) {
   const say = (line) => out.write(`${line}\n`);
+  // Says so before there is a plan, which would read the wrong version's definition.
+  if (readVersionMove(options.selectorFile)) await holdingStackLock(options.selectorFile, 'os:apply', async () => {}, { repeatable: true });
   const selector = readSelector(options.selectorFile);
   const plan = await planChanges(selector, { run, env, taken: portTaken({ run, env, held, dockerHost: selector.dockerHost }) });
   if (plan.changed.length === 0) {
@@ -232,7 +241,7 @@ export async function applyStack(options, { run = runCommand, env = process.env,
       throw error;
     }
     recordApplied(options.selectorFile, selector);
-  });
+  }, { repeatable: true });
   say(`Applied: ${plan.changed.join(', ')} ${plan.changed.length === 1 ? 'runs' : 'run'} as installation.env declares.`);
   return 0;
 }

@@ -31,9 +31,16 @@ socket=${NOTICEOS_DOCKER_SOCKET:-/var/run/docker.sock}
 fail() { printf 'noticeos: %s\n' "$1" >&2; exit 1; }
 absolute() { case $1 in /*) printf '%s' "$1" ;; '~') printf '%s' "$HOME" ;; '~/'*) printf '%s/%s' "$HOME" "${1#'~/'}" ;; *) printf '%s/%s' "$PWD" "$1" ;; esac; }
 
+# The app's container. An update or rollback that was cut off can leave two;
+# Docker lists the newest first, whose version can put the installation back.
+app_container() {
+  found=$(docker ps "$@" --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=noticeos)
+  printf '%s\n' "$found" | head -n 1
+}
+
 # The image the installation's app runs; with no app container, the one installation.env names.
 installed_image() {
-  app=$(docker ps --all --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=noticeos)
+  app=$(app_container --all)
   if [ -n "$app" ]; then docker inspect --format '{{.Image}}' "$app"
   else sed -n 's/^NOTICEOS_APP_IMAGE="\(.*\)"$/\1/p' "$dir/installation.env"; fi
 }
@@ -166,7 +173,7 @@ case $verb in
       printf '%s\n' 'installation.env names no Tower port, so connect this command instead:' "  claude mcp add --scope user notice -- $command mcp --actor $actor"
       exit 0
     fi
-    app=$(docker ps --quiet --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=noticeos)
+    app=$(app_container)
     [ -n "$app" ] || fail "the app is not running; $launcher start starts it."
     exec docker exec --interactive "$app" node deploy/compose/entrypoint.mjs "$verb" "$@" ;;
   *) fail "$verb is not a command: setup, status, logs, start, stop, restart, apply, backup, capacity, customer-check, customer-google-setup, customer-archive, refresh-anomalies, refresh-comparison, run-job, collect, update, rollback, migrate or mcp." ;;

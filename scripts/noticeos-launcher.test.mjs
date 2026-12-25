@@ -44,7 +44,10 @@ if (args[0] === 'run' && args.includes('none')) {
 }
 if (args[0] === 'pull' && env.FAKE_PULL_SAYS) process.stderr.write(env.FAKE_PULL_SAYS + '\\n');
 if (args[0] === 'ps') { if (env.FAKE_APP) say(env.FAKE_APP); process.exit(0); }
-if (args[0] === 'inspect') { say(env.FAKE_APP_IMAGE); process.exit(0); }
+if (args[0] === 'inspect') {
+  if (args.at(-1).includes('\\n')) { process.stderr.write('error: no such object\\n'); process.exit(1); }
+  say(env.FAKE_APP_IMAGE); process.exit(0);
+}
 if (args[0] === 'network') { if (env.FAKE_NETWORK) say(env.FAKE_NETWORK); process.exit(0); }
 process.exit(Number(env.FAKE_PULL_CODE ?? 0) && args[0] === 'pull' ? Number(env.FAKE_PULL_CODE) : 0);
 `, { mode: 0o755 });
@@ -139,6 +142,19 @@ test('the installation\'s own launcher runs a command from the image its app run
   assert.ok(after(running.run, '--env').includes(`NOTICEOS_DIR=${dir}`));
   const stopped = own.launch(path.join(dir, 'noticeos'), ['status'], { env: { FAKE_APP_IMAGE: 'unused' } });
   assert.ok(stopped.run.includes(APP_IMAGE), 'with no app container, the image installation.env names');
+});
+
+test('with the two app containers a cut-off update leaves, every command starts, from the newest one', (t) => {
+  const own = box(t);
+  const dir = own.installation();
+  const env = { FAKE_APP: 'bbbb\naaaa', FAKE_NETWORK: 'net123' };
+  for (const verb of ['update', 'rollback', 'status', 'apply', 'migrate']) {
+    const result = own.launch(path.join(dir, 'noticeos'), [verb], { env });
+    assert.equal(result.status, 0, `${verb}: ${result.stderr}`);
+    assert.equal(result.calls.find((call) => call[0] === 'inspect').at(-1), 'bbbb', verb);
+    assert.ok(result.run.includes(verb));
+  }
+  assert.ok(own.launch(path.join(dir, 'noticeos'), ['mcp'], { env }).calls.at(-1).includes('bbbb'));
 });
 
 test('update and migrate run main\'s newest image; migrate joins the installation\'s network', (t) => {

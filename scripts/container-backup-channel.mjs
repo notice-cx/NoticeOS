@@ -6,8 +6,11 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isBackupFailure, isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mjs';
 import { d1ProviderFailure } from '../packages/contract/src/cloudflare-d1.mjs';
+import { takeFolderLock } from './folder-lock.mjs';
 
 const FORMAT = 'noticeos-backup-request-v1';
+/** How long one app process waits for another to finish making or removing a request. */
+const TURN_MS = 10_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const failure = (detail, cause = 'stage_failed') => ({ ok: false, detail, stage: 'preparation', cause });
 const refusal = () => { throw new Error('The declared backup channel is unavailable.'); };
@@ -96,10 +99,13 @@ export async function readBackupRequest(profile, { fs: io = fs } = {}) {
   } catch (error) { if (error.code === 'ENOENT') return null; refusal(); }
 }
 
-async function atomicJson(profile, name, value, io) {
+/** Whole or absent, also after a power cut: the bytes are on the disk before the name is. */
+export async function atomicJson(profile, name, value, io) {
   const temporary = claimFile(profile, `.${name}-${randomUUID()}`);
   try {
-    await io.writeFile(temporary, JSON.stringify(value) + '\n', { flag: 'wx', mode: 0o600 });
+    const handle = await io.open(temporary, 'wx', 0o600);
+    try { await handle.writeFile(JSON.stringify(value) + '\n'); await handle.sync(); }
+    finally { await handle.close(); }
     await io.chown(temporary, profile.uid, profile.gid);
     await io.rename(temporary, claimFile(profile, name));
   } finally { await io.rm(temporary, { force: true }); }
@@ -144,28 +150,41 @@ export async function completedBackupRequest(profile, id, { fs: io = fs } = {}) 
   } catch (error) { if (error.code === 'ENOENT') return null; refusal(); }
 }
 
-// A completed response is the only proof allowing claim cleanup. A timeout,
-// lost client or unknown worker must leave an in-flight request fenced.
-async function retireCompleted(profile, id, io) {
-  const claim = path.join(profile.transportDir, 'request.lock');
-  await privateClaim(profile, io);
-  // Only one client may retire this generation. A crash here fails closed;
-  // neither a PID nor elapsed time can prove the worker finished safely.
-  await io.mkdir(path.join(claim, 'retirement.lock'), { mode: 0o700 });
-  const owner = await privateJson(path.join(claim, 'owner.json'), io);
-  if (owner.value.id !== id) {
-    // A faster client may already have retired the old generation. This
-    // exclusive retirement directory is ours, and its current generation
-    // cannot be renamed by another client until we relinquish it.
-    await io.rmdir(path.join(claim, 'retirement.lock'));
-    refusal();
+/** Run `work` while no other app process makes or removes a request. Null when that takes longer than `waitMs`. */
+async function alone(profile, { signal, waitMs, intervalMs }, work) {
+  const deadline = Date.now() + waitMs;
+  let lock;
+  while (!(lock = takeFolderLock(path.join(profile.transportDir, '.client.lock')))) {
+    if (Date.now() >= deadline) return null;
+    await delay(intervalMs, undefined, { signal });
   }
-  if (!await completedBackupRequest(profile, id, { fs: io })) refusal();
-  const retired = path.join(profile.transportDir, `.completed-${id}`);
-  await io.rename(claim, retired);
-  // All generation-specific files travel with the directory. A successor can
-  // start immediately without any old cleanup addressing its files.
+  try { return await work(); }
+  finally { lock.release(); }
+}
+
+/** Remove a request's folder. The rename makes room at once, so a stop halfway blocks nothing. */
+async function retire(profile, io) {
+  await privateClaim(profile, io);
+  const retired = path.join(profile.transportDir, `.completed-${randomUUID()}`);
+  await io.rename(path.join(profile.transportDir, 'request.lock'), retired);
   await io.rm(retired, { recursive: true });
+}
+
+/** Make room for a new request, for a caller that is `alone`. False while a worker may still serve the one that is there. */
+async function clearEnded(profile, io) {
+  for (const name of await io.readdir(profile.transportDir)) {
+    if (name.startsWith('.completed-')) await io.rm(path.join(profile.transportDir, name), { recursive: true, force: true });
+  }
+  try { await privateClaim(profile, io); }
+  catch (error) { if (error.code === 'ENOENT') return true; throw error; }
+  const request = await readBackupRequest(profile, { fs: io });
+  // Only a finished response says that the worker let go of a request. A folder
+  // without its request never reached a worker: the app stopped while it made it.
+  const ended = request ? await completedBackupRequest(profile, request.id, { fs: io })
+    : await io.lstat(claimFile(profile, 'worker.lock')).then(() => false, error => { if (error.code === 'ENOENT') return true; throw error; });
+  if (!ended) return false;
+  await retire(profile, io);
+  return true;
 }
 
 export async function requestContainerBackup(file, { tasks, tasksExport, customer = false, signal,
@@ -175,27 +194,23 @@ export async function requestContainerBackup(file, { tasks, tasksExport, custome
   let profile;
   try { profile = await readBackupClient(file, { fs: io }); }
   catch { return failure('The declared container backup service is not configured or unavailable.', 'worker_unavailable'); }
-  const claim = path.join(profile.transportDir, 'request.lock');
   const request = { format: FORMAT, id: randomUUID(), ...(customer ? { customer: true } : {}), ...(tasks ? { tasks } : {}) };
+  const turn = { signal, waitMs: Math.min(timeoutMs, TURN_MS), intervalMs };
   let submitted = false;
   try {
     signal?.throwIfAborted();
-    try { await io.mkdir(claim, { mode: 0o700 }); }
-    catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      await privateClaim(profile, io);
-      const previous = await privateJson(path.join(claim, 'owner.json'), io);
-      if (!UUID.test(previous.value.id ?? '') || !await completedBackupRequest(profile, previous.value.id, { fs: io })) {
-        return failure('Backup already in progress. If the worker stopped, review its request before retrying.', 'worker_busy');
-      }
-      await retireCompleted(profile, previous.value.id, io);
-      await io.mkdir(claim, { mode: 0o700 });
-    }
-    await io.writeFile(path.join(claim, 'owner.json'), JSON.stringify({ id: request.id }), { flag: 'wx', mode: 0o600 });
-    // The export goes in before the request, so a worker that reads the request finds it whole.
-    if (tasks && tasksExport) await privateCopy(profile, tasksExport, tasksExportFile(profile), io);
-    submitted = true;
-    await atomicJson(profile, 'request.json', request, io);
+    const accepted = await alone(profile, turn, async () => {
+      if (!await clearEnded(profile, io)) return false;
+      await io.mkdir(path.join(profile.transportDir, 'request.lock'), { mode: 0o700 });
+      // Not read here. The version before this one needs it to clear a finished request after a rollback.
+      await io.writeFile(claimFile(profile, 'owner.json'), JSON.stringify({ id: request.id }), { flag: 'wx', mode: 0o600 });
+      // The export goes in before the request, so a worker that reads the request finds it whole.
+      if (tasks && tasksExport) await privateCopy(profile, tasksExport, tasksExportFile(profile), io);
+      submitted = true;
+      await atomicJson(profile, 'request.json', request, io);
+      return true;
+    });
+    if (!accepted) return failure('Backup already in progress. If the worker stopped, review its request before retrying.', 'worker_busy');
     const deadline = Date.now() + timeoutMs;
     let result;
     do {
@@ -205,7 +220,10 @@ export async function requestContainerBackup(file, { tasks, tasksExport, custome
       await delay(intervalMs, undefined, { signal });
     } while (true);
     if (!result) return failure('Backup timed out. Its request was preserved for review.', 'worker_timeout');
-    await retireCompleted(profile, request.id, io);
+    // Without a turn now, the next request removes this one.
+    await alone(profile, turn, async () => {
+      if ((await readBackupRequest(profile, { fs: io }))?.id === request.id) await retire(profile, io);
+    });
     return result;
   } catch { return { ...failure('Backup could not finish. Its request was preserved for review.', 'worker_unavailable'),
     ...(customer && submitted ? { unconfirmed: true } : {}) }; }

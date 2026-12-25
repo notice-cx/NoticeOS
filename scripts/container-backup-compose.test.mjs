@@ -378,13 +378,14 @@ test('the fixed backup worker publishes private complete sets and restores every
     } finally { await restoredStore.close(); }
     assert.ok(read(path.join(set, 'recovery/bootstrap.json')).CREDENTIALS_KEY === read(plan.secrets).CREDENTIALS_KEY, 'Bootstrap custody preserves the same protected key generation');
     const unblock = path.join(assetRoot, 'release-fixture');
-    fs.writeFileSync(path.join(assetRoot, 'export.mjs'), `import fs from 'node:fs';import path from 'node:path';
+    const blockedExport = `import fs from 'node:fs';import path from 'node:path';
       const until = Date.now() + 30000;
       while (!fs.existsSync(new URL('./release-fixture', import.meta.url))) {
         if (Date.now() >= until) process.exit(23);
         await new Promise(resolve => setTimeout(resolve, 40));
       }
-      fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`);
+      fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`;
+    fs.writeFileSync(path.join(assetRoot, 'export.mjs'), blockedExport);
     const concurrent = backup();
     let firstResult, overlap;
     try {
@@ -420,6 +421,30 @@ test('the fixed backup worker publishes private complete sets and restores every
     assert.equal((await compose(['restart', 'noticeos'])).code, 0);
     await until(async () => (await compose(['exec', '-T', 'noticeos', 'node', 'deploy/compose/health.mjs'])).code === 0);
     assert.equal(createHash('sha256').update(fs.readFileSync(path.join(set, 'noticeos-database.dump'))).digest('hex'), preserved);
+    // A worker killed halfway blocks neither the next worker nor the next backup.
+    const backups = path.join(state, '.local/backups');
+    const unfinished = () => fs.readdirSync(backups).filter(name => name.startsWith('.'));
+    fs.rmSync(unblock);
+    fs.writeFileSync(path.join(assetRoot, 'export.mjs'), blockedExport);
+    const cutOff = backup();
+    // The unfinished copy is root's alone, so only the worker's own container sees into it.
+    await until(async () => (await compose(['exec', '-T', 'backup', 'sh', '-c', 'ls /state/.local/backups/.backup-*/noticeos-database.dump'])).code === 0);
+    const second = await compose(['run', '--rm', '--no-deps', '--no-TTY', 'backup']);
+    assert.equal(second.code, 1); assert.match(second.stderr, /another worker already serves this request folder/u);
+    assert.equal((await compose(['kill', '--signal', 'KILL', 'backup'])).code, 0);
+    assert.ok(unfinished().some(name => name.startsWith('.backup-claim-')) && unfinished().some(name => /^\.backup-[A-Za-z0-9]{6}$/u.test(name)),
+      'The crash left its claim and its partial copies');
+    assert.equal((await compose(['up', '--detach', '--wait', '--wait-timeout', '30', 'backup'])).code, 0);
+    const ended = await cutOff;
+    assert.equal(ended.ok, false); assert.equal(ended.cause, 'worker_unavailable');
+    for (const directory of [set, handoff]) {
+      assert.equal(createHash('sha256').update(fs.readFileSync(path.join(directory, 'noticeos-database.dump'))).digest('hex'), preserved);
+    }
+    fs.writeFileSync(unblock, '', { mode: 0o644 });
+    const recovered = await backup(); assert.equal(recovered.ok, true, recovered.detail);
+    assert.deepEqual(unfinished(), []);
+    [set, handoff] = lastSet();
+    for (const directory of [set, handoff]) assert.equal(read(path.join(directory, 'backup.json')).complete, true);
     if (customer) await t.test('normal customer backup, restore and rollback preserve Postgres, raw evidence and the pinned Ntasks task', async () => {
       fs.writeFileSync(path.join(assetRoot, 'export.mjs'), `import fs from 'node:fs';import path from 'node:path';fs.writeFileSync(path.join(process.env.BACKUP_OUTPUT_DIR,'synthetic.sql'),${JSON.stringify(exportedSql)},{mode:0o600});`);
       const identity = randomBytes(32).toString('base64url'), grant = randomBytes(32).toString('base64url');
