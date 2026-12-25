@@ -1,11 +1,13 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CODEBASE_RULE_THRESHOLDS, evaluateCodebaseRules, evaluatePulse, pickComparisonReport } from "@noticeos/contract";
 import type { WorkspaceStore } from "@noticeos/postgres";
+import type { withWorkspaceEntry, WorkspaceEntryDependencies } from "../../../scripts/workspace-entry.mjs";
 import { generateDemoScenario } from "../../../scripts/demo-scenario.mjs";
 import { fillDemo } from "../../../scripts/demo-store.mjs";
 import { buildAssetDetailPayload, type AssetDetailDeps } from "../worker/asset-detail-payload";
 import { handleFiguresExportRequest, textCell } from "../worker/figures-export-route";
+import worker, { type TowerEnv } from "../worker/index";
 import type { SignalTrend } from "../shared/wall";
 import { writeSignalRun } from "./collected-metrics";
 import { bookLedger, writeRevenue } from "./money";
@@ -14,6 +16,27 @@ import { addSites } from "./sites";
 
 // Download CSV: the file an owner takes from a product's Settings. Who may ask
 // for it is customer-mode-routes.test.ts and scripts/workspace-admission.test.mjs.
+
+// Admission is the real one. Only the two reads behind it are doubles: the one
+// workspace this person owns, and each workspace's own store.
+const hosted = vi.hoisted(() => ({ owned: "", stores: new Map<string, unknown>(), opened: 0 }));
+vi.mock("../../../scripts/workspace-entry.mjs", async (original) => {
+  const actual = await original<{ withWorkspaceEntry: typeof withWorkspaceEntry }>();
+  const adapters = {
+    openIdentity: async () => ({
+      admissionMembership: async (_headers: Headers, workspaceId: string) => (workspaceId !== hosted.owned ? null
+        : { principalId: "00000000-0000-4000-8000-0000000000aa", sessionId: "00000000-0000-4000-8000-0000000000cc", workspaceId, role: "owner",
+          workspaceStatus: "active", expiresAt: new Date(Date.now() + 60_000).toISOString() }),
+      close: async () => {},
+    }),
+    withStore: async (options: { workspace: { workspaceId: string } }, _ctx: unknown, use: (store: unknown) => unknown) => {
+      hosted.opened += 1;
+      return use(hosted.stores.get(options.workspace.workspaceId));
+    },
+  } as unknown as WorkspaceEntryDependencies;
+  return { ...actual, withWorkspaceEntry: (env: object, request: Request, work: Parameters<typeof withWorkspaceEntry>[2]) =>
+    actual.withWorkspaceEntry(env, request, work, adapters) };
+});
 
 type Row = Record<"Product" | "Date" | "Type" | "Figure" | "Value" | "Currency" | "Source" | "Time zone" | "Status", string>;
 
@@ -207,5 +230,56 @@ describe("one product's file", () => {
     const broken = { ...ctx.call, read: async () => { throw new Error("connection refused at 192.0.2.1"); } } as unknown as WorkspaceStore;
     const failed = await ask(broken, "shop.example", NOW);
     expect([failed.status, await failed.json()]).toEqual([500, { error: "figures_export_failed" }]);
+  });
+});
+
+describe("a hosted owner's request", () => {
+  // What a build writes into the Worker. The saved settings below win over it.
+  const BUILT_IN = { __MONTHLY_CAPS__: { dataUsd: 0 }, __FLAG_DEFAULTS__: {}, __OPERATOR_RATE__: 1, __OS_TIME_ZONE__: "UTC", __NO_NIGHTLY_REPORT__: null,
+    __SCHEDULES__: null, __PULL_CONFIG__: [], __INTEGRATIONS__: { catalog: [], assets: {} }, __COUNTERS__: { assets: {} }, __DASHBOARD__: {}, __SERP_PANEL__: { assets: {} },
+    __SIGNAL_PANELS__: { assets: {} }, __VALUE_EVENTS__: { assets: {} }, __GA4_EVENT_PARAMS__: { assets: {} }, __DOMAIN_COSTS__: [], __RECURRING_COSTS__: [],
+    __ENTITIES__: [], __TASK_PROJECTS__: { spokes: [] } };
+  beforeAll(() => { for (const [name, value] of Object.entries(BUILT_IN)) vi.stubGlobal(name, value); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+  const COSTS = { costs: [{ id: "api", label: "Example API", asset: "shop.example", family: "api", amountUsdPerMonth: 1, from: "2026-09" }] };
+  /** The settings read as the ingest answers it: only the recurring costs were ever saved. */
+  const saved = async (files: string[]): Promise<unknown> => files.map((file) => (file === "config/recurring-costs.json"
+    ? { file, body: COSTS, source: "store", version: 1, updatedAt: "2026-09-01T00:00:00Z", updatedBy: "settings" }
+    : { file, body: null, source: "file", version: null, updatedAt: null, updatedBy: null }));
+  async function open({ workspace = hosted.owned, getConfigDocuments = saved, ...bindings }:
+    Partial<TowerEnv> & { workspace?: string; getConfigDocuments?: typeof saved } = {}) {
+    const database = "postgres://reader:secret@database.example.com:5432/notice";
+    const origin = bindings.NOTICEOS_WORKSPACE_ORIGIN ?? "https://tower.example.com";
+    const env = { NOTICEOS_WORKSPACE_PROFILE: "hosted", NOTICEOS_WORKSPACE_ORIGIN: origin, NOTICEOS_WORKSPACE_DATABASE_URL: database,
+      NOTICEOS_IDENTITY_DATABASE_URL: database, NOTICEOS_IDENTITY_SESSION_SECRET: "x".repeat(32), INGEST: { getConfigDocuments }, ...bindings };
+    hosted.opened = 0;
+    const response = await worker.fetch(new Request(`${origin}/api/assets/shop.example/figures`, { headers: { cookie: "session=example",
+      "sec-fetch-site": "same-origin", "sec-fetch-mode": "same-origin", "sec-fetch-dest": "empty", "x-noticeos-workspace-id": workspace, "x-noticeos-local-peer-proof": "a".repeat(43),
+      "x-noticeos-session-id": "00000000-0000-4000-8000-0000000000cc" } }), env as unknown as TowerEnv, { waitUntil: () => undefined });
+    return { status: response.status, text: await response.text(), opened: hosted.opened };
+  }
+
+  it("gets their own workspace's file, and none when the check, the settings or a backup preview says no", async () => {
+    const { first, second } = await createTwoWorkspaceStores();
+    const ids: string[] = [];
+    for (const [store, amount] of [[first, 111], [second, 99999]] as const) {
+      await addSites({ call: store } as TestStore, [{ id: "shop.example", displayName: "Shop", status: "live" }]);
+      await bookLedger(store, [{ kind: "cost", asset: "shop.example", period: "2026-09", family: "api", amount_minor: amount, source: "recurring:api", booking_state: "reconciled" }]);
+      const id = await store.read(async (tx) => tx.workspaceId);
+      ids.push(id);
+      hosted.stores.set(id, store);
+    }
+    hosted.owned = ids[0]!;
+    const own = await open();
+    expect(own.status).toBe(200);
+    expect(parse(own.text).map((row) => [row.Product, row.Source, row.Value])).toEqual([["Shop", "Example API", "1.11"]]);
+
+    const refused = { status: 403, text: JSON.stringify({ error: "workspace_entry_unavailable" }) };
+    expect(await open({ workspace: ids[1]! })).toEqual({ ...refused, opened: 0 });
+    const local = { NOTICEOS_IDENTITY_EDGE: "local-loopback", NOTICEOS_LOCAL_PEER_PROOF: "a".repeat(43), NOTICEOS_WORKSPACE_ORIGIN: "http://127.0.0.1:16500" } as const;
+    expect((await open(local)).status).toBe(200);
+    expect(await open({ ...local, NOTICEOS_CUSTOMER_SHADOW: true })).toEqual({ ...refused, opened: 0 });
+    // Never a file in the built-in time zone because the saved one was withheld.
+    expect(await open({ getConfigDocuments: async () => { throw new Error("refused"); } })).toMatchObject(refused);
   });
 });
