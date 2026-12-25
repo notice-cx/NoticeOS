@@ -1159,6 +1159,12 @@ missing is recorded as failed, with the interruption as its reason. If the app i
 down at that time, its next start records them. A run that an app version without
 parts left unfinished is not continued.
 
+When DataForSEO completes a request and the collector cannot use the answer, the
+report is recorded as failed and the paid answer is kept in object storage, under
+`workspaces/<workspace id>/checkpoints/dataforseo-refused/<site>/<report date>/<report>.json`.
+For ranked keywords the recorded error also names the number of rows and the two
+counts that DataForSEO gave. No collection reads a kept answer.
+
 The analyzer reads locally retained weekly snapshots. Current executive facts
 use the newest snapshot; ranking-movement findings compare the newest two;
 backlink momentum uses the stored 90-day provider series. When a genuinely due

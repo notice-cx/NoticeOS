@@ -157,6 +157,9 @@ interface DataForSeoRequestCheckpoint {
 }
 
 export const DATAFORSEO_CHECKPOINT_PREFIX = 'checkpoints/dataforseo';
+/** Paid answers this collector refused, one per property, day and report. Kept
+ * apart from the checkpoints, so that no collection reads one as an answer. */
+const DATAFORSEO_REFUSED_PREFIX = 'checkpoints/dataforseo-refused';
 
 interface ReportSpec {
   name: DataForSeoReport;
@@ -1562,6 +1565,7 @@ async function collectReport(
       error,
       `DataForSEO ${spec.name} request failed.`,
     );
+    if (error instanceof RefusedAnswer) await keepRefusedAnswer(env, error, { asset: target.asset, report: spec.name, reportDate });
     budget.lane.assertHeld();
     const outcome = await archiveDumpFailure(env.STORE, {
       monitoring,
@@ -1586,6 +1590,31 @@ const PART_LOST_LIMIT = 3;
 /** A collection's part has no time left for another provider call, or has lost
  * too many. */
 class PartOver extends Error {}
+
+/** DataForSEO completed the request, and this collector could not use the answer. */
+class RefusedAnswer extends SignalError {
+  constructor(reason: SignalError, readonly body: unknown) {
+    super(reason.code, reason.message);
+  }
+}
+
+/** Keeps a paid answer that no report will show, so that its fault can be read
+ * later. The refusal is recorded either way. */
+async function keepRefusedAnswer(env: IngestEnv, refused: RefusedAnswer,
+  identity: { asset: string; report: DataForSeoReport; reportDate: string }): Promise<void> {
+  const { asset, report, reportDate } = identity;
+  try {
+    const objects = await signalObjectScope(env);
+    const key = objects.key(`${DATAFORSEO_REFUSED_PREFIX}/${encodeURIComponent(asset)}/${reportDate}/${report}.json`);
+    await env.RAW_SIGNALS.put(key, JSON.stringify({ schemaVersion: 1, ...identity, reason: refused.message, response: refused.body }), {
+      httpMetadata: { contentType: 'application/json' },
+      customMetadata: { ...identity, workspaceId: objects.workspaceId },
+    });
+    console.warn(JSON.stringify({ event: 'dataforseo_answer_refused', ...identity, key }));
+  } catch {
+    console.warn(JSON.stringify({ event: 'dataforseo_refused_answer_not_kept', ...identity }));
+  }
+}
 
 const collectionInterrupted = () => new SignalError('dataforseo_collection_incomplete',
   'This collection was interrupted, and its time ran out before the rest was collected.');
@@ -2001,7 +2030,7 @@ async function callProvider(
       if (parsed instanceof SignalError) {
         budget.requestLost = transient;
         if (transient) budget.sent.lost += 1;
-        throw parsed;
+        throw providerStatus === 'completed' ? new RefusedAnswer(parsed, answer.body) : parsed;
       }
       return { body: answer.body, parsed, attempts, costUsd };
     }
@@ -2219,7 +2248,9 @@ function parseProviderResponse(
       || (typeof total === 'number' && Number.isSafeInteger(total) && nestedItems === Math.min(total, RANKED_KEYWORD_LIMIT));
     const validItems = Array.isArray(result.items) || (result.items === null && result.items_count === 0);
     if (!validItems || result.items_count !== nestedItems || nestedItems > RANKED_KEYWORD_LIMIT || !validTotal) {
-      return failed(new SignalError('dataforseo_invalid_response', 'DataForSEO ranked-keyword counts disagree with the returned rows.'));
+      const count = (value: unknown) => typeof value === 'number' ? String(value) : value === undefined ? 'absent' : 'not a number';
+      return failed(new SignalError('dataforseo_invalid_response', 'DataForSEO ranked-keyword counts disagree with the returned rows '
+        + `(${validItems ? nestedItems : 'no list of'} rows, items_count ${count(result.items_count)}, total_count ${count(total)}).`));
     }
     return {
       providerRows: nestedItems,
