@@ -3,7 +3,6 @@ import type { WorkspaceStore } from '@noticeos/postgres';
 import { operatorRevenueClock, revenueCalendarDate, yesterdayRevenue, type SiteRevenueHistory } from '../shared/daily-revenue';
 import type { IntegrationsConfig } from '../shared/integrations';
 import { projectRevenue, REVENUE_HISTORY_DAYS } from '../shared/revenue-projection';
-import { revenueRates } from '../shared/revenue-rates';
 import { emptyRevenueHistory, loadRevenueHistories, revenueForForecast, wallYesterdayRevenue } from './daily-revenue';
 import { revenueHolidays } from './revenue-holidays';
 import { emptySignalTrendSet, loadSignalTrendsWithTraffic } from './signal-trends';
@@ -44,12 +43,12 @@ export async function loadWallAssetRevenue(
   return new Map(assets.map(asset => {
     const history = revenueHistories.get(asset) ?? emptyRevenueHistory(now, REVENUE_HISTORY_DAYS + 1, revenueClockFallback);
     const revenueClock = history.clock ?? revenueClockFallback;
-    // As Google Analytics dated it: the forecast and the rates each put it on
-    // their revenue calendar once.
-    const traffic = revenueTraffic?.get(asset) ?? emptySignalTrendSet();
+    // As Google Analytics dated them: the forecast puts them on its revenue
+    // calendar once.
+    const sessions = (revenueTraffic?.get(asset) ?? emptySignalTrendSet()).sessions;
     const forecastHistory = revenueForForecast(history, now, REVENUE_HISTORY_DAYS + 1);
     const forecastClock = forecastHistory.clock ?? revenueClockFallback;
-    const projection = projectRevenue(now, forecastClock, completeRevenueDays(forecastHistory), traffic.sessions,
+    const projection = projectRevenue(now, forecastClock, completeRevenueDays(forecastHistory), sessions,
         revenueHolidays(integrations.assets[asset]?.['ad-network']?.revenueHolidayCalendar,
           Number(revenueCalendarDate(now, forecastClock.timeZone).slice(0, 4))));
     const observed = new Set(projection.points.filter(point => !point.projected).map(point => point.date));
@@ -75,7 +74,6 @@ export async function loadWallAssetRevenue(
         : { ...yesterdayRevenue(now, revenueClock.timeZone, completeRevenueDays(history)),
           timeZoneLabel: revenueClock.label },
       revenueProjection: projection,
-      revenueRates: revenueRates(history, traffic, now, osTimeZone),
       ...(wallDailyRevenue !== undefined ? { wallDailyRevenue } : {}),
       ...(revenueProjectionSources.length ? { revenueProjectionSources } : {}),
     }];

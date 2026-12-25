@@ -1,51 +1,31 @@
-// The Wall's site region as numbers. `SiteRows` draws; this file only reads
-// the payload the Worker already built. With a single site the region becomes
-// three tiles (today by hour, the month's visitors and money, search clicks),
-// each read from data every site already carries; a tile whose data this site
-// does not have is `null`, and the region leaves it out.
+// A site's traffic as numbers: its finished days, its last four weeks, and
+// whether a saved hourly reading is still today's. This file only reads the
+// payload the Worker already built.
 
-import type { Ga4RealtimeAsset, Ga4RealtimeDay } from "@noticeos/contract";
-import { revenueCalendarDate, type DailyRevenueSummary } from "@shared/daily-revenue";
-import type { RevenueProjection } from "@shared/revenue-projection";
-import type { RevenueRates } from "@shared/revenue-rates";
-import {
-  type AssetCard,
-  type SeriesPoint,
-  type SignalTrend,
-} from "@shared/wall";
-import { intradayUsersPace, type IntradayUsersPace } from "@/lib/intraday-pace";
+import type { Ga4RealtimeAsset } from "@noticeos/contract";
+import { revenueCalendarDate } from "@shared/daily-revenue";
+import type { SeriesPoint, SignalTrend } from "@shared/wall";
 import { performanceTone, type PerformanceTone } from "@/components/DeltaChip";
-import { rollingDailyAverage, rollingWeeklyChange, shiftDate } from "@/lib/series";
+import { shiftDate } from "@/lib/series";
 import { reportingCalendarTrend } from '@shared/reporting-calendar';
-
-import { currentRealtimeDay } from "@/lib/realtime-day";
 
 export type HourlyActiveUsers = NonNullable<Extract<Ga4RealtimeAsset, { status: "success" }>["hourlyActiveUsers"]>;
 
-/** The latest complete 7 days against the 7 before, as a percent and the tone
- * its direction colour after reporting-day boundaries have been adjusted. */
+/** A percent against an earlier span, and the tone its direction colours. */
 export interface WeeklyChange {
   percent: number;
   tone: PerformanceTone;
 }
 
-export function weeklyChange(trend: SignalTrend): WeeklyChange | null {
-  trend = reportingCalendarTrend(trend);
-  const percent = rollingWeeklyChange(
-    rollingDailyAverage([...(trend.contextSeries ?? []), ...trend.series], 7, trend.provisionalFrom),
-  );
-  if (percent === null) return null;
-  return { percent, tone: performanceTone(percent) };
-}
+const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The days a provider has finished counting: the day still filling left out. */
 export function completeDays(trend: SignalTrend): SeriesPoint[] {
   return trend.series.filter((point) => trend.provisionalFrom === null || point.t < trend.provisionalFrom);
 }
 
-/** Four weeks: a site row's line, the search tile's window, and each of the
- * two spans their % compares. Weekday to weekday: 28 days back is the same
- * day of the week. */
+/** Four weeks: a site row's line, and each of the two spans its % compares.
+ * Weekday to weekday: 28 days back is the same day of the week. */
 export const FOUR_WEEKS = 28;
 
 /** One day of the four weeks a line draws, beside the same weekday four weeks
@@ -57,8 +37,7 @@ export interface FourWeekDay {
 }
 
 /**
- * The last four complete weeks against the four before: the one derivation a
- * site row's line and the one-site search tile both draw. `days` are the 28
+ * The last four complete weeks against the four before. `days` are the 28
  * days ending on the newest day the provider has finished counting.
  * `hasPrior` is true only when all 28 earlier days were reported. `change`
  * compares the two spans' totals, exists only when both are whole and the
@@ -94,80 +73,6 @@ export function fourWeeks(trend: SignalTrend): FourWeeks | null {
   };
 }
 
-/**
- * Each reported day's own revenue, in dollars, keyed by date: the difference of
- * a ready projection's running total from one reported day to the next, plus
- * yesterday's saved estimate when the projection does not reach it. A projected
- * day is never money, and a day with no report is absent, never zero.
- */
-export function revenueByDay(
-  projection: RevenueProjection | undefined,
-  yesterday: DailyRevenueSummary | undefined,
-): Map<string, number> {
-  const days = new Map<string, number>();
-  let runningMinor = 0;
-  for (const point of projection?.points ?? []) {
-    if (point.projected) break;
-    days.set(point.date, (point.cumulativeMinor - runningMinor) / 100);
-    runningMinor = point.cumulativeMinor;
-  }
-  if (yesterday && yesterday.amountMinor !== null && !days.has(yesterday.date)) {
-    days.set(yesterday.date, yesterday.amountMinor / 100);
-  }
-  return days;
-}
-
-/** Today by hour against the same weekday last week, with the live count's
- * snapshot, the pace, and today's users when the daily series has today. */
-export interface TodayTile {
-  snapshot: Extract<Ga4RealtimeAsset, { status: "success" }>;
-  hourly: HourlyActiveUsers | null;
-  realtimeDay?: Ga4RealtimeDay;
-  pace: IntradayUsersPace | null;
-  /** Today's distinct users from the daily series, never a sum of hours,
-   * which counts a person once per hour. */
-  todayUsers: number | null;
-}
-
-export interface VisitorsDay {
-  date: string;
-  /** Day of the month, 1-based. */
-  day: number;
-  visitors: number | null;
-  /** Still being counted: drawn dimmed. */
-  provisional: boolean;
-  revenue: number | null;
-}
-
-/** The month's visitors as bars and its money per day as a line. */
-export interface VisitorsTile {
-  /** 'YYYY-MM'. */
-  period: string;
-  /** Every day of the month from the 1st through the newest day with data. */
-  days: VisitorsDay[];
-  hasMoney: boolean;
-  /** Revenue per 1,000 page views and per session over the last 28 settled days,
-   * the figures the product's Overview states; null with no revenue source. */
-  revenueRates: RevenueRates | null;
-  /** The newest finished day's visitors. */
-  latest: SeriesPoint | null;
-  change: WeeklyChange | null;
-}
-
-/** The last four weeks of search clicks (Google and Bing read as one) over
- * the four before, as a site row's line (`fourWeeks`). */
-export interface SearchTile {
-  weeks: FourWeeks;
-  /** The newest finished day with clicks. */
-  latest: SeriesPoint;
-}
-
-export interface FocusTiles {
-  today: TodayTile | null;
-  visitors: VisitorsTile | null;
-  search: SearchTile | null;
-}
-
 /** Hourly buckets belong to the saved clock's date when they were observed.
  * A retained prior-day snapshot cannot supply a chart labelled Today. */
 export function currentHourlyReading(
@@ -182,85 +87,4 @@ export function currentHourlyReading(
   } catch {
     return null;
   }
-}
-
-/** An actual finished daily GA4 observation, never a filled gap or a total of
- * hourly users. The date remains the provider's stored calendar date. */
-export function latestFinishedUsers(trend: SignalTrend): SeriesPoint | null {
-  return completeDays(trend).filter((point) => {
-    if (!CALENDAR_DAY.test(point.t) || !Number.isFinite(point.v) || point.v < 0) return false;
-    const date = new Date(`${point.t}T00:00:00Z`);
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === point.t;
-  }).sort((a, b) => a.t.localeCompare(b.t)).at(-1) ?? null;
-}
-
-export function todayTile(asset: AssetCard, snapshot: Ga4RealtimeAsset | undefined, nowMs: number): TodayTile | null {
-  const retained = currentRealtimeDay(snapshot, nowMs, asset.activeUsers.calendarAdjusted ? asset.activeUsers.timeZone : undefined);
-  if (retained && snapshot?.status === "success") return { snapshot, hourly: null, pace: null, todayUsers: null, realtimeDay: retained };
-  snapshot = currentHourlyReading(snapshot, nowMs) ?? undefined;
-  if (snapshot?.status !== "success" || snapshot.hourlyActiveUsers === null) return null;
-  const pace = intradayUsersPace(asset, snapshot);
-  // The daily series' newest point is today only while the operator's clock
-  // (the zone the hours were bucketed in) is still on that date.
-  let today: string | null = null;
-  try {
-    today = revenueCalendarDate(new Date(nowMs), snapshot.timeZone);
-  } catch {
-    today = null;
-  }
-  const todayUsers = pace !== null && pace.today !== null && pace.todayDate === today ? pace.today : null;
-  return { snapshot, hourly: snapshot.hourlyActiveUsers, pace, todayUsers };
-}
-
-function daysInMonth(period: string): number {
-  return new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).getUTCDate();
-}
-
-const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-export function visitorsTile(asset: AssetCard): VisitorsTile | null {
-  const users = reportingCalendarTrend(asset.activeUsers);
-  const revenue = revenueByDay(asset.revenueProjection, asset.dailyRevenue);
-  const period =
-    asset.revenueProjection?.period ?? users.series.filter((point) => CALENDAR_DAY.test(point.t)).at(-1)?.t.slice(0, 7);
-  if (!period || !/^\d{4}-\d{2}$/.test(period)) return null;
-
-  const inPeriod = (date: string) => CALENDAR_DAY.test(date) && date.startsWith(period);
-  const visitors = new Map(users.series.filter((point) => inPeriod(point.t)).map((point) => [point.t, point.v]));
-  const inMonth = [...visitors.keys(), ...[...revenue.keys()].filter(inPeriod)];
-  if (inMonth.length === 0) return null;
-  const through = Math.min(daysInMonth(period), Math.max(...inMonth.map((date) => Number(date.slice(8, 10)))));
-  const days: VisitorsDay[] = Array.from({ length: through }, (_, index) => {
-    const date = `${period}-${String(index + 1).padStart(2, "0")}`;
-    return {
-      date,
-      day: index + 1,
-      visitors: visitors.get(date) ?? null,
-      provisional: users.provisionalFrom !== null && date >= users.provisionalFrom,
-      revenue: revenue.get(date) ?? null,
-    };
-  });
-
-  return {
-    period,
-    days,
-    hasMoney: days.some((day) => day.revenue !== null),
-    revenueRates: asset.revenueRates ?? null,
-    latest: completeDays(users).at(-1) ?? null,
-    change: weeklyChange(users),
-  };
-}
-
-export function searchTile(asset: AssetCard): SearchTile | null {
-  const weeks = fourWeeks(asset.searchClicks);
-  const reported = weeks?.days.filter((day) => day.value !== null) ?? [];
-  if (!weeks || reported.length < 2) return null;
-  const latest = reported.at(-1)!;
-  return { weeks, latest: { t: latest.date, v: latest.value! } };
-}
-
-/** What one site can show in depth; every tile is `null` when its data is
- * absent for this site. */
-export function focusTiles(asset: AssetCard, snapshot: Ga4RealtimeAsset | undefined, nowMs: number): FocusTiles {
-  return { today: todayTile(asset, snapshot, nowMs), visitors: visitorsTile(asset), search: searchTile(asset) };
 }
