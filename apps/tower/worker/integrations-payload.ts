@@ -128,7 +128,7 @@ export function egressState(
       // was concluded either way.
       evidence.push({
         polarity: "against",
-        source: "Assets not measured",
+        source: "Products not measured",
         detail: unmeasured.join(" · "),
         at: flag.firedAt,
       });
@@ -234,8 +234,8 @@ export interface IntegrationsDeps {
   /** config/constants.json `monthly_caps.data_usd` — what the metered lane's
    * month-to-date spend is measured against. */
   monthlyCaps: { dataUsd: number };
-  /** config/serp-panel.json — key set only. An asset listed here is due one
-   * more weekly DataForSEO family, so the lane's completeness test cannot be a
+  /** config/serp-panel.json — which assets still track a term. One that does is
+   * due one more weekly DataForSEO family, so the lane's completeness test cannot be a
    * portfolio constant. */
   serpPanel: { assets?: Record<string, unknown> };
   /** config/constants.json `no_nightly_report` — the assets declared as

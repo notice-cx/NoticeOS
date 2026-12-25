@@ -6,7 +6,7 @@ import { authenticateOperator } from './auth.js';
 import { GOOGLE_OAUTH_MAINTENANCE_CRON, runOAuthMaintenance } from './oauth-maintenance.js';
 import { readIntegrationHealth } from './integration-health-read.js';
 import { readCredentialSummaries } from './credential-summaries-read.js';
-import { configReadFiles, assetMutationArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, modelSettingsArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
+import { configReadFiles, assetMutationArguments, searchTermProposalArguments, storedResearchArguments, watchQueryHistoryArguments, configWriteArguments, connectionReadinessArguments, credentialWriteArguments, mediavineCardArguments, modelSettingsArguments, providerCollectionArguments, siteIconsReadArguments, googleOAuthArguments, localTowerOrigin, withGoogleWorkspaceEntry, withIntegrationSummaryEntry, withLiveProviderReadEntry, workspaceEntryOrigin, withWorkspaceEntry, workspaceProfile, WorkspaceEntryRefused } from '../../../scripts/workspace-entry.mjs';
 import { createBrowserRequestPolicy } from '../../../scripts/browser-request-policy.mjs';
 import type { WorkspaceStore } from '@noticeos/postgres';
 import { googleRedirectVerdict, integrationProvider } from '@noticeos/contract';
@@ -69,6 +69,8 @@ import type {
   WriteAssetColumnInput,
   MoveAssetInput,
   MoveAssetResult,
+  ProposeSearchTermsInput,
+  ProposeSearchTermsResult,
 } from '@noticeos/contract';
 import {
   type ApplyConfigOpsInput,
@@ -85,6 +87,7 @@ import {
 } from './credential-probes.js';
 import { connectCredential } from './credential-connect.js';
 import { deleteSiteToken, putSiteToken } from './site-tokens.js';
+import { proposeSearchTerms } from './search-terms.js';
 import { mediavineStatus, saveMediavineSettings, syncMediavine, putMediavineCredential } from './mediavine.js';
 import type { MediavineSettings, MediavineSync } from '@noticeos/contract';
 import {
@@ -167,6 +170,7 @@ import { readWatchQueryHistory } from './watch-windows.js';
 import { runCollectNow, runCron, runScheduledCron, runSiteIconsNow } from './dispatch.js';
 import { withCallStore } from './call-store.js';
 import { discoverSites } from './site-discovery.js';
+import { handleErasedFiles } from './routes/erased-files.js';
 import { LEGACY_ARCHIVE_PATH } from './legacy-archive.js';
 import { handleLegacyArchives } from './routes/legacy-archives.js';
 
@@ -270,6 +274,9 @@ async function route(request: Request, env: IngestEnv): Promise<Response> {
   }
   if (request.method === 'GET' && pathname === '/api/os-asset') {
     return handleOsAsset(request, env);
+  }
+  if (request.method === 'POST' && pathname === '/api/erased-files') {
+    return handleErasedFiles(request, env);
   }
   if (request.method === 'GET' && pathname === '/api/capacity') {
     return handleCapacity(request, env);
@@ -576,6 +583,30 @@ export default class IngestWorker extends WorkerEntrypoint<IngestEnv> {
     }
     if (proof !== undefined) throw new WorkspaceEntryRefused();
     return withCallStore(this.env, this.ctx, (env) => applyConfigOps(env, input));
+  }
+
+  /**
+   * File one proposal to track search terms, for the owner to accept or
+   * decline. The settings write is built here from the terms alone, so this
+   * door cannot change a tracked list or answer a proposal. Hosted, only an
+   * agent's own admitted call reaches it, and the record names the person and
+   * the client that acted for them.
+   */
+  async proposeSearchTerms(input: ProposeSearchTermsInput, proof?: Request): Promise<ProposeSearchTermsResult> {
+    if (workspaceProfile(this.env) !== 'standalone') {
+      if (!(proof instanceof Request)) throw new WorkspaceEntryRefused();
+      const original = proof.clone();
+      const selected = await searchTermProposalArguments(input, original);
+      return withWorkspaceEntry(this.env, original, (call) => {
+        const { principalKind, principalId, agentClientId } = call.context;
+        if (principalKind !== 'agent' || !agentClientId) throw new WorkspaceEntryRefused();
+        return call.withStore(this.ctx, (store) => proposeSearchTerms({ ...this.env, STORE: store }, selected,
+          { actor: principalId, note: `Proposed by the agent client ${agentClientId}` }));
+      });
+    }
+    if (proof !== undefined) throw new WorkspaceEntryRefused();
+    const { actor, ...request } = input;
+    return withCallStore(this.env, this.ctx, (env) => proposeSearchTerms(env, request, { actor }));
   }
 
   /**

@@ -12,6 +12,8 @@ const TASK_DECIDE = new RegExp(`^/api/(?:tasks/${TASK}/(?:respond|choose|dismiss
 // who reaches that whole grant.
 const BOARD_READS = new Set(['/api/workspaces', '/api/access/me', '/api/home', '/api/areas', '/api/fields', '/api/changes', '/api/tasks',
   '/api/tasks/projects', '/api/tasks/capabilities', '/api/tasks/search', '/api/tasks/wins', '/api/tasks/burndown', '/api/tasks/agent-stats']);
+// The board reads a page may also make with its own workspace and session headers.
+const PAGE_READS = new Set(['/api/tasks/capabilities', '/api/tasks/agent-stats']);
 // One Area's reads: its overview, one of its goals, its project list, one
 // project, and its icon. Ntasks answers each only for an Area the credential's
 // grant reaches. The ID grammar is Ntasks's own.
@@ -49,6 +51,13 @@ export function hostedTaskAuthorization(workspaceId: string, sessionId: string, 
   return `noticeos-tasks/${workspaceId}/${sessionId}${token === null ? '' : `/${token}`}`;
 }
 
+/** Whether the task route admits an operation only with the task board's
+ * authorization. The Tower's other pages send it for these, and their own
+ * workspace and session headers for every other request. */
+export function needsBoardAuthorization(pathname: string, method: string): boolean {
+  return taskOperation(pathname, method) !== null && !(method === 'GET' && PAGE_READS.has(pathname));
+}
+
 export function hostedTaskRequest(request: Request) {
   const { pathname } = new URL(request.url);
   const method = request.method;
@@ -56,7 +65,7 @@ export function hostedTaskRequest(request: Request) {
   if (pathname === '/api/tasks/service/app' && method === 'POST') return { kind: 'app', action: 'tasks.write' } as const;
   const browser = BOARD_AUTH.exec(request.headers.get('authorization') ?? '');
   if (!browser) {
-    if (method === 'GET' && ['/api/tasks/capabilities', '/api/tasks/agent-stats'].includes(pathname)) {
+    if (method === 'GET' && PAGE_READS.has(pathname)) {
       return { kind: 'read', action: 'tasks.read', token: null } as const;
     }
     return null;

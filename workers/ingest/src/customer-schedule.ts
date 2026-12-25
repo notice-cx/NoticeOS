@@ -5,7 +5,7 @@ import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { Cron } from 'croner';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { createWorkspaceAdmission } from '../../../scripts/workspace-admission.mjs';
-import { CUSTOMER_CAPACITY_URL, CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
+import { CUSTOMER_CAPACITY_URL, CUSTOMER_COLLECTION_HEALTH_URL, CUSTOMER_ERASED_FILES_URL, CUSTOMER_GOOGLE_ARCHIVE_PLAN_URL, customerArchive, customerJobStep, customerJobSubject, customerSchedules, isCustomerJob,
   type CustomerGoogleArchiveTarget } from '../../../scripts/customer-collection.mjs';
 import { approvedWebhook, customerCollectionPolicy, isCustomerDataForSeoJob, PAID_COLLECTION_WINDOW_MS, PAID_PART_LIMIT_MS, selectedCustomerCounter, selectedCustomerPull } from '../../../scripts/customer-collection-policy.mjs';
 import { DATAFORSEO_REPORT_PATHS, dataForSeoPaidTimeoutMs } from '../../../scripts/customer-dataforseo-egress.mjs';
@@ -25,6 +25,7 @@ import type { JourneyConfig } from './ga4-journeys.js';
 import { recordCustomerHealthHistory, runCustomerSiteCheck } from './customer-site-health.js';
 import { readIntegrationHealth } from './integration-health-read.js';
 import { readCapacityInventory } from './capacity.js';
+import { answerErasedFiles, erasedFoldersOf } from './erased-files.js';
 import { runNotifier } from './notifier.js';
 import { checkBackupAlert } from './backup-alerts.js';
 import { checkCollectionPermission } from './permission-alerts.js';
@@ -48,6 +49,8 @@ interface ScheduleEnv extends IngestEnv {
   NOTICEOS_SCHEDULE_GRANT_DB?: { connectionString: string };
   NOTICEOS_CUSTOMER_COLLECTION?: string;
   NOTICEOS_CUSTOMER_PAID_SCHEDULE?: boolean;
+  /** Answers whether something a person asked for waits behind this workspace's running job. */
+  NOTICEOS_PERSON_WAITING?: { fetch(input: string): Promise<Response> };
   NOTICEOS_EGRESS_PROOF?: string;
 }
 // A part of a paid collection starts no call this close to its limit: the
@@ -116,8 +119,10 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     const health = url.href === CUSTOMER_COLLECTION_HEALTH_URL;
     // Table sizes for the server operator's own command: counts and bytes, never a stored value.
     const capacity = url.href === CUSTOMER_CAPACITY_URL;
+    // The files of assets whose history was erased: a delete, on the scheduler's own clock.
+    const erased = url.href === CUSTOMER_ERASED_FILES_URL;
     const paidWorker = this.env.NOTICEOS_CUSTOMER_PAID_SCHEDULE === true;
-    if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && !capacity && url.href !== 'https://scheduler.internal/collect')
+    if (workspaceProfile(this.env) !== 'hosted' || (!planning && !health && !capacity && !erased && url.href !== 'https://scheduler.internal/collect')
       || request.method !== 'POST' || !this.env.NOTICEOS_SCHEDULE_GRANT_DB
       || !this.env.NOTICEOS_WORKSPACE_DATABASE_URL) return denied();
     let body: { workspaceId?: unknown; serviceId?: unknown; job?: unknown; asset?: unknown; occurrence?: unknown; archive?: unknown; evidence?: unknown };
@@ -131,6 +136,17 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
     if (typeof workspaceId !== 'string' || !uuid.test(workspaceId)
       || typeof serviceId !== 'string' || !uuid.test(serviceId)) return denied();
     if ((planning || health || capacity) && (paidWorker || Object.keys(body).length !== 2)) return denied();
+    if (erased) {
+      const { folders } = body as { folders?: unknown };
+      const done = erasedFoldersOf(folders === undefined ? {} : { folders });
+      if (paidWorker || !done || Object.keys(body).length !== (folders === undefined ? 2 : 3)) return denied();
+      // A run can last minutes. Closing the workspace ends it.
+      return this.inWorkspace(request, workspaceId, serviceId, async (store, _principalId, recheckGrant) =>
+        Response.json(await answerErasedFiles({ ...this.env, STORE: store }, done, async () => {
+          request.signal?.throwIfAborted();
+          await recheckGrant();
+        })));
+    }
     if (health) {
       return this.inWorkspace(request, workspaceId, serviceId, async store =>
         Response.json(await readIntegrationHealth({ ...this.env, STORE: store })));
@@ -220,7 +236,13 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           job, approval: { ...approval, assets: approval.assets.filter(item => assets.includes(item.asset)) },
           collection: { dueAt: at, part, failedParts: earlier?.failed, stopAtMs: startedAt + PAID_PART_LIMIT_MS - PAID_PART_CLOSING_MS,
             // What the outage recovery still owes stays on its list for the next day.
-            closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS },
+            closing: job === 'dataforseo' && startedAt >= time + PAID_COLLECTION_WINDOW_MS,
+            personWaiting: async () => {
+              try {
+                const answer = await this.env.NOTICEOS_PERSON_WAITING?.fetch(`https://scheduler.internal/${workspaceId}`);
+                return answer?.ok === true && (await answer.json() as { waiting?: unknown }).waiting === true;
+              } catch { return false; }
+            } },
           signal: AbortSignal.any([signal, refused.signal]),
           async authorizePurchase() {
             try {
@@ -233,7 +255,7 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           },
         }, { fetchImpl });
         if (result.refused) return new Response(null, { status: 503 });
-        const { succeeded, unchanged, unfinished = 0, backOff } = result;
+        const { succeeded, unchanged, unfinished = 0, backOff, repairDiscoveryFailed } = result;
         // The last part speaks for the whole collection, so what an earlier part recorded as failed shows on it too.
         const failedBefore = unfinished === 0 ? result.failedBefore ?? 0 : 0;
         const attempted = result.attempted + failedBefore, failed = result.failed + failedBefore;
@@ -242,8 +264,9 @@ export class CustomerSchedule extends WorkerEntrypoint<ScheduleEnv> {
           ...(unfinished > 0 && attempted === 0 ? { outcome: 'ran' } : { attempted, succeeded, unchanged, failed }),
           unfinished,
           ...(backOff ? { backOff } : {}),
-          // No count shows a part that stopped early, or a bill DataForSEO did not confirm, so the run is marked failed.
-          ...(backOff || result.outcomes.some(outcome => outcome.unconfirmedCost) ? { ok: false } : {}),
+          // No count shows a part that stopped early, a bill DataForSEO did not confirm, or a day on which
+          // repairs could not be looked for, so the run is marked failed.
+          ...(backOff || repairDiscoveryFailed || result.outcomes.some(outcome => outcome.unconfirmedCost) ? { ok: false } : {}),
         });
       }
       if ((job === 'hygiene' || job === 'freshness') && policy && asset !== null) {

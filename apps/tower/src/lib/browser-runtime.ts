@@ -1,4 +1,5 @@
 import { WORKSPACE_SELECTION_HEADER, WORKSPACE_SESSION_HEADER } from '../../../../scripts/browser-request-policy.mjs';
+import { hostedTaskAuthorization, needsBoardAuthorization } from '../../../../scripts/hosted-task-request.mjs';
 import { QueryClient } from '@tanstack/react-query';
 import { createApi, type ApiTransport, type TowerApi } from './api';
 import { createAnswerQueue, type AnswerQueue } from './answer-queue';
@@ -72,13 +73,20 @@ export function createBrowserRuntime<Answer>(identity: unknown, options: Browser
       headers.set(WORKSPACE_SELECTION_HEADER, owner.workspaceId);
     }
     const expectedSession = headers.get(WORKSPACE_SESSION_HEADER);
+    const method = (init?.method ?? 'GET').toUpperCase();
     if (owner.mode === 'hosted') {
       if (expectedSession !== null && expectedSession !== owner.sessionId) throw new Error('Browser session binding is invalid.');
       headers.set(WORKSPACE_SESSION_HEADER, owner.sessionId);
+      if (needsBoardAuthorization(url.pathname, method)) {
+        // The task route reads the workspace and session from this alone, and refuses a request that names them twice.
+        headers.delete(WORKSPACE_SELECTION_HEADER);
+        headers.delete(WORKSPACE_SESSION_HEADER);
+        headers.set('authorization', `Bearer ${hostedTaskAuthorization(owner.workspaceId, owner.sessionId, null)}`);
+      }
     } else if (expectedSession !== null) throw new Error('This browser mode cannot select a session.');
     url.pathname = `${apiBase}${url.pathname.slice('/api/'.length)}`;
     const signals = [abort.signal, ...(init?.signal ? [init.signal] : [])];
-    const read = (init?.method ?? 'GET').toUpperCase() === 'GET' && !headers.has('if-none-match');
+    const read = method === 'GET' && !headers.has('if-none-match');
     const validator = read ? reads.validatorFor(url.href) : null;
     if (validator !== null) headers.set('if-none-match', validator);
     try {

@@ -132,7 +132,7 @@ describe("the Worker's entry for /api/me/preferences/view", () => {
   function entry(context: Partial<WorkspaceContext>, store: Pick<WorkspaceStore, "read" | "write">) {
     return vi.fn(async (_env: object, _proof: Request, work: Parameters<typeof withWorkspaceEntry>[2]) =>
       work({ context: context as WorkspaceContext,
-        withStore: async (_ctx, use) => use(store as WorkspaceStore) })) as unknown as typeof withWorkspaceEntry;
+        withStore: async (_ctx, use) => use(store as WorkspaceStore), members: async () => [] })) as unknown as typeof withWorkspaceEntry;
   }
   const ctx = { waitUntil() {} };
 

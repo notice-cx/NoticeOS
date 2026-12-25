@@ -20,6 +20,9 @@ const IMAGES = [
   ['sha256:demo-old', 'noticeos-demo', '2026-11-14T17:24:57Z'],
 ];
 
+const INSPECT = `inspect --format {{.Image}} ${['project', 'service'].map(name => `{{index .Config.Labels "com.docker.compose.${name}"}}`).join('/')} `
+  + '{{index .Config.Labels "com.docker.compose.project.config_files"}} c1 c2 c3';
+
 /** A Docker that answers the script's calls and keeps each one it made. */
 function fakeTools(root) {
   const bin = path.join(root, 'bin');
@@ -33,7 +36,7 @@ case "$*" in
   'info --format {{.ServerVersion}}') echo 29.8.2;;
   'info --format {{.DockerRootDir}}') echo '${root}';;
   'ps -aq --no-trunc') printf '%s\\n' c1 c2 c3;;
-  'inspect --format {{.Image}} {{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}} c1 c2 c3') cat '${root}/used';;
+  '${INSPECT}') cat '${root}/used';;
   'image ls -a --no-trunc --format {{.ID}} {{.Repository}}') cat '${root}/images';;
   'image inspect --format {{.Created}} '*) awk -v id="$5" '$1 == id { print $2 }' '${root}/created';;
   'image rm sha256:referenced') exit 1;;
@@ -48,11 +51,12 @@ if [ "$1" = -l ]; then cat '${root}/crontab' 2>/dev/null || exit 1; else cat > '
   return { bin, calls };
 }
 
-/** What a daily run finds: the images on the server, newest first, and what each project's service runs. */
+/** What a daily run finds: the images on the server, newest first, and what each
+ * project's service runs, with its compose files when they matter. */
 function serverState(root, images, running) {
   writeFileSync(path.join(root, 'images'), images.map(([id, repo]) => `${id} ${repo}\n`).join(''));
   writeFileSync(path.join(root, 'created'), images.map(([id, , created]) => `${id} ${created}\n`).join(''));
-  writeFileSync(path.join(root, 'used'), running.map(([id, project]) => `${id} ${project}\n`).join(''));
+  writeFileSync(path.join(root, 'used'), running.map(service => `${service.join(' ')}\n`).join(''));
 }
 
 const run = (script, bin, args = []) => spawnSync('sh', [script, ...args], { encoding: 'utf8',
@@ -91,6 +95,36 @@ test('each compose project keeps its own previous release, whatever the other pr
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('the version `noticeos rollback` returns to stays, on the first run and beside a newer version that was never put on', () => {
+  const root = testFixtureRoot('n-prune-rollback-');
+  try {
+    const tools = fakeTools(root), script = path.join(root, 'prune-images.sh'), installation = path.join(root, 'stack/deploy/compose/notice cloud');
+    copyFileSync(SOURCE, script);
+    mkdirSync(path.join(installation, 'stack-apply'), { recursive: true });
+    const image = (name, day) => [`sha256:${name.repeat(64)}`, 'example/noticeos', `2026-12-${day}T00:00:00Z`];
+    const [a, b, c, d, e] = [image('a', 20), image('b', 21), image('c', 22), image('d', 23), image('e', 24)];
+    const files = ['stack', 'backup.compose'].map(name => path.join(installation, `stack/deploy/compose/${name}.yaml`)).join(',');
+    const day = (images, app, previous) => {
+      serverState(root, images, [[app[0], 'cloud/noticeos', files], [app[0], 'cloud/backup', files]]);
+      if (previous) writeFileSync(path.join(installation, 'stack-apply/previous-version.json'), `${JSON.stringify({ schema: 'noticeos-image-previous/1', image: previous[0], revision: null }, null, 2)}\n`);
+      const before = tools.calls().length, result = run(script, tools.bin);
+      assert.equal(result.status, 0, result.stderr);
+      return { said: result.stdout, removed: tools.calls().slice(before).filter(call => /^(image rm|builder)/u.test(call)) };
+    };
+    const rm = ([id]) => `image rm ${id}`, cache = 'builder prune --force --filter until=168h';
+    // C runs, B is the way back, and D was fetched but never put on. No list exists yet.
+    const first = day([d, c, b, a], c, b);
+    assert.deepEqual(first.removed, []);
+    assert.match(first.said, /first run: .* removed nothing/u);
+    const second = day([d, c, b, a], c, b);
+    assert.deepEqual(second.removed, [rm(a), cache]);
+    assert.doesNotMatch(second.said, /first run/u);
+    // D is put on and taken off again between two nights, then E is put on.
+    assert.deepEqual(day([d, c, b], c, d).removed, [rm(b), cache]);
+    assert.deepEqual(day([e, d, c], e, c).removed, [rm(d), cache]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('image cleanup removes only unused images and keeps the newest unused one of each repository it never saw in use', () => {
   const root = testFixtureRoot('n-prune-images-');
   try {
@@ -100,8 +134,15 @@ test('image cleanup removes only unused images and keeps the newest unused one o
     const dry = run(script, tools.bin, ['--dry-run']);
     assert.equal(dry.status, 0, dry.stderr);
     assert.match(dry.stdout, /would remove sha256:app-oldest/u);
+    assert.match(dry.stdout, /first run will remove nothing/u);
     assert.ok(!tools.calls().some(call => /^(image rm|builder prune)/u.test(call)), 'a dry run removes nothing');
     assert.ok(!existsSync(path.join(root, 'prune-images.services')), 'a dry run writes nothing');
+
+    // Through a pipe the script has no place for its list, so it never removes.
+    const piped = spawnSync('sh', { input: readFileSync(SOURCE), encoding: 'utf8', env: { PATH: `${tools.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root } });
+    assert.match(piped.stdout, /Nothing was removed: .* could not be saved/u, piped.stderr);
+    assert.match(run(script, tools.bin).stdout, /first run: .* removed nothing/u);
+    assert.ok(!tools.calls().some(call => /^(image rm|builder prune)/u.test(call)), 'the first run removes nothing');
 
     const result = run(script, tools.bin);
     assert.equal(result.status, 0, result.stderr);

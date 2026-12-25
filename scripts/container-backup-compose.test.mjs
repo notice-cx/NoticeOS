@@ -287,8 +287,12 @@ test('the fixed backup worker publishes private complete sets and restores every
       assert.equal(result.code, 0, 'The application contacts only its declared backup worker'); return JSON.parse(result.stdout);
     };
     const first = await backup(); assert.equal(first.ok, true, first.detail);
-    const day = new Date().toISOString().slice(0, 10); const set = path.join(state, '.local/backups', day);
-    const handoff = path.join(privateDirs.offsite, 'backups', day);
+    // Each complete run of a day publishes its own set, so later steps look the newest one up again.
+    const lastSet = () => {
+      const folder = path.basename(read(path.join(state, '.local/backup-report.json')).backupSet.path);
+      return [path.join(state, '.local/backups', folder), path.join(privateDirs.offsite, 'backups', folder)];
+    };
+    let [set, handoff] = lastSet();
     assert.equal(read(path.join(set, 'backup.json')).complete, true); assert.equal(read(path.join(handoff, 'backup.json')).complete, true);
     // No task service is connected, so the set holds no tasks and needs none to be complete.
     assert.equal(read(path.join(state, '.local/backup-report.json')).stages.taskHub.status, 'not_configured');
@@ -301,7 +305,7 @@ test('the fixed backup worker publishes private complete sets and restores every
     assert.deepEqual(await pgFingerprint(ownerSql), beforePG, 'Capture never writes to source Postgres');
     const readAsOperator = await compose(['exec', '-T', '--user', `${process.getuid()}:${process.getgid()}`, 'backup', 'node', '--input-type=module', '-e',
       'import fs from "node:fs";const walk=p=>{for(const n of fs.readdirSync(p)){const f=p+"/"+n,s=fs.lstatSync(f);if(s.isDirectory())walk(f);else{if(!s.isFile()||s.uid!==process.getuid()||(s.mode&511)!==384)throw Error("private ownership");fs.readFileSync(f);}}};for(const p of process.argv.slice(1))walk(p);console.log("operator reads complete private sets");',
-      `/state/.local/backups/${day}`, `/backup-offsite/backups/${day}`]);
+      `/state/.local/backups/${path.basename(set)}`, `/backup-offsite/backups/${path.basename(handoff)}`]);
     assert.equal(readAsOperator.code, 0, readAsOperator.stderr);
     assert.equal(gunzipSync(fs.readFileSync(path.join(set, 'asset-databases/synthetic/synthetic.sql.gz'))).toString(), exportedSql);
     // The set's raw archive, unpacked into a new folder as a restore unpacks it.
@@ -494,6 +498,7 @@ test('the fixed backup worker publishes private complete sets and restores every
       const manual = await containerJob('backup');
       assert.equal(manual.code, 0, `${manual.stdout}\n${manual.stderr}`);
       assert.ok((await outcomes()).some(row => row.state === 'succeeded' && row.occurrence.startsWith('manual/')));
+      [set, handoff] = lastSet();
       const taskExport = path.join(set, 'ntasks-tasks.json');
       assert.ok(read(taskExport).tables.tasks.some(task => task.id === ntasksFixture.task.id && task.title === ntasksFixture.task.title));
       const archive = path.join(set, 'report-files.tar.gz');

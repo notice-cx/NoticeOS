@@ -22,7 +22,7 @@ export function validateDemoViewer(value) {
         workspaceId: row.workspaceId, cutoff: row.cutoff, generatedAt: row.generatedAt });
 }
 /** Reviewed stored-read tools; adding a tool requires a new explicit review. */
-export const DEMO_MCP_READ_TOOLS = Object.freeze(['list_properties', 'property_history', 'property_report', 'research_lookup']);
+export const DEMO_MCP_READ_TOOLS = Object.freeze(['list_properties', 'property_history', 'property_report', 'search_terms', 'research_lookup']);
 export function demoMcpRequestAllowed(viewer, body) {
     if (viewer === null)
         return true;
@@ -42,7 +42,7 @@ export function demoMcpRequestAllowed(viewer, body) {
 }
 const STORED_GETS = new Set([
     '/api/health', '/api/wall', '/api/wall/feed', '/api/financials', '/api/settings',
-    '/api/alerts/history', '/api/alerts/rules', '/api/task-source', '/api/work',
+    '/api/alerts/daily', '/api/alerts/history', '/api/alerts/rules', '/api/task-source', '/api/work',
     '/api/integrations', '/api/integrations/health', '/api/integrations/providers',
     '/api/integrations/mediavine/status', '/api/scheduled-jobs', '/api/workflows',
     // The demo server answers this one synthetically before any Worker; no provider is reached.

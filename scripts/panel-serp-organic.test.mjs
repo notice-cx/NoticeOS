@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assessSerpOrganicQuality } from './panel-serp-organic.mjs';
+import { assessSerpOrganicQuality, unansweredSearchesLine, unansweredSerpSearches } from './panel-serp-organic.mjs';
 import { archiveRows } from './signal-archive.mjs';
 
 const reportDate = '2026-10-12';
@@ -65,4 +65,36 @@ test('GoTo links from Live search results trigger the organic warning', () => {
   ]);
   assert.equal(rows[0].top3_google_url_kinds, 'internal|internal|internal');
   assert.equal(assessSerpOrganicQuality(rows).status, 'suspect');
+});
+
+/** Thirty tracked searches, the first `lost` of them timed out at the provider. */
+function panelWith(lost) {
+  return archiveRows({
+    asset: 'example.com', integration: 'dataforseo', report: 'serp-panel', reportDate,
+    collectedAt: `${reportDate}T12:00:00Z`, dataState: 'provider-snapshot', providerTruncated: true,
+    pages: Array.from({ length: 30 }, (_, index) => ({
+      request: { body: { keyword: `term ${Math.floor(index / 2)}`, device: index % 2 ? 'mobile' : 'desktop', depth: 20 }, attempts: index < lost ? 3 : 1 },
+      response: { tasks: [index < lost ? { status_code: 50401, status_message: 'Internal Error - Timeout.', result: null } : { result: [{ items: [] }] }] },
+    })),
+  }, new Map());
+}
+
+test('the attention line names each search the newest collection has no answer for', () => {
+  const unanswered = unansweredSerpSearches([...panelWith(3), { report_date: '2026-10-05', query: 'older', device: 'desktop', provider_status: 'Internal Error - Timeout.' }]);
+  assert.deepEqual(unanswered, { reportDate, rows: 30, unanswered: [
+    { query: 'term 0', device: 'desktop' }, { query: 'term 0', device: 'mobile' }, { query: 'term 1', device: 'desktop' },
+  ] });
+  const line = unansweredSearchesLine(unanswered);
+  assert.match(line, /^3 of 30 searches got no answer on 2026-10-12/u);
+  for (const pair of ['term 0 (desktop)', 'term 0 (mobile)', 'term 1 (desktop)']) assert.ok(line.includes(pair), pair);
+});
+
+test('a long list is cut after ten names, and an answered collection has no line', () => {
+  const line = unansweredSearchesLine(unansweredSerpSearches(panelWith(14)));
+  assert.match(line, /^14 of 30 searches/u);
+  assert.equal(line.match(/\((?:desktop|mobile)\)/gu).length, 10);
+  assert.match(line, /and 4 more/u);
+  // A search the site does not rank for was answered: nothing is unknown.
+  assert.equal(unansweredSearchesLine(unansweredSerpSearches(panelWith(0))), null);
+  assert.equal(unansweredSerpSearches([]), null);
 });

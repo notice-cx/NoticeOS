@@ -8,17 +8,29 @@ import type {
   CreateWatchWindowInput,
   CreateWatchWindowResult,
   WatchScopeInput,
+  WatchWindowRow,
 } from '@noticeos/contract';
 import {
   WATCH_PAGE_MAX_CHARS,
   WATCH_QUERY_MAX_CHARS,
   WATCH_READBACK_TASK_MAX,
 } from '@noticeos/contract';
+import { DEPLOY_CHECK_ID_PREFIX } from '@noticeos/contract/deploy-checks';
+import type { Transaction } from '@noticeos/postgres';
 import { recordMutation, type MutationActor } from '@noticeos/postgres/mutation-audit';
 import { assetKnown } from '../asset-registry.js';
 import { authenticateOperator } from '../auth.js';
 import { json } from '../responses.js';
-import { findBet, findTaskCheck, holdBet, holdTaskChecks, insertWindow, type WatchBet } from '../watch-window-store.js';
+import {
+  closeReplacedCheck,
+  findBet,
+  findTaskCheck,
+  holdBet,
+  holdTaskChecks,
+  insertWindow,
+  isUnreadDeployCheck,
+  type WatchBet,
+} from '../watch-window-store.js';
 import {
   WATCH_INTEGRATIONS,
   WATCH_METRICS,
@@ -84,16 +96,17 @@ export async function handleWatchWindows(
  * static type. A rejected field or an unknown asset comes back as a result;
  * only a store failure throws.
  *
- * `oncePerTask` is the deploy's own registration (../deploy-checks.ts): when
- * the task already has a check on this asset, that check is the answer. A
- * caller choosing the comparison may register several for one task.
+ * `fromDeploy` is the deploy's own registration (../deploy-checks.ts): when the
+ * task already has a check on this asset, that check is the answer, unless this
+ * one starts earlier and may replace it. A caller choosing the comparison may
+ * register several for one task.
  */
 export async function writeWatchWindow(
   env: IngestEnv,
   input: CreateWatchWindowInput,
   nowMs: number = Date.now(),
   actor: MutationActor | null = null,
-  { oncePerTask = false }: { oncePerTask?: boolean } = {},
+  { fromDeploy = false }: { fromDeploy?: boolean } = {},
 ): Promise<CreateWatchWindowResult> {
   const body = input as unknown as Record<string, unknown>;
   const issues = new Issues();
@@ -176,8 +189,8 @@ export async function writeWatchWindow(
   return env.STORE.write(async (tx) => {
     if (readbackTask) {
       await holdTaskChecks(tx, asset, readbackTask);
-      const held = oncePerTask ? await findTaskCheck(tx, asset, readbackTask) : null;
-      if (held) return { ok: true, created: false, watchWindow: held };
+      const held = fromDeploy ? await findTaskCheck(tx, asset, readbackTask) : null;
+      if (held && !(await replaceLaterCheck(tx, held, baselineEnd, nowMs))) return { ok: true, created: false, watchWindow: held };
     }
     await holdBet(tx, bet);
     const existing = await findBet(tx, bet);
@@ -185,7 +198,7 @@ export async function writeWatchWindow(
 
     const created = await insertWindow(tx, {
       ...bet,
-      id: crypto.randomUUID(),
+      id: `${fromDeploy ? DEPLOY_CHECK_ID_PREFIX : ''}${crypto.randomUUID()}`,
       registeredAt,
       baselineStart,
       baselineEnd,
@@ -202,6 +215,23 @@ export async function writeWatchWindow(
       subject: { windowId: created.id, integration, metric } });
     return { ok: true, created: true, watchWindow: created };
   });
+}
+
+/**
+ * Close the task's check as replaced when its baseline ends after
+ * `baselineEnd`, the day before the task's first deploy: part of it measures the
+ * time after the change. Only a deploy's own check that nothing has read is
+ * replaced. The caller holds the task's checks.
+ */
+export async function replaceLaterCheck(
+  tx: Transaction,
+  held: WatchWindowRow,
+  baselineEnd: string,
+  nowMs: number,
+): Promise<boolean> {
+  if (!isUnreadDeployCheck(held) || held.baseline_end <= baselineEnd) return false;
+  return closeReplacedCheck(tx, held.id, new Date(nowMs).toISOString(),
+    'an earlier deploy of the task was recorded before this check was read');
 }
 
 function validMetric(

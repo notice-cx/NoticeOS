@@ -12,6 +12,7 @@ import { createTestStore } from './postgres-store';
 import { buildWallPayload } from '../worker/wall-payload';
 import { buildFinancialsPayload } from '../worker/financials-payload';
 import { buildAssetDetailPayload } from '../worker/asset-detail-payload';
+import { buildAlertDailyPayload } from '../worker/alert-daily';
 import { readDashboardConfig } from '../shared/dashboard';
 import { PRODUCT_ENV } from '../../../scripts/product-env.mjs';
 
@@ -126,6 +127,25 @@ describe('saved demo display readers', () => {
     }
     expect(configuredSites).toBe(5);
     expect(await fixture.call.read(tx => tx.query('SELECT count(*)::int AS jobs FROM noticeos.job_runs'))).toEqual([{ jobs: 0 }]);
+  });
+
+  it('has 91 days of open-alert counts, each equal to the alerts open then', async () => {
+    if (!fixture) throw new Error('The disposable demo fixture is absent.');
+    const { cutoff } = scenario.manifest;
+    const { days } = await buildAlertDailyPayload(fixture.call, new Date(cutoff));
+    const alerts = (await fixture.call.read(tx => tx.query<{ severity: string; fired_at: string; resolved_at: string | null }>(
+      'SELECT severity, fired_at, resolved_at FROM noticeos.current_flags'))).map(row => ({ severity: row.severity,
+      from: Date.parse(row.fired_at), to: row.resolved_at === null ? Infinity : Date.parse(row.resolved_at) }));
+    expect(days.at(-1)).toMatchObject({ day: cutoff.slice(0, 10), observedAt: cutoff });
+    expect(days).toHaveLength(91);
+    for (const day of days) {
+      const at = Date.parse(day.observedAt!);
+      const open = alerts.filter(alert => alert.from <= at && alert.to > at);
+      expect(day, day.day).toMatchObject({ open: open.length, errors: open.filter(alert => alert.severity === 'error').length,
+        warnings: open.filter(alert => alert.severity === 'warn').length });
+    }
+    // A chart of one repeated total would show a flat line.
+    expect(new Set(days.map(day => day.errors! + day.warnings!)).size).toBeGreaterThan(1);
   });
 
   it('rejects reseeding without changing configuration versions', async () => {

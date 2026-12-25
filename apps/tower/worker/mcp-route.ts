@@ -1,7 +1,9 @@
 // POST /api/mcp — the OS's read models, spoken to agents.
 //
-// 1. Read-only: no dispatch path from here to a write; collection (which spends
-//    money) stays behind ingest's lane lock and budget gate.
+// 1. No settings change and no collection from here. An agent may submit its
+//    own analysis result and propose search terms to track; a person accepts
+//    or declines a proposal in the Tower, and collection (which spends money)
+//    stays behind ingest's lane lock and budget gate.
 // 2. Honest nulls: unknown is never flattened to false; builder output passes
 //    through untidied.
 // 3. One vocabulary: the decision-lane words the Tower shows the operator.
@@ -26,6 +28,7 @@ import { buildAssetDetailPayload } from "./asset-detail-payload";
 import type { WorkspaceStore } from "@noticeos/postgres";
 import { JSON_HEADERS } from "./http";
 import { buildWallPayload } from "./wall-payload";
+import { revenueCalendarDate } from "../shared/daily-revenue";
 import { listedAssets } from "./asset-registry";
 import { assetRemoved } from "../shared/asset-removal";
 import { PORTFOLIO_HISTORY_DAYS, readPortfolioSummary, type PortfolioSummaryStore } from './portfolio-summary';
@@ -37,8 +40,13 @@ import type { DashboardConfig } from "../shared/dashboard";
 import type { IntegrationsConfig } from "../shared/integrations";
 import { DEMO_READ_ONLY, demoMcpRequestAllowed, type DemoViewerDescriptor } from '../shared/demo-viewer';
 import { AGENT_SERVER_INFO } from "../../../scripts/agent-access.mjs";
-import { McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mjs";
+import { ACTOR_HEADER, actorOf, McpToolError, serveMcp } from "../../../scripts/mcp-protocol.mjs";
 import { READ_MODEL_TOOLS } from "../../../scripts/read-model-tools.mjs";
+import { PROPOSE_SEARCH_TERMS, PROPOSE_SEARCH_TERMS_TOOL } from "../../../scripts/search-term-tools.mjs";
+import {
+  SEARCH_TERM_COLLECTION, searchTermSettingsPath, searchTermsReport,
+  type ProposeSearchTermsInput, type ProposeSearchTermsResult, type SearchTermRequest,
+} from "@noticeos/contract/search-terms";
 import { JOURNEY_READ_TOOL, journeyRefusal } from "../../../scripts/journey-mcp.mjs";
 import { createJourneyManagement, type JourneyDocument } from "../../../scripts/journey-management.mjs";
 import { analysisId } from "../../../scripts/analysis-workflow-request.mjs";
@@ -70,6 +78,7 @@ export interface McpIngest {
     boughtAt: string;
     ageDays: number;
   } | null>;
+  proposeSearchTerms(input: ProposeSearchTermsInput, originalProof?: Request): Promise<ProposeSearchTermsResult>;
 }
 
 export interface McpDeps {
@@ -234,6 +243,12 @@ const RUNS: Record<string, ToolDefinition["run"]> = {
     const properties = [...histories.values()].filter((history) => listed === null || listed.has(history.asset));
     return { generatedAt: deps.now.toISOString(), days, months, properties };
   },
+  async search_terms(store, deps, args) {
+    const asset = requireAsset(args);
+    const listed = await portfolioAssetIds(store, deps);
+    if (!listed.has(asset)) throw new McpToolError(`no asset with id ${asset} — call list_properties for the ids in use`);
+    return searchTermsReport(deps.serpPanel, asset, revenueCalendarDate(deps.now, deps.osTimeZone));
+  },
   async research_lookup(_store, deps, args) {
     if (deps.ingest === null) {
       throw new McpToolError(
@@ -298,6 +313,34 @@ const JOURNEYS: ToolDefinition = {
 };
 export const isJourneyMcpTool = (name: string | null): boolean => name === JOURNEYS.name;
 
+/** Files a proposal through the ingest, which builds the one settings write it
+ * is. `actor` is the standalone caller's name; a hosted ingest takes the
+ * actor from the caller's token instead. */
+const proposeSearchTerms = (actor: string | null): ToolDefinition => ({
+  name: PROPOSE_SEARCH_TERMS, description: PROPOSE_SEARCH_TERMS_TOOL.description, inputSchema: PROPOSE_SEARCH_TERMS_TOOL.inputSchema,
+  async run(_store, deps, args) {
+    if (actor === null) throw new McpToolError(`the ${ACTOR_HEADER} header is not a name a record can hold`);
+    if (deps.ingest === null) throw new McpToolError("proposals are not reachable from this deployment");
+    const { asset, terms, reason, until } = args;
+    if (typeof asset !== "string" || !Array.isArray(terms) || typeof reason !== "string") {
+      throw new McpToolError("`asset`, `terms` and `reason` are required");
+    }
+    const request = { asset, terms, reason, ...(until === undefined ? {} : { until }) } as SearchTermRequest;
+    const result = await deps.ingest.proposeSearchTerms({ ...request, actor });
+    if (!result.ok) {
+      const skipped = result.skipped.map(({ term, because }) => `${term} (${because === "tracked" ? "already tracked" : "already waiting"})`);
+      throw new McpToolError(`${result.detail}. Nothing was proposed.${skipped.length > 0 ? ` Left out: ${skipped.join(", ")}.` : ""}`);
+    }
+    return {
+      status: "pending", proposal: result.proposal, estimatedCost: result.estimatedCost, collection: SEARCH_TERM_COLLECTION,
+      skipped: result.skipped,
+      reviewAt: searchTermSettingsPath(asset),
+      guidance: "Waiting for the owner, who accepts or declines it under Tracked search terms on the asset's Settings tab (reviewAt). Nothing is collected or billed until it is accepted.",
+    };
+  },
+});
+export const isProposalMcpTool = (name: string | null): boolean => name === PROPOSE_SEARCH_TERMS;
+
 function wallOptions(deps: McpDeps) {
   return {
     now: deps.now,
@@ -349,14 +392,20 @@ export async function handleMcpRequest(
   store: WorkspaceStore,
   deps: McpDeps | null,
   viewer: DemoViewerDescriptor | null = null,
+  /** Absent only from the standalone entry, which admits no one by token. */
   authority?: WorkspaceContext,
 ): Promise<Response> {
   const allowed = authority?.allowedActions;
   const analysis = authority?.principalKind === 'agent' && authority.agentClientId ? authority : null;
+  // Hosted, only an agent that may submit a review proposes; standalone, whoever
+  // reaches the Tower, under the name the request gives; never the demo.
+  const proposals = viewer ? null : authority === undefined ? proposeSearchTerms(actorOf(request))
+    : analysis?.allowedActions.includes('analysis.complete') ? proposeSearchTerms(analysis.principalId) : null;
   const tools = [
     ...(!allowed || allowed.includes('evidence.read') ? TOOLS : []),
     // The demo offers no journeys, and refuses a request before anything reads its store.
     ...(!viewer && (deps?.journeyDocument !== undefined || authority?.entryProfile === 'hosted' && allowed?.includes('evidence.read')) ? [JOURNEYS] : []),
+    ...(proposals ? [proposals] : []),
     ...(analysis && allowed?.includes('analysis.read') ? [ANALYSIS_READ] : []),
     ...(analysis && allowed?.includes('analysis.complete') ? [ANALYSIS_COMPLETE] : []),
   ];
@@ -373,7 +422,7 @@ export async function handleMcpRequest(
     async call(name, args) {
       if (!isAnalysisMcpTool(name)) {
         if (!deps) throw new McpToolError('The requested report is unavailable.');
-        return (isJourneyMcpTool(name) ? JOURNEYS : TOOLS.find(tool => tool.name === name)!).run(store, deps, args);
+        return (isJourneyMcpTool(name) ? JOURNEYS : isProposalMcpTool(name) ? proposals! : TOOLS.find(tool => tool.name === name)!).run(store, deps, args);
       }
       const { workflowId, runId } = args;
       if (!analysis?.agentClientId || !analysisId(workflowId) || !analysisId(runId)) throw new McpToolError('Select the workspace and saved analysis run.');

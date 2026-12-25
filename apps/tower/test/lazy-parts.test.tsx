@@ -98,10 +98,6 @@ vi.mock("@/routes/asset-detail/SearchTab", async (importOriginal) => {
   await code.arrive("search");
   return importOriginal();
 });
-vi.mock("@/routes/asset-detail/CodebaseTab", async (importOriginal) => {
-  await code.arrive("codebase");
-  return importOriginal();
-});
 vi.mock("@/routes/asset-detail/HealthTab", async (importOriginal) => {
   await code.arrive("health");
   return importOriginal();
@@ -222,7 +218,7 @@ describe("what the page and the shell import", () => {
     // The reading works: the tab bar, which every tab shares, is imported.
     expect(imports).toContain("@/routes/asset-detail/AssetTabs");
     expect(imports).toContain("@/routes/asset-detail/lazy-tabs");
-    const TAB_MODULES = ["Overview", "Growth", "Financials", "Search", "Codebase", "Health", "Alerts", "Tasks", "Activity", "Sources", "Settings"];
+    const TAB_MODULES = ["Overview", "Growth", "Financials", "Search", "Health", "Alerts", "Tasks", "Activity", "Sources", "Settings"];
     expect(imports.filter((specifier) => TAB_MODULES.some((name) => specifier.endsWith(`/${name}Tab`)))).toEqual([]);
   });
 
@@ -395,7 +391,7 @@ describe("the asset page's tabs", () => {
     });
     stubJsonFetch(everyTabPayload());
     code.gone.add("alerts");
-    for (const part of ["activity", "overview", "growth", "financials", "search", "codebase", "health", "sources", "settings", "tasks", "alerts"]) {
+    for (const part of ["activity", "overview", "growth", "financials", "search", "health", "sources", "settings", "tasks", "alerts"]) {
       code.hold(part);
     }
 
@@ -452,7 +448,6 @@ describe("the asset page's tabs", () => {
       ["growth", "Growth"],
       ["financials", "Money"],
       ["search", "Search"],
-      ["codebase", "Codebase"],
       ["health", "Health"],
       ["sources", "Data sources"],
     ] as const) {
@@ -513,7 +508,7 @@ describe("the asset page's tabs", () => {
     expect(tab("Alerts")).toHaveAttribute("aria-selected", "true");
 
     expect([...code.requested].sort()).toEqual(
-      ["activity", "alerts", "codebase", "financials", "growth", "health", "overview", "search", "settings", "sources", "tasks"],
+      ["activity", "alerts", "financials", "growth", "health", "overview", "search", "settings", "sources", "tasks"],
     );
   });
 });

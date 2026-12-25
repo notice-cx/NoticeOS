@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { runCommand } from './run-command.mjs';
-import { backupDate, isBackupRetry } from './backup-retention.mjs';
+import { backupSetDay, isBackupRetry } from './backup-retention.mjs';
 import { BACKUP_PATHS, readBackupWorker, privateBackupFile, backupWorkerEnvironment } from './container-backup-profile.mjs';
 import { FILES as POSTGRES_SECRET_FILES, VERIFIERS } from './postgres-secrets.mjs';
 import { RESOURCE_NAMES_FILE } from './installation.mjs';
@@ -80,7 +80,7 @@ const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW, O_DIRECTORY } = fsSync.
  */
 export async function copyOffsiteBackup(source, output, worker, { fs: io = fs, omit = [] } = {}) {
   const name = typeof source === 'string' ? path.basename(source) : '';
-  if (source !== `/state/.local/backups/${name}` || (backupDate(name) === null && !isBackupRetry(name))) refusal();
+  if (source !== `/state/.local/backups/${name}` || (backupSetDay(name) === null && !isBackupRetry(name))) refusal();
   if (typeof output !== 'string' || !output.startsWith(`${BACKUP_PATHS.offsite}/.backup-`) || path.resolve(output) !== output) refusal();
   const own = async (handle, mode) => {
     try { await handle.chmod(mode); await handle.chown(worker.operatorUid, worker.operatorGid); }

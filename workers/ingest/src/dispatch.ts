@@ -20,7 +20,7 @@ import type {
   SiteIconsReadInput,
   SiteIconsReadResult,
 } from '@noticeos/contract';
-import { MAX_REPORT_COST_USD, OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
+import { OS_TIME_ZONE, savedOsTimeZone } from '@noticeos/contract';
 import { type CountersConfig, runCountersScrape } from './counters.js';
 import {
   type CollectorConfigs,
@@ -35,6 +35,8 @@ import {
   dataForSeoCandidates,
   dataForSeoFamiliesFor,
   dataForSeoMonthlyCap,
+  dataForSeoReserveUsd,
+  lateReportDate,
   runDataForSeoDumps,
   runDataForSeoRecovery,
 } from './dataforseo-dumps.js';
@@ -61,6 +63,7 @@ import { SignalError } from './signal-store.js';
 import type { JourneyConfig } from './ga4-journeys.js';
 import { runSearchReviewCheck } from './search-review-check.js';
 import { runSiteIcons } from './site-icons.js';
+import { dateInTimeZone } from './time-zone.js';
 import { runWatchWindows } from './watch-windows.js';
 import { createWorkflowRecorder, settleWorkflowSteps, type WorkflowRecorder } from '../../../scripts/workflow-trace.mjs';
 import { redactLogText } from '../../../scripts/os-log.mjs';
@@ -141,12 +144,14 @@ function bingLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & { asse
 function searchLane(env: IngestEnv, cfg: RunConfig, narrow: LaneNarrowing & {
   scope?: DataForSeoCollectScope;
   preserveRecoveryLock?: true;
+  dueAt?: string;
   collection?: DataForSeoCollection;
   authorizePurchase?: () => Promise<void>;
 } = {}) {
   return runDataForSeoDumps(env, {
     laneRegister: cfg.laneRegister,
     serpPanelConfig: cfg.serpPanelConfig,
+    osTimeZone: cfg.osTimeZone,
     configSources: cfg.configSources,
     monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
     ...narrow,
@@ -170,19 +175,20 @@ function noteCollectionBegan(env: IngestEnv): () => Promise<void> {
   };
 }
 
-/** A late run of the weekly search collection goes on the same day from the
- * answers it saved. One that began on an earlier day is closed: what is left is
- * recorded as missing, because a report bought now would pay again for the saved
- * answers and make the next weekly collection skip it as fresh. One that never
- * began is bought now. */
-async function lateCollection(env: IngestEnv, dueAt: string | undefined): Promise<{ collection?: DataForSeoCollection }> {
+/** A late run of the weekly search collection is filed under the day it was due.
+ * It goes on the same day from the answers it saved. One that began on an
+ * earlier day is closed: what is left is recorded as missing, because a report
+ * bought now could pay again for the saved answers. One that never began is
+ * bought now. */
+async function lateCollection(env: IngestEnv, dueAt: string | undefined): Promise<{ dueAt?: string; collection?: DataForSeoCollection }> {
   if (!dueAt) return {};
   const note = await env.RAW_SIGNALS.get((await signalObjectScope(env)).key(COLLECTION_BEGAN));
   const began = note ? await note.text() : '';
+  const today = new Date().toISOString().slice(0, 10), beganOn = began.slice(0, 10), dueOn = dueAt.slice(0, 10);
+  const filed = (day: string) => lateReportDate(dueOn, day) === dueOn ? dueAt : `${day}T00:00:00.000Z`;
   // Both are ISO instants in UTC, so they sort as text.
-  if (began < dueAt || began.slice(0, 10) >= new Date().toISOString().slice(0, 10)) return {};
-  const since = `${began.slice(0, 10)}T00:00:00.000Z`;
-  return { collection: { dueAt: since > dueAt ? since : dueAt, part: 2, stopAtMs: Infinity, closing: true } };
+  if (began < dueAt || beganOn >= today) return { dueAt: filed(today) };
+  return { collection: { dueAt: filed(beganOn), part: 2, stopAtMs: Infinity, closing: true } };
 }
 
 /** One step of a scheduled job: a lane, on this fire's config. */
@@ -268,6 +274,7 @@ export const JOB_LANES: Readonly<Record<string, JobLanes>> = {
           : runDataForSeoRecovery(env, {
               laneRegister: cfg.laneRegister,
               serpPanelConfig: cfg.serpPanelConfig,
+              osTimeZone: cfg.osTimeZone,
               configSources: cfg.configSources,
               monthlyCapUsd: cfg.dataForSeoMonthlyCapUsd,
             }),
@@ -483,21 +490,23 @@ export async function runCollectNow(
   } else if (plan.step.step === 'search') {
     sites = [];
     const eligible: string[] = [];
+    const today = dateInTimeZone(Date.parse(startedAt), cfg.osTimeZone);
     for (const asset of assets) {
       // The collector's own membership rule, asked per asset as
       // `POST /api/signal-collect` asks it; a declined site is skipped as the
       // sweep skips it, and so is a site without every named family.
       const [candidate] = await dataForSeoCandidates(env.STORE, asset);
       if (!candidate || laneDeclined(asset, 'dataforseo', cfg.laneRegister)) continue;
-      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, cfg.serpPanelConfig).includes(family))) continue;
+      if (families && !families.every((family) => dataForSeoFamiliesFor(asset, today, cfg.serpPanelConfig).includes(family))) continue;
       eligible.push(asset);
     }
     // A named-family press is priced before it runs: it starts only when the
     // budget gate would let every family it names through, so a press over the
     // cap buys nothing and leaves no failed report behind.
     if (families && eligible.length > 0) {
-      if (!await canReserveDataForSeo(env.STORE, Date.parse(startedAt),
-        eligible.length * families.length * MAX_REPORT_COST_USD, cfg.dataForSeoMonthlyCapUsd)) {
+      const reserveUsd = eligible.flatMap((asset) => families.map((family) => dataForSeoReserveUsd(asset, family, today, cfg.serpPanelConfig)))
+        .reduce((sum, usd) => sum + usd, 0);
+      if (!await canReserveDataForSeo(env.STORE, Date.parse(startedAt), reserveUsd, cfg.dataForSeoMonthlyCapUsd)) {
         return { ok: false, provider, error: 'over-cap', job };
       }
     }

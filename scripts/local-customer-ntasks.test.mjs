@@ -26,6 +26,7 @@ import { skipWithoutPostgres } from './test/postgres-skip.mjs';
 import { assertCustomerShadowTarget } from './test/customer-shadow-target.mjs';
 import { assertAnalysisAssignment } from './test-fixtures/customer-analysis-assignment.mjs';
 import { assertNtasksShadowActivation } from './test/customer-shadow-activation.mjs';
+import { assertTaskPeople } from './test/customer-task-people.mjs';
 
 const tools = process.env.NOTICEOS_NTASKS_ROOT;
 const ownerScript = fileURLToPath(new URL('./local-workspace-owner.mjs', import.meta.url));
@@ -146,19 +147,20 @@ test('the local customer Tower reads and writes to distinct workspaces in a sepa
     const activate = (file, prepared, input, status) => runOwner('activate', file, { id: prepared.enrollmentId, input, status });
     const activeFirst = await activate(firstFile, first, oak.token);
     assert.equal(activeFirst.serviceId, firstOwner.serviceId);
+    const teammate = 'elm-teammate@example.test';
     const attachedConfig = path.join(root, 'attached.json');
     const attach = workspaces => {
       writeFileSync(attachedConfig, JSON.stringify({ format: 'noticeos-customer-operating/1', database: {
         app: postgres.address, identity: postgres.identityDatabase, grant: postgres.grantConnectionString,
-      }, identitySecret, credentialsKey, ntasksOrigin, mailRecipients: workspaces.map(workspace => workspace.intendedEmail),
+      }, identitySecret, credentialsKey, ntasksOrigin, mailRecipients: [...workspaces.map(workspace => workspace.intendedEmail), teammate],
       workspaces: workspaces.map(({ workspaceId, serviceId }) => ({ workspaceId, serviceId })) }), { mode: 0o600 });
       return startAttachedCustomer(startPlan({ dir: path.join(root, 'attached'), port: plan.port }), attachedConfig);
     };
     app = await attach([firstOwner]);
-    const http = async (route, { body, headers = {} } = {}) => {
+    const http = async (route, { body, method = 'POST', headers = {} } = {}) => {
       try {
         return await fetch(origin + route, {
-          ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+          ...(body === undefined ? {} : { method, body: JSON.stringify(body) }),
           // Restarts serve the same port. Do not carry pooled connections across them.
           headers: { origin, connection: 'close', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
           signal: AbortSignal.timeout(30_000),
@@ -264,10 +266,13 @@ test('the local customer Tower reads and writes to distinct workspaces in a sepa
     await checkCatalog(oak);
     await connectNtasks(elm, secondOwner, await signIn(secondOwner));
     assert.equal((await http(`/api/tasks?project=${elm.projectId}`, { headers: oak.board })).status, 404);
-    const saved = await http('/api/tasks', { headers: { ...elm.board, 'idempotency-key': 'fixture-customer-work' },
-      body: { projectId: elm.projectId, title: 'Check the signup report' } });
+    const filing = { headers: { ...elm.board, 'idempotency-key': 'fixture-customer-work' },
+      body: { projectId: elm.projectId, title: 'Check the signup report' } };
+    const saved = await http('/api/tasks', filing);
     assert.equal(saved.status, 200, await saved.clone().text());
     const { id } = await saved.json();
+    assert.equal((await (await http('/api/tasks', filing)).json()).id, id, 'the same filing sent again answers with the first task');
+    assert.equal((await http('/api/tasks', { ...filing, body: { ...filing.body, projectId: oak.projectId } })).status, 404);
     const client = actor => demoNtasks({ workspaceId: actor.workspaceId, origin: ntasksOrigin, token: actor.token });
     assert.equal((await client(elm).tool('get_task', { task: id })).task.title, 'Check the signup report');
     await assert.rejects(client(oak).tool('get_task', { task: id }));
@@ -283,6 +288,9 @@ test('the local customer Tower reads and writes to distinct workspaces in a sepa
     assert.ok(wall.workProjects[0]?.capturedAt);
     assert.equal(wall.workProjects[0].open, 0);
     assert.equal((await http(`/api/tasks/${id}/respond`, { headers: elm.board, body: { projectId: elm.projectId, response: 'A fixture answer' } })).status, 401);
+    await t.test('a task names the people who filed, changed and commented on it', () =>
+      assertTaskPeople({ http, outbox: app.outbox, cluster: postgres.cluster, owner: elm, workspaceId: secondOwner.workspaceId, email: teammate, id,
+        other: oak, otherNtasks: client(oak) }));
     await t.test('one analysis handoff and one explicitly consented result stay in the selected workspace', () =>
       assertAnalysisAssignment({ origin, http, owner: elm, otherOwner: oak, ntasks: client(elm), cluster: postgres.cluster }));
     await app.close(); app = undefined;

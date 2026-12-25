@@ -50,7 +50,7 @@ export function DailyRevenuePanel({ history, range, title = 'Daily revenue', con
     {count > 0 ? <>
       {totals ? <KpiStrip columns={3}>
         <Kpi label={partialDates.length ? 'Reported subtotal' : 'Reported earnings'} value={currency(major(total))} caption={`${count} of ${range} days reported`} improvement="none" seriesChartId={chartId} />
-        <Kpi label="Average / reported day" value={partialDates.length ? '—' : currency(major(total) / count)} caption={partialDates.length ? 'Incomplete asset coverage' : 'Excludes missing days'} improvement="none" seriesChartId={chartId} />
+        <Kpi label="Average / reported day" value={partialDates.length ? '—' : currency(major(total) / count)} caption={partialDates.length ? 'Incomplete product coverage' : 'Excludes missing days'} improvement="none" seriesChartId={chartId} />
         <Kpi label={partialDates.includes(latest!.date) ? 'Latest day · partial' : 'Latest reported day'} value={currency(major(latest!.amountMinor))} caption={formatCalendarDate(latest!.date)} improvement="none" seriesChartId={chartId} />
       </KpiStrip> : null}
       <div id={chartId}>

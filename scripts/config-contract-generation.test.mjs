@@ -52,6 +52,8 @@ async function withGenerationRoot(work, inputs) {
     cpSync(path.join(repo, 'packages/contract/package.json'), path.join(root, 'packages/contract/package.json'));
     mkdirSync(path.join(root, 'apps/tower/node_modules/@noticeos'), { recursive: true });
     symlinkSync(path.join(root, 'packages/contract'), path.join(root, 'apps/tower/node_modules/@noticeos/contract'));
+    // The task rows name people, agents and models by Ntasks's own rule.
+    symlinkSync(path.join(repo, 'apps/tower/node_modules/@notice-cx'), path.join(root, 'apps/tower/node_modules/@notice-cx'));
     // The compiler must see the exact imported product-default types. Copy only
     // the canonical neutral documents; the read guard permits this test's
     // declared source inputs and continues to refuse installation documents.
@@ -61,7 +63,8 @@ async function withGenerationRoot(work, inputs) {
     // own @types/node for the Node-only project; the Postgres
     // driver's types for its helper — linked, never copied. The Tower's
     // ambient dependencies are deliberately absent; its private node_modules
-    // contains only the copied contract package needed by its shared types.
+    // contains only the copied contract package and Ntasks's, which its shared
+    // types need.
     for (const dir of ['node_modules', 'packages/contract/node_modules', 'packages/postgres/node_modules']) {
       mkdirSync(path.dirname(path.join(root, dir)), { recursive: true });
       symlinkSync(path.join(repo, dir), path.join(root, dir));

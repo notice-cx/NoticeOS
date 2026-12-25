@@ -1,18 +1,16 @@
 import type { ReactNode } from "react";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { Link } from "react-router-dom";
-import { AnalysisEvidence, useAnalysisValidity } from "@/components/AnalysisEvidence";
+import { AnalysisEvidence } from "@/components/AnalysisEvidence";
 import type {
   SearchIntelligenceSnapshot,
   SearchQueryProviderTrend,
   SearchQueryTrends,
   SerpCompetitor,
 } from "@shared/asset-detail";
-import type { WatchSeed } from "@shared/watch-windows";
+import { daysSince } from "@shared/asset-setup";
 import { DeltaChip, performanceTone } from "@/components/DeltaChip";
 import { EmptyState } from "@/components/EmptyState";
-import { PageDecisions } from "@/components/PageDecisions";
-import { QueryVisibilityRankings } from "@/components/QueryVisibilityRankings";
 import { SerpPanelBoard } from "@/components/SerpPanelBoard";
 import { formatCalendarDate, formatCalendarRange, formatInt, formatPercent, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,44 +25,31 @@ import { useRange } from "@/routes/asset-detail/useRange";
 import { PeriodSection } from "./PeriodSection";
 
 /**
- * The Search tab: which term, which page, which domain. Growth asks which way
- * the numbers went; this answers which one. Everything opens collapsed: the
- * panel shows its scoreboard and its first terms, the two decision lists show
- * three rows each, and the search context is four strips of numbers with its
+ * The Search tab: which term and which domain. Growth asks which way the
+ * numbers went; this answers which one. The panel shows its scoreboard and its
+ * first terms, and the search context is four strips of numbers with its
  * reference tables behind one disclosure. The saved analysis's applicability
  * is said once, at the top.
  */
 export function SearchTab({
   data,
   nowMs,
-  onWatch,
 }: {
   data: AssetDetailFor<"search">;
   nowMs: number;
-  onWatch: (seed: WatchSeed) => void;
 }) {
   const pathFor = useAssetTabPath();
   const panel = data.executive?.serpPanel ?? null;
   const intelligence = data.executive?.searchIntelligence ?? null;
-  const hasDecisions =
-    (data.executive?.searchQueries ?? null) !== null ||
-    (data.executive?.searchPages ?? null) !== null;
-  const analysis = useAnalysisValidity(
-    data.executive ?? { generatedAt: "", windowStart: null, windowEnd: null },
-  );
-  const hasPageFaults = (data.pageFaults?.pages.length ?? 0) > 0;
-  // What the line at the top of this tab already says, so neither list says
-  // it again. Nothing is stated when there is no saved analysis to state.
-  const statedState = data.executive ? analysis.state : null;
+  const moved = queryMoves(data.executive?.searchQueries ?? null);
 
-  // Never a blank tab: a site with no tracked panel, decisions or search
+  // Never a blank tab: a site with no moved queries, tracked panel or search
   // context opens on its own search numbers and the one step to tracking
   // terms, or, with no search numbers at all, the one step to a search source.
-  if (!panel && !hasDecisions && !intelligence) return <SearchStart data={data} nowMs={nowMs} />;
-  const moved = queryMoves(data.executive?.searchQueries ?? null);
+  if (!moved && !panel && !intelligence) return <SearchStart data={data} nowMs={nowMs} />;
   // The block that is this tab's answer (`audit:surfaces`): which queries
-  // moved, else the tracked panel, else the decision lists.
-  const hero = moved ? "moves" : panel ? "panel" : hasDecisions ? "decisions" : "context";
+  // moved, else the tracked panel, else the search context.
+  const hero = moved ? "moves" : panel ? "panel" : "context";
 
   return (
     <div id="search-evidence" className="@container flex scroll-mt-4 flex-col gap-8">
@@ -96,34 +81,7 @@ export function SearchTab({
         </section>
       ) : null}
 
-      {hasDecisions || hasPageFaults ? (
-        // No card around the pair: both lists already carry their own rules
-        // and their own hairlines.
-        <div className="grid min-w-0 gap-3.5" {...(hero === "decisions" ? { "data-surface-hero": "" } : {})}>
-          <QueryVisibilityRankings
-            trends={data.executive?.searchQueries ?? null}
-            asset={data.asset}
-            handoffTasks={data.handoffTasks}
-            onWatch={onWatch}
-            statedState={statedState}
-            collapsed
-          />
-          {/* Directly under the query list, because they are the same four
-              decisions on two grains and an operator reads down from the term
-              to the page that answers it. */}
-          <PageDecisions
-            pages={data.executive?.searchPages ?? null}
-            faults={data.pageFaults}
-            asset={data.asset}
-            handoffTasks={data.handoffTasks}
-            annotations={data.annotations}
-            statedState={statedState}
-            collapsed
-          />
-        </div>
-      ) : null}
-
-      <SearchContext snapshot={intelligence} hero={hero === "context"} />
+      <SearchContext snapshot={intelligence} nowMs={nowMs} hero={hero === "context"} />
 
       {/* What the panel buys is on Settings, with the spend meter. Search keeps
           the board, the evidence, which is what this tab is for. */}
@@ -278,8 +236,8 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
 // --- the search context ------------------------------------------------------
 
 /**
- * What the weekly provider pull bought, drawn beside the queries and pages it
- * is context for. The money figure leads: it is the only number here
+ * What the weekly provider pull bought, drawn under the queries it is context
+ * for. The money figure leads: it is the only number here
  * denominated in something the operator spends, and the counts beside it are
  * the evidence for it. The rankings narrow as a funnel on one ruler; links
  * gained and lost, the AI platforms and the competitors are one press away,
@@ -288,9 +246,11 @@ function SearchStart({ data, nowMs }: { data: AssetDetailFor<"search">; nowMs: n
  */
 function SearchContext({
   snapshot,
+  nowMs,
   hero = false,
 }: {
   snapshot: SearchIntelligenceSnapshot | null;
+  nowMs: number;
   /** The tab's answer when it holds nothing else. */
   hero?: boolean;
 }) {
@@ -299,7 +259,7 @@ function SearchContext({
   const links = snapshot.backlinks;
   // A platform whose row stated no figure is unknown, never zero, and a total
   // over an unknown is not a total.
-  const { googleMentions, chatgptMentions, googleSearchVolume, chatgptSearchVolume } =
+  const { googleMentions, chatgptMentions, googleSearchVolume, chatgptSearchVolume, googleReadOn, chatgptReadOn } =
     snapshot.ai;
   const aiMentions =
     googleMentions === null || chatgptMentions === null
@@ -307,6 +267,17 @@ function SearchContext({
       : googleMentions + chatgptMentions;
   const platformMentions = (value: number | null, platform: string) =>
     value === null ? `${platform} not reported` : `${formatInt(value)} ${platform}`;
+  // Read every four weeks, so these say their own date and age rather than
+  // pass for the section's newer one.
+  const aiReads = [
+    { words: platformMentions(googleMentions, "Google"), readOn: googleReadOn },
+    { words: platformMentions(chatgptMentions, "ChatGPT"), readOn: chatgptReadOn },
+  ];
+  const readTogether = googleReadOn === chatgptReadOn;
+  const aiCaption = [
+    ...aiReads.map(({ words, readOn }) => (readTogether || !readOn ? words : `${words}, ${readAge(readOn, nowMs)}`)),
+    ...(readTogether && googleReadOn ? [readAge(googleReadOn, nowMs)] : []),
+  ].join(" · ");
   /**
    * The idea worth acting on, which is NOT the biggest one. Ranked by volume
    * alone the head is always the hardest term in the niche; volume over
@@ -393,7 +364,7 @@ function SearchContext({
               </dl>
             </ContextGroup>
 
-            <ContextGroup title="AI mentions" figure={aiMentions === null ? "—" : formatInt(aiMentions)} caption={`${platformMentions(googleMentions, "Google")} · ${platformMentions(chatgptMentions, "ChatGPT")}`} marks={cell("ai-mentions")}>
+            <ContextGroup title="AI mentions" figure={aiMentions === null ? "—" : formatInt(aiMentions)} caption={aiCaption} marks={cell("ai-mentions")}>
               <FunnelBars
                 ariaLabel="Searches a month on each platform"
                 max={Math.max(googleSearchVolume ?? 0, chatgptSearchVolume ?? 0, 1)}
@@ -407,7 +378,7 @@ function SearchContext({
 
           <div className="grid gap-x-10 gap-y-6 @3xl:grid-cols-2">
             {competitors.length > 0 ? (
-              <ContextGroup title="Competitors" caption="share of their keywords that overlap ours">
+              <ContextGroup title="Competitors" caption={withAge("share of their keywords that overlap ours", snapshot.competitorsReadOn, nowMs)} marks={cell("competitors")}>
                 <FunnelBars
                   ariaLabel="Competitors by keyword overlap"
                   max={Math.max(...competitors.map((entry) => entry.overlapShare * 100), 0.01)}
@@ -423,7 +394,7 @@ function SearchContext({
                 />
               </ContextGroup>
             ) : null}
-            <ContextGroup title="Opportunities" figure={snapshot.keywordIdeas.length === 0 ? "—" : formatInt(snapshot.keywordIdeas.length)} caption="terms we do not rank for" marks={cell("ideas")}>
+            <ContextGroup title="Opportunities" figure={snapshot.keywordIdeas.length === 0 ? "—" : formatInt(snapshot.keywordIdeas.length)} caption={withAge("terms we do not rank for", snapshot.ideasReadOn, nowMs)} marks={cell("ideas")}>
               <div className="flex flex-col gap-0.5 text-xs" {...cell("best-opportunity")}>
                 <span className="text-muted-foreground">Best opportunity</span>
                 {bestIdea ? (
@@ -480,6 +451,18 @@ function ContextFact({ label, value, note, marks }: { label: string; value: stri
       <dd className="m-0 text-micro text-muted-foreground">{note}</dd>
     </div>
   );
+}
+
+/** When a report was read, with its age. */
+function readAge(readOn: string, nowMs: number): string {
+  const days = daysSince(readOn, nowMs);
+  return `read ${formatCalendarDate(readOn)} (${days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`})`;
+}
+
+/** A caption with the age of its report, or alone when the report never named
+ * its day. */
+function withAge(caption: string, readOn: string | null, nowMs: number): string {
+  return readOn ? `${caption} · ${readAge(readOn, nowMs)}` : caption;
 }
 
 /** Overlap share, readable at the magnitudes it actually takes: a focused

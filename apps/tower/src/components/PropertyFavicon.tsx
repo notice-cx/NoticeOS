@@ -38,9 +38,10 @@ export function PropertyFavicon({
   const demoReadonly = useDemoReadonly();
   const applied = useAppliedTheme();
   const cover = productIllustration(domain);
+  const surface = scheme ?? applied;
   const sources = cover ? [cover] : demoReadonly
-    ? [demoFaviconUrl(domain)]
-    : propertyIconSources(domain, icons, scheme ?? applied);
+    ? [demoFaviconUrl(domain, surface)]
+    : propertyIconSources(domain, icons, surface);
   const chain = sources.join(" ");
   // How far down this chain the drawing is. A new chain (a theme toggle, a new
   // read) starts again at its first source, in the same render.
@@ -109,7 +110,7 @@ export function propertyFaviconUrl(domain: string): string {
 
 /** A synthetic demo site's icon, served by the Tower itself
  * (`public/demo/favicons`): a demo page never requests another origin. */
-export function demoFaviconUrl(domain: string): string {
-  if (/^os-[0-9a-f]{16}$/u.test(domain)) return "/brand/notice-icon-32.png";
+export function demoFaviconUrl(domain: string, scheme: Theme): string {
+  if (/^os-[0-9a-f]{16}$/u.test(domain)) return scheme === "dark" ? "/brand/notice-icon-32-dark.png" : "/brand/notice-icon-32.png";
   return `/demo/favicons/${encodeURIComponent(domain)}.svg`;
 }

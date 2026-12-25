@@ -57,7 +57,7 @@ export const INTEGRATION_MONITORS = {
   'google-oauth-app': [monitor('google-app-setup', 'Google sign-in setup', [], 'credential-probes', 'account', 'setup', 'setup-only', 'Complete Google sign-in in Integrations.')],
   'bing-webmaster': [
     // Saved Bing collection schedule.
-    monitor('bing-daily', 'Bing daily reports', ['bing-webmaster'], 'bing-signals', 'property', 'scheduled', 'signal_runs', 'Review the verified asset and Bing connection.'),
+    monitor('bing-daily', 'Bing daily reports', ['bing-webmaster'], 'bing-signals', 'property', 'scheduled', 'signal_runs', 'Check in Bing that the domain is verified, then check the connection.'),
     // Each family’s existing daily or weekly obligation.
     monitor('bing-archive', 'Bing report archive', ['bing-webmaster'], 'signal-dumps', 'family', 'scheduled', 'signal_dump_runs', 'Review the failed report family; delayed reporting is separate from request failure.'),
     // Explicit connection test only.
@@ -71,9 +71,9 @@ export const INTEGRATION_MONITORS = {
     // Existing daily target and bounded retry plan in mediavine_state.
     monitor('mediavine-revenue', 'Daily ad revenue', ['ad-network'], 'mediavine', 'property', 'scheduled', 'mediavine_runs', 'Review missing report dates; reconnect if the session is blocked.'),
     // Explicit site discovery with existing 15-minute cache/cooldown.
-    monitor('mediavine-discovery', 'Ad revenue asset discovery', ['ad-network'], 'mediavine-connection', 'account', 'event', 'live-only', 'Review the publisher connection and permitted assets.'),
+    monitor('mediavine-discovery', 'Ad revenue product discovery', ['ad-network'], 'mediavine-connection', 'account', 'event', 'live-only', 'Review the publisher connection and permitted products.'),
     // Explicit connection test; never clears a revenue report failure.
-    monitor('mediavine-test', 'Mediavine connection test', [], 'mediavine-connection', 'account', 'event', 'live-only', 'Review the publisher connection and permitted assets.'),
+    monitor('mediavine-test', 'Mediavine connection test', [], 'mediavine-connection', 'account', 'event', 'live-only', 'Review the publisher connection and permitted products.'),
   ],
   dataforseo: [
     // Each applicable family’s collector plan, including tracked terms and device scope.
@@ -85,15 +85,15 @@ export const INTEGRATION_MONITORS = {
   ],
   clarity: [
     // Existing export schedule and project request cap.
-    monitor('clarity-export', 'Behavior reports', ['clarity'], 'clarity-dumps', 'family', 'scheduled', 'signal_dump_runs', 'Review this asset’s Clarity project connection.'),
+    monitor('clarity-export', 'Behavior reports', ['clarity'], 'clarity-dumps', 'family', 'scheduled', 'signal_dump_runs', 'Review this product’s Clarity project connection.'),
     // Local shape check only; does not spend an export request.
     monitor('clarity-setup', 'Clarity connection setup', [], 'credential-probes', 'account', 'setup', 'setup-only', 'Wait for a successful export to confirm that the connection works.'),
   ],
   posthog: [
     // One attempt per family per asset on the daily product analytics schedule; a family PostHog’s hourly allowance stopped is recorded as skipped.
-    monitor('posthog-archive', 'Product analytics reports', ['posthog'], 'posthog-dumps', 'family', 'scheduled', 'signal_dump_runs', 'Review this asset’s PostHog key, region and project.'),
+    monitor('posthog-archive', 'Product analytics reports', ['posthog'], 'posthog-dumps', 'family', 'scheduled', 'signal_dump_runs', 'Review this product’s PostHog key, region and project.'),
     // Explicit connection test; reads each asset’s project settings and never clears a report failure.
-    monitor('posthog-test', 'PostHog connection test', [], 'credential-probes', 'account', 'event', 'live-only', 'Review the PostHog keys and each asset’s region and project.'),
+    monitor('posthog-test', 'PostHog connection test', [], 'credential-probes', 'account', 'event', 'live-only', 'Review the PostHog keys and each product’s region and project.'),
   ],
   calendar: [
     // Existing five-minute feed cache while the calendar is requested.

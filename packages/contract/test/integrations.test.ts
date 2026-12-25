@@ -28,7 +28,6 @@ import {
   readEnvCredential,
   usdCents,
 } from '../src/integrations.js';
-import { legacyBindingAsset } from '../src/configuration.mjs';
 import type {
   CredentialMetadata,
   CredentialSummary,
@@ -586,126 +585,15 @@ describe('every provider answers the expiry question', () => {
   });
 });
 
-describe('the older single-asset binding', () => {
-  const clarity = integrationProvider('clarity')!;
-  const map = clarity.fields.find((field) => field.kind === 'asset-map')!;
-  // The installation's own data-source register: the OS first with no
-  // Clarity lane, then two sites that have one.
-  const REGISTER = {
-    assets: {
-      'home-os': { 'discord-webhooks': {} },
-      'first.example': { clarity: { status: 'needs-setup' } },
-      'second.example': { clarity: { status: 'needs-setup' } },
-    },
-  };
-
-  it('is declared on the asset map it became an entry of, and nowhere else', () => {
-    expect(map.legacyAssetBinding).toMatchObject({
-      name: 'CLARITY_PROJECT_API_TOKEN',
-      lane: 'clarity',
-    });
-    // It names no site: WHICH asset it serves is the installation's answer.
-    expect(map.legacyAssetBinding).not.toHaveProperty('asset');
-    // It is not a field, so no form ever draws an input for it.
-    expect(clarity.fields.map((field) => field.name)).not.toContain(
-      'CLARITY_PROJECT_API_TOKEN',
-    );
-    // Exactly one field in the whole catalog declares one; a second would be a
-    // second legacy shape somebody has to explain.
-    const declared = INTEGRATION_PROVIDERS.flatMap((provider) =>
-      provider.fields.filter((field) => field.legacyAssetBinding !== undefined),
-    );
-    expect(declared).toHaveLength(1);
-  });
-
-  it('serves the first asset in the installation’s own register that has the lane', () => {
-    // One rule, read over the installation's register — never a site written
-    // into the catalog.
-    expect(legacyBindingAsset('clarity', REGISTER)).toBe('first.example');
-    // Register order decides, not the alphabet.
-    expect(
-      legacyBindingAsset('clarity', {
-        assets: { 'zeta.example': { clarity: {} }, 'alpha.example': { clarity: {} } },
-      }),
-    ).toBe('zeta.example');
-    // No site has the lane, or no register at all: the binding serves nobody.
-    expect(legacyBindingAsset('clarity', { assets: { 'home-os': {} } })).toBeNull();
-    expect(legacyBindingAsset('clarity', undefined)).toBeNull();
-    expect(legacyBindingAsset('clarity', { assets: [] })).toBeNull();
-  });
-
-  it('reads as that asset’s key, so a working install stops saying Not connected', () => {
-    const read = readEnvCredential(
-      clarity,
-      { CLARITY_PROJECT_API_TOKEN: 'single-project-token' },
-      REGISTER,
-    );
-    expect(JSON.parse(read.fields.CLARITY_TOKENS!)).toEqual({
-      'first.example': 'single-project-token',
-    });
-    expect(read.legacySlots).toEqual({ 'first.example': 'CLARITY_PROJECT_API_TOKEN' });
-    // Which is what turns the card green: the map field is now held.
-    expect(credentialAuthState(clarity, Object.keys(read.fields)).complete).toBe(true);
-  });
-
-  it('folds nothing when the installation’s register names no asset for it', () => {
-    const read = readEnvCredential(clarity, { CLARITY_PROJECT_API_TOKEN: 'single-project-token' });
-    expect(read.fields).toEqual({});
-    expect(read.legacySlots).toEqual({});
-  });
-
-  it('never overrides the map, and never rewrites one it cannot read', () => {
-    const both = readEnvCredential(
-      clarity,
-      {
-        CLARITY_TOKENS: JSON.stringify({ 'first.example': 'map-token' }),
-        CLARITY_PROJECT_API_TOKEN: 'single-project-token',
-      },
-      REGISTER,
-    );
-    expect(JSON.parse(both.fields.CLARITY_TOKENS!)).toEqual({ 'first.example': 'map-token' });
-    // The map answered, so no slot is relabelled.
-    expect(both.legacySlots).toEqual({});
-
+describe('what the environment holds for one provider', () => {
+  it('reads each field as written and leaves out a blank one', () => {
+    const clarity = integrationProvider('clarity')!;
     // A map that does not parse is a refusal the operator has to see, not a
-    // value to quietly replace.
-    const broken = readEnvCredential(
-      clarity,
-      {
-        CLARITY_TOKENS: '{not json',
-        CLARITY_PROJECT_API_TOKEN: 'single-project-token',
-      },
-      REGISTER,
-    );
-    expect(broken.fields.CLARITY_TOKENS).toBe('{not json');
-    expect(broken.legacySlots).toEqual({});
-  });
-
-  it('adds the asset beside the ones the map already names', () => {
-    const read = readEnvCredential(
-      clarity,
-      {
-        CLARITY_TOKENS: JSON.stringify({ 'second.example': 'second-token' }),
-        CLARITY_PROJECT_API_TOKEN: 'single-project-token',
-      },
-      REGISTER,
-    );
-    expect(JSON.parse(read.fields.CLARITY_TOKENS!)).toEqual({
-      'second.example': 'second-token',
-      'first.example': 'single-project-token',
-    });
-  });
-
-  it('leaves every other provider exactly as it reads today', () => {
+    // value to drop.
+    expect(readEnvCredential(clarity, { CLARITY_TOKENS: '{not json' })).toEqual({ CLARITY_TOKENS: '{not json' });
     const bing = integrationProvider('bing-webmaster')!;
-    expect(readEnvCredential(bing, { BING_WEBMASTER_API_KEY: 'key' })).toEqual({
-      fields: { BING_WEBMASTER_API_KEY: 'key' },
-      legacySlots: {},
-    });
-    expect(readEnvCredential(bing, { BING_WEBMASTER_API_KEY: '   ' })).toEqual({
-      fields: {},
-      legacySlots: {},
-    });
+    expect(readEnvCredential(bing, { BING_WEBMASTER_API_KEY: 'key' })).toEqual({ BING_WEBMASTER_API_KEY: 'key' });
+    expect(readEnvCredential(bing, { BING_WEBMASTER_API_KEY: '   ' })).toEqual({});
   });
 
   it('reads no Mediavine login from the environment, so Disconnect leaves it disconnected', () => {
@@ -714,8 +602,8 @@ describe('the older single-asset binding', () => {
       MEDIAVINE_USER: 'someone@example.com',
       MEDIAVINE_PASSWORD: 'env-password',
     });
-    expect(read).toEqual({ fields: {}, legacySlots: {} });
-    expect(credentialAuthState(mediavine, Object.keys(read.fields)).complete).toBe(false);
+    expect(read).toEqual({});
+    expect(credentialAuthState(mediavine, Object.keys(read)).complete).toBe(false);
   });
 });
 

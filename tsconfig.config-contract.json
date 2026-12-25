@@ -13,7 +13,6 @@
   },
   "include": [
     "packages/contract/src/stripe-report.mts",
-    "packages/contract/src/actor-names.mts",
     "packages/contract/src/agent-stats.mts",
     "packages/contract/src/cloudflare-d1.mts",
     "packages/contract/src/backup-evidence.mts",
@@ -31,6 +30,7 @@
     "packages/contract/src/revenue-sources.mts",
     "packages/contract/src/posthog-families.mts",
     "packages/contract/src/search-market.mts",
+    "packages/contract/src/search-terms.mts",
     "packages/contract/src/serp-panel-alerts.mts",
     "packages/contract/src/signal-families.mts",
     "packages/contract/src/bing-ai-export-files.mts",
@@ -56,6 +56,7 @@
     "scripts/mcp-protocol.mts",
     "scripts/agent-access.mts",
     "scripts/read-model-tools.mts",
+    "scripts/search-term-tools.mts",
     "scripts/identity-protocol.mts",
     "scripts/analysis-workflow-request.mts",
     "scripts/workspace-operations.mts",

@@ -43,6 +43,10 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
       `INSERT INTO noticeos_platform.workspace_service_grants(service_id,workspace_id,actions,created_at,expires_at)
         VALUES (:'service'::uuid,:'ws'::uuid,:'actions'::text[],${window})`,
       { vars: { ws: workspaceId, service: serviceId, actions: `{${actions.join(',')}}` } });
+    const connect = binding => db.cluster.run(`WITH google AS (INSERT INTO noticeos.integration_connections(workspace_id,provider,scope,created_at,updated_at)
+        VALUES (:'ws'::uuid,'google','shared',now(),now()) RETURNING workspace_id,connection_id)
+      INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,created_at)
+        SELECT workspace_id,connection_id,1,'\\x00',decode(repeat('00',12),'hex'),1,'[]',now() FROM google`, { vars: { ws: binding.workspaceId } });
     const retire = () => db.cluster.run('UPDATE noticeos_platform.workspace_service_grants SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL');
     const occurrences = () => db.cluster.sql(`SELECT o.workspace_id,o.occurrence,o.state,count(a.*)::int AS attempts
       FROM noticeos.hosted_job_occurrences o LEFT JOIN noticeos.hosted_job_attempts a USING(workspace_id,lane,occurrence)
@@ -163,10 +167,6 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
     await t.test('a restart collects what each workspace missed, whoever joined since, and nothing from before a workspace began', async () => {
       db.cluster.run('TRUNCATE noticeos.hosted_job_attempts, noticeos.hosted_job_occurrences');
       const HOURS = 60 * MINUTE, start = Math.ceil(Date.now() / HOURS) * HOURS;
-      const connect = binding => db.cluster.run(`WITH google AS (INSERT INTO noticeos.integration_connections(workspace_id,provider,scope,created_at,updated_at)
-          VALUES (:'ws'::uuid,'google','shared',now(),now()) RETURNING workspace_id,connection_id)
-        INSERT INTO noticeos.connection_secrets(workspace_id,connection_id,secret_version,ciphertext,iv,key_version,field_names,created_at)
-          SELECT workspace_id,connection_id,1,'\\x00',decode(repeat('00',12),'hex'),1,'[]',now() FROM google`, { vars: { ws: binding.workspaceId } });
       const joined = status => { const binding = workspace(status); connect(binding); grant(binding); return binding; };
       const setStatus = (binding, status) => db.cluster.run(`UPDATE noticeos.workspaces SET status=:'status' WHERE workspace_id=:'ws'::uuid`,
         { vars: { ws: binding.workspaceId, status } });
@@ -205,6 +205,31 @@ test('the customer schedule reads its workspaces from the store', { timeout: 180
         assert.deepEqual(await running([declared, added], start + 2 * HOURS), due([declared, listed, regranted, suspended, added, created], start + 2 * HOURS));
         assert.deepEqual(await running([added, declared], start + 3 * HOURS + MINUTE), due([declared, listed, regranted, suspended, added, created], start + 3 * HOURS));
       } finally { retire(); }
+    });
+
+    await t.test('a waiting run a person asked for is saved as skipped with its reason once the job is paused, and collects nothing', async () => {
+      db.cluster.run('TRUNCATE noticeos.hosted_job_attempts, noticeos.hosted_job_occurrences');
+      const binding = workspace(), calls = [], held = Promise.withResolvers();
+      connect(binding);
+      grant(binding);
+      const schedules = createCustomerSchedules({ ...options, workspaces: [binding], now: () => HOUR - MINUTE,
+        worker: collector(calls, () => held.promise), log: () => {} });
+      try {
+        await schedules.tick();
+        assert.equal((await schedules.start(binding.workspaceId, 'freshness')).outcome, 'running');
+        assert.deepEqual(await schedules.start(binding.workspaceId, 'counters', 1), { job: 'counters', outcome: 'waiting' });
+        db.cluster.run(`UPDATE noticeos.config_documents SET body='{"schedules":{"counters":{"enabled":false,"cron":"0 * * * *"}}}',version=2
+          WHERE workspace_id=:'ws'::uuid AND document_key='constants'`, { vars: { ws: binding.workspaceId } });
+        await schedules.planFrom(binding.workspaceId, 'paused');
+        held.resolve();
+        await schedules.whenIdle();
+        assert.deepEqual(calls.map(call => call.job), ['freshness']);
+        const [saved] = db.cluster.sql(`SELECT occurrence,state,jsonb_path_query_first(steps,'$.*.summary') #>> '{}' AS reason
+          FROM noticeos.hosted_job_occurrences WHERE lane='counters'`);
+        assert.match(saved.occurrence, /^manual\/2026-11-17T09:59:00\.000Z\//u);
+        assert.deepEqual([saved.state, saved.reason], ['succeeded', 'This job was paused before the run could start.']);
+        assert.deepEqual(db.cluster.sql(`SELECT outcome FROM noticeos.job_runs WHERE workspace_id='${binding.workspaceId}' AND outcome<>'ran'`), [{ outcome: 'skipped' }]);
+      } finally { held.resolve(); await schedules.close(); retire(); }
     });
 
     await t.test('a Worker scheduled handler runs the same tick', async () => {

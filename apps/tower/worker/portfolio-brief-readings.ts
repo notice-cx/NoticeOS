@@ -1,4 +1,5 @@
 import type { PortfolioBriefFact } from '@noticeos/contract/portfolio-brief';
+import { replacedCheckSql } from '@noticeos/contract/deploy-checks';
 import { currencyMinorDigits } from '@noticeos/contract/money';
 import { javascriptInstant, type WorkspaceStore } from '@noticeos/postgres';
 import { parseProductSnapshot } from '../shared/product-snapshot';
@@ -64,7 +65,7 @@ export async function loadPortfolioBriefReadings(store: WorkspaceStore, options:
       ((w.registered_at AT TIME ZONE 'UTC')::date + (SELECT min(offset_days) FROM unnest(w.check_offsets) AS offsets(offset_days)
       WHERE NOT EXISTS (SELECT 1 FROM noticeos.watch_window_readings r WHERE r.workspace_id = w.workspace_id AND r.window_id = w.window_id AND r.offset_days = offsets.offset_days AND r.checked_at <= $2::timestamptz)))::text AS "nextCheckDate"
       FROM noticeos.watch_windows w WHERE w.asset_id = ANY($1::text[]) AND w.registered_at <= $2::timestamptz
-      AND (w.status = 'open' OR (w.closed_at >= $3::timestamptz AND w.closed_at <= $2::timestamptz))),
+      AND (w.status = 'open' OR (w.closed_at >= $3::timestamptz AND w.closed_at <= $2::timestamptz)) AND NOT ${replacedCheckSql('w')}),
       ranked AS (SELECT *, count(*) OVER ()::int AS total, row_number() OVER (PARTITION BY status
       ORDER BY CASE WHEN status = 'open' THEN "nextCheckDate" END ASC NULLS LAST, "closedAt" DESC NULLS LAST, id) AS rank FROM candidates)
       SELECT * FROM ranked WHERE (status = 'open' AND rank <= 8) OR (status = 'closed' AND rank <= 4)
