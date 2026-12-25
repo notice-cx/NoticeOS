@@ -45,7 +45,7 @@ import { approvedModelAddress, localModelBaseUrl } from './local-model.js';
 import { connectionFailureLabel } from '@noticeos/contract/integrations';
 import { LOCAL_MODEL_OUTPUT_TOKENS, MIN_LOCAL_MODEL_OUTPUT_TOKENS, MAX_LOCAL_MODEL_OUTPUT_TOKENS, parseLocalModelOutputTokens } from '@noticeos/contract/local-model-settings';
 import { hostedNtasksAddress, NTASKS_APP_CLIENT_ID, NTASKS_URL, ntasksOrigin } from './ntasks.js';
-import { unsealCredential } from '../../../scripts/sealed-credential.mjs';
+import { credentialBinding, unsealCredential } from '../../../scripts/sealed-credential.mjs';
 import { workspaceProfile } from '../../../scripts/product-env.mjs';
 import { DEMO_CONNECTED_PROVIDERS, demoConnection, isDemoWorkspace } from './demo-connections.js';
 import { CLOUDFLARE_D1_TARGETS, cloudflareAccountId, d1Selection, storedD1Selection, type D1Selection } from '@noticeos/contract/cloudflare-d1';
@@ -148,6 +148,8 @@ export class CredentialKeyError extends Error {
  * ciphertext or it disappears exactly when a rotated key makes it most needed.
  */
 interface CredentialRow {
+  /** The workspace whose transaction read the row. */
+  workspace_id: string;
   provider: string;
   scope: string;
   connection_id: string;
@@ -263,12 +265,14 @@ type OpeningKey = 'current' | 'previous';
  * Open one row with the current key, then the previous one. `key_version` is
  * not consulted: a failed GCM decrypt is cheap, and trusting the column would
  * make a row whose version was written wrong a row nobody can open. The version
- * is what the rotation reads to know what is left to do.
+ * is what the rotation reads to know what is left to do. A secret sealed for a
+ * workspace and provider opens only from their row; `seal()` names neither yet.
  */
 async function openWith(
   env: IngestEnv,
-  row: Pick<CredentialRow, 'provider' | 'ciphertext' | 'iv'>,
+  row: Pick<CredentialRow, 'workspace_id' | 'provider' | 'ciphertext' | 'iv'>,
 ): Promise<{ fields: Record<string, string>; key: OpeningKey }> {
+  const binding = credentialBinding(row.workspace_id, row.provider);
   const attempts: { key: OpeningKey; bytes: Uint8Array<ArrayBuffer> }[] = [
     { key: 'current', bytes: keyBytes(env) },
   ];
@@ -278,7 +282,7 @@ async function openWith(
   for (const attempt of attempts) {
     let plaintext: ArrayBuffer;
     try {
-      plaintext = await unsealCredential(attempt.bytes, toBytes(row.iv), toBytes(row.ciphertext));
+      plaintext = await unsealCredential(attempt.bytes, toBytes(row.iv), toBytes(row.ciphertext), binding);
     } catch {
       continue;
     }
@@ -355,8 +359,9 @@ function instantOrNull(value: string | null): string | null {
   return value === null ? null : javascriptInstant(value);
 }
 
-function credentialRow(stored: StoredCredential): CredentialRow {
+function credentialRow(workspaceId: string, stored: StoredCredential): CredentialRow {
   return {
+    workspace_id: workspaceId,
     provider: stored.provider,
     scope: stored.scope,
     connection_id: stored.connection_id,
@@ -404,7 +409,7 @@ async function selectCredentials(tx: Transaction, provider: string | null): Prom
       WHERE $1::text IS NULL OR c.provider = $1`,
     [provider],
   );
-  return rows.map(credentialRow);
+  return rows.map((row) => credentialRow(tx.workspaceId, row));
 }
 
 // A hand-built test env with no store has no stored credential by definition.

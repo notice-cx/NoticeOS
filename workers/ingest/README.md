@@ -1019,6 +1019,16 @@ under one key breaks GCM outright, which is why there is no patch-one-field
 path — a change re-seals the whole fields object), and a `key_version` column
 recording which generation of the bootstrap key sealed each secret version.
 
+**Two sealed forms open, one is written.** The app writes an envelope that does
+not say whose secret it holds. It also opens one that authenticates its
+workspace id and provider, as AES-GCM additional data (`credentialBinding()` in
+[`scripts/sealed-credential.mts`](../../scripts/sealed-credential.mts)); that one
+opens only for the same workspace and provider. Nothing writes the second form
+yet. Write it only once every installation would roll back to a version that
+opens it: a version that cannot open a saved Ntasks or Cloudflare credential
+never passes a customer server's backup check, so the app never reports ready
+there and the rollback is undone.
+
 ### Rotating `CREDENTIALS_KEY`
 
 `pnpm creds:rotate-key` re-seals every stored credential under a new key, one
