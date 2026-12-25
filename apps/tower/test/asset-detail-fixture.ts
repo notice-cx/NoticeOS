@@ -378,6 +378,8 @@ export function everyTabPayload(): AssetDetailPayload {
             { anchor: "meal plan", referringDomains: 21, backlinks: 44, spamScore: 4 },
           ],
         },
+        ideasReadOn: null,
+        competitorsReadOn: null,
         keywordIdeas: [
           {
             keyword: "high protein lunch",

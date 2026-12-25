@@ -8,6 +8,7 @@ import type {
   AssetDetailPayload,
   ProductUseSnapshot,
   SearchIntelligenceSnapshot,
+  SerpCompetitor,
 } from "@shared/asset-detail";
 import { type WatchQueryHistory } from "@noticeos/contract";
 import { integrationProvider } from "@noticeos/contract/integrations";
@@ -1831,7 +1832,7 @@ describe("AssetDetailRoute — inbound deep links", () => {
         rankings: { keywords: 0, top3: 0, top10: 0, top20: 0, estimatedVisits: 0, estimatedPaidTrafficCost: 0, aiOverviewReferences: 0 },
         backlinks: { rank: 0, backlinks: 0, referringDomains: 0, newReferringDomains: 0, lostReferringDomains: 0 },
         ai: { googleReadOn: null, chatgptReadOn: null, googleMentions: 0, googleSearchVolume: 0, chatgptMentions: 0, chatgptSearchVolume: 0 },
-        referringDomains: [], anchors: null, keywordIdeas: [], competitors: [],
+        referringDomains: [], anchors: null, ideasReadOn: null, competitorsReadOn: null, keywordIdeas: [], competitors: [],
       },
     };
     if (hash === RESTORE_HASH) data.asset.status = "retired";
@@ -6395,8 +6396,10 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
     },
     referringDomains: [],
     anchors: null,
+    ideasReadOn: null as string | null,
+    competitorsReadOn: null as string | null,
     keywordIdeas: [],
-    competitors: [],
+    competitors: [] as SerpCompetitor[],
   };
 
   function withIntelligence(
@@ -6506,6 +6509,18 @@ describe("AssetDetailRoute — the Search tab's search context", () => {
       `5 Google, read ${formatCalendarDate(ago(24))} (24 days ago) · 3 ChatGPT, read ${formatCalendarDate(ago(17))} (17 days ago)`,
     );
     expect(await read(null, null)).toMatch(/3 ChatGPT$/);
+  });
+
+  it("dates the competitors and the opportunities by their own reads", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    stubFetch(200, withIntelligence({
+      observedAt: ago(3), ideasReadOn: ago(24), competitorsReadOn: ago(17),
+      competitors: [{ domain: "rival.example", intersections: 12, competitorKeywords: 400, overlapShare: 0.03, avgPosition: 14.2 }],
+    }));
+    const { container, findByText } = renderRoute("meadow.example", "", "search");
+    await findByText("Search context");
+    expect(cell(container, "ideas")).toContain(`terms we do not rank for · read ${formatCalendarDate(ago(24))} (24 days ago)`);
+    expect(cell(container, "competitors")).toContain(`overlap ours · read ${formatCalendarDate(ago(17))} (17 days ago)`);
   });
 });
 

@@ -583,6 +583,8 @@ export function parseSearchIntelligence(
       ? snapshot.referringDomains
       : [],
     anchors: snapshot.anchors ?? null,
+    ideasReadOn: readOn(snapshot.ideasReadOn),
+    competitorsReadOn: readOn(snapshot.competitorsReadOn),
     keywordIdeas: Array.isArray(snapshot.keywordIdeas) ? snapshot.keywordIdeas : [],
     competitors: Array.isArray(snapshot.competitors) ? snapshot.competitors : [],
   };

@@ -421,7 +421,7 @@ function SearchContext({
 
           <div className="grid gap-x-10 gap-y-6 @3xl:grid-cols-2">
             {competitors.length > 0 ? (
-              <ContextGroup title="Competitors" caption="share of their keywords that overlap ours">
+              <ContextGroup title="Competitors" caption={withAge("share of their keywords that overlap ours", snapshot.competitorsReadOn, nowMs)} marks={cell("competitors")}>
                 <FunnelBars
                   ariaLabel="Competitors by keyword overlap"
                   max={Math.max(...competitors.map((entry) => entry.overlapShare * 100), 0.01)}
@@ -437,7 +437,7 @@ function SearchContext({
                 />
               </ContextGroup>
             ) : null}
-            <ContextGroup title="Opportunities" figure={snapshot.keywordIdeas.length === 0 ? "—" : formatInt(snapshot.keywordIdeas.length)} caption="terms we do not rank for" marks={cell("ideas")}>
+            <ContextGroup title="Opportunities" figure={snapshot.keywordIdeas.length === 0 ? "—" : formatInt(snapshot.keywordIdeas.length)} caption={withAge("terms we do not rank for", snapshot.ideasReadOn, nowMs)} marks={cell("ideas")}>
               <div className="flex flex-col gap-0.5 text-xs" {...cell("best-opportunity")}>
                 <span className="text-muted-foreground">Best opportunity</span>
                 {bestIdea ? (
@@ -500,6 +500,12 @@ function ContextFact({ label, value, note, marks }: { label: string; value: stri
 function readAge(readOn: string, nowMs: number): string {
   const days = daysSince(readOn, nowMs);
   return `read ${formatCalendarDate(readOn)} (${days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`})`;
+}
+
+/** A caption with the age of its report, or alone when the report never named
+ * its day. */
+function withAge(caption: string, readOn: string | null, nowMs: number): string {
+  return readOn ? `${caption} · ${readAge(readOn, nowMs)}` : caption;
 }
 
 /** Overlap share, readable at the magnitudes it actually takes: a focused

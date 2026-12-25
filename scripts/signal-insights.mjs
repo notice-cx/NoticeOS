@@ -4486,6 +4486,9 @@ function searchIntelligenceSnapshot(families) {
               .sort((a, b) => b.referringDomains - a.referringDomains)
               .slice(0, 10),
           },
+    // Read every four weeks like the AI totals below, so each names its own day.
+    ideasReadOn: text(ideaRows[0]?.report_date) || null,
+    competitorsReadOn: text(competitorRows[0]?.report_date) || null,
     keywordIdeas: ideaRows
       .filter((row) => ideaIsRelevant(text(row.keyword), rankedVocabulary))
       .map((row) => ({

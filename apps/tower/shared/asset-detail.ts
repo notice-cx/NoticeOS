@@ -1144,6 +1144,9 @@ export interface SearchIntelligenceSnapshot {
   referringDomains: ReferringDomain[];
   /** The inbound anchor distribution — a risk read and an AI-visibility input. */
   anchors: AnchorProfile | null;
+  /** The day the two lists below were read, as `ai.googleReadOn`. */
+  ideasReadOn: string | null;
+  competitorsReadOn: string | null;
   /** Net-new demand the asset does not already rank for. */
   keywordIdeas: KeywordIdea[];
   /** Who else holds the pages this asset competes on. */

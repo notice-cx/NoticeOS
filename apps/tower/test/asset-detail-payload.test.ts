@@ -318,6 +318,7 @@ const SEARCH_INTELLIGENCE = {
     chatgptMentions: 3,
     chatgptSearchVolume: 900,
   },
+  ideasReadOn: "2026-06-22",
 };
 
 const PRODUCT_USE = {
@@ -1555,6 +1556,7 @@ describe("buildAssetDetailPayload", () => {
     expect(intelligence?.backlinks).toBeNull();
     expect(intelligence?.rankings.keywords).toBe(184);
     expect(intelligence?.ai).toMatchObject({ chatgptMentions: 3, googleReadOn: "2026-06-08", chatgptReadOn: "2026-06-15" });
+    expect(intelligence).toMatchObject({ ideasReadOn: "2026-06-22", competitorsReadOn: null });
   });
 
   it("keeps an unreported AI mention figure unknown, keeping the rest of the section", async () => {
