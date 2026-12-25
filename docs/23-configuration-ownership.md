@@ -138,6 +138,19 @@ and standalone requests. Invitation mail uses the same configured delivery
 adapter after commit; delivery failure returns the saved invitation ID for
 resending. Membership responses never replace session cookies.
 
+**A lost mailbox gives nobody access by itself.** An owner who is still signed
+in, or a second owner, invites the new address. For an only owner who is signed
+out everywhere, the server's operator decides after a video call and approves
+that one case. A request, an email from any address, an invoice or an ID scan
+never grants access, and the person who asks is not told whether a workspace
+exists.
+[`hand-over-owner.sh`](../deploy/cloud/lost-mailbox.md) writes to the old address
+and every member and waits two days, and an objection ends it. The new address
+then becomes an owner through its own emailed code. The old owner leaves the
+workspace, is signed out everywhere, and the agents they allowed lose their
+access. Each step is a record in the workspace's configuration history with who
+decided it, when and why.
+
 | Authority | Allowed scope |
 | --- | --- |
 | Owner | Ordinary workspace operation, measurement settings, plus membership and role administration and the download of a product's figures (`figures.export`). Cannot give away the last owner or administer another workspace. |

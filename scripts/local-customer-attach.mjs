@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { openCustomerOperating } from './local-customer-operating.mjs';
-import { localMailbox, privateDirectory, startCustomerRuntime } from './local-customer.mjs';
+import { privateDirectory, startCustomerRuntime } from './local-customer.mjs';
 import { startLocalCustomerSchedules } from './local-customer-schedules.mjs';
-import { smtpIdentityMail } from './local-identity-mail.mjs';
+import { localMailbox, smtpIdentityMail } from './local-identity-mail.mjs';
 
 /** Start the same customer app without provisioning, rotating logins or
  * changing database ownership. */

@@ -93,3 +93,19 @@ export function smtpIdentityMail(config, accepts, { launch = spawn, signal } = {
     return id;
   };
 }
+
+/** The sender of an installation without a mail service. */
+export const MAIL_SENDER = 'noticeos@example.test';
+/** Keeps each message as a file in `outbox` instead of sending it. */
+export function localMailbox(outbox, accepts = email => /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@example\.test$/iu.test(email)) {
+  return message => {
+    if (message?.from !== MAIL_SENDER || typeof message.to !== 'string' || message.to.length > 320
+      || !accepts(message.to)
+      || typeof message.subject !== 'string' || message.subject.length > 128
+      || typeof message.text !== 'string' || message.text.length > 2048) throw new Error('Local mail delivery unavailable.');
+    const id = randomUUID();
+    const { from, to, subject, text } = message;
+    fs.writeFileSync(path.join(outbox, `${id}.json`), JSON.stringify({ from, to, subject, text }) + '\n', { mode: 0o600, flag: 'wx' });
+    return id;
+  };
+}

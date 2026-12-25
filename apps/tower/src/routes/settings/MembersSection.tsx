@@ -124,6 +124,7 @@ function OwnerMembers() {
     }
   }
   const oneOwner = roster?.members.nextCursor === null && roster.members.items.filter(member => member.role === 'owner').length === 1;
+  const secondOwnerInvited = !!roster?.invitations.items.some(invitation => invitation.role === 'owner');
   return <>
     <SettingsPanel title="New member" aside={<Button variant="ghost" size="sm" disabled={busy} onClick={() => void refreshAccess()}>Refresh access</Button>}>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void execute({ kind: 'invite', email: email.trim(), role }); }}>
@@ -144,6 +145,10 @@ function OwnerMembers() {
         subject="read:members" error={refused ? readError ?? rosterRefused : readError} retrying={busy || read.isFetching} onRetry={() => void refreshAccess()} />
       : <div role="status" data-status-for="members" className="text-sm text-muted-foreground">Loading members…</div> : <>
       <SettingsPanel title="People">
+        {oneOwner && !secondOwnerInvited ? <p className="mb-3 max-w-prose text-sm text-muted-foreground">
+          <strong className="font-medium text-foreground">Add a second owner.</strong> If one of you loses an email account, the other invites the new address.
+          With only one owner, getting back in takes a video call with the people who run Notice and at least two days, and they may say no.
+        </p> : null}
         <ul className="divide-y divide-border">{roster.members.items.map(member => <MemberRow key={`${member.id}:${member.role}`} member={member}
           busy={busy} lastOwner={oneOwner && member.role === 'owner'} execute={execute} />)}</ul>
         {roster.members.nextCursor ? <Button variant="outline" className="mt-3 self-start" disabled={busy} onClick={() => void more('members')}>More people</Button> : null}
