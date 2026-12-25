@@ -65,7 +65,7 @@ const clock = live => new Date(live.sql("SELECT to_char(now() AT TIME ZONE 'UTC'
 /** The handover that has begun and not ended, or null. */
 function runningHandover(steps) {
   const from = steps.findLastIndex(step => step.step === 'start');
-  if (from < 0 || ['finish', 'stop'].includes(steps.at(-1).step)) return null;
+  if (from < 0 || steps.slice(from).some(({ step }) => step === 'finish' || step === 'stop')) return null;
   const at = new Date(steps[from].at).getTime();
   return { ...steps[from], opens: at + WAIT_HOURS * HOUR, closes: at + LAST_HOURS * HOUR, invitation: steps.slice(from).findLast(step => step.step === 'invite')?.invitation };
 }
@@ -74,6 +74,15 @@ function runningHandover(steps) {
 function signedInSince({ signIns }, { from, signedInBefore }) {
   const { last } = signIns[from.person] ?? {};
   return last && new Date(last) > new Date(signedInBefore ?? 0) ? last : null;
+}
+
+/** The messages that went out without the 2 days beginning, or null. */
+const waitingToBegin = ({ steps }) => steps.at(-1)?.step === 'send' ? steps.at(-1) : null;
+
+/** The old owner's answer to such messages: a sign-in, or null. */
+function answered(facts) {
+  const sent = waitingToBegin(facts), since = sent && signedInSince(facts, sent);
+  return since ? `${sent.from.email} signed in on ${moment(since)}, after the message about ${sent.to}. So they can read their email.` : null;
 }
 
 /** Why a handover cannot begin, or null. */
@@ -127,12 +136,12 @@ export function handoverMail(settings, mailbox, { address, launch } = {}) {
 
 export const noticeText = ({ name, from, to, contact, origin, until }) => `Someone asked us to make ${to} the owner of the workspace "${name}". We were told that its only owner, ${from}, can no longer read their email.
 
-If this is wrong, write to ${contact} within 2 days, by ${moment(until)}. One objection ends the handover. If you are ${from}, please also sign in at ${origin}/sign-in. That shows that you can read your email, and it ends the handover too.
+If this is wrong, reply to this message or write to ${contact} within 2 days, by ${moment(until)}. One objection ends the handover. If you are ${from}, please also sign in at ${origin}/sign-in. That shows that you can read your email, and it ends the handover too.
 
 If nobody objects, ${to} can become the owner after that. ${from} is then removed from the workspace and signed out, and the agents they allowed lose their access. The products, reports and settings stay as they are.`;
 
 function stepLine(step) {
-  const what = { start: `Began: ${step.from?.email} to ${step.to}. Task ${step.task}.`, invite: `Invited ${step.to}.`, close: `${step.to} did not join in time, and the link stopped working.`,
+  const what = { send: `Sent the messages: ${step.from?.email} to ${step.to}. Task ${step.task}.`, start: `Began: ${step.from?.email} to ${step.to}. Task ${step.task}.`, invite: `Invited ${step.to}.`, close: `${step.to} did not join in time, and the link stopped working.`,
     finish: `Done: ${step.to} is the owner, ${step.from?.email} was removed.`, stop: 'Ended without a handover.' }[step.step];
   return `  ${moment(step.at)}. ${what} By ${step.by}. ${step.reason}`;
 }
@@ -147,7 +156,7 @@ function signInOf({ signIns }, person) {
 
 /** What was decided, who was told, and what speaks against going on. */
 function standing(live, facts, handover) {
-  const { from, to, by, reason, task, contact, people } = handover;
+  const { from, to, by, reason, task, contact, people } = handover, joined = facts.members.find(member => member.email === to);
   const emails = new Map(live.sql(`SELECT id, lower(email) AS email FROM noticeos_identity.auth_user WHERE id IN (${people.map(({ person }) => literal(person)).join(', ')})`).map(row => [row.id, row.email]));
   const list = told => people.filter(row => row.told === told).map(row => emails.get(row.person) ?? 'a deleted account').join(', ');
   const since = signedInSince(facts, handover);
@@ -155,7 +164,8 @@ function standing(live, facts, handover) {
     `The messages went out ${moment(handover.at)}. finish works from ${moment(handover.opens)} until ${moment(handover.closes)}.`,
     ...(list(true) ? [`Told: ${list(true)}.`] : [untold(contact)]),
     ...(list(false) ? [`Not told, because the mail service refused the message: ${list(false)}.`] : []),
-    ...(since ? [`${from.email} signed in on ${moment(since)}, after the message. That ends the handover: run stop.`] : [])];
+    ...(since ? [`${from.email} signed in on ${moment(since)}, after the message. That ends the handover: run stop.`] : []),
+    ...(joined ? [`${to} has joined as ${joined.role} and can read the products, revenue and costs. Run finish or stop today.`] : [])];
 }
 
 /** One sentence about the owners and the rest, from a new look at the workspace. */
@@ -177,7 +187,7 @@ function check({ live, workspaceId, mail, say }) {
   const [has] = live.sql(`SELECT (SELECT string_agg(display_name, ', ' ORDER BY display_name) FROM noticeos.assets WHERE workspace_id = '${workspaceId}' AND NOT is_os) AS products,
     (SELECT string_agg(provider, ', ' ORDER BY provider) FROM noticeos.integration_connections WHERE workspace_id = '${workspaceId}') AS connections`);
   const unable = facts.members.map(member => member.email).filter(email => !mail.accepts(email));
-  const why = mail.demo === workspaceId ? 'This is the public demo.' : obstacle(facts);
+  const why = mail.demo === workspaceId ? 'This is the public demo.' : answered(facts) ?? obstacle(facts);
   say(['Nothing was changed.', `Workspace: ${facts.name} (${facts.status}).`,
     `Products: ${has.products ? clean(has.products) : 'none'}. Connections: ${has.connections ?? 'none'}.`,
     ...facts.members.map(member => `  ${member.email}, ${member.role}${member.role === 'owner' ? `, ${signInOf(facts, member.person)}` : ''}`),
@@ -186,7 +196,7 @@ function check({ live, workspaceId, mail, say }) {
     `Mail is sent from ${mail.from}.${unable.length ? ` It cannot be sent to ${unable.join(', ')}, because customer-runtime.json lists other recipients.` : ''}`,
     ...(facts.steps.length ? ['Handovers so far:', ...facts.steps.map(stepLine)] : []),
     ...(handover ? ['A handover is running.', ...standing(live, facts, handover), ...(clock(live) < handover.closes ? [] : ['Its last day has passed. stop, finish or start ends it.'])]
-      : [why ? `start would refuse: ${why}` : 'start is possible.'])].join('\n'));
+      : [...(waitingToBegin(facts) ? ['The messages went out, and the 2 days have not begun.'] : []), why ? `start would refuse: ${why}` : 'start is possible.'])].join('\n'));
   return { facts, handover, obstacle: why };
 }
 
@@ -195,6 +205,15 @@ async function start({ live, workspaceId, mail, ask, say }) {
   if (mail.demo === workspaceId) refuse('This is the public demo. Nothing was changed.');
   if (handover && clock(live) >= handover.closes) runOut(live, workspaceId, facts, handover);
   if (handover) refuse(`A handover to ${handover.to} is already running. Use finish from ${moment(handover.opens)}, or stop.`);
+  /** Ends it when the old owner signed in after a message, also one of an earlier start that did not begin the 2 days. */
+  const heed = now => {
+    const answer = answered(now);
+    if (!answer) return;
+    const { from, to } = waitingToBegin(now);
+    change(live, workspaceId, { seen: now.seen, email: from.email, step: { step: 'stop', by: COMMAND, reason: answer, to, from } });
+    refuse(`${answer} That is an objection. The 2 days have not begun, and nobody's access has changed. Ask them before you run start again.`);
+  };
+  heed(facts);
   const why = obstacle(facts);
   if (why) refuse(`${why} Nothing was changed.`);
   const [owner] = facts.owners, others = facts.members.filter(member => member !== owner);
@@ -215,17 +234,22 @@ async function start({ live, workspaceId, mail, ask, say }) {
   say([`This message goes to ${recipients.map(member => member.email).join(', ')}, and a copy to ${contact} first:`, '', text(), '',
     `${owner.email} is ${signInOf(facts, owner.person)}. Nothing is sent to ${to}. Nobody's access changes now.`].join('\n'));
   if (clean(await ask("Type the workspace's name to send it: ")) !== facts.name) refuse('That is something else. Nothing was changed.');
-  const send = email => mail.deliver({ from: mail.from, to: email, subject: 'Your Notice workspace may get a new owner', text: text() });
+  const send = email => mail.deliver({ from: mail.from, to: email, replyTo: contact, subject: 'Your Notice workspace may get a new owner', text: text() });
   // The copy shows that mail works, so a refusal that follows is about the one address.
   try { await send(contact); } catch { refuse('The mail service did not accept the copy. Nobody was told, and nothing was changed.'); }
+  // Recorded before the first member hears of it, so that a sign-in counts from there, also when this start breaks off.
+  const about = { by, reason, task, contact, to, from: { person: owner.person, email: owner.email }, signedInBefore: facts.signIns[owner.person]?.last ?? null };
+  change(live, workspaceId, { seen: facts.seen, email: owner.email, step: { step: 'send', ...about } });
   const refused = [];
   for (const member of recipients) try { await send(member.email); } catch { refused.push(member); }
   if (refused.length) {
     say(`The mail service did not accept the message to ${refused.map(member => member.email).join(', ')}.${refused.length === recipients.length ? ` ${untold(contact)}` : ''}`);
-    if (clean(await ask('Type "without them" to begin the 2 days anyway: ')).toLowerCase() !== 'without them') refuse('The 2 days have not begun. Run start again; everyone gets the message again.');
+    if (clean(await ask('Type "without them" to begin the 2 days anyway: ')).toLowerCase() !== 'without them') refuse(`The 2 days have not begun. Run start again; everyone gets the message again. If ${owner.email} signs in before that, it counts as an objection.`);
   }
-  change(live, workspaceId, { seen: facts.seen, email: owner.email, step: { step: 'start', by, reason, task, contact, to, from: { person: owner.person, email: owner.email },
-    signedInBefore: facts.signIns[owner.person]?.last ?? null, people: recipients.map(member => ({ person: member.person, role: member.role, told: !refused.includes(member) })) } });
+  const now = read(live, workspaceId);
+  heed(now);
+  if (obstacle(now) || JSON.stringify([now.name, now.members]) !== JSON.stringify([facts.name, facts.members])) refuse('The workspace changed while the messages went out. The 2 days have not begun. Run start again; everyone gets the message again.');
+  change(live, workspaceId, { seen: now.seen, email: owner.email, step: { step: 'start', ...about, people: recipients.map(member => ({ person: member.person, role: member.role, told: !refused.includes(member) })) } });
   const begun = runningHandover(read(live, workspaceId).steps);
   say([`The 2 days have begun. finish works from ${moment(begun.opens)} until ${moment(begun.closes)}.`, `Write this on task ${task}: messages sent ${moment(begun.at)}. Any objection: run stop at once.`].join('\n'));
   return { handover: begun, refused };

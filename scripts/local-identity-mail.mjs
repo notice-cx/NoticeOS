@@ -66,12 +66,13 @@ function openCurlConfig(config, recipient) {
 export function smtpIdentityMail(config, accepts, { launch = spawn, signal } = {}) {
   return async message => {
     if (message?.from !== config.from || !mailAddress(message.to) || !accepts(message.to)
+      || (message.replyTo !== undefined && !mailAddress(message.replyTo))
       || !clean(message.subject, 128) || typeof message.text !== 'string' || !message.text || Buffer.byteLength(message.text) > 2048
       || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(message.text) || /\r(?!\n)/u.test(message.text)) throw failure();
     const bounded = AbortSignal.any([AbortSignal.timeout(10_000), ...(signal ? [signal] : [])]);
     bounded.throwIfAborted();
     const id = randomUUID();
-    const wire = [`From: Notice <${config.from}>`, `To: ${message.to}`, `Subject: ${message.subject}`, `Date: ${new Date().toUTCString()}`,
+    const wire = [`From: Notice <${config.from}>`, `To: ${message.to}`, ...(message.replyTo ? [`Reply-To: ${message.replyTo}`] : []), `Subject: ${message.subject}`, `Date: ${new Date().toUTCString()}`,
       `Message-ID: <${id}@${config.from.split('@')[1]}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '',
       message.text.replace(/\r?\n/gu, '\r\n'), ''].join('\r\n');
     const fd = openCurlConfig(config, message.to);
@@ -104,8 +105,8 @@ export function localMailbox(outbox, accepts = email => /^[a-z0-9.!#$%&'*+\/=?^_
       || typeof message.subject !== 'string' || message.subject.length > 128
       || typeof message.text !== 'string' || message.text.length > 2048) throw new Error('Local mail delivery unavailable.');
     const id = randomUUID();
-    const { from, to, subject, text } = message;
-    fs.writeFileSync(path.join(outbox, `${id}.json`), JSON.stringify({ from, to, subject, text }) + '\n', { mode: 0o600, flag: 'wx' });
+    const { from, to, replyTo, subject, text } = message;
+    fs.writeFileSync(path.join(outbox, `${id}.json`), JSON.stringify({ from, to, replyTo, subject, text }) + '\n', { mode: 0o600, flag: 'wx' });
     return id;
   };
 }

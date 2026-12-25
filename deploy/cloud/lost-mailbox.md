@@ -87,7 +87,11 @@ WORKSPACE=<workspace id>
    told, who was not, and whether the old owner has signed in since.
 
 3. **The owner makes the call** and approves the case on the task, with the
-   workspace, the old address and the new one.
+   workspace, the old address and the new one. The approval also covers that the
+   new person can read the products, the revenue and the costs before they are
+   the owner. In step 7 they are a viewer first, usually for a few seconds. If
+   the command breaks off just then, they stay a viewer until somebody runs
+   `finish` or `stop`.
 
 4. **Tell everyone:**
 
@@ -109,8 +113,21 @@ WORKSPACE=<workspace id>
    - **If it says that nobody in the workspace could be told,** nobody there can
      object, and the call is the only check. Write that on the task, and let the
      owner decide again before you go on.
+   - **If the two days did not begin,** and nobody has objected meanwhile, run
+     `start` again. Everyone gets the message again. When the old owner has
+     signed in since the first message, `start` refuses once and says so: they
+     can read their email. Ask them before you begin again.
 
-5. **Wait two days.** At any objection, end it at once:
+5. **Wait two days.** People can object in these ways, and one objection is
+   enough:
+
+   - Everyone who got the message can reply to it or write to the address for
+     objections. Both arrive in the same mailbox.
+   - The old owner can also sign in, even if they sign out again. `finish` sees
+     that by itself.
+   - Somebody may tell you in another way, such as a call. That counts too.
+
+   End it at once:
 
    ```sh
    sh hand-over-owner.sh stop ~/noticeos "$WORKSPACE"
@@ -120,9 +137,11 @@ WORKSPACE=<workspace id>
    joined, and then says who is in the workspace.
 
 6. **Look for objections and returned mail.** Read the mailbox for objections.
-   Then open the list of returned messages at the mail service: the command
-   notices only an address that was refused at once, not a message that came back
-   later. Add to the task whom the message did not reach.
+   If the address that sends the mail has a mailbox, read that one too, because
+   some mail programs answer the sender. `check` names the address. Then open the
+   list of returned messages at the mail service: the command notices only an
+   address that was refused at once, not a message that came back later. Add to
+   the task whom the message did not reach.
 
 7. **Hand over,** at a time when the person has their new mailbox open. The
    command works from two days to six days after the messages:
@@ -134,16 +153,17 @@ WORKSPACE=<workspace id>
    It shows who decided, the task, the dates, who was told and who was not. Go on
    only when that fits the task. It asks for the workspace's name and sends the
    new address an invitation. The person opens it and enters the code from their
-   email. The command waits 15 minutes for them. They join as a viewer, who can
-   change nothing. Within seconds, one step makes them the owner, removes the old
+   email. The command waits 15 minutes for them. They join as a viewer, who reads
+   the products, the revenue and the costs and can change nothing. Within seconds, one step makes them the owner, removes the old
    owner, signs them out everywhere, and ends the access of every agent they
    allowed. Then they reload the page.
 
    - **If the person does not join in time,** the link stops working. Run `finish`
      again when they are ready. It sends the same link.
    - **If the command breaks off,** the link works for at most 20 minutes after it
-     was sent, and somebody who joined with it is still a viewer. Run `finish`
-     again, or `stop`.
+     was sent, and somebody who joined with it stays a viewer, also after the
+     sixth day. Run `finish` or `stop` the same day. `check` says whether they
+     have joined.
    - **If the old owner has signed in since the message,** `finish` ends the
      handover instead, also when they signed out again.
    - **After the sixth day,** `finish` ends the handover too. Begin again with
@@ -173,7 +193,7 @@ WORKSPACE=<workspace id>
   the first customers, not for strangers.
 - The command cannot check the approval. It shows what was typed at `start`, and
   this guide asks for the owner's yes on the task before every step.
-- A sign-in counts as an objection from the moment the message went out until
-  `finish`. After `finish`, the old owner can only write to you.
+- A sign-in counts as an objection from the first message until `finish`. After
+  `finish`, the old owner can only write to you.
 - A server restored to a backup from before the handover has the old owner again.
   Run the steps again from `start`.
