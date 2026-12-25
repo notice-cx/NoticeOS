@@ -1299,10 +1299,11 @@ export interface NewTask {
   changeClass?: TaskChangeClass;
 }
 
-async function createTaskRequest(fetch: ApiTransport, input: NewTask): Promise<TaskCreated> {
+/** Ntasks files a request sent again with the same key once, and answers it with the first task. */
+async function createTaskRequest(fetch: ApiTransport, input: NewTask, idempotencyKey?: string): Promise<TaskCreated> {
   const res = await fetch("/api/tasks", {
     method: "POST",
-    headers: JSON_WRITE_HEADERS,
+    headers: idempotencyKey === undefined ? JSON_WRITE_HEADERS : { ...JSON_WRITE_HEADERS, "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(input),
   });
   if (!res.ok) throw await refusal(res, `POST /api/tasks failed: ${res.status}`);

@@ -19,7 +19,8 @@ import { CHANGE_STREAM_PATH } from './change-topics.mjs';
 import { areaReadOf, isAreaIcon } from './hosted-task-request.mjs';
 import { demoNtasksSeed } from './demo-ntasks-seed.mjs';
 import { withNoticeosRecords } from './task-service.mjs';
-import { boardReads, LABEL_READS, readLabelled } from './runner/task-service-poll.mjs';
+import { boardReads, LABEL_READS, readFeed, readLabelled } from './runner/task-service-poll.mjs';
+import type { TaskClaim } from './task-claims.mjs';
 import { TASK_CLOSES_DAYS, tasksClosedSince, tasksClosesSince, summarizeTaskProject } from './task-snapshot-summary.mjs';
 import { AGENT_HISTORY_DAYS, readAgentStats, type AgentStatsProject } from '../packages/contract/src/agent-stats.mjs';
 import type { BeadsProjectInput, BeadsSnapshotInput } from '../packages/contract/src/task-snapshot.mjs';
@@ -328,6 +329,7 @@ export function createDemoTaskService({ ntasks, now = () => Date.now() }: { ntas
     if (reply.status !== 200 || !Array.isArray(tasks)) throw new Error(`The demo's Ntasks answered a board read with HTTP ${reply.status}.`);
     return tasks.flatMap(task => record(task) ? [record(task)!] : []);
   };
+  let feed: { cursor: number; claims: readonly TaskClaim[] } = { cursor: 0, claims: [] };
   const tasks: DemoTaskService = {
     actor: (agent?: string) => `service:${DEMO_NTASKS_CREDENTIALS.activity}${agent === undefined ? '' : `/${agent}`}`,
     async labelled(projectId, label, signal) {
@@ -373,6 +375,11 @@ export function createDemoTaskService({ ntasks, now = () => Date.now() }: { ntas
       // The label reads go through the same call, so the step's signal stops them too.
       const service = { call: ({ method, path: read }: { method: 'GET'; path: string }) => ntasks.call(method, read, { signal }) };
       const reach = { closedSince: tasksClosedSince(at), closesSince: tasksClosesSince(at) };
+      for (let caughtUp = false; !caughtUp;) {
+        const read = await readFeed(service, feed.cursor, { claims: feed.claims });
+        feed = read;
+        caughtUp = read.complete;
+      }
       const entries: BeadsProjectInput[] = [];
       for (const project of projects) {
         const id = encodeURIComponent(project.projectId);
@@ -385,7 +392,7 @@ export function createDemoTaskService({ ntasks, now = () => Date.now() }: { ntas
           labelled[read] = [...found.values()];
         }
         entries.push(summarizeTaskProject(project, boardReads({ tasks: rowsOf(board!), epics: record(board!.body)?.epics },
-          { tasks: rowsOf(closes!) }, labelled), reach) as BeadsProjectInput);
+          { tasks: rowsOf(closes!) }, labelled, feed.claims), reach) as BeadsProjectInput);
       }
       return { capturedAt: new Date(at).toISOString(), projects: entries };
     },

@@ -297,9 +297,85 @@ test('a second run over the same archive writes nothing', async (t) => {
   assert.equal(again.published, false);
   assert.equal(again.generation, 1);
   assert.deepEqual(again.written, []);
-  // Every archive is hashed; none is parsed.
+  // None is parsed.
   assert.deepEqual([again.archivesFound, again.archivesParsed], [105, 0]);
   assert.deepEqual(await tree(output), first);
+});
+
+/** A clock an hour ahead: every archive a test wrote is old enough for a mark. */
+const later = { now: () => new Date(Date.now() + 3_600_000).toISOString() };
+
+/** The archives one run reads, by path under `input`, each once. */
+async function archivesReadBy(t, input, run) {
+  const reads = t.mock.method(fs, 'readFile');
+  const result = await run();
+  const paths = reads.mock.calls.map((call) => path.relative(input, String(call.arguments[0]))).filter((file) => !file.startsWith('..'));
+  reads.mock.restore();
+  return { result, archives: [...new Set(paths)].filter((file) => file !== 'manifest.json').sort() };
+}
+
+test('a run for one new report day reads that archive and none of the older ones', async (t) => {
+  const { input, output } = await workspace(t);
+  const first = await archivesReadBy(t, input, () => publish(input, output, later));
+  assert.equal(first.archives.length, 105);
+  const added = path.join('gsc', 'query', '2026-10-01.json');
+  await writeJson(path.join(input, added), { ...await readJsonFile(path.join(input, 'gsc', 'query', '2026-09-14.json')), reportDate: '2026-10-01' });
+  const second = await archivesReadBy(t, input, () => publish(input, output, later));
+  assert.equal(second.result.published, true);
+  assert.deepEqual(second.archives, [added]);
+  assert.deepEqual([second.result.archivesFound, second.result.archivesRead], [106, 1]);
+  // Nothing new: nothing is read.
+  assert.deepEqual((await archivesReadBy(t, input, () => publish(input, output, later))).archives, []);
+});
+
+test('an archive rewritten in place with other bytes is read, though its size and modification time are the same', async (t) => {
+  const { root, input, output } = await workspace(t);
+  const file = path.join(input, 'gsc', 'query', '2026-09-14.json');
+  const written = new Date('2026-09-15T00:00:00Z');
+  await fs.utimes(file, written, written);
+  const before = await fs.stat(file, { bigint: true });
+  await publish(input, output, later);
+  const text = await fs.readFile(file, 'utf8');
+  const changed = text.replace(/"clicks":(\d)/, (_, digit) => `"clicks":${(Number(digit) % 9) + 1}`);
+  assert.notEqual(changed, text);
+  await fs.writeFile(file, changed);
+  await fs.utimes(file, written, written);
+  const after = await fs.stat(file, { bigint: true });
+  assert.deepEqual([after.ino, after.size, after.mtimeNs], [before.ino, before.size, before.mtimeNs]);
+
+  const result = await publish(input, output, later);
+  assert.deepEqual([result.published, result.archivesRead], [true, 1]);
+  await publish(input, path.join(root, 'rebuild'), later);
+  assert.equal((await readCurrentGeneration(output)).content, (await readCurrentGeneration(path.join(root, 'rebuild'))).content);
+});
+
+test('an archive written just before a run is read again by the next one', async (t) => {
+  const { input, output } = await workspace(t);
+  const justWritten = { now: () => new Date(0).toISOString() };
+  await publish(input, output, justWritten);
+  assert.equal((await publish(input, output, justWritten)).archivesRead, 105);
+});
+
+test('a rewrite the file system hid fails the run that reads it, and the next run reads every archive', async (t) => {
+  const { root, input, output } = await workspace(t);
+  await publish(input, output, later);
+  const relative = 'gsc/query/2026-09-14.json';
+  const file = path.join(input, relative);
+  const old = sha256(await fs.readFile(file));
+  const archive = await readJsonFile(file);
+  archive.pages[0].response.rows[0].clicks += 1000;
+  await writeJson(file, archive);
+  // The mark such a file system would leave: the new file's, with the old hash.
+  const { ino, size, mtimeNs, ctimeNs } = await fs.stat(file, { bigint: true });
+  const marks = path.join(output, '.archive-marks.json');
+  await writeJson(marks, { ...await readJsonFile(marks), [relative]: `${ino} ${size} ${mtimeNs} ${ctimeNs} ${old}` });
+  await writeJson(path.join(input, 'gsc', 'query', '2026-09-29.json'), { ...archive, reportDate: '2026-09-29' });
+
+  await assert.rejects(publish(input, output, later), /2026-09-14\.json changed while this run read it/);
+  assert.equal((await readCurrentGeneration(output)).generation, 1);
+  assert.equal((await publish(input, output, later)).archivesRead, 106);
+  await publish(input, path.join(root, 'rebuild'), later);
+  assert.equal((await readCurrentGeneration(output)).content, (await readCurrentGeneration(path.join(root, 'rebuild'))).content);
 });
 
 test('a late correction rewrites only the period it falls in; the previous generation still reads as it was', async (t) => {
@@ -421,7 +497,7 @@ test('an incremental build and a full rebuild of the same archive are the same, 
   let previousStep = null;
   for (const [index, [label, change]] of steps.entries()) {
     await change();
-    const incremental = await publish(input, output);
+    const incremental = await publish(input, output, later);
     const rebuild = path.join(root, `rebuild-${index}`);
     await publish(input, rebuild);
     const kept = await readCurrentGeneration(output);

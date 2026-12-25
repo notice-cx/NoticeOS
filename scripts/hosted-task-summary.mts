@@ -1,6 +1,7 @@
 import type { BeadsProjectInput } from '../packages/contract/src/task-snapshot.mjs';
 import type { MappedTaskProject } from './task-projects.mjs';
 import { boardReads, LABEL_READS, readFeed, readLabels, type NtasksReads } from './ntasks-board.mjs';
+import type { TaskClaim } from './task-claims.mjs';
 import { summarizeTaskProject, TASK_CLOSES_DAYS, taskProjectError, tasksClosedSince, tasksClosesSince } from './task-snapshot-summary.mjs';
 import { TaskServiceUnavailable } from './task-records.mjs';
 
@@ -22,11 +23,12 @@ async function readTogether<T>(reads: readonly Promise<T>[]): Promise<T[]> {
   });
 }
 
-/** An interrupted capture leaves both the baseline and cursor at their last
+/** An interrupted capture leaves the baseline, claims and cursor at their last
  * saved values. An expired cursor triggers a fresh read, with the same page cap. */
-export async function hostedTaskChanges(service: NtasksReads, cursor: number): Promise<{ changed: Set<string>; cursor: number; complete: boolean; reset: boolean }> {
-  const options = { pages: 3, checkHiddenEvents: true };
-  try { return { ...await readFeed(service, cursor, options), reset: false }; }
+export async function hostedTaskChanges(service: NtasksReads, cursor: number, claims: readonly TaskClaim[] = []):
+  Promise<{ changed: Set<string>; claims: readonly TaskClaim[]; cursor: number; complete: boolean; reset: boolean }> {
+  const options = { pages: 3 };
+  try { return { ...await readFeed(service, cursor, { ...options, claims }), reset: false }; }
   catch (error) {
     if (cursor === 0 || !(error instanceof TaskServiceUnavailable) || ![400, 410].includes(error.status ?? 0)) throw error;
     return { ...await readFeed(service, 0, options), reset: true };
@@ -34,7 +36,8 @@ export async function hostedTaskChanges(service: NtasksReads, cursor: number): P
 }
 
 /** Limit concurrently retained boards and keep the published project order. */
-export async function readHostedTaskBoards(service: NtasksReads, projects: readonly MappedTaskProject[], now: number): Promise<BeadsProjectInput[]> {
+export async function readHostedTaskBoards(service: NtasksReads, projects: readonly MappedTaskProject[], now: number,
+  claims: readonly TaskClaim[] = []): Promise<BeadsProjectInput[]> {
   const reach = { closedSince: tasksClosedSince(now), closesSince: tasksClosesSince(now) };
   const read = async (project: MappedTaskProject) => {
     if (project.project === null) return taskProjectError(project, 'Ntasks has not granted access to this project.');
@@ -46,7 +49,7 @@ export async function readHostedTaskBoards(service: NtasksReads, projects: reado
     if (board?.status !== 200 || closes?.status !== 200) throw new TaskServiceUnavailable('invalid-response');
     const labels = await readTogether(Object.entries(LABEL_READS).map(async ([key, names]) =>
       [key, await readLabels(service, project.project!.projectId, names)] as const));
-    const entry = summarizeTaskProject(project, boardReads(board.body, closes.body, Object.fromEntries(labels)), reach);
+    const entry = summarizeTaskProject(project, boardReads(board.body, closes.body, Object.fromEntries(labels), claims), reach);
     if (!entry.ok) throw new TaskServiceUnavailable('invalid-response');
     return entry;
   };
