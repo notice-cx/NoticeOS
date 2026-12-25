@@ -46,7 +46,6 @@ interface CredentialField {
   name: string;
   required?: boolean;
   kind?: string;
-  legacyAssetBinding?: { name: string; asset?: string };
 }
 interface CredentialProvider {
   id: string;
@@ -328,36 +327,6 @@ function providerShortfall(provider: CredentialProvider, held: string[]) {
   return closest ?? [];
 }
 
-/**
- * One field's value out of these bindings, with a legacy single-asset binding
- * folded into the asset map it belongs to. Mirrored from `readEnvCredential`
- * in `packages/contract`, as `providerShortfall` is; `legacyAssetBinding`,
- * including which asset, arrives on the wire. The map wins wherever both
- * name the asset, and a map that does not parse is left as it is so the
- * route's own refusal is what the operator sees. No asset, no fold.
- */
-function fieldValue(field: CredentialField, bindings: Bindings) {
-  const direct = bindings[field.name];
-  let value = typeof direct === 'string' && direct.trim() !== '' ? direct : undefined;
-  const legacy = field.legacyAssetBinding;
-  if (!legacy || field.kind !== 'asset-map') return value;
-  if (typeof legacy.asset !== 'string' || legacy.asset === '') return value;
-  const raw = bindings[legacy.name];
-  const token = typeof raw === 'string' ? raw.trim() : '';
-  if (token === '') return value;
-  if (value === undefined) return JSON.stringify({ [legacy.asset]: token });
-  let parsed;
-  try {
-    parsed = JSON.parse(value) as Record<string, unknown> | null;
-  } catch {
-    return value;
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return value;
-  const held = parsed[legacy.asset];
-  if (typeof held === 'string' && held.trim() !== '') return value;
-  return JSON.stringify({ ...parsed, [legacy.asset]: token });
-}
-
 export function credentialImportPlan(bindings: Bindings, providers: ProviderEntry[]) {
   const planned = [];
   const skipped = [];
@@ -365,8 +334,8 @@ export function credentialImportPlan(bindings: Bindings, providers: ProviderEntr
     const provider = (entry.provider ?? entry) as CredentialProvider;
     const fields: Bindings = {};
     for (const field of provider.fields ?? []) {
-      const value = fieldValue(field, bindings);
-      if (value !== undefined) fields[field.name] = value;
+      const value = bindings[field.name];
+      if (typeof value === 'string' && value.trim() !== '') fields[field.name] = value;
     }
     const missing = providerShortfall(provider, Object.keys(fields));
     if (missing.length > 0) {

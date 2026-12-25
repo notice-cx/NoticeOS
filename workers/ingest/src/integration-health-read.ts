@@ -509,7 +509,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
         for (const target of await dataForSeoCandidates(env.STORE)) await archive(connection, 'dataforseo-research', target.asset, dataForSeoTarget(target, '', register).propertyRef, 'dataforseo',
           dataForSeoFamiliesFor(target.asset, panel).map(report => ({ report, cadenceDays: DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7, staleAfterHours: (DATAFORSEO_REPORT_CADENCE_DAYS[report] ?? 7) * 24 + DATAFORSEO_OVERDUE_GRACE_HOURS })), cellDeclined(register.assets[target.asset]?.dataforseo));
       } else if (provider === 'clarity') {
-        const tokens = resolveClarityTokens(credential.fields.CLARITY_TOKENS, credential.legacySlots);
+        const tokens = resolveClarityTokens(credential.fields.CLARITY_TOKENS);
         for (const target of await clarityCandidates(env.STORE)) if (tokens.has(target.asset)) await archive(connection, 'clarity-export', target.asset, target.domain, 'clarity', [{ report: CLARITY_REPORT, cadenceDays: 1 }], cellDeclined(register.assets[target.asset]?.clarity));
       } else if (provider === 'posthog') {
         // One daily obligation per family an asset is actually due: a key AND a
