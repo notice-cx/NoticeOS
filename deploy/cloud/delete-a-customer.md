@@ -127,8 +127,8 @@ WORKSPACE=<workspace id>
 With the backup settings from
 [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server), the last nightly backup that has the
 data is removed at most 7 days after the deletion, on the server and in the
-offsite folder. With a second weekly backup it is 14 days. This assumes that
-each nightly backup completes, because a failed one removes no older copy.
+offsite folder. This assumes that each nightly backup completes, because a
+failed one removes no older copy.
 
 An installation that sets `analyticalHistoryDirectory` in `host-backup.json`
 also keeps the deleted workspace's archived rows in that folder and in its

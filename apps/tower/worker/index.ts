@@ -169,7 +169,7 @@ async function route(request: Request, env: CallEnv): Promise<Response> {
   // Every setting this request reads, resolved once and lazily: nothing is
   // asked for until a route awaits it.
   const config = towerConfigResolver(env.INGEST, compiledConfig());
-  const storedRead = await handleStoredRead(request, { store: env.STORE, config, compiledTimeZone: compiledConfig().osTimeZone });
+  const storedRead = await handleStoredRead(request, { store: env.STORE, config, compiledTimeZone: compiledConfig().osTimeZone, balances: true });
   if (storedRead !== null) return storedRead;
 
   // The local runner's private lane into the ingest Worker, first and behind
@@ -902,14 +902,15 @@ const towerHandler = {
           if (pathname === TEMPO_MPP_SETTINGS_PATH) {
             return call.withStore(ctx, store => handleTempoMppSetup(request, store));
           }
-          const budgetContext = { backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted' };
+          const readContext = { backupPreview: env.NOTICEOS_CUSTOMER_SHADOW === true, requireSavedCap: profile === 'hosted',
+            balances: call.context.allowedActions.includes('balances.read') };
           const response = storedRead
             ? await call.withStore(ctx, async store =>
                 await handleDemoPresentationRead(request, store, env)
                 ?? await handleHostedWorkflowRead(request, store, Date.now(), profile === 'hosted' ? env.NOTICEOS_CUSTOMER_SCHEDULES : undefined)
-                ?? await handleIntegrationSummaryRead(request, { store, config, ingest, now: new Date(), ...budgetContext })
+                ?? await handleIntegrationSummaryRead(request, { store, config, ingest, now: new Date(), ...readContext })
                 ?? handleStoredRead(request, { store, config, compiledTimeZone: fallbacks.osTimeZone, reportGa4Today: profile === 'hosted', refreshTaskSnapshot,
-                  ...budgetContext,
+                  ...readContext,
                   portfolioSummary: profile === 'hosted'
                     ? portfolioSummaryStore(env.NOTICEOS_PORTFOLIO, call.context.workspaceId, env.NOTICEOS_CUSTOMER_SHADOW) : undefined }))
             : await handleConfigRequest(request, { ingest, config });

@@ -53,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fieldClass } from "@/components/ui/field";
 import { useSiteIcons } from "@/hooks/useSiteIcons";
+import { useBalancesWithheld } from "@/lib/browser-context";
 import { formatPeriodMonth, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -1030,6 +1031,7 @@ function MeterNote({
   balance: CredentialBalanceReading | null;
 }) {
   const lines = budgetLines(meter, reading, rows, identities);
+  const balancesWithheld = useBalancesWithheld();
   if (lines.length === 0) return null;
   return (
     <div className="flex flex-col gap-1.5" data-provider-meter={meter.countedFrom}>
@@ -1068,8 +1070,9 @@ function MeterNote({
           <span>{formatUsd(reading.budget.heldUsd, { fractionalCents: true })} held pending price</span>
         </p>
       ) : null}
-      {/* Only a prepaid account has a credit to report. */}
-      {meter.window === "portfolio-month" ? <AccountCredit balance={balance} /> : null}
+      {/* Only a prepaid account has a credit to report, and "not read yet" is
+          no answer for a person it was withheld from. */}
+      {meter.window === "portfolio-month" && !balancesWithheld ? <AccountCredit balance={balance} /> : null}
     </div>
   );
 }

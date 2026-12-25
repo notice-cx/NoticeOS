@@ -16,9 +16,10 @@ export function Banking({ data }: { data: BankingPayload }) {
     <section aria-label="Mercury banking" className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <SectionLabel title="Mercury · Deposit accounts" />
-        <Link to="/integrations" className="text-sm underline underline-offset-4">Manage connection</Link>
+        {data.state === 'withheld' ? null : <Link to="/integrations" className="text-sm underline underline-offset-4">Manage connection</Link>}
       </div>
-      {data.state === 'not-connected' ? <p className="text-sm text-muted-foreground">Connect Mercury to view bank balances and activity.</p>
+      {data.state === 'withheld' ? <p className="text-sm text-muted-foreground">Bank balances and payments are visible to workspace owners and operators.</p>
+        : data.state === 'not-connected' ? <p className="text-sm text-muted-foreground">Connect Mercury to view bank balances and activity.</p>
         : data.state === 'unavailable' ? <p role="status" data-status-for="integration:mercury" className="text-sm text-muted-foreground">Bank data could not be read.</p>
           : !snapshot ? <p role="status" data-status-for="integration:mercury" className="text-sm text-muted-foreground">Waiting for the first bank collection.</p>
             : <>

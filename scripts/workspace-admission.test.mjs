@@ -80,10 +80,29 @@ test('permission metadata and admission use one fresh policy; metadata never adm
   await assert.rejects(run(fixture.admission), AdmissionRefused);
   const demoAdmission = createWorkspaceAdmission({ kind: 'demo', profile: Symbol(), workspaceId: demo, workspaceStatus: async () => 'active' });
   const anonymous = await run(demoAdmission, 'settings.read', selection(demo));
-  assert.deepEqual(anonymous.allowedActions, viewer.allowedActions.filter(action => !['preferences.self', 'analysis.read'].includes(action)));
+  // The demo's figures are invented, so its reader sees the balances a viewer is not sent.
+  assert.deepEqual(anonymous.allowedActions.filter(action => action !== 'balances.read'),
+    viewer.allowedActions.filter(action => !['preferences.self', 'analysis.read'].includes(action)));
   const service = createWorkspaceAdmission({ kind: 'service', profile: Symbol(), now: () => now,
     authority: async () => ({ principalId: 'fixture-service', workspaceId: a, workspaceStatus: 'active', expiresAt, actions: ['settings.read', 'settings.write'] }) });
   assert.deepEqual((await run(service, 'settings.read')).allowedActions, ['settings.read', 'settings.write']);
+});
+
+test('account balances: an owner, an operator, a standalone operator and the invented demo, never a viewer or a service grant', async () => {
+  const f = hosted();
+  for (const [role, reads] of [['owner', true], ['operator', true], ['viewer', false]]) {
+    f.memberships.set(a, role);
+    assert.equal((await run(f.admission)).allowedActions.includes('balances.read'), reads, role);
+  }
+  await assert.rejects(run(f.admission, 'balances.read'), AdmissionRefused);
+  const standalone = createWorkspaceAdmission({ kind: 'standalone', profile: Symbol(), authority: async () =>
+    ({ principalId: 'operator', workspaceId: a, workspaceStatus: 'active' }) });
+  assert.ok((await run(standalone, 'evidence.read')).allowedActions.includes('balances.read'));
+  const anonymous = createWorkspaceAdmission({ kind: 'demo', profile: Symbol(), workspaceId: demo, workspaceStatus: async () => 'active' });
+  assert.ok((await run(anonymous, 'evidence.read', selection(demo))).allowedActions.includes('balances.read'));
+  const service = createWorkspaceAdmission({ kind: 'service', profile: Symbol(), now: () => now,
+    authority: async () => ({ principalId: 'fixture-service', workspaceId: a, workspaceStatus: 'active', expiresAt, actions: ['balances.read'] }) });
+  await assert.rejects(run(service, 'balances.read'), AdmissionRefused);
 });
 
 test("a person's own preferences: every member role, never a demo reader, service grant or standalone operator", async () => {

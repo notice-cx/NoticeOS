@@ -184,10 +184,11 @@ kept.
 
 **How late it can be noticed:** the backup must be from before the damage. With
 the settings from step 3 of the move, the server has the last two nights and the
-Monday of the current week. On a Monday or Tuesday the oldest one is one day
-old. On a Sunday it is six days old. Damage from before the oldest backup cannot
-be undone. When someone reports damage, first rename the backup you need, as
-above, so that the next night does not remove it.
+Monday of the current week. On a Monday or Tuesday only the last two nights
+exist, and the oldest is one day old. On a Sunday the oldest is six days old.
+Damage from before the oldest backup cannot be undone. When someone reports
+damage, first rename the backup you need, as above, so that the next night does
+not remove it.
 
 ## When a customer leaves
 

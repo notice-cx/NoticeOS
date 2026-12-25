@@ -21,7 +21,10 @@ export type WorkspaceRole = 'owner' | 'operator' | 'viewer';
 // `owner-export`: a file of the workspace's own figures, to keep outside it.
 // Only a signed-in owner or the standalone operator takes one: no other role,
 // agent scope, service grant or demo reader does.
-type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'owner-export' | 'protected';
+// `balance`: what an account holds (bank accounts, a prepaid provider credit)
+// and the payments in and out of a bank account. A viewer reads the workspace's
+// revenue and costs without them; no agent scope or service grant holds it.
+type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'owner-export' | 'balance' | 'protected';
 const rule = (category: Category, demo = false) => Object.freeze({ category, demo });
 const ACTIONS = Object.freeze({
   'evidence.read': rule('stored-read', true),
@@ -45,6 +48,7 @@ const ACTIONS = Object.freeze({
   'analysis.assign': rule('write'),
   'memberships.manage': rule('membership'),
   'figures.export': rule('owner-export'),
+  'balances.read': rule('balance'),
   'measurement.write': rule('measurement'),
   'identity.manage': rule('protected'),
   'credentials.rotate-key': rule('protected'),
@@ -190,6 +194,7 @@ function permissionActions(kind: WorkspaceEntry['kind'], role?: WorkspaceRole, g
     if (category === 'protected') return false;
     if (category === 'self') return kind === 'hosted';
     if (category === 'measurement') return kind === 'hosted' && (role === 'owner' || role === 'operator');
+    if (category === 'balance') return kind !== 'service' && role !== 'viewer';
     if (kind === 'demo') return demo;
     const ownerOnly = category === 'membership' || category === 'owner-export';
     if (kind === 'service') return !ownerOnly && category !== 'human-decision' && grant!.includes(action);
