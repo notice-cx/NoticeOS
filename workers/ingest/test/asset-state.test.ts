@@ -1,6 +1,8 @@
+import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
+import { writeAssetColumn } from '../src/asset-state.js';
 import { OPERATOR_TOKEN } from './fixtures.js';
-import { call } from './helpers.js';
+import { call, pgRows } from './helpers.js';
 import { changeSites, storeSites, siteInStore } from './sites';
 
 // These tests edit seeded sites and restore their fixture state after each test.
@@ -253,6 +255,43 @@ describe('POST /api/asset-state — what it stores', () => {
     expect(status).toBe(200);
     expect(body.value).toBe('Meadow Board Pro');
     expect(await stored('meadow.example')).toMatchObject({ display_name: 'Meadow Board Pro', updated_at: body.updatedAt });
+  });
+});
+
+describe('a stage move and its timeline event', () => {
+  const events = (asset: string) => pgRows<{ at: string; kind: string; ref: string }>(
+    `SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at, kind, ref
+       FROM noticeos.annotations WHERE asset_id = $1 AND ref LIKE 'lifecycle:%' ORDER BY annotation_number`, [asset]);
+
+  it('are one save with one timestamp, and nothing else is an event', async () => {
+    const before = (await events('meadow.example')).length;
+    // Midnight passes between the two saves.
+    const archived = '2026-07-14T23:59:59.900Z', restored = '2026-07-15T00:00:00.100Z';
+    await writeAssetColumn(env, { asset: 'meadow.example', column: 'status', value: 'retired' }, Date.parse(archived));
+    expect((await stored('meadow.example'))?.updated_at).toBe(archived);
+    await writeAssetColumn(env, { asset: 'meadow.example', column: 'status', value: 'live' }, Date.parse(restored));
+    expect((await stored('meadow.example'))?.updated_at).toBe(restored);
+    await writeAssetColumn(env, { asset: 'meadow.example', column: 'status', value: 'onboarding' });
+    await writeAssetColumn(env, { asset: 'meadow.example', column: 'sense_only', value: 1 });
+    expect((await events('meadow.example')).slice(before)).toEqual([
+      { at: archived, kind: 'config', ref: 'lifecycle:onboarding>retired' },
+      { at: restored, kind: 'config', ref: 'lifecycle:retired>onboarding' },
+    ]);
+  });
+
+  it('are both left out when the event cannot be written', async () => {
+    const before = await events('meadow.example');
+    const refusing = { ...env, STORE: { ...env.STORE, write: (work: Parameters<typeof env.STORE.write>[0]) =>
+      env.STORE.write((tx) => work(new Proxy(tx, { get: (target, key) => {
+        const value: unknown = Reflect.get(target, key);
+        if (key === 'query') return (sql: string, params: never) => sql.includes('INSERT INTO noticeos.annotations')
+          ? Promise.reject(new Error('the timeline refused the event')) : target.query(sql, params);
+        return typeof value === 'function' ? value.bind(target) : value;
+      } }))) } } as unknown as typeof env;
+    await expect(writeAssetColumn(refusing, { asset: 'meadow.example', column: 'status', value: 'retired' }))
+      .rejects.toThrow('the timeline refused the event');
+    expect(await stored('meadow.example')).toMatchObject({ status: 'onboarding', updated_at: SEEDED_AT });
+    expect(await events('meadow.example')).toEqual(before);
   });
 });
 

@@ -150,6 +150,11 @@ It keeps:
 
 - the `assets` row (so adding the domain again finds it at Restore) and its icon;
 - `workspace_mutation_audit`, which records the erase as `asset.erase`;
+- what the asset spent on paid data in the current UTC month, so the monthly
+  data cap still counts it. The application reads the amount before the delete
+  and, in the same transaction, adds it to `research_log` with no asset, dated
+  to the start of the month. A purchase whose price is not confirmed counts at
+  the amount reserved for it, and calls without a price stay counted as calls;
 - the settings history (`config_changes`), analysis workflows that named the
   asset, and stored secrets;
 - raw archive objects, which other runs may share; they leave under their own
@@ -157,7 +162,9 @@ It keeps:
 
 Files outside the database (panel reports, raw archive files) are not touched.
 `scripts/postgres-erase.test.mjs` proves on a throwaway database that only
-the erased asset's rows go and that the other totals stay the same.
+the erased asset's rows go and that the other totals stay the same;
+`apps/tower/test/asset-erase-spend.test.ts` proves that the cap still counts
+the month's spend and that nothing left names the asset.
 
 Erase history fails on a database that has not applied 0042. Apply it before
 updating the app.
@@ -940,6 +947,7 @@ qualified. Fresh throwaway clusters on PostgreSQL 17 or later use the builtin
 reads the database's locale provider and locale, then checks default ordering
 of non-ASCII text. On a developer's machine the throwaway helpers also start
 PostgreSQL 15 or 16, without the newer initdb flags; CI never runs those.
+Local customer workspaces refuse to start on anything but 18.
 
 [`scripts/host-backup-postgres.test.mjs`](../../scripts/host-backup-postgres.test.mjs)
 dumps a synthetic store and restores it into a new, empty PostgreSQL 18

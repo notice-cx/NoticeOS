@@ -126,7 +126,7 @@ export async function assertAnalysisAssignment({ origin, http, owner, otherOwner
   const reviewToken = await agentToken(origin, owner.headers, 'analysis:review');
   const tools = await mcp(reviewToken, 'tools/list');
   assert.equal(tools.status, 200);
-  assert.deepEqual((await tools.json()).result.tools.map(tool => tool.name), ['read_analysis_run', 'complete_analysis_run']);
+  assert.deepEqual((await tools.json()).result.tools.map(tool => tool.name), ['propose_search_terms', 'read_analysis_run', 'complete_analysis_run']);
   assert.equal((await mcp(reviewToken, 'tools/call', read, otherOwner.headers[WORKSPACE_SELECTION_HEADER])).status, 401);
   const loaded = await mcp(reviewToken, 'tools/call', read);
   assert.equal(loaded.status, 200);

@@ -842,7 +842,7 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
     createAnnotation: (input) => ingestCode.recordAnnotation(ingestEnv(), input, Date.now()),
     calendarUpcoming: refuse, researchLookup: refuse, readSiteIcons: refuse,
     runScheduled: refuse, fetch: refuse, watchQueryHistory: refuse,
-    createWatchWindow: refuse, backtestRule: refuse,
+    createWatchWindow: refuse, backtestRule: refuse, proposeSearchTerms: refuse,
     // Signing in to Google: the production start and callback, the account's
     // lists, over the fixture's Google network.
     beginGoogleOAuth: (input) => ingestCode.beginGoogleOAuth(ingestEnv(), { ...input, nowMs: Date.parse(JOURNEY_NOW) }),

@@ -99,7 +99,7 @@ test('every register is well formed', () => {
 
     if (register.shape === 'object') {
       assert.equal(register.keyField, null, `${key}: an object register is keyed by its keys`);
-      assert.ok(['asset-id', 'lane-id'].includes(register.keyRule), `${key}: keyRule`);
+      assert.ok(['asset-id', 'lane-id', 'proposal-id'].includes(register.keyRule), `${key}: keyRule`);
     } else {
       assert.ok(typeof register.keyField === 'string', `${key}: an array register names its key field`);
     }
