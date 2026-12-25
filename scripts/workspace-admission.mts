@@ -21,8 +21,9 @@ export type WorkspaceRole = 'owner' | 'operator' | 'viewer';
 // `owner-export`: a file of the workspace's own figures, to keep outside it.
 // Only a signed-in owner or the standalone operator takes one: no other role,
 // agent scope, service grant or demo reader does.
-// `balance`: what an account holds (bank accounts, a prepaid provider credit)
-// and the payments in and out of a bank account. A viewer reads the workspace's
+// `balance`: what an account holds (bank accounts, a prepaid provider credit),
+// the payments in and out of a bank account, and the payment wallet, whose
+// balance anyone can look up by its address. A viewer reads the workspace's
 // revenue and costs without them; no agent scope or service grant holds it.
 type Category = 'stored-read' | 'provider-read' | 'write' | 'human-decision' | 'membership' | 'self' | 'measurement' | 'owner-export' | 'balance' | 'protected';
 const rule = (category: Category, demo = false) => Object.freeze({ category, demo });
@@ -361,7 +362,7 @@ export function createWorkspaceAdmission(input: WorkspaceEntry): WorkspaceAdmiss
           expiry(row.expiresAt, checkedClock());
           if (!Array.isArray(row.actions) || row.actions.length > Object.keys(ACTIONS).length || row.actions.some(value => {
               const category = actionCategory(value);
-              return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self';
+              return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self' || category === 'balance';
             })) refuse();
           allowedActions = permissionActions('service', undefined, row.actions as WorkspaceAction[]);
         } else {

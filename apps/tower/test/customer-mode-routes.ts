@@ -133,7 +133,7 @@ export const STANDALONE_ROUTES: readonly StandaloneRoute[] = [
   served("operator", "GET /api/integrations/cloudflare/d1?view=databases", { query: "?view=databases" }),
   served("operator", "PUT /api/integrations/cloudflare/d1", { body: { version: 1, accountId: ACCOUNT, targets: [{ databaseId: DATABASE, asset: "example.com" }] } }),
   served("operator", "POST /api/integrations/cloudflare/d1", { body: { accountId: ACCOUNT, databaseId: DATABASE } }),
-  read("GET /api/integrations/tempo-mpp"),
+  served("operator", "GET /api/integrations/tempo-mpp"),
   served("operator", "POST /api/integrations/local-model/models", { body: { fields: { LOCAL_MODEL_BASE_URL: "https://models.example.com/v1/" } } }),
   served("operator", "PUT /api/integrations/local-model/budget", { body: { modelOutputTokens: 1024 } }),
   leftOut("GET /api/integrations/import-env", "Copies keys from an old .env file on the operator's computer, which a customer workspace does not have."),

@@ -101,8 +101,9 @@ test('account balances: an owner, an operator, a standalone operator and the inv
   const anonymous = createWorkspaceAdmission({ kind: 'demo', profile: Symbol(), workspaceId: demo, workspaceStatus: async () => 'active' });
   assert.ok((await run(anonymous, 'evidence.read', selection(demo))).allowedActions.includes('balances.read'));
   const service = createWorkspaceAdmission({ kind: 'service', profile: Symbol(), now: () => now,
-    authority: async () => ({ principalId: 'fixture-service', workspaceId: a, workspaceStatus: 'active', expiresAt, actions: ['balances.read'] }) });
-  await assert.rejects(run(service, 'balances.read'), AdmissionRefused);
+    authority: async () => ({ principalId: 'fixture-service', workspaceId: a, workspaceStatus: 'active', expiresAt, actions: ['evidence.read', 'balances.read'] }) });
+  // A grant that names a balance is refused whole.
+  for (const action of ['balances.read', 'evidence.read']) await assert.rejects(run(service, action), AdmissionRefused, action);
 });
 
 test("a person's own preferences: every member role, never a demo reader, service grant or standalone operator", async () => {

@@ -4,11 +4,12 @@ import { sealedProviderSql } from './customer-backup.mjs';
 
 const ASSET = 'balance.example';
 const CURRENT = 987654321, AVAILABLE = 987654322, PAYMENT = -876543219, CREDIT = '7654.32', COST = 4321, COST_SHOWN = '43.21';
+const WALLET = `0x${'a1'.repeat(20)}`, TOKEN = `0x${'c3'.repeat(20)}`, TRANSFER = `0x${'b2'.repeat(32)}`;
 /** What only a reader with `balances.read` may be sent, however it is written. */
-const PLANTED = /9,?876,?543\.?2[12]|8,?765,?432\.?19|7,?654\.32|Planted (?:reserve|payee)/u;
+const PLANTED = /9,?876,?543\.?2[12]|8,?765,?432\.?19|7,?654\.32|Planted (?:reserve|payee)|(?:a1){20}|(?:b2){32}/iu;
 const HOLDS_BALANCES = ['/api/financials', '/api/financials?period=2020-01', '/api/financials?period=nonsense', '/api/integrations/providers'];
 
-/** Plants a bank reading, a prepaid credit and a cost in one workspace, then
+/** Plants a bank reading, a prepaid credit, a payment wallet and a cost in one workspace, then
  * asks every route and agent tool a viewer may use, as its owner and as a viewer.
  * `agent` is the token of an agent the viewer connected. */
 export async function verifyBalancesByRole({ origin, db, workspace, credentialsKey, owner, viewer, agent }) {
@@ -32,6 +33,15 @@ export async function verifyBalancesByRole({ origin, db, workspace, credentialsK
       FROM noticeos.ledger_entries WHERE workspace_id=:'workspace'::uuid;`,
   { vars: { workspace, reading: JSON.stringify(reading), credit: CREDIT, asset: ASSET, month, cost: COST } });
 
+  const wallet = { chainId: 4217, wallet: WALLET, token: TOKEN, startBlock: 1, enabled: true, mappings: [{ realm: 'balance', asset: ASSET }] };
+  db.cluster.run(`UPDATE noticeos.config_documents SET body=jsonb_set(body::jsonb,'{tempoMpp}',:'wallet'::jsonb)::json
+      WHERE workspace_id=:'workspace'::uuid AND document_key='integrations';
+    INSERT INTO noticeos.tempo_mpp_payments(workspace_id,chain_id,transaction_hash,log_index,asset_id,token,wallet,memo,amount_base_units,settled_at,observed_at)
+      VALUES (:'workspace'::uuid,4217,'${TRANSFER}',1,:'asset','${TOKEN}','${WALLET}','0x${'d4'.repeat(32)}',5000000,now(),now());
+    INSERT INTO noticeos.revenue_observations(workspace_id,asset_id,source,account_ref,revenue_date,item_ref,amount_minor,currency,run_ref,recorded_at)
+      VALUES (:'workspace'::uuid,:'asset','tempo-mpp','${WALLET}',current_date,'4217:${TRANSFER}:1',500,'USD','fixture',now());`,
+  { vars: { workspace, asset: ASSET, wallet: JSON.stringify(wallet) } });
+
   const ask = (route, headers, { method = 'GET', body } = {}) => fetch(origin + route, { method, signal: AbortSignal.timeout(30_000),
     headers: { origin, ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -51,6 +61,13 @@ export async function verifyBalancesByRole({ origin, db, workspace, credentialsK
     assert.doesNotMatch(toViewer, PLANTED, route);
   }
   assert.deepEqual(held.sort(), HOLDS_BALANCES, 'the owner still reads each planted balance');
+
+  // The payment wallet has an address of its own, and a viewer is refused there.
+  const [toOwner, toViewer] = await Promise.all([owner, viewer].map(headers => ask('/api/integrations/tempo-mpp', headers)));
+  const tempo = await toOwner.json();
+  assert.deepEqual([toOwner.status, tempo.settings, tempo.payments.map(payment => payment.hash)], [200, wallet, [TRANSFER]]);
+  assert.equal(toViewer.status, 403);
+  assert.doesNotMatch(await toViewer.text(), PLANTED);
 
   // The viewer's own browser session, and the agent they connected.
   for (const [headers, place] of [[viewer, {}], [{ authorization: `Bearer ${agent}` }, { workspace }]]) {

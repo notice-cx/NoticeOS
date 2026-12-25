@@ -339,7 +339,7 @@ export function createWorkspaceAdmission(input) {
                     expiry(row.expiresAt, checkedClock());
                     if (!Array.isArray(row.actions) || row.actions.length > Object.keys(ACTIONS).length || row.actions.some(value => {
                         const category = actionCategory(value);
-                        return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self';
+                        return category === 'protected' || category === 'measurement' || category === 'membership' || category === 'owner-export' || category === 'human-decision' || category === 'self' || category === 'balance';
                     }))
                         refuse();
                     allowedActions = permissionActions('service', undefined, row.actions);
