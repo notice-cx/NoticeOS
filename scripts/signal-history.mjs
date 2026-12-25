@@ -105,6 +105,7 @@
 // How a generation is written, published, locked and kept is shared with every
 // writer of a history folder: scripts/history-files.mjs.
 
+import { invokedDirectly } from './invoked-directly.mjs';
 import { productDataSchema } from './product-data-pack.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -894,7 +895,7 @@ export function describeRun(result, output) {
   return lines;
 }
 
-const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     const options = parseArgs(process.argv.slice(2));

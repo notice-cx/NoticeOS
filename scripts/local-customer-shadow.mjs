@@ -9,6 +9,7 @@ import { openWorkspaceStore } from '../packages/postgres/src/store.mjs';
 import { WORKSPACE_SELECTION_HEADER } from './browser-request-policy.mjs';
 import { verifyShadowTargetReceipt } from './customer-shadow-receipt.mjs';
 import { EMAIL_CODE_PATHS, EMAIL_ENROLLMENT_HEADERS, PERSONAL_PROFILE_PATH } from './identity-protocol.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { localMailbox, privateDirectory, startCustomerRuntime } from './local-customer.mjs';
 import { findPsql } from './postgres-tools.mjs';
 import { isHostedStoredRead, siteIconsReadRequest } from './workspace-operations.mjs';
@@ -167,7 +168,7 @@ if (!isMainThread && typeof workerData?.shadowFile === 'string') {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   }).finally(() => parentPort.close());
-} else if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+} else if (isMainThread && invokedDirectly(process.argv[1], import.meta.url)) {
   main(process.argv.slice(2)).catch(error => {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

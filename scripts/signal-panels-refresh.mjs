@@ -15,6 +15,7 @@
 //               pnpm signals:refresh -- --asset example.com
 // Run by the runner: scripts/runner/config.mjs CONFIG.panelRefreshCron.
 
+import { invokedDirectly } from './invoked-directly.mjs';
 import { applyProductDataAvailability, productDataRows } from './product-data-pack.mjs';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -811,8 +812,7 @@ export async function refreshPanels(options, deps = {}) {
   return { results, failures, archived };
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   try {
     const { failures } = await refreshPanels(parseArgs(process.argv.slice(2)));

@@ -11,7 +11,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline/promises';
-import { fileURLToPath } from 'node:url';
 import {
   ChangesetError,
   DEFAULT_REPO_ROOT,
@@ -28,6 +27,7 @@ import { LIFECYCLE_ANNOTATION_KIND, lifecycleMoveRef } from '../packages/contrac
 import { DEFAULT_DOOR, doorRequest, doorUrl, operatorToken } from './ingest-door.mjs';
 import { CONFIG_APPLY_PATH, configStoreRequest, readConfigSnapshot } from './config-store-client.mjs';
 import { ansi as c } from './ansi.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 
 // CONFIG_APPLY_REPO_ROOT points a run at a throwaway copy
 // (apps/tower/test/config-write-lane.test.ts runs both entry points over
@@ -477,8 +477,7 @@ async function main() {
   out(c.dim('  ') + `git commit -m ${JSON.stringify(`config: ${cs.slug}`)}`);
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isEntrypoint = invokedDirectly(process.argv[1], import.meta.url);
 if (isEntrypoint) {
   main().catch((err) => {
     if (err instanceof ChangesetError) {
