@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ContainerRefusal, developmentDependencies } from './development.mjs';
+import { ContainerRefusal, developmentDependencies, recordWorkerd } from './development.mjs';
 import { collectJobArgs, pastDaysJobArgs } from '../../scripts/signal-collect.mjs';
 import { BACKUP_APP_ORIGIN } from '../../scripts/container-backup-profile.mjs';
 import { manualLocalJob } from '../../scripts/scheduled-jobs.mjs';
@@ -104,7 +104,7 @@ export async function main(argv = process.argv.slice(2), { environment = contain
     if (env.NOTICEOS_CUSTOMER_GOOGLE_SETUP === '1' && profile !== 'customer') {
       throw new ContainerRefusal('Google setup requires the customer runtime.');
     }
-    if (argv.length === 0) recordContainerProfile(profile);
+    if (argv.length === 0) { recordContainerProfile(profile); recordWorkerd(); }
     command = containerCommand(argv, profile);
     if (!command) { err.write('NoticeOS customer runtime uses the Tower and scoped agent access for supported operations. This standalone job is unavailable.\n'); return 2; }
     // An installation made before the app's home was in the layout gains it here.

@@ -1,6 +1,7 @@
 // The checkout supplies code; a prepared image supplies Linux dependencies.
 import * as fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +53,44 @@ export function developmentDependencies({ fs: io = fs, source = '/source', image
   return expected;
 }
 
+/** Beside the Worker state it describes, so a restored copy of that state carries its own. */
+export const WORKERD_RECORD = path.join('.wrangler', 'workerd-version');
+const WORKERD_VERSION = /^\d+(?:\.\d+){2}$/u;
+
+/** The version of workerd, the Workers runtime, that `root`'s packages start; null when they hold none. */
+export function workerdVersion(root = '/opt/noticeos') {
+  try {
+    const wrangler = createRequire(path.join(root, 'apps/tower/package.json')).resolve('wrangler/package.json');
+    const { version } = JSON.parse(fs.readFileSync(createRequire(fs.realpathSync(wrangler)).resolve('workerd/package.json'), 'utf8'));
+    return WORKERD_VERSION.test(version) ? version : null;
+  } catch { return null; }
+}
+
+/** The workerd that last started on this installation's Worker state; null when none is recorded. */
+export function recordedWorkerd(home) {
+  try {
+    const version = fs.readFileSync(path.join(home, WORKERD_RECORD), 'utf8').trim();
+    return WORKERD_VERSION.test(version) ? version : null;
+  } catch { return null; }
+}
+
+/** Written as the app starts, before workerd opens the state. A state folder that cannot be written never stops the app here. */
+export function recordWorkerd({ home = '/state', version = workerdVersion() } = {}) {
+  if (version === null || version === recordedWorkerd(home)) return;
+  try {
+    const file = path.join(home, WORKERD_RECORD);
+    fs.writeFileSync(`${file}.tmp`, `${version}\n`, { mode: 0o644 });
+    fs.renameSync(`${file}.tmp`, file);
+  } catch { /* os:dev then checks against the version recorded before. */ }
+}
+
+/** Whether workerd `version` is older than `than`. */
+export function olderWorkerd(version, than) {
+  const [a, b] = [version, than].map(value => value.split('.').map(Number));
+  const at = a.findIndex((part, index) => part !== b[index]);
+  return at !== -1 && a[at] < b[at];
+}
+
 /** Keep Wrangler's secret lookup beside generated configs, away from host secrets. */
 export function prepareDevelopmentWorkerConfigs({ source='/opt/noticeos', home='/state' }={}) {
   const root=path.join(home,'.local','development-worker-config');
@@ -78,6 +117,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (process.argv.length !== 3 || process.argv[2] !== '--check') throw new Error('Use --check.');
     const stat=fs.statfsSync('/opt/noticeos');
-    process.stdout.write(JSON.stringify({dependencies:developmentDependencies(),freeBytes:stat.bavail*stat.bsize})+'\n');
+    process.stdout.write(JSON.stringify({dependencies:developmentDependencies(),freeBytes:stat.bavail*stat.bsize,workerd:workerdVersion()})+'\n');
   } catch (error) { process.stderr.write(error.message + '\n'); process.exitCode = error instanceof ContainerRefusal ? DEPENDENCY_MISMATCH : 1; }
 }

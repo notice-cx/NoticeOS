@@ -20,8 +20,9 @@ import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { prepareContainerContext, publicContainerPath } from './container-context.mjs';
+import { invokedDirectly } from './invoked-directly.mjs';
 import { RELEASE_REPOSITORY, REVISION_LABEL } from './published-image.mjs';
-import { readSelector, validateSelector, parseServices } from './stack-control.mjs';
+import { CHECKOUT_LABEL, readSelector, validateSelector, parseServices } from './stack-control.mjs';
 import { writeStackFile as atomic } from './stack-operation-files.mjs';
 import { stackDatabaseCurrent } from './stack-database.mjs';
 import { runCommand } from './run-command.mjs';
@@ -33,6 +34,8 @@ export { RELEASE_REPOSITORY, REVISION_LABEL };
 export const SCHEMA_LABEL = 'cx.noticeos.schema';
 const SOURCE_LABEL = 'cx.noticeos.source';
 const IMAGE_KIND_LABEL = 'cx.noticeos.image-kind';
+/** The label and value that say an image was built for `pnpm os:dev`. */
+export const DEVELOPMENT_IMAGE = `${IMAGE_KIND_LABEL}=development-dependencies`;
 const GIB = 1024 ** 3;
 const SCHEMA_PATH = /^db\/postgres\/(?:migrations\/[^/]+\.sql|roles\.sql|tables\.json)$/u;
 const ROLES_PATH = 'db/postgres/roles.sql';
@@ -291,8 +294,9 @@ export async function mainImage({ build = false, pull = pullReleaseImage, make =
 /**
  * An image for `pnpm os:dev` built from this checkout as it is, uncommitted
  * edits included: in development the app runs the mounted checkout, so the
- * image supplies only its Linux dependencies. It carries no source
- * provenance and is never an `os:update` target.
+ * image supplies only its Linux dependencies, and the backup worker's code
+ * after `pnpm os:dev -- --backup`. It carries no source provenance and is
+ * never an `os:update` target.
  */
 export async function buildDevelopmentImage({ root = ROOT, dockerHost, platform, run = runCommand,
   env = process.env, out = process.stdout } = {}) {
@@ -309,7 +313,9 @@ export async function buildDevelopmentImage({ root = ROOT, dockerHost, platform,
     let result;
     try { result = await run('docker', ['--host',selector.dockerHost,'build','--platform',platform,
       '--file',path.join(context.directory,'deploy/compose/Dockerfile'), '--iidfile',iid,
-      '--label',`${IMAGE_KIND_LABEL}=development-dependencies`, '--tag','noticeos-dev:latest',context.directory],
+      '--label',DEVELOPMENT_IMAGE,
+      ...(context.version ? ['--label',`${CHECKOUT_LABEL}=${context.version.commit}${context.version.modified ? '+edits' : ''}`] : []),
+      '--tag','noticeos-dev:latest',context.directory],
     { env: ownEnv(env), timeoutMs: 600_000, inherit: true }); }
     catch { retain = true; fail(`Development image build did not terminate reliably. Existing services were untouched. Build context retained at ${parent}.`); }
     retain = result.timedOut === true;
@@ -672,4 +678,4 @@ export async function main(argv=process.argv.slice(2),options={}) {
     return 0;
   } catch(error) {err.write(`${error.message}\n`);return 1;}
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) process.exitCode=await main();
+if(invokedDirectly(process.argv[1], import.meta.url)) process.exitCode=await main();
