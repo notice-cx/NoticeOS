@@ -632,9 +632,8 @@ distinguishes a set, the run, the handoff and restore verification.
   `<date>-<HHMMSS>`, its start time in UTC. When the clock went back and that
   name would not sort after the day's newest set, the name is one second after
   that set's instead, so the complete sets of a day sort by age;
-  `backup.json` keeps the start time. After a set named `235959` no such name is
-  left, and the run fails without replacing a set. A day keeps its three newest
-  complete sets. A complete set replaces an incomplete `<date>`, which is kept at
+  `backup.json` keeps the start time. After `235959` the names count on from
+  `235960` to `235999`. A day keeps its three newest complete sets. A complete set replaces an incomplete `<date>`, which is kept at
   `.backup-previous-<date>` until the replacement succeeds; an incomplete set
   replaces nothing.
 - **Offsite:** the finished dir is copied into

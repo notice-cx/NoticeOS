@@ -67,9 +67,10 @@ rather than silently selecting a different policy.
 
 Retention counts dates, however many sets a date has. A date keeps its three
 newest complete sets, and a date that only a weekly slot holds keeps its newest
-one: at most 3 × `daily` + `weekly` complete sets in each folder. The limit of
-three applies at every complete run, also when its offsite handoff fails. Under
-the 30-day policy every kept date can have three.
+one: 3 × `daily` + `weekly` complete sets in each folder, and any older set kept
+for its analytical history (below). The limit of three applies at every complete
+run, also when its offsite handoff fails. Under the 30-day policy every kept date
+can have three.
 
 Rotation covers the entire dated set — Postgres, R2, task hub, asset exports
 and configured analytical history — and runs only after every configured

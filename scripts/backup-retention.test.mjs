@@ -71,7 +71,8 @@ test('two daily and two weekly copies remain bounded over months of actual pruni
 test('a set folder names its day, with the time when it is not the first of that day', () => {
   assert.equal(backupSetDay('2026-12-22'), '2026-12-22');
   assert.equal(backupSetDay('2026-12-22-191300'), '2026-12-22');
-  for (const name of ['2026-02-31-191300', '2026-12-22-241300', '2026-12-22-1913', '2026-12-22-191300-copy', 'before-update-2026-12-22',
+  assert.equal(backupSetDay('2026-12-22-235960'), '2026-12-22');
+  for (const name of ['2026-02-31-191300', '2026-12-22-241300', '2026-12-22-191360', '2026-12-22-1913', '2026-12-22-191300-copy', 'before-update-2026-12-22',
     '2026-12-22-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495']) assert.equal(backupSetDay(name), null, name);
 });
 
@@ -80,7 +81,10 @@ test('a later set of a day sorts after every earlier one, also when the clock we
   assert.equal(named('191300', '', '-140900'), '2026-12-22-191300');
   assert.equal(named('191300', '-191300', '-140900'), '2026-12-22-191301');
   assert.equal(named('130000', '-140900', '-195959'), '2026-12-22-200000');
-  assert.throws(() => named('130000', '-235959'), /no name of that day sorts after 2026-12-22-235959/u);
+  assert.equal(named('130000', '-235958'), '2026-12-22-235959');
+  assert.equal(named('130000', '-235959'), '2026-12-22-235960');
+  assert.equal(named('130000', '-235959', '-235960'), '2026-12-22-235961');
+  assert.throws(() => named('130000', '-235999'), /no name of that day sorts after 2026-12-22-235999/u);
 });
 
 test('missed days and week boundaries preserve available complete restore points', () => {

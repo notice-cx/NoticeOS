@@ -26,23 +26,25 @@ export const SETS_PER_DAY = 3;
 
 /** The UTC day of a set's folder: `<date>` for the first set of a day and
  * `<date>-<HHMMSS>` for each later complete one, so that sorting the names
- * sorts the sets by age. Null for every other name, incomplete retries included. */
+ * sorts the sets by age (see `laterSetName` for 235960 to 235999). Null for every other name, incomplete retries included. */
 export function backupSetDay(name) {
-  const [, day] = /^(\d{4}-\d{2}-\d{2})(?:-(?:[01]\d|2[0-3])[0-5]\d[0-5]\d)?$/u.exec(name) ?? [];
+  const [, day] = /^(\d{4}-\d{2}-\d{2})(?:-(?:(?:[01]\d|2[0-3])[0-5]\d[0-5]\d|2359[6-9]\d))?$/u.exec(name) ?? [];
   return day !== undefined && backupDate(day) !== null ? day : null;
 }
 
 /** The folder of a complete set whose UTC day already has `sets`: the wanted
  * name, or the second after the newest set when the wanted one would not sort
  * after it because the clock went back. The names of one day therefore sort by
- * age, and no set takes the name of another. */
+ * age, and no set takes the name of another. After 235959 they count on to
+ * 235999: a set needs a name more than the name needs to be a time. */
 export function laterSetName(wanted, sets) {
   const newest = [...sets].sort().at(-1);
   if (newest === undefined || wanted > newest) return wanted;
   const [, day, hour, minute, second] = /^(.{10})-(\d\d)(\d\d)(\d\d)$/u.exec(newest);
-  const next = new Date(Date.parse(`${day}T${hour}:${minute}:${second}Z`) + 1000).toISOString();
-  if (!next.startsWith(day)) throw new Error(`The clock went back, and no name of that day sorts after ${newest}.`);
-  return `${day}-${next.slice(11, 19).replaceAll(':', '')}`;
+  const next = (Number(hour) * 60 + Number(minute)) * 60 + Number(second) + 1;
+  if (next < 86_400) return `${day}-${new Date(next * 1000).toISOString().slice(11, 19).replaceAll(':', '')}`;
+  if (second === '99') throw new Error(`The clock went back, and no name of that day sorts after ${newest}.`);
+  return `${day}-2359${Number(second) + 1}`;
 }
 
 /** Read the generated format, not the product name in its title: old backups

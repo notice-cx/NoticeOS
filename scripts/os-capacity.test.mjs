@@ -230,6 +230,13 @@ test('the backup line sizes the newest dated backup folder from stat alone', asy
       await fs.utimes(path.join(root, name), 0, minute * 60);
     }
     assert.equal((await newestBackup(root, { fsp })).name, '2026-09-23-140900');
+    // The next set was made after the clock went back, so only its name says that it is newer.
+    await fs.mkdir(path.join(root, '2026-09-23-140901'));
+    await fs.utimes(path.join(root, '2026-09-23-140901'), 0, 150);
+    assert.equal((await newestBackup(root, { fsp })).name, '2026-09-23-140901');
+    await fs.rm(path.join(root, '2026-09-23-140901'), { recursive: true });
+    await fs.utimes(path.join(root, '2026-09-23-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495'), 0, 240);
+    assert.match((await newestBackup(root, { fsp })).name, /-incomplete-/u);
     await fs.rm(path.join(root, '2026-09-23-140900'), { recursive: true });
     await fs.rm(path.join(root, '2026-09-23-incomplete-4be8d33b-5b41-4f66-a034-4aa7eee12495'), { recursive: true });
 

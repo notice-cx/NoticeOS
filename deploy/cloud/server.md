@@ -45,10 +45,12 @@ with sign-in on holds:
   (`identity-mail/`).
 
 A second complete backup on the same UTC day does not replace the first. It goes
-to `<date>-<HHMMSS>/`, named by the UTC time it started. A day keeps its three
-newest complete sets, and a day kept only as the weekly set keeps its newest one.
-While backups succeed, that is at most seven complete sets, and one more while a
-backup runs. Incomplete sets have `-incomplete-` in their name, or
+to `<date>-<HHMMSS>/`. The names of a day sort by age. `<HHMMSS>` is the UTC time
+the backup started, unless the server clock went back; `startedAt` in the set's
+`backup.json` is the start time by the clock. A day keeps its three newest
+complete sets, and a day kept only as the weekly set keeps its newest one. While
+backups succeed, that is at most seven complete sets, and one more while a backup
+runs. Incomplete sets have `-incomplete-` in their name, or
 `"complete": false` in `backup.json`, and are not counted here.
 
 To keep a copy off the server, give `setup` an `--offsite <folder>` that a sync
@@ -72,8 +74,8 @@ turn sign-in on again. People keep their accounts, and the demo stays at
 1. On the new machine, install the empty app with the same version and the same
    public address, as in [step 3 of the move](owner-move.md#3-install-the-empty-app-on-the-server).
 2. Choose the set. A day with several has one folder for each: `<date>` is the
-   first, and `<date>-<HHMMSS>` gives a later one's start time in UTC. Copy the
-   folder with its `recovery` folder to `~/incoming/<date>` over a private
+   first, and the `<date>-<HHMMSS>` folders after it sort by age. To choose by
+   time, read `startedAt` in each set's `backup.json`. Copy the folder with its `recovery` folder to `~/incoming/<date>` over a private
    connection, then load it:
 
    ```sh
@@ -160,6 +162,9 @@ messages.
    - Its `RESTORE.md` has no line starting `A UTC day keeps its 3 newest complete sets`.
    - You went back to an earlier version after that set was made.
 
+   When you rename it and the server has an offsite folder, rename today's `<date>`
+   folder there too: such a version replaces that copy as well.
+
    Take a backup, and keep it until the update is checked:
 
    ```sh
@@ -169,7 +174,7 @@ messages.
 
    An earlier complete backup from the same UTC day stays, so a second update on
    one day keeps the set from before the first. The new set is in `<date>`, or in
-   `<date>-<HHMMSS>` (its start time in UTC) when the day already had one.
+   `<date>-<HHMMSS>` when the day already had one: the last of the day by name.
 
    - The day keeps its three newest complete sets. A fourth backup on that day
      removes the oldest.
