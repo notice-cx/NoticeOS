@@ -177,8 +177,9 @@ minutes. One pass:
    paid answers (`workers/ingest/src/erased-files.ts`). A file goes only when it
    is stored under this workspace and this asset, its own label does not say
    otherwise and no stored record names it. A file from before each workspace
-   had its own folder goes only when its label names the asset. The ingest log
-   counts the files a pass kept;
+   had its own folder goes only when its label or, without one, the report
+   inside names the asset. One that names no asset in either place stays. The
+   ingest log counts the files a pass kept;
 3. deletes the asset's data panel folders on disk (`scripts/asset-folders.mjs`),
    under the lock a panel refresh takes. A history folder that holds archived
    tables keeps those tables and nothing else. The log and the asset's **Erase

@@ -131,17 +131,23 @@ it('deletes every file of the erased product and leaves every other product and 
   expect(await deleteErasedFiles(env, at + 120 * MINUTE)).toEqual({ folders: [], unfinished: 0 });
 });
 
-it('keeps an older file whose own label does not name the erased product', async () => {
+it('deletes an older file only when its label or the report inside names the erased product', async () => {
   // A product may be called what another one's files have in their path, and
   // these files lost the report record that would name their product.
   const key = (name: string) => `raw/google/gsc/${KEPT}/${ERASED}/2026-07-01/${name}.json.gz`;
-  await put(key('unlabelled'), null, null);
-  await put(key('labelled'), KEPT, null);
-  await put(key('own'), ERASED, null);
-  await asOwner(['unlabelled', 'labelled', 'own'].map(name => `INSERT INTO noticeos.archive_objects (workspace_id, object_key, content_sha256, object_bytes, first_stored_at)
+  const inside = async (name: string, content: string) => env.RAW_SIGNALS.put(key(name),
+    await new Response(new Blob([content]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  await put(key('label-own'), ERASED, null);
+  await put(key('label-other'), KEPT, null);
+  await inside('inside-own', JSON.stringify({ asset: ERASED }));
+  await inside('inside-other', JSON.stringify({ asset: KEPT }));
+  await inside('inside-nothing', '{');
+  await put(key('unreadable'), null, null);
+  await asOwner(['label-own', 'label-other', 'inside-own', 'inside-other', 'inside-nothing', 'unreadable']
+    .map(name => `INSERT INTO noticeos.archive_objects (workspace_id, object_key, content_sha256, object_bytes, first_stored_at)
     VALUES ('${workspace}', '${key(name)}', '${'b'.repeat(64)}', 1, now());`).join('\n'));
   await deleteErasedFiles(env, await erase());
-  expect(await keys()).toEqual([key('labelled'), key('unlabelled')]);
+  expect(await keys()).toEqual(['inside-nothing', 'inside-other', 'label-other', 'unreadable'].map(key));
 });
 
 it('runs a pass again when it stopped in the archive or the folders were never confirmed', async () => {

@@ -15,11 +15,14 @@ import { lockMeteredBudget } from '@noticeos/contract/metered-spend';
 import type { Transaction } from '@noticeos/postgres';
 import { DATAFORSEO_CHECKPOINT_PREFIX, DATAFORSEO_REFUSED_PREFIX } from './dataforseo-dumps.js';
 import { legacyArchiveThrough } from './legacy-archive.js';
+import { isRecord } from './shared.js';
 import { signalObjectScope, type SignalObjectScope } from './signal-objects.js';
+import { boundedResponseJson } from './signal-store.js';
 
 /** The wait after a pass that failed or was never confirmed. */
 export const ERASED_FILES_RETRY_MS = 10 * 60_000;
 const PAGE = 500;
+const REPORT_BYTES = 32 * 1024 * 1024;
 
 type ArchiveEnv = Parameters<typeof signalObjectScope>[0] & Pick<IngestEnv, 'RAW_SIGNALS'>;
 
@@ -124,16 +127,28 @@ async function namedKeys(env: ArchiveEnv, scope: SignalObjectScope, keys: readon
  * the host stopped waiting. */
 type StillAllowed = () => Promise<void>;
 
+/** The asset a saved report names in its own content, or null when the content
+ * cannot be read as a report. A storage failure throws: the pass runs again. */
+async function assetInside(bucket: R2Bucket, key: string): Promise<string | null> {
+  const bytes = await (await bucket.get(key))?.arrayBuffer();
+  if (!bytes) return null;
+  try {
+    const report = await boundedResponseJson(new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))), 'Older report', REPORT_BYTES);
+    return isRecord(report) && typeof report.asset === 'string' ? report.asset : null;
+  } catch { return null; }
+}
+
 /** Delete the erased asset's files from the raw archive. A file goes only when
  * it lies in this workspace's folder for this asset and its own label says
  * nothing else, no stored record names it and, for a restored asset, it is
- * older than the erase. An older file has no such folder: its label must name
- * the asset, because an asset may be called what another one's key contains. */
+ * older than the erase. An older file has no such folder: its label, or the
+ * report inside, must name the asset, because an asset may be called what
+ * another one's key contains. */
 async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed: StillAllowed): Promise<{ deleted: number; kept: number }> {
   const bucket = env.RAW_SIGNALS, scope = await signalObjectScope(env);
   const own = `workspaces/${scope.workspaceId}/`, name = encodeURIComponent(asset);
   const tally = { deleted: 0, kept: 0 };
-  const remove = async (objects: readonly R2Object[], labelled = false) => {
+  const remove = async (objects: readonly R2Object[]) => {
     if (!objects.length) return;
     // Read after the files were listed: a file stored since the asset came back
     // can be listed before the row that names it is written, and by then the
@@ -143,7 +158,7 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed:
     const until = erased.restoredAt === null ? Infinity : Date.parse(erased.erasedAt);
     const named = await namedKeys(env, scope, objects.map(object => object.key));
     const going = objects.filter(({ key, uploaded, customMetadata: label }) => !named.has(key) && uploaded.getTime() <= until
-      && (!label?.workspaceId || label.workspaceId === scope.workspaceId) && (label?.asset === asset || !labelled && !label?.asset));
+      && (!label?.workspaceId || label.workspaceId === scope.workspaceId) && (!label?.asset || label.asset === asset));
     if (going.length) {
       await stillAllowed();
       await bucket.delete(going.map(object => object.key));
@@ -181,9 +196,13 @@ async function deleteArchivedFiles(env: ArchiveEnv, asset: string, stillAllowed:
     const objects: R2Object[] = [];
     for (let at = 0; at < keys.length; at += 25) {
       const found = await Promise.all(keys.slice(at, at + 25).map(key => bucket.head(key)));
-      objects.push(...found.filter(object => object !== null));
+      for (const object of found) {
+        if (!object) continue;
+        if ((object.customMetadata?.asset || await assetInside(bucket, object.key)) === asset) objects.push(object);
+        else tally.kept++;
+      }
     }
-    await remove(objects, true);
+    await remove(objects);
   }
   return tally;
 }
