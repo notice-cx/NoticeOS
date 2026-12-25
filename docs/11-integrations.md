@@ -30,7 +30,7 @@ has a budget line on NoticeOS's own ledger and fails closed as described in
 | **Mercury** ([below](#mercury)) | deposit-account balances and recent bank activity → Money, separate from revenue and costs | Sense (cash collection) | a Read Only API token connected on `/integrations` | Free | hourly; at most 10 pages of 1,000 rows per endpoint, over the last 35 days | retain the previous complete observation when a page fails or a limit is reached |
 | **Stripe** ([below](#stripe)) | Daily net receipts by mapped product and asset | Sense (revenue collection) | one restricted key on **Integrations**, with read access to the account, products and payment records | Free | reads completed UTC days, starting with up to 35 days | retains saved receipts and records transactions without a single asset in the job’s unassigned count |
 | **Affiliate networks** (CJ, Amazon) | commissions, EPC → ledger; **CJ product feed** (GraphQL `ads.api.cj.com`: live prices/sale prices/images/tracked deep links) + link-search promos → placement data | Sense (revenue collection), Act (placement refresh) | CJ: PAT + CID (developer portal); transaction reports filter by SID = per-placement conversion attribution | Free | a CJ feed is best read through a deterministic tool (doc 05): feed → committed catalog with accuracy checks (14-day price staleness ⇒ the card is marked degraded automatically; no promo without a real end date); Amazon reporting is degraded with a 60-day lag | wide intervals; book on payment |
-| **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a home page that does not respond twice in a row, 45 seconds apart, raises `hygiene-home-unreachable` at error (one failed try raises nothing and the row shows Up · 1 failed try); when NoticeOS itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
+| **Uptime** | up/down per asset, with when it was last checked | Sense, incident detection | none — no account and no connect step: the ingest GETs each asset's home page itself (`runUptimeChecks`, `workers/ingest/src/hygiene.ts`) on the hourly tick, reusing the nightly served-layer check and its `hygiene_checks` reading | Free | one request per asset per hour; an asset read in the last 30 minutes is skipped | a failed home page is requested again 45 seconds later; if the retry works, nothing is raised and the row shows Up · 1 failed try. If both fail and either got an HTTP error, `hygiene-home-unreachable` is raised at error at once. If neither got any HTTP response, the row shows Not checked, and a second failed check 30 minutes to two hours later raises it. A check that reads the page ends the wait or resolves the alert. When Notice itself cannot reach the network, no asset is marked down (the egress gate) and the row shows Not checked |
 | **Notification webhooks** | Backup failures, other errors, data source failures and daily Mediavine revenue when enabled | ingest → operator | Named HTTPS webhooks under **Integrations** | Provider plan | Default channel and per-type routing | Retry at the chosen destination |
 | **Web search API** | grounded scouting (categories 1–4, [doc 13](13-opportunity-scouting.md)) | Scout sweeps | API key | Metered, cheap per query | budgeted per category; results cached in the store | the category skips that cycle |
 | **Deep-research runs** | bounded multi-source investigations for high-stakes scout finds | Scout (categories 1/3/5) | via model gateway | **The most expensive item** — per-run cap mandatory | few runs/month; each run must name the find it investigates | skip; never substitute a shallow guess |
@@ -870,6 +870,13 @@ a time, each ending on the last complete day in that timezone:
 | `inp-targets` | trailing 14 days | one page × device × OS × the element behind each page view's slowest interaction (its CSS selector, first 200 characters) × pointer or keyboard: page views, 75th-percentile INP and its three parts (input delay, processing, presentation delay) | the same top 20 pages, at most 300 rows by page views |
 | `funnels` | trailing 7 days | one step of a declared funnel: people who reached it in order within the window | the declared steps |
 
+**Top lists.** `events`, `exceptions`, `rageclicks` and `inp-targets` are ranked
+top lists, not full inventories. A product with more than 500 event names has
+its 500 most frequent ones in `events`, and the rarest names are in no archive.
+Reaching the bound is therefore a healthy collection: the archive is marked
+`truncated` and no alert is raised. `web-vitals` at its 300 rows is reported as
+incomplete, because segments of its top pages are missing.
+
 **Window grain, not day grain.** Unique people and percentiles cannot be
 added across days, so a 14-day total built from daily rows would be wrong. So `events`, `exceptions`, `rageclicks`, `web-vitals`,
 `inp-targets` and `funnels` are one row per item over the whole window. Only `web-daily` has one
@@ -982,7 +989,7 @@ the stopped run, so no other record is written.
 |---|---|---|
 | Key (`POSTHOG_API_KEY`: one personal API key for the account) | `/integrations`, the connect panel | Create the key under PostHog → account settings → Personal API keys, with read access to Project, Insight and Query. Connect sends it to the US and EU clouds at once and saves it only where it is accepted; that cloud is the region. An install that connected a key per asset before (`POSTHOG_KEYS`: asset → key) keeps collecting with it — an asset with its own key uses it, every other asset the account key; the Tower no longer has a field for a per-asset key. The env bindings of the same names are the legacy fallback. |
 | `host` (`us` or `eu`) and `projectId` (digits) | Discovered: the connect panel lists the region's projects, matched to assets by the domain each project records (its app URLs, then its recording domains, then a name that is a domain), and Start saves them on the asset's Data sources entry | Editable in **Integrations** → **Manage** → **Product mappings**. The collector requires a region and project. |
-| `funnels` (list of `{ id, name, steps: [{ event, path? }] }`, 2–10 steps each, at most 10 funnels) | Imported on first collection. The asset's **Funnels** section in PostHog's **Product mappings** adds or removes them. Changing projects replaces the funnel selection with the new project’s saved funnels. | Only funnels whose every step is a named event, optionally on one exact `$pathname`, are imported — the archive cannot count any other filter as PostHog does. Checked by `posthogFunnelsRefusal`, the same rule the store save runs. |
+| `funnels` (list of `{ id, name, steps: [{ event, path? }] }`, 2–10 steps each, at most 10 funnels) | Imported on first collection. The asset's **Funnels** section in PostHog's **Product mappings** adds or removes them. Changing projects replaces the funnel selection with the new project’s saved funnels. | A saved funnel is imported only when the archive counts it as PostHog does: people, through named events in order, each optionally on one exact `$pathname`, with at least 7 days to finish. The **Funnels** section lists every other saved funnel under **Not picked up from PostHog** with the setting that differs, such as a filter on every step, an exclusion, another step order, a shorter time limit, a breakdown or a sample (`workers/ingest/src/posthog-saved-funnels.ts`). Imported funnels also pass `posthogFunnelsRefusal`, the same rule the store save runs. |
 
 **When the panel calls PostHog.** Only after Connect is pressed (two
 `GET /api/projects/` reads, one per region, at once) and when the panel lists
@@ -1130,6 +1137,27 @@ the deliberate exception: it may force only the named asset/families for a
 new baseline or repair, while the collection lock still prevents concurrent
 rebuying.
 
+On a customer server one run of the collection may take 15 minutes, and a live
+result page can take a minute or more. A run therefore starts no search in its
+last five and a half minutes, keeps each paid answer, and leaves the rest to the
+next part, which starts after the other jobs that are due. Parts follow each
+other until every asset is done, also after a restart: a search that was paid for
+is read from its saved answer, and one whose price DataForSEO never confirmed is
+not sent again. A panel with such a search is archived with the answers it has and
+recorded as an incomplete report. A part ends early when the server has no
+connection, or after three requests without a usable answer; the next part then
+waits 1, 2, 4, 8 and at most 15 minutes. While the job is paused nothing is
+bought, and the collection goes on once the job is on again. A second collection
+starts only when the one before it has ended.
+
+Every part files its reports under the day the collection was due, and
+**Workflows** shows each part with the number of reports **Still to collect**. The
+last part also counts the reports that earlier parts recorded as failed.
+Twenty-three hours after the due time the collection ends: each report still
+missing is recorded as failed, with the interruption as its reason. If the app is
+down at that time, its next start records them. A run that an app version without
+parts left unfinished is not continued.
+
 The analyzer reads locally retained weekly snapshots. Current executive facts
 use the newest snapshot; ranking-movement findings compare the newest two;
 backlink momentum uses the stored 90-day provider series. When a genuinely due
@@ -1241,10 +1269,39 @@ so one refused file does not stop the others. Each file's row shows
 a table under the drop area lists the newest export date held for each report. On a hosted
 installation the request needs a signed-in member of the selected workspace and
 the files land in that workspace; a site of another workspace is refused as
-unknown. The asset's panels show the new rows after their next daily rebuild.
+unknown.
+
+**The rebuild after a drop.** The files of one drop carry one batch id, and each
+request says whether another file follows. After the last file, the Tower Worker
+has the scheduler rebuild the panels of each asset that got at least one
+**Imported** file, once per asset. A file answering **Already imported** or
+**Refused** starts none. The rebuild reads the stored archives and calls no
+provider.
+
+- A standalone installation's runner runs `pnpm signals:refresh --asset <id>`
+  under its **Local research summaries** job (`panel-refresh`). A hosted
+  installation's scheduler runs the same job for that asset, in the workspace
+  that imported the file; a batch cannot be read from another workspace.
+- A rebuild waits for a run of that job that is already in progress, because
+  that run may have read the archive before the import. A daily run that comes
+  due during such a rebuild runs after it.
+- Closing the page does not cancel an import already sent or its rebuild. When
+  the last file never arrives, the rebuild starts 60 seconds after the last
+  one that did.
+- **Local research summaries**, under the file rows, shows each asset as
+  **Waiting**, **Rebuilding**, **Rebuilt**, **Rebuild failed**, **Not rebuilt**
+  (the asset is archived, or the job is paused or does not cover it) or **Not
+  confirmed** (the scheduler did not answer or holds no record of the batch).
+- A failed rebuild leaves the imported archive and the previous panel in place.
+  The next daily run, or **Run now** on the job, includes the file.
+- Requests that have not started are held in memory. A restart drops them, and
+  the next daily run includes their files.
+
+As with every panel build, an export dated before the panel's window (35 days by
+default) stays archived and does not appear in the panel.
 
 The command imports the same files from a shell and rebuilds the asset's panels
-at once:
+in the same run:
 
 ```
 pnpm bing-ai:import ~/Downloads/example.com_AISearchQueriesReport_8_4_2026.csv

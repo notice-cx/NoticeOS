@@ -13,10 +13,11 @@ import { ga4CoreCooldown } from './ga4-core.js';
 import { getConfigDocument } from './config-store.js';
 import { resolveCredential } from './credentials.js';
 import { resolveGoogleCredential } from './google-oauth.js';
-import { googleTargets, googleCredentialResolver } from './google-signals.js';
+import { googleTargets, googleCredentialResolver, type GooglePropertyTarget } from './google-signals.js';
 import { healthConnection, healthScope, type HealthConnection } from './integration-health-context.js';
 import { HEALTH_STATE_SELECT, healthFailure, healthId, observationFromRow, storedHealthRow, type StoredHealthRow } from './integration-health-store.js';
 import { parseFeedTargets } from './calendar.js';
+import { assetJourneyDefinitions, journeyArchivePlans, type JourneyConfig } from './ga4-journeys.js';
 import { integrationArchivePlan, BING_ARCHIVE_FAMILIES, type Ga4CustomDimensionConfig } from './signal-dumps.js';
 import { loadBingPortfolioCandidates, bingSiteMapping } from './bing-client.js';
 import { dataForSeoCandidates, dataForSeoTarget, dataForSeoFamiliesFor, DATAFORSEO_REPORT_CADENCE_DAYS, type SerpPanelConfig } from './dataforseo-dumps.js';
@@ -32,7 +33,7 @@ import { STRIPE_LANE, STRIPE_REVENUE_CAPABILITY } from './stripe.js';
 import { BING_CREDENTIAL_REF } from './bing-client.js';
 import { BING_AI_CREDENTIAL_REF } from './bing-ai-exports.js';
 
-type Spec = { connection: HealthConnection; capability: string; asset?: string; target?: string; family?: string; detail?: string; report?: string; reportDate?: string; paused?: boolean; requiredSince?: string | null; observations?: IntegrationObservation[]; verifiedArchive?: boolean; lastSuccessAt?: string | null; nextAttemptAt?: string | null; unpublishedAt?: string;
+type Spec = { connection: HealthConnection; capability: string; asset?: string; target?: string; family?: string; detail?: string; report?: string; reportDate?: string; withoutCounts?: number; paused?: boolean; requiredSince?: string | null; observations?: IntegrationObservation[]; verifiedArchive?: boolean; lastSuccessAt?: string | null; nextAttemptAt?: string | null; unpublishedAt?: string;
   /** Show the item only for an attempt started at or after this instant: a target that owes no collection of its own. */
   attemptedSince?: string | null };
 interface SignalRow { id: string; asset: string; integration: string; property_ref: string; started_at: string; finished_at: string; status: string; error_code: string | null; credential_ref: string;
@@ -120,13 +121,15 @@ async function readDailyRuns(
   };
 }
 
+interface BingProperty { ref: string; attemptedAt: string; collectedAt: string | null }
+
 /**
  * The Bing properties a site's collections were saved under, each once, in
  * byte order, at most 50: its daily runs' and its report runs'. With each, when
  * its newest attempt started, and its newest successful one. An AI report
  * imported by hand is saved under the bare domain and is no collection.
  */
-async function savedBingProperties(env: IngestEnv, asset: string): Promise<{ ref: string; attemptedAt: string; collectedAt: string | null }[]> {
+async function savedBingProperties(env: IngestEnv, asset: string): Promise<BingProperty[]> {
   const rows = await env.STORE.read((tx) =>
     tx.query<{ property_ref: string; attempted_at: string; collected_at: string | null }>(
       `SELECT property_ref, max(at) AS attempted_at, max(at) FILTER (WHERE status <> 'error') AS collected_at
@@ -150,15 +153,37 @@ async function savedBingProperties(env: IngestEnv, asset: string): Promise<{ ref
  * under the bare domain, so only an attempt no collection has followed yet
  * counts there (a tie counts). With no full address collected, the bare domain
  * is the site's own address.
+ *
+ * Each run asks for one verified address, so a site whose address changed
+ * leaves the old one behind (`leftBehind`).
  */
-async function bingInventory(env: IngestEnv, asset: string, domain: string): Promise<{ ref: string; attemptedSince: string | null }[]> {
+async function bingInventory(env: IngestEnv, asset: string, domain: string, keyChangedAt: string | null): Promise<{ ref: string; attemptedSince: string | null }[]> {
   const host = siteHost(domain);
   // A ref siteHost cannot read is not inventory.
   const saved = (await savedBingProperties(env, asset)).filter(row => row.ref === domain || host !== null && siteHost(row.ref) === host);
   const collectedAt = saved.flatMap(row => row.ref === domain ? [] : row.collectedAt ?? []).sort().at(-1) ?? null;
-  const refs = saved.flatMap(row => row.ref !== domain ? [{ ref: row.ref, attemptedSince: null }]
+  const full = saved.filter(row => row.ref !== domain);
+  const refs = saved.flatMap(row => row.ref !== domain ? leftBehind(row, full, keyChangedAt) ? [] : [{ ref: row.ref, attemptedSince: null }]
     : collectedAt === null || row.attemptedAt >= collectedAt ? [{ ref: row.ref, attemptedSince: collectedAt }] : []);
   return refs.length > 0 ? refs : [{ ref: domain, attemptedSince: null }];
+}
+
+/**
+ * Whether collection moved from this full address to another one of the same
+ * host: the other was collected after the last attempt here, and either the
+ * daily job has since missed this address for as long as makes a report
+ * overdue, or the Bing key changed in between and nothing has asked for this
+ * address with the new key. A failure is an attempt, so a current one keeps its
+ * address listed.
+ */
+function leftBehind(address: BingProperty, full: readonly BingProperty[], keyChangedAt: string | null): boolean {
+  const asked = Date.parse(address.attemptedAt);
+  const keyChanged = keyChangedAt === null ? NaN : Date.parse(keyChangedAt);
+  const overdueAt = asked + INTEGRATION_CADENCE_HOURS.bingSignals * REPORT_STALE_MULTIPLIER * 3_600_000;
+  return full.some(other => {
+    const collected = other.collectedAt === null ? NaN : Date.parse(other.collectedAt);
+    return collected > overdueAt || asked < keyChanged && collected >= keyChanged;
+  });
 }
 
 /** A read of saved evidence only. No provider requests, probes, deliveries or
@@ -190,12 +215,13 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
   let register: LaneRegister;
   let custom: Ga4CustomDimensionConfig;
   let panel: SerpPanelConfig;
+  let journeyConfig: JourneyConfig;
   let realtimeSchedule: { enabled: boolean; cron: string } = { enabled: true, cron: "* * * * *" };
   let mercurySchedule = { enabled: true, cron: '40 * * * *' };
   const adSenseJob = SCHEDULED_JOBS.find(job => job.id === 'adsense')!;
   let adSenseSchedule = scheduleFor(adSenseJob, {});
   try {
-    const reads = await Promise.all(['config/integrations.json', 'config/ga4-custom-dimensions.json', 'config/serp-panel.json', 'config/constants.json'].map(file => getConfigDocument(env, file)));
+    const reads = await Promise.all(['config/integrations.json', 'config/ga4-custom-dimensions.json', 'config/serp-panel.json', 'config/constants.json', 'config/value-events.json'].map(file => getConfigDocument(env, file)));
     if (reads.slice(0, 3).some(read => read.source !== 'store' || read.version === null || !read.body || typeof read.body !== 'object')) throw new Error('Inventory unavailable');
     register = reads[0]!.body as LaneRegister;
     custom = reads[1]!.body as Ga4CustomDimensionConfig;
@@ -204,6 +230,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     realtimeSchedule = schedules?.['ga4-realtime'] ?? realtimeSchedule;
     mercurySchedule = schedules?.mercury ?? mercurySchedule;
     adSenseSchedule = scheduleFor(adSenseJob, schedules ?? {});
+    journeyConfig = (reads[4]!.body ?? {}) as JourneyConfig;
     if (!register.assets || typeof register.assets !== 'object') throw new Error('Inventory unavailable');
   } catch { return { ...payload, available: false }; }
 
@@ -246,7 +273,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     const lastSuccess = unpublishedAt ? spec.lastSuccessAt : stored?.last_success_finished_at ?? projected.lastSuccessAt;
     const item: IntegrationHealthItem = { id, provider: spec.connection.provider, capability: spec.capability, label: def.label, asset: spec.asset ?? null,
       // `detail` is display text; nothing downstream parses it.
-      detail: spec.detail ?? null, report: spec.report ?? null, reportDate: spec.reportDate ?? null, state, lastAttemptAt: unpublishedAt ?? projected.latest?.startedAt ?? null,
+      detail: spec.detail ?? null, report: spec.report ?? null, reportDate: spec.reportDate ?? null, ...(spec.withoutCounts ? { withoutCounts: spec.withoutCounts } : {}), state, lastAttemptAt: unpublishedAt ?? projected.latest?.startedAt ?? null,
       lastSuccessAt: lastSuccess && Date.parse(lastSuccess) <= nowMs ? lastSuccess : null,
       nextAttemptAt: spec.nextAttemptAt ?? projected.latest?.nextAttemptAt ?? null,
       failure: unpublishedAt ? null : projected.latest?.failure ?? null, code: unpublishedAt ? null : projected.latest?.code ?? null,
@@ -308,10 +335,11 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     }
     if (observerAvailable) {
       // Select current obligations and unresolved failures before applying the
-      // bound. Resolved historical dates never consume current health coverage.
+      // bound. Resolved historical dates never consume current health coverage,
+      // and neither do journey reports: `journeys` below judges those.
       const states = await env.STORE.read(tx => healthStates(tx,
         `t.provider = $1 AND t.connection_revision = $2 AND t.capability = $3 AND t.target_id = $4
-          AND (s.outcome = 'failure' OR t.family = ANY($5::text[])) AND ${assetIs(asset, 6)}`,
+          AND (s.outcome = 'failure' AND NOT starts_with(t.family, '["journeys-') OR t.family = ANY($5::text[])) AND ${assetIs(asset, 6)}`,
         [scope.provider, scope.connection, capability, scope.target, [...wanted.keys()], ...assetParam(asset)], 257));
       if (states.length > 256) {
         payload.items.push({ id: await healthId([connection.provider, capability, asset, target, 'monitor-overflow']), provider: connection.provider, capability, label: definition(connection.provider, capability).label, asset, report: null, reportDate: null, detail: null, overflow: { target: scope.target, shown: 256, total: states.length, atLeast: true }, state: 'unknown', lastAttemptAt: null, lastSuccessAt: null, nextAttemptAt: null, failure: 'monitoring', code: 'monitoring', action: 'Review report history for the full backlog.', coverage: 'monitored' });
@@ -379,6 +407,52 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
     }
   };
 
+  /**
+   * One item per saved journey Google Analytics counts. A journey is a dozen
+   * archive reports, each named by a hash of its request, and the names of the
+   * rolling periods change every day; so the item is the period that decides
+   * the journey's state: a failed one first, else the newest attempt.
+   */
+  const journeys = async (connection: HealthConnection, target: GooglePropertyTarget, paused: boolean) => {
+    const capability = 'ga4-archive';
+    const plans = await journeyArchivePlans(env.STORE, target, assetJourneyDefinitions(journeyConfig, target.asset), nowMs);
+    if (plans.length === 0) return;
+    const due = plans.flatMap(plan => plan.periods.flat());
+    const runs = await env.STORE.read(tx => tx.query<Omit<SignalRow, 'cut_short'> & { report: string; report_date: string; provider_rows: number }>(
+      `SELECT DISTINCT ON (report, report_date) run_id AS id, asset_id AS asset, integration, property_ref, credential_ref, report, report_date::text AS report_date,
+              requested_at AS started_at, finished_at, status, error_code, provider_rows
+         FROM noticeos.archive_runs
+        WHERE asset_id = $1 AND integration = 'ga4' AND property_ref = $2 AND ($3::timestamptz IS NULL OR requested_at >= $3::timestamptz)
+          AND (report, report_date) IN (SELECT * FROM unnest($4::text[], $5::date[]))
+        ORDER BY report, report_date, requested_at DESC, CASE WHEN status = 'error' THEN 0 ELSE 1 END, run_seq DESC`,
+      [target.asset, target.propertyRef, connection.changedAt || null, due.map(item => item.report), due.map(item => item.date)]));
+    const runOf = new Map(runs.map(row => [familyKey(row.report, row.report_date), { ...row, started_at: javascriptInstant(row.started_at), finished_at: javascriptInstant(row.finished_at) }]));
+    const scope = await healthScope(connection, capability, target.asset, target.propertyRef);
+    const states = observerAvailable ? await env.STORE.read(tx => healthStates(tx,
+      `t.provider = $1 AND t.connection_revision = $2 AND t.capability = $3 AND t.target_id = $4 AND t.family = ANY($5::text[]) AND ${assetIs(target.asset, 6)}`,
+      [scope.provider, scope.connection, capability, scope.target, due.map(item => familyKey(item.report, item.date)), ...assetParam(target.asset)], due.length)) : [];
+    const stateOf = new Map(states.map(row => [row.family, row]));
+    for (const { definition: journey, periods } of plans) {
+      // Yesterday's report answers for a rolling period until today's is asked.
+      const current = periods.map(options => {
+        const [first] = options;
+        const { report, date } = options.find(item => runOf.has(familyKey(item.report, item.date)) || stateOf.has(familyKey(item.report, item.date))) ?? first!;
+        const family = familyKey(report, date);
+        return { family, date, run: runOf.get(family), state: stateOf.get(family) };
+      });
+      const attemptedAt = (period: (typeof current)[number]) => [period.state?.started_at, period.run?.started_at].filter((at): at is string => at !== undefined).sort().at(-1) ?? '';
+      const failed = (period: (typeof current)[number]) => Number(period.state?.outcome === 'failure');
+      const [shown] = [...current].sort((a, b) => failed(b) - failed(a) || attemptedAt(b).localeCompare(attemptedAt(a)));
+      const succeeded = current.flatMap(period => period.state?.last_success_finished_at ?? []).sort().at(-1) ?? null;
+      if (shown!.state) observed.set(integrationScopeKey(observationFromRow(shown!.state).scope), { ...shown!.state, last_success_finished_at: succeeded });
+      await add({ connection, capability, asset: target.asset, target: target.propertyRef, family: shown!.family, paused,
+        detail: `${journey.label} · ${shown!.date}`, report: `journeys-${journey.id}`, reportDate: shown!.date,
+        withoutCounts: current.filter(({ run }) => run && run.status !== 'error' && run.provider_rows === 0).length,
+        requiredSince: since(nowMs, 24),
+        observations: shown!.run ? [await fromLegacy(connection, capability, target.asset, target.propertyRef, shown!.family, shown!.run)] : [] });
+    }
+  };
+
   for (const provider of Object.keys(INTEGRATION_MONITORS) as IntegrationProviderId[]) {
     const providerStart = payload.items.length;
     try {
@@ -411,6 +485,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
           }
           await daily(connection, `${target.integration}-daily`, target.asset, target.propertyRef, target.integration, INTEGRATION_CADENCE_HOURS.googleSignals, paused, nextAttemptAt);
           await archive(connection, `${target.integration}-archive`, target.asset, target.propertyRef, target.integration, await integrationArchivePlan(env.STORE, target, nowMs, custom), paused);
+          if (target.integration === 'ga4') await journeys(connection, target, paused);
         }
         // A demo connection reads the properties the register maps, as a
         // sign-in does, and records their daily counts; it keeps no archive.
@@ -422,7 +497,7 @@ export async function readIntegrationHealth(env: IngestEnv, nowMs = Date.now()):
       } else if (provider === 'bing-webmaster') {
         for (const target of await loadBingPortfolioCandidates(env.STORE)) {
           const mapped = bingSiteMapping(target.asset, target.domain, null, register)?.value;
-          const refs = mapped ? [{ ref: mapped, attemptedSince: null }] : await bingInventory(env, target.asset, target.domain);
+          const refs = mapped ? [{ ref: mapped, attemptedSince: null }] : await bingInventory(env, target.asset, target.domain, connection.changedAt);
           const paused = cellDeclined(register.assets[target.asset]?.['bing-webmaster']);
           for (const { ref, attemptedSince } of refs) {
             await daily(connection, 'bing-daily', target.asset, ref, 'bing-webmaster', INTEGRATION_CADENCE_HOURS.bingSignals, paused, null, attemptedSince);

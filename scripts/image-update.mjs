@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { keepCustomerRule } from './customer-postgres-roles.mjs';
 import { imageInstallation } from './image-installation.mjs';
+import { unpackFailed } from './docker-unpack.mjs';
 import { copyStack, LAUNCHER, STACK_DIR } from './installation-layout.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { runCommand } from './run-command.mjs';
@@ -35,6 +36,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORD = 'noticeos-image-previous/1';
 const ROLES = path.join('db', 'postgres', 'roles.sql');
 const HBA = path.join('db', 'postgres', 'host', 'pg_hba.conf');
+/** Free on Docker's disk once the new image is on it, for the database and the containers made next. */
+const HEADROOM = { bytes: 1024 ** 3, files: 10_000 };
 const IMAGE_LINE = /^NOTICEOS_APP_IMAGE="[^"\n]*"$/mu;
 
 class UpdateRefused extends Error {}
@@ -87,7 +90,9 @@ const ask = async (question) => {
 };
 
 export async function moveVersion(options, { run = runCommand, env = process.env, out = process.stdout, root = ROOT,
-  interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY), question = ask, database = stackDatabaseCurrent } = {}) {
+  interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY), question = ask, database = stackDatabaseCurrent,
+  // This runs in a container, whose own disk is the one Docker keeps images on.
+  disk = () => fs.statfsSync('/') } = {}) {
   const say = (line) => out.write(`${line}\n`);
   const verb = options.rollback ? 'rollback' : 'update';
   const installation = imageInstallation(env);
@@ -132,6 +137,10 @@ export async function moveVersion(options, { run = runCommand, env = process.env
     if (target.id === current.id) {
       say(`Nothing to update: the app runs ${short(target.revision)}, the newest published version.`);
       return 0;
+    }
+    const { bavail, bsize, files, ffree } = disk();
+    if (bavail * bsize < HEADROOM.bytes || (files > 0 && ffree < HEADROOM.files)) {
+      refuse(`the disk Docker keeps images on has ${(bavail * bsize / 1e9).toFixed(1)} GB and room for ${ffree} more files left, too little to change the app safely. Nothing was changed. docker system df shows what Docker holds.`);
     }
     if (target.schema !== current.schema) {
       // Roles are set at the database's first start, so a change to them is operator maintenance.
@@ -180,7 +189,8 @@ export async function moveVersion(options, { run = runCommand, env = process.env
     const image = model.services[name].image;
     if ((await run('docker', ['--host', selector.dockerHost, 'image', 'inspect', image], { env: ownEnv(env), timeoutMs: 20_000 })).code !== 0) {
       say(`Fetching ${image}.`);
-      await docker(['--host', selector.dockerHost, 'pull', '--quiet', image], `Fetching ${image}`, { timeoutMs: 900_000 });
+      const pulled = await run('docker', ['--host', selector.dockerHost, 'pull', '--quiet', image], { env: ownEnv(env), timeoutMs: 900_000 });
+      if (pulled.code !== 0 || unpackFailed(pulled)) refuse(`Docker could not fetch and unpack ${image}. Nothing was changed.`);
     }
   }
 

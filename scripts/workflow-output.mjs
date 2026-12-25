@@ -8,7 +8,7 @@
 import { isBackupRunEvidence } from '../packages/contract/src/backup-evidence.mjs';
 import { PORTFOLIO_BRIEF_FAILURES, portfolioBriefFailure } from './portfolio-brief-failure.mjs';
 const METRICS = {
-    attempted: 'Attempted', succeeded: 'Succeeded', failed: 'Failed', skipped: 'Skipped', unchanged: 'Unchanged',
+    attempted: 'Attempted', succeeded: 'Succeeded', failed: 'Failed', skipped: 'Skipped', unchanged: 'Unchanged', unfinished: 'Still to collect',
     checked: 'Checked', found: 'Found', fresh: 'Fresh', sent: 'Sent', stale: 'Stale',
     notExpected: 'Not expected', fired: 'Alerts created', refreshed: 'Alerts refreshed', resolved: 'Alerts resolved',
     egressGated: 'Alerts withheld', filed: 'Tasks filed', closed: 'Closed', drift: 'Projects with drift',

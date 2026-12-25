@@ -19,6 +19,7 @@ import { applyMigrations } from './postgres-migrate.mjs';
 import { REPO_ROOT } from './test-config-isolation.mjs';
 import { stopLocalSecretReads } from './worker-config-folder.mjs';
 import { v4Miniflare } from './miniflare-v4.mjs';
+import { closingPool } from './test/postgres-pool-retirement.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = require('pg');
@@ -84,8 +85,8 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
   let maintainedRateDdl;
   try {
     owner = await skipWithoutPostgres(t, () => openOnLoopbackPort(path.join(root, 'pg'), tools)); if (!owner) return;
-    admin = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
-    observer = new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 });
+    admin = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
+    observer = closingPool(new Pool({ host: owner.socketDir, port: owner.loopbackPort, database: 'noticeos_dev', user: 'postgres', max: 1 }));
     const { Kysely, PostgresDialect } = await import(require.resolve('kysely'));
     const { getMigrations } = await import(require.resolve('better-auth/db/migration'));
     const generationOptions = { connectionString: 'postgresql://noticeos_identity@127.0.0.1/fixture', trustedOrigin: origin, sessionSecret: randomBytes(48).toString('base64url') };
@@ -100,7 +101,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
     execFileSync(tools.pgCtl, ['reload', '-D', path.join(owner.root, 'data')], { stdio: 'pipe' });
     const url = new URL(owner.applicationLogin().url()); url.username = 'noticeos_identity'; url.password = password;
     const options = { connectionString: url.href, trustedOrigin: origin, sessionSecret: randomBytes(48).toString('base64url') };
-    runtime = new Pool({ connectionString: url.href, max: 1 });
+    runtime = closingPool(new Pool({ connectionString: url.href, max: 1 }));
     const delivered = [];
     let peer = 1;
     const client = (deliver = async message => { delivered.push(message); }, peerAddress = `192.0.2.${peer++}`) => {
@@ -119,6 +120,8 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
       const response = await login.requestCode(original('request', { email: person.email }, headers), person.selector);
       return { response, code: delivered[before]?.code };
     }
+    // The name a code is stored under: its one use, then the library's own name for the mailbox.
+    const storedAs = ({ email, selector }) => `${selector ? `${selector.kind}:${selector.id}` : 'sign-in'}:sign-in-otp-${email}`;
     const cookieFrom = response => response.headers.getSetCookie().map(v => v.split(';')[0]).join('; ');
     const people = async email => (await query('SELECT count(*)::int n FROM noticeos_identity.auth_user WHERE email=$1', [email]))[0].n;
 
@@ -180,7 +183,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
     });
     await t.test('new invited person receives a maintained signed session only after commit', async () => {
       const login = client(async message => {
-        const stored = await query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${message.email}`]);
+        const stored = await query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [storedAs(first)]);
         assert.equal(stored.length, 1, 'delivery observes committed code'); assert.ok(!stored[0].value.includes(message.code));
         delivered.push(message);
       });
@@ -199,28 +202,69 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
       const replay = await login.verifyCode(original('verify', { email: first.email, otp: code }), first.selector);
       assert.equal(replay.status, 400); assert.equal(replay.headers.has('set-cookie'), false);
     });
-    await t.test('ordinary sign-in with a provisioning code creates no ownership evidence', async (caseTest) => {
+    await t.test('a code works only for the use it was requested for, and a refused try costs the other uses nothing', async (caseTest) => {
       const email = 'existing-member@example.test', personId = randomUUID();
-      const memberOf = await enrollment(email, 'active'), pending = await enrollment(email);
+      const memberOf = await enrollment(email, 'active'), pending = await enrollment(email), another = await enrollment(email);
       await admin.query('INSERT INTO noticeos_identity.auth_user(id,name,email,email_verified) VALUES($1,$2,$3,true)',
         [personId, 'Existing member', email]);
       await admin.query("INSERT INTO noticeos_identity.auth_member(organization_id,user_id,role,created_at) VALUES($1,$2,'owner',now())",
         [memberOf.workspace, personId]);
       caseTest.after(() => admin.query('DELETE FROM noticeos_identity.auth_member WHERE organization_id=$1', [memberOf.workspace]));
+      const inviteId = randomUUID(), inviting = await enrollment('inviting-team@example.test', 'active');
+      await admin.query("INSERT INTO noticeos_identity.auth_invitation(id,organization_id,email,role,status,expires_at,inviter_id) VALUES($1,$2,$3,'viewer','pending',now()+interval '1 hour',$4)",
+        [inviteId, inviting.workspace, email, personId]);
       const operator = openEmailCodeLogin({ ...options, provisioningWorkspaceId: pending.workspace,
         peerAddress: '198.51.100.77', deliver: async message => { delivered.push(message); } });
       clients.push(operator);
-      const { response, code } = await send(operator, pending);
-      assert.equal(response.status, 202);
-      assert.ok(code);
-      const ordinary = await client(undefined, '198.51.100.78').verifyCode(original('verify', { email, otp: code }));
-      assert.equal(ordinary.status, 200);
-      assert.ok(cookieFrom(ordinary));
-      assert.deepEqual(await query(`SELECT w.status,e.verified_person_id,e.activated_at,
+      const uses = { 'ordinary sign-in': { email }, 'one enrollment': pending, 'another enrollment': another,
+        'an invitation': { email, selector: { kind: 'invitation', id: inviteId } } };
+      // Every code is outstanding at once: a later request replaces none of the earlier ones.
+      const codes = {};
+      for (const [name, person] of Object.entries(uses)) {
+        const sent = await send(person === pending ? operator : client(), person);
+        assert.equal(sent.response.status, 202);
+        assert.match(sent.code, /^\d{6}$/u, name);
+        codes[name] = sent.code;
+      }
+      assert.equal(new Set(Object.values(codes)).size, 4, 'the fixture needs four different codes');
+      const attempts = async person => (await query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [storedAs(person)]))[0]?.value.split(':').at(-1);
+      const ownership = () => query(`SELECT w.status,e.verified_person_id,e.activated_at,
         EXISTS(SELECT 1 FROM noticeos_identity.auth_member WHERE organization_id=w.workspace_id) AS membership,
         EXISTS(SELECT 1 FROM noticeos_platform.workspace_service_grants WHERE workspace_id=w.workspace_id) AS grant_present
-        FROM noticeos.workspaces w JOIN noticeos_identity.platform_enrollment e USING(workspace_id) WHERE e.id=$1`, [pending.selector.id]),
-      [{ status: 'provisioning', verified_person_id: null, activated_at: null, membership: false, grant_present: false }]);
+        FROM noticeos.workspaces w JOIN noticeos_identity.platform_enrollment e USING(workspace_id) WHERE e.id=ANY($1::uuid[]) ORDER BY e.id`,
+      [[pending.selector.id, another.selector.id]]);
+      const untouched = { status: 'provisioning', verified_person_id: null, activated_at: null, membership: false, grant_present: false };
+      const sessions = async () => (await query('SELECT count(*)::int n FROM noticeos_identity.auth_session WHERE user_id=$1', [personId]))[0].n;
+      const before = await sessions();
+      const names = Object.keys(uses);
+      for (const [index, name] of names.entries()) {
+        // Three wrong codes would close a use, so each takes two of the others' codes.
+        for (const other of [names[(index + 1) % 4], names[(index + 2) % 4]]) {
+          const refused = await client().verifyCode(original('verify', { email, otp: codes[other] }), uses[name].selector);
+          assert.equal(refused.status, 400, `${other} code on ${name}`);
+          assert.equal(refused.headers.has('set-cookie'), false);
+          assert.deepEqual(await refused.json(), { ok: false });
+        }
+      }
+      for (const name of names) assert.equal(await attempts(uses[name]), '2', `only the tries on ${name} count against its code`);
+      assert.equal(await sessions(), before);
+      assert.deepEqual(await ownership(), [untouched, untouched]);
+
+      // Each code still works where it belongs, and verifies only its own workspace.
+      assert.ok(cookieFrom(await client().verifyCode(original('verify', { email, otp: codes['ordinary sign-in'] }))));
+      assert.deepEqual(await ownership(), [untouched, untouched]);
+      assert.equal((await client().verifyCode(original('verify', { email, otp: codes['one enrollment'] }), pending.selector)).status, 200);
+      const verified = await query('SELECT id,verified_person_id FROM noticeos_identity.platform_enrollment WHERE id=ANY($1::uuid[])', [[pending.selector.id, another.selector.id]]);
+      assert.deepEqual(Object.fromEntries(verified.map(row => [row.id, row.verified_person_id])), { [pending.selector.id]: personId, [another.selector.id]: null });
+      assert.equal((await client().verifyCode(original('verify', { email, otp: codes['another enrollment'] }), another.selector)).status, 200);
+      assert.equal((await client().verifyCode(original('verify', { email, otp: codes['an invitation'] }), uses['an invitation'].selector)).status, 200);
+      for (const name of names) {
+        assert.equal(await attempts(uses[name]), undefined, `the code for ${name} is spent`);
+        assert.equal((await client().verifyCode(original('verify', { email, otp: codes[name] }), uses[name].selector)).status, 400);
+      }
+      assert.deepEqual((await ownership()).map(row => [row.status, row.activated_at, row.membership, row.grant_present]),
+        Array(2).fill(['provisioning', null, false, false]));
+      assert.equal((await query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${email}`]))[0].n, 0);
     });
     await t.test('existing zero-membership person may login without enrollment; explicit enrollment is still checked and recorded', async () => {
       const login = client(), existing = { email: first.email };
@@ -338,7 +382,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
       const wrong = code === '000000' ? '111111' : '000000';
       for (let i = 1; i <= 3; i++) {
         assert.equal((await login.verifyCode(original('verify', { email: person.email, otp: wrong }), person.selector)).status, 400);
-        assert.equal((await query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${person.email}`]))[0].value.split(':').at(-1), String(i));
+        assert.equal((await query('SELECT value FROM noticeos_identity.auth_verification WHERE identifier=$1', [storedAs(person)]))[0].value.split(':').at(-1), String(i));
       }
       assert.equal((await login.verifyCode(original('verify', { email: person.email, otp: code }), person.selector)).status, 429);
       await admin.query("UPDATE noticeos_identity.auth_rate_limit SET last_request=last_request-61000 WHERE key LIKE '%|/sign-in/email-otp'");
@@ -346,7 +390,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
       const second = await enrollment('resend@example.test'), fresh = client();
       const oldCode = (await send(fresh, second)).code, newCode = (await send(fresh, second)).code;
       assert.equal((await fresh.verifyCode(original('verify', { email: second.email, otp: oldCode }), second.selector)).status, 400);
-      await admin.query("UPDATE noticeos_identity.auth_verification SET expires_at=now()-interval '1 second' WHERE identifier=$1", [`sign-in-otp-${second.email}`]);
+      await admin.query("UPDATE noticeos_identity.auth_verification SET expires_at=now()-interval '1 second' WHERE identifier=$1", [storedAs(second)]);
       assert.equal((await fresh.verifyCode(original('verify', { email: second.email, otp: newCode }), second.selector)).status, 400);
     });
     await t.test('real COMMIT failure rolls back code/person/counters and returns no secret', async () => {
@@ -364,7 +408,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
       const person = await enrollment('delivery@example.test'), login = client(async () => { throw new Error('Captured delivery refusal'); });
       const reply = await login.requestCode(original('request', { email: person.email }), person.selector);
       assert.equal(reply.status, 503); assert.deepEqual(await reply.json(), { ok: false }); assert.equal(reply.headers.has('set-cookie'), false);
-      assert.equal((await query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${person.email}`]))[0].n, 1);
+      assert.equal((await query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [storedAs(person)]))[0].n, 1);
     });
     await t.test('ordinary Worker bundle reuses the same product factory across independent runtimes', async () => {
       const wranglerRequire = createRequire(createRequire(path.join(REPO_ROOT, 'workers/ingest/package.json')).resolve('wrangler/package.json'));
@@ -390,7 +434,7 @@ test('owned email-code transactions preserve eligibility, attempts, cookies and 
           bindings: { FIXTURE_CONNECTION: options.connectionString, FIXTURE_ORIGIN: origin, FIXTURE_SECRET: options.sessionSecret, FIXTURE_PEER: '192.0.2.60' },
           serviceBindings: { CAPTURE_MAIL: async (request) => {
             const message = await request.json();
-            assert.equal((await query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [`sign-in-otp-${message.email}`]))[0].n, 1, 'captured Worker delivery follows commit');
+            assert.equal((await query('SELECT count(*)::int n FROM noticeos_identity.auth_verification WHERE identifier=$1', [storedAs(person)]))[0].n, 1, 'captured Worker delivery follows commit');
             messages.push(message); return new Response(null, { status: 204 });
           } }, outboundService: async () => { outside++; throw new Error('No outside HTTP in login fixture'); } }));
         const dispatch = (index, action, body, enrollmentId, headers = { origin }) => runtimes[index].dispatchFetch(`${origin}${EMAIL_CODE_PATHS[action]}`, {

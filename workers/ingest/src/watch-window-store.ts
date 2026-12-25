@@ -6,6 +6,7 @@
 // store's rows into that shape and back, and nothing else does.
 
 import type { WatchWindowRow } from '@noticeos/contract';
+import { deployReferences } from '@noticeos/contract/deploy-references';
 import { javascriptInstant, type Transaction } from '@noticeos/postgres';
 import type { WatchReading } from './watch-windows.js';
 
@@ -166,6 +167,44 @@ export async function findBet(tx: Transaction, bet: WatchBet): Promise<WatchWind
       ORDER BY created_at ASC, window_id COLLATE "C" ASC
       LIMIT 1`,
     [bet.asset, bet.refKind, bet.ref, bet.integration, bet.metric, bet.scopeJson],
+  );
+  const [row] = await withReadings(tx, records);
+  return row ?? null;
+}
+
+/**
+ * Hold one task's checks on one asset until the transaction ends. Every
+ * registration that names a task takes it before its bet, so a check opened by
+ * hand and one registered from the task's deploy each see the other's.
+ */
+export async function holdTaskChecks(tx: Transaction, asset: string, task: string): Promise<void> {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+    `noticeos.watch-task:${tx.workspaceId}:${JSON.stringify([asset, task])}`,
+  ]);
+}
+
+/**
+ * The first check registered for a task on this asset, or null: one that owes
+ * the task its result, one registered against the task's id, or one registered
+ * against a change that names the task. The change is asked too because a
+ * closed check's result can be handed to a new review task.
+ */
+export async function findTaskCheck(tx: Transaction, asset: string, task: string): Promise<WatchWindowRow | null> {
+  const mentions = await tx.query<{ id: string; kind: string; ref: string | null; note: string | null }>(
+    `SELECT annotation_number::text AS id, kind, ref, note
+       FROM noticeos.annotations
+      WHERE asset_id = $1 AND (ref = $2 OR strpos(note, $2) > 0)`,
+    [asset, task],
+  );
+  const changes = mentions.filter((change) => change.ref === task || deployReferences(change).task === task);
+  const records = await tx.query<WindowRecord>(
+    `SELECT ${WINDOW_COLUMNS}
+       FROM noticeos.watch_windows
+      WHERE asset_id = $1
+        AND (readback_bead = $2 OR ref = $2 OR (ref_kind = 'annotation' AND ref = ANY($3::text[])))
+      ORDER BY created_at ASC, window_id COLLATE "C" ASC
+      LIMIT 1`,
+    [asset, task, changes.map((change) => change.id)],
   );
   const [row] = await withReadings(tx, records);
   return row ?? null;

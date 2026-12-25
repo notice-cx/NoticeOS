@@ -63,6 +63,7 @@ import { portfolioIssues, issueDestination } from "@/lib/portfolio-issues";
 import { OverviewNumbers, overviewMeasuresForSite } from "@/routes/asset-detail/OverviewNumbers";
 import { SiteLead, siteLead } from "@/routes/asset-detail/SiteLead";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
+import { demoViewer } from "@shared/demo-viewer";
 import { ClockProposal } from "@/routes/home/ClockProposal";
 import { MoneyHero } from "@/routes/home/MoneyHero";
 
@@ -132,6 +133,7 @@ function LatestBrief({ assets }: { assets: readonly AssetCard[] }) {
   const brief = usePortfolioBrief();
   // A viewer reads the briefing; only those who may run jobs start a new one.
   const canRefresh = useCanEditWorkspace();
+  if (demoViewer()) return <ReadingColumn><p className="text-sm text-muted-foreground">This demo has no portfolio briefing.</p></ReadingColumn>;
   return <ReadingColumn>
     <ExecutiveBrief read={brief.data} readFailed={brief.isError} assets={assets}
       refresh={canRefresh ? { run: () => brief.refresh(), pending: brief.isRefreshing, error: brief.refreshError, notice: brief.refreshNotice } : undefined} />

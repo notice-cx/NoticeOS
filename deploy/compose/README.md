@@ -329,8 +329,11 @@ provider as `request_failed`, each with the error it hit, such as
 - `"event":"worker"`: a warning or error the app wrote, as its event name.
 
 The lines hold no addresses, keys, request or response bodies, email
-addresses or site names. `noticeos update` recreates the container, and the
-new container starts an empty log.
+addresses or site names. The hash that stands for a site is a plain SHA-256 of
+its asset ID and, for an archive job, the report. Someone who has the log and
+guesses a site can compute the same hash and confirm it, so share the log only
+with people who may know which sites the workspace has. `noticeos update`
+recreates the container, and the new container starts an empty log.
 
 Paid DataForSEO collection requires a separate `paidDataForSeo` entry in the
 private customer declaration. Set `workspaceId`, the saved DataForSEO
@@ -410,6 +413,8 @@ WHERE workspace_id = :'workspace_id'::uuid AND service_id = :'scheduler_id'::uui
   AND actions = ARRAY['workflows.run']::text[]
 RETURNING service_id, workspace_id, expires_at;
 ```
+
+Both grants expire. [Renew each one](../../scripts/README.md#renew-a-workspaces-scheduler-grant) before its date.
 
 Preflight checks that the selected webhook matches the saved Discord connection and that the automatic task grant is active. These two checks run against the local database. The search review job checks the published version against the collected reports before it creates a task. Outcome updates use saved measurements. The separate service grant and the selected Ntasks project's write access must both be active. To stop automatic filings, pause **Search review tasks** and **Outcome task updates** in the schedule editor, or revoke the dedicated service grant. Manual task editing uses the existing Tower connection.
 

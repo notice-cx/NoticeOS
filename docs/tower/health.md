@@ -31,9 +31,17 @@ Two tabs: **Overview** (`/health`) and **Background operations** (`/health/opera
 
 **Other sources** covers checks such as uptime, nightly reports and deploy history. Each row names the affected sources and where to fix them.
 
-**Oldest source evidence.** Once three days are recorded, a daily line of how old the stalest source's newest evidence was, failed attempts included, with the days no snapshot was kept counted above it.
+**Stalest source.** Once three days are recorded, a daily line of how old the stalest source's newest evidence was, failed attempts included, over at most 28 days. The days no snapshot was kept are counted above it. When only one source has a recorded history, its own chart below is that line, and this one is not shown.
 
-**Latest evidence.** The five sources whose latest data arrived longest ago, each with how long ago.
+**Freshness by source.** Every data source that holds dated evidence, with how long ago its newest evidence is from. A source that needs attention comes first, then the oldest. Once a source has three recorded days, a small daily chart shows how old its newest evidence was.
+
+- Every chart covers the same dates as **Stalest source**. The dates end on the newest recorded day. When neither today nor yesterday has a record, they run to today, so the missing days are visible.
+- Each chart has its own height scale. It runs from 0 to that source's oldest age in the period, rounded up to whole days and never less than one day. The top of the scale is printed beside each chart, so compare the printed ages, not the heights. On one shared scale, a source that is weeks behind would reduce every hourly source to a flat line.
+- A day without a recorded age is a gap in the line. It is never drawn as zero, and the day before it is not carried over.
+- A source with fewer than three recorded days shows how many it has, such as **2 days recorded. A chart needs 3.** Until any source has three, the section shows the current ages only.
+- **Unknown** means the source has recorded days in the period but holds no dated evidence now.
+
+Point at a chart, or focus it and use the arrow keys, to read each day's age.
 
 **Sources by product** shows the status of each data source for each product.
 

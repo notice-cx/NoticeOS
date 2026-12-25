@@ -275,9 +275,14 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
   const store = openWorkspaceStore(env.POSTGRES.connectionString, { workspaceId });
   const workspace = { ...env, STORE: store, NOTICEOS_WORKSPACE_PROFILE: 'hosted', NOTICEOS_NTASKS_ORIGIN: NTASKS };
   let extra = true;
+  let failure: { path: string; status: 401 | 403 | null } | null = null;
   const sends: string[] = [];
   const fetchImpl: typeof fetch = async (input) => {
     const url = new URL(String(input));
+    if (failure && url.pathname === failure.path) {
+      if (failure.status === null) throw new Error('Fixture network failure');
+      return Response.json({ error: 'refused' }, { status: failure.status });
+    }
     const projects = [{ projectId: 'north-id', prefix: 'north', logicalKey: 'north', displayName: 'North' },
       ...extra ? [{ projectId: 'personal-id', prefix: 'per', logicalKey: 'per', displayName: 'Personal' }] : []];
     sends.push(url.pathname + url.search);
@@ -374,6 +379,17 @@ it('shows owners every project the key reaches, viewers only the linked ones, an
     const home = await request('viewer', '/api/home');
     expect(home).toMatchObject({ status: 200, body: { answered: '/api/home' } });
     expect((await request('viewer', '/api/changes?after=0')).body.events).toHaveLength(3);
+
+    // A key Ntasks refuses needs a new key; an outage does not, and neither is told as the other.
+    const refused = 'Ntasks refused the saved key. Save a new key in Task projects.';
+    const down = 'Ntasks is unavailable. Check the connection in Task projects.';
+    for (const [status, detail] of [[401, refused], [403, refused], [null, down]] as const) {
+      failure = { path: '/api/access/me', status };
+      expect((await request('owner', '/api/tasks/service')).body).toMatchObject({ connected: null, reason: detail });
+      expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
+      failure = { path: '/api/home', status };
+      expect(await request('owner', '/api/home')).toEqual({ status: 503, body: { error: 'task_service_unavailable', detail } });
+    }
   } finally { await store.close(); }
 });
 

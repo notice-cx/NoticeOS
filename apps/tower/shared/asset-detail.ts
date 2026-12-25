@@ -536,6 +536,11 @@ export interface WatchWindowItem {
   /** Calendar date of the earliest registered check the evaluator has not read
    * yet. null when every check has been read (or the registration named none). */
   nextCheckDate: string | null;
+  /** Calendar date of the last registered check, whose reading closes the
+   * window. Absent on an older payload. */
+  finalCheckDate?: string | null;
+  /** The site is archived: the evaluator leaves the check open and unread. */
+  archived?: boolean;
   /** Checks already recorded, out of the number registration asked for. */
   readings: number;
   checks: number;
@@ -981,6 +986,9 @@ export interface ProductFunnel {
   /** Last step ÷ first step; null with fewer than two steps or no starters. */
   conversion: number | null;
   largestDrop: ProductFunnelDrop | null;
+  /** The read that ended seven days earlier had this funnel with other steps
+   * or another way of counting, so `prior` is null and nothing is compared. */
+  changedSincePrior?: boolean;
   /** The same funnel in the read that ended seven days earlier. null when no
    * such read exists — "no comparison yet", never "no change". */
   prior: {

@@ -5,6 +5,8 @@
 // loopback door, with the operator bearer, answers metadata only (names,
 // counts, byte totals and arrival dates; workers/ingest/src/capacity.ts). The
 // backup line stats the newest nightly backup's files; it never opens one.
+// On a customer server the running app measures each workspace instead, and
+// deploy/compose/customer-entry.mjs passes its answer in.
 // What the numbers are for: docs/26-storage-capacity.md.
 
 import fs from 'node:fs/promises';
@@ -62,12 +64,14 @@ export function capacityLines(inventory) {
   const { store, windows } = inventory;
   lines.push(
     `  measured    ${inventory.generatedAt} · windows: last ${windows.shortDays} days (from ${windows.shortSince}), last ${windows.longDays} days (from ${windows.longSince})`,
-    `  store       ${formatBytes(store.bytes)} on disk · ${formatBytes(store.valueBytes)} in stored values · ${formatBytes(store.unattributedBytes)} indexes, page overhead and free space`,
+    store.bytes === null
+      ? `  store       ${formatBytes(store.valueBytes)} in this workspace's stored values, without indexes, page overhead and free space`
+      : `  store       ${formatBytes(store.bytes)} on disk · ${formatBytes(store.valueBytes)} in stored values · ${formatBytes(store.unattributedBytes)} indexes, page overhead and free space`,
     `  growth      ${formatCount(store.rows)} rows · +${formatCount(store.historyRowsPerDay)} rows/day and +${formatBytes(store.historyBytesPerDay)}/day into tables that keep every row (≈ ${formatBytes(store.historyBytesPerDay * 365)}/year at this rate)`,
     `  schema      ${store.tables} tables, ${store.views.length} views${store.missingTables.length > 0 ? ` · not in this store (migration not applied): ${store.missingTables.join(', ')}` : ''}`,
     `  scan        ${formatMs(store.scanMs)} to read every table once`,
     '',
-    `  ${pad('table', 30)}${pad('kind', 9)}${pad('rows', 12)}${pad('values', 11)}${pad('+rows/day', 11)}${pad('+bytes/day', 12)}${pad('largest column', 22)}first row`,
+    `  ${pad('table', 30)}${pad('kind', 9)}${pad('rows', 12)}${pad('values', 11)}${pad('+rows/day', 11)}${pad('+bytes/day', 12)}${pad('largest column', 22)}${pad('first row', 12)}kept`,
   );
   for (const table of inventory.tables) {
     lines.push(
@@ -75,7 +79,7 @@ export function capacityLines(inventory) {
         `${pad(table.rowsPerDay === null ? '—' : formatCount(table.rowsPerDay), 11)}` +
         `${pad(table.bytesPerDay === null ? '—' : formatBytes(table.bytesPerDay), 12)}` +
         `${pad(table.largestColumn ? `${table.largestColumn.name} ${formatBytes(table.largestColumn.bytes)}` : '—', 22)}` +
-        `${table.firstAt ? table.firstAt.slice(0, 10) : '—'}`,
+        `${pad(table.firstAt ? table.firstAt.slice(0, 10) : '—', 12)}${table.kept ?? '—'}`,
     );
   }
 
@@ -110,7 +114,9 @@ export function capacityLines(inventory) {
       );
     }
     const bucket = archive.bucket;
-    if ('error' in bucket) {
+    if (bucket === null) {
+      lines.push('              bucket: not measured per workspace; every workspace on this server shares it');
+    } else if ('error' in bucket) {
       lines.push(`              bucket listing failed: ${bucket.error}`);
     } else {
       lines.push(
@@ -139,6 +145,14 @@ export function capacityLines(inventory) {
     lines.push('  lanes       no recorded firings in this store');
   }
   return lines;
+}
+
+/** A customer server's sizes: the whole database once, then each workspace. */
+export function customerCapacityLines({ databaseBytes, workspaces }) {
+  return [
+    `  database    ${formatBytes(databaseBytes)} on disk, every workspace and index together`,
+    ...workspaces.flatMap(({ address, inventory }) => ['', `### ${address}`, ...capacityLines(inventory)]),
+  ];
 }
 
 const DATED = /^\d{4}-\d{2}-\d{2}/u;
@@ -194,11 +208,13 @@ export async function capacitySection({
   fetchImpl = fetch,
   backupsDir = null,
   fsp = fs,
+  customer = null,
 } = {}) {
-  const lines = ['## Capacity (metadata only, asked through the ingest door)'];
+  const lines = [`## Capacity (metadata only, asked through the ${customer ? 'customer app' : 'ingest door'})`];
   try {
-    const inventory = await readCapacity({ door, token: await token(), fetchImpl });
-    lines.push(...capacityLines(inventory));
+    lines.push(...(customer
+      ? customerCapacityLines(await customer())
+      : capacityLines(await readCapacity({ door, token: await token(), fetchImpl }))));
   } catch (error) {
     lines.push(`  unavailable — ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -213,19 +229,20 @@ export async function capacitySection({
   return lines;
 }
 
-/** The command line: the report, or `--json` for the inventory as the store answers it. */
-export async function main(argv = process.argv.slice(2), { out = process.stdout, env = process.env } = {}) {
+/** The command line: the report, or `--json` for the inventory as the store answers it.
+ * `customer` asks a customer server's app, which has no ingest door. */
+export async function main(argv = process.argv.slice(2), { out = process.stdout, env = process.env, customer = null } = {}) {
   const args = argv.filter((arg) => arg !== '--');
   if (args.some((arg) => arg !== '--json')) {
     out.write('usage: pnpm os:capacity [-- --json]\n');
     return 2;
   }
   if (args.includes('--json')) {
-    out.write(`${JSON.stringify(await readCapacity({ token: await operatorToken() }), null, 2)}\n`);
+    out.write(`${JSON.stringify(await (customer ? customer() : readCapacity({ token: await operatorToken() })), null, 2)}\n`);
     return 0;
   }
   const home = resolveHomeRoot(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), env);
-  const lines = await capacitySection({ backupsDir: statePaths(home).backupsDir });
+  const lines = await capacitySection({ backupsDir: statePaths(home).backupsDir, customer });
   out.write(`${redactLogText(lines.join('\n'))}\n`);
   return 0;
 }

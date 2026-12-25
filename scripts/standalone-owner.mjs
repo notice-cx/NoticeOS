@@ -6,8 +6,9 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { openEmailCodeLogin } from '../packages/postgres/src/email-code.mjs';
-import { openPlatformProvisioning, PlatformProjectReserved, StandaloneOwnerMigrationRequired } from '../packages/postgres/src/platform-provisioning.mjs';
+import { openPlatformProvisioning, PlatformProjectReserved, StandaloneOwnerMigrationRequired, WorkspaceAddressRefused } from '../packages/postgres/src/platform-provisioning.mjs';
 import { isPrivateTowerOrigin } from './browser-request-policy.mjs';
+import { EnrollmentReissueRefused, reissueOwnerEnrollment } from '../packages/postgres/src/enrollment-reissue.mjs';
 import { EMAIL_CODE_PATHS, emailEnrollmentUrl } from './identity-protocol.mjs';
 import { invokedDirectly } from './invoked-directly.mjs';
 import { ntasksActivationVerifier } from './ntasks-activation.mjs';
@@ -113,6 +114,8 @@ async function readCredential(input, limit, format, failure) {
 
 const codeRequired = 'Provide the six-digit email code on standard input.';
 const tokenRequired = 'Provide the project-scoped Ntasks service credential on standard input.';
+const ownerLoginRequired = 'Provide the noticeos_owner connection URL for the plan\'s database on standard input.';
+const renewalRefused = 'Renewal refused. The workspace must be active, and the service ID must name its own scheduler grant, not a revoked one.';
 const newWorkspaceInvalid = () => new Error('The private local workspace owner plan or command is invalid.');
 
 export async function runStandaloneOwner(args, input, { smtpLaunch } = {}) {
@@ -134,11 +137,22 @@ function ntasksProject(plan) {
   };
 }
 
+/** The schema owner's login never enters a plan. It must name the plan's own database. */
+async function readOwnerLogin(input, plan) {
+  const value = await readCredential(input, 2048, /^\S+$/u, ownerLoginRequired);
+  const platform = new URL(plan.platformDatabaseUrl);
+  try {
+    const login = localDatabase(value, 'noticeos_owner', true);
+    if (login.host === platform.host && login.pathname === platform.pathname) return login.href;
+  } catch { /* The same answer as a login for another database: nothing of the value is repeated. */ }
+  throw new Error(ownerLoginRequired);
+}
+
 async function runOwnerEnrollment(args, input, { newWorkspace = false, smtpLaunch } = {}) {
   const invalidPlan = newWorkspace ? newWorkspaceInvalid : invalid;
   const [action, file, enrollmentId] = args;
-  const setup = action === 'prepare' || (newWorkspace && action === 'recover');
-  if (setup ? args.length !== 2 : !['send-code', 'verify-code', 'activate'].includes(action)
+  const setup = action === 'prepare' || (newWorkspace && ['recover', 'reissue'].includes(action));
+  if (setup ? args.length !== 2 : !['send-code', 'verify-code', 'activate', 'renew'].includes(action)
     || args.length !== 3 || !uuid.test(enrollmentId)) throw invalidPlan();
   const plan = readPlan(file, newWorkspace, invalidPlan);
   const localTowerOrigin = isPrivateTowerOrigin(plan.trustedOrigin) ? plan.trustedOrigin : undefined;
@@ -173,6 +187,12 @@ async function runOwnerEnrollment(args, input, { newWorkspace = false, smtpLaunc
     } finally { await login.close(); }
   }
 
+  if (action === 'reissue') {
+    const reissued = await reissueOwnerEnrollment(await readOwnerLogin(input, plan), { workspaceId: plan.workspaceId, slug: plan.slug,
+      displayName: plan.displayName, intendedEmail: plan.intendedEmail, project: ntasksProject(plan) });
+    return { ...reissued, enrollmentUrl: emailEnrollmentUrl(plan.trustedOrigin, { kind: 'platform', id: reissued.enrollmentId }) };
+  }
+
   const serviceToken = action === 'activate' ? await readCredential(input, 1056, token, tokenRequired) : null;
   const project = newWorkspace ? ntasksProject(plan) : null;
   const provisioning = openPlatformProvisioning({ platformConnectionString: plan.platformDatabaseUrl,
@@ -185,6 +205,11 @@ async function runOwnerEnrollment(args, input, { newWorkspace = false, smtpLaunc
         serviceToken })(mapping, budget);
     } });
   try {
+    // Here the last argument is the grant's service ID, not an enrollment.
+    if (action === 'renew') {
+      return await provisioning.renewServiceGrant({ workspaceId: plan.workspaceId, serviceId: enrollmentId })
+        .catch(() => { throw new Error(renewalRefused); });
+    }
     if (action === 'activate') {
       if (!project) return await provisioning.activateStandaloneOwner({ ...binding, enrollmentId, intendedEmail: plan.intendedEmail });
       const activated = await provisioning.activate({ workspaceId: plan.workspaceId, enrollmentId, projectId: project.projectId },
@@ -206,9 +231,14 @@ export async function ownerEnrollmentMain(args, { newWorkspace = false } = {}) {
     process.stdout.write(JSON.stringify(await runOwnerEnrollment(args, process.stdin, { newWorkspace })) + '\n');
     return 0;
   } catch (error) {
+    if (error instanceof EnrollmentReissueRefused || [ownerLoginRequired, renewalRefused].includes(error?.message)) {
+      process.stderr.write(error.message + '\n');
+      return 1;
+    }
     const safe = new Set([invalid().message, newWorkspaceInvalid().message, 'Configure delivery to the intended email before requesting an enrollment code.',
       'Email enrollment did not complete.', 'No enrollment code was sent. Check the enrollment ID, address and expiry.', mailRequired, codeRequired, tokenRequired]);
-    const message = error instanceof StandaloneOwnerMigrationRequired || error instanceof PlatformProjectReserved || safe.has(error?.message) ? error.message
+    const message = error instanceof StandaloneOwnerMigrationRequired || error instanceof PlatformProjectReserved
+      || error instanceof WorkspaceAddressRefused || safe.has(error?.message) ? error.message
       : newWorkspace ? 'Local workspace owner enrollment refused. Check the workspace ID, verified email and project binding.'
         : 'Standalone owner enrollment refused. Check the selected workspace, verified email and project binding.';
     process.stderr.write(message + '\n');

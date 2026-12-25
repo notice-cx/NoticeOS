@@ -62,6 +62,40 @@ SQL
   echo 'The installation is empty again. The backup folder was not changed.'
 }
 
+# A backup copies the database while its own run is still open, and other jobs may
+# be in the middle of one. Nothing runs on the copy yet, so every open run ends
+# here: the backup that made this complete set as succeeded, and any other the way
+# the app ends an interrupted run, with its line in the activity feed (runOnce and
+# publishAttempts in scripts/hosted-job-runner.mts).
+end_open_runs() {
+  sql noticeos -v taken="$1" -v names="$2" <<'SQL'
+WITH made_this_set AS (
+  SELECT o.workspace_id, o.lane, o.occurrence
+    FROM noticeos.hosted_job_occurrences o JOIN noticeos.hosted_job_attempts a USING (workspace_id, lane, occurrence, attempt)
+   WHERE o.lane = 'backup' AND o.state = 'running'
+     AND a.started_at <= :'taken'::timestamptz AND o.lease_expires_at > :'taken'::timestamptz
+   ORDER BY a.started_at DESC LIMIT 1
+), runs AS (
+  UPDATE noticeos.hosted_job_occurrences
+     SET state = CASE WHEN (workspace_id, lane, occurrence) IN (TABLE made_this_set) THEN 'succeeded'
+                      WHEN effect_step IS NOT NULL THEN 'uncertain' WHEN attempt >= 5 THEN 'exhausted' ELSE 'retryable' END,
+         updated_at = greatest(updated_at, :'taken'::timestamptz)
+   WHERE state = 'running'
+  RETURNING workspace_id, lane, occurrence, state
+), attempts AS (
+  UPDATE noticeos.hosted_job_attempts a SET state = r.state, finished_at = greatest(a.started_at, :'taken'::timestamptz)
+    FROM runs r
+   WHERE (a.workspace_id, a.lane, a.occurrence) = (r.workspace_id, r.lane, r.occurrence) AND a.finished_at IS NULL
+  RETURNING a.workspace_id, a.lane, a.state, a.started_at, a.finished_at
+)
+INSERT INTO noticeos.job_runs (workspace_id, job, started_at, finished_at, outcome, detail, recorded_at)
+SELECT workspace_id, named.job, started_at, finished_at, CASE state WHEN 'succeeded' THEN 'ran' ELSE 'failed' END,
+       'hosted:' || state, clock_timestamp()
+  FROM attempts JOIN jsonb_each_text(:'names'::jsonb) AS named(lane, job) USING (lane)
+ON CONFLICT (workspace_id, job, started_at) DO NOTHING;
+SQL
+}
+
 load() {
   set_folder=$(cd "$1" && pwd -P)
   dump="$set_folder/noticeos-database.dump"
@@ -72,6 +106,11 @@ load() {
   done
   saved=$(json 'const b = JSON.parse(require("fs").readFileSync(0)); if (b.complete === true) console.log(b.reportFiles.sha256, b.reportFiles.files)' < "$set_folder/backup.json")
   [ -n "$saved" ] || fail 'The backup is not complete. Use a complete one.'
+  taken=$(json 'console.log(new Date(JSON.parse(require("fs").readFileSync(0)).startedAt).toISOString())' < "$set_folder/backup.json") \
+    || fail 'The backup does not say when it was taken.'
+  # The feed names a job as the app does, so the names come from the app's image.
+  names=$(json 'import("./scripts/scheduled-jobs.mjs").then(({ ALL_SCHEDULED_JOBS, jobRunName }) => console.log(JSON.stringify(Object.fromEntries(ALL_SCHEDULED_JOBS.map(job => [job.id, jobRunName(job)])))))' < /dev/null) \
+    || fail 'The app image has no job list.'
   [ "$(sha256sum "$archive" | cut -d ' ' -f 1)" = "${saved% *}" ] || fail 'The report files differ from the backup record. Copy the backup again.'
   json 'if (!JSON.parse(require("fs").readFileSync(0)).CREDENTIALS_KEY) process.exit(1)' < "$keys" || fail 'The backup has no key for the saved connections.'
 
@@ -97,6 +136,7 @@ SQL
   sql noticeos -c ANALYZE
   restored=$(newest_migration noticeos)
   [ "$restored" = "$expected" ] || fail "The backup has database version $restored and this app needs $expected. Run undo, then use the same app version on both machines."
+  end_open_runs "$taken" "$names" || fail 'The job history did not load. Run undo.'
 
   echo 'Loading the report files.'
   unpacked="$files.unpacked"

@@ -13,9 +13,6 @@ updates:
       # Source-analysis and transpilation use the compiler's JavaScript API.
       - dependency-name: "typescript"
         versions: ["7.x"]
-      # The Workers test adapter requires Vitest 4 internals.
-      - dependency-name: "vitest"
-        versions: ["5.x"]
     groups:
       # The Tower's /tasks pages: each release of the Ntasks UI package in a
       # pull request of its own, every version step included, so the Tower's
@@ -23,11 +20,11 @@ updates:
       ntasks-ui:
         patterns: ["@notice-cx/ntasks-ui"]
       cloudflare-toolchain:
-        patterns: ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-pool-workers"]
+        patterns: ["wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"]
         update-types: ["minor", "patch"]
       npm-minor-and-patch:
         patterns: ["*"]
-        exclude-patterns: ["@notice-cx/ntasks-ui", "wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-pool-workers"]
+        exclude-patterns: ["@notice-cx/ntasks-ui", "wrangler", "@cloudflare/vite-plugin", "@cloudflare/vitest-plugin"]
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "github-actions"
@@ -43,10 +40,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # The Docker updater reads both Dockerfiles and Compose image references.
+  # The Docker updater reads the Dockerfiles; the Compose files have an entry below.
   - package-ecosystem: "docker"
     directories:
-      - "/db/postgres/host"
       - "/deploy/codebase-report"
       - "/deploy/compose"
       - "/deploy/demo"
@@ -58,5 +54,24 @@ updates:
       prefix: "build(deps)"
     groups:
       docker-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The PostgreSQL image in each Compose file. Our own images there are named by
+  # variables, which this updater leaves alone.
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/db/postgres/host"
+      - "/deploy/cloud"
+      - "/deploy/demo"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      # One pull request for all of them, so the installations keep the same version.
+      compose-minor-and-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]

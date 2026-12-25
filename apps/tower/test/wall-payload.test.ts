@@ -1160,8 +1160,8 @@ describe("buildWallPayload — populated store", () => {
   });
 
   // An open watch is the asset page's (materiality.ts "outcome-watches"); the
-  // Wall reads none.
-  it("ASSETS: an open watch is the asset page's, and the Wall computes none of it", async () => {
+  // Wall carries its check dates and nothing that names it.
+  it("ASSETS: an open watch is the asset page's, and the Wall names none of them", async () => {
     await insertOpenWatch(ctx, {
       id: "watch-oldest",
       asset: "meadow.example",
@@ -2118,6 +2118,15 @@ describe("resolveCounterCards — which lane owns the number", () => {
     });
   });
 
+  it("does not use the total of a count the report marks incomplete", () => {
+    const failed = { metrics: { signups: { total: 0, period: { complete: false } } }, receivedAt: "2026-07-05T08:00:00.000Z" };
+    expect(resolveCounterCards(CARD, undefined, failed)[0]).toMatchObject({ value: null, observedAt: null, source: null });
+    // An older reading keeps the card, with its own time.
+    expect(resolveCounterCards(CARD, reading("2026-07-05T06:00:00.000Z"), failed)[0]).toMatchObject({
+      value: 4310, observedAt: "2026-07-05T06:00:00.000Z", source: "counters",
+    });
+  });
+
   // Freshness ranks readable lanes; it does not promote an unreadable one.
   const unreadable = (metric: string, value: unknown, observedAt: string): CounterReading => ({
     metric,
@@ -2167,6 +2176,7 @@ describe("Wall counter catalog", () => {
       metrics: {
         zero: { total: 0 }, daily: {}, negative: { total: -1 }, fraction: { total: 1.5 },
         nan: { total: Number.NaN }, text: { total: "12" }, empty: { total: "" }, absent: undefined,
+        failed: { total: 0, period: { complete: false } },
       },
     }, 0.25);
     expect(catalog).toEqual({ heading: "Catalog", cadenceHours: 0.25, defaultMetrics: ["missing"], cards: [
@@ -2299,13 +2309,17 @@ describe("buildWallPayload — the pulse read stays bounded as history grows", (
     await send(28, 19);
     await send(3, 6);
     await send(2, null);
+    await storeReport(ctx.call, { asset, date: dayBefore(4), receivedAt: MEADOW_RECEIVED, envelope: {
+      generatedAt: `${dayBefore(4)}T03:00:00.000Z`,
+      metrics: { signed_in_users: { last24h: 1, period: { start: `${dayBefore(5)}T00:00:00.000Z`, end: `${dayBefore(4)}T00:00:00.000Z`, complete: false } } },
+    } });
     await send(0, 57);
     await send(3, 0);
     await insertPulse(ctx, asset, dayBefore(1), MEADOW_RECEIVED, { signups: { last24h: 4 } });
 
     const { assets } = await buildWallPayload(ctx.call, OPTIONS);
     expect(assets.find((card) => card.id === asset)).toMatchObject({
-      reportDays: 4,
+      reportDays: 5,
       signedInUsers: [{ t: dayBefore(28), v: 19 }, { t: dayBefore(3), v: 0 }],
     });
     expect(assets.find((card) => card.id === "pebble.example")!.signedInUsers).toBeUndefined();
@@ -4069,6 +4083,11 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
 
     expect(cards.get("meadow.example")!.watches).toEqual({
       open: 2,
+      // The stored dates, soonest first: the seven-day check is already read.
+      openChecks: [
+        { nextCheckDate: "2026-07-04", finalCheckDate: "2026-07-18" },
+        { nextCheckDate: "2026-07-09", finalCheckDate: "2026-07-23" },
+      ],
       latest: {
         id: "w-closed-new",
         ref: "deploy-w-closed-new",
@@ -4078,7 +4097,9 @@ describe("buildWallPayload — the card's insight reading, code and watches", ()
         closedAt: "2026-06-17T04:00:00.000Z",
       },
     });
-    expect(cards.get("northwind.example")!.watches).toEqual({ open: 1, latest: null });
+    expect(cards.get("northwind.example")!.watches).toEqual({
+      open: 1, openChecks: [{ nextCheckDate: "2026-07-15", finalCheckDate: "2026-07-29" }], latest: null,
+    });
     expect(cards.get("pebble.example")!.watches).toBeNull();
   });
 

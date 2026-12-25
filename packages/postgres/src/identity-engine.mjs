@@ -99,6 +99,13 @@ export async function hasConflictingLegacyMailbox(db, email) {
       AND email COLLATE pg_catalog.pg_unicode_fast<>${email} LIMIT 1`.execute(db);
     return existing.rows.length > 0;
 }
+/** Which limit refused a connection, as a code: the driver's own words may name the address or the role. */
+function connectionProblem(error) {
+    const { code, message } = error;
+    if (typeof code === 'string' && /^[A-Z0-9_]{5,24}$/u.test(code))
+        return code;
+    return /timeout/u.test(String(message)) ? 'timed out' : 'no code';
+}
 export async function openIdentityDatabase(input) {
     validateIdentityOptions(input);
     // Request-owned pool. Workers timers cannot unref(), so no allowExitOnIdle.
@@ -113,9 +120,11 @@ export async function openIdentityDatabase(input) {
         const database = new Kysely({ dialect: new PostgresDialect({ pool }) });
         return { pool, database };
     }
-    catch {
+    catch (error) {
         await pool.end();
-        throw new IdentityRefused('Identity connection refused');
+        if (error instanceof IdentityRefused)
+            throw error;
+        throw new IdentityRefused(`Identity connection refused (${connectionProblem(error)})`);
     }
 }
 /** Exported for schema qualification (the 0014 parity proof). */
@@ -183,7 +192,12 @@ export function identityEngine(database, input, options) {
             ...(options.peer ? { ipAddress: { ipAddressHeaders: ['x-noticeos-trusted-peer'] } } : {}),
         },
         ...(options.emailCode || options.agents ? { rateLimit: { enabled: Boolean(options.peer) && !options.validateSchema, storage: 'database', modelName: 'auth_rate_limit', fields: { key: 'key', count: 'count', lastRequest: 'last_request' } } } : {}),
-        user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account, verification: IDENTITY_NAMES.verification,
+        user: IDENTITY_NAMES.user, account: IDENTITY_NAMES.account,
+        // The library names a code by mailbox alone and lets this option choose the
+        // stored name. When that name is absent it also tries the mailbox-only one,
+        // so every use is named, ordinary sign-in included, and that one stays empty.
+        verification: { ...IDENTITY_NAMES.verification,
+            ...(options.codeUse ? { storeIdentifier: { hash: async (identifier) => `${options.codeUse}:${identifier}` } } : {}) },
         session: { ...IDENTITY_NAMES.session, cookieCache: { enabled: false },
             ...(options.readOnlySession ? { deferSessionRefresh: true } : {}) },
         plugins: [organization({ allowUserToCreateOrganization: false, requireEmailVerificationOnInvitation: true,

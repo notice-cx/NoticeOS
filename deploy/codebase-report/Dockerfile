@@ -4,7 +4,7 @@
 # the npm registry, PyPI). The image runs no package manager on the measured
 # project and starts none of its code.
 # Official Node image index, including Linux amd64 and arm64.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ARG TARGETARCH
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates curl git python3 \
     && rm -rf /var/lib/apt/lists/*

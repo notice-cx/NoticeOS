@@ -4,7 +4,7 @@
 // viewBox.
 
 import { describe, expect, it } from "vitest";
-import { areaPath, dotPath, monotonePath, readingRuns, type ChartPoint } from "@/lib/chart-path";
+import { areaPath, dotPath, monotonePath, readingRuns, stepPath, type ChartPoint } from "@/lib/chart-path";
 import { TWEEN_MS, tweenAt } from "@/lib/use-tweened-number";
 
 /** The path's segments as cubic Béziers: [start, control 1, control 2, end]. */
@@ -108,5 +108,13 @@ describe("tweenAt", () => {
     expect(tweenAt(0, 100, 0.5)).toBe(88);
     expect(tweenAt(400, 396, 2)).toBe(396);
     expect(TWEEN_MS).toBeLessThan(30_000);
+  });
+});
+
+describe("stepPath", () => {
+  it("holds each reading until the next one, and its wash closes under the same steps", () => {
+    const data = points([10, 40, 20]);
+    expect(stepPath(data)).toBe("M0 10 H10 V40 H20 V20");
+    expect(areaPath(data, 50, stepPath)).toBe("M0 10 H10 V40 H20 V20 L20 50 L0 50 Z");
   });
 });

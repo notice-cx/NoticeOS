@@ -207,6 +207,11 @@ export function formatMoneyRate(amount: number, currency: string): string {
     minimumFractionDigits: digits, maximumFractionDigits: digits, minimumSignificantDigits: 2, maximumSignificantDigits: 2 }).format(amount);
 }
 
+/** A chart axis's amount: "€1.2K". */
+export function formatCompactMoney(amount: number, currency: string): string {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 }).format(amount);
+}
+
 export function formatSignedMoney(amount: number | null, currency: string | null, opts?: { cents?: boolean }): string {
   if (amount === null) return 'Unavailable';
   return `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${formatMoney(Math.abs(amount), currency, opts)}`;

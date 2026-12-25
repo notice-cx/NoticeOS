@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { customerScheduleClock } from './customer-schedule-tick.mjs';
+import { customerScheduleClock, scheduleWarning } from './customer-schedule-tick.mjs';
 
 test('quiet minutes do no database work and the latest due window is fair across workspaces', async () => {
   const hour = Date.parse('2026-11-17T10:00:00Z');
@@ -12,8 +13,8 @@ test('quiet minutes do no database work and the latest due window is fair across
       return binding === 'idle' ? [] : [{ job: 'counters', schedule: { enabled: true, cron: '0 * * * *' },
         assets: binding === 'large' ? ['one', 'two', 'three'] : ['only'] }];
     },
-    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('provider offline'); },
-    warn: () => errors.push(1),
+    async run(call) { runs.push(call); if (call.asset === 'two') throw new Error('Refused key sk_live_fixture for two.example.com'); },
+    warn: failure => errors.push(failure),
   });
   await clock.tick();
   assert.equal(plans, 3);
@@ -23,7 +24,9 @@ test('quiet minutes do no database work and the latest due window is fair across
   await clock.whenIdle();
   assert.deepEqual(runs.map(call => call.asset), ['one', 'only', 'two', 'three']);
   assert.ok(runs.every(call => call.scheduledAt === '2026-11-17T10:00:00.000Z'));
-  assert.equal(errors.length, 1);
+  // The warning names the step and the job, and nothing from the error itself.
+  assert.deepEqual(errors, [{ step: 'run', job: 'counters' }]);
+  assert.match(scheduleWarning(errors[0]), /job counters did not finish/u);
   const reads = plans;
   for (let minute = 1; minute < 60; minute++) { now = hour + minute * 60_000; await clock.tick(); }
   assert.equal(plans, reads);
@@ -84,7 +87,7 @@ test('discovery retries only the affected workspace and resumes its current targ
       runs.push([binding.workspaceId, job, asset, Date.parse(scheduledAt)]);
       if (asset === 'holding') { startedHolding(); await held; }
     },
-    warn: () => warnings.push(now),
+    warn: ({ step, ...rest }) => warnings.push([step, rest, now]),
   });
   try {
     await clock.tick();
@@ -103,7 +106,8 @@ test('discovery retries only the affected workspace and resumes its current targ
     await clock.tick();
     now = due + 2 * minute;
     await clock.tick();
-    assert.deepEqual(warnings, [due, due + minute]);
+    assert.deepEqual(warnings, [['plan', {}, due], ['plan', {}, due + minute]]);
+    assert.match(scheduleWarning({ step: 'plan' }), /jobs could not be read/u);
     assert.equal(runs.length, 2);
     now = due + 3 * minute;
     await clock.tick();
@@ -136,10 +140,10 @@ test('restart resumes only the latest eligible collection or backup since that s
     { job: 'freshness', schedule: { enabled: true, cron: '0 * * * *' }, assets: [null] },
     { job: 'backup', schedule: { enabled: true, cron: '0 4 * * *' }, assets: [null] },
   ];
-  async function resumed(since, backupResumeSince) {
+  async function resumed(since, backupResumeSince, startedAt) {
     const calls = [];
     const clock = customerScheduleClock({ workspaces: ['one'], now: () => at, resumeSince: since, backupResumeSince,
-      read: async () => selected, run: async call => calls.push([call.job, call.scheduledAt]) });
+      read: async () => ({ jobs: selected, startedAt }), run: async call => calls.push([call.job, call.scheduledAt]) });
     try { await clock.tick(); await clock.whenIdle(); }
     finally { await clock.close(); }
     return calls;
@@ -151,6 +155,11 @@ test('restart resumes only the latest eligible collection or backup since that s
   assert.deepEqual(await resumed(undefined), []);
   assert.deepEqual(await resumed(undefined, at - 25 * 3_600_000), [['backup', '2026-11-17T04:00:00.000Z']]);
   assert.deepEqual(await resumed(undefined, at - 3_600_000), []);
+  // A workspace that began later than the app is owed only what it missed since then.
+  const began = at - 10 * 60_000;
+  assert.deepEqual(await resumed(at - 3 * 3_600_000, undefined, began), [['counters', '2026-11-17T10:00:00.000Z']]);
+  assert.deepEqual(await resumed(at - 3 * 3_600_000, undefined, Infinity), []);
+  assert.deepEqual(await resumed(undefined, undefined, began), []);
 });
 
 test('a missing Google scope retries and recovers the daily window without delaying other work', async () => {
@@ -568,6 +577,64 @@ test('a person’s run takes the job’s scheduled targets ahead of waiting work
   assert.deepEqual(await clock.start('west', 'stripe'), { error: 'runner_unavailable' });
 });
 
+test('an import rebuild waits for a report already running, reaches one workspace only, and says how it ended', async () => {
+  let now = Date.parse('2026-11-17T13:10:00Z'), planned = true;
+  const held = Promise.withResolvers(), begun = Promise.withResolvers();
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }, { workspaceId: 'west' }], now: () => now,
+    async read() {
+      if (!planned) throw new Error('store offline');
+      return [{ job: 'panel-refresh', schedule: { enabled: true, cron: '10 13 * * *' }, assets: ['one'] }];
+    },
+    async run(call) {
+      runs.push([call.binding.workspaceId, call.asset, call.manual === true]);
+      call.begun?.(true);
+      if (call.binding.workspaceId === 'east' && !call.manual) { begun.resolve(); await held.promise; }
+      if (call.asset === 'broken') throw new Error('disk full');
+      return { rebuilt: call.asset !== 'paused' };
+    },
+    warn() {},
+  });
+  const batch = randomUUID();
+  const ask = (workspace, asset, more = false) => clock.rebuildPanels(workspace, { batch, asset, more });
+  try {
+    await clock.tick();
+    await begun.promise;
+    // The report started before these files were archived, so it cannot stand in for their rebuild.
+    ask('east', 'one', true);
+    ask('east', 'one', true);
+    ask('east', 'broken', true);
+    ask('east', 'paused');
+    // Neither a new plan nor a site the plan does not name drops what an import asked for.
+    now += 60 * 60_000;
+    await clock.tick();
+    assert.deepEqual(clock.panelRebuilds('east', batch).map(row => row.state), ['waiting', 'waiting', 'waiting']);
+    assert.equal(clock.panelRebuilds('west', batch), null, 'another workspace cannot read the batch');
+    assert.equal(ask('elsewhere', 'one'), null);
+    held.resolve();
+    await clock.whenIdle();
+    assert.deepEqual(clock.panelRebuilds('east', batch),
+      [{ asset: 'one', state: 'finished' }, { asset: 'broken', state: 'failed' }, { asset: 'paused', state: 'skipped' }]);
+    assert.deepEqual(runs.filter(([workspace]) => workspace === 'east'),
+      [['east', 'one', false], ['east', 'one', true], ['east', 'broken', true], ['east', 'paused', true]]);
+    assert.deepEqual(runs.filter(([workspace]) => workspace === 'west'), [['west', 'one', false]]);
+    // While the store is unreadable the rebuild waits, and runs once the workspace is planned again.
+    planned = false;
+    now += 60 * 60_000;
+    await clock.tick();
+    const later = randomUUID();
+    clock.rebuildPanels('east', { batch: later, asset: 'one', more: false });
+    await clock.whenIdle();
+    assert.equal(clock.panelRebuilds('east', later)[0].state, 'waiting');
+    planned = true;
+    now += 60_000;
+    await clock.tick();
+    await clock.whenIdle();
+    assert.equal(clock.panelRebuilds('east', later)[0].state, 'finished');
+  } finally { held.resolve(); await clock.close(); }
+  assert.equal(ask('east', 'one'), null, 'a stopped clock takes no more');
+});
+
 test('a briefing runs only when a person asks, with the evidence the Tower gathered for it', async () => {
   let now = Date.parse('2026-11-17T10:00:00Z');
   const runs = [];
@@ -593,6 +660,64 @@ test('a briefing runs only when a person asks, with the evidence the Tower gathe
     await clock.whenIdle();
     assert.deepEqual(runs.slice(3), [['portfolio-brief', true, { evidence }],
       ['portfolio-brief', true, { skipped: 'No assets are selected for AI portfolio review' }]]);
+  } finally { await clock.close(); }
+});
+
+test('a connection added or removed within the hour changes what a person may run, and unchanged facts cost no read', async () => {
+  let now = Date.parse('2026-11-17T10:00:00Z'), connected = false, offline = false, reads = 0;
+  const hygiene = { job: 'hygiene', schedule: { enabled: true, cron: '30 * * * *' }, assets: ['one'] };
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'east' }], now: () => now,
+    async read() {
+      reads++;
+      if (offline) throw new Error('Fixture store unavailable.');
+      return connected ? [hygiene, { job: 'stripe', schedule: { enabled: true, cron: '0 9 * * *' }, assets: [null] }] : [hygiene];
+    },
+    async run(call) { runs.push([call.job, call.manual === true, call.scheduledAt]); call.begun?.(true); },
+    warn() {},
+  });
+  try {
+    await clock.tick();
+    now += 60_000;
+    assert.deepEqual(await clock.start('east', 'stripe'), { error: 'local_job_not_allowed' });
+    connected = true;
+    assert.equal((await clock.start('east', 'stripe')).outcome, 'running');
+    await clock.whenIdle();
+    connected = false;
+    assert.deepEqual(await clock.start('east', 'stripe'), { error: 'local_job_not_allowed' });
+    assert.deepEqual(runs, [['stripe', true, '2026-11-17T10:01:00.000Z']]);
+    // The schedule of what stays is as it was.
+    assert.deepEqual(clock.status('east').jobs.map(job => [job.id, job.nextRun]), [['hygiene', '2026-11-17T10:30:00.000Z']]);
+
+    // A reader of the page names the facts it saw. Only a change is planned again.
+    await clock.planFrom('east', 'before');
+    const known = reads;
+    connected = true;
+    for (let time = 0; time < 3; time++) await clock.planFrom('east', 'before');
+    assert.equal(reads, known);
+    assert.deepEqual(clock.status('east').manualJobs, ['hygiene']);
+    await clock.planFrom('east', 'after');
+    assert.deepEqual([reads, clock.status('east').manualJobs], [known + 1, ['hygiene', 'stripe']]);
+    await clock.planFrom('elsewhere', 'after');
+
+    // Work due at the moment a person asks waits for theirs, and still runs when theirs is refused.
+    runs.length = 0;
+    now = Date.parse('2026-11-17T10:30:00Z');
+    assert.equal((await clock.start('east', 'stripe')).outcome, 'running');
+    await clock.whenIdle();
+    assert.deepEqual(runs.map(([job]) => job), ['stripe', 'hygiene']);
+    now = Date.parse('2026-11-17T11:30:00Z');
+    assert.deepEqual(await clock.start('east', 'pull'), { error: 'local_job_not_allowed' });
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(2), [['hygiene', false, '2026-11-17T11:30:00.000Z']]);
+
+    // A workspace that cannot be read runs nothing, and is planned again within minutes.
+    offline = true;
+    assert.deepEqual(await clock.start('east', 'stripe'), { error: 'runner_unavailable' });
+    offline = false;
+    now += 5 * 60_000;
+    await clock.tick();
+    assert.equal((await clock.start('east', 'stripe')).outcome, 'running');
   } finally { await clock.close(); }
 });
 
@@ -669,4 +794,79 @@ test('past days run on the archive job’s own targets, one request at a time, a
   assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'job_paused' });
   await clock.close();
   assert.deepEqual(await clock.pastDays('east', { asset: 'one', ...window }), { error: 'runner_unavailable' });
+});
+
+test('a paid collection\'s next part waits behind due work, and the recovery waits for the whole collection', async () => {
+  const due = Date.parse('2026-12-28T12:45:00Z'), minute = 60_000;
+  let now = due, left = 3;
+  const runs = [], every = (job, cron = '45 12 * * *') => ({ job, schedule: { enabled: true, cron }, assets: [null] });
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now, warn() {},
+    read: async () => [every('dataforseo-recovery'), every('dataforseo'), every('counters', '* * * * *')],
+    async run(call) {
+      runs.push(call.job + (call.manual ? ' by hand' : ''));
+      if (call.job !== 'dataforseo') return;
+      now += 11 * minute;
+      await clock.tick();
+      left--;
+      if (left === 1) throw Object.assign(new Error('The part was cut off.'), { retry: true });
+      return left > 0 ? 'unfinished' : undefined;
+    } });
+  try {
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs, ['dataforseo', 'counters', 'dataforseo', 'counters']);
+    // A part that was cut off is tried again a minute later.
+    now += minute;
+    await clock.tick(); await clock.whenIdle();
+    assert.deepEqual(runs.slice(4), ['dataforseo', 'dataforseo-recovery', 'counters']);
+    // A person's collection starts at once. Its later parts take their turn.
+    left = 4; runs.length = 0;
+    await clock.start('only', 'dataforseo');
+    await clock.whenIdle();
+    assert.deepEqual(runs.slice(0, 4), ['dataforseo by hand', 'counters', 'dataforseo by hand', 'counters']);
+  } finally { await clock.close(); }
+});
+
+test('a weekly paid collection that comes due waits for the one a person started before it', async () => {
+  let now = Date.parse('2026-12-27T23:00:00Z'), left = 4;
+  const runs = [];
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now,
+    read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null] }],
+    async run(call) {
+      runs.push([call.scheduledAt, call.manual === true]);
+      if (!call.manual) return;
+      now += 5 * 60 * 60_000;
+      await clock.tick();
+      return --left > 0 ? 'unfinished' : undefined;
+    } });
+  try {
+    await clock.tick();
+    await clock.start('only', 'dataforseo');
+    await clock.whenIdle();
+    assert.deepEqual(runs, [...Array(4).fill(['2026-12-27T23:00:00.000Z', true]), ['2026-12-28T12:45:00.000Z', false]]);
+  } finally { await clock.close(); }
+});
+
+test('a paid collection the journal left open goes on after a restart, a person\'s own one too, and is queued once', async () => {
+  const at = Date.parse('2026-12-28T15:20:00Z'), scheduledAt = '2026-12-28T14:07:11.250Z';
+  let now = at, open = { scheduledAt, manual: true };
+  const runs = [], end = Promise.withResolvers();
+  const clock = customerScheduleClock({ workspaces: [{ workspaceId: 'only' }], now: () => now,
+    read: async () => [{ job: 'dataforseo', schedule: { enabled: true, cron: '45 12 * * 1' }, assets: [null], open, availableFrom: Infinity }],
+    run(call) {
+      runs.push([call.scheduledAt, call.manual === true]);
+      return end.promise;
+    } });
+  try {
+    await clock.tick();
+    // The hourly look at the journal finds it open again while that part still runs.
+    now += 60 * 60_000;
+    await clock.tick();
+    open = undefined;
+    end.resolve();
+    await clock.whenIdle();
+    assert.deepEqual(runs, [[scheduledAt, true]]);
+    now += 60 * 60_000;
+    await clock.tick(); await clock.whenIdle();
+    assert.equal(runs.length, 1);
+  } finally { await clock.close(); }
 });

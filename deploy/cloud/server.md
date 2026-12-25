@@ -75,8 +75,10 @@ turn sign-in on again. People keep their accounts, and the demo stays at
    When the old machine still runs, stop its app straight after the backup and
    compare the tables as in steps 5 and 6 of the move. Up to five tables differ:
    `job_runs`, `hosted_job_attempts`, `hosted_job_occurrences`,
-   `hosted_job_days` and `workspace_counters`. The backup records its own finish after it copied the
-   database, so on the copy that backup stays listed as running.
+   `hosted_job_days` and `workspace_counters`. The backup records its own finish
+   after it copied the database, so `restore.sh` lists that backup as finished on
+   the copy, at the time it started. Any other job that was running then shows as
+   failed there, or as unknown when it had already called another service.
 3. Define `MOVE`, `notice_tool` and `roles` as in
    [step 7 of the move](owner-move.md#7-set-up-the-owner), then make new
    database logins for sign-in. Logins belong to the Postgres server, so a
@@ -153,6 +155,12 @@ messages.
    ```sh
    ~/noticeos/noticeos update
    ```
+
+   If it stops because the disk is too full, nothing was fetched and the app
+   still runs. `sh prune-images.sh --dry-run` lists the unused images
+   [`prune-images.sh`](prune-images.sh) would remove. It keeps every image a
+   container uses and the newest unused one of each repository, and never
+   touches volumes. Remove them with `sh prune-images.sh`, then update again.
 
    If it stops at database changes, apply them, then run `update` again
    ([Apply database changes first](../../docs/start/install-with-docker.md#apply-database-changes-first)):

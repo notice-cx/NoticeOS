@@ -11,6 +11,7 @@
 
 import {
   evaluatePulse,
+  INCOMPLETE_COUNT_REASON,
   isBacktestableRule,
   MAX_WINDOW_DAYS_LIMIT,
   RULE_BACKTEST_WINDOW_DAYS,
@@ -207,6 +208,7 @@ function replayDay(
     state: 'unjudged',
     firings: [],
     reason: noBaseline ? 'no-baseline'
+      : verdicts.some((v) => v.inputs.reason === INCOMPLETE_COUNT_REASON) ? 'incomplete-count'
       : verdicts.some((v) => v.inputs.reason === 'missing-observation') ? 'missing-observation'
       : verdicts.some((v) => v.inputs.reason === 'insufficient-predictive-evidence') ? 'insufficient-predictive-evidence'
       : 'out-of-regime',

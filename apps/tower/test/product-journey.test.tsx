@@ -108,6 +108,17 @@ describe("ProductJourney", () => {
     expect(section.querySelector("[data-funnel-conversion]")!.textContent).toBe("6.5% finish · 8.2% the week before");
   });
 
+  it("says a funnel changed instead of comparing two weeks that counted different steps", () => {
+    // Even a snapshot that still carries the earlier figures shows none of them.
+    const parsed = parseProductSnapshot({ ...PRODUCT, funnels: PRODUCT.funnels.map((funnel) => ({ ...funnel, changedSincePrior: true })) })!;
+    expect(parsed.funnels[0]!.prior).toBeNull();
+    const { container } = renderJourney(parsed);
+    const funnel = container.querySelector('[data-product-funnel="calculator"]')!;
+    expect(funnel.querySelector("[data-funnel-conversion]")!.textContent).toBe("6.5% finish · funnel changed since the week before");
+    expect(funnel.textContent).toContain("The week before is not compared.");
+    expect(funnel.textContent).not.toContain("no earlier week yet");
+  });
+
   it("shows sampled funnel steps without unsupported percentages or a drop warning", () => {
     const product: ProductSnapshot = {
       ...PRODUCT,

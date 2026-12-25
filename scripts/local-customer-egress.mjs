@@ -2,7 +2,7 @@ import { hostedTaskProviderOperation } from './hosted-task-request.mjs';
 import { cloudflareD1DownloadAddress } from './cloudflare-d1-download.mjs';
 import { approvedNotice, siteCheckAddress } from './customer-collection-policy.mjs';
 import { MODEL_GENERATION_TIMEOUT_MS } from './portfolio-brief-failure.mjs';
-import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER } from '../workers/ingest/src/customer-egress-failure.ts';
+import { EGRESS_CAUSE_HEADER, EGRESS_FAILURE_HEADER, EGRESS_LENGTH_HEADER } from '../workers/ingest/src/customer-egress-failure.ts';
 
 function googleDailyQuery(url, method, extendedArchives) {
   if (method !== 'POST' || url.search || url.hash || url.username || url.password) return false;
@@ -168,6 +168,7 @@ export function egressProvider(url) {
   let host;
   try { host = new URL(url).hostname; } catch { return 'other'; }
   if (host === 'googleapis.com' || host.endsWith('.googleapis.com')) return 'google';
+  if (host.endsWith('.r2.cloudflarestorage.com')) return 'cloudflare';
   const known = { 'ssl.bing.com': 'bing', 'api.stripe.com': 'stripe', 'us.posthog.com': 'posthog', 'eu.posthog.com': 'posthog',
     'www.clarity.ms': 'clarity', 'api-publishers.mediavine.com': 'mediavine', 'api.cloudflare.com': 'cloudflare',
     'api.dataforseo.com': 'dataforseo', 'discord.com': 'discord' };
@@ -178,22 +179,39 @@ export function egressProvider(url) {
  * a thrown error into HTTP 500 with the stack as its body, which a collector
  * reads as the provider's own answer. The failure comes back marked with
  * `proof` instead, and `raiseEgressFailure` in the Worker raises it as the
- * error the collector's fetch would have thrown. */
+ * error the collector's fetch would have thrown. `outbound` also gets the
+ * function that logs a failure, for an answer that breaks off once returned. */
 export function guardedOutbound(outbound, { proof, worker, log = () => {} }) {
   return async request => {
     const started = performance.now();
-    try { return await outbound(request); }
+    const report = error => {
+      const failure = egressFailure(error, performance.now() - started);
+      log({ event: 'egress_failure', worker, provider: egressProvider(request.url), ...failure });
+      return failure;
+    };
+    try { return await outbound(request, report); }
     catch (error) {
-      const { kind, cause } = egressFailure(error, performance.now() - started);
-      log({ event: 'egress_failure', worker, provider: egressProvider(request.url), kind, cause });
+      const { kind, cause } = report(error);
       return new Response(null, { status: 502, headers: { [EGRESS_FAILURE_HEADER]: `${proof} ${kind}`, [EGRESS_CAUSE_HEADER]: cause } });
     }
   };
 }
 
+/** A download's chunks, with a failure reported instead of thrown: Miniflare
+ * ends a body that throws as if it were complete. The Worker finds a short body
+ * by its declared length. One that declared none never ends after a failure, so
+ * the Worker's time limit refuses it and a partial file is never kept. */
+async function* downloadChunks(body, declared, report) {
+  try { yield* body; }
+  catch (error) {
+    report(error);
+    if (declared === null) await new Promise(() => {});
+  }
+}
+
 /** The private D1 backup Worker may export and download saved targets only. */
 export function localD1BackupOutbound({ signal, transport = fetch } = {}) {
-  return async request => {
+  return async (request, report = () => {}) => {
     const url = new URL(request.url);
     const exporting = request.method === 'POST' && url.origin === 'https://api.cloudflare.com'
       && !url.search && !url.hash && !url.username && !url.password
@@ -218,6 +236,13 @@ export function localD1BackupOutbound({ signal, transport = fetch } = {}) {
       await response.body?.cancel();
       return new Response(null, { status: 502 });
     }
-    return response;
+    // An export's own answer is small; read here, one that breaks off is a network error.
+    if (exporting) return new Response(NULL_BODY.has(response.status) ? null : await response.arrayBuffer(), response);
+    if (!response.ok || !response.body) return response;
+    const answered = new Headers(response.headers), declared = answered.get('content-length');
+    answered.delete('content-length');
+    answered.delete(EGRESS_LENGTH_HEADER);
+    if (declared !== null) answered.set(EGRESS_LENGTH_HEADER, declared);
+    return new Response(ReadableStream.from(downloadChunks(response.body, declared, report)), { status: response.status, headers: answered });
   };
 }

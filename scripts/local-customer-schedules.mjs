@@ -10,8 +10,10 @@ export async function startLocalCustomerSchedules(options) {
   const timer = setInterval(() => { void schedules.tick().catch(() => console.warn('Customer schedule unavailable.')); }, 60_000);
   timer.unref();
   return { status: schedules.status, start: schedules.start, whenIdle: schedules.whenIdle, manualBackup: schedules.manualBackup, pastDays: schedules.pastDays,
+    rebuildPanels: schedules.rebuildPanels, panelRebuilds: schedules.panelRebuilds,
     async close() {
       clearInterval(timer);
       await schedules.close();
-    } };
+    },
+    planFrom: schedules.planFrom };
 }

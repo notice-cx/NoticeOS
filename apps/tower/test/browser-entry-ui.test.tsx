@@ -81,10 +81,41 @@ it('keeps member sign-in and the public demo separate on the Cloud welcome', asy
   });
   const view = render(<BrowserEntry createEntry={create} />);
   try {
-    expect(await screen.findByRole('textbox')).toHaveAttribute('type', 'email');
+    expect(await screen.findByRole('textbox')).toBe(screen.getByLabelText('Email *'));
     expect(screen.getByRole('link')).toHaveAttribute('href', '/demo');
     expect(window.location.pathname).toBe('/');
   } finally { view.unmount(); marker.remove(); }
+});
+it('takes an address a text replacement fills in, and asks for no code without a whole address', async () => {
+  const asked: unknown[] = [];
+  const fetch: ApiTransport = async (_input, init) => {
+    if (init?.method === 'POST') { asked.push(JSON.parse(String(init.body))); return new Response(null, { status: 204 }); }
+    return Response.json({ mode: 'hosted', session: null, workspaces: [], selectedWorkspace: null, nextCursor: null });
+  };
+  const create = () => createBrowserEntry({ origin: window.location.origin, page: window, landing: { kind: 'none' }, fetch });
+  const view = render(<BrowserEntry createEntry={create} />);
+  try {
+    const send = await screen.findByRole('button', { name: 'Send code' });
+    const field = screen.getByLabelText<HTMLInputElement>('Email *');
+    // Browsers switch text replacement off in a field of type email, whatever its attributes say.
+    expect(field.type).toBe('text');
+    expect(field).not.toHaveAttribute('autocorrect');
+    expect(field).not.toHaveAttribute('spellcheck');
+    expect(field).toBeRequired();
+    expect(field).toHaveAttribute('autocomplete', 'email');
+    expect(field).toHaveAttribute('inputmode', 'email');
+    for (const value of ['', '@@', 'reader', 'reader@example', 'reader@example.com other']) {
+      fireEvent.change(field, { target: { value } });
+      expect(field.checkValidity(), value).toBe(false);
+      fireEvent.click(send);
+    }
+    expect(asked).toEqual([]);
+    // The space that sets off the replacement stays behind it.
+    fireEvent.change(field, { target: { value: 'reader@example.com ' } });
+    fireEvent.click(send);
+    await screen.findByLabelText('Email code *');
+    expect(asked).toEqual([expect.objectContaining({ email: 'reader@example.com' })]);
+  } finally { view.unmount(); }
 });
 it('focuses the code, selects a refused value and clears it when changing email', async () => {
   const fetch: ApiTransport = async (_input, init) => {

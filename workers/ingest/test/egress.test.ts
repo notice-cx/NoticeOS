@@ -233,6 +233,22 @@ describe('os-egress-down flag', () => {
     expect((await egressFlag())!.resolved_at).toBe(later);
   });
 
+  it('stays open when the run that saw the connection up started before the last failure', async () => {
+    const run = async (at: string, up: boolean) => {
+      const gate = new EgressGate(env, { lane: 'hygiene', at,
+        fetchImpl: stub(up ? { [CLOUDFLARE]: () => new Response('h=1', { status: 200 }) } : {}).fetchImpl });
+      await gate.isDown();
+      if (!up) gate.recordUnmeasured('meadow.example');
+      return gate.finalize();
+    };
+    await run(AT, false);
+    const later = (minutes: number) => new Date(Date.parse(AT) + minutes * 60_000).toISOString();
+    expect(await run(later(5), false)).toMatchObject({ refreshed: 1 });
+    expect(await run(later(3), true)).toMatchObject({ resolved: 0 });
+    expect((await egressFlag())!.resolved_at).toBeNull();
+    expect(await run(later(10), true)).toMatchObject({ resolved: 1 });
+  });
+
   it('asks once at the end of a run that owes an open flag a retraction', async () => {
     // Recovery night: every property answers, so nothing ever consults the gate.
     // Without this the flag from the outage would stand open with nothing left to

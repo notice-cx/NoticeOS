@@ -152,24 +152,45 @@ jobs:
             bash scripts/ci-test-release-image.sh
           fi
       # The release workflow checks every image after the merge. Check a change to
-      # how the image installs, starts, publishes or updates before it, and main
-      # nightly, through a local registry. Keep this step last: the image builds
-      # from a checkout of main.
-      - name: Build the app image, start it and update to it
+      # how the image installs, starts, publishes, updates or backs up before it,
+      # and main nightly. The checks share one image. Keep them last: the image
+      # builds from a checkout of main.
+      - name: Choose the checks this change needs of the app image
+        id: image
         if: matrix.shard == 1
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- deploy/compose pnpm-workspace.yaml pnpm-lock.yaml \
+          changed() { [[ "$GITHUB_EVENT_NAME" == schedule ]] || ! git diff --quiet HEAD^1 HEAD -- "$@"; }
+          if changed deploy/compose 'scripts/*backup*'; then echo backup=true >> "$GITHUB_OUTPUT"; fi
+          if changed deploy/compose pnpm-workspace.yaml pnpm-lock.yaml \
             scripts/os-up.mjs scripts/runner/tower-launch.mjs scripts/os-setup.mjs scripts/stack-deploy.mjs \
             .github/workflows/release-image.yml scripts/ci-start-release-image.sh scripts/ci-release-image.sh; then
-            git checkout -B main
-            COMMIT=$(git rev-parse HEAD)
-            export COMMIT REPOSITORY=127.0.0.1:5000/noticeos
-            node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform linux/amd64
-            docker run --detach --rm --publish 127.0.0.1:5000:5000 registry:2.8.3
-            curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-all-errors http://127.0.0.1:5000/v2/
-            bash scripts/ci-release-image.sh platform "noticeos-local:$COMMIT" amd64
-            bash scripts/ci-start-release-image.sh "$REPOSITORY:$COMMIT-amd64"
+            echo release=true >> "$GITHUB_OUTPUT"
           fi
+      - name: Build the app image
+        if: steps.image.outputs.backup || steps.image.outputs.release
+        run: |
+          git checkout -B main
+          echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          node scripts/stack-deploy.mjs --build-only --docker-host unix:///var/run/docker.sock --platform linux/amd64
+      # File access differs on Linux: a backup that works on a Mac can fail here.
+      - name: Restart the app image's installation, back one up and restore it
+        if: steps.image.outputs.backup
+        run: |
+          for proof in compose backup; do docker tag "noticeos-local:$COMMIT" "noticeos-local:$proof-proof-$COMMIT"; done
+          NOTICEOS_TEST_APP_IMAGE="noticeos-local:compose-proof-$COMMIT" node --import ./scripts/script-tests-setup.mjs --test scripts/container-compose.test.mjs
+          NOTICEOS_TEST_APP_IMAGE="noticeos-local:backup-proof-$COMMIT" node --import ./scripts/script-tests-setup.mjs --test scripts/container-backup-compose.test.mjs
+        env:
+          NOTICEOS_TEST_CONTAINER: '1'
+          NOTICEOS_TEST_CONTAINER_BACKUP: '1'
+      - name: Publish the app image, start it and update to it
+        if: steps.image.outputs.release
+        run: |
+          docker run --detach --rm --publish 127.0.0.1:5000:5000 registry:2.8.3
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-all-errors http://127.0.0.1:5000/v2/
+          bash scripts/ci-release-image.sh platform "noticeos-local:$COMMIT" amd64
+          bash scripts/ci-start-release-image.sh "$REPOSITORY:$COMMIT-amd64"
+        env:
+          REPOSITORY: 127.0.0.1:5000/noticeos
 
   # The PR lane builds the app, runs the journey harness and splits journeys
   # tagged @pull-request across two runners. For @phone-nightly journeys,
@@ -201,10 +222,11 @@ jobs:
       # app for the workspace test, so give it fewer journeys than the second.
       - run: pnpm --filter @noticeos/tower run test:journey-harness
         if: matrix.shard == 2
-      - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs
+      - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs scripts/offline-guard.test.mjs
         if: matrix.shard == 1
         env:
           NOTICEOS_TEST_CUSTOMER_PEOPLE: '1'
+          NOTICEOS_TEST_OFFLINE_BROWSER: '1'
       - run: pnpm --filter @noticeos/tower run test:journeys -- --grep @pull-request --shard=${{ matrix.shard }}/2
         env:
           PWTEST_SHARD_WEIGHTS: '45:55'
@@ -292,9 +314,10 @@ jobs:
       - run: (test -x /usr/lib/postgresql/18/bin/initdb || (sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y -qq --no-install-recommends postgresql-18)) && echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - uses: ./.github/actions/journey-browser
       - run: pnpm --filter @noticeos/tower run test:journey-harness
-      - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs
+      - run: node --import ./scripts/script-tests-setup.mjs --test scripts/local-customer-people.test.mjs scripts/offline-guard.test.mjs
         env:
           NOTICEOS_TEST_CUSTOMER_PEOPLE: '1'
+          NOTICEOS_TEST_OFFLINE_BROWSER: '1'
       - run: pnpm --filter @noticeos/tower run test:journeys -- --grep @dev-server
         env:
           JOURNEY_WORKERS: 3

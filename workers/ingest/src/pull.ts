@@ -10,7 +10,7 @@
 // checks inbound pulses against.
 
 import { collectProductData } from './product-data.js';
-import { PulseEnvelope, type Metric } from '@noticeos/contract';
+import { countsItsDay, PulseEnvelope, type Metric } from '@noticeos/contract';
 import { ingestPulseEnvelope, isRetiredForAlert, pulseDay, type WritePulseResult } from './db.js';
 import { EgressGate, type EgressRunOutcome } from './egress.js';
 import { type ConfigSourceMap, configSourceLine } from './config-store.js';
@@ -155,8 +155,8 @@ async function computeAvg7d(
   for (const name of metricNames) {
     const values: number[] = [];
     for (const prev of parsed) {
-      const v = prev.metrics?.[name]?.last24h;
-      if (typeof v === 'number' && Number.isFinite(v)) values.push(v);
+      const count = prev.metrics?.[name];
+      if (count && Number.isFinite(count.last24h) && countsItsDay(count, prev.generatedAt)) values.push(count.last24h);
     }
     out[name] =
       values.length > 0

@@ -2,7 +2,7 @@
 # Every download retries any error: a connection dropped mid-transfer (curl's
 # exit 18) is outside --retry's own set, and one would fail the release.
 # Official Node image index, including Linux amd64 and arm64.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS sqlite-build
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS sqlite-build
 # Official SQLite download page publishes this release's SHA3-256 checksum.
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates curl gcc libc6-dev \
     && curl --fail --retry 5 --retry-all-errors --location --silent --show-error https://www.sqlite.org/2026/sqlite-autoconf-3530400.tar.gz -o /tmp/sqlite.tar.gz \
@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates
     && gcc -O2 -DSQLITE_THREADSAFE=1 -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE \
        /tmp/sqlite-autoconf-3530400/shell.c /tmp/sqlite-autoconf-3530400/sqlite3.c -o /usr/local/bin/sqlite3 -ldl -lpthread -lm \
     && sqlite3 --version
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS installed
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS installed
 ARG TARGETARCH
 COPY --from=sqlite-build /usr/local/bin/sqlite3 /usr/local/bin/sqlite3
 RUN apt-get update && apt-get install --no-install-recommends -y ca-certificates curl git lsof \
@@ -47,7 +47,7 @@ RUN pnpm install --frozen-lockfile \
 
 # Query only a throwaway sample database. Its server, files and credentials
 # stay in the build stage. Package just the generated public reads.
-FROM postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722 AS sample
+FROM postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579 AS sample
 COPY --from=installed /usr/local/bin/node /usr/local/bin/node
 COPY --from=installed /usr/lib/*-linux-gnu/libatomic.so.1* /usr/local/lib/
 ENV LD_LIBRARY_PATH=/usr/local/lib

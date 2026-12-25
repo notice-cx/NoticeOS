@@ -1,4 +1,4 @@
-import { AssetArchivedError, shiftDate, writePulse } from '../src/db.js';
+import { AssetArchivedError, parsePulseHistory, readReportHistory, shiftDate, writePulse } from '../src/db.js';
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ASSET_TOKENS } from './fixtures.js';
@@ -549,6 +549,69 @@ describe('POST /api/pulse — write + flag explosion + central rules', () => {
     const res = await call(pulseRequest(saturday, ASSET_TOKENS[MEADOW]));
     expect(res.status).toBe(201);
     expect(((await res.json()) as { centralFlags: number }).centralFlags).toBe(0);
+  });
+
+  describe('a report whose count did not cover its day', () => {
+    const DAY = { start: '2026-07-04T00:00:00.000Z', end: '2026-07-05T00:00:00.000Z' };
+    async function push(plansSaved: number, complete: boolean, date = '2026-07-05') {
+      const envelope = validEnvelope(`${date}T03:00:00.000Z`);
+      const days = (Date.parse(date) - Date.parse('2026-07-05')) / 86_400_000;
+      const moved = (at: string) => new Date(Date.parse(at) + days * 86_400_000).toISOString();
+      const res = await call(pulseRequest({ ...envelope, flags: [], metrics: { ...envelope.metrics,
+        plansSaved: { last24h: plansSaved, avg7d: 30, total: 1880, period: { start: moved(DAY.start), end: moved(DAY.end), complete } } } }, ASSET_TOKENS[MEADOW]));
+      expect(res.status).toBe(201);
+      return (await res.json()) as { centralFlags: number; resolvedAnomalies: number };
+    }
+    const open = () => pgRows<{ id: number }>(
+      `SELECT flag_number::int AS id FROM noticeos.current_flags
+        WHERE asset_id = $1 AND metric = 'plansSaved' AND rule_id = 'flow-poisson-low' AND resolved_at IS NULL`, [MEADOW]);
+
+    it('raises no alert for it, and one for the same zero measured in full', async () => {
+      await seedSeasonalHistory();
+      expect(await push(0, false)).toMatchObject({ centralFlags: 0 });
+      expect(await open()).toEqual([]);
+      expect(await push(0, true)).toMatchObject({ centralFlags: 1 });
+    });
+
+    it('leaves the alert of an earlier whole count open, the same day and the next', async () => {
+      await seedSeasonalHistory();
+      await push(0, true);
+      const raised = await open();
+      expect(raised).toHaveLength(1);
+      expect(await push(30, false)).toMatchObject({ resolvedAnomalies: 0 });
+      expect(await open()).toEqual(raised);
+      expect(await push(0, false, '2026-07-06')).toMatchObject({ centralFlags: 0, resolvedAnomalies: 0 });
+      expect(await open()).toEqual(raised);
+      expect(await push(30, true, '2026-07-06')).toMatchObject({ resolvedAnomalies: 1 });
+      expect(await open()).toEqual([]);
+    });
+
+    it('keeps the whole count of a day that a later incomplete one followed', async () => {
+      await push(30, true);
+      await push(0, false);
+      const rows = await readReportHistory(env, MEADOW, '2026-07-05', '2026-07-06');
+      expect(rows).toHaveLength(2);
+      expect(parsePulseHistory(rows).get('2026-07-05')!.metrics.plansSaved).toMatchObject({ last24h: 30, period: { complete: true } });
+    });
+  });
+
+  it('closes an old alert on the count of open alerts, snoozed or not, and raises none', async () => {
+    const metrics = ['openFlagsWarn', 'openFlagsInfo'];
+    for (const [index, metric] of metrics.entries()) {
+      await insertFlag({ asset: MEADOW, firedAt: '2026-07-04T03:00:00.000Z', severity: 'warn', kind: 'anomaly', metric,
+        message: 'fewer open alerts', ruleId: 'flow-poisson-low', ruleInputs: '{}',
+        ...(index === 0 ? { disposition: 'snooze', dispositionAt: '2026-07-04T04:00:00.000Z', snoozeUntil: '2099-01-01T00:00:00.000Z' } : {}) });
+    }
+    for (let back = 131; back >= 1; back--) {
+      const date = shiftDate('2026-07-05', -back);
+      await insertPulse({ asset: MEADOW, date, generatedAt: `${date}T03:00:00.000Z`, receivedAt: `${date}T03:00:00.000Z`, capabilities: metrics,
+        envelope: { asset: MEADOW, generatedAt: `${date}T03:00:00.000Z`, capabilities: metrics,
+          metrics: Object.fromEntries(metrics.map((metric) => [metric, { last24h: 40, avg7d: 40, total: 40 }])) } });
+    }
+    const res = await call(pulseRequest({ asset: MEADOW, generatedAt: '2026-07-05T03:00:00.000Z', capabilities: metrics,
+      metrics: Object.fromEntries(metrics.map((metric) => [metric, { last24h: 0, avg7d: 0, total: 0 }])) }, ASSET_TOKENS[MEADOW]));
+    expect(await res.json()).toMatchObject({ centralFlags: 0, resolvedAnomalies: 2 });
+    expect(await pgCount(`SELECT count(*) AS n FROM noticeos.flags WHERE asset_id = $1 AND resolved_at IS NULL`, [MEADOW])).toBe(0);
   });
 
   it('resolves an older flow anomaly when a new reading arrives', async () => {

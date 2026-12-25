@@ -1,5 +1,5 @@
 import { useId, type CSSProperties } from "react";
-import { areaPath, dotPath, monotonePath, type ChartPoint } from "@/lib/chart-path";
+import { areaPath, dotPath, monotonePath, stepPath, type ChartPoint } from "@/lib/chart-path";
 import { cn } from "@/lib/utils";
 
 // The charts' one language. Every small chart in the Tower is drawn from these
@@ -37,6 +37,8 @@ export interface ChartLineProps extends DataAttributes {
   /** One or more runs of points, x ascending; a gap between runs is a period
    * nobody reported, and the line breaks over it. */
   runs: readonly (readonly ChartPoint[])[];
+  /** Hold each reading until the next instead of curving between them. */
+  stepped?: boolean;
   kind?: ChartLineKind;
   /** Stroke width in screen pixels. */
   width?: number;
@@ -62,6 +64,7 @@ function dashes(kind: ChartLineKind, width: number): string | undefined {
 
 export function ChartLine({
   runs,
+  stepped = false,
   kind = "solid",
   width = 2.5,
   casing = false,
@@ -69,7 +72,7 @@ export function ChartLine({
   className,
   ...data
 }: ChartLineProps) {
-  const d = runs.map(monotonePath).join(" ");
+  const d = runs.map(stepped ? stepPath : monotonePath).join(" ");
   if (!d) return null;
   const shared = {
     d,
@@ -100,6 +103,8 @@ export function ChartLine({
 
 export interface ChartAreaProps extends DataAttributes {
   runs: readonly (readonly ChartPoint[])[];
+  /** Match a stepped `ChartLine`. */
+  stepped?: boolean;
   /** The y the wash fades down to (the chart's zero, or its floor). */
   baseline: number;
   /** The wash's opacity at the line; it eases to nothing at the baseline. */
@@ -111,9 +116,9 @@ export interface ChartAreaProps extends DataAttributes {
   className?: string;
 }
 
-export function ChartArea({ runs, baseline, strength = 0.3, fadeEnd = 0, className, ...data }: ChartAreaProps) {
+export function ChartArea({ runs, stepped = false, baseline, strength = 0.3, fadeEnd = 0, className, ...data }: ChartAreaProps) {
   const id = useChartId("chart-wash");
-  const d = runs.map((run) => areaPath(run, baseline)).filter(Boolean).join(" ");
+  const d = runs.map((run) => areaPath(run, baseline, stepped ? stepPath : monotonePath)).filter(Boolean).join(" ");
   if (!d) return null;
   return (
     <>

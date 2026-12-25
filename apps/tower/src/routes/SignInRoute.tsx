@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { fieldClass } from '@/components/ui/field';
+import { emailFieldProps, fieldClass } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
 import type { BrowserEntry } from '@/lib/browser-entry';
 import { useDocumentTitle } from '@/lib/document-title';
@@ -37,13 +37,14 @@ export function SignInRoute({ entry }: { entry: BrowserEntry }) {
     setBusy(true); setFailed(false);
     try {
       const options = { enrollment: entry.enrollment, signal: abort.signal };
+      const address = email.trim();
       if (sent) {
-        await entry.auth.verify(email, otp, options);
+        await entry.auth.verify(address, otp, options);
         if (!mounted.current || abort.signal.aborted) return;
         setOtp(''); setEmail('');
         await entry.signedIn();
       } else {
-        await entry.auth.request(email, options);
+        await entry.auth.request(address, options);
         if (mounted.current && !abort.signal.aborted) setSent(true);
       }
     } catch {
@@ -64,8 +65,8 @@ export function SignInRoute({ entry }: { entry: BrowserEntry }) {
         pattern="[0-9]{6}" value={otp} disabled={busy} onChange={event => { setOtp(event.target.value); setFailed(false); }} />
     </div> : <div className="space-y-1.5">
       <label className="block text-sm font-medium" htmlFor="sign-in-email">Email *</label>
-      <input ref={emailField} className={cn(fieldClass, 'h-12 w-full px-4 text-base')} id="sign-in-email" type="email"
-        autoComplete="email" required value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setFailed(false); }} />
+      <input ref={emailField} className={cn(fieldClass, 'h-12 w-full px-4 text-base')} id="sign-in-email" {...emailFieldProps()}
+        required value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setFailed(false); }} />
     </div>}
     {failed ? <span role="status" data-status-for="sign-in" className="text-sm text-error">{sent ? 'Code not accepted. Try again.' : 'Code could not be sent. Try again.'}</span> : null}
     <Button className="min-h-12 text-base font-semibold" type="submit" disabled={busy}>
